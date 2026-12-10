@@ -1,0 +1,176 @@
+# V1 — AWS Pricing Calculator inputs (preparation draft)
+
+**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2. **V1 is not completed:** no figure here has been entered into or checked against the AWS Pricing Calculator, no AWS account was used, no resources were created and no costs were incurred. Quantities are planning assumptions taken from docs 09 and 10; they are not decisions. Unit prices are deliberately **not** stated: the calculator supplies them.
+
+**Purpose:** give the person running V1 every input needed to build one AWS Pricing Calculator estimate for the confirmed infrastructure (D-24, D-24a, D-24b, D-80, D-27), so the result can be compared with the doc 10 §0 estimate (production ≈ 82–102 USD/month; staging ≈ 15–30 USD/month).
+
+---
+
+## 1. How to run V1
+
+1. Open the AWS Pricing Calculator (`calculator.aws`), create an estimate named `Menuly V1 — <date>`.
+2. Create three groups: **Production**, **Staging**, **Account-level**.
+3. For every service, set **Region: Asia Pacific (Mumbai) `ap-south-1`** unless the row says otherwise (CloudFront and Route 53 are global; ACM certificates for CloudFront live in `us-east-1` and are free).
+4. Pricing model: **On-Demand** everywhere. Do not apply Savings Plans or Reserved Instances in the baseline (§5 prices them as an option).
+5. Hours per month: **730** for always-on resources.
+6. Enter the **Expected** column first; then save copies of the estimate for **Low** and **High** (§4).
+7. Record free-tier effects separately (§6): the calculator may not apply them, and they may not apply to this account.
+8. Export the estimate (shareable link + CSV/PDF) and attach it to the D-24 decision record as V1 evidence, with the date and the person who ran it.
+9. Fill in §7 (comparison) and return the sheet for founder review. V1 passes only when the founder accepts the verified figures (D-24a).
+
+Exclusions from the AWS total (record separately): GST on the AWS invoice (check the billing entity and GST treatment on the account), domain registration for `menuly.co.in`, Google Workspace (D-48), GitHub, Sentry (free plan only, D-26).
+
+---
+
+## 2. Production group
+
+| # | Calculator service | Field | Expected input | Source / note |
+|---|---|---|---|---|
+| P1 | Amazon EC2 | Instance type | `t4g.small` (Linux, shared tenancy) | D-24 |
+| | | Quantity / usage | 1 instance, 730 h/month (100%) | Auto Scaling group of one (no extra charge) |
+| | | Pricing strategy | On-Demand | |
+| | | CPU credits (T4g unlimited mode) | 0 surplus vCPU-hours (Low/Expected); 100 vCPU-hours (High) | Doc 10 §6.4: credit mode decided in T3; High covers sustained photo batches |
+| | | EBS root volume | gp3, 30 GB, baseline IOPS/throughput (3,000 / 125 MB/s) | Doc 10 §0 (20–30 GB); no snapshots (D-79) |
+| | | Data transfer out to internet | 1 GB/month | Origin → CloudFront is not internet egress; this covers OS/package traffic replies |
+| P2 | Amazon VPC | Public IPv4 addresses (in use) | 1 address × 730 h | Elastic IP for the direct origin (D-24) |
+| | | NAT gateway / interface endpoints | **0** | Doc 10 §3: public app subnet, S3 gateway endpoint (free) |
+| P3 | Amazon RDS for PostgreSQL | Instance | `db.t4g.small`, Single-AZ, On-Demand, 730 h | D-24b, D-27 |
+| | | Engine version | PostgreSQL 17 (keep in standard support; Extended Support is charged) | Matches local/CI image `postgres:17.12` |
+| | | Storage | gp3, 20 GB | Doc 10 §3 |
+| | | Backup storage beyond the free allowance | 0 GB (Expected); 20 GB (High) | PITR 14 days (D-27); pre-migration manual snapshots |
+| | | CPU credits (T4g) | 0 (Expected); 20 vCPU-hours (High) | |
+| | | Performance Insights / Enhanced Monitoring | Off / default free retention | Not required by doc 09 |
+| P4 | Amazon CloudFront | Distributions | 4 (apex, `app.`, `admin.`, wildcard menus); no per-distribution charge | Doc 03 §4 |
+| | | Data transfer out — region India | 50 GB/month | Doc 10 §1: 30–50 GB |
+| | | HTTPS requests — India | 2.5 million/month | See §3 derivation |
+| | | Origin shield | Off | |
+| | | Invalidation paths | 50/month (within the free monthly allowance) | Targeted purge only (D-46) |
+| | | CloudFront Functions invocations | 2.5 million/month | Old-slug 301 redirect on viewer requests to the wildcard distribution (doc 03 §7.3) |
+| | | CloudFront KeyValueStore reads | 2.5 million/month; 1 store, < 1 MB | Same function |
+| | | Real-time logs | Off | Standard logs to S3 only (doc 09) |
+| P5 | Amazon S3 Standard | Storage | 60 GB-month | Photos 20–30 GB (doc 10 §1) + versions + web bundles + 180-day logs + monthly exports |
+| | | PUT/COPY/POST/LIST requests | 100,000/month | Uploads, renditions, publish copies, log delivery |
+| | | GET/SELECT requests | 300,000/month | CloudFront cache misses for images and bundles |
+| | | Data transfer to CloudFront | 0 (no charge) | |
+| | | Versioning | On for the private bucket (included in storage figure) | Doc 03 §8 |
+| P6 | Amazon Route 53 | Hosted zones | 1 (`menuly.co.in`) | P8 |
+| | | Standard queries | 3 million/month | Alias queries to CloudFront are free; still enter the total |
+| | | Health checks | 0 | |
+| P7 | Amazon SES | Outbound emails | 3,000/month | Invitations, resets, review notifications (D-35), trial reminders (D-04) |
+| | | Attachments | 0 | |
+| | | Dedicated IPs | 0 | |
+| P8 | AWS KMS | Customer managed keys | 1 | TOTP secret encryption, SSM `SecureString` (D-24b) |
+| | | Requests | 50,000/month | |
+| P9 | AWS Systems Manager | Parameter Store | Standard parameters, standard throughput; 1 advanced parameter **only if** the Let's Encrypt chain exceeds 4 KB (see desk review §6.1 item 5) | D-24b |
+| | | Run Command, Session Manager, Patch Manager | No charge for EC2 | D-75, D-76 |
+| P10 | Amazon ECR | Storage | 3 GB-month (last 20 releases) | D-75; basic scanning (D-76) |
+| | | Data transfer | 0 (same-region pull) | |
+| P11 | Amazon CloudWatch | Logs ingested | 3 GB/month | Doc 09 §10 (1–3 GB) |
+| | | Logs stored | 18 GB-month (180-day retention) | D-49 working value |
+| | | Custom metrics | 30 | Doc 09 §10 |
+| | | Standard alarms | 20 | |
+| | | Dashboards | 1 | |
+| | | Synthetics canary runs | 8,640/month (one canary every 5 min) | Doc 09 §10 |
+| P12 | AWS CloudTrail | Management events | First trail (no charge) | D-70 |
+| | | S3 data events | 500,000/month (logs bucket only) | Doc 09 §10 |
+| P13 | Amazon SNS | Email notifications | 500/month | Alarm emails |
+| P14 | Amazon EventBridge Scheduler | Invocations | < 1,000/month | Scheduled jobs that need AWS triggers, if any |
+
+## 2a. Staging group (D-24b: same shape as production, **stopped when idle**)
+
+| # | Calculator service | Field | Expected input | Note |
+|---|---|---|---|---|
+| S1 | Amazon EC2 | `t4g.small`, On-Demand | **120 h/month** (Low 60 h, High 250 h) | Stopped outside test sessions |
+| | | EBS gp3 | 20 GB (billed while stopped) | |
+| S2 | Amazon VPC | Public IPv4 | 1 address × **730 h** | An allocated Elastic IP is billed while the instance is stopped |
+| S3 | Amazon RDS for PostgreSQL | `db.t4g.small`, Single-AZ | **120 h/month** (Low 60, High 250) | RDS restarts automatically after 7 days stopped; the schedule re-stops it |
+| | | Storage gp3 | 20 GB (billed while stopped) | |
+| | | Backup storage | 0 GB beyond free allowance | |
+| S4 | Amazon CloudFront | Data transfer / requests | 1 GB, 50,000 requests | Staging distributions (`*.staging`, `app.staging`, `admin.staging`, `staging.`) |
+| S5 | Amazon S3 | Storage / requests | 5 GB-month; 10,000 PUT; 20,000 GET | |
+| S6 | Amazon CloudWatch | Logs / metrics / alarms | 0.5 GB; 10 metrics; 5 alarms | No canary on staging |
+| S7 | AWS KMS | Keys | 1 (separate staging key, D-80) | |
+| S8 | Amazon SES | Emails | 200/month | |
+
+## 2b. Account-level group
+
+| # | Service | Input | Note |
+|---|---|---|---|
+| A1 | AWS Budgets | 2 budgets (production, staging), no budget actions | D-78; check whether budgets carry a charge |
+| A2 | IAM Identity Center, IAM, GitHub OIDC | No charge | D-74 |
+| A3 | AWS WAF, GuardDuty, Inspector, Config, Cost Anomaly Detection | **Not included** (deferred, D-24, D-76) | Priced only as toggles (§5) |
+
+---
+
+## 3. How the request volumes were derived (for review)
+
+| Quantity | Derivation | Value |
+|---|---|---|
+| Menu page loads | 10 restaurants × ~300 loads/day × 30 days (doc 10 §1) | 90,000/month |
+| CloudFront requests per menu load | HTML + JS/CSS bundles + snapshot JSON + ~15–20 images | ~25 |
+| Public menu requests | 90,000 × 25 | ~2.25 million |
+| Dashboard API requests | 10 restaurants × a few hundred/day × 30 | ~100,000 |
+| QR redirects (`/q/*`, never cached) | ≈ QR opens, a subset of menu loads | < 90,000 |
+| **Expected HTTPS requests** | rounded up | **2.5 million/month** |
+
+---
+
+## 4. Scenarios to save as separate copies
+
+| Input | Low | Expected | High |
+|---|---|---|---|
+| Pilot restaurants | 5 | 10 | 10 (busy) |
+| CloudFront data transfer out | 20 GB | 50 GB | 150 GB |
+| CloudFront requests / Function invocations | 1.2 M | 2.5 M | 8 M |
+| S3 storage | 35 GB | 60 GB | 120 GB |
+| CloudWatch logs ingested | 1 GB | 3 GB | 10 GB |
+| EC2 surplus CPU credits | 0 | 0 | 100 vCPU-h |
+| RDS backup storage beyond free | 0 | 0 | 20 GB |
+| Staging hours (EC2 and RDS) | 60 h | 120 h | 250 h |
+
+---
+
+## 5. Toggles to price separately (not in the baseline; for information only)
+
+| Toggle | Inputs | Why it might be needed |
+|---|---|---|
+| RDS Multi-AZ | Same instance, Multi-AZ deployment | D-27: revisited after the pilot |
+| AWS WAF | 1 web ACL, ~5 rules (managed + rate-based), requests as P4 | Deferred during the pilot (D-24) |
+| Application Load Balancer | 1 ALB, 730 h, low LCU | Fallback only if V4 shows the direct origin cannot be made stable |
+| EC2 `t4g.medium` | Replace P1 instance type | Fallback only if V3 shows `t4g.small` is too small |
+| Compute Savings Plan / RDS reserved instance (1 year, no upfront) | P1 and P3 | Possible saving after the pilot; not a pilot decision |
+| CloudFront flat-rate pricing plan | Compare the plan price with P4 (+ any bundled services) | AWS offers flat-rate CloudFront plans; check whether one is cheaper for this traffic. Comparison only; no change to D-24 |
+
+---
+
+## 6. Free tiers and credits to record separately (verify; do not assume)
+
+| Item | What to check |
+|---|---|
+| CloudFront always-free allowance | Whether a monthly data-transfer, request and CloudFront Functions allowance applies to this account; if so, P4 may be near zero at pilot volumes |
+| S3, CloudWatch, KMS, SES, EventBridge free allowances | Whether each applies to this account and region |
+| New-account credits or free plan | Whether the account has credits; record them but **exclude** them from the comparison, because they expire |
+| Data transfer out to internet | Monthly free allowance across services |
+
+---
+
+## 7. Result sheet (to fill in after running the calculator)
+
+| Group | Doc 10 estimate (USD/month) | Calculator Low | Calculator Expected | Calculator High | Notes |
+|---|---|---|---|---|---|
+| Production | ≈ 82–102 | | | | |
+| Staging (stopped when idle) | ≈ 15–30 | | | | |
+| Account-level | ≈ 0 | | | | |
+| **Total** | **≈ 97–132** | | | | |
+| Free tier effect (§6) | — | | | | |
+
+| Evidence | Value |
+|---|---|
+| Calculator shareable link | |
+| Export file (CSV/PDF) stored at | |
+| Date run | |
+| Run by | |
+| Differences > 20% from doc 10, with cause | |
+| Founder decision on the result | |
+
+The 20% line above is only a prompt for explanation, not an acceptance rule; the acceptance threshold is the founder's decision.
