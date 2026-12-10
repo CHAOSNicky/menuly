@@ -69,6 +69,10 @@ TLS: ACM certificate in `us-east-1` for CloudFront covering `menuly.co.in` and `
 1. Session cookies use the `__Host-` prefix (`__Host-menuly_app`, `__Host-menuly_admin`): `Secure`, `HttpOnly`, `Path=/`, **no `Domain` attribute**, so they are host-only and cannot be set or overwritten by any other subdomain.
 2. `SameSite` is not relied on for CSRF protection, because restaurant subdomains are same-site. Every state-changing request needs an exact `Origin` match (`https://app.menuly.co.in` or `https://admin.menuly.co.in`) **and** a custom request header.
 3. Admin and restaurant sessions are separate tables/scopes; an admin session is never valid on `app.` and vice versa.
+3a. `SameSite` values are set deliberately; recommendation (not approved): `Strict` for the admin session, `Lax` for the restaurant session (owners arrive from email links), never `None`.
+3b. A request carrying duplicate session-cookie names is treated as unauthenticated; the server reads only the exact `__Host-` names, so cookies tossed from a restaurant subdomain (`Domain=.menuly.co.in` or narrower `Path`) cannot shadow the session.
+3c. Strict CORS: dashboards call the API same-origin, so no `Access-Control-Allow-*` headers are sent by default; any exception is an exact-origin allowlist entry, never a wildcard or a reflected `Origin`.
+3d. Host validation per route group (`admin.` → `/api/admin/*`; `app.` → restaurant APIs; `{slug}.` → `/api/public/*`; apex → `/q/*`); the origin accepts only CloudFront traffic carrying a secret header.
 4. Public menus never run restaurant-supplied HTML or scripts; all tenant text is escaped; strict CSP on every host.
 5. Reserved slugs **[R]**, final list **[D-02]**: `www`, `app`, `admin`, `api`, `q`, `static`, `assets`, `cdn`, `img`, `mail`, `email`, `smtp`, `status`, `help`, `support`, `docs`, `blog`, `staging`, `stage`, `dev`, `test`, `demo`, `beta`, `auth`, `login`, `account`, `billing`, `pay`, `menuly`, `security`, `legal`, `privacy`.
 
@@ -233,7 +237,7 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 | Internal 2FA **[C]** | TOTP (RFC 6238) mandatory for all internal users; secret encrypted at rest; 10 single-use recovery codes hashed; enrollment forced at first login; recovery by Platform Owner after out-of-band identity check, revoking all sessions; Platform Owner break-glass **[D-50]** |
 | Sessions | Random 256-bit token, SHA-256 stored; idle and absolute timeouts (admin 12 h absolute); revocation on password/2FA change |
 | Cookies **[C]** | `__Host-` prefix, Secure, HttpOnly, host-only, separate per app |
-| CSRF | Exact Origin allow-list + custom header (SameSite not relied on) |
+| CSRF | Per-session CSRF token + exact Origin allow-list + custom header (SameSite not relied on) |
 | Rate limiting **[C]** | Edge rate rules (if WAF chosen, doc 10) + in-process token buckets + DB login-failure counters |
 | Uploads | §8 |
 | Secrets | AWS Secrets Manager or SSM Parameter Store (doc 10); never in the repository |

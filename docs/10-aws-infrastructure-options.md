@@ -1,9 +1,9 @@
 # 10 — AWS Infrastructure Options (Cost-Optimised Comparison)
 
-**Status:** For founder review. **Decision D-24 is open.** ECS Fargate is **not** assumed. Nothing here is approved.
+**Status:** For founder review. **Decision D-24 is open.** Neither ECS Fargate nor EC2 is assumed. Nothing here is approved.
 **Region:** AWS Mumbai `ap-south-1` (confirmed, D-59).
 
-**Price caveat:** the figures are planning estimates, not quotes. A few were checked against third-party price trackers on 2026-12-10 (marked ✔ with sources at the end). The others are from general AWS pricing knowledge (marked ≈) and may differ in `ap-south-1` today. **Verify every figure in the AWS Pricing Calculator for `ap-south-1` before deciding.** All prices are USD per month, on-demand, excluding GST.
+**All costs in this document are estimates.** They stay estimates until each line is verified in the AWS Pricing Calculator for `ap-south-1`. A few unit prices were checked against third-party price trackers on 2026-12-10 (marked ✔, sources at the end). The others (marked ≈) come from general AWS pricing knowledge and may differ in `ap-south-1` today. All figures are USD per month, on-demand, excluding GST. Approving the documents (P1) does not approve any figure here (doc 12 §1.1).
 
 ---
 
@@ -13,126 +13,189 @@
 |---|---|
 | Public menu traffic | ~300 menu loads per restaurant per day, mostly served from CloudFront cache |
 | Dashboard traffic | A few hundred API requests per restaurant per day |
-| API | Go binary; ~0.25 vCPU / 512 MB is ample; 2 instances only if high availability is wanted |
+| API | Go binary; ~0.25 vCPU / 512 MB is ample per instance |
 | Worker | Image validation and renditions with libvips (HEIC up to 50 MP); ~0.5 vCPU / 1–2 GB |
-| Database | < 2 GB data; low connection count; needs point-in-time recovery (confirmed, D-70) |
+| Database | < 2 GB data; low connection count; point-in-time recovery required (D-70) |
 | Storage | ~20–30 GB of photos (originals, masters, renditions) |
 | CDN egress | ~30–50 GB/month to India |
 
-## 2. Components common to every option
+## 2. Components common to every option (estimates)
 
-| Component | Choice | Approx. monthly |
+| Component | Choice | Estimate |
 |---|---|---|
-| CloudFront (4 distributions: apex, app, admin, wildcard menus) | Required | ≈ 4–8 (India egress + requests) |
+| CloudFront (4 distributions: apex, app, admin, wildcard menus) | Required | ≈ 4–8 |
 | S3 (private, published images, web bundles, logs) | Required | ≈ 1–3 |
 | Route 53 hosted zone + queries | Required | ≈ 1 |
-| ACM certificates | Required | 0 |
-| Amazon SES (invitations, resets, notifications) | Required | ≈ 0–1 |
-| Secrets | SSM Parameter Store standard (recommended) vs Secrets Manager (~0.40/secret) | 0 (SSM) or ≈ 2 |
+| ACM certificates (CloudFront; ALB if used) | Required | 0 |
+| Amazon SES | Required | ≈ 0–1 |
+| Secrets: SSM Parameter Store standard vs Secrets Manager | Open | 0 (SSM) or ≈ 2 |
 | KMS customer key (TOTP secret encryption) | Recommended | ≈ 1 |
-| ECR (container images) | Required | ≈ 0.5 |
-| CloudTrail (management events, first trail) | Required (D-70) | ≈ 0–2 (S3 storage + logs-bucket data events) |
-| Observability (CloudWatch logs, metrics, alarms, dashboard, one 5-minute canary) | Required (doc 09) | ≈ 25–35 |
-| AWS WAF (managed rules + rate-based rule) | Optional; in-app rate limiting is required either way | ≈ 8–12 if used |
+| ECR | Required | ≈ 0.5 |
+| CloudTrail | Required (D-70) | ≈ 0–2 |
+| Observability (doc 09 §10) | Required | ≈ 25–35 |
+| AWS WAF (managed rules + rate-based rule) | Optional (in-app rate limiting required either way) | ≈ 8–12 if used |
 | **Common subtotal** | | **≈ 35–50** (≈ 45–60 with WAF) |
 
-## 3. Compute and database options
+## 3. Shared networking assumptions (identical for Options A and B)
 
-### Option A — ECS Fargate + Application Load Balancer + RDS PostgreSQL
+To compare like with like, both options use the same network design:
 
-| Item | Sizing | Approx. monthly |
-|---|---|---|
-| Fargate API | 2 tasks × 0.25 vCPU / 0.5 GB (ARM/Graviton) | ≈ 12–15 |
-| Fargate worker | 1 task × 0.5 vCPU / 2 GB (ARM) | ≈ 16–20 |
-| Public IPv4 for tasks (public subnets, no NAT gateway) | 3 addresses | ≈ 11 |
-| Application Load Balancer | Required: CloudFront needs a stable origin in front of tasks | ≈ 25–32 (hours + LCUs + its public IPs) |
-| RDS PostgreSQL single-AZ | db.t4g.small ✔ (~0.042/h) + 20 GB gp3 | ≈ 33–36 |
-| **Option A production total (incl. common)** | | **≈ 135–165** |
-
-Design notes: tasks in public subnets with security groups that accept traffic only from the ALB. This avoids a NAT gateway, which would add ≈ 40+/month (archived Mumbai rate ✔ $0.056/h + per-GB charge). The alternative, private subnets with VPC interface endpoints, costs ≈ 7/month per endpoint per AZ.
-
-### Option B — Single EC2 instance (Auto Scaling group of 1) + RDS PostgreSQL
-
-| Item | Sizing | Approx. monthly |
-|---|---|---|
-| EC2 Graviton instance running API + worker containers (Docker Compose or systemd) | t4g.medium ✔ (~0.0224/h, 4 GB) or t4g.small ✔ (~0.0112/h, 2 GB) | ≈ 16 (medium) / ≈ 8 (small) |
-| EBS gp3 root volume | 20–30 GB | ≈ 2–3 |
-| Public IPv4 | 1 address | ≈ 3.65 |
-| Origin TLS | Caddy (or similar) with a DNS-validated certificate via Route 53; security group allows only the CloudFront origin-facing prefix list | 0 |
-| RDS PostgreSQL single-AZ | db.t4g.small ✔ + 20 GB gp3 (db.t4g.micro ✔ ≈ 15/month is possible for the pilot) | ≈ 33–36 (≈ 17–19 with micro) |
-| **Option B production total (incl. common)** | | **≈ 90–115** (≈ 75–100 with db.t4g.micro) |
-
-Design notes: an Auto Scaling group with min = max = 1 replaces a failed instance automatically (typically a few minutes). During that time, customers keep seeing the last published menu through `stale-if-error`; dashboards are unavailable. Zero-downtime deploys are possible on one host by starting the new container, switching the reverse proxy, then stopping the old one.
-
-### Option C — Single EC2 instance with self-managed PostgreSQL (shown for completeness)
-
-| Item | Approx. monthly |
+| Assumption | Value for both options |
 |---|---|
-| t4g.medium + 40 GB gp3 + IPv4, PostgreSQL on the same host, WAL archiving to S3 (e.g. WAL-G) | ≈ 25 |
-| **Total incl. common** | **≈ 60–75** |
+| VPC | One VPC, two Availability Zones, public and private subnets |
+| Application compute | Public subnets with public IPv4 addresses; inbound restricted by security groups; **no NAT gateway** (a NAT gateway would add ≈ 40+/month to either option) |
+| Database | RDS PostgreSQL in private subnets; reachable only from the application security group |
+| S3 access | S3 gateway VPC endpoint (no charge) |
+| ECR, SSM, CloudWatch, SES access | Over the internet gateway from public subnets (no interface endpoints) |
+| Origin access | Only CloudFront can reach the origin: CloudFront origin-facing managed prefix list in the security group + a secret origin header |
+| TLS to origin | HTTPS from CloudFront to the origin in every option |
+| Database | Same class (db.t4g.small ✔ ≈ 0.042/h) and storage (20 GB gp3) in every basis; Multi-AZ is a separate toggle applied equally |
 
-**Not recommended.** Point-in-time recovery, restore drills, upgrades, monitoring and failure handling all become manual. The application and database fail together. The saving (≈ 30–40/month over Option B) does not justify the risk to the confirmed backup and recovery requirements.
+## 4. Cost comparison on equivalent bases (estimates)
 
-### Options considered and set aside
+The earlier comparison set Option A (two tasks across AZs behind a load balancer) against Option B (one instance, no load balancer). Those have **different availability**, so the cost gap overstated the difference. Two equivalent bases are shown instead.
 
-| Option | Why set aside |
-|---|---|
-| ECS on EC2 | Fargate's operational model with EC2's management work; no benefit at this size |
-| Lightsail instance + Lightsail database | Cheap bundles, but weaker IAM (instance credentials as access keys), separate networking from the rest of AWS, fewer controls for the confirmed security requirements |
-| Aurora Serverless v2 | Higher minimum cost than a small RDS instance for this load; cold-start trade-offs if scaled to zero |
-| Multi-AZ RDS | Roughly doubles database cost; recommended before scaling beyond the pilot (D-27) |
+### Basis 1 — Single compute instance, single-AZ compute (same availability in A and B)
 
-## 4. Side-by-side comparison
-
-| Criterion | A: Fargate + ALB + RDS | B: EC2 (ASG of 1) + RDS | C: EC2 + self-managed DB |
+| Line item | A1: Fargate | B1: EC2 direct origin | B1+LB: EC2 behind ALB |
 |---|---|---|---|
-| Production cost (approx.) | 135–165 | 90–115 | 60–75 |
-| Staging cost (approx.) | 40–70 (scale tasks to zero and stop RDS when idle) | 10–20 (t4g.small, database in a container; temporary RDS restored from snapshot only for drills) | 10–15 |
-| OS patching | None (AWS-managed) | Yes: automate with SSM Patch Manager or unattended updates; monthly reboot outside support hours | Yes, plus database patching |
-| Deploys | Rolling, zero downtime built in | Scripted swap on one host (GitHub Actions → SSM Run Command) | Same as B |
-| Availability | Two tasks across AZs; ALB health checks | Single instance; automatic replacement in minutes; public menus survive via `stale-if-error` | Single point of failure including data |
-| Scaling | Change task count/size | Resize instance (short restart) or move to A | Hard |
-| Security surface | Smallest (no SSH, no host) | Host hardening needed (no SSH; SSM Session Manager only) | Largest |
-| Backups/PITR | RDS | RDS | Manual |
-| Operational skill needed | ECS, ALB, task roles | Linux host basics, Docker, SSM | Plus PostgreSQL administration |
-| Migration path | — | Same container image runs on Fargate later: change IaC, not code | Needs data migration to RDS |
+| API compute | 1 task, 0.25 vCPU / 0.5 GB ARM ≈ 6–8 | t4g.medium ✔ (≈ 0.0224/h) runs API + worker ≈ 16 | Same as B1 ≈ 16 |
+| Worker compute | 1 task, 0.5 vCPU / 2 GB ARM ≈ 16–20 | (included above) | (included) |
+| Block storage | — | gp3 20–30 GB ≈ 2–3 | ≈ 2–3 |
+| Public IPv4 | 2 task addresses ≈ 7 | 1 Elastic IP ≈ 3.65 | 1 ≈ 3.65 |
+| Load balancer | ALB required for a stable origin ≈ 25–32 (incl. its addresses) | None: CloudFront → instance (Elastic IP + origin TLS) | ALB ≈ 25–32 |
+| Compute + network subtotal | **≈ 54–67** | **≈ 22–23** | **≈ 47–55** |
+| RDS single-AZ (same for all) | ≈ 33–36 | ≈ 33–36 | ≈ 33–36 |
+| Common (§2, without WAF) | ≈ 35–50 | ≈ 35–50 | ≈ 35–50 |
+| **Production total** | **≈ 122–153** | **≈ 90–109** | **≈ 115–141** |
 
-## 5. Recommendation (not approved)
+### Basis 2 — Compute in two Availability Zones (same availability in A and B)
 
-1. **Pilot: Option B** (EC2 Graviton, Auto Scaling group of 1, containers, RDS PostgreSQL single-AZ with PITR), with the same container image and IaC structure so moving to Option A later is a configuration change. It meets the confirmed requirements (PITR, restore drills, HTTPS everywhere, least privilege, logs in `ap-south-1`) for about 40–50 USD/month less than Option A.
-2. **Database:** RDS single-AZ. Start production at db.t4g.small for headroom (db.t4g.micro is viable; watch CPU credits). Multi-AZ before scaling beyond the pilot.
-3. **Move to Option A when any of these is true:** more than one engineer deploys regularly; dashboard downtime of a few minutes during an instance replacement becomes unacceptable; sustained CPU above ~60% on t4g.medium; or roughly 30–50+ restaurants.
-4. **Choose Option A now instead if** you prefer to never manage an operating system and accept ≈ 40–50 USD/month more.
+| Line item | A2: Fargate | B2: two EC2 instances |
+|---|---|---|
+| Compute | 2 API tasks (0.25/0.5 ARM) + 1 worker task (0.5/2 ARM) ≈ 28–35 | 2 × t4g.small ✔ (≈ 0.0112/h each; API on both, worker on one) ≈ 16–17, or 2 × t4g.medium ≈ 33 |
+| Block storage | — | 2 × gp3 ≈ 4–6 |
+| Public IPv4 | 3 ≈ 11 | 2 ≈ 7 |
+| Load balancer | ALB ≈ 25–32 | ALB ≈ 25–32 (required to spread traffic across instances) |
+| Compute + network subtotal | **≈ 64–78** | **≈ 52–62** (small) / **≈ 69–78** (medium) |
+| RDS single-AZ | ≈ 33–36 | ≈ 33–36 |
+| Common (§2, without WAF) | ≈ 35–50 | ≈ 35–50 |
+| **Production total** | **≈ 132–164** | **≈ 120–148** (small) / **≈ 137–164** (medium) |
 
-## 6. Terraform evaluation
+### Toggles applied equally to any basis
+
+| Toggle | Estimated effect |
+|---|---|
+| RDS Multi-AZ | + ≈ 33–36 (roughly doubles the database line) |
+| AWS WAF | + ≈ 8–12 |
+| NAT gateway (only if private-subnet compute is required) | + ≈ 40+ |
+| Staging always on vs stopped when idle | See §5 |
+
+### What the equivalent comparison shows
+- At **equal availability**, A and B differ by roughly **0–30 per month** (estimate).
+- B1's larger saving (≈ 30–45 per month versus A1) comes from **removing the load balancer**, using CloudFront → instance directly. That saving depends on the B-specific items in the validation checklist (§6) passing: stable origin address after replacement, origin TLS, and origin security.
+
+## 5. Staging (estimates)
+
+| Approach | A | B |
+|---|---|---|
+| Always on, same shape as production Basis 1 | ≈ 90–120 | ≈ 60–75 |
+| Stopped when idle (tasks scaled to zero / instance stopped; RDS stopped up to 7 days at a time) | ≈ 30–60 | ≈ 15–30 |
+| Database in a container on the staging compute; temporary RDS restored from a snapshot only for drills | n/a for Fargate without extra storage work | ≈ 10–20 |
+
+## 6. Technical validation checklist (run before D-24 is closed, and again before launch)
+
+Each check needs evidence (log, timing, screenshot) recorded in the D-24 decision record. Checks marked **B** apply only to EC2 options; **A** only to Fargate; others apply to both.
+
+### 6.1 EC2 replacement (B)
+- [ ] Auto Scaling group (min = max = desired) with EC2 and application health checks; a launch template with IMDSv2 required.
+- [ ] Terminate the instance during working traffic: measure time until a new instance serves healthy requests (target recorded; proposal ≤ 10 min).
+- [ ] The new instance bootstraps with no manual steps: pulls the approved image by digest from ECR, reads configuration from SSM, starts API and worker.
+- [ ] **Stable origin address after replacement:** the boot script re-associates the Elastic IP (or updates the origin DNS record); CloudFront reaches the new instance without configuration changes.
+- [ ] **Origin TLS survives replacement:** the certificate is fetched from secure storage or re-issued without hitting issuance rate limits; CloudFront → origin stays HTTPS.
+- [ ] During replacement, public menus keep serving through `stale-if-error`; dashboards show a clear error, not a hang.
+- [ ] (A) Task replacement: stop a task; ALB health checks route around it; a new task starts automatically; time measured.
+
+### 6.2 Stateless application deployment
+- [ ] No application state on the instance or task: sessions, jobs, events in PostgreSQL; uploads go directly to S3; configuration from SSM.
+- [ ] Temporary files only under a size-limited temp directory, cleaned after each job.
+- [ ] Killing the instance/task mid-upload and mid-job loses nothing: the upload can be retried; the job is retried by the queue; no duplicate events (F2/F5 checks in doc 09).
+- [ ] Two instances/tasks running at once (during deploys) do not conflict: jobs are not processed twice; scheduled jobs run once.
+
+### 6.3 Persistent storage
+- [ ] No business data on instance disks or container volumes; root volume `DeleteOnTermination` is acceptable.
+- [ ] Logs leave the host continuously (CloudWatch); nothing needed for audit is lost if a host disappears.
+- [ ] S3 versioning on the private bucket; deletes require the platform-admin role.
+- [ ] (B, staging only) if PostgreSQL runs in a container, its data is documented as disposable and never used for drills.
+
+### 6.4 Photo-processing capacity
+- [ ] Benchmark on the chosen size (t4g.medium / t4g.small or the Fargate worker size): a 50 MP HEIC and a 12 MP JPEG through validation and all renditions; record time and peak memory.
+- [ ] Batch test: 60 photos uploaded together are fully processed within a recorded time (proposal ≤ 15 min) without the API slowing (p95 under 1.5 s during the batch).
+- [ ] Container memory limits set (e.g. API and worker separately) so an image job cannot starve the API.
+- [ ] Worker concurrency limit set; oversized images rejected before decode (pixel limit).
+- [ ] (B) Burstable CPU credits: credit balance monitored; behaviour under sustained processing understood (unlimited-mode surcharges or throttling) and alarmed.
+
+### 6.5 Origin security
+- [ ] Security group admits only the CloudFront origin-facing prefix list (and the ALB, where used); a direct request to the instance/ALB public address from the internet is refused.
+- [ ] The origin rejects requests without the secret CloudFront header and requests with unexpected `Host` values (doc 12 G3).
+- [ ] No SSH: port 22 closed; administrative access only through SSM Session Manager, logged.
+- [ ] IMDSv2 required; instance/task role least-privilege (API can presign only to `quarantine/`).
+- [ ] OS patching automated (B): patch baseline, schedule outside support hours, reboot tested.
+
+### 6.6 Database availability
+- [ ] RDS in private subnets; encryption at rest; automated backups and PITR enabled.
+- [ ] Maintenance and backup windows set outside support hours (Mon–Sat 9 AM–9 PM IST).
+- [ ] Reboot the database: measure application recovery time; connections retry with backoff; no data loss; job queue resumes.
+- [ ] Point-in-time restore drill measures **actual RPO and RTO** (doc 12 G6).
+- [ ] Storage autoscaling or free-storage alarm; connection count alarm.
+- [ ] Documented decision on when Multi-AZ is required (D-27).
+
+### 6.7 Deployment rollback
+- [ ] Images tagged by git SHA and referenced by digest; the last N releases retained in ECR.
+- [ ] Deploy runs health checks on the new version before routing traffic to it; failure triggers automatic rollback.
+- [ ] Database migrations are expand/contract, so the previous application version runs against the new schema.
+- [ ] Manual rollback drill: from the decision to the previous version serving traffic, timed (target ≤ 15 min, doc 08 drill 5).
+- [ ] Instance/task replacement always uses the currently approved release (recorded in SSM), never "latest".
+
+## 7. Recommendation (not approved)
+
+1. If the founder accepts **single-AZ compute** for the pilot: **B1 (EC2 direct origin)**, provided every B-specific check in §6 passes. Estimated saving versus A1: ≈ 30–45 per month.
+2. If the founder wants **compute in two AZs** (Basis 2), or prefers never to manage an operating system: **A2 (Fargate)**. Estimated extra cost versus B2: ≈ 0–15 per month, with no host patching.
+3. Database in both cases: RDS PostgreSQL single-AZ with PITR (Multi-AZ per D-27).
+4. Whichever is chosen, keep one container image and the same IaC structure so a later move is a configuration change.
+5. Verify every figure in the AWS Pricing Calculator for `ap-south-1` before deciding.
+
+## 8. Terraform evaluation
 
 | Criterion | Terraform / OpenTofu | AWS CDK (TypeScript) |
 |---|---|---|
-| Fit | Declarative, widely known, covers AWS and non-AWS providers (GitHub, optionally Sentry) | AWS-only; TypeScript matches the frontend stack |
-| State | S3 backend with native lock file (supported in recent Terraform versions) | No separate state (CloudFormation) |
+| Fit | Declarative, widely known, covers AWS and non-AWS providers | AWS-only; TypeScript matches the frontend stack |
+| State | S3 backend with native lock file (recent Terraform versions) | No separate state (CloudFormation) |
 | Review | `plan` output in pull requests | `cdk diff` in pull requests |
-| Licensing | Terraform: Business Source License (fine for internal use); OpenTofu: open-source fork | Apache 2.0 |
-| Recommendation | **Terraform or OpenTofu**, one state per environment, plan on every infrastructure pull request, apply only from CI with approval | Viable alternative if you prefer TypeScript |
+| Licensing | Terraform: Business Source License (fine for internal use); OpenTofu: open source | Apache 2.0 |
+| Recommendation (not approved) | **Terraform or OpenTofu**, one state per environment, plan on every infrastructure pull request, apply only from CI with approval | Viable alternative |
 
-## 7. GitHub Actions evaluation
+## 9. GitHub Actions evaluation
 
 - **Authentication:** OpenID Connect to an AWS IAM role per environment; no long-lived AWS keys in GitHub.
-- **Pipelines:** pull request → lint, unit and integration tests (Postgres service container), OpenAPI and event-registry checks, Lighthouse CI on the public menu, Terraform plan. Merge to main → build the image once, push to ECR, deploy to staging, run smoke tests. Production → same image, manual approval through a protected GitHub environment, migrations as a separate step, `release.deployed` event.
-- **Cost:** GitHub's private-repository plans include a monthly allowance of Linux minutes; heavy CI can exceed it. Estimate ≈ 1,500–2,500 minutes/month during active development. Check the current allowance and per-minute price for the account's plan before relying on it. Keep builds cached and run Lighthouse only when public-menu code changes.
-- **Recommendation:** GitHub Actions; the repository is already on GitHub (D-68).
+- **Pipelines:** pull request → lint, unit and integration tests, OpenAPI and event-registry checks, Lighthouse CI (public-menu changes only), Terraform plan. Merge to `main` → build once, push to ECR, deploy to staging, smoke tests. Production → same image, manual approval through a protected environment, migrations as a separate step, `release.deployed` event.
+- **Cost (estimate):** ≈ 1,500–2,500 CI minutes/month during active development; check the account plan's included minutes and per-minute price.
+- **Recommendation (not approved):** GitHub Actions (the repository is on GitHub, D-68).
 
-## 8. Decision checklist for D-24
+## 10. Decision checklist for D-24
 
-1. Option A or B (or other) for production.
-2. Staging approach (always on vs. stopped when idle; database in a container vs. RDS).
-3. RDS instance class for production.
-4. Use AWS WAF now, or rely on in-app rate limiting plus CloudFront until needed.
-5. Terraform or OpenTofu (or CDK).
-6. Confirm the prices above in the AWS Pricing Calculator.
+1. Availability basis: single-AZ compute (Basis 1) or two-AZ compute (Basis 2).
+2. Option A or B on that basis.
+3. Staging approach (§5).
+4. RDS instance class; Multi-AZ timing (D-27).
+5. WAF now or later.
+6. Terraform/OpenTofu or CDK; GitHub Actions.
+7. Every price verified in the AWS Pricing Calculator for `ap-south-1`.
+8. Technical validation checklist (§6) passed for the chosen option, with evidence.
 
 ## Sources checked (2026-12-10)
 
 - EC2 t4g.small / t4g.medium Mumbai on-demand rates: [aws-pricing.com t4g.small](https://aws-pricing.com/t4g.small.html), [aws-pricing.com t4g.medium](https://aws-pricing.com/t4g.medium.html), [cloudchipr t4g.small](https://instances.cloudchipr.com/aws/ec2/t4g.small)
 - RDS db.t4g.small / micro Mumbai: [sparecores db.t4g.small](https://sparecores.com/database/aws/db.t4g.small), [bytebase db.t4g.micro](https://www.bytebase.com/dbcost/rds/instance/db.t4g.micro/), [AWS RDS for PostgreSQL pricing](https://aws.amazon.com/rds/postgresql/pricing/)
 - NAT gateway (archived Mumbai rate; current rate unverified): [AWS VPC pricing](https://aws.amazon.com/vpc/pricing/), [NAT gateway pricing docs](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-pricing.html)
-- Fargate (Mumbai rate **not** confirmed by search; estimates are approximate): [AWS Fargate pricing](https://aws.amazon.com/fargate/pricing/)
+- Fargate (Mumbai rate **not** confirmed; estimates are approximate): [AWS Fargate pricing](https://aws.amazon.com/fargate/pricing/)

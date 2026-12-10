@@ -410,7 +410,7 @@ All pilot data can be exported without vendor tools:
 
 | Drill | Before go-live | Repeat |
 |---|---|---|
-| Point-in-time restore to a new RDS instance; verify `audit_logs` continuity (no gaps in `id` sequence apart from known rollbacks) and run the isolation suite | Yes (doc 08 BG-2) | Quarterly |
+| Point-in-time restore to a new database instance; **measure actual RPO** (newest per-minute marker row recovered vs the chosen failure point) and **actual RTO** (incident declared → application serving verified data); verify `audit_logs` continuity and run the isolation suite. Targets per D-27 once confirmed | Yes (doc 08 BG-2) | Quarterly |
 | Restore one Sheets tab from version history and from the S3 export | Yes | Once |
 | Restore a deleted S3 object from a noncurrent version | Yes | Once |
 | Rebuild `public_traffic_daily` for a past week from raw CDN logs and compare with stored values | Yes | Monthly (also a data-quality check) |

@@ -90,13 +90,13 @@ Proposals for A–E are in [`11-open-decision-proposals.md`](11-open-decision-pr
 
 | Ref | ID | Question | Recommendation (not approved) | Needed before |
 |---|---|---|---|---|
-| A | D-26 | Sentry free tier: sufficient, and at no cost? | Use the free Developer plan alongside CloudWatch **only if** its current limits and terms are verified and the privacy check passes; otherwise CloudWatch only. No paid plan without approval | Observability build (roadmap step T4) |
+| A | D-26 | Sentry free tier: sufficient, and at no cost? | Use the free Developer plan alongside CloudWatch **only if** its current limits and terms are verified and the privacy check passes; otherwise CloudWatch only. No paid plan without approval | Error-tracking integration (roadmap step T13); CloudWatch logging in T4 does not wait |
 | B | D-23 | Unique visitors in later stages: daily counts vs anonymous browser identifier | Prefer "first-visit flags" stored on the device with no identifier sent; never a cross-restaurant ID. Decide after legal review. First-pilot restriction stays in force | Any customer-side analytics (after pilot) |
 | C | D-49 | Final log and record retention per data category | Keep 180 days technical setting; counsel to confirm the categories listed in doc 11 §C | Launch (legal gate) |
 | D | D-48 | Exact lowest-cost company Google Workspace plan, storage, account setup | Verify the plan named "Base" on Google's India page; fall back to the lowest plan that supports a custom domain, admin-enforced 2-step verification and restricted external sharing | Setting up the pilot workbook |
 | E | D-04 | Behaviour at trial and subscription expiry | Grace period, then a neutral "menu paused" page reached through the same QR; read-only dashboard; no deletion; manual pause during pilot | First trial expiry (≈30 days after the first restaurant's first publication) |
 | F | — | Observability implementation checklist and costs | Checklist in doc 09 §13 | Launch |
-| G | D-24 | AWS infrastructure: ECS Fargate vs EC2, database hosting, networking, monitoring, operations; Terraform and GitHub Actions | Comparison in doc 10; decision stays open until reviewed | Start of infrastructure work (roadmap step T1) |
+| G | D-24 | AWS infrastructure: ECS Fargate vs EC2, database hosting, networking, monitoring, operations; Terraform and GitHub Actions | Comparison in doc 10, with equivalent-assumption cost bases and a technical validation checklist; all costs are estimates until verified in the AWS Pricing Calculator; decision stays open until reviewed | Staging infrastructure (roadmap step T3) |
 
 ### 2.2 Other open decisions
 
@@ -112,11 +112,11 @@ Proposals for A–E are in [`11-open-decision-proposals.md`](11-open-decision-pr
 | D-45 | Non-production hostnames | (a) `*.staging.menuly.co.in` with its own wildcard certificate (b) separate staging domain | (a); reserve `staging` as a slug | Infrastructure build |
 | D-22 | Photo rights and payment timing: may photos be published before the photography order is paid? When do rights transfer? Agreement wording | Business + legal | Founder + counsel; the system records payment and rights status either way | Publishing the first pilot photos |
 | D-52 | May items go live without an approved photo? | Yes with template placeholder / No | Yes; placeholder is a neutral graphic, never a stock food image | Public menu build |
-| D-53 | Languages in the first pilot | English-only thin release; translations after validation / include translations now | English-only thin release (build order, D-29); confirm | Thin-release freeze |
+| D-53 | Languages in the first pilot | English-only thin release; translations after validation / include translations now | English-only thin release (build order, D-29). **Open: not confirmed** | Thin-release scope freeze (before T12) |
 | D-37 | Templates and font catalog (thin release needs exactly one template) | Founder choice | Pick one template suited to mixed restaurant types; choose the remaining 2–4 after the pilot | Public menu build |
-| D-73 | Scope of ON-4 ("team time to first publish ≤ 4 h for ≤ 60 items") now that photography is in the pilot | (a) Exclude photography time, report it separately (b) Include it and revise the target | (a): the 4-hour target was accepted when photos were excluded; 60 photos at ~20 min editing alone exceed 4 h | Before the first restaurant onboards |
-| D-47 | Out-of-hours emergency contact | Founder / rota | Founder by phone until a rota exists | Launch |
-| D-27 | Backup retention, RPO/RTO, Multi-AZ | | PITR 14 days, RPO ≤ 15 min, RTO ≤ 4 h, single-AZ for pilot | Infrastructure build |
+| D-73 | Scope of ON-4 ("team time to first publish ≤ 4 h for ≤ 60 items") now that photography is in the pilot | (a) Four-hour target covers menu entry only; photography reported separately (b) Include photography and revise the target | **Open.** Founder instruction (2026-12-10): photography effort is **measured separately** from the four-hour menu-entry target while this stays open. How the target is finally defined and how total onboarding effort is reported are not decided | Before the first restaurant onboards |
+| D-47 | Out-of-hours emergency contact | Founder / rota / named team member | Founder by phone until a rota exists. **Open until the founder explicitly confirms the named contact**; this recommendation is not a confirmation | Launch (T15) |
+| D-27 | Backup retention, RPO/RTO, Multi-AZ | PITR window; RPO; RTO; when to move to Multi-AZ | **Proposed values, not approved:** PITR 14 days, RPO ≤ 15 min, RTO ≤ 4 h, single-AZ for pilot. Restore drills measure actual RPO and RTO; results are compared with targets only after the founder confirms them | Production backup configuration (T15); drill pass/fail (T14) |
 | D-17 | English as canonical content language (implied by D-18, not explicitly confirmed) | | Confirm English canonical | Translations stage |
 | D-51 | How each restaurant's owner-approved languages are recorded | | Owner selects the languages they will approve during onboarding; changes audited | Translations stage |
 | D-15 | Multiple menus per restaurant | One menu / several | One menu in Phase 1 | Catalog build |
