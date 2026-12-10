@@ -1,0 +1,5 @@
+docs/
+services/
+pnpm-lock.yaml
+**/dist/
+**/coverage/

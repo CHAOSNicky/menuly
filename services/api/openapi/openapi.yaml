@@ -1,0 +1,53 @@
+openapi: 3.1.0
+info:
+  title: Menuly API
+  version: 0.0.0
+  summary: Contract-first API for the Menuly public menu, restaurant dashboard and admin dashboard.
+  description: |
+    T2 skeleton: only the health endpoint is defined. Endpoints are added with
+    the steps that implement them (doc 03 §12). Errors use RFC 9457 problem
+    details.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /
+    description: Relative to the host that serves the API (doc 03 §4)
+security: []
+tags:
+  - name: operations
+    description: Health and operational endpoints.
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      summary: Liveness check
+      description: Returns 200 when the process is serving requests. Never cached.
+      tags: [operations]
+      responses:
+        "200":
+          description: The process is healthy.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "405":
+          description: Method not allowed.
+components:
+  schemas:
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status, version]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        version:
+          type: string
+          description: Release identifier (git SHA in CI builds).

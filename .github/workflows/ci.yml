@@ -1,0 +1,115 @@
+# Continuous integration (doc 06 T2; doc 10 §9).
+#
+# Security posture:
+# - Read-only GITHUB_TOKEN; no secrets, no AWS credentials and no deploy steps.
+#   Deployment jobs (GitHub OIDC to AWS, SSM Run Command) arrive in T3 and need
+#   the protected environments set up in P9.
+# - Every third-party action is pinned to a full commit SHA; Dependabot updates them.
+# - Checkout does not persist credentials.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go — format, vet, lint, test, vulnerabilities
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/api/go.mod
+          cache-dependency-path: services/api/go.sum
+      - name: Format, vet and lint
+        run: make go-lint
+      - name: Unit tests (race detector)
+        run: make go-test
+      - name: Event-registry check
+        working-directory: services/api
+        run: go test -count=1 -run TestRegistryIsValid ./internal/audit/
+      - name: Vulnerability scan
+        run: make go-vuln
+
+  database:
+    name: Migrations and row-level security check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17.12-alpine3.25@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+        env:
+          # Throwaway CI database reachable only from this job; no password stored.
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: menuly_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d menuly_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres@localhost:5432/menuly_ci?sslmode=disable
+      MENULY_TEST_DATABASE_URL: postgres://postgres@localhost:5432/menuly_ci?sslmode=disable
+      MENULY_ENV: test
+    defaults:
+      run:
+        working-directory: services/api
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/api/go.mod
+          cache-dependency-path: services/api/go.sum
+      - name: Apply migrations
+        run: go run ./cmd/menuly migrate up
+      - name: Migration status
+        run: go run ./cmd/menuly migrate status
+      - name: RLS-coverage check
+        run: go run ./cmd/rlscheck
+      - name: Database integration tests
+        run: go test -count=1 ./internal/dbcheck/
+
+  web:
+    name: Front end — format, lint, typecheck, test, OpenAPI, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install (lockfile must be up to date)
+        run: pnpm install --frozen-lockfile
+      - name: Format check
+        run: pnpm format:check
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Unit tests
+        run: pnpm test
+      - name: OpenAPI lint
+        run: pnpm openapi:lint
+      - name: Build
+        run: pnpm build

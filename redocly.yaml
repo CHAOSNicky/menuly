@@ -1,0 +1,6 @@
+extends:
+  - recommended-strict
+
+rules:
+  # The skeleton has no authenticated endpoints yet; security schemes arrive with T5.
+  security-defined: off

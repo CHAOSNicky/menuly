@@ -1,0 +1,17 @@
+{
+  "name": "@menuly/public-menu",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Customer-facing menu at {slug}.menuly.co.in. Strict size budget (doc 02 §6.1).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

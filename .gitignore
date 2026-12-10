@@ -1,0 +1,22 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+/services/api/bin/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+/dev/seaweedfs/s3.json
+*.pem
+*.key
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+
+# Logs
+*.log

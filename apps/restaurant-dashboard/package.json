@@ -1,0 +1,17 @@
+{
+  "name": "@menuly/restaurant-dashboard",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Restaurant dashboard at app.menuly.co.in. English and Kannada UI from T5 (D-28).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}
