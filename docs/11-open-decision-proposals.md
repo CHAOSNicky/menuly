@@ -1,6 +1,6 @@
 # 11 — Proposals for Open Decisions A–E
 
-**Status:** Proposals only. **None of these is approved.** Each ends with the decision the founder needs to make. Legal points are my understanding, not legal advice; counsel must confirm them (D-71).
+**Status:** Proposals only. **None of these is approved.** Each ends with the decision the founder needs to make. **Update 2026-12-10:** the core of §E was decided by the founder as D-04 (see the note at the top of §E); the rest of §E is kept as history and as input to the open items D-04a–c. Periods proposed in §C and §E are inputs for counsel, not deletion periods (D-31). Legal points are my understanding, not legal advice; counsel must confirm them (D-71).
 
 ---
 
@@ -60,7 +60,7 @@ The first-pilot restriction stays in force: only restaurant-level QR opens and m
 
 ## C. Log retention and statutory retention by data category (D-49)
 
-The technical setting stays **180 days** for application and operational logs, provisionally (confirmed). Categories that may carry **different** legal obligations, for counsel to confirm:
+The technical setting stays **180 days** for application and operational logs, and audit trails at least **3 years**, provisionally (D-49, partly confirmed). Categories that may carry **different** legal obligations, for counsel to confirm. The "proposed technical setting" column is input for counsel; no deletion period applies until counsel confirms it (D-31):
 
 | Data category | Where | Possible obligation (to confirm) | Proposed technical setting until confirmed |
 |---|---|---|---|
@@ -68,9 +68,9 @@ The technical setting stays **180 days** for application and operational logs, p
 | Security logs (auth events, CloudTrail, break-glass access) | DB events, CloudTrail, RDS logs | CERT-In 180 days minimum; incident investigations may need longer | CloudTrail 1 year; auth events with audit trail (≥ 3 years) |
 | Audit trail and approval records (including external approval evidence) | `audit_logs`, `approvals`, evidence in S3 | No specific statute identified; contract disputes are generally subject to the Limitation Act, 1963 (typically 3 years for contract claims) | ≥ 3 years (confirmed minimum), subject to legal review |
 | Invoices, payments, GST records | Billing tables (later), accounting system | **CGST Act, 2017:** accounts and records generally kept for about 6 years (72 months from the annual return due date). **Companies Act, 2013:** books of account for 8 years | Retain for the period counsel/CA specifies; never auto-purge |
-| Photography contracts and rights records | `service_records`, contracts | Contract/limitation periods; ownership-after-payment terms (D-22) | Life of account + 3 years (proposal) |
+| Photography contracts and rights records | `service_records`, contracts | Contract/limitation periods; ownership or licensing terms in the signed agreement (D-22) | Life of account + 3 years (proposal) |
 | Restaurant account data (owners, staff) | DB | DPDP: erase when the purpose ends, unless law requires retention | Life of account; then per D-31 |
-| Restaurant menu content and photos | DB, S3 | Contract with the restaurant; restaurant owns photos after payment | Life of account; deletion only by explicit, approved process (see E) |
+| Restaurant menu content and photos | DB, S3 | Contract with the restaurant; restaurant ownership after payment is business intent only, subject to the signed agreement and counsel (D-22) | Life of account; deletion only by explicit, approved process (see E) |
 | Team time logs and support logs | Google Sheets | DPDP purpose limitation (employee/contractor data) | Life of pilot + 3 years, then review |
 | Customer access-log data (IP, user agent) | Logs bucket | CERT-In vs DPDP minimisation | 180 days; aggregates only after that |
 | Backups | RDS PITR, snapshots, monthly exports | Backups contain all of the above; erasure requests interact with backup retention | PITR 14 days; monthly exports 12 months; document how erasure applies to backups |
@@ -107,6 +107,8 @@ The technical setting stays **180 days** for application and operational logs, p
 
 ## E. Trial expiry and subscription expiry (D-04)
 
+> **Decided (D-04, confirmed 2026-12-10):** after the 30-day trial the public menu is paused; the same QR shows a neutral paused page; the dashboard is read-only; data and photos are preserved; a 30-day recovery period follows in which the restaurant can subscribe and reactivate without rebuilding; permanent deletion follows a separate retention and legal policy. **This supersedes the grace period, the 12-month paused retention and the deletion procedure proposed below.** Still open: how the pause is triggered during and after the pilot and whether extensions are allowed (D-04a), the state after the recovery period (D-04b), and a separate policy for lapsed paid subscriptions (D-04c). The text below is history.
+
 ### Constraints (confirmed)
 30-day trial from the first successful publication, never restarted (D-05). No destructive deletion. Never silently break permanent QR identities. Consider customer experience, data preservation, billing, reactivation and accidental data loss.
 
@@ -139,4 +141,4 @@ During the pilot, the system **records** trial dates and **shows** expiry status
 3. Retention period in paused state (proposal 12 months), subject to counsel.
 4. Whether pilot restaurants get an extended trial by agreement (the 30-day rule would still be recorded).
 
-**Decision needed:** approve or amend the lifecycle and sub-questions before the first pilot restaurant reaches day 30. Implementation of automatic transitions waits for this decision.
+**Decision status:** core lifecycle decided (D-04). Sub-questions 1 and 3 are superseded by D-04 (no grace period before the pause; recovery period 30 days; deletion per the retention policy). Sub-question 2 is answered by D-04 (neutral paused page). Sub-question 4 is part of D-04a (open). Lapsed paid subscriptions need their own policy (D-04c, open).

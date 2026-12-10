@@ -1,6 +1,6 @@
 # 08 — Pilot Success Criteria (Thin End-to-End Release)
 
-**Status:** **Accepted by the founder on 2026-12-10** (D-65), including the targets. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, support hours, per-restaurant four-week windows). New criteria added in this update (PH-*, RV-8, PB-9, PB-10) are **proposed** and marked "(new, proposed)" until the founder confirms them.
+**Status:** **Accepted by the founder on 2026-12-10** (D-65), including the targets. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, support hours, per-restaurant four-week windows). New criteria added in this update (PH-*, RV-8, PB-9, PB-10) are **proposed** and marked "(new, proposed)" until the founder confirms them. Updated again on 2026-12-10 for the second founder response: the four Phase 1 languages are in the thin release (D-53); the criteria themselves are unchanged (R2: criteria remain as documented).
 **Scope guard:** This document adds **no product features**. Every measurement uses data the thin release already produces (audit log, workflow timestamps, publications, structured logs) or internal operations tooling (scripts, spreadsheets, CDN logs, an issue tracker).
 
 ---
@@ -10,12 +10,13 @@
 | In the thin release | Later in Phase 1 (after pilot validation) |
 |---|---|
 | Internal team creates restaurant, invites owner; owner invites manager/staff | AI menu extraction |
-| Manual category/item entry; price entries (Half/Full etc.), price on request, tax display | Translations (pilot is English-only; D-53 to confirm) |
+| Manual category/item entry; price entries (Half/Full etc.), price on request, tax display | AI translation drafts and AI menu extraction (D-25) |
+| **Translations: English, Kannada, Hindi, Tamil; owner-selected languages approved by the owner, others by Menuly; English fallback** (D-53, D-51, D-18) | |
 | Fast updates of price and availability by authorized restaurant users | Customer-side analytics beyond QR opens and visits |
 | Governed content and branding approved by the owner ("Save Changes & Approve" / "Save as Draft"; external approvals recorded with evidence) | Restaurant analytics dashboard |
-| **Photography: restaurant-supplied and team-captured photos, editing, previews, owner approval** | Subscription automation (expiry behaviour pending D-04) |
+| **Photography: restaurant-supplied and team-captured photos, editing, previews, owner approval** | Subscription automation beyond the D-04 policy (pause trigger D-04a, post-recovery D-04b, paid lapse D-04c) |
 | **Explicit publish by an authorized Menuly team member**; immutable snapshots; rollback | Additional templates, search, filters, featured sections |
-| One public template, English, on `{slug}.menuly.co.in` | Printable QR poster |
+| One public template with a manual language selector, on `{slug}.menuly.co.in`; neutral paused page after trial expiry (D-04) | Printable QR poster |
 | Permanent QR `menuly.co.in/q/{code}` and PNG/SVG download | |
 
 ## 2. How to read the criteria
@@ -44,7 +45,7 @@ Full event names, fields, sources and retention are specified in [`09-pilot-obse
 | Support log (spreadsheet: channel, restaurant, category, time to resolve) | Process | support load |
 | Observed usability sessions (script in §7) and short owner interviews | Process | review/approval and update experience |
 
-Team time log activity categories: `account_setup`, `data_collection`, `data_entry`, `content_writing`, `photo_shoot`, `photo_editing`, `photo_travel`, `review_chasing`, `external_approval_recording`, `publishing`, `qr_print_install`, `support`, `bug_workaround`, `other`. Each entry is also tagged `phase = onboarding` (before first publication) or `phase = recurring` (after), so the two kinds of effort are reported separately.
+Team time log activity categories: `account_setup`, `data_collection`, `data_entry`, `content_writing`, `photo_shoot`, `photo_editing`, `photo_travel`, `translation`, `review_chasing`, `external_approval_recording`, `publishing`, `qr_print_install`, `support`, `bug_workaround`, `other`. Each entry is also tagged `phase = onboarding` (before first publication) or `phase = recurring` (after), so the two kinds of effort are reported separately.
 
 ## 4. Criteria by area
 
@@ -110,7 +111,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | QR-6 | M | Public menu availability | ≥ 99.5% per month; monitor in place before launch | Synthetic check every 1 min per pilot restaurant | Menu down = restaurant has no menu |
 | QR-7 | I | Field time-to-menu in each restaurant (scan → menu readable) on a low-cost Android phone using the venue's real mobile signal | Median ≤ 4 s, worst ≤ 8 s over 5 scans per restaurant | Team performs scans at installation and in week 3; screen-recorded timing | Lab numbers miss basements, crowded networks and in-app browsers |
 | QR-8 | I | Menu loads per restaurant per week and share arriving via QR | Report only; no target | CloudFront logs (`/q/*` vs direct) | First evidence that customers actually scan (handover §19) |
-| QR-9 | I | Error rate on public endpoints | < 0.5% 5xx responses | CloudFront/ALB logs | Detects problems users do not report |
+| QR-9 | I | Error rate on public endpoints | < 0.5% 5xx responses | CloudFront and origin logs | Detects problems users do not report |
 
 ### 4.6 Menu update and republishing workflow
 
@@ -219,8 +220,10 @@ Run with each of the first 5 owners and at least one staff member per restaurant
 
 Exit interview (5 minutes): ease rating (1–5) for updating prices, reviewing content, and the public menu; "What would stop you using this?"; "What did you ask the Menuly team to do for you?"
 
+**Language usage and dish-detail browsing (D-23):** these pilot research questions are answered **through interviews only** — owner and staff are asked which menu languages customers used or asked about, and whether customers open dish details. No language-preference or dish-view analytics are collected in the first pilot. Answers are recorded per restaurant in the review notes, not as metrics.
+
 ## 8. Decisions and prerequisites
 
 Resolved on 2026-12-10: targets accepted; final review after every restaurant has ≥ 4 weeks live; photography included; support hours and roles; issue tracker (GitHub Issues) and time log (Google Sheets, Pilot Operations Owner).
 
-Still open (see `07-decision-register.md`): confirm the new proposed criteria (PH-1…PH-10, RV-8, PB-9, PB-10) and usability tasks T7–T8; out-of-hours emergency contact (D-47); D-53 (English-only pilot).
+Still open (see `07-decision-register.md`): confirm the new proposed criteria (PH-1…PH-10, RV-8, PB-9, PB-10) and usability tasks T7–T8; out-of-hours emergency contact (D-47); ON-4 scope (D-73; photography measured separately meanwhile). Resolved since: four Phase 1 languages in the pilot (D-53); time-log category `translation` added so translation effort is reported, not hidden (a measurement detail, not a new criterion).

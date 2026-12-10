@@ -1,7 +1,30 @@
 # 10 — AWS Infrastructure Options (Cost-Optimised Comparison)
 
-**Status:** For founder review. **Decision D-24 is open.** Neither ECS Fargate nor EC2 is assumed. Nothing here is approved.
+**Status:** Updated 2026-12-10 after the founder's second consolidated response and corrections. **D-24 is partly confirmed:** the architecture **direction** is confirmed (§0); cost verification and technical validation (gates V1–V7) are **mandatory and not completed**. The direction is **not** permission to provision infrastructure. §1–§10 keep the original comparison as history; §11–§13 record the confirmed operational decisions, the open environment-separation choice and residual risks.
 **Region:** AWS Mumbai `ap-south-1` (confirmed, D-59).
+
+## 0. Confirmed direction (D-24) and current estimate
+
+**Confirmed direction (R2):** AWS Mumbai; EC2 `t4g.small` initially, single-AZ, CloudFront → instance as a direct origin (no ALB initially); public application subnet with an Elastic IP; RDS PostgreSQL Single-AZ in a private database subnet; CloudFront in front of the application; private S3 buckets; OpenTofu; GitHub Actions with OIDC; AWS WAF deferred during the pilot; staging and production resources separated (method open, D-80).
+
+**Mandatory gates (confirmed; none completed):** V1 Pricing Calculator verification · V2 technical validation (§6) · V3 application and image-processing benchmark · V4 EC2 replacement and recovery (incl. Elastic IP reassociation and origin HTTPS certificate handling) · V5 database recovery with measured RPO/RTO · V6 application rollback · V7 documented residual risks (§13). **Sequencing open (D-24a):** R2 says the gates are mandatory before infrastructure work; V3–V6 need running infrastructure, so how they are performed needs a founder decision (R3 selection: V1 and a desk review of §6 before T3; V2–V6 on staging; production only after all seven).
+
+**Production estimate for the confirmed direction (estimate, V1 not done):**
+
+| Line item | Estimate (USD/month) |
+|---|---|
+| EC2 `t4g.small` ✔ (≈ 0.0112/h) running API + worker | ≈ 8–9 |
+| gp3 root volume 20–30 GB | ≈ 2–3 |
+| 1 Elastic IP | ≈ 3.65 |
+| RDS PostgreSQL Single-AZ (class open, D-24b; db.t4g.small ✔ assumed) + 20 GB gp3 | ≈ 33–36 |
+| Common components (§2), WAF deferred | ≈ 35–50 |
+| **Total** | **≈ 82–102** |
+
+Burstable CPU: image processing on `t4g.small` (2 vCPU burstable, 2 GiB) may exhaust CPU credits or memory; V3 decides whether the size holds. Staging is extra (§5; approach open, D-24b).
+
+**Open sub-items (D-24b):** staging operating approach (§5), RDS instance class, secrets store (SSM Parameter Store vs Secrets Manager), origin TLS certificate source and renewal on the instance (V4).
+
+---
 
 **All costs in this document are estimates.** They stay estimates until each line is verified in the AWS Pricing Calculator for `ap-south-1`. A few unit prices were checked against third-party price trackers on 2026-12-10 (marked ✔, sources at the end). The others (marked ≈) come from general AWS pricing knowledge and may differ in `ap-south-1` today. All figures are USD per month, on-demand, excluding GST. Approving the documents (P1) does not approve any figure here (doc 12 §1.1).
 
@@ -53,6 +76,8 @@ To compare like with like, both options use the same network design:
 
 ## 4. Cost comparison on equivalent bases (estimates)
 
+> **History:** §1–§10 are the comparison made while D-24 was open. The confirmed direction corresponds to **B1 (EC2 direct origin)**, now sized on `t4g.small` (§0) instead of `t4g.medium`.
+
 The earlier comparison set Option A (two tasks across AZs behind a load balancer) against Option B (one instance, no load balancer). Those have **different availability**, so the cost gap overstated the difference. Two equivalent bases are shown instead.
 
 ### Basis 1 — Single compute instance, single-AZ compute (same availability in A and B)
@@ -103,9 +128,9 @@ The earlier comparison set Option A (two tasks across AZs behind a load balancer
 | Stopped when idle (tasks scaled to zero / instance stopped; RDS stopped up to 7 days at a time) | ≈ 30–60 | ≈ 15–30 |
 | Database in a container on the staging compute; temporary RDS restored from a snapshot only for drills | n/a for Fargate without extra storage work | ≈ 10–20 |
 
-## 6. Technical validation checklist (run before D-24 is closed, and again before launch)
+## 6. Technical validation checklist (gate V2; also covers V3, V4 and V6) — not completed
 
-Each check needs evidence (log, timing, screenshot) recorded in the D-24 decision record. Checks marked **B** apply only to EC2 options; **A** only to Fargate; others apply to both.
+Each check needs evidence (log, timing, screenshot) recorded in the D-24 decision record. With the EC2 direction confirmed, checks marked **B** apply; checks marked **A** (Fargate) no longer apply and are kept as history. When each check runs depends on D-24a (open).
 
 ### 6.1 EC2 replacement (B)
 - [ ] Auto Scaling group (min = max = desired) with EC2 and application health checks; a launch template with IMDSv2 required.
@@ -129,7 +154,7 @@ Each check needs evidence (log, timing, screenshot) recorded in the D-24 decisio
 - [ ] (B, staging only) if PostgreSQL runs in a container, its data is documented as disposable and never used for drills.
 
 ### 6.4 Photo-processing capacity
-- [ ] Benchmark on the chosen size (t4g.medium / t4g.small or the Fargate worker size): a 50 MP HEIC and a 12 MP JPEG through validation and all renditions; record time and peak memory.
+- [ ] (V3) Benchmark on `t4g.small` (D-24): a 50 MP HEIC and a 12 MP JPEG through validation and all renditions; record time and peak memory.
 - [ ] Batch test: 60 photos uploaded together are fully processed within a recorded time (proposal ≤ 15 min) without the API slowing (p95 under 1.5 s during the batch).
 - [ ] Container memory limits set (e.g. API and worker separately) so an image job cannot starve the API.
 - [ ] Worker concurrency limit set; oversized images rejected before decode (pixel limit).
@@ -152,12 +177,13 @@ Each check needs evidence (log, timing, screenshot) recorded in the D-24 decisio
 
 ### 6.7 Deployment rollback
 - [ ] Images tagged by git SHA and referenced by digest; the last N releases retained in ECR.
-- [ ] Deploy runs health checks on the new version before routing traffic to it; failure triggers automatic rollback.
+- [ ] Deploys run through SSM Run Command (no SSH) with manual approval for production (D-75). With one instance and no ALB there is no load balancer to switch traffic: either the instance runs a local reverse proxy that starts the new container, health-checks it and then switches (old container kept for instant rollback) **[R]**, or a brief dashboard outage per deploy is accepted and recorded as a residual risk (§13). Public menus are covered by `stale-if-error` either way.
+- [ ] Database migrations run as a separate, controlled migration job before the new version starts (D-75).
 - [ ] Database migrations are expand/contract, so the previous application version runs against the new schema.
 - [ ] Manual rollback drill: from the decision to the previous version serving traffic, timed (target ≤ 15 min, doc 08 drill 5).
 - [ ] Instance/task replacement always uses the currently approved release (recorded in SSM), never "latest".
 
-## 7. Recommendation (not approved)
+## 7. Recommendation made while D-24 was open (history; superseded by the D-24 direction)
 
 1. If the founder accepts **single-AZ compute** for the pilot: **B1 (EC2 direct origin)**, provided every B-specific check in §6 passes. Estimated saving versus A1: ≈ 30–45 per month.
 2. If the founder wants **compute in two AZs** (Basis 2), or prefers never to manage an operating system: **A2 (Fargate)**. Estimated extra cost versus B2: ≈ 0–15 per month, with no host patching.
@@ -165,7 +191,7 @@ Each check needs evidence (log, timing, screenshot) recorded in the D-24 decisio
 4. Whichever is chosen, keep one container image and the same IaC structure so a later move is a configuration change.
 5. Verify every figure in the AWS Pricing Calculator for `ap-south-1` before deciding.
 
-## 8. Terraform evaluation
+## 8. Infrastructure-as-code evaluation (history; **OpenTofu** confirmed, D-24)
 
 | Criterion | Terraform / OpenTofu | AWS CDK (TypeScript) |
 |---|---|---|
@@ -178,11 +204,13 @@ Each check needs evidence (log, timing, screenshot) recorded in the D-24 decisio
 ## 9. GitHub Actions evaluation
 
 - **Authentication:** OpenID Connect to an AWS IAM role per environment; no long-lived AWS keys in GitHub.
-- **Pipelines:** pull request → lint, unit and integration tests, OpenAPI and event-registry checks, Lighthouse CI (public-menu changes only), Terraform plan. Merge to `main` → build once, push to ECR, deploy to staging, smoke tests. Production → same image, manual approval through a protected environment, migrations as a separate step, `release.deployed` event.
+- **Pipelines:** pull request → lint, unit and integration tests, OpenAPI and event-registry checks, Lighthouse CI (public-menu changes only), OpenTofu plan, Dependabot updates (D-76). Merge to `main` → build once, push to ECR (image scanning on, referenced by immutable digest), deploy to staging through SSM Run Command, staging smoke tests; Playwright critical journeys and k6 load/stress tests on staging (D-75, D-77). Production → same image, manual approval through a protected environment, migrations as a separate step, `release.deployed` event.
 - **Cost (estimate):** ≈ 1,500–2,500 CI minutes/month during active development; check the account plan's included minutes and per-minute price.
-- **Recommendation (not approved):** GitHub Actions (the repository is on GitHub, D-68).
+- GitHub Actions with OIDC and separate staging and production roles: **confirmed** (D-24, D-74).
 
-## 10. Decision checklist for D-24
+## 10. Decision checklist for D-24 (status 2026-12-10)
+
+Resolved by the D-24 direction: items 1, 2, 5 (WAF deferred) and 6 (OpenTofu, GitHub Actions). Still open: item 3 (staging approach, D-24b), item 4 (RDS class, D-24b; Multi-AZ timing, D-27), item 7 (V1) and item 8 (V2). Original list:
 
 1. Availability basis: single-AZ compute (Basis 1) or two-AZ compute (Basis 2).
 2. Option A or B on that basis.
@@ -192,6 +220,41 @@ Each check needs evidence (log, timing, screenshot) recorded in the D-24 decisio
 6. Terraform/OpenTofu or CDK; GitHub Actions.
 7. Every price verified in the AWS Pricing Calculator for `ap-south-1`.
 8. Technical validation checklist (§6) passed for the chosen option, with evidence.
+
+## 11. Confirmed AWS operational decisions (D-74–D-79)
+
+Recorded from R2; the founder described them as previously agreed. Implementation notes marked **[R]** are recommendations.
+
+| ID | Decision | Implementation notes |
+|---|---|---|
+| D-74 | IAM Identity Center, individual identities, mandatory MFA; no shared human credentials; GitHub OIDC with separate staging and production roles | Root user MFA, no root keys (P7) |
+| D-75 | SSM Run Command for production deployments; no SSH; immutable ECR image digests; manual production deployment approval; separate, controlled migration job; expand/contract migrations | Release digest recorded in SSM; replacement instances use it, never "latest" **[R]** |
+| D-76 | ECR image scanning; Dependabot; Systems Manager Patch Manager. GuardDuty, Inspector, AWS Config and Cost Anomaly Detection deferred | Patch window outside support hours (Mon–Sat 9 AM–9 PM IST) **[R]** |
+| D-77 | Staging smoke tests, Playwright critical journeys, k6 load and stress tests | k6 runs against staging only **[R]** |
+| D-78 | CloudWatch monitoring and alerting; incident response and recovery procedures; cost tagging, monthly cost review, AWS Budgets | Tags `env`, `app`, `component` **[R]** |
+| D-79 | No routine EBS snapshots for application instances; rebuild from infrastructure definitions and versioned images; persistent data only in RDS and S3 | Root volume `DeleteOnTermination` (§6.3) |
+
+## 12. Environment separation (D-80, open)
+
+R2 confirms that staging and production resources are separated. **How** is open.
+
+| Option | Description | Risk |
+|---|---|---|
+| One account (R3 selection, not approved) | Separate VPCs, resources, tags, IAM roles and permission boundaries, separate OpenTofu state, separate GitHub OIDC roles | An IAM or OpenTofu mistake in one account can reach production data; account-level quotas (SES, CloudFront) are shared |
+| Separate accounts in one AWS Organization | Staging and production accounts; IAM Identity Center across both | Slightly more setup; strongest isolation |
+
+## 13. Residual risks (input to gate V7; not yet accepted)
+
+| Risk | Effect | Mitigation in the plan |
+|---|---|---|
+| Single EC2 instance, single AZ, no ALB | Instance or AZ failure stops dashboards and API until replacement | Auto Scaling group of one; public menus served from cache (`stale-if-error`, 24 h, D-46); V4 measures replacement time |
+| Single-AZ RDS | AZ failure needs a restore | PITR; restore drills measure RPO/RTO (V5, D-27) |
+| Burstable `t4g.small` | CPU credit exhaustion or memory pressure during photo batches slows the API | Worker concurrency and memory limits; credit alarms; V3 benchmark |
+| Deploys without a traffic switch | Brief dashboard outage per deploy unless a local switch is built | §6.7 |
+| Origin TLS on the instance | Certificate renewal or loss on replacement breaks CloudFront → origin | V4 |
+| WAF deferred | No managed edge rules | In-app rate limiting; revisit after the pilot |
+| Staging same-site with production | Staging builds on `*.staging.menuly.co.in` could toss cookies on `.menuly.co.in` | `__Host-` cookies, duplicate-cookie rejection, G3 tests incl. staging |
+| Environment separation in one account (if chosen) | Mistakes can reach production | §12 |
 
 ## Sources checked (2026-12-10)
 

@@ -1,6 +1,6 @@
 # 03 — System Architecture
 
-**Last updated:** 2026-12-10, after the founder's consolidated response.
+**Last updated:** 2026-12-10, after the founder's second consolidated response and corrections (statuses per `07-decision-register.md`).
 **Legend:** **[C]** confirmed · **[R]** recommendation awaiting approval · **[D-xx]** open decision (`07-decision-register.md`).
 
 ---
@@ -9,7 +9,7 @@
 
 **[C]** Go modular monolith (D-57) · React + TypeScript, PostgreSQL, S3, CloudFront (D-58) · AWS `ap-south-1` (D-59) · Redis only on demonstrated need (D-60) · monorepo (D-61) · multi-tenant from day one with a shared database · tenant-aware data access plus RLS · fast mobile public menu · three independently deployable frontends · background processing only where needed · auditable changes.
 
-**Open:** compute platform, database hosting, IaC and CI/CD are compared in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md) (D-24). This document describes the application architecture, which is the same for every infrastructure option.
+**Infrastructure (D-24, partly confirmed):** the direction is EC2 `t4g.small` (single-AZ, direct CloudFront origin, no ALB initially), RDS PostgreSQL Single-AZ, private S3, OpenTofu and GitHub Actions with OIDC. Cost verification and technical validation (V1–V7) are mandatory and **not completed**; see [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md). This document describes the application architecture; it does not authorize provisioning.
 
 ## 2. System context
 
@@ -31,7 +31,7 @@ flowchart LR
   ADM -->|static| S3W
   ADM -->|/api/*| API
 
-  API[Go API<br/>compute per D-24] --> PG[(PostgreSQL<br/>hosting per D-24)]
+  API[Go API<br/>EC2, D-24] --> PG[(PostgreSQL<br/>RDS, D-24)]
   WORKER[Go worker<br/>same binary] --> PG
   API -->|presigned uploads| S3V[(S3: private<br/>originals, masters, evidence)]
   WORKER --> S3V
@@ -44,8 +44,8 @@ flowchart LR
 
 | Deployable | Tech | Hosting | Notes |
 |---|---|---|---|
-| `services/api` mode `serve` | Go | Per D-24 (doc 10) | Stateless HTTP API for all apps |
-| `services/api` mode `worker` | Go, same artifact | Per D-24 | Background jobs on a Postgres-backed queue |
+| `services/api` mode `serve` | Go | EC2 `t4g.small` container (D-24 direction; validation open) | Stateless HTTP API for all apps |
+| `services/api` mode `worker` | Go, same artifact | Same instance (D-24 direction; V3 benchmark open) | Background jobs on a Postgres-backed queue |
 | `apps/public-menu` | React + TS, Vite | S3 + CloudFront | Strict size budget |
 | `apps/restaurant-dashboard` | React + TS, Vite | S3 + CloudFront | Mobile-first for price/availability and approvals |
 | `apps/admin-dashboard` | React + TS, Vite | S3 + CloudFront | Work queues, publishing, photography |
@@ -59,11 +59,12 @@ The API and worker are one binary with two modes, packaged as a container image 
 |---|---|---|
 | `menuly.co.in` | Main website and permanent QR links | `/q/*` → API (no caching); `/*` → static site |
 | `app.menuly.co.in` | Restaurant dashboard | `/api/*` → API; `/*` → dashboard bundle |
-| `admin.menuly.co.in` | Internal dashboard | `/api/*` → API; `/*` → admin bundle; WAF/IP rules optional |
+| `admin.menuly.co.in` | Internal dashboard | `/api/*` → API; `/*` → admin bundle; AWS WAF deferred during the pilot (D-24) |
 | `{slug}.menuly.co.in` | Public menus | `/api/public/*` → API (Host in cache key); `/img/*` → published images; `/*` → public-menu bundle |
-| `*.staging.menuly.co.in` etc. | Non-production | **[D-45]** |
+| `{slug}.staging.menuly.co.in`, `app.staging.menuly.co.in`, `admin.staging.menuly.co.in` | Staging (**[C]** D-45) | Same routing as production |
+| Staging main site and QR host | Staging | **[D-45a]** open; recommendation `staging.menuly.co.in` and `staging.menuly.co.in/q/{code}` |
 
-TLS: ACM certificate in `us-east-1` for CloudFront covering `menuly.co.in` and `*.menuly.co.in` (the wildcard covers `app`, `admin` and slugs; apex needs its own name). CloudFront allows the specific `app.` and `admin.` names on separate distributions alongside the wildcard distribution. Route 53 hosts the zone.
+TLS: ACM certificate in `us-east-1` for CloudFront covering `menuly.co.in` and `*.menuly.co.in` (the wildcard covers `app`, `admin` and slugs; apex needs its own name). CloudFront allows the specific `app.` and `admin.` names on separate distributions alongside the wildcard distribution. Route 53 hosts the zone. Staging has its own wildcard certificate `*.staging.menuly.co.in` (**[C]** D-45; it is not covered by `*.menuly.co.in`), plus the staging main-site name once D-45a is decided. Staging hosts are same-site with production, so the cookie and Host protections below apply to staging builds too, and the G3 cookie-tossing tests include a staging subdomain.
 
 **Same-domain security model.** Public menus and dashboards share the registrable domain `menuly.co.in`, so they are "same-site" in browser terms. Mitigations **[R]** (implementing D-01):
 1. Session cookies use the `__Host-` prefix (`__Host-menuly_app`, `__Host-menuly_admin`): `Secure`, `HttpOnly`, `Path=/`, **no `Domain` attribute**, so they are host-only and cannot be set or overwritten by any other subdomain.
@@ -74,7 +75,7 @@ TLS: ACM certificate in `us-east-1` for CloudFront covering `menuly.co.in` and `
 3c. Strict CORS: dashboards call the API same-origin, so no `Access-Control-Allow-*` headers are sent by default; any exception is an exact-origin allowlist entry, never a wildcard or a reflected `Origin`.
 3d. Host validation per route group (`admin.` → `/api/admin/*`; `app.` → restaurant APIs; `{slug}.` → `/api/public/*`; apex → `/q/*`); the origin accepts only CloudFront traffic carrying a secret header.
 4. Public menus never run restaurant-supplied HTML or scripts; all tenant text is escaped; strict CSP on every host.
-5. Reserved slugs **[R]**, final list **[D-02]**: `www`, `app`, `admin`, `api`, `q`, `static`, `assets`, `cdn`, `img`, `mail`, `email`, `smtp`, `status`, `help`, `support`, `docs`, `blog`, `staging`, `stage`, `dev`, `test`, `demo`, `beta`, `auth`, `login`, `account`, `billing`, `pay`, `menuly`, `security`, `legal`, `privacy`.
+5. Slugs are checked against a reserved-word list **[C]** D-02 (`staging` reserved, D-45). Proposed list **[R]**: `www`, `app`, `admin`, `api`, `q`, `static`, `assets`, `cdn`, `img`, `mail`, `email`, `smtp`, `status`, `help`, `support`, `docs`, `blog`, `staging`, `stage`, `dev`, `test`, `demo`, `beta`, `auth`, `login`, `account`, `billing`, `pay`, `menuly`, `security`, `legal`, `privacy`.
 
 ## 5. Backend module structure (Go)
 
@@ -102,7 +103,7 @@ services/api/
 │   ├── audit/                 # event registry, audit writer
 │   ├── opsjobs/               # probes, reconciliation, CDN rollup, reports
 │   ├── importer/              # (later) AI extraction
-│   ├── translation/           # (later)
+│   ├── translation/           # language approvers, translations, outdated marking, English fallback (thin release, D-53)
 │   └── analytics/             # (later) customer-side analytics
 └── test/                      # integration, isolation, permission suites
 ```
@@ -135,7 +136,7 @@ request
 - Capabilities are constants in a code registry (`catalog.price.update`, `catalog.availability.update`, `content.draft.edit`, `content.approve`, `content.external_approval.record`, `branding.draft.edit`, `photography.version.upload`, `publishing.publish`, `publishing.rollback`, `members.manage`, …).
 - Roles are rows in `roles` with `role_capabilities`; the predefined Owner/Manager/Staff and internal roles are seeded data. Handlers check capabilities, never role names. Custom roles later = new rows, no code change.
 - Internal access policy is a platform setting (`all_restaurants` now). The `assigned_restaurants` mode uses `internal_restaurant_assignments`, enforced in the same middleware for every endpoint.
-- Exact capability sets per role: **[D-41]** (`04-domain-model.md` §6).
+- Capability sets per role: **[C]** D-41 (`04-domain-model.md` §6); Staff "permitted menu details" **[D-41b]** and internal role seeding **[D-41a]** open.
 
 ### 6.2 Isolation layers
 | Layer | Control |
@@ -173,18 +174,19 @@ sequenceDiagram
   O->>A: Price Half 140 → 150 (fast update)
   A->>DB: update price entries + enqueue render (debounced 5 s)
   A->>DB: render S22 = B7 + live fields (no drafts, no newer approvals)
-  C->>A: GET /api/public/menu → S22
+  C->>A: GET /api/public/menus/{slug} → S22
 ```
 
 - **Fast update** renders from the **current baseline**. Items absent from the baseline are ignored; their price/availability is stored and appears only after a later full publish. It never reads `approved` revisions that are not in the baseline. This is the guarantee behind D-63.
-- **Full publish** shows the publisher a diff (items added/removed, governed fields changed, photos changed, branding changed) and requires confirmation. Scope: all currently approved content **[D-42]**.
+- **Full publish** shows the publisher a diff (items added/removed, governed fields changed, photos changed, branding changed) and requires confirmation. Scope: all currently approved content, excluding content awaiting owner or Menuly approval **[C]** D-42.
 - **Rollback** makes an earlier baseline current and renders a new public snapshot from it with current fast-update fields; the historical snapshots stay stored.
 - **First successful full publish** sets `restaurants.first_published_at` (never changed afterwards) and starts the 30-day trial (D-05).
 - The snapshot builder has one allow-list of public fields, validates against a JSON schema and fails closed (current snapshot stays live).
 
-### 7.3 Caching **[C]** D-70, window **[D-46]**
-- `GET /api/public/menu`: `Cache-Control: public, max-age=0, s-maxage=30, stale-while-revalidate=60, stale-if-error=86400` (24 h proposed) and an `ETag`. Propagation target ≤ 60 s without invalidations. If the origin fails, CloudFront keeps serving the last published snapshot for up to the `stale-if-error` window. The cached response is always a published, public-safe snapshot, so it is safe to serve; the risk is staleness of prices/availability, which the bounded window limits.
-- Emergency purge: a documented CloudFront invalidation of `/api/public/*` (affects all hosts; acceptable for emergencies) for wrongly published content.
+### 7.3 Caching **[C]** D-70, D-46 (24 h window, targeted purge)
+- `GET /api/public/menus/{slug}` **[R]** (the slug in the path must equal the slug of the `Host`, otherwise 404): `Cache-Control: public, max-age=0, s-maxage=30, stale-while-revalidate=60, stale-if-error=86400` (24 h, **[C]** D-46) and an `ETag`. Propagation target ≤ 60 s without invalidations. If the origin fails, CloudFront keeps serving the last published snapshot for up to the `stale-if-error` window. The cached response is always a published, public-safe snapshot, so it is safe to serve; the risk is staleness of prices/availability, which the bounded window limits.
+- **Emergency purge [C] D-46:** a Menuly Admin triggers a **targeted** invalidation for one restaurant (incorrect prices, harmful content, serious compliance issues); the action is audited (`cdn.invalidation_requested` / `cdn.invalidation_completed`). Broad `/*` invalidation is not the normal process. Design **[R]**: CloudFront invalidates by path and cannot target a `Host` value, so the public menu API carries the slug in its path and the purge invalidates `/api/public/menus/{slug}*`; harmful images are purged by their content-addressed `/img/{key}` paths. Runbook: fix the content first (rollback or fast update), check the origin is healthy (a purge during an origin outage removes the stale copy customers would otherwise see), then purge. Feasibility is part of V2.
+- **Slug change [C] D-02:** the old host permanently redirects to the new host. Mechanism **[R]**: a CloudFront Function with a key-value map of retired → current slugs returns `301` at the edge for the old public host; the map is updated when a slug changes; old slugs are never reused. Verified in V2.
 - `/q/*`: `Cache-Control: no-store`; every open reaches the API and is logged.
 - Images and bundles: content-hashed, immutable, one-year caching.
 - Draft previews: authenticated, `no-store`, never through the public distribution.
@@ -225,7 +227,7 @@ Postgres-backed queue (River) **[R]**: transactional enqueue, retries, unique/de
 | `ops.reconciliation` | Daily 04:00 IST |
 | `ops.cdn_rollup` | Nightly |
 | `ops.weekly_report` | Monday 06:00 IST |
-| `billing.trial_dates` | On first publish (records only; no expiry action until D-04) |
+| `billing.trial_dates` | On first publish: records trial dates; daily job flags trial expiry and recovery-period end and alerts the team (D-04). How the pause is triggered **[D-04a]** |
 
 Failed jobs are visible in the admin dashboard with retry/discard actions.
 
@@ -234,11 +236,11 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 | Area | Design |
 |---|---|
 | Passwords | Argon2id; minimum length 10 |
-| Internal 2FA **[C]** | TOTP (RFC 6238) mandatory for all internal users; secret encrypted at rest; 10 single-use recovery codes hashed; enrollment forced at first login; recovery by Platform Owner after out-of-band identity check, revoking all sessions; Platform Owner break-glass **[D-50]** |
+| Internal 2FA **[C]** | TOTP (RFC 6238) mandatory for all internal users; secret encrypted at rest; 10 single-use recovery codes hashed; enrollment forced at first login; recovery by Platform Owner after out-of-band identity check, revoking all sessions; Platform Owner recovery **[C]** D-50 (≥ 2 Platform Owners, offline recovery codes, audited procedure) |
 | Sessions | Random 256-bit token, SHA-256 stored; idle and absolute timeouts (admin 12 h absolute); revocation on password/2FA change |
 | Cookies **[C]** | `__Host-` prefix, Secure, HttpOnly, host-only, separate per app |
 | CSRF | Per-session CSRF token + exact Origin allow-list + custom header (SameSite not relied on) |
-| Rate limiting **[C]** | Edge rate rules (if WAF chosen, doc 10) + in-process token buckets + DB login-failure counters |
+| Rate limiting **[C]** | In-process token buckets + DB login-failure counters; AWS WAF deferred during the pilot (D-24) |
 | Uploads | §8 |
 | Secrets | AWS Secrets Manager or SSM Parameter Store (doc 10); never in the repository |
 | IAM | Separate roles for API and worker; API presigns only to `quarantine/`; worker writes renditions and published images |
@@ -264,14 +266,16 @@ REST + JSON, contract-first OpenAPI 3.1 with generated TS client and Go types; R
 | Branding | `POST .../branding/revisions` |
 | Media/photos | `POST .../uploads`, `POST .../uploads/{id}/complete`, `/api/admin/.../photo-jobs`, `.../photo-tasks/{id}/versions` |
 | Publishing (admin) | `GET /api/admin/restaurants/{rid}/publish-preview` (diff), `POST .../publications`, `POST .../publications/{id}/rollback` |
-| Public | `GET /api/public/menu`, `GET /q/{code}` |
+| Public | `GET /api/public/menus/{slug}` **[R]**, `GET /q/{code}` |
+| Emergency purge (admin) | `POST /api/admin/restaurants/{rid}/cdn-invalidations` (targeted, audited; D-46) |
+| Languages | `PUT .../language-approvers` (owner-selected languages, audited; D-51), translation CRUD and approvals |
 | QR | `GET .../qr?format=png|svg` |
 
 ## 13. Frontend architecture
-Unchanged: Vite + React + TS apps; shared packages `api-client`, `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for owners; managers/staff see "Submit for approval".
+Unchanged: Vite + React + TS apps; shared packages `api-client`, `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for owners; managers see "Submit for approval" (Staff editing of governed content depends on **[D-41b]**). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53).
 
 ## 14. Infrastructure
-Open (D-24). Options, costs, operational overhead, Terraform and GitHub Actions evaluation: [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md). Environments: `local` (docker compose: Postgres, MinIO, Mailpit), `staging` (hostnames D-45), `production`.
+D-24 direction (partly confirmed) and the confirmed AWS operations decisions D-74–D-79 are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory validation gates V1–V7 (not completed). Environments: `local` (docker compose: Postgres, MinIO, Mailpit), `staging` (hostnames D-45; separation method **[D-80]**), `production`. Deployment: immutable ECR image digests, SSM Run Command, manual production approval, separate migration job, expand/contract migrations (**[C]** D-75).
 
 ## 15. Observability and operations
 See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
