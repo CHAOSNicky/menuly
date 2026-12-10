@@ -177,7 +177,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 
 1. Publication builder fails → previous publication stays live.
 2. Database restored from backup to a new instance (point-in-time) → app works against it; isolation tests pass.
-3. API origin unavailable → public menu keeps serving the last cached snapshot (requires `stale-if-error` on the snapshot response, a configuration detail of the existing caching design) and shows no raw error page.
+3. API origin unavailable → public menu keeps serving the last published snapshot: from the edge cache (`stale-if-error`, D-46) and, for entries that were evicted, expired or never cached, from the S3 fallback copy through CloudFront origin failover (D-86, design proposed); no raw error page (static error page from S3, D-85). The drill includes an intentionally invalidated cache entry.
 4. Worker stopped for 15 min → jobs resume and catch up; propagation alert fires.
 5. Bad deploy → rolled back to the previous release within 15 min.
 6. Unknown, mistyped or retired slug → neutral page, no data from another restaurant.

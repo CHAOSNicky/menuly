@@ -40,7 +40,7 @@
 
 | # | Checklist item | Design status | What the documents say | Gap / T3 design work | Evidence needed (gate) |
 |---|---|---|---|---|---|
-| 1 | Auto Scaling group (min = max = desired = 1) with EC2 and application health checks; launch template with IMDSv2 required | **Partly covered** | Doc 10 §13: Auto Scaling group of one | Without a load balancer, the Auto Scaling group has only EC2 status checks. An **application** health check needs its own mechanism. **[R]** an on-instance watchdog calls `autoscaling:SetInstanceHealth` (IAM-scoped to this group) after repeated `/healthz` failures; a CloudWatch alarm on the canary notifies the team | V4: kill the app process; instance replaced without manual action |
+| 1 | Auto Scaling group (min = max = desired = 1) with EC2 and application health checks; launch template with IMDSv2 required | **Partly covered** | Doc 10 §13: Auto Scaling group of one | Without a load balancer, the Auto Scaling group has only EC2 status checks. An **application** health check needs its own mechanism. **[R]** an on-instance watchdog calls `autoscaling:SetInstanceHealth` (IAM-scoped to this group) after repeated `/healthz` failures; a CloudWatch alarm on the canary notifies the team. *Updated after R6:* the endpoints are now `/health/live` and `/health/ready` (D-84); under ECS on EC2 (D-81) the ECS container health check on `/health/live` restarts a hung task, and readiness gates the Elastic IP move on replacement (`origin-resilience-design.md` §3) | V4: kill the app process; instance replaced without manual action |
 | 2 | Terminate the instance during traffic; measure time to healthy (target proposal ≤ 10 min) | **Partly covered** | Target is a **proposal** in doc 10 §6 | Target needs founder confirmation to be pass/fail | V4: timed termination drill |
 | 3 | New instance bootstraps with no manual steps: image by digest from ECR, configuration from SSM, starts API and worker | **Partly covered** | D-75: approved release digest recorded in SSM; never "latest" | T3 must choose **[R]**: Amazon Linux 2023 arm64 AMI; API and worker as two containers of the same image under systemd; config and secrets read from SSM Parameter Store at start | V4: boot log shows digest pulled and both modes healthy |
 | 4 | Stable origin address after replacement (Elastic IP re-associated or origin DNS updated) | **Partly covered** | D-24: Elastic IP; D-24b: origin hostname | CloudFront custom origins take a **domain name**, not an IP: an origin hostname (e.g. `origin.menuly.co.in` and `origin.staging.menuly.co.in`) points at the Elastic IP. Boot script re-associates the Elastic IP; IAM permission `ec2:AssociateAddress` scoped to that allocation **[R]** | V4: CloudFront reaches the new instance with no CloudFront change |
@@ -119,16 +119,23 @@
 | F3 | Proposed targets in §6 | Confirm or change: replacement ≤ 10 min; 60-photo batch ≤ 15 min; API p95 < 1.5 s during the batch | Confirm as proposed | V3, V4 pass/fail |
 | F4 | Local object storage in docker compose (development only) | SeaweedFS (as in T2) or another S3-compatible emulator | Keep SeaweedFS; update doc 06 T2 wording at the next documentation pass | Nothing in AWS |
 
+**Founder answers (R6, 2026-12-10), recorded in the register:**
+- **F1:** recommendation accepted, ECS on EC2 with per-task roles and IMDS hop limit 1 → **D-81, Confirmed**. This raised an inconsistency with D-75 ("SSM Run Command" deploys), recorded as **open D-75a**.
+- **F2:** recommendation accepted, brief outage if measured ≤ 30 s, else local switch → **D-82, Confirmed** (measurement in V6).
+- **F3:** "reasonable initial targets to test", but measurement conditions must be confirmed before they become pass/fail → **D-83, Partly confirmed**; proposed conditions in `origin-resilience-design.md` §6.
+- **F4:** no answer recorded. Doc 06 T2 now describes the local SeaweedFS service as built; the choice is local only and still open for founder comment.
+- The founder also set four requirements on the gaps found here: health endpoints and readiness-gated replacement (D-84), static error pages hosted outside EC2 (D-85, item 6.1-6), a public menu fallback that survives cache eviction (D-86), and restricted origin-key storage evaluated in Secrets Manager (D-87, open D-24c). Designs: `origin-resilience-design.md` (draft).
+
 ## 4. Gate mapping after this desk review
 
 | Gate | Desk-review input | Status |
 |---|---|---|
 | V1 | `v1-pricing-calculator-inputs.md` | **Not completed** (inputs prepared) |
 | V2 | §6.1 items 4–6, §6.2, §6.3, §6.5, §6.6 items 1–3, 5 | **Not completed** |
-| V3 | §6.4 | **Not completed**; targets need F3 |
-| V4 | §6.1 items 1–5, §6.3 items 1–2 | **Not completed**; target needs F3 |
+| V3 | §6.4 | **Not completed**; targets are initial (D-83), measurement conditions open |
+| V4 | §6.1 items 1–5, §6.3 items 1–2; readiness gating (D-84), menu fallback (D-86) | **Not completed**; target initial (D-83); certificate storage open (D-24c) |
 | V5 | §6.6 item 4 | **Not completed** |
-| V6 | §6.2 item 4, §6.7 | **Not completed**; needs F2 |
-| V7 | Doc 10 §13 plus any risk accepted under F1/F2 | **Not completed** |
+| V6 | §6.2 item 4, §6.7 | **Not completed**; outage threshold set (D-82); mechanism open (D-75a) |
+| V7 | Doc 10 §13, including the risks added with D-82 and D-86 | **Not completed** |
 
 Per D-24a, T3 may start only after the founder has reviewed V1 and this desk review. That start still needs a separate authorization.

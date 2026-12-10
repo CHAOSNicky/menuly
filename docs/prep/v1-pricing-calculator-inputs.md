@@ -75,6 +75,11 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | | | S3 data events | 500,000/month (logs bucket only) | Doc 09 §10 |
 | P13 | Amazon SNS | Email notifications | 500/month | Alarm emails |
 | P14 | Amazon EventBridge Scheduler | Invocations | < 1,000/month | Scheduled jobs that need AWS triggers, if any |
+| P15 | Amazon ECS (EC2 launch type) | Cluster, services, tasks | No separate ECS charge for the EC2 launch type to my knowledge (verify); cost is the instance in P1 | D-81 (R6) |
+| P16 | AWS Secrets Manager | Secrets / API calls | 1 secret; ~5,000 API calls/month (API reads every few hours plus restarts) | **Only if D-24c is approved** (origin certificate and key); `origin-resilience-design.md` §2 |
+| P17 | AWS Lambda | Requests / duration | ~10 invocations/month, 512 MB, < 60 s each (certificate renewal) | Only if D-24c is approved; expected within the free allowance (verify) |
+| P18 | Amazon S3 (fallback copy and error pages) | Storage / requests | < 0.1 GB; ~20,000 PUT/month (one per rendered snapshot and QR change); GETs only during outages | D-85, D-86 (R6); included in P5 storage, add the PUTs |
+| P19 | Amazon CloudFront (origin groups, custom error responses) | — | No separate charge expected (verify); failover requests count as normal requests in P4 | D-85, D-86 (R6) |
 
 ## 2a. Staging group (D-24b: same shape as production, **stopped when idle**)
 
@@ -91,6 +96,7 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | S6 | Amazon CloudWatch | Logs / metrics / alarms | 0.5 GB; 10 metrics; 5 alarms | No canary on staging |
 | S7 | AWS KMS | Keys | 1 (separate staging key, D-80) | |
 | S8 | Amazon SES | Emails | 200/month | |
+| S9 | AWS Secrets Manager / Lambda | 1 secret; ~10 renewals/month | Only if D-24c is approved (separate staging secret and key, D-80) | |
 
 ## 2b. Account-level group
 

@@ -136,7 +136,11 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
   - **Measured RPO:** a marker row is written every minute before the simulated failure; RPO = time between the chosen failure point and the newest marker present after restore.
   - **Measured RTO:** time from declaring the incident to the application serving correct data again, verified by the isolation suite and a reconciliation run.
   - Results are recorded with timestamps and pass only if RPO ≤ 15 min and RTO ≤ 4 h (P6, D-27 confirmed).
-- [ ] Eight failure drills complete (doc 08 §4.8), including `stale-if-error` origin-down drill.
+- [ ] Eight failure drills complete (doc 08 §4.8), including the origin-down drill.
+- [ ] **Public menu fallback (D-86):** with the API origin stopped, the menu is served (a) from a warm cache entry, (b) after the cache entry expired, (c) after it was intentionally invalidated (evicted), and (d) for a menu never requested at that edge location; a paused restaurant shows the paused state; a forged host/slug pair returns 404 at the edge (scenarios R1–R10, `prep/origin-resilience-design.md` §5.7).
+- [ ] **Static error pages (D-85):** with the origin stopped, dashboards and unpublished menus show the static page from S3 within about 6 s, with no hang; the page loads no external resource (CSP checked).
+- [ ] **Readiness-gated replacement (D-84):** a terminated instance is replaced and the Elastic IP moves only after `/health/ready` passes; an instance with the database unreachable is not put into service. Measured against the D-83 targets once their measurement conditions are confirmed.
+- [ ] Deploy outage measured on staging; accepted only if ≤ 30 s, otherwise the local container switch is built (D-82).
 - [ ] Rollback to a previous publication ≤ 5 min (rehearsed).
 - [ ] Runbooks: restore, deploy rollback, publication rollback, pause menu, secret rotation, compromised account, targeted emergency CloudFront purge (D-46), Platform Owner recovery (D-50).
 

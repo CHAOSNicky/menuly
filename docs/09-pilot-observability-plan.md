@@ -176,7 +176,8 @@ Owner reminders sent over WhatsApp or phone are logged in the time log as `revie
 | `publication.photo_blocked` | A | `photo_version_id`, `missing` (`payment`, `usage_rights`) | D-22 publish gate |
 | `trial.started` | A | `first_published_at`, `trial_days`, `trial_ends_at` | D-05 |
 | `probe.propagation_measured` | B + `ops_probe_runs` | `changed_at`, `visible_at`, `latency_ms`, `outcome` | PB-6 |
-| `reconciliation.completed` | B + `ops_reconciliation_runs` | `restaurants_checked`, `checks_run`, `mismatch_count`. Checks: `snapshot_matches_baseline_and_live_fields`, `fast_update_matches_baseline`, `governed_fields_approved`, `no_unpublished_content_public`, `published_images_match_baselines`, `photo_assets_retained` | PB-1, PB-3, PB-9, PB-10, RV-1, PH-1, PH-2 |
+| `reconciliation.completed` | B + `ops_reconciliation_runs` | `restaurants_checked`, `checks_run`, `mismatch_count`. Checks: `snapshot_matches_baseline_and_live_fields`, `fast_update_matches_baseline`, `governed_fields_approved`, `no_unpublished_content_public`, `published_images_match_baselines`, `photo_assets_retained`, `fallback_matches_current_snapshot` (D-86, design proposed) | PB-1, PB-3, PB-9, PB-10, RV-1, PH-1, PH-2 |
+| `public_snapshot.fallback_write_failed` | B (alarm) | `restaurant_id`, `snapshot_no`, `error_code`, `attempt`. Proposed with D-86: the S3 fallback copy of the public snapshot could not be written | D-86 |
 | `reconciliation.mismatch_found` | B + `ops_reconciliation_runs` | `restaurant_id`, `check`, `detail` | PB-3 (alert) |
 
 ### 4.8 QR, public traffic and performance
@@ -573,7 +574,7 @@ Every item is **must-have before the first restaurant goes live** unless marked 
 | F20 | 5-minute uptime canary across all pilot restaurants | Canary green; failure alarm tested |
 | F21 | Hourly propagation probe on the `test` restaurant | `ops_probe_runs` shows p95 ≤ 60 s for 7 days before launch |
 | F22 | Daily reconciliation with all checks in §4.7 | Seeded mismatch (test restaurant) raises the alarm |
-| F23 | `stale-if-error` behaviour | Drill: stop the origin; public menu still served within the window |
+| F23 | `stale-if-error` and origin failover to the S3 fallback copy (D-86) | Drills R1–R10 in `prep/origin-resilience-design.md` §5.7: warm, expired and evicted cache entries; paused restaurant; forged host; QR; dashboard error page |
 
 ### 13.6 Reports and scorecards
 | # | Task | Verify |

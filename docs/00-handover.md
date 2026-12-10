@@ -74,6 +74,8 @@
 | Analytics (first pilot) | Restaurant-level QR opens and menu visits only; language and dish questions answered through interviews only | Confirmed | D-23 |
 | Technology | Go modular monolith, React + TypeScript, PostgreSQL, S3, CloudFront, AWS Mumbai, Redis only on need, monorepo | Confirmed | D-57–D-61 |
 | Infrastructure | EC2 `t4g.small` direct origin, RDS `db.t4g.small` Single-AZ, private S3, OpenTofu, GitHub OIDC, SSM Parameter Store, WAF deferred, one AWS account separated by VPC/IAM; mandatory validation gates V1–V7 **not completed** | Confirmed; gates pending | D-24, D-24a, D-24b, D-80 |
+| Origin resilience (R6) | API and worker as ECS tasks on the instance with separate task roles; brief deploy outage only if measured ≤ 30 s; `/health/live` and `/health/ready` with readiness-gated replacement; static error pages in S3; public menu fallback copy in S3 with CloudFront failover; private keys never in the repository. Designs are drafts for review | Confirmed requirements; designs proposed; test targets partly confirmed | D-81–D-87 |
+| Open from R6 | Origin certificate storage (Secrets Manager proposed); deploy mechanism under ECS; measurement conditions for the test targets; error-page wording and translations; QR behaviour during an outage | Open | D-24c, D-75a, D-83, D-85, D-86 |
 
 ## 4. Target customers and pilot
 
@@ -202,7 +204,7 @@ AI image enhancement with human approval; automated background replacement withi
 | Repository | Monorepo | Confirmed (D-61) |
 | Authentication | Email/password only in Phase 1; Google login later; phone OTP revisited after the pilot | Confirmed (handover; D-36) |
 | AI | Vision-capable LLM for extraction and translation drafts; provider chosen by a bake-off on real menus; team drafts until then | Confirmed (handover; D-25) |
-| Compute | EC2 `t4g.small`, single-AZ, CloudFront direct origin, no ALB initially; public app subnet with Elastic IP; origin certificate from Let's Encrypt (DNS-01), cached in SSM | Confirmed (D-24, D-24b) |
+| Compute | EC2 `t4g.small`, single-AZ, CloudFront direct origin, no ALB initially; public app subnet with Elastic IP; API and worker as ECS tasks with separate roles; origin certificate from Let's Encrypt (DNS-01), cached in SSM (storage open: Secrets Manager proposed) | Confirmed (D-24, D-24b, D-81); open (D-24c) |
 | Database hosting | RDS PostgreSQL `db.t4g.small` Single-AZ, private subnet | Confirmed (D-24, D-24b) |
 | Secrets | SSM Parameter Store (`SecureString`) | Confirmed (D-24b) |
 | Staging | Same shape as production; stopped when idle | Confirmed (D-24b) |
@@ -260,8 +262,9 @@ Testing strategy: [`06-implementation-plan.md`](06-implementation-plan.md) §3. 
 
 ## 22. What remains open (full list in the register §2)
 
-After the final decision round (R5) **no founder decision is open** except one input. What remains are gates and verifications, none completed:
+After the final decision round (R5) only one input was open. The founder's R6 answers added five open items (register §2.4). What remains are these decisions, gates and verifications, none completed:
 - **Input:** legal entity name (D-33); the brand Menuly is confirmed.
+- **Open from R6:** origin certificate and key storage, Secrets Manager proposed (D-24c); deploy mechanism under ECS on EC2 (D-75a); measurement conditions for the initial test targets (D-83); error-page wording, which was cut off in the founder's message, and its translations (D-85); QR behaviour during an origin outage (D-86). Proposals: `prep/origin-resilience-design.md`.
 - **Validation gates (D-24, sequence D-24a):** V1 Pricing Calculator; V2 technical validation; V3 benchmark; V4 EC2 replacement incl. Elastic IP and the Let's Encrypt origin certificate; V5 database recovery with measured RPO/RTO; V6 rollback; V7 residual risks.
 - **Legal gates:** legal review (D-71); photography agreement and onboarding terms (D-22); FSSAI allergen list and disclaimer check (D-16); final retention values (D-49, D-31); entity name in contracts and notices (D-33); later analytics only after legal review (D-23 B); Sentry data transfer, if used (D-26).
 - **Verifications:** Sentry free-plan terms (D-26); Google Workspace plan and price (D-48); Let's Encrypt DNS-01 issuance and renewal (D-24b, in V4).
@@ -297,6 +300,7 @@ Menuly is a multi-tenant SaaS with a managed content service, launching in Benga
 | 2026-12-10 | Repository note added: decision register takes precedence; 7-day trial superseded by 30 days. |
 | 2026-12-10 | Rewritten as the current project overview after the founder's second consolidated response and corrections. Original archived verbatim in `archive/00-handover-original.md`. |
 | 2026-12-10 | Updated for the founder's final decision round (R5): all remaining founder decisions confirmed (incl. Staff price updates, four internal roles, automatic pause at day 30, paid-lapse grace, offers in the pilot, two templates before the pilot, English/Kannada dashboards, FSSAI allergen list, infrastructure details D-24a/b and D-80, D-27 targets); only the legal entity name remains open. |
+| 2026-12-10 | Updated for the founder's R6 answers: D-81 (ECS on EC2, per-task roles), D-82 (deploy outage ≤ 30 s), D-83 (initial test targets, partly confirmed), requirements D-84–D-87 (health endpoints and readiness gating, static error pages, public menu fallback, private-key handling); open items D-24c, D-75a and the R6 parts of D-83, D-85, D-86. |
 
 **Main changes from the original handover** (history kept in the archive and in register §3):
 - Name: "Menu Content Studio" → working name "Menuly"; parent domain `menuly.co.in` decided.

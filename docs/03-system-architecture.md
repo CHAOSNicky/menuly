@@ -44,12 +44,14 @@ flowchart LR
 
 | Deployable | Tech | Hosting | Notes |
 |---|---|---|---|
-| `services/api` mode `serve` | Go | EC2 `t4g.small` container (**[C]** D-24; V1–V7 not completed) | Stateless HTTP API for all apps |
-| `services/api` mode `worker` | Go, same artifact | Same instance (**[C]** D-24; V3 benchmark not completed) | Background jobs on a Postgres-backed queue |
+| `services/api` mode `serve` | Go | ECS task on the EC2 `t4g.small` instance (**[C]** D-24, D-81; V1–V7 not completed) | Stateless HTTP API for all apps; `/health/live` and `/health/ready` (**[C]** D-84) |
+| `services/api` mode `worker` | Go, same artifact | Second ECS task on the same instance, own task role (**[C]** D-24, D-81; V3 benchmark not completed) | Background jobs on a Postgres-backed queue |
 | `apps/public-menu` | React + TS, Vite | S3 + CloudFront | Strict size budget; SPA with pre-rendered fallback page (**[C]** D-32) |
 | `apps/restaurant-dashboard` | React + TS, Vite | S3 + CloudFront | Mobile-first for price/availability and approvals; English and Kannada UI (**[C]** D-28) |
 | `apps/admin-dashboard` | React + TS, Vite | S3 + CloudFront | Work queues, publishing, photography; English and Kannada UI (**[C]** D-28) |
 | Main website | Static placeholder page | S3 + CloudFront | **[C]** D-54 |
+| Static error pages (`static/error-pages/`) | Self-contained HTML, no scripts | S3 + CloudFront custom error responses, never EC2 | **[C]** D-85 (requirement); wording open; hosting **[R]** |
+| Public menu fallback copy | Current public snapshot JSON per restaurant | Private S3 bucket, CloudFront origin-group secondary | **[C]** D-86 (requirement); design **[R]** |
 
 The API and worker are one binary with two modes, packaged as a container image so it can run on any option in doc 10.
 
@@ -188,6 +190,8 @@ sequenceDiagram
 - **Emergency purge [C] D-46:** a Menuly Admin triggers a **targeted** invalidation for one restaurant (incorrect prices, harmful content, serious compliance issues); the action is audited (`cdn.invalidation_requested` / `cdn.invalidation_completed`). Broad `/*` invalidation is not the normal process. Design **[R]**: CloudFront invalidates by path and cannot target a `Host` value, so the public menu API carries the slug in its path and the purge invalidates `/api/public/menus/{slug}*`; harmful images are purged by their content-addressed `/img/{key}` paths. Runbook: fix the content first (rollback or fast update), check the origin is healthy (a purge during an origin outage removes the stale copy customers would otherwise see), then purge. Feasibility is part of V2.
 - **Slug change [C] D-02:** the old host permanently redirects to the new host. Mechanism **[R]**: a CloudFront Function with a key-value map of retired → current slugs returns `301` at the edge for the old public host; the map is updated when a slug changes; old slugs are never reused. Verified in V2.
 - `/q/*`: `Cache-Control: no-store`; every open reaches the API and is logged.
+- **Origin outage fallback [C] D-86 (requirement), design [R]** (`prep/origin-resilience-design.md` §5): `stale-if-error` covers only objects still in the edge cache, and CloudFront may evict them before 24 h. The worker therefore writes each successfully rendered public snapshot to a private S3 fallback copy after the database commit (never before, so a failed render keeps the previous copy). A CloudFront origin group serves `/api/public/menus/*` and `/q/*` from that copy when the API origin fails (connection failure, timeout, 500/502/503/504). The slug/host check runs in the CloudFront Function at the edge so the fallback can never serve another restaurant's menu. Tested with a warm, an expired and an evicted cache entry (doc 12 G6).
+- **Error pages [C] D-85:** when no menu can be served and on dashboard paths, CloudFront custom error responses return the static pages from S3 (§3).
 - Images and bundles: content-hashed, immutable, one-year caching.
 - Draft previews: authenticated, `no-store`, never through the public distribution.
 
@@ -243,8 +247,8 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 | CSRF | Per-session CSRF token + exact Origin allow-list + custom header (SameSite not relied on) |
 | Rate limiting **[C]** | In-process token buckets + DB login-failure counters; AWS WAF deferred during the pilot (D-24) |
 | Uploads | §8 |
-| Secrets **[C]** D-24b | SSM Parameter Store `SecureString` (KMS-encrypted); never in the repository |
-| IAM | Separate roles for API and worker; API presigns only to `quarantine/`; worker writes renditions and published images |
+| Secrets **[C]** D-24b, D-87 | SSM Parameter Store `SecureString` (KMS-encrypted); never in the repository (CI `make secrets-scan` rejects private keys). Origin certificate and key: **open** D-24c, proposal Secrets Manager readable only by the API task role |
+| IAM **[C]** D-81 | Separate ECS task roles for API and worker; instance metadata hop limit 1 so containers cannot use the instance role; API presigns only to `quarantine/`; worker writes renditions, published images and the menu fallback copy |
 | Transport | HTTPS only, HSTS (`includeSubDomains` once all subdomains are HTTPS) |
 | Headers | Strict CSP; `X-Content-Type-Options`; `Referrer-Policy`; `frame-ancestors 'none'` on dashboards |
 | Logging | No passwords, tokens, cookies, links, request bodies |
@@ -276,7 +280,7 @@ REST + JSON, contract-first OpenAPI 3.1 with generated TS client and Go types; R
 Unchanged: Vite + React + TS apps; shared packages `api-client`, `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for owners; managers see "Submit for approval"; Staff see only availability and price screens (**[C]** D-41). Both dashboards ship English and Kannada UI strings through the `i18n` package, with a language switch per user (**[C]** D-28). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53), an offers section (D-20) and a footer "Powered by Menuly" mark (D-38); indexing follows the per-restaurant setting, and paused or unpublished menus send `noindex` (D-34).
 
 ## 14. Infrastructure
-D-24, D-24a, D-24b, D-80 and the AWS operations decisions D-74–D-79 (all confirmed) are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory staged validation gates V1–V7 (not completed). Environments: `local` (docker compose: Postgres, MinIO, Mailpit), `staging` (hostnames D-45; same AWS account, separate VPC and IAM, D-80; stopped when idle, D-24b), `production`. Recovery: 14-day PITR, RPO ≤ 15 min, RTO ≤ 4 h (**[C]** D-27). Deployment: immutable ECR image digests, SSM Run Command, manual production approval, separate migration job, expand/contract migrations (**[C]** D-75).
+D-24, D-24a, D-24b, D-80 and the AWS operations decisions D-74–D-79 (all confirmed) are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory staged validation gates V1–V7 (not completed). Environments: `local` (docker compose: Postgres, MinIO, Mailpit), `staging` (hostnames D-45; same AWS account, separate VPC and IAM, D-80; stopped when idle, D-24b), `production`. Recovery: 14-day PITR, RPO ≤ 15 min, RTO ≤ 4 h (**[C]** D-27). Deployment: immutable ECR image digests, SSM Run Command, manual production approval, separate migration job, expand/contract migrations (**[C]** D-75; mechanism under ECS on EC2 **open**, D-75a); brief dashboard outage accepted if measured ≤ 30 s (**[C]** D-82). Instance replacement is readiness-gated: the Elastic IP moves to a new instance only after `/health/ready` passes (**[C]** D-84; design **[R]**).
 
 ## 15. Observability and operations
 See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
