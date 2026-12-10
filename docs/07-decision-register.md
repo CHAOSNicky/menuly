@@ -80,7 +80,7 @@
 |---|---|---|
 | D-27 | Backup retention, RPO/RTO, Multi-AZ | Rec.: PITR 14 days, RPO ≤ 15 min, RTO ≤ 4 h, Multi-AZ before scaling beyond pilot |
 | D-28 | Dashboard UI language | Rec.: English only in Phase 1; revisit with pilot feedback |
-| D-29 | Pilot start | (a) All of Phase 1 before any pilot restaurant (b) Start 1–3 friendly restaurants after Stage 3 while Stages 4–5 continue. Rec.: (b) |
+| D-29 | Pilot start | **Direction agreed by founder:** thin end-to-end release first. Open: whether any photo workflow is included in the first pilot (see `08-pilot-success-criteria.md` §1) |
 | D-31 | Media and analytics retention on churn | Requires legal/contract input; ties to photo ownership |
 | D-33 | Product name and domain | Repo is named `menuly`; handover says "Menu Content Studio" is a working name. Confirm which name to use in code (package names, emails) |
 | D-36 | Owner login method | Email/password is confirmed. Question is only whether phone OTP should be pulled forward (needs SMS provider + TRAI DLT registration) |

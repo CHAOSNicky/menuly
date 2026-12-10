@@ -26,7 +26,7 @@ Exactly the exclusions in handover §11.2 **[C]**: no automatic AI image enhance
 
 ## 2. Pilot success metrics
 
-Thresholds are **not** set here; the founder must set them before the pilot (handover §4). Proposed metrics the system will be able to report:
+Thresholds are **not** set here; the founder must set them before the pilot (handover §4). Detailed, measurable pilot criteria for the thin end-to-end release are in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md). Proposed metrics the system will be able to report:
 
 | Metric | Source | Threshold |
 |---|---|---|
