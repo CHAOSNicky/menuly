@@ -1,9 +1,9 @@
 # 02 — Product Requirements Document (Phase 1)
 
-**Product:** Menuly (domain `menuly.co.in`; final brand/legal name open, D-33)
+**Product:** Menuly (domain `menuly.co.in`; customer-facing brand Menuly; legal entity name an open input, D-33)
 **Phase:** 1 (built thin release first, D-29)
-**Last updated:** 2026-12-10, after the founder's second consolidated response and corrections (decision statuses per `07-decision-register.md`)
-**Legend:** **[C]** confirmed (handover or founder response; see `07-decision-register.md`) · **[R]** recommendation awaiting approval · **[D-xx]** open decision
+**Last updated:** 2026-12-10, after the founder's final decision round (R5; decision statuses per `07-decision-register.md`)
+**Legend:** **[C]** confirmed (handover or founder response; see `07-decision-register.md`) · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (none remain except the D-33 entity name; legal and validation gates are in doc 07 §2)
 **Build marker:** each epic shows **Thin release: Yes / Partial / Later**. "Later" means still in Phase 1, built after the pilot validates the core workflow. Nothing is removed from Phase 1 (D-29).
 
 Requirements are numbered `FR-<epic>.<n>`. Acceptance criteria (AC) are written so they can become automated tests.
@@ -36,7 +36,8 @@ Accepted pilot criteria, targets and review rules are in [`08-pilot-success-crit
 | **Internal team member** | Onboarding, content, photography, support, publishing | Clear work queues, fast editing tools, approval and publish tracking |
 | **Pilot Operations Owner** | Founder's nominee; runs weekly reporting | Reliable weekly CSVs, scorecards, completeness checks |
 | **Restaurant owner** | Owns one outlet; often mobile-only, busy | Quick price/availability updates, simple approvals, confidence in content |
-| **Restaurant manager / staff** | Delegated users | Mark items sold out; prepare drafts per permissions |
+| **Restaurant manager / staff** | Delegated users | Mark items sold out and update prices; managers also prepare drafts |
+| **Photographer / Support (internal)** | Narrow internal roles (D-41a) | Assigned photography jobs; restaurant-requested price and availability updates |
 | **Customer** | Anonymous, on a phone, possibly weak signal | Fast load, clear photos, dietary clarity, own language (English, Kannada, Hindi or Tamil) |
 
 ## 4. Content governance model (cross-cutting)
@@ -45,15 +46,15 @@ Accepted pilot criteria, targets and review rules are in [`08-pilot-success-crit
 
 | Class | Fields | Who changes | Goes public | Status |
 |---|---|---|---|---|
-| **Fast-update fields** | Price entries (incl. "price on request"), availability | Authorized restaurant users; internal team on their behalf | Immediately through the fast-update workflow, applied only to items already in the published baseline (target ≤ 60 s) | **[C]** D-10, D-63 |
+| **Fast-update fields** | Price entries (incl. "price on request"), availability | Owner, Manager and Staff (D-41); internal team (Menuly Admin, Support) on their behalf | Immediately through the fast-update workflow, applied only to items already in the published baseline (target ≤ 60 s) | **[C]** D-10, D-63 |
 | **Governed content** | Item name, description, ingredients, dietary/allergen information, portion information, photographs, translations, branding (logo, cover, colours, font, template) | Drafted by team or restaurant users | Only after approval **and** an explicit publish by an authorized internal team member. Translations in languages the owner did not select are approved by Menuly (D-51) | **[C]** D-10, D-11, D-13, D-51 |
-| **Fields not yet classified** | See §4.2 | — | — | **[D-44a]** open |
+| **Other fields** | See §4.2 | — | — | **[C]** D-44 |
 
-### 4.2 Fields awaiting classification (D-44a, open)
+### 4.2 Classification of the remaining fields **[C]** D-44
 
-D-44 (field ownership) is confirmed: the platform defines the fields and validation; restaurant users edit content within their permissions; publishing status, translation approval and audit metadata are Menuly-managed. The classification below is **open**; it is the option the founder selected in the follow-up questions (R3) and awaits explicit approval.
+D-44 (field ownership) is confirmed: the platform defines the fields and validation; restaurant users edit content within their permissions; publishing status, translation approval and audit metadata are Menuly-managed. The classification below was confirmed by the founder on 2026-12-10 (R5). Offer prices (D-20) are governed content.
 
-| Field | Recommendation (not approved) | Reason |
+| Field | Class | Reason |
 |---|---|---|
 | Unavailable display mode (hide vs show as unavailable) | Fast update | Part of availability behaviour; never reveals unpublished content |
 | Visibility (hide/show an item) | Fast update for items already in the published baseline | Hiding only removes content; showing only reveals already-published content |
@@ -62,10 +63,11 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 | Featured sections and their items | Basic | Presentation choice |
 | Contact details, address, social links | Basic | Factual business info the owner controls |
 | Restaurant description | Governed | It is a description; treated like item descriptions |
+| Offers (offer price, validity dates; D-20) | Governed | Changes what the customer is told they pay; needs owner approval |
 | Creating a new item or category | Basic structure; a new item becomes public only at a full publish once its governed content is approved | Prevents half-prepared items going live |
 
 ### 4.3 Approval rules **[C]**
-- Restaurant staff/manager or the internal team prepare governed changes as drafts and submit them for owner approval.
+- Restaurant managers or the internal team prepare governed changes as drafts and submit them for owner approval; Staff do not edit governed content (D-41).
 - When the **owner** edits governed content, they choose **"Save Changes & Approve"** (approves that exact version) or **"Save as Draft"** (D-11).
 - Each approval records: approver identity, timestamp, the exact approved version (revision ID + content hash), channel, and audit history.
 - **External approvals** (e.g. WhatsApp) may be recorded by authorized internal employees with evidence. The owner is recorded as approver; the employee is recorded as recorder and is never the approver (D-12).
@@ -81,12 +83,13 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 ### E1 — Identity and access — Thin release: **Yes**
 
-- FR-1.1 Email/password authentication for internal and restaurant users. **[C]** Argon2id hashing. **[R]**
+- FR-1.1 Email/password authentication for internal and restaurant users; the only login method in Phase 1 (phone OTP revisited after the pilot). **[C]** D-36. Argon2id hashing. **[R]**
+- FR-1.11 Both dashboards (restaurant and admin) are available in English and Kannada before the pilot; the user chooses the UI language. **[C]** D-28
 - FR-1.2 Server-side sessions; session token in `__Host-` prefixed, `Secure`, `HttpOnly`, host-only cookies. Separate cookies and session scopes for `app.menuly.co.in` and `admin.menuly.co.in`; no cookie is ever scoped to `.menuly.co.in`. **[C]** D-01
 - FR-1.3 Password reset by emailed single-use link (≤ 60 min expiry). **[R]**
 - FR-1.4 Invitation flow: internal team invites owner; owner invites manager/staff; single-use link (7-day expiry **[R]**) → set password. **[C]** D-06
 - FR-1.5 Login throttling per account and per IP; generic error messages. **[C]**
-- FR-1.6 Authorization by permission capabilities. Roles (Owner, Manager, Staff; Menuly Admin, Platform Owner) are named permission sets stored as data; code checks capabilities only. **[C]** D-07, D-41: Owner — full restaurant access incl. pricing, users, approvals and publishing approval; Manager — menu, prices, availability, photos, cannot publish; Staff — availability and permitted menu details only, **cannot change prices** or publish; Menuly Admin — restaurant setup, content and translation review, publication only after Owner approval. Staff "permitted menu details" **[D-41b]**; internal role seeding **[D-41a]**.
+- FR-1.6 Authorization by permission capabilities. Roles are named permission sets stored as data; code checks capabilities only. **[C]** D-07, D-41, D-41a. Restaurant roles: Owner — full restaurant access incl. pricing, users, approvals and publishing approval; Manager — menu, prices, availability, photos, cannot publish or approve; Staff — availability (and the unavailable display rule) and prices, cannot publish, approve or edit governed content. Internal roles: Platform Owner; Menuly Admin — restaurant setup, content and translation review, publication only after Owner approval; Photographer — assigned photography jobs and uploads only; Support — read all restaurants, update prices and availability on a restaurant's request.
 - FR-1.7 All internal users can access all restaurants; the backend supports restricting internal users to assigned restaurants later without code changes to endpoints. **[C]** D-08
 - FR-1.8 Mandatory TOTP 2FA for all internal users at every login; 10 single-use recovery codes (shown once, stored hashed); recovery by Platform Owner after identity verification, with session revocation and audit. **[C]** D-09. At least two Platform Owners with MFA; offline emergency recovery codes; audited administrative recovery procedure; super-admin credentials never shared. **[C]** D-50
 - FR-1.9 Every protected action authorized server-side. **[C]**
@@ -101,7 +104,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 ### E2 — Restaurant accounts and onboarding — Thin release: **Yes**
 
 - FR-2.1 Internal team creates a restaurant (name, slug, contact, `kind`) and invites the owner. **[C]** D-06
-- FR-2.2 Slug **[C]** D-02: created and changed only by Menuly Admin; lowercase letters, digits and hyphens; unique; checked against the reserved list; a changed slug permanently redirects the old URL to the new one; old slugs are never reused, even after closure. Length 3–40 and no leading/trailing/consecutive hyphens **[R]** **[D-02a]**.
+- FR-2.2 Slug **[C]** D-02: created and changed only by Menuly Admin; lowercase letters, digits and hyphens; unique; checked against the reserved list; a changed slug permanently redirects the old URL to the new one; old slugs are never reused, even after closure; 3–40 characters, no leading, trailing or consecutive hyphens.
 - FR-2.3 Restaurant `kind`: `pilot`, `test`, `demo`, `internal`; only `pilot` counts in pilot metrics. **[C]** D-70
 - FR-2.4 Restaurant status: `onboarding`, `active`, `paused`, `churned`. A paused restaurant's QR shows a neutral paused page and its dashboard is read-only; data and photos are kept **[C]** D-04.
 - FR-2.5 One outlet per account. **[C]**
@@ -111,36 +114,37 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - Reserved or duplicate slug fails with a field-level error.
 - A restaurant without a successful publication shows the neutral "menu not found" page.
 
-### E3 — Profile, branding and templates — Thin release: **Partial** (one template)
+### E3 — Profile, branding and templates — Thin release: **Partial** (two templates)
 
 - FR-3.1 Branding (logo, cover, colours, font from a catalog, template) is **governed**: changes are drafts until owner approval and internal publish. **[C]** D-10
-- FR-3.2 Profile fields (description, contacts, address, social links): classification **[D-44a]** (open; R3 selection: restaurant description governed, contacts/address/social links public at the next internal publish without owner approval).
-- FR-3.3 Templates: 3–5 in Phase 1 **[C]**; **one** in the thin release **[D-37]**. Each template is code with a validated configuration schema.
+- FR-3.2 Profile fields: restaurant description is governed (owner approval); contacts, address and social links go public at the next internal publish without owner approval. **[C]** D-44
+- FR-3.3 Templates: 3–5 in Phase 1, designs supplied by the founder's team; **two** built before the pilot (thin release), the rest after. **[C]** D-37. Each template is code with a validated configuration schema.
 - FR-3.4 Colour safety: contrast computed; text colour adjusted or combination rejected below WCAG 2.1 AA. **[R]**
-- FR-3.5 Font catalog pairs each Latin font with tested Kannada, Devanagari and Tamil fonts **[R]**; the thin-release template needs all four scripts (D-53).
+- FR-3.5 Each template's Latin font is paired with tested Kannada, Devanagari and Tamil fonts **[C]** D-37; both thin-release templates support all four scripts (D-53).
 - FR-3.6 Logo/cover uploads: JPEG, PNG, WebP, HEIC; no SVG. **[R]**
 - FR-3.7 Branding or template changes never change the QR. **[C]**
 
 ### E4 — Menu management — Thin release: **Yes**
 
-- FR-4.1 One menu per restaurant **[R]** (D-15 open).
+- FR-4.1 One menu per restaurant; categories cover sections such as breakfast or beverages. **[C]** D-15
 - FR-4.2 Category CRUD with sort order and visibility.
 - FR-4.3 Item fields: name (required), category (required), price entries (required unless "price on request"), description, ingredients, dietary classification, allergen state, portion information, primary photo, availability, display status. **[C]** Language variants (Kannada, Hindi, Tamil) per E8, in the thin release (D-53).
-- FR-4.4 **Price entries** **[C]** D-14, D-43: each item has 1–6 entries, each with a label and an amount in paise, or `price_on_request`. Labels come from the standard list (Half, Full, Regular, Large, Plate, Single, Double) or are restaurant-defined free text, and are shown as chosen. Every entry needs a valid price. Entries are display-only and never selectable. What counts as valid and when a label may be omitted **[D-43a]** (R3 selection: amount > ₹0; a single entry may be unlabelled; 2–6 entries all labelled).
+- FR-4.4 **Price entries** **[C]** D-14, D-43: each item has 1–6 entries, each with a label and an amount in paise, or `price_on_request`. Labels come from the standard list (Half, Full, Regular, Large, Plate, Single, Double) or are restaurant-defined free text, and are shown as chosen. Every entry needs a valid price: an amount above ₹0. A single entry may be unlabelled (a plain price); with 2–6 entries every entry has a label. Entries are display-only and never selectable.
 - FR-4.5 Restaurant tax display setting: `inclusive`, `exclusive`, `not_specified`, shown as a note on the public menu. **[C]** D-14
-- FR-4.6 Dietary classification from a controlled list (veg, non-veg, egg; Jain modelling open) **[D-16]**, shown with shape + colour + text.
-- FR-4.7 Allergens from a centrally maintained, reviewed list with three states **[C]** D-16:
+- FR-4.6 Dietary classification: veg, non-veg or egg, shown with shape + colour + text. "Jain-friendly" and "Vegan" are extra attributes set only when the restaurant confirms them (owner approval). **[C]** D-16
+- FR-4.7 Allergens from a centrally maintained, reviewed list — the FSSAI labelling groups: cereals containing gluten, crustaceans, milk, eggs, fish, peanuts, tree nuts, soybeans, sulphites (≥ 10 mg/kg); counsel confirms the list against current regulations — with three states **[C]** D-16:
   - `contains` — one or more tracked allergens selected;
   - `none_confirmed` — restaurant explicitly confirms none of the tracked allergens;
   - `not_provided` — information not provided or not confirmed (the default).
   `not_provided` is shown as "Allergen information not provided — please ask staff" and is never shown as "no allergens".
 - FR-4.8 Each governed field records provenance (`team_entered`, `restaurant_provided`, later `ai_extracted`) and approval. **[C]**
-- FR-4.9 Availability `available` / `unavailable`; unavailable display rule `hide` / `show_as_unavailable` with restaurant default. **[C]** (fast-update classification of the display rule **[D-44a]**)
+- FR-4.9 Availability `available` / `unavailable`; unavailable display rule `hide` / `show_as_unavailable` with restaurant default. **[C]** The display rule is a fast-update field (D-44).
 - FR-4.10 Visibility `visible` / `hidden`. **[C]**
 - FR-4.11 Mobile-first quick availability screen. **[R]**
 - FR-4.12 Optimistic concurrency: stale saves return a conflict, never overwrite silently. **[R]**
 - FR-4.13 Archive (soft delete); archived items are never published.
-- FR-4.14 Taste tags for filters: **Later** (D-19).
+- FR-4.14 Taste tags for filters from a platform-maintained vocabulary, translated once: **Later**, with filters. **[C]** D-19
+- FR-4.15 **Offers (thin release):** an item or combo can carry a display-only offer showing the original price and the offer price, with optional validity dates; an expired offer is hidden automatically; offer prices are governed (owner approval, then internal publish); no ordering or selection. **[C]** D-20. Mechanism **[R]**: the worker renders a new public snapshot from the current baseline when an offer starts or ends.
 
 **AC**
 - Changing an item's price entries changes the public menu within the propagation target only if the item is in the published baseline; otherwise the change waits for the next publish.
@@ -157,9 +161,9 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 - FR-6.3 Owner editing UI offers "Save Changes & Approve" and "Save as Draft". **[C]** D-11
 - FR-6.4 Review requests batch targets (item revisions, photo versions, branding revisions) for one owner session; owner approves all, approves individually, or requests changes with a comment. **[C]** approval, **[R]** batching
 - FR-6.5 Approval record: approver, recorder (if different), channel (`in_app`, `external_recorded`), evidence (required for external), approval time, recorded time, approved revision ID and content hash. **[C]** D-11, D-12
-- FR-6.6 External approval recording is limited to authorized internal users (D-12; capability assignment **[D-41a]**); the recorder can never be stored as approver.
+- FR-6.6 External approvals are recorded only by Platform Owners and Menuly Admins (D-12, D-41a); the recorder can never be stored as approver.
 - FR-6.7 Changes requested return the target to `draft` with the comment, and notify the preparer.
-- FR-6.8 Owner is notified (email) when a review request is waiting **[D-35]** (email recommended for pilot).
+- FR-6.8 Owner is notified by email when a review request is waiting; WhatsApp/SMS reconsidered after the pilot. **[C]** D-35
 - FR-6.9 Dietary/allergen verification is an owner approval (in-app or external with evidence). **[C]**
 
 **AC**
@@ -178,9 +182,11 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 - FR-7.7 One primary photo per item. **[C]**
 - FR-7.8 Image-integrity checklist recorded on every version: actual dish; no added/removed ingredients; no enlarged portions; no material change in appearance; no synthetic imagery. **[C]**
 - FR-7.9 Upload validation: size limit at upload, magic-byte sniff, full decode with pixel limit, metadata stripped on derivatives, HEIC accepted. **[C]**
-- FR-7.10 **[C]** D-22: a photography agreement is signed before a shoot (usage rights, ownership or licensing, editing permissions, permitted publication). Payment status and usage-rights status are recorded separately. Photos may be uploaded and reviewed before payment but are not published until payment and usage-rights requirements are met; any exception needs explicit founder approval and an audit record. Restaurant ownership after payment is **business intent only**, subject to the signed agreement and counsel. Rights requirement for restaurant-supplied photos **[D-22a]**.
-- FR-7.11 Previews shared through review requests in the dashboard; signed preview links **[D-21]**.
-- FR-7.12 Items may go live without a photo using a neutral placeholder **[D-52]**.
+- FR-7.10 **[C]** D-22: a photography agreement is signed before a shoot (usage rights, ownership or licensing, editing permissions, permitted publication). Payment status and usage-rights status are recorded separately. Photos may be uploaded and reviewed before payment but are not published until payment and usage-rights requirements are met; any exception needs explicit founder approval and an audit record. Restaurant ownership after payment is **business intent only**, subject to the signed agreement and counsel. Restaurant-supplied photos need the restaurant's recorded rights confirmation with evidence (e.g. accepted onboarding terms); no payment gate unless editing is a paid service. **[C]** D-22
+- FR-7.11 Previews in the restaurant dashboard plus expiring signed preview links; approval only in the dashboard or through the D-12 external-approval process. **[C]** D-21
+- FR-7.12 Items may go live without a photo using a neutral graphic placeholder; never a stock or AI image. **[C]** D-52
+- FR-7.13 Derivatives are WebP with JPEG fallback; AVIF only by a later founder decision after benchmarks. **[C]** D-30
+- FR-7.14 Photography jobs, review requests and restaurants carry an assignee; queues filter by assignee. **[C]** D-40
 
 **AC**
 - No public URL points to an original, an edited master, or a derivative of an unpublished version.
@@ -189,7 +195,7 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 ### E8 — Translations — Thin release: **Yes** (D-53)
 
 - FR-8.1 Locales `en`, `kn`, `hi`, `ta` in Phase 1, including the thin release. **[C]** D-53. English is the canonical source language; the others are separate translations. **[C]** D-17
-- FR-8.2 AI translations are drafts only and never auto-publish; an unapproved AI translation is never displayed. **[C]** D-18, D-64. Until the AI provider is chosen **[D-25]**, drafts are prepared by the team.
+- FR-8.2 AI translations are drafts only and never auto-publish; an unapproved AI translation is never displayed. **[C]** D-18, D-64. The AI provider is chosen through a bake-off on real menus and translations; until then drafts are prepared by the team. **[C]** D-25
 - FR-8.3 During onboarding the owner selects the languages they can personally review and approve; Menuly reviews all translations and approves the remaining languages; each language has its own approval status; changes to the selection are audited; only approved languages are published. **[C]** D-51
 - FR-8.4 A change to English source content marks affected translations as potentially outdated; they must be reviewed and approved again before publication. **[C]** D-17. Binding each translation to the English revision it translates **[R]**.
 - FR-8.5 If a translation is not approved (or is outdated), the English dish name is shown; no automatic transliteration; manually reviewed transliteration allowed where appropriate. **[C]** D-18. An outdated or unapproved translation is excluded from the next publication and the item shows English in that language; publication is not blocked (derived, D-17/D-18/D-42).
@@ -220,10 +226,11 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 - FR-10.3 Category navigation; item list/grid per template; item detail with photo, name, price entries, description, ingredients, dietary labels, allergen state, portion info. **[C]**
 - FR-10.4 Price entries shown as labelled amounts or "Price on request", with the tax display note. **[C]**
 - FR-10.5 No cart, add buttons, quantity or selection controls. **[C]**
-- FR-10.6 No stock or AI-generated food images. **[C]** D-66. Items without an approved photo shown with a neutral placeholder **[D-52]** (recommended).
-- FR-10.7 Footer: privacy notice, allergen disclaimer **[C]** (wording after legal review); "Powered by" mark **[D-38]**.
-- FR-10.8 Manual language selector (English, Kannada, Hindi, Tamil) in the thin release **[C]** D-53. **Later in Phase 1:** search, filters, featured sections, additional templates.
-- FR-10.9 Indexing policy **[D-34]**; paused or unpublished menus are never indexed **[R]**.
+- FR-10.6 No stock or AI-generated food images. **[C]** D-66. Items without an approved photo shown with a neutral graphic placeholder. **[C]** D-52
+- FR-10.7 Footer: privacy notice, allergen disclaimer **[C]** (wording after legal review); small "Powered by Menuly" mark linking to `menuly.co.in` **[C]** D-38.
+- FR-10.8 Manual language selector (English, Kannada, Hindi, Tamil) and an offers section with display-only offers (FR-4.15) in the thin release **[C]** D-53, D-20. **Later in Phase 1:** search, filters, other featured sections, templates 3–5.
+- FR-10.9 Indexable by default with a per-restaurant setting; paused or unpublished menus are never indexed. **[C]** D-34
+- FR-10.11 Rendering: single-page app reading the published snapshot, with a pre-rendered fallback page. **[C]** D-32
 - FR-10.10 A paused restaurant's QR and subdomain show a neutral paused page (no menu, no other restaurant, no error). **[C]** D-04
 
 ### E11 — QR — Thin release: **Yes**
@@ -237,7 +244,7 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 ### E12 — Analytics — Thin release: **Partial**
 
 - FR-12.1 First pilot: restaurant-level QR opens and menu visits only, from server/CDN logs. No dish, category or language views; no cross-restaurant or advertising profiles. Questions about language usage and dish-detail browsing are answered through interviews only. **[C]** D-23
-- FR-12.2 Later Phase 1 metrics (unique visitors, most-viewed dishes/categories, language preferences) require D-23 (B) and legal review before any collection.
+- FR-12.2 Later Phase 1 metrics (unique visitors, most-viewed dishes/categories, language preferences) require legal review before any collection. Unique visitors are estimated with device-local first-visit flags; no identifier leaves the device. **[C]** D-23
 - FR-12.3 Reporting time zone Asia/Kolkata; weeks Monday–Sunday. **[R]**
 - FR-12.4 Restaurant-facing analytics dashboard: **Later**. Pilot reporting runs through weekly scorecards (doc 09).
 
@@ -245,14 +252,15 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 
 - FR-13.1 Plan configured as data; price TBD; trial length 30 days stored as data. **[C]** D-05
 - FR-13.2 Trial starts at first successful full publish; later publications do not restart it. **[C]**
-- FR-13.3 Trial expiry **[C]** D-04: after the 30-day trial the public menu is paused (neutral paused page via the same QR), the dashboard becomes read-only, data and photos are preserved; a 30-day recovery period follows in which the restaurant can subscribe and reactivate without rebuilding; permanent deletion follows a separate retention and legal policy. No deletion is implemented. **Open:** how the pause is triggered and extensions **[D-04a]**; state after the recovery period **[D-04b]**; lapsed paid subscriptions **[D-04c]**. The thin release records trial dates, shows them to internal users and the owner, and flags expiry; it performs no pause that D-04a has not defined.
+- FR-13.3 Trial expiry **[C]** D-04: after the 30-day trial the public menu is paused (neutral paused page via the same QR), the dashboard becomes read-only, data and photos are preserved; a 30-day recovery period follows in which the restaurant can subscribe and reactivate without rebuilding; permanent deletion follows a separate retention and legal policy. No deletion is implemented (D-31). The pause is **automatic at day 30, always, with no extensions**; when the recovery period ends without a subscription the menu stays paused and the dashboard read-only, and a Menuly Admin can still reactivate. A lapsed paid subscription gets a 7-day grace period with the menu live and notices to the owner, then the same pause. **[C]** D-04. The owner sees the trial end date in the dashboard.
 - FR-13.4 Photography service records with separate payment status and usage-rights status, agreement reference, and founder-approved exceptions. **[C]** D-22
-- FR-13.5 Setup service records, packages, payment records, reminders: **Later**.
+- FR-13.5 Payments and subscription status recorded manually; gateway and recurring billing chosen after pricing and terms are set. **[C]** D-39. Setup/photography packages and reminders: **Later**.
 
 ### E14 — Platform operations — Thin release: **Yes**
 
 - FR-14.1 Admin dashboard: restaurant list; queues for photos to edit, reviews awaiting owner, **approved content awaiting publish**; failed background jobs. **[C]**
-- FR-14.2 Internal accounts with roles and mandatory 2FA. **[C]**
+- FR-14.2 Internal accounts with roles (Platform Owner, Menuly Admin, Photographer, Support) and mandatory 2FA. **[C]** D-41a
+- FR-14.6 Payment, subscription and trial status shown to internal users and the owner; reminders before trial end and during paid-lapse grace. **[C]** D-04, D-39
 - FR-14.3 Internal users act within any restaurant; each access and action is audited. **[C]**
 - FR-14.4 Audit log for important changes, viewable by internal users. **[C]**
 - FR-14.5 Template, vocabulary and plan management (minimal in thin release: seeded data managed by migrations/CLI). **[R]**
@@ -281,7 +289,10 @@ Minimal customer data (D-23); legal review before launch (D-71); no compliance c
 As in doc 09: event IDs, server timestamps, restaurant IDs, actor and role, source app, release version; alerts tested before launch.
 
 ### 6.8 Support **[C]** D-67
-Monday–Saturday, 9 AM–9 PM IST; designated primary support contact; founder as technical escalation owner; out-of-hours emergency contact **[D-47]**.
+Monday–Saturday, 9 AM–9 PM IST; designated primary support contact; founder as technical escalation owner; out-of-hours emergency contact is the founder by phone, tested before launch. **[C]** D-47
+
+### 6.9 Recovery objectives **[C]** D-27
+RDS Single-AZ with 14-day point-in-time recovery; RPO ≤ 15 minutes; RTO ≤ 4 hours; Multi-AZ revisited after the pilot.
 
 ## 7. Assumptions (to be confirmed)
 

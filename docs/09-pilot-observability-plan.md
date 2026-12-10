@@ -1,6 +1,6 @@
 # 09 — Pilot Observability & Data Collection Plan (Thin End-to-End Release)
 
-**Status:** Overall approach **accepted by the founder on 2026-12-10** (D-70). Open parts: error tracking (A / D-26), unique-visitor method for later stages (B / D-23), final retention (C / D-49), Workspace plan (D / D-48). The implementation checklist (F) is §13. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, external approvals, internal 2FA, `menuly.co.in` hosts). Updated again on 2026-12-10 for the second founder response and corrections: translation, language-approver, emergency-purge, trial-expiry and D-22 events added; compute wording aligned to the D-24 EC2 direction; OpenTofu. Nothing in the checklist (F) is marked complete.
+**Status:** Overall approach **accepted by the founder on 2026-12-10** (D-70). The former open parts were decided in the final decision round (R5): error tracking (A / D-26: Sentry free plan only if verified, else CloudWatch only), unique visitors later (B / D-23: device-local first-visit flags after legal review), retention (C / D-49: 180 days / ≥ 3 years as working values, final values after counsel), Workspace (D / D-48: cheapest verified plan, 2–3 seats). Updated for R5 also with offer-window, automatic-pause and paid-lapse events. The implementation checklist (F) is §13. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, external approvals, internal 2FA, `menuly.co.in` hosts). Updated again on 2026-12-10 for the second founder response and corrections: translation, language-approver, emergency-purge, trial-expiry and D-22 events added; compute wording aligned to the D-24 EC2 direction; OpenTofu. Nothing in the checklist (F) is marked complete.
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
 **Legal note:** Section 9 summarises Indian requirements as I understand them. It is not legal advice. Counsel must confirm it before launch.
@@ -38,7 +38,7 @@
 
 | # | Useful later (not before go-live) | Trigger |
 |---|---|---|
-| L1 | Customer-side events (dish, category, language views; unique visitors) and real-user performance (Web Vitals) | **Not collected in the first pilot (confirmed, D-23).** Later Phase 1 only, after decision B (doc 11) and legal review |
+| L1 | Customer-side events (dish, category, language views; unique visitors) and real-user performance (Web Vitals) | **Not collected in the first pilot (confirmed, D-23).** Later Phase 1 only, after legal review; unique visitors via device-local first-visit flags (decision B, doc 11, confirmed) |
 | L2 | Per-message email delivery tracking (SES event destination) | If invitation or reset problems appear |
 | L3 | Automated import of the weekly CSVs into Google Sheets (Sheets API) | If the manual import becomes a burden |
 | L4 | Athena tables over CDN logs for ad-hoc queries | First ad-hoc question the rollup cannot answer |
@@ -161,13 +161,17 @@ Owner reminders sent over WhatsApp or phone are logged in the time log as `revie
 |---|---|---|---|
 | `publication.preview_generated` | A | `diff_counts` (items added/removed/changed, photos, branding) | RV-8 |
 | `publication.activated` | A | `publication_id`, `version_no`, `trigger` (`full_publish`, `rollback`), `published_by`, `items_in_baseline`, `diff_counts`, `oldest_included_approval_age_s` | RV-8, PB-8 |
-| `public_snapshot.rendered` | A | `snapshot_no`, `publication_id`, `trigger` (`full_publish`, `fast_update`, `rollback`, `pause`, `resume`), `snapshot_sha256`, `snapshot_bytes`, `public_item_count`, `build_ms`, `lag_ms` (first source change → live), `source_event_ids[]` | PB-6, PB-7, PB-8, PB-9 |
+| `public_snapshot.rendered` | A | `snapshot_no`, `publication_id`, `trigger` (`full_publish`, `fast_update`, `rollback`, `pause`, `resume`, `offer_window`), `snapshot_sha256`, `snapshot_bytes`, `public_item_count`, `build_ms`, `lag_ms` (first source change → live), `source_event_ids[]` | PB-6, PB-7, PB-8, PB-9 |
 | `public_snapshot.skipped_no_change` | A | `snapshot_sha256` | noise check |
 | `publication.failed` | B + persisted | `stage` (`build`, `validate`, `copy_images`, `render`, `write`), `error_code`, `attempt` | PB-4, PB-7 |
 | `media.renditions_released` | A | `photo_version_ids[]`, `count` | PH-2 |
-| `menu.paused` / `menu.resumed` | A | `reason` (`trial_expired`, `subscription_lapsed`, `internal`, `other`), `paused_by` | OP-1, D-04 |
-| `trial.expired` | A (system) | `trial_ends_at`, `recovery_ends_at` | D-04 (expiry flag and alert) |
-| `trial.recovery_period_ended` | A (system) | `recovery_ends_at`, `subscription_state` | D-04 |
+| `menu.paused` / `menu.resumed` | A | `reason` (`trial_expired`, `paid_lapse_grace_ended`, `internal`, `other`), `paused_by` (`system` for the automatic pause) | OP-1, D-04 |
+| `trial.reminder_sent` | A (system) | `days_before_end`, `channel` (`email`) | D-04 |
+| `trial.expired` | A (system) | `trial_ends_at`, `recovery_ends_at`; followed by `menu.paused` (automatic, D-04) | D-04 |
+| `trial.recovery_period_ended` | A (system) | `recovery_ends_at`, `subscription_state`; dashboard stays read-only | D-04 |
+| `subscription.recorded` | A | `state` (`active`, `grace`, `lapsed`, `cancelled`), `period_start`, `period_end`, `recorded_by` (manual record, D-39) | D-04, D-39 |
+| `subscription.grace_started` / `subscription.grace_ended` | A (system) | `grace_ends_at`; `grace_ended` is followed by `menu.paused` | D-04 |
+| `offer.window_changed` | A (system) | `item_id`, `change` (`started`, `expired`), `publication_id`; followed by `public_snapshot.rendered` (trigger `offer_window`) | D-20 |
 | `cdn.invalidation_requested` / `cdn.invalidation_completed` | A | `invalidation_id`, `paths[]`, `reason`, `requested_by`, `duration_s` | D-46 (audited emergency purge) |
 | `publication.photo_blocked` | A | `photo_version_id`, `missing` (`payment`, `usage_rights`) | D-22 publish gate |
 | `trial.started` | A | `first_published_at`, `trial_days`, `trial_ends_at` | D-05 |
@@ -326,7 +330,7 @@ A **programme summary** row aggregates all restaurants (medians and counts) and 
 
 ## 7. Error tracking, alerts, incident history and audit trails
 
-### 7.1 Error tracking (D-26, open — proposal in doc 11 §A)
+### 7.1 Error tracking (D-26, confirmed in R5 — conditional on verification, doc 11 §A)
 
 - **CloudWatch** is always the primary source for backend errors and all alarms.
 - **Sentry free Developer plan** is added for stack traces, grouping and frontend errors **only if** its quota, terms and privacy settings are verified (doc 11 §A). No paid plan without founder approval.
@@ -335,7 +339,7 @@ A **programme summary** row aggregates all restaurants (medians and counts) and 
 
 ### 7.2 Alerts (CloudWatch alarms → SNS → email to the primary support contact and the founder)
 
-During support hours (Monday–Saturday, 9 AM–9 PM IST) the primary support contact acknowledges and escalates S1 alerts immediately to the founder (technical escalation owner, D-67). Outside support hours S1 alerts go to the emergency contact defined before launch (D-47, open).
+During support hours (Monday–Saturday, 9 AM–9 PM IST) the primary support contact acknowledges and escalates S1 alerts immediately to the founder (technical escalation owner, D-67). Outside support hours S1 alerts go to the founder by phone (D-47, confirmed); the path is tested before launch.
 
 
 | Alarm | Condition | Severity |
@@ -514,12 +518,12 @@ Cost risks to avoid: a 1-minute canary per restaurant (about 40 times the canary
 | Overall approach, sources of truth, envelope fields, data separation, dashboard + scorecards, alert testing, incident records, audit trails, controlled DB access, backups and drills, `stale-if-error`, reproducible reports | **Confirmed** (D-70) |
 | First pilot collects only restaurant-level QR opens and menu visits | **Confirmed** (D-23) |
 | Pilot Operations Owner runs weekly reporting and completeness checks | **Confirmed** (D-69) |
-| Company-managed Google account owns the workbook | **Confirmed** (D-72); plan open (D-48) |
-| Error tracking: Sentry free plan vs CloudWatch only | **Open** (D-26, doc 11 §A) |
-| Unique visitors in later stages | **Open** (D-23 B, doc 11 §B) |
-| Log retention 180 days | **Provisional**; final after counsel (D-49, doc 11 §C) |
+| Company-managed Google account owns the workbook | **Confirmed** (D-72); plan: cheapest verified plan with 2–3 seats, **confirmed** (D-48), price to verify before purchase |
+| Error tracking: Sentry free plan if its terms, quota and data location are verified, else CloudWatch only | **Confirmed** (D-26); verification pending |
+| Unique visitors in later stages: device-local first-visit flags, only after legal review | **Confirmed** (D-23 B); legal review is a gate |
+| Log retention 180 days; audit/approvals ≥ 3 years | **Confirmed as working values** (D-49); final values after counsel |
 | Legal review of §9 | **Launch prerequisite**, arranged by the founder (D-71) |
-| Out-of-hours emergency contact for S1 alerts | **Open** (D-47) |
+| Out-of-hours emergency contact for S1 alerts: the founder by phone, tested before launch | **Confirmed** (D-47) |
 | CloudWatch monitoring and alerting, incident procedures, cost tags, monthly cost review, AWS Budgets | **Confirmed** (D-78) |
 | Language usage and dish-detail browsing answered through interviews only; no such analytics in the first pilot | **Confirmed** (D-23) |
 | Targeted, audited emergency purge; 24 h stale window | **Confirmed** (D-46) |
@@ -589,7 +593,9 @@ Every item is **must-have before the first restaurant goes live** unless marked 
 | F32 | PITR, pre-migration snapshots, monthly portable export, S3 versioning | Settings checked; first export produced |
 | F33 | Four restore drills (§8.4) | Drill records with timings in the runbook |
 | F34 | Weekly Sheets export and monthly GitHub export to the archive | First exports present |
-| F35 | Trial-expiry and recovery-period flags raise an alert to the team (D-04) | Test restaurant with a back-dated trial raises the alert |
+| F35 | Automatic pause at trial end, post-recovery read-only state and paid-lapse grace (D-04) emit their events and alert the team | Test restaurants with back-dated trial and back-dated paid period: menu pauses at day 30, stays paused after recovery, pauses after 7-day grace; events present |
+| F35a | Offer start/expiry re-render (D-20) | Test offer with a past `valid_to` disappears from the public snapshot within the propagation target; `offer.window_changed` present |
+| F35b | Out-of-hours S1 path to the founder by phone (D-47) | Test call/alert received and recorded |
 | F36 | Emergency purge audited (D-46) | Test purge on staging produces `cdn.invalidation_*` events and a `cdn_invalidations` row |
 | F37 | AWS Budgets alert and cost-allocation tags active (D-78) | Test budget threshold notification received |
 

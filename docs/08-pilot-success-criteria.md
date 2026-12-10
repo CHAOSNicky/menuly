@@ -1,6 +1,6 @@
 # 08 — Pilot Success Criteria (Thin End-to-End Release)
 
-**Status:** **Accepted by the founder on 2026-12-10** (D-65), including the targets. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, support hours, per-restaurant four-week windows). New criteria added in this update (PH-*, RV-8, PB-9, PB-10) are **proposed** and marked "(new, proposed)" until the founder confirms them. Updated again on 2026-12-10 for the second founder response: the four Phase 1 languages are in the thin release (D-53); the criteria themselves are unchanged (R2: criteria remain as documented).
+**Status:** **Accepted by the founder on 2026-12-10** (D-65), including the targets. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, support hours, per-restaurant four-week windows). Updated again on 2026-12-10 for the second founder response: the four Phase 1 languages are in the thin release (D-53). **Final decision round (R5, 2026-12-10):** the criteria added in the first update are confirmed (D-65) — PB-9, PB-10 and PH-1–PH-4 are must-pass launch criteria; PH-5–PH-10 and RV-8 are improvement metrics; usability tasks T7–T8 are part of the script. ON-4 scope confirmed (D-73). The thin release now also contains two templates, display-only offers and English/Kannada dashboards (D-37, D-20, D-28); no criterion targets changed.
 **Scope guard:** This document adds **no product features**. Every measurement uses data the thin release already produces (audit log, workflow timestamps, publications, structured logs) or internal operations tooling (scripts, spreadsheets, CDN logs, an issue tracker).
 
 ---
@@ -12,12 +12,14 @@
 | Internal team creates restaurant, invites owner; owner invites manager/staff | AI menu extraction |
 | Manual category/item entry; price entries (Half/Full etc.), price on request, tax display | AI translation drafts and AI menu extraction (D-25) |
 | **Translations: English, Kannada, Hindi, Tamil; owner-selected languages approved by the owner, others by Menuly; English fallback** (D-53, D-51, D-18) | |
-| Fast updates of price and availability by authorized restaurant users | Customer-side analytics beyond QR opens and visits |
+| Fast updates of price and availability by Owner, Manager and Staff (D-41) | Customer-side analytics beyond QR opens and visits |
 | Governed content and branding approved by the owner ("Save Changes & Approve" / "Save as Draft"; external approvals recorded with evidence) | Restaurant analytics dashboard |
-| **Photography: restaurant-supplied and team-captured photos, editing, previews, owner approval** | Subscription automation beyond the D-04 policy (pause trigger D-04a, post-recovery D-04b, paid lapse D-04c) |
-| **Explicit publish by an authorized Menuly team member**; immutable snapshots; rollback | Additional templates, search, filters, featured sections |
-| One public template with a manual language selector, on `{slug}.menuly.co.in`; neutral paused page after trial expiry (D-04) | Printable QR poster |
+| **Photography: restaurant-supplied and team-captured photos, editing, previews, owner approval** | Payment gateway and recurring billing (D-39) |
+| **Explicit publish by an authorized Menuly team member**; immutable snapshots; rollback | Templates 3–5, search, filters, other featured sections |
+| **Two** public templates with a manual language selector, on `{slug}.menuly.co.in` (D-37); display-only offers section (D-20) | Printable QR poster |
 | Permanent QR `menuly.co.in/q/{code}` and PNG/SVG download | |
+| Trial: automatic pause at day 30 with a neutral paused page, read-only dashboard, 7-day grace for lapsed paid subscriptions; payments recorded manually (D-04, D-39) | |
+| Restaurant and admin dashboards in English and Kannada (D-28) | |
 
 ## 2. How to read the criteria
 
@@ -36,7 +38,7 @@ Full event names, fields, sources and retention are specified in [`09-pilot-obse
 | Workflow state timestamps (revisions, review targets, publications) | Yes | review turnaround, publish latency |
 | `publications` table | Yes | version history, correctness checks |
 | Structured API/worker logs and job metrics | Yes | job success, errors, latency |
-| QR redirect logs (API, authoritative for QR opens) and CloudFront standard logs (S3, 180-day provisional retention, restricted access) | Ops config | QR opens (`menuly.co.in/q/*`), menu loads, error rates. Logs contain IP addresses: aggregate for counting only |
+| QR redirect logs (API, authoritative for QR opens) and CloudFront standard logs (S3, 180-day retention as the D-49 working value, final value after counsel, restricted access) | Ops config | QR opens (`menuly.co.in/q/*`), menu loads, error rates. Logs contain IP addresses: aggregate for counting only |
 | Synthetic monitor (scheduled script or CloudWatch Synthetics) | Ops tooling | uptime, propagation probe |
 | Reconciliation script (read-only SQL + snapshot comparison) | Ops tooling | version correctness |
 | Lighthouse CI + manual device test matrix | Ops tooling | performance, accessibility, QR scanning |
@@ -56,7 +58,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | ON-1 | M | Account setup completes end to end (create restaurant, invite owner, owner sets password and logs in) without engineer help or direct DB edits | 100% of pilot restaurants | Audit log + team time log `account_setup`; any engineer involvement logged as an issue | Proves the foundation works without hand-holding; any DB edit is an unsupported workflow |
 | ON-2 | M | Invitation and password-reset emails delivered | 100% delivered within 5 min in launch testing (Gmail, Outlook, one Indian ISP mailbox) | Scripted test before launch; SES delivery metrics during pilot | Owners cannot start if the email never arrives or lands in spam |
 | ON-3 | I | Elapsed time from `restaurant.created` to first publication | Median ≤ 5 working days; no restaurant > 10 working days | Audit log timestamps | Shows how fast restaurants see value; the 30-day trial starts at first publication (D-05) |
-| ON-4 | I | Team active time to first publication | Median ≤ 4 h for a menu of ≤ 60 items; report minutes per item for larger menus | Team time log until first publication. **D-73 (open):** while open, photography effort (`photo_shoot`, `photo_editing`, `photo_travel`) is measured separately from this four-hour menu-entry target (founder instruction) and reported under PH-5/PH-9; the final definition is not decided | Main input for the setup fee and team capacity planning |
+| ON-4 | I | Team active time to first publication | Median ≤ 4 h for a menu of ≤ 60 items; report minutes per item for larger menus | Team time log until first publication. **D-73 (confirmed):** the four-hour target covers menu entry only; photography (`photo_shoot`, `photo_editing`, `photo_travel`, reported under PH-5/PH-9) and translation (`translation`) are excluded and reported separately; total onboarding effort is also reported | Main input for the setup fee and team capacity planning |
 | ON-5 | I | Owner active time to first publication | Median ≤ 60 min | Owner self-report at exit interview + observed sessions | High owner effort predicts drop-out during onboarding |
 | ON-6 | I | Waiting time attributable to the restaurant (missing info, slow replies) | Recorded for every restaurant; no target | Team notes per blocker with dates | Separates product delays from restaurant delays when reading ON-3 |
 
@@ -80,7 +82,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | RV-3 | I | Time from review sent to owner decision | Median ≤ 2 days; no review > 5 days | Workflow timestamps | Approval latency is the most likely bottleneck in the managed service |
 | RV-4 | I | Owner active time per review of ~30 items | Median ≤ 15 min | Observed sessions + self-report | Long reviews lead to rubber-stamping or abandonment |
 | RV-5 | I | Approvals made in-app by the owner vs recorded externally by the team (D-12) | ≥ 60% in-app | `approvals.channel` | Shows how much the team depends on WhatsApp approvals and the evidence workload |
-| RV-8 | I (new, proposed) | Time from owner approval to internal publish | Median ≤ 1 working day | Approval timestamps vs baseline `activated_at` | Approval and publishing are separate (D-13); this measures the team's publish turnaround |
+| RV-8 | I | Time from owner approval to internal publish | Median ≤ 1 working day | Approval timestamps vs baseline `activated_at` | Approval and publishing are separate (D-13); this measures the team's publish turnaround |
 | RV-6 | I | Reminders needed per review | Median ≤ 1 | Team time log `review_chasing` entries | Measures hidden operational cost of approvals |
 | RV-7 | I | Owner ease rating for reviewing and approving | Median ≥ 4 on a 1–5 scale | One question at exit interview | Simple, comparable signal across restaurants |
 
@@ -96,8 +98,8 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | PB-6 | M | Change-to-public propagation for price/availability | p95 ≤ 60 s, maximum ≤ 5 min | Synthetic probe: change a price on a test restaurant in production hourly, poll the public endpoint | Stale prices create disputes at the counter (risk R3) |
 | PB-7 | I | Publication jobs succeeding on first attempt | ≥ 99% (retries recover the rest; 0 permanently failed) | Job metrics | Early warning of fragile jobs |
 | PB-8 | I | Publication history explains every public change | 100% of sampled public changes trace to a public snapshot with trigger, baseline and actor | Weekly sample of 10 changes | Needed to answer "who changed my menu?" support questions |
-| PB-9 | M (new, proposed) | A fast update never exposes drafts or approved-but-unpublished content | 0 occurrences: automated tests (approve a newer revision, then fast-update a price; public governed fields unchanged) + daily reconciliation | Test suite + reconciliation check `fast_update_matches_baseline` | Confirmed requirement D-63 |
-| PB-10 | M (new, proposed) | Approval alone never changes the public menu | Proven in launch testing; daily reconciliation | Test + reconciliation | Confirmed requirement D-13 |
+| PB-9 | M | A fast update never exposes drafts or approved-but-unpublished content | 0 occurrences: automated tests (approve a newer revision, then fast-update a price; public governed fields unchanged) + daily reconciliation | Test suite + reconciliation check `fast_update_matches_baseline` | Confirmed requirement D-63 |
+| PB-10 | M | Approval alone never changes the public menu | Proven in launch testing; daily reconciliation | Test + reconciliation | Confirmed requirement D-13 |
 
 ### 4.5 QR accessibility and mobile performance
 
@@ -134,7 +136,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | OP-4 | I | Engineer interventions (anything needing code, scripts or DB access) | ≤ 1 per restaurant over the pilot; each produces an issue | Issue tracker label `engineer-intervention` | Each one is a missing admin capability or a bug |
 | OP-5 | I | Share of team time by activity category | Report only | Team time log | Shows which step to automate first (extraction, review chasing, data collection) |
 
-### 4.7a Photography (new, proposed — photography confirmed in the pilot, D-66)
+### 4.7a Photography (confirmed in R5, D-65; photography in the pilot, D-66)
 
 | ID | Type | Metric | Target | How to measure | Why it matters |
 |---|---|---|---|---|---|
@@ -165,7 +167,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | BG-1 | M | Open S1/S2 bugs at launch | 0 | Issue tracker | Basic launch hygiene |
 | BG-2 | M | Failure drills passed before launch (list below) | 100% | Drill log in the runbook | Proves recovery works before a real incident |
 | BG-3 | M | Monitoring and alerting live: uptime, 5xx rate, job failures, publish propagation probe, error tracking | All alerts tested by triggering them once | Alert drill | Problems must be found by us before restaurants report them |
-| BG-4 | M | Support coverage communicated: Monday–Saturday 9 AM–9 PM IST, named primary support contact, founder as technical escalation owner (D-67), **out-of-hours emergency contact defined (D-47, open)** | Communicated to each restaurant at onboarding | Onboarding checklist | Owners must know whom to call when the menu is wrong at dinner time |
+| BG-4 | M | Support coverage communicated: Monday–Saturday 9 AM–9 PM IST, named primary support contact, founder as technical escalation owner (D-67), out-of-hours emergency contact: the founder by phone, tested before launch (D-47) | Communicated to each restaurant at onboarding | Onboarding checklist | Owners must know whom to call when the menu is wrong at dinner time |
 | BG-5 | I | S1 response during support hours | Acknowledge ≤ 30 min, mitigate ≤ 4 h | Incident log | Limits the damage of the worst failures |
 | BG-6 | I | S2 resolution | ≤ 2 working days | Issue tracker | Keeps restaurants able to operate |
 | BG-7 | I | S1 incidents during pilot | 0 target; every one gets a written post-incident review and regression test | Incident log | Learning loop before scaling |
@@ -191,7 +193,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | Weekly review | Every week of the pilot | M criteria still holding; I metrics table per restaurant; top 5 issues |
 | Exit review | Only when **every** pilot restaurant has been live ≥ 4 weeks, each counted from its own first successful publication (D-65) | Go / fix-first / rethink decision for the remaining features |
 
-**Proposed exit rule:** proceed to the remaining Phase 1 features when (a) every M criterion held throughout the pilot, or each breach was fixed with a regression test and post-incident review, and (b) each of the eight areas has its primary I metric met or a documented cause the founder accepts. The primary I metrics are ON-4, ME-3, RV-3, PB-7, QR-7, UP-3, OP-2, BG-6 and (proposed) PH-7. Missing an improvement target produces a finding and an explanation, never an automatic pilot failure (D-65).
+**Proposed exit rule:** proceed to the remaining Phase 1 features when (a) every M criterion held throughout the pilot, or each breach was fixed with a regression test and post-incident review, and (b) each of the eight areas has its primary I metric met or a documented cause the founder accepts. The primary I metrics are ON-4, ME-3, RV-3, PB-7, QR-7, UP-3, OP-2, BG-6 and PH-7 (PH-7 is a confirmed improvement metric; its use as a primary exit metric is part of this proposed rule). Missing an improvement target produces a finding and an explanation, never an automatic pilot failure (D-65).
 
 ## 6. Stop rules during the pilot
 
@@ -205,14 +207,14 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 
 ## 7. Observed usability session script
 
-Run with each of the first 5 owners and at least one staff member per restaurant, on **their own phone**, in their language of comfort (the facilitator may translate verbally; the UI stays English in the thin release). Record success (unaided / with hint / failed), time, and comments. No coaching unless the participant is stuck for 60 s.
+Run with each of the first 5 owners and at least one staff member per restaurant, on **their own phone**, in their language of comfort (dashboards are available in English and Kannada, D-28; the facilitator may translate verbally for other languages). Record which UI language each participant used. Record success (unaided / with hint / failed), time, and comments. No coaching unless the participant is stuck for 60 s.
 
 | Task | Participant | Success measure |
 |---|---|---|
 | T1 Accept invitation and log in | Owner | Unaided, ≤ 3 min |
 | T2 Find an item and change its price | Owner | Unaided, ≤ 1 min; change visible on the public menu |
 | T3 Review a prepared batch of ~10 items, approve 8, request a change on 2 with a comment | Owner | Unaided; correct decisions recorded |
-| T4 Mark an item sold out, then available again | Staff | Unaided, ≤ 30 s each |
+| T4 Mark an item sold out, then available again; change one price | Staff | Unaided, ≤ 30 s each |
 | T5 Preview the public menu and find the QR download | Owner | Unaided, ≤ 2 min |
 | T6 Scan the printed QR at a table and find a named dish | Customer stand-in (staff or friend) | Unaided, ≤ 30 s from scan to dish |
 | T7 Review 5 photo previews: approve 4, request a change on 1 | Owner | Unaided; correct decisions recorded |
@@ -226,4 +228,6 @@ Exit interview (5 minutes): ease rating (1–5) for updating prices, reviewing c
 
 Resolved on 2026-12-10: targets accepted; final review after every restaurant has ≥ 4 weeks live; photography included; support hours and roles; issue tracker (GitHub Issues) and time log (Google Sheets, Pilot Operations Owner).
 
-Still open (see `07-decision-register.md`): confirm the new proposed criteria (PH-1…PH-10, RV-8, PB-9, PB-10) and usability tasks T7–T8; out-of-hours emergency contact (D-47); ON-4 scope (D-73; photography measured separately meanwhile). Resolved since: four Phase 1 languages in the pilot (D-53); time-log category `translation` added so translation effort is reported, not hidden (a measurement detail, not a new criterion).
+Resolved since: four Phase 1 languages in the pilot (D-53); time-log category `translation` added so translation effort is reported, not hidden (a measurement detail, not a new criterion). Resolved in R5: PH-1…PH-10, RV-8, PB-9, PB-10 and usability tasks T7–T8 confirmed (D-65); out-of-hours contact is the founder by phone (D-47); ON-4 covers menu entry only, excluding photography and translation (D-73).
+
+No founder decision in this document remains open. The exit rule in §5 is still labelled "proposed" as written in the accepted document; it applies at the exit review and is not a launch gate.

@@ -1,6 +1,6 @@
 # 05 — Database Design (PostgreSQL)
 
-**Status:** Draft for founder review; updated 2026-12-10 after the founder's second consolidated response and corrections (statuses per `07-decision-register.md`). This is a design, not a migration. DDL below is illustrative and will be split into `goose` migrations during implementation. Columns or tables marked **(D-xx)** depend on open decisions (`07-decision-register.md`).
+**Status:** Draft for founder review; updated 2026-12-10 after the founder's final decision round (R5; statuses per `07-decision-register.md`). This is a design, not a migration. DDL below is illustrative and will be split into `goose` migrations during implementation. **(D-xx)** references point to the decision in `07-decision-register.md`; no column depends on an open founder decision. Legal gates (doc 07 §2.2) may still change the allergen vocabulary, retention values and agreement fields.
 
 ---
 
@@ -60,6 +60,7 @@ CREATE TABLE users (
   phone            text,                         -- optional contact, not a login identifier (D-36)
   kind             text NOT NULL CHECK (kind IN ('internal','restaurant')),
   status           text NOT NULL DEFAULT 'invited' CHECK (status IN ('invited','active','disabled')),
+  ui_locale        text NOT NULL DEFAULT 'en' CHECK (ui_locale IN ('en','kn')),   -- dashboard UI language (D-28 [C])
   last_login_at    timestamptz,
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now()
@@ -115,7 +116,7 @@ CREATE TABLE recovery_codes (
 -- Capability-based authorization (D-07). Capabilities are code constants; roles are data.
 CREATE TABLE roles (
   id         uuid PRIMARY KEY,
-  key        text NOT NULL UNIQUE,               -- 'owner','manager','staff','platform_owner','operations',...
+  key        text NOT NULL UNIQUE,               -- seeded: 'owner','manager','staff' (D-41); 'platform_owner','menuly_admin','photographer','support' (D-41a)
   scope      text NOT NULL CHECK (scope IN ('restaurant','internal')),
   is_system  boolean NOT NULL DEFAULT true,      -- predefined; custom roles later
   name       text NOT NULL
@@ -145,7 +146,7 @@ CREATE TABLE platform_settings (                 -- single-row settings
 CREATE TABLE restaurants (
   id              uuid PRIMARY KEY,
   slug            text NOT NULL UNIQUE
-                  CHECK (slug ~ '^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){2,39}$'),  -- characters per D-02 [C]; 3–40 and hyphen placement per D-02a [R]
+                  CHECK (slug ~ '^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){2,39}$'),  -- D-02 [C]: a–z, 0–9, hyphen; 3–40 characters; no leading, trailing or consecutive hyphens
   display_name    text NOT NULL CHECK (char_length(display_name) <= 120),
   kind            text NOT NULL DEFAULT 'test' CHECK (kind IN ('pilot','test','demo','internal')),  -- metrics filter (D-70)
   status          text NOT NULL DEFAULT 'onboarding'
@@ -155,11 +156,14 @@ CREATE TABLE restaurants (
   unavailable_default text NOT NULL DEFAULT 'show_as_unavailable'
                   CHECK (unavailable_default IN ('hide','show_as_unavailable')),
   tax_display     text NOT NULL DEFAULT 'not_specified'
-                  CHECK (tax_display IN ('inclusive','exclusive','not_specified')),   -- D-14
+                  CHECK (tax_display IN ('inclusive','exclusive','not_specified')),   -- D-14; fast update (D-44)
+  search_indexable boolean NOT NULL DEFAULT true,  -- D-34 [C]: per-restaurant setting; paused/unpublished menus are noindex regardless
+  dashboard_read_only_reason text CHECK (dashboard_read_only_reason IN ('trial_ended','recovery_ended','paid_lapse')),  -- D-04; NULL = editable
   approved_branding_revision_id uuid,            -- latest approved branding (not necessarily published)
   current_publication_id   uuid,                 -- active published baseline
   current_public_snapshot_id uuid,               -- what customers receive
   first_published_at timestamptz,                -- set once at first successful full publish; starts trial (D-05)
+  assigned_to     uuid REFERENCES users(id),     -- internal account owner (D-40 [C])
   created_by      uuid REFERENCES users(id),
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now(),
@@ -212,9 +216,10 @@ CREATE TABLE restaurant_profiles (               -- classification of these fiel
   updated_at    timestamptz NOT NULL DEFAULT now(),
   version       int NOT NULL DEFAULT 1
 );
--- Restaurant description is held in branding_revisions (governed, recommended in D-44).
+-- Restaurant description is held in branding_revisions (governed, D-44 [C]). Contacts, address and social links
+-- are basic fields: public at the next internal publish, no owner approval (D-44 [C]).
 
-CREATE TABLE menu_templates (                    -- platform data, no RLS
+CREATE TABLE menu_templates (                    -- platform data, no RLS; 3–5 in Phase 1, two seeded before the pilot (D-37)
   id            uuid PRIMARY KEY,
   key           text NOT NULL UNIQUE,
   name          text NOT NULL,
@@ -249,7 +254,7 @@ CREATE TABLE branding_revisions (
 ### 3.3 Catalog
 
 ```sql
-CREATE TABLE menus (                             -- one per restaurant in Phase 1 (D-15)
+CREATE TABLE menus (                             -- one per restaurant in Phase 1 (D-15 [C])
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
   name          text NOT NULL DEFAULT 'Menu',
@@ -303,15 +308,15 @@ CREATE TABLE menu_item_price_entries (
   item_id       uuid NOT NULL,
   label_code    text,                            -- vocab 'price_label' (Half, Full, Regular, Large, Plate...) (D-43)
   label_custom  text CHECK (char_length(label_custom) <= 30),   -- restaurant-defined free-text label (D-43), shown as entered
-  amount_paise  bigint NOT NULL CHECK (amount_paise >= 0),   -- "valid price" (D-43) defined by D-43a (open; R3 selection > 0)
+  amount_paise  bigint NOT NULL CHECK (amount_paise > 0),    -- D-43 [C]: a valid price is above ₹0
   sort_order    int NOT NULL,
   FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id) ON DELETE CASCADE,
   CHECK (label_code IS NULL OR label_custom IS NULL)
 );
 CREATE INDEX ON menu_item_price_entries (item_id, sort_order);
 -- Service rule + deferred constraint trigger (D-43 [C]): price_mode = 'listed' requires 1..6 entries; 'on_request' requires none.
--- Label requirement for single vs multiple entries: D-43a (open; R3 selection: a single entry may be unlabelled,
--- 2–6 entries all labelled).
+-- D-43 [C] label rule (same trigger): a single entry may be unlabelled; with 2–6 entries every entry has
+-- label_code or label_custom.
 
 -- Platform vocabularies (no RLS)
 CREATE TABLE vocab_terms (
@@ -339,10 +344,16 @@ CREATE TABLE menu_item_revisions (               -- governed content (D-10)
   name_en          text NOT NULL CHECK (char_length(name_en) BETWEEN 1 AND 100),
   description_en   text CHECK (char_length(description_en) <= 500),
   ingredients_en   text[] NOT NULL DEFAULT '{}',
-  dietary_class    text,                          -- vocab 'dietary'; taxonomy incl. Jain: D-16
+  dietary_class    text CHECK (dietary_class IN ('veg','non_veg','egg')),   -- D-16 [C]
+  jain_friendly    boolean NOT NULL DEFAULT false, -- D-16 [C]: set only when the restaurant confirms (owner approval of this revision)
+  vegan            boolean NOT NULL DEFAULT false, -- D-16 [C]: same rule
   allergen_state   text NOT NULL DEFAULT 'not_provided'
                    CHECK (allergen_state IN ('contains','none_confirmed','not_provided')),   -- D-16
-  allergen_codes   text[] NOT NULL DEFAULT '{}',  -- vocab 'allergen'
+  allergen_codes   text[] NOT NULL DEFAULT '{}',  -- vocab 'allergen': FSSAI groups (gluten_cereals, crustaceans, milk, eggs,
+                                                  -- fish, peanuts, tree_nuts, soybeans, sulphites); counsel check is a gate (D-16)
+  offer_valid_from timestamptz,                   -- D-20 [C]: optional offer validity window (governed with the revision)
+  offer_valid_to   timestamptz,
+  CHECK (offer_valid_to IS NULL OR offer_valid_from IS NULL OR offer_valid_to > offer_valid_from),
   portion_en       text CHECK (char_length(portion_en) <= 80),
   provenance       jsonb NOT NULL DEFAULT '{}'::jsonb,   -- per field: team_entered | restaurant_provided | ai_extracted
   content_sha256   bytea NOT NULL,                -- hash of canonical content; approvals reference it (D-11)
@@ -363,7 +374,23 @@ CREATE UNIQUE INDEX one_open_draft_per_item ON menu_item_revisions (item_id)
 ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_revision_id)
   REFERENCES menu_item_revisions (restaurant_id, id);
 
--- Featured sections: later stage (Phase 1, after pilot validation)
+-- Offers (D-20 [C], thin release): display-only discount; the offer price is governed content, so it lives
+-- in the item revision and is frozen by the baseline. The original price is the current fast-update price entry
+-- at the same position. Rendering [R]: an offer entry is shown only inside its validity window and only while
+-- the offer amount is below the current original amount; otherwise it is hidden. publishing.offer_window
+-- re-renders the public snapshot when a window opens or closes.
+CREATE TABLE menu_item_revision_offers (
+  restaurant_id      uuid NOT NULL,
+  revision_id        uuid NOT NULL,
+  entry_position     int NOT NULL,               -- matches menu_item_price_entries.sort_order
+  offer_amount_paise bigint NOT NULL CHECK (offer_amount_paise > 0),
+  PRIMARY KEY (revision_id, entry_position),
+  FOREIGN KEY (restaurant_id, revision_id) REFERENCES menu_item_revisions (restaurant_id, id) ON DELETE CASCADE
+);
+-- Immutable once the revision leaves 'draft' (same trigger as the revision); included in content_sha256.
+
+-- Featured sections: later stage (Phase 1, after pilot validation). The thin-release offers section (D-20) is
+-- derived from items with a current offer and needs no table.
 CREATE TABLE featured_sections (
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
@@ -446,6 +473,7 @@ CREATE TABLE review_requests (
   state         text NOT NULL DEFAULT 'draft' CHECK (state IN
                 ('draft','sent_to_owner','completed','partially_completed','cancelled')),
   created_by    uuid NOT NULL REFERENCES users(id),
+  assigned_to   uuid REFERENCES users(id),       -- internal owner of the follow-up (D-40 [C])
   sent_at       timestamptz,
   first_viewed_at timestamptz,
   closed_at     timestamptz,
@@ -520,7 +548,7 @@ CREATE TABLE media_renditions (                  -- generated at approval into p
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL,
   asset_id      uuid NOT NULL,
-  format        text NOT NULL CHECK (format IN ('webp','jpeg','avif')),   -- avif: D-30
+  format        text NOT NULL CHECK (format IN ('webp','jpeg')),   -- D-30 [C]; AVIF only by a later founder decision (new migration)
   width         int NOT NULL, height int NOT NULL,
   byte_size     bigint NOT NULL,
   private_key   text NOT NULL UNIQUE,
@@ -539,7 +567,7 @@ CREATE TABLE photography_jobs (
                    ('requested','scheduled','in_progress','in_review','completed','cancelled')),
   scheduled_start  timestamptz,
   location_notes   text,
-  assigned_to      uuid REFERENCES users(id),
+  assigned_to      uuid REFERENCES users(id),    -- D-40 [C]; a Photographer sees only jobs assigned to them (D-41a)
   service_record_id uuid,
   created_by       uuid NOT NULL REFERENCES users(id),
   created_at       timestamptz NOT NULL DEFAULT now(),
@@ -744,7 +772,7 @@ Retention **[R]**: publications and `full_publish`/`rollback` snapshots are kept
 
 First pilot (D-23, confirmed): only restaurant-level QR opens and menu visits, aggregated from API and CDN logs into `public_traffic_daily` (§3.11a). **No customer-side event table exists in the thin release.**
 
-Later Phase 1 analytics (dish/category/language views, unique visitors) will add an event table only after D-23 (B) and legal review. The design will keep events per restaurant origin, with no cross-restaurant identifier and no IP or user-agent storage.
+Later Phase 1 analytics (dish/category/language views, unique visitors) will add an event table only after legal review. Unique visitors use device-local first-visit flags (D-23 B, confirmed): the browser sends only a boolean "first visit today/this week"; no identifier is stored or sent. The design keeps events per restaurant origin, with no cross-restaurant identifier and no IP or user-agent storage.
 
 ### 3.10 Trial, billing and service records
 
@@ -764,13 +792,17 @@ CREATE TABLE subscriptions (
   restaurant_id        uuid NOT NULL REFERENCES restaurants(id),
   plan_id              uuid NOT NULL REFERENCES plans(id),
   state                text NOT NULL DEFAULT 'not_started' CHECK (state IN
-                       ('not_started','trialing','trial_ended','active','past_due','paused','cancelled')),
-                       -- D-04 [C]: trial_ended => menu paused (neutral page), dashboard read-only, data kept; 30-day recovery period.
-                       -- How the pause is triggered: D-04a (open). State after recovery: D-04b (open). Paid lapse: D-04c (open).
+                       ('not_started','trialing','trial_ended','active','grace','lapsed','cancelled')),
+                       -- D-04 [C]: trial_ended is set automatically at day 30, always, no extensions => menu paused
+                       -- (neutral page), dashboard read-only, data kept; 30-day recovery period. After recovery_ends_at
+                       -- the state stays trial_ended (menu paused, read-only); Menuly Admin can reactivate on subscription.
+                       -- Paid lapse: active -> grace (7 days, menu live, notices) -> lapsed (paused, read-only).
+                       -- Status is recorded manually by internal users (D-39 [C]); no gateway in the pilot.
   trial_days_snapshot  int,                      -- plan.trial_days copied at trial start
   trial_starts_at      timestamptz,              -- = restaurants.first_published_at; never reset (D-05)
   trial_ends_at        timestamptz,
-  recovery_ends_at     timestamptz,              -- trial_ends_at + 30 days (D-04)
+  recovery_ends_at     timestamptz,              -- trial_ends_at (or lapse pause) + 30 days (D-04)
+  grace_ends_at        timestamptz,              -- current_period_end + 7 days for a lapsed paid subscription (D-04)
   paused_at            timestamptz,
   current_period_start timestamptz,
   current_period_end   timestamptz,
@@ -796,7 +828,7 @@ CREATE TABLE service_records (
   agreement_signed_at  timestamptz,
   usage_rights_status  text NOT NULL DEFAULT 'pending'
                        CHECK (usage_rights_status IN ('pending','granted','restricted','not_applicable')),
-  usage_rights_evidence_key text,               -- private S3 key (agreement, or restaurant rights confirmation per D-22a)
+  usage_rights_evidence_key text,               -- private S3 key (agreement, or the restaurant's rights confirmation, e.g. accepted onboarding terms, D-22)
   ownership_terms      text,                    -- as stated in the signed agreement; intent: restaurant owns after payment (counsel to confirm)
   exception_id         uuid,                    -- founder-approved exception (D-22); required for payment_state = 'waived'
   CHECK (payment_state <> 'waived' OR exception_id IS NOT NULL),
@@ -823,9 +855,10 @@ CREATE TABLE founder_exceptions (
 ALTER TABLE service_records ADD FOREIGN KEY (exception_id) REFERENCES founder_exceptions(id);
 -- Publish rule (D-22): a photo version is included in a baseline only if its service record has
 -- payment_state IN ('paid','not_applicable') AND usage_rights_status IN ('granted','not_applicable'), or a
--- founder_exceptions row covers it. Restaurant-supplied photos: rights requirement per D-22a (open).
+-- founder_exceptions row covers it. Restaurant-supplied photos (D-22 [C]): usage_rights_status = 'granted' needs the
+-- restaurant's recorded confirmation with evidence; payment_state = 'not_applicable' unless editing is a paid service.
 
--- Later Phase 1: photography_packages, payment_records (manual), gateway integration (D-39)
+-- Later Phase 1: photography_packages, payment_records (manual), gateway integration after pricing (D-39)
 ```
 
 ### 3.11 Audit and domain events
@@ -918,20 +951,22 @@ River's own tables, created by River's migration tool and tracked alongside goos
 | Domain events (`audit_logs`) | a few thousand/day | trivial |
 | Public traffic aggregates | one row per restaurant per day | trivial |
 
-## 6. Retention and deletion (to be confirmed, D-31)
+## 6. Retention and deletion (D-31, D-49 confirmed as working values; final values after counsel)
 
-| Data | Proposed retention |
+D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved retention policy exists; export on request. Nothing is deleted automatically in Phase 1 except the technical items below.
+
+| Data | Working retention |
 |---|---|
 | Customer analytics events | none collected in the first pilot (D-23) |
 | Public traffic daily aggregates | see doc 09 §8 |
 | Quarantine uploads | 1 day |
 | Rejected uploads | deleted immediately (metadata 30 days) |
 | Originals and edited masters | life of account; preserved while paused and during the D-04 recovery period; afterwards per the retention and legal policy (D-04, D-22, D-31) |
-| Audit logs and approvals | ≥ 3 years, subject to legal review (D-49) |
+| Audit logs and approvals | ≥ 3 years (D-49 working value; final value after counsel) |
 | Billing and payment records | statutory period per counsel (doc 11 §C) |
 | Logs, ops tables, pilot exports | See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §8 |
 | Sessions/tokens | purge 30 days after expiry |
 
 ## 7. Backups and restore
 
-Point-in-time recovery on RDS (D-24; retention per D-27, proposed 14 days, not approved) plus a manual snapshot before every production migration. S3 versioning on the private bucket. A restore drill (restore to a new instance, run integrity checks and the isolation test suite against it) is a launch gate (`12-prerequisites-and-launch-gates.md`) and is repeated quarterly; monthly portable exports are described in doc 09 §8.
+Point-in-time recovery on RDS Single-AZ `db.t4g.small` (D-24, D-24b) with 14-day retention, RPO ≤ 15 min and RTO ≤ 4 h (D-27, confirmed; Multi-AZ revisited after the pilot) plus a manual snapshot before every production migration. S3 versioning on the private bucket. A restore drill (restore to a new instance, run integrity checks and the isolation test suite against it) is a launch gate (`12-prerequisites-and-launch-gates.md`) and is repeated quarterly; monthly portable exports are described in doc 09 §8.

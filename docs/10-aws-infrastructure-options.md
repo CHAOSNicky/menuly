@@ -1,13 +1,13 @@
 # 10 — AWS Infrastructure Options (Cost-Optimised Comparison)
 
-**Status:** Updated 2026-12-10 after the founder's second consolidated response and corrections. **D-24 is partly confirmed:** the architecture **direction** is confirmed (§0); cost verification and technical validation (gates V1–V7) are **mandatory and not completed**. The direction is **not** permission to provision infrastructure. §1–§10 keep the original comparison as history; §11–§13 record the confirmed operational decisions, the open environment-separation choice and residual risks.
+**Status:** Updated 2026-12-10 after the founder's final decision round (R5). **Confirmed:** the D-24 direction (§0), the gate sequence (D-24a), the infrastructure details (D-24b) and environment separation in one account (D-80). Cost verification and technical validation (gates V1–V7) are **mandatory and not completed**. The decisions are **not** permission to provision infrastructure. §1–§10 keep the original comparison as history; §11–§13 record the confirmed operational decisions, environment separation and residual risks.
 **Region:** AWS Mumbai `ap-south-1` (confirmed, D-59).
 
 ## 0. Confirmed direction (D-24) and current estimate
 
-**Confirmed direction (R2):** AWS Mumbai; EC2 `t4g.small` initially, single-AZ, CloudFront → instance as a direct origin (no ALB initially); public application subnet with an Elastic IP; RDS PostgreSQL Single-AZ in a private database subnet; CloudFront in front of the application; private S3 buckets; OpenTofu; GitHub Actions with OIDC; AWS WAF deferred during the pilot; staging and production resources separated (method open, D-80).
+**Confirmed direction (R2):** AWS Mumbai; EC2 `t4g.small` initially, single-AZ, CloudFront → instance as a direct origin (no ALB initially); public application subnet with an Elastic IP; RDS PostgreSQL Single-AZ in a private database subnet; CloudFront in front of the application; private S3 buckets; OpenTofu; GitHub Actions with OIDC; AWS WAF deferred during the pilot; staging and production resources separated in one AWS account (D-80, confirmed R5, §12).
 
-**Mandatory gates (confirmed; none completed):** V1 Pricing Calculator verification · V2 technical validation (§6) · V3 application and image-processing benchmark · V4 EC2 replacement and recovery (incl. Elastic IP reassociation and origin HTTPS certificate handling) · V5 database recovery with measured RPO/RTO · V6 application rollback · V7 documented residual risks (§13). **Sequencing open (D-24a):** R2 says the gates are mandatory before infrastructure work; V3–V6 need running infrastructure, so how they are performed needs a founder decision (R3 selection: V1 and a desk review of §6 before T3; V2–V6 on staging; production only after all seven).
+**Mandatory gates (confirmed; none completed):** V1 Pricing Calculator verification · V2 technical validation (§6) · V3 application and image-processing benchmark · V4 EC2 replacement and recovery (incl. Elastic IP reassociation and origin HTTPS certificate handling) · V5 database recovery with measured RPO/RTO · V6 application rollback · V7 documented residual risks (§13). **Sequence (D-24a, confirmed R5):** V1 and a desk review of §6 before staging is built (T3); V2–V6 executed on staging during T3–T14; production only after all seven gates pass with evidence.
 
 **Production estimate for the confirmed direction (estimate, V1 not done):**
 
@@ -16,13 +16,13 @@
 | EC2 `t4g.small` ✔ (≈ 0.0112/h) running API + worker | ≈ 8–9 |
 | gp3 root volume 20–30 GB | ≈ 2–3 |
 | 1 Elastic IP | ≈ 3.65 |
-| RDS PostgreSQL Single-AZ (class open, D-24b; db.t4g.small ✔ assumed) + 20 GB gp3 | ≈ 33–36 |
+| RDS PostgreSQL Single-AZ `db.t4g.small` ✔ (D-24b) + 20 GB gp3, 14-day PITR (D-27) | ≈ 33–36 |
 | Common components (§2), WAF deferred | ≈ 35–50 |
 | **Total** | **≈ 82–102** |
 
-Burstable CPU: image processing on `t4g.small` (2 vCPU burstable, 2 GiB) may exhaust CPU credits or memory; V3 decides whether the size holds. Staging is extra (§5; approach open, D-24b).
+Burstable CPU: image processing on `t4g.small` (2 vCPU burstable, 2 GiB) may exhaust CPU credits or memory; V3 decides whether the size holds. Staging is extra (§5: same shape, stopped when idle, ≈ 15–30 per month, D-24b).
 
-**Open sub-items (D-24b):** staging operating approach (§5), RDS instance class, secrets store (SSM Parameter Store vs Secrets Manager), origin TLS certificate source and renewal on the instance (V4).
+**Infrastructure details (D-24b, confirmed R5):** staging has the same shape as production and is **stopped when idle** (RDS restarts automatically after 7 days stopped, so the stop schedule re-stops it); production RDS class **`db.t4g.small`**; application secrets in **SSM Parameter Store** (`SecureString`, KMS); origin HTTPS certificate from **Let's Encrypt by DNS-01 validation through Route 53** on an origin hostname, cached in SSM so a replacement instance reuses it instead of re-issuing, with renewal monitored. V4 validates certificate reuse and renewal.
 
 ---
 
@@ -51,7 +51,7 @@ Burstable CPU: image processing on `t4g.small` (2 vCPU burstable, 2 GiB) may exh
 | Route 53 hosted zone + queries | Required | ≈ 1 |
 | ACM certificates (CloudFront; ALB if used) | Required | 0 |
 | Amazon SES | Required | ≈ 0–1 |
-| Secrets: SSM Parameter Store standard vs Secrets Manager | Open | 0 (SSM) or ≈ 2 |
+| Secrets: SSM Parameter Store standard (`SecureString`) | Confirmed (D-24b) | 0 (KMS requests negligible) |
 | KMS customer key (TOTP secret encryption) | Recommended | ≈ 1 |
 | ECR | Required | ≈ 0.5 |
 | CloudTrail | Required (D-70) | ≈ 0–2 |
@@ -130,14 +130,14 @@ The earlier comparison set Option A (two tasks across AZs behind a load balancer
 
 ## 6. Technical validation checklist (gate V2; also covers V3, V4 and V6) — not completed
 
-Each check needs evidence (log, timing, screenshot) recorded in the D-24 decision record. With the EC2 direction confirmed, checks marked **B** apply; checks marked **A** (Fargate) no longer apply and are kept as history. When each check runs depends on D-24a (open).
+Each check needs evidence (log, timing, screenshot) recorded in the D-24 decision record. With the EC2 direction confirmed, checks marked **B** apply; checks marked **A** (Fargate) no longer apply and are kept as history. Sequence per D-24a (confirmed): desk review before T3; execution on staging during T3–T14.
 
 ### 6.1 EC2 replacement (B)
 - [ ] Auto Scaling group (min = max = desired) with EC2 and application health checks; a launch template with IMDSv2 required.
 - [ ] Terminate the instance during working traffic: measure time until a new instance serves healthy requests (target recorded; proposal ≤ 10 min).
 - [ ] The new instance bootstraps with no manual steps: pulls the approved image by digest from ECR, reads configuration from SSM, starts API and worker.
 - [ ] **Stable origin address after replacement:** the boot script re-associates the Elastic IP (or updates the origin DNS record); CloudFront reaches the new instance without configuration changes.
-- [ ] **Origin TLS survives replacement:** the certificate is fetched from secure storage or re-issued without hitting issuance rate limits; CloudFront → origin stays HTTPS.
+- [ ] **Origin TLS survives replacement (D-24b):** the Let's Encrypt certificate is read from SSM Parameter Store on boot (re-issued by DNS-01 only when near expiry), so replacements never hit issuance rate limits; renewal tested and alarmed; CloudFront → origin stays HTTPS.
 - [ ] During replacement, public menus keep serving through `stale-if-error`; dashboards show a clear error, not a hang.
 - [ ] (A) Task replacement: stop a task; ALB health checks route around it; a new task starts automatically; time measured.
 
@@ -173,7 +173,7 @@ Each check needs evidence (log, timing, screenshot) recorded in the D-24 decisio
 - [ ] Reboot the database: measure application recovery time; connections retry with backoff; no data loss; job queue resumes.
 - [ ] Point-in-time restore drill measures **actual RPO and RTO** (doc 12 G6).
 - [ ] Storage autoscaling or free-storage alarm; connection count alarm.
-- [ ] Documented decision on when Multi-AZ is required (D-27).
+- [ ] Restore results checked against D-27 (confirmed): RPO ≤ 15 min, RTO ≤ 4 h; Multi-AZ revisited after the pilot.
 
 ### 6.7 Deployment rollback
 - [ ] Images tagged by git SHA and referenced by digest; the last N releases retained in ECR.
@@ -210,7 +210,7 @@ Each check needs evidence (log, timing, screenshot) recorded in the D-24 decisio
 
 ## 10. Decision checklist for D-24 (status 2026-12-10)
 
-Resolved by the D-24 direction: items 1, 2, 5 (WAF deferred) and 6 (OpenTofu, GitHub Actions). Still open: item 3 (staging approach, D-24b), item 4 (RDS class, D-24b; Multi-AZ timing, D-27), item 7 (V1) and item 8 (V2). Original list:
+Resolved by the D-24 direction: items 1, 2, 5 (WAF deferred) and 6 (OpenTofu, GitHub Actions). Resolved in R5: item 3 (stopped when idle, D-24b) and item 4 (`db.t4g.small`, D-24b; Multi-AZ after the pilot, D-27). Gates not completed: item 7 (V1) and item 8 (V2). Original list:
 
 1. Availability basis: single-AZ compute (Basis 1) or two-AZ compute (Basis 2).
 2. Option A or B on that basis.
@@ -234,16 +234,18 @@ Recorded from R2; the founder described them as previously agreed. Implementatio
 | D-78 | CloudWatch monitoring and alerting; incident response and recovery procedures; cost tagging, monthly cost review, AWS Budgets | Tags `env`, `app`, `component` **[R]** |
 | D-79 | No routine EBS snapshots for application instances; rebuild from infrastructure definitions and versioned images; persistent data only in RDS and S3 | Root volume `DeleteOnTermination` (§6.3) |
 
-## 12. Environment separation (D-80, open)
+## 12. Environment separation (D-80, confirmed R5)
 
-R2 confirms that staging and production resources are separated. **How** is open.
+**Decision:** staging and production in **one AWS account**, separated by VPCs, resources, tags, IAM roles and permission boundaries, separate OpenTofu state and separate GitHub OIDC roles. The residual risk is recorded (§13).
 
-| Option | Description | Risk |
-|---|---|---|
-| One account (R3 selection, not approved) | Separate VPCs, resources, tags, IAM roles and permission boundaries, separate OpenTofu state, separate GitHub OIDC roles | An IAM or OpenTofu mistake in one account can reach production data; account-level quotas (SES, CloudFront) are shared |
-| Separate accounts in one AWS Organization | Staging and production accounts; IAM Identity Center across both | Slightly more setup; strongest isolation |
+| Option | Description | Risk | Status |
+|---|---|---|---|
+| One account | As above | An IAM or OpenTofu mistake can reach production data; account-level quotas (SES, CloudFront) are shared | **Chosen** (D-80) |
+| Separate accounts in one AWS Organization | Staging and production accounts; IAM Identity Center across both | Slightly more setup; strongest isolation | Not chosen; can be revisited after the pilot |
 
-## 13. Residual risks (input to gate V7; not yet accepted)
+## 13. Residual risks (input to gate V7; V7 not completed)
+
+The one-account risk is recorded by founder decision (D-80). The other risks are documented here for gate V7, which needs the founder's sign-off on this list with V2–V6 evidence.
 
 | Risk | Effect | Mitigation in the plan |
 |---|---|---|
@@ -251,10 +253,11 @@ R2 confirms that staging and production resources are separated. **How** is open
 | Single-AZ RDS | AZ failure needs a restore | PITR; restore drills measure RPO/RTO (V5, D-27) |
 | Burstable `t4g.small` | CPU credit exhaustion or memory pressure during photo batches slows the API | Worker concurrency and memory limits; credit alarms; V3 benchmark |
 | Deploys without a traffic switch | Brief dashboard outage per deploy unless a local switch is built | §6.7 |
-| Origin TLS on the instance | Certificate renewal or loss on replacement breaks CloudFront → origin | V4 |
+| Origin TLS on the instance | Certificate renewal or loss on replacement breaks CloudFront → origin | Let's Encrypt DNS-01, cached in SSM, renewal alarm (D-24b); V4 |
+| Staging stopped when idle | Staging unavailable until started; RDS auto-restarts after 7 days | Start/stop schedule and runbook; drills start staging first |
 | WAF deferred | No managed edge rules | In-app rate limiting; revisit after the pilot |
 | Staging same-site with production | Staging builds on `*.staging.menuly.co.in` could toss cookies on `.menuly.co.in` | `__Host-` cookies, duplicate-cookie rejection, G3 tests incl. staging |
-| Environment separation in one account (if chosen) | Mistakes can reach production | §12 |
+| Environment separation in one account (chosen, D-80) | Mistakes can reach production | Separate OpenTofu state and OIDC roles, permission boundaries, production apply only with manual approval (§12); risk recorded by founder decision |
 
 ## Sources checked (2026-12-10)
 

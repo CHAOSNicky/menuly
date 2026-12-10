@@ -1,6 +1,6 @@
-# 11 — Proposals for Open Decisions A–E
+# 11 — Proposals for Decisions A–E (all decided 2026-12-10)
 
-**Status:** Proposals only. **None of these is approved.** Each ends with the decision the founder needs to make. **Update 2026-12-10:** the core of §E was decided by the founder as D-04 (see the note at the top of §E); the rest of §E is kept as history and as input to the open items D-04a–c. Periods proposed in §C and §E are inputs for counsel, not deletion periods (D-31). Legal points are my understanding, not legal advice; counsel must confirm them (D-71).
+**Status:** **All five proposals were decided by the founder on 2026-12-10** (R5, recorded in `07-decision-register.md`); this document is kept as the reasoning behind those decisions. A: D-26 confirmed (free Sentry if verified, else CloudWatch only; verification pending). B: D-23 B confirmed (first-visit flags in later stages, after legal review). C: D-49 confirmed as working values (180 days / ≥ 3 years; final values after counsel). D: D-48 confirmed (cheapest verified plan, 2–3 seats; price to verify). E: D-04 confirmed including the automatic pause, no extensions, post-recovery state and the paid-lapse grace. Each section ends with its decision status. Periods proposed in §C and §E are inputs for counsel, not deletion periods (D-31). Legal points are my understanding, not legal advice; counsel must confirm them (D-71).
 
 ---
 
@@ -27,7 +27,7 @@ Normal use fits within 5,000/month. The risk is a burst from the public menu.
 4. CloudWatch remains the primary source for alarms (doc 09). Sentry adds stack traces, grouping and frontend errors.
 5. **If any check fails, or if the quota is exceeded two months running: use CloudWatch only.** Frontend errors then go to a small `/api/client-errors` endpoint that writes structured logs (no new service). No paid plan without founder approval.
 
-**Decision needed:** approve "free Sentry if checks pass, otherwise CloudWatch only".
+**Decision (R5, D-26 confirmed):** free Sentry if the checks pass, otherwise CloudWatch only. The checks themselves are a verification item (doc 07 §2.3), not completed.
 
 ---
 
@@ -54,13 +54,13 @@ The first-pilot restriction stays in force: only restaurant-level QR opens and m
 - CERT-In Directions (2022): access logs are ICT logs and must be retained (see C), which is separate from analytics.
 
 **Recommendation:** first pilot: option 0 (as confirmed). Later: option 3, after legal review. Do not adopt option 2 unless counsel confirms its basis and a clear need appears.
-**Decision needed:** none now. Revisit after the pilot with counsel.
+**Decision (R5, D-23 B confirmed):** option 3 (first-visit flags) for later stages, only after legal review; option 0 in the first pilot.
 
 ---
 
 ## C. Log retention and statutory retention by data category (D-49)
 
-The technical setting stays **180 days** for application and operational logs, and audit trails at least **3 years**, provisionally (D-49, partly confirmed). Categories that may carry **different** legal obligations, for counsel to confirm. The "proposed technical setting" column is input for counsel; no deletion period applies until counsel confirms it (D-31):
+The technical setting is **180 days** for application and operational logs, and audit trails at least **3 years**, as confirmed working values (D-49, R5); final values after counsel. Categories that may carry **different** legal obligations, for counsel to confirm. The "proposed technical setting" column is input for counsel; no deletion period applies until counsel confirms it (D-31):
 
 | Data category | Where | Possible obligation (to confirm) | Proposed technical setting until confirmed |
 |---|---|---|---|
@@ -76,7 +76,7 @@ The technical setting stays **180 days** for application and operational logs, a
 | Backups | RDS PITR, snapshots, monthly exports | Backups contain all of the above; erasure requests interact with backup retention | PITR 14 days; monthly exports 12 months; document how erasure applies to backups |
 | Incident records | GitHub Issues | CERT-In 6-hour reporting; DPDP breach intimation | Permanent (no personal data in issues) |
 
-**Decision needed:** keep 180 days now; counsel to confirm each row before launch.
+**Decision (R5, D-49 confirmed as working values):** 180 days for logs and ≥ 3 years for audit and approvals now; counsel confirms each row before launch (legal gate). Until a counsel-approved policy exists, restaurant data is kept and exported on request (D-31, confirmed).
 
 ---
 
@@ -101,13 +101,13 @@ The technical setting stays **180 days** for application and operational logs, a
 - Verification steps before purchase: (1) open the India pricing page signed in as an admin of `menuly.co.in`; (2) confirm plan name, price, storage and commitment term; (3) confirm in the plan's admin feature list that 2-step verification enforcement and external sharing controls exist; (4) record the result in the decision register.
 - Upgrade only on a demonstrated storage or collaboration need (confirmed).
 
-**Decision needed:** approve the requirements and seat count; choose the plan after verification.
+**Decision (R5, D-48 confirmed):** requirements 1–4 and 2–3 seats approved; the cheapest plan verified to meet them is bought. Price and feature verification is pending (doc 07 §2.3).
 
 ---
 
 ## E. Trial expiry and subscription expiry (D-04)
 
-> **Decided (D-04, confirmed 2026-12-10):** after the 30-day trial the public menu is paused; the same QR shows a neutral paused page; the dashboard is read-only; data and photos are preserved; a 30-day recovery period follows in which the restaurant can subscribe and reactivate without rebuilding; permanent deletion follows a separate retention and legal policy. **This supersedes the grace period, the 12-month paused retention and the deletion procedure proposed below.** Still open: how the pause is triggered during and after the pilot and whether extensions are allowed (D-04a), the state after the recovery period (D-04b), and a separate policy for lapsed paid subscriptions (D-04c). The text below is history.
+> **Decided (D-04, confirmed 2026-12-10):** after the 30-day trial the public menu is paused; the same QR shows a neutral paused page; the dashboard is read-only; data and photos are preserved; a 30-day recovery period follows in which the restaurant can subscribe and reactivate without rebuilding; permanent deletion follows a separate retention and legal policy. **This supersedes the grace period, the 12-month paused retention and the deletion procedure proposed below.** **Decided in R5:** the pause is automatic at day 30, always, with no extensions — including during the pilot, which supersedes the "pilot-specific recommendation" below (D-04a); after the recovery period the menu stays paused and the dashboard read-only, and a Menuly Admin can still reactivate (D-04b); a lapsed paid subscription gets a 7-day grace period with the menu live and notices, then the same pause (D-04c). The text below is history.
 
 ### Constraints (confirmed)
 30-day trial from the first successful publication, never restarted (D-05). No destructive deletion. Never silently break permanent QR identities. Consider customer experience, data preservation, billing, reactivation and accidental data loss.
@@ -141,4 +141,4 @@ During the pilot, the system **records** trial dates and **shows** expiry status
 3. Retention period in paused state (proposal 12 months), subject to counsel.
 4. Whether pilot restaurants get an extended trial by agreement (the 30-day rule would still be recorded).
 
-**Decision status:** core lifecycle decided (D-04). Sub-questions 1 and 3 are superseded by D-04 (no grace period before the pause; recovery period 30 days; deletion per the retention policy). Sub-question 2 is answered by D-04 (neutral paused page). Sub-question 4 is part of D-04a (open). Lapsed paid subscriptions need their own policy (D-04c, open).
+**Decision status:** core lifecycle decided (D-04). Sub-questions 1 and 3 are superseded by D-04 (no grace period before the pause; recovery period 30 days; deletion per the retention policy). Sub-question 2 is answered by D-04 (neutral paused page). Sub-question 4 is answered by D-04 in R5 (no extensions; automatic pause). Lapsed paid subscriptions: 7-day grace, then pause (D-04, R5).

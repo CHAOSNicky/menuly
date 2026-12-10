@@ -1,7 +1,7 @@
 # 04 — Domain Model, State Machines and Permissions
 
-**Last updated:** 2026-12-10, after the founder's second consolidated response and corrections (statuses per `07-decision-register.md`).
-**Legend:** **[C]** confirmed · **[R]** recommendation · **[D-xx]** open decision.
+**Last updated:** 2026-12-10, after the founder's final decision round (R5; statuses per `07-decision-register.md`).
+**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (none remain in this document).
 
 ---
 
@@ -29,12 +29,15 @@
 
 - **Restaurant** — the tenant; one outlet. **[C]**
 - **Capability** — a single permitted action checked by the backend. **[C]** D-07
-- **Role** — a named set of capabilities (Owner, Manager, Staff; internal roles). **[C]**
-- **Fast-update field** — price entries and availability; public through fast updates. **[C]** D-63. Further fields per the open classification D-44a.
+- **Role** — a named set of capabilities: restaurant roles Owner, Manager, Staff; internal roles Platform Owner, Menuly Admin, Photographer, Support. **[C]** D-41, D-41a
+- **Fast-update field** — price entries, availability, unavailable display mode, visibility of baseline items and tax display; public through fast updates. **[C]** D-63, D-44
+- **Offer** — a display-only discount on an item: original price, offer price, optional validity dates; governed content; hidden automatically after it expires. **[C]** D-20
+- **Dietary class and attributes** — veg, non-veg or egg; plus "Jain-friendly" and "Vegan" attributes set only on restaurant confirmation. **[C]** D-16
 - **Governed content** — content needing approval before publication: item name, description, ingredients, dietary/allergen information, portion, photographs, translations, branding. The owner approves; translations in languages the owner did not select are approved by Menuly. **[C]** D-10, D-51
 - **Canonical language** — English; Kannada, Hindi and Tamil are translations of it. **[C]** D-17
 - **Outdated translation** — a translation whose English source changed; it must be re-approved before publication, and English is shown meanwhile. **[C]** D-17, D-18
-- **Menuly Admin / Platform Owner** — internal roles (D-41, D-50).
+- **Platform Owner / Menuly Admin / Photographer / Support** — internal roles (D-41, D-41a, D-50).
+- **Paid-lapse grace** — 7 days after a paid subscription lapses during which the menu stays live and the owner is notified; then the menu pauses. **[C]** D-04
 - **Revision** — an immutable-once-submitted version of governed content, identified by ID and content hash.
 - **Approval** — a recorded decision that a specific revision (by hash) is accepted. Never publishes.
 - **External approval** — an owner approval given outside the app and recorded by an internal employee with evidence. **[C]** D-12
@@ -96,7 +99,7 @@ Transitions not listed are rejected by the service layer. Each transition writes
 stateDiagram-v2
   [*] --> draft
   draft --> internal_review: submit (team, optional)
-  draft --> owner_review: submit (manager/staff/team)
+  draft --> owner_review: submit (manager/team)
   internal_review --> draft: team returns
   internal_review --> owner_review: team sends to owner
   draft --> approved: owner "Save Changes & Approve"
@@ -127,43 +130,43 @@ Same states and rules as 5.1 (owner approval; team publish).
 - Public snapshot: created `live`; becomes `replaced` when a newer one goes live. Never edited.
 
 ### 5.7 Restaurant
-`onboarding → active (first successful full publish) → paused ⇄ active → churned`. When paused (e.g. after trial expiry), the QR and subdomain show a neutral paused page, the restaurant dashboard is read-only, and data and photos are kept; reactivation restores the latest public snapshot without rebuilding **[C]** D-04. How the pause is triggered **[D-04a]**; state after the recovery period **[D-04b]**. No destructive transition exists in Phase 1.
+`onboarding → active (first successful full publish) → paused ⇄ active → churned`. When paused (e.g. after trial expiry), the QR and subdomain show a neutral paused page, the restaurant dashboard is read-only, and data and photos are kept; reactivation restores the latest public snapshot without rebuilding **[C]** D-04. The pause is automatic (trial end at day 30, or end of the paid-lapse grace); after the recovery period the restaurant stays `paused` with a read-only dashboard, and a Menuly Admin can reactivate it **[C]** D-04. No destructive transition exists in Phase 1 (D-31).
 
 ### 5.8 Trial and subscription **[C]** D-05, D-04
-`not_started → trialing` at first successful full publish (30 days, never restarted) `→ trial_ended` at day 30 (menu paused, dashboard read-only) `→ active` on subscription within or after the 30-day recovery period. Recovery-period end is recorded. Pause trigger and extensions **[D-04a]**; state after the recovery period **[D-04b]**; lapsed paid subscriptions need their own policy **[D-04c]**.
+`not_started → trialing` at first successful full publish (30 days, never restarted, **no extensions**) `→ trial_ended` automatically at day 30 (menu paused, dashboard read-only) `→ active` on a recorded subscription within or after the 30-day recovery period. After the recovery period the state stays `trial_ended` (menu paused, dashboard read-only); a Menuly Admin can reactivate on subscription. Paid subscription: `active → grace` when the paid period lapses (7 days, menu live, owner notices) `→ lapsed` (menu paused, dashboard read-only; same recovery rules) `→ active` on renewal. Payments are recorded manually (D-39). **[C]** D-04
 
 ### 5.9 Translation (thin release, D-53)
 `draft → internal_review → awaiting_approval → approved | changes_requested (→ internal_review)`; `stale` ("potentially outdated") when the English source changes, after which it must be reviewed and approved again **[C]** D-17. Drafts are prepared by the team until an AI provider is chosen (D-25); AI drafts never auto-publish. Approver: the owner for the languages the owner selected; otherwise Menuly **[C]** D-51. An unapproved or outdated translation is never published; the item shows English in that language **[C]** D-18.
 
-## 6. Permission matrix (**[C]** D-41; open parts marked)
+## 6. Permission matrix (**[C]** D-41 as amended in R5, D-41a)
 
-Capabilities are checked individually; the tables show the predefined sets. Confirmed by D-41: Owner has full restaurant access including pricing, users, approvals and publishing approval; Manager manages menu, prices, availability and photos and cannot publish; Staff updates availability and permitted menu details only and **cannot change prices or publish**; Menuly Admin publishes **only after Owner approval** and cannot bypass it. Cells marked **[R]** are recommendations inside that model.
+Capabilities are checked individually; the tables show the predefined sets. Confirmed by D-41 (amended 2026-12-10, R5): Owner has full restaurant access including pricing, users, approvals and publishing approval; Manager manages menu, prices, availability and photos and cannot publish or approve; **Staff update availability (and the unavailable display rule) and prices**, and cannot publish, approve or edit governed content; Menuly Admin publishes **only after Owner approval** and cannot bypass it. Confirmed by D-41a: four internal roles with narrow scopes for Photographer and Support. Cells marked **[R]** are technical recommendations inside that model.
 
-### 6.1 Internal roles (D-41, D-50; seeding **[D-41a]** open)
+### 6.1 Internal roles **[C]** D-41a, D-50
 
-| Capability | Platform Owner | Menuly Admin |
-|---|:-:|:-:|
-| Access all restaurants (D-08) | ✓ | ✓ |
-| Create restaurants, invite owners | ✓ | ✓ (D-41 "restaurant setup") |
-| Create and change slugs (D-02) | ✓ | ✓ |
-| Manage internal users, roles, 2FA resets and recovery (D-50) | ✓ | |
-| Templates, vocabularies, plans, platform settings | ✓ | [R] |
-| Edit item drafts, categories, structure | ✓ | ✓ |
-| Update prices/availability on behalf of a restaurant | ✓ | ✓ [R] |
-| Prepare branding drafts | ✓ | ✓ |
-| Photography jobs; upload sources and edited versions | ✓ | ✓ |
-| Review content and translations (D-41) | ✓ | ✓ |
-| Create/send review requests | ✓ | ✓ |
-| Record external owner approvals with evidence (D-12) | ✓ | ✓ [R] (D-41a) |
-| Approve translations in languages the owner did not select (D-51) | ✓ | ✓ [R] (D-41a) |
-| **Publish / roll back** — only content the Owner approved (D-13, D-41) | ✓ | ✓ |
-| Pause / resume a menu (D-04) | ✓ | ✓ [R] (D-41a; trigger D-04a) |
-| Targeted emergency CDN purge, audited (D-46) | ✓ | ✓ |
-| Trial dates, service, payment and rights records (D-22) | ✓ | ✓ |
-| Record a founder-approved D-22 exception | ✓ (founder approval evidence required) | records only, with founder approval evidence |
-| View audit log | ✓ | ✓ |
+| Capability | Platform Owner | Menuly Admin | Photographer | Support |
+|---|:-:|:-:|:-:|:-:|
+| Access all restaurants (D-08) | ✓ | ✓ | assigned jobs only | ✓ (read) |
+| Create restaurants, invite owners | ✓ | ✓ | ✗ | ✗ |
+| Create and change slugs (D-02) | ✓ | ✓ | ✗ | ✗ |
+| Manage internal users, roles, 2FA resets and recovery (D-50) | ✓ | ✗ | ✗ | ✗ |
+| Templates, vocabularies, plans, platform settings | ✓ | [R] | ✗ | ✗ |
+| Edit item drafts, categories, structure | ✓ | ✓ | ✗ | ✗ |
+| Update prices/availability on a restaurant's request (audited) | ✓ | ✓ | ✗ | ✓ |
+| Prepare branding drafts | ✓ | ✓ | ✗ | ✗ |
+| Photography jobs; upload sources and edited versions; integrity checklist | ✓ | ✓ | ✓ (assigned jobs) | ✗ |
+| Review content and translations (D-41) | ✓ | ✓ | ✗ | ✗ |
+| Create/send review requests | ✓ | ✓ | ✗ | ✗ |
+| Record external owner approvals with evidence (D-12) | ✓ | ✓ | ✗ | ✗ |
+| Approve translations in languages the owner did not select (D-51) | ✓ | ✓ | ✗ | ✗ |
+| **Publish / roll back** — only content the Owner approved (D-13, D-41) | ✓ | ✓ | ✗ | ✗ |
+| Reactivate a paused menu after subscription (D-04) | ✓ | ✓ | ✗ | ✗ |
+| Targeted emergency CDN purge, audited (D-46) | ✓ | ✓ | ✗ | ✗ |
+| Trial dates, service, payment and rights records (D-22, D-39) | ✓ | ✓ | ✗ | read |
+| Record a founder-approved D-22 exception | ✓ (founder approval evidence required) | records only, with founder approval evidence | ✗ | ✗ |
+| View audit log | ✓ | ✓ | ✗ | ✓ |
 
-Narrower internal roles (photographer, support) are not seeded in Phase 1 **[R]**; they can be added later as data (D-07).
+The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
 
 ### 6.2 Restaurant roles
 
@@ -171,27 +174,28 @@ Narrower internal roles (photographer, support) are not seeded in Phase 1 **[R]*
 |---|:-:|:-:|:-:|
 | View dashboard, menu, preview | ✓ | ✓ | ✓ |
 | Update availability | ✓ | ✓ | ✓ |
-| Unavailable display rule (classification D-44a) | ✓ | ✓ | ✓ [R] |
-| Update price entries and price on request | ✓ | ✓ | **✗** (D-41) |
-| Tax display setting (classification D-44a) | ✓ | ✓ [R] | ✗ |
-| Other "permitted menu details" | — | — | **[D-41b]** open |
+| Unavailable display rule (fast update, D-44) | ✓ | ✓ | ✓ |
+| Update price entries and price on request | ✓ | ✓ | ✓ (D-41, R5) |
+| Tax display setting (fast update, D-44) | ✓ | ✓ [R] | ✗ |
 | Reorder items/categories, manage categories | ✓ | ✓ | ✗ |
 | Create items (structure) | ✓ | ✓ | ✗ |
-| Edit governed content: "Save as Draft" / submit for approval | ✓ | ✓ | ✗ unless D-41b permits |
+| Edit governed content (incl. offers, D-20): "Save as Draft" / submit for approval | ✓ | ✓ | ✗ |
 | "Save Changes & Approve"; approve/request changes on reviews | ✓ | ✗ | ✗ |
 | Select the languages the owner will approve (D-51) | ✓ | ✗ | ✗ |
 | Approve translations in owner-selected languages | ✓ | ✗ | ✗ |
 | Edit branding drafts | ✓ | ✓ [R] | ✗ |
 | Approve branding | ✓ | ✗ | ✗ |
 | Upload restaurant-supplied photos | ✓ | ✓ | ✗ |
-| Confirm rights for restaurant-supplied photos (D-22a) | ✓ [R] | ✗ | ✗ |
+| Confirm usage rights for restaurant-supplied photos, with evidence (D-22) | ✓ | ✗ | ✗ |
+| Set "Jain-friendly" / "Vegan" attributes (approval of governed content, D-16) | ✓ | draft only | ✗ |
+| Choose dashboard UI language (English / Kannada, D-28) | ✓ | ✓ | ✓ |
 | Download QR | ✓ | ✓ | ✓ |
 | Manage members (users) | ✓ | ✗ | ✗ |
 | View trial/subscription status | ✓ | ✗ | ✗ |
 | View restaurant audit history | ✓ | ✗ | ✗ |
 | Publish | — | — | — (internal only, D-13) |
 
-While a restaurant is paused after trial expiry, every restaurant role is read-only (D-04).
+While a restaurant is paused (trial expiry, recovery-period end or paid lapse after grace), every restaurant role is read-only (D-04).
 
 Invariants: exactly one Owner per restaurant; ownership transfer is an internal action; an Owner cannot remove their own role.
 
@@ -213,8 +217,10 @@ Invariants: exactly one Owner per restaurant; ownership transfer is an internal 
 14. An item has at most six price entries; `price_mode = on_request` has none (D-43).
 15. A photo version is published only if its payment and usage-rights requirements are met, or a founder-approved exception is recorded (D-22).
 16. A public snapshot never contains a translation that is not approved or is outdated (D-17, D-18).
-17. Staff hold no price-update capability (D-41).
+17. Staff hold only availability, unavailable-display-rule and price-update capabilities among write capabilities; Photographer and Support hold no publish, approve or governed-content capability (D-41, D-41a).
 18. Every publication follows Owner approval of the content it adds; Menuly approval applies only to translations in languages the owner did not select (D-13, D-41, D-51).
+19. An offer appears in a public snapshot only if it is in the baseline and the render time is inside its validity window; an offer price is above ₹0 (D-20, D-43) and below the original price **[R]**.
+20. A paused restaurant's public snapshot is the paused page and carries `noindex`; menus are never paused manually by restaurant roles (D-04, D-34).
 
 ## 8. Domain events
 The authoritative event catalogue is [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §4.

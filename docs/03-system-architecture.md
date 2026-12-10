@@ -1,7 +1,7 @@
 # 03 — System Architecture
 
-**Last updated:** 2026-12-10, after the founder's second consolidated response and corrections (statuses per `07-decision-register.md`).
-**Legend:** **[C]** confirmed · **[R]** recommendation awaiting approval · **[D-xx]** open decision (`07-decision-register.md`).
+**Last updated:** 2026-12-10, after the founder's final decision round (R5; statuses per `07-decision-register.md`).
+**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (`07-decision-register.md`; none remain except the D-33 entity name).
 
 ---
 
@@ -9,7 +9,7 @@
 
 **[C]** Go modular monolith (D-57) · React + TypeScript, PostgreSQL, S3, CloudFront (D-58) · AWS `ap-south-1` (D-59) · Redis only on demonstrated need (D-60) · monorepo (D-61) · multi-tenant from day one with a shared database · tenant-aware data access plus RLS · fast mobile public menu · three independently deployable frontends · background processing only where needed · auditable changes.
 
-**Infrastructure (D-24, partly confirmed):** the direction is EC2 `t4g.small` (single-AZ, direct CloudFront origin, no ALB initially), RDS PostgreSQL Single-AZ, private S3, OpenTofu and GitHub Actions with OIDC. Cost verification and technical validation (V1–V7) are mandatory and **not completed**; see [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md). This document describes the application architecture; it does not authorize provisioning.
+**Infrastructure (D-24, D-24a, D-24b, D-80 confirmed):** EC2 `t4g.small` (single-AZ, direct CloudFront origin, no ALB initially), RDS PostgreSQL `db.t4g.small` Single-AZ, private S3, OpenTofu and GitHub Actions with OIDC, SSM Parameter Store for secrets, one AWS account with staging and production separated by VPC, IAM and tags. Cost verification and technical validation (V1–V7) are mandatory staged gates and **not completed**; see [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md). This document describes the application architecture; it does not authorize provisioning.
 
 ## 2. System context
 
@@ -44,12 +44,12 @@ flowchart LR
 
 | Deployable | Tech | Hosting | Notes |
 |---|---|---|---|
-| `services/api` mode `serve` | Go | EC2 `t4g.small` container (D-24 direction; validation open) | Stateless HTTP API for all apps |
-| `services/api` mode `worker` | Go, same artifact | Same instance (D-24 direction; V3 benchmark open) | Background jobs on a Postgres-backed queue |
-| `apps/public-menu` | React + TS, Vite | S3 + CloudFront | Strict size budget |
-| `apps/restaurant-dashboard` | React + TS, Vite | S3 + CloudFront | Mobile-first for price/availability and approvals |
-| `apps/admin-dashboard` | React + TS, Vite | S3 + CloudFront | Work queues, publishing, photography |
-| Main website | Static placeholder | S3 + CloudFront | Content open (D-54) |
+| `services/api` mode `serve` | Go | EC2 `t4g.small` container (**[C]** D-24; V1–V7 not completed) | Stateless HTTP API for all apps |
+| `services/api` mode `worker` | Go, same artifact | Same instance (**[C]** D-24; V3 benchmark not completed) | Background jobs on a Postgres-backed queue |
+| `apps/public-menu` | React + TS, Vite | S3 + CloudFront | Strict size budget; SPA with pre-rendered fallback page (**[C]** D-32) |
+| `apps/restaurant-dashboard` | React + TS, Vite | S3 + CloudFront | Mobile-first for price/availability and approvals; English and Kannada UI (**[C]** D-28) |
+| `apps/admin-dashboard` | React + TS, Vite | S3 + CloudFront | Work queues, publishing, photography; English and Kannada UI (**[C]** D-28) |
+| Main website | Static placeholder page | S3 + CloudFront | **[C]** D-54 |
 
 The API and worker are one binary with two modes, packaged as a container image so it can run on any option in doc 10.
 
@@ -62,9 +62,9 @@ The API and worker are one binary with two modes, packaged as a container image 
 | `admin.menuly.co.in` | Internal dashboard | `/api/*` → API; `/*` → admin bundle; AWS WAF deferred during the pilot (D-24) |
 | `{slug}.menuly.co.in` | Public menus | `/api/public/*` → API (Host in cache key); `/img/*` → published images; `/*` → public-menu bundle |
 | `{slug}.staging.menuly.co.in`, `app.staging.menuly.co.in`, `admin.staging.menuly.co.in` | Staging (**[C]** D-45) | Same routing as production |
-| Staging main site and QR host | Staging | **[D-45a]** open; recommendation `staging.menuly.co.in` and `staging.menuly.co.in/q/{code}` |
+| `staging.menuly.co.in` | Staging main site and QR links `staging.menuly.co.in/q/{code}` (**[C]** D-45) | Same routing as `menuly.co.in` |
 
-TLS: ACM certificate in `us-east-1` for CloudFront covering `menuly.co.in` and `*.menuly.co.in` (the wildcard covers `app`, `admin` and slugs; apex needs its own name). CloudFront allows the specific `app.` and `admin.` names on separate distributions alongside the wildcard distribution. Route 53 hosts the zone. Staging has its own wildcard certificate `*.staging.menuly.co.in` (**[C]** D-45; it is not covered by `*.menuly.co.in`), plus the staging main-site name once D-45a is decided. Staging hosts are same-site with production, so the cookie and Host protections below apply to staging builds too, and the G3 cookie-tossing tests include a staging subdomain.
+TLS: ACM certificate in `us-east-1` for CloudFront covering `menuly.co.in` and `*.menuly.co.in` (the wildcard covers `app`, `admin` and slugs; apex needs its own name). CloudFront allows the specific `app.` and `admin.` names on separate distributions alongside the wildcard distribution. Route 53 hosts the zone. Staging has its own wildcard certificate `*.staging.menuly.co.in` (**[C]** D-45; it is not covered by `*.menuly.co.in`), plus the staging main-site name `staging.menuly.co.in`. Origin TLS (CloudFront → EC2): a Let's Encrypt certificate obtained by DNS-01 validation through Route 53, cached in SSM Parameter Store and renewed automatically (**[C]** D-24b). Staging hosts are same-site with production, so the cookie and Host protections below apply to staging builds too, and the G3 cookie-tossing tests include a staging subdomain.
 
 **Same-domain security model.** Public menus and dashboards share the registrable domain `menuly.co.in`, so they are "same-site" in browser terms. Mitigations **[R]** (implementing D-01):
 1. Session cookies use the `__Host-` prefix (`__Host-menuly_app`, `__Host-menuly_admin`): `Secure`, `HttpOnly`, `Path=/`, **no `Domain` attribute**, so they are host-only and cannot be set or overwritten by any other subdomain.
@@ -136,7 +136,7 @@ request
 - Capabilities are constants in a code registry (`catalog.price.update`, `catalog.availability.update`, `content.draft.edit`, `content.approve`, `content.external_approval.record`, `branding.draft.edit`, `photography.version.upload`, `publishing.publish`, `publishing.rollback`, `members.manage`, …).
 - Roles are rows in `roles` with `role_capabilities`; the predefined Owner/Manager/Staff and internal roles are seeded data. Handlers check capabilities, never role names. Custom roles later = new rows, no code change.
 - Internal access policy is a platform setting (`all_restaurants` now). The `assigned_restaurants` mode uses `internal_restaurant_assignments`, enforced in the same middleware for every endpoint.
-- Capability sets per role: **[C]** D-41 (`04-domain-model.md` §6); Staff "permitted menu details" **[D-41b]** and internal role seeding **[D-41a]** open.
+- Capability sets per role: **[C]** D-41 (as amended in R5: Staff update availability and prices) and D-41a (four internal roles: Platform Owner, Menuly Admin, Photographer, Support); see `04-domain-model.md` §6.
 
 ### 6.2 Isolation layers
 | Layer | Control |
@@ -209,7 +209,7 @@ flowchart LR
 - Private bucket: `quarantine/` (1-day lifecycle), `originals/`, `masters/` (edited), `renditions/` (derivatives of approved versions), `evidence/` (external-approval evidence). Versioning on.
 - Published-images bucket: only renditions of photo versions referenced by a published baseline, reachable only via CloudFront OAC. Keys are content-addressed and immutable.
 - On rollback, renditions needed by the restored baseline are copied (idempotent). Unpublished renditions are never copied, so approved-but-unpublished photos cannot be fetched.
-- Accepted input: JPEG, PNG, WebP, HEIC/HEIF; no SVG. Limits **[R]**: 25 MB/file, 50 megapixels. WebP + JPEG renditions at 320/640/1280 px; AVIF **[D-30]**.
+- Accepted input: JPEG, PNG, WebP, HEIC/HEIF; no SVG. Limits **[R]**: 25 MB/file, 50 megapixels. WebP + JPEG renditions at 320/640/1280 px (**[C]** D-30); AVIF only by a later founder decision.
 - Integrity checklist stored on each photo version; publishing a version without a completed checklist is blocked.
 
 ## 9. Background jobs
@@ -227,7 +227,8 @@ Postgres-backed queue (River) **[R]**: transactional enqueue, retries, unique/de
 | `ops.reconciliation` | Daily 04:00 IST |
 | `ops.cdn_rollup` | Nightly |
 | `ops.weekly_report` | Monday 06:00 IST |
-| `billing.trial_dates` | On first publish: records trial dates; daily job flags trial expiry and recovery-period end and alerts the team (D-04). How the pause is triggered **[D-04a]** |
+| `billing.trial_dates` | On first publish: records trial dates. Daily: sends reminders before the trial ends; **pauses the public menu automatically at day 30** unless a subscription is recorded (no extensions); at the end of the recovery period sets the dashboard read-only and keeps the menu paused (Menuly Admin can reactivate); starts a 7-day grace period for a lapsed paid subscription (menu live, owner notices) and then pauses (**[C]** D-04). Each pause renders a paused-state snapshot and is audited |
+| `publishing.offer_window` | An offer's `valid_from` or `valid_to` passes: renders a new public snapshot from the current baseline so the offer appears or disappears (**[C]** D-20; mechanism **[R]**) |
 
 Failed jobs are visible in the admin dashboard with retry/discard actions.
 
@@ -242,16 +243,16 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 | CSRF | Per-session CSRF token + exact Origin allow-list + custom header (SameSite not relied on) |
 | Rate limiting **[C]** | In-process token buckets + DB login-failure counters; AWS WAF deferred during the pilot (D-24) |
 | Uploads | §8 |
-| Secrets | AWS Secrets Manager or SSM Parameter Store (doc 10); never in the repository |
+| Secrets **[C]** D-24b | SSM Parameter Store `SecureString` (KMS-encrypted); never in the repository |
 | IAM | Separate roles for API and worker; API presigns only to `quarantine/`; worker writes renditions and published images |
 | Transport | HTTPS only, HSTS (`includeSubDomains` once all subdomains are HTTPS) |
 | Headers | Strict CSP; `X-Content-Type-Options`; `Referrer-Policy`; `frame-ancestors 'none'` on dashboards |
 | Logging | No passwords, tokens, cookies, links, request bodies |
 | Audit | Append-only `audit_logs`; CloudTrail; RDS connection logs; break-glass procedure (doc 09) |
-| AWS account | Root account with hardware/app MFA, no root access keys; human access via IAM Identity Center with MFA |
+| AWS account **[C]** D-80 | One account; staging and production separated by VPC, IAM roles and tags (accepted risk, doc 10 §12); root account with hardware/app MFA, no root access keys; human access via IAM Identity Center with MFA |
 
 ## 11. AI integration (later stage)
-Unchanged design: provider-agnostic `Extractor`/`Translator` interfaces, versioned prompts, raw outputs stored, nothing auto-applies or auto-publishes. Not part of the thin release (D-29, D-25 open).
+Unchanged design: provider-agnostic `Extractor`/`Translator` interfaces, versioned prompts, raw outputs stored, nothing auto-applies or auto-publishes. Not part of the thin release (D-29). The provider is chosen by a bake-off on real menus (**[C]** D-25); until then the team drafts translations.
 
 ## 12. API conventions **[R]**
 REST + JSON, contract-first OpenAPI 3.1 with generated TS client and Go types; RFC 9457 errors; `version`/`If-Match` optimistic concurrency; cursor pagination; idempotency keys on uploads and publish.
@@ -261,21 +262,21 @@ REST + JSON, contract-first OpenAPI 3.1 with generated TS client and Go types; R
 | Auth | `POST /api/auth/login`, `POST /api/auth/totp/verify`, `POST /api/auth/logout`, `POST /api/auth/password-reset`, `POST /api/auth/invitations/{token}/accept` |
 | Restaurant | `GET/PATCH /api/restaurants/{rid}` |
 | Members | `GET/POST /api/restaurants/{rid}/members` |
-| Catalog | `.../categories`, `.../items`, `PUT .../items/{id}/prices`, `PATCH .../items/{id}/availability` |
-| Content | `POST .../items/{id}/revisions` (`action: save_draft | save_and_approve`), `POST .../review-requests`, `POST .../review-requests/{id}/decisions`, `POST /api/admin/.../external-approvals` |
+| Catalog | `.../categories`, `.../items`, `PUT .../items/{id}/prices`, `PATCH .../items/{id}/availability`, `.../items/{id}/offers` (governed revisions, D-20) |
+| Content | `POST .../items/{id}/revisions` (`action`: `save_draft` or `save_and_approve`), `POST .../review-requests`, `POST .../review-requests/{id}/decisions`, `POST /api/admin/.../external-approvals` |
 | Branding | `POST .../branding/revisions` |
 | Media/photos | `POST .../uploads`, `POST .../uploads/{id}/complete`, `/api/admin/.../photo-jobs`, `.../photo-tasks/{id}/versions` |
 | Publishing (admin) | `GET /api/admin/restaurants/{rid}/publish-preview` (diff), `POST .../publications`, `POST .../publications/{id}/rollback` |
 | Public | `GET /api/public/menus/{slug}` **[R]**, `GET /q/{code}` |
 | Emergency purge (admin) | `POST /api/admin/restaurants/{rid}/cdn-invalidations` (targeted, audited; D-46) |
 | Languages | `PUT .../language-approvers` (owner-selected languages, audited; D-51), translation CRUD and approvals |
-| QR | `GET .../qr?format=png|svg` |
+| QR | `GET .../qr?format=png` or `?format=svg` |
 
 ## 13. Frontend architecture
-Unchanged: Vite + React + TS apps; shared packages `api-client`, `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for owners; managers see "Submit for approval" (Staff editing of governed content depends on **[D-41b]**). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53).
+Unchanged: Vite + React + TS apps; shared packages `api-client`, `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for owners; managers see "Submit for approval"; Staff see only availability and price screens (**[C]** D-41). Both dashboards ship English and Kannada UI strings through the `i18n` package, with a language switch per user (**[C]** D-28). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53), an offers section (D-20) and a footer "Powered by Menuly" mark (D-38); indexing follows the per-restaurant setting, and paused or unpublished menus send `noindex` (D-34).
 
 ## 14. Infrastructure
-D-24 direction (partly confirmed) and the confirmed AWS operations decisions D-74–D-79 are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory validation gates V1–V7 (not completed). Environments: `local` (docker compose: Postgres, MinIO, Mailpit), `staging` (hostnames D-45; separation method **[D-80]**), `production`. Deployment: immutable ECR image digests, SSM Run Command, manual production approval, separate migration job, expand/contract migrations (**[C]** D-75).
+D-24, D-24a, D-24b, D-80 and the AWS operations decisions D-74–D-79 (all confirmed) are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory staged validation gates V1–V7 (not completed). Environments: `local` (docker compose: Postgres, MinIO, Mailpit), `staging` (hostnames D-45; same AWS account, separate VPC and IAM, D-80; stopped when idle, D-24b), `production`. Recovery: 14-day PITR, RPO ≤ 15 min, RTO ≤ 4 h (**[C]** D-27). Deployment: immutable ECR image digests, SSM Run Command, manual production approval, separate migration job, expand/contract migrations (**[C]** D-75).
 
 ## 15. Observability and operations
 See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
