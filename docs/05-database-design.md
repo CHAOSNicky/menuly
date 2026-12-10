@@ -1,6 +1,6 @@
 # 05 — Database Design (PostgreSQL)
 
-**Status:** Draft for founder review. This is a design, not a migration. DDL below is illustrative and will be split into `goose` migrations in Stage 1+. Tables marked **(D-xx)** depend on open decisions.
+**Status:** Draft for founder review; updated 2026-12-10 after the founder's consolidated response. This is a design, not a migration. DDL below is illustrative and will be split into `goose` migrations during implementation. Columns or tables marked **(D-xx)** depend on open decisions (`07-decision-register.md`).
 
 ---
 
@@ -11,7 +11,7 @@
 | IDs | `uuid`, UUIDv7 generated in the application (time-ordered, index-friendly). Analytics/audit use `bigint identity`. |
 | Tenancy | Every tenant-owned table has `restaurant_id uuid NOT NULL`. Parents declare `UNIQUE (restaurant_id, id)`; children use composite FKs `(restaurant_id, parent_id)`. |
 | Timestamps | `timestamptz`, stored UTC, `created_at`/`updated_at` default `now()`. Reporting converts to Asia/Kolkata. |
-| Money | `bigint` paise (`price_paise`), INR only. Never floats. |
+| Money | `bigint` paise (`amount_paise`, `price_paise`), INR only. Never floats. |
 | Enumerations | `text` + `CHECK` constraint (easier to evolve than PG enums). |
 | Soft delete | `archived_at timestamptz` for catalog data; hard delete only for retention purges. |
 | Concurrency | `version int NOT NULL DEFAULT 1` on editable aggregates; `UPDATE ... WHERE id = $1 AND version = $2`. |
@@ -48,7 +48,7 @@ The API opens a transaction per request and runs `SET LOCAL app.restaurant_id = 
 
 ## 3. Schema
 
-### 3.1 Identity
+### 3.1 Identity and authorization
 
 ```sql
 CREATE TABLE users (
@@ -69,13 +69,14 @@ CREATE TABLE sessions (
   id           uuid PRIMARY KEY,
   user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   token_hash   bytea NOT NULL UNIQUE,            -- sha256 of cookie token
-  app          text NOT NULL CHECK (app IN ('admin','restaurant')),
+  app          text NOT NULL CHECK (app IN ('admin','restaurant')),   -- separate auth boundaries (D-01)
+  mfa_verified_at timestamptz,                   -- required before any admin endpoint (D-09)
   created_at   timestamptz NOT NULL DEFAULT now(),
   last_seen_at timestamptz NOT NULL DEFAULT now(),
   idle_expires_at     timestamptz NOT NULL,
   absolute_expires_at timestamptz NOT NULL,
   revoked_at   timestamptz,
-  user_agent_summary text                         -- e.g. "Chrome on Android", for "your sessions" UI
+  device_class text CHECK (device_class IN ('mobile','tablet','desktop'))
 );
 CREATE INDEX ON sessions (user_id) WHERE revoked_at IS NULL;
 
@@ -96,23 +97,49 @@ CREATE TABLE auth_failures (                     -- throttling without Redis
   PRIMARY KEY (key, window_start)
 );
 
-CREATE TABLE mfa_totp (                          -- (D-09)
+-- Mandatory TOTP for every internal user (D-09)
+CREATE TABLE totp_factors (
   user_id          uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-  secret_encrypted bytea NOT NULL,
-  enabled_at       timestamptz,
-  recovery_codes_hashed bytea[]
+  secret_encrypted bytea NOT NULL,               -- envelope-encrypted with a KMS/app key
+  enrolled_at      timestamptz,                  -- NULL = enrollment pending (only enrollment endpoints allowed)
+  last_used_step   bigint                        -- prevents code replay within a time step
+);
+CREATE TABLE recovery_codes (
+  id         uuid PRIMARY KEY,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash  bytea NOT NULL,                     -- argon2id
+  used_at    timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE internal_roles (
-  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  role    text NOT NULL CHECK (role IN ('platform_admin','operations','content_editor','photographer','support')),
+-- Capability-based authorization (D-07). Capabilities are code constants; roles are data.
+CREATE TABLE roles (
+  id         uuid PRIMARY KEY,
+  key        text NOT NULL UNIQUE,               -- 'owner','manager','staff','platform_owner','operations',...
+  scope      text NOT NULL CHECK (scope IN ('restaurant','internal')),
+  is_system  boolean NOT NULL DEFAULT true,      -- predefined; custom roles later
+  name       text NOT NULL
+);
+CREATE TABLE role_capabilities (
+  role_id    uuid NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+  capability text NOT NULL,                      -- validated against the code registry at startup
+  PRIMARY KEY (role_id, capability)
+);
+CREATE TABLE internal_role_assignments (
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role_id    uuid NOT NULL REFERENCES roles(id),
   granted_by uuid REFERENCES users(id),
   granted_at timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (user_id, role)
+  PRIMARY KEY (user_id, role_id)
+);
+CREATE TABLE platform_settings (                 -- single-row settings
+  id                   boolean PRIMARY KEY DEFAULT true CHECK (id),
+  internal_access_mode text NOT NULL DEFAULT 'all_restaurants'
+                       CHECK (internal_access_mode IN ('all_restaurants','assigned_restaurants'))  -- D-08
 );
 ```
 
-### 3.2 Tenancy, profile and branding
+### 3.2 Tenancy and profile
 
 ```sql
 CREATE TABLE restaurants (
@@ -120,28 +147,31 @@ CREATE TABLE restaurants (
   slug            text NOT NULL UNIQUE
                   CHECK (slug ~ '^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){2,39}$'),  -- final rules D-02
   display_name    text NOT NULL CHECK (char_length(display_name) <= 120),
+  kind            text NOT NULL DEFAULT 'test' CHECK (kind IN ('pilot','test','demo','internal')),  -- metrics filter (D-70)
   status          text NOT NULL DEFAULT 'onboarding'
-                  CHECK (status IN ('onboarding','active','suspended','churned')),
-  kind            text NOT NULL DEFAULT 'test' CHECK (kind IN ('pilot','test','demo','internal')),  -- metrics filter, doc 09 §4.3
+                  CHECK (status IN ('onboarding','active','paused','churned')),   -- pause behaviour D-04
   timezone        text NOT NULL DEFAULT 'Asia/Kolkata',
-  enabled_locales text[] NOT NULL DEFAULT ARRAY['en','kn','hi','ta'],
+  enabled_locales text[] NOT NULL DEFAULT ARRAY['en'],   -- kn/hi/ta enabled in the translations stage
   unavailable_default text NOT NULL DEFAULT 'show_as_unavailable'
                   CHECK (unavailable_default IN ('hide','show_as_unavailable')),
-  tax_display     text CHECK (tax_display IN ('inclusive','exclusive','none')),  -- (D-14)
-  current_publication_id uuid,                   -- FK added after publications
-  first_published_at timestamptz,
+  tax_display     text NOT NULL DEFAULT 'not_specified'
+                  CHECK (tax_display IN ('inclusive','exclusive','not_specified')),   -- D-14
+  approved_branding_revision_id uuid,            -- latest approved branding (not necessarily published)
+  current_publication_id   uuid,                 -- active published baseline
+  current_public_snapshot_id uuid,               -- what customers receive
+  first_published_at timestamptz,                -- set once at first successful full publish; starts trial (D-05)
   created_by      uuid REFERENCES users(id),
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now(),
   version         int NOT NULL DEFAULT 1
 );
--- restaurants is the tenant root: RLS policy uses id = app_current_restaurant()
+-- Tenant root: RLS policy uses id = app_current_restaurant(). A trigger rejects changing first_published_at once set.
 
-CREATE TABLE reserved_slugs (slug text PRIMARY KEY, reason text);
+CREATE TABLE reserved_slugs (slug text PRIMARY KEY, reason text);   -- seeded from doc 03 §4
 
-CREATE TABLE restaurant_slug_history (           -- redirects if slugs may change (D-02)
+CREATE TABLE restaurant_slug_history (           -- old slugs redirect; never reused (D-02)
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
-  slug          text NOT NULL UNIQUE,            -- an old slug is never reused by another tenant
+  slug          text NOT NULL UNIQUE,
   retired_at    timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (restaurant_id, slug)
 );
@@ -150,24 +180,24 @@ CREATE TABLE restaurant_memberships (
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
   user_id       uuid NOT NULL REFERENCES users(id),
-  role          text NOT NULL CHECK (role IN ('owner','manager','staff')),     -- (D-07)
+  role_id       uuid NOT NULL REFERENCES roles(id),        -- scope = 'restaurant' (checked by trigger)
+  is_owner      boolean NOT NULL DEFAULT false,            -- denormalised for the one-owner rule
   status        text NOT NULL DEFAULT 'active' CHECK (status IN ('invited','active','removed')),
   invited_by    uuid REFERENCES users(id),
   created_at    timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, user_id)
 );
 CREATE UNIQUE INDEX one_owner_per_restaurant
-  ON restaurant_memberships (restaurant_id) WHERE role = 'owner' AND status = 'active';
+  ON restaurant_memberships (restaurant_id) WHERE is_owner AND status = 'active';
 
-CREATE TABLE internal_restaurant_assignments (   -- (D-08) only if access is assignment-based
+CREATE TABLE internal_restaurant_assignments (   -- used only when internal_access_mode = 'assigned_restaurants' (D-08)
   user_id       uuid NOT NULL REFERENCES users(id),
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
   PRIMARY KEY (user_id, restaurant_id)
 );
 
-CREATE TABLE restaurant_profiles (
+CREATE TABLE restaurant_profiles (               -- classification of these fields: D-44
   restaurant_id uuid PRIMARY KEY REFERENCES restaurants(id),
-  description_en text CHECK (char_length(description_en) <= 600),   -- governed? (D-10)
   phone         text,
   whatsapp      text,
   email         text,
@@ -175,31 +205,41 @@ CREATE TABLE restaurant_profiles (
   city          text NOT NULL DEFAULT 'Bengaluru',
   pincode       text CHECK (pincode ~ '^[1-9][0-9]{5}$'),
   maps_url      text,
-  social_links  jsonb NOT NULL DEFAULT '{}'::jsonb,   -- {instagram, facebook, website, ...} validated in app
+  social_links  jsonb NOT NULL DEFAULT '{}'::jsonb,
   updated_at    timestamptz NOT NULL DEFAULT now(),
   version       int NOT NULL DEFAULT 1
 );
+-- Restaurant description is held in branding_revisions (governed, recommended in D-44).
 
 CREATE TABLE menu_templates (                    -- platform data, no RLS
   id            uuid PRIMARY KEY,
-  key           text NOT NULL UNIQUE,            -- matches code in packages/menu-render
+  key           text NOT NULL UNIQUE,
   name          text NOT NULL,
-  config_schema jsonb NOT NULL,                  -- JSON Schema for template_config
+  config_schema jsonb NOT NULL,
   status        text NOT NULL DEFAULT 'active' CHECK (status IN ('active','retired')),
   sort_order    int NOT NULL DEFAULT 0
 );
 
-CREATE TABLE restaurant_branding (
-  restaurant_id   uuid PRIMARY KEY REFERENCES restaurants(id),
+-- Branding is governed content (D-10): owner approval + internal publish
+CREATE TABLE branding_revisions (
+  id              uuid PRIMARY KEY,
+  restaurant_id   uuid NOT NULL REFERENCES restaurants(id),
+  revision_no     int NOT NULL,
   template_id     uuid NOT NULL REFERENCES menu_templates(id),
-  template_config jsonb NOT NULL DEFAULT '{}'::jsonb,   -- validated against config_schema
+  template_config jsonb NOT NULL DEFAULT '{}'::jsonb,
   primary_color   text CHECK (primary_color ~ '^#[0-9a-f]{6}$'),
   accent_color    text CHECK (accent_color ~ '^#[0-9a-f]{6}$'),
-  font_key        text NOT NULL DEFAULT 'default',     -- from font catalog in code
+  font_key        text NOT NULL DEFAULT 'default',
   logo_asset_id   uuid,
   cover_asset_id  uuid,
-  updated_at      timestamptz NOT NULL DEFAULT now(),
-  version         int NOT NULL DEFAULT 1
+  description_en  text CHECK (char_length(description_en) <= 600),
+  content_sha256  bytea NOT NULL,                -- hash of canonical content; approvals reference it
+  state           text NOT NULL DEFAULT 'draft' CHECK (state IN
+                  ('draft','internal_review','owner_review','changes_requested','approved','superseded','discarded')),
+  created_by      uuid NOT NULL REFERENCES users(id),
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (restaurant_id, id),
+  UNIQUE (restaurant_id, revision_no)
 );
 ```
 
@@ -230,45 +270,48 @@ CREATE TABLE menu_categories (
   UNIQUE (restaurant_id, id),
   FOREIGN KEY (restaurant_id, menu_id) REFERENCES menus (restaurant_id, id)
 );
-CREATE INDEX ON menu_categories (restaurant_id, menu_id, sort_order) WHERE archived_at IS NULL;
 
 CREATE TABLE menu_items (
   id                 uuid PRIMARY KEY,
   restaurant_id      uuid NOT NULL,
   category_id        uuid NOT NULL,
   sort_order         int NOT NULL,
-  -- live fields
-  price_type         text NOT NULL DEFAULT 'fixed' CHECK (price_type IN ('fixed','options','on_request')), -- (D-14)
-  price_paise        bigint CHECK (price_paise >= 0),
+  -- fast-update fields (D-63); classification of display rule and visibility: D-44
+  price_mode         text NOT NULL DEFAULT 'listed' CHECK (price_mode IN ('listed','on_request')),   -- D-14
   availability       text NOT NULL DEFAULT 'available' CHECK (availability IN ('available','unavailable')),
-  unavailable_display text CHECK (unavailable_display IN ('hide','show_as_unavailable')), -- NULL = restaurant default
+  unavailable_display text CHECK (unavailable_display IN ('hide','show_as_unavailable')),  -- NULL = restaurant default
   visibility         text NOT NULL DEFAULT 'visible' CHECK (visibility IN ('visible','hidden')),
-  -- pointers to governed content
-  approved_revision_id     uuid,
-  primary_photo_version_id uuid,
+  -- latest approved governed content (approval does not publish; D-13)
+  approved_revision_id       uuid,
+  approved_photo_version_id  uuid,
   archived_at        timestamptz,
   created_at         timestamptz NOT NULL DEFAULT now(),
   updated_at         timestamptz NOT NULL DEFAULT now(),
   version            int NOT NULL DEFAULT 1,
   UNIQUE (restaurant_id, id),
-  FOREIGN KEY (restaurant_id, category_id) REFERENCES menu_categories (restaurant_id, id),
-  CHECK (price_type <> 'fixed' OR price_paise IS NOT NULL)
+  FOREIGN KEY (restaurant_id, category_id) REFERENCES menu_categories (restaurant_id, id)
 );
 CREATE INDEX ON menu_items (restaurant_id, category_id, sort_order) WHERE archived_at IS NULL;
 
-CREATE TABLE menu_item_price_options (           -- (D-14) display-only, no selection
+-- Price collection (D-14): display-only, never selectable by customers
+CREATE TABLE menu_item_price_entries (
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL,
   item_id       uuid NOT NULL,
-  label_en      text NOT NULL CHECK (char_length(label_en) <= 30),   -- 'Half', 'Full'
-  price_paise   bigint NOT NULL CHECK (price_paise >= 0),
+  label_code    text,                            -- vocab 'price_label' (Half, Full, Regular, Large, Plate...) (D-43)
+  label_custom  text CHECK (char_length(label_custom) <= 30),   -- only if D-43 allows free text
+  amount_paise  bigint NOT NULL CHECK (amount_paise >= 0),
   sort_order    int NOT NULL,
-  FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id) ON DELETE CASCADE
+  FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id) ON DELETE CASCADE,
+  CHECK (label_code IS NULL OR label_custom IS NULL)
 );
+CREATE INDEX ON menu_item_price_entries (item_id, sort_order);
+-- Service rule: price_mode = 'listed' requires 1..N entries (N per D-43); 'on_request' requires none.
+-- A single unlabelled entry is a plain price.
 
 -- Platform vocabularies (no RLS)
 CREATE TABLE vocab_terms (
-  kind  text NOT NULL CHECK (kind IN ('dietary','allergen','taste_tag','featured_type','price_option_label')),
+  kind  text NOT NULL CHECK (kind IN ('dietary','allergen','price_label','taste_tag','featured_type')),
   code  text NOT NULL,
   sort_order int NOT NULL DEFAULT 0,
   active boolean NOT NULL DEFAULT true,
@@ -283,49 +326,44 @@ CREATE TABLE vocab_labels (
   FOREIGN KEY (kind, code) REFERENCES vocab_terms (kind, code)
 );
 
-CREATE TABLE menu_item_revisions (
+CREATE TABLE menu_item_revisions (               -- governed content (D-10)
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL,
   item_id          uuid NOT NULL,
   revision_no      int NOT NULL,
   based_on_revision_id uuid,
   name_en          text NOT NULL CHECK (char_length(name_en) BETWEEN 1 AND 100),
-  original_name    text,                          -- verbatim from source menu (any script)
   description_en   text CHECK (char_length(description_en) <= 500),
   ingredients_en   text[] NOT NULL DEFAULT '{}',
-  dietary_class    text CHECK (dietary_class IN ('veg','non_veg','egg')),          -- (D-16)
-  jain_option      boolean NOT NULL DEFAULT false,                                 -- (D-16)
-  allergen_status  text NOT NULL DEFAULT 'not_provided' CHECK (allergen_status IN ('not_provided','declared')),
-  allergen_codes   text[] NOT NULL DEFAULT '{}',  -- validated against vocab_terms(kind='allergen') in app
+  dietary_class    text,                          -- vocab 'dietary'; taxonomy incl. Jain: D-16
+  allergen_state   text NOT NULL DEFAULT 'not_provided'
+                   CHECK (allergen_state IN ('contains','none_confirmed','not_provided')),   -- D-16
+  allergen_codes   text[] NOT NULL DEFAULT '{}',  -- vocab 'allergen'
   portion_en       text CHECK (char_length(portion_en) <= 80),
-  taste_tags       text[] NOT NULL DEFAULT '{}',
-  provenance       jsonb NOT NULL DEFAULT '{}'::jsonb,   -- {"description":"ai_extracted","dietary_class":"restaurant_provided",...}
-  sensitive_verified_by uuid REFERENCES users(id),       -- owner verification of dietary/allergens/ingredients
-  sensitive_verified_at timestamptz,
+  provenance       jsonb NOT NULL DEFAULT '{}'::jsonb,   -- per field: team_entered | restaurant_provided | ai_extracted
+  content_sha256   bytea NOT NULL,                -- hash of canonical content; approvals reference it (D-11)
   state            text NOT NULL DEFAULT 'draft' CHECK (state IN
                    ('draft','internal_review','owner_review','changes_requested','approved','superseded','discarded')),
   created_by       uuid NOT NULL REFERENCES users(id),
   submitted_at     timestamptz,
-  decided_by       uuid REFERENCES users(id),
-  decided_at       timestamptz,
-  decision_channel text CHECK (decision_channel IN ('in_app','recorded_on_behalf','owner_self')),
   created_at       timestamptz NOT NULL DEFAULT now(),
-  version          int NOT NULL DEFAULT 1,
   UNIQUE (restaurant_id, id),
   UNIQUE (item_id, revision_no),
   FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id),
-  CHECK (allergen_status = 'declared' OR cardinality(allergen_codes) = 0)
+  CHECK ((allergen_state = 'contains') = (cardinality(allergen_codes) > 0))
 );
 CREATE UNIQUE INDEX one_open_draft_per_item ON menu_item_revisions (item_id)
   WHERE state IN ('draft','internal_review','owner_review','changes_requested');
+-- Content fields are immutable once state leaves 'draft' (trigger).
 
 ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_revision_id)
   REFERENCES menu_item_revisions (restaurant_id, id);
 
+-- Featured sections: later stage (Phase 1, after pilot validation)
 CREATE TABLE featured_sections (
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
-  type          text NOT NULL,                   -- vocab featured_type: bestseller, chefs_pick, new, todays_special, combos_offers
+  type          text NOT NULL,
   enabled       boolean NOT NULL DEFAULT true,
   sort_order    int NOT NULL,
   UNIQUE (restaurant_id, type),
@@ -342,9 +380,18 @@ CREATE TABLE featured_section_items (
 );
 ```
 
-### 3.4 Translations
+### 3.4 Translations (later stage; D-64 confirmed, D-17/D-18/D-51 open)
 
 ```sql
+CREATE TABLE restaurant_language_approvers (     -- who approves each language for a restaurant (D-64, D-51)
+  restaurant_id uuid NOT NULL REFERENCES restaurants(id),
+  locale        text NOT NULL CHECK (locale IN ('kn','hi','ta')),
+  approver_kind text NOT NULL CHECK (approver_kind IN ('owner','menuly_team')),
+  set_by        uuid NOT NULL REFERENCES users(id),
+  set_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (restaurant_id, locale)
+);
+
 CREATE TABLE menu_item_translations (
   id                 uuid PRIMARY KEY,
   restaurant_id      uuid NOT NULL,
@@ -356,41 +403,34 @@ CREATE TABLE menu_item_translations (
   ingredients        text[] NOT NULL DEFAULT '{}',
   portion            text,
   origin             text NOT NULL CHECK (origin IN ('ai_draft','human')),
-  ai_run_id          uuid,
+  content_sha256     bytea NOT NULL,
   state              text NOT NULL CHECK (state IN
-                     ('draft_generated','internal_review','owner_review','changes_requested','approved','stale')),
+                     ('draft_generated','internal_review','awaiting_approval','changes_requested','approved','stale')),
   internal_reviewer_id uuid REFERENCES users(id),
   internal_reviewed_at timestamptz,
-  decided_by         uuid REFERENCES users(id),
-  decided_at         timestamptz,
-  decision_channel   text CHECK (decision_channel IN ('in_app','recorded_on_behalf')),
   created_at         timestamptz NOT NULL DEFAULT now(),
-  updated_at         timestamptz NOT NULL DEFAULT now(),
-  version            int NOT NULL DEFAULT 1,
   UNIQUE (restaurant_id, id),
-  UNIQUE (source_revision_id, locale),
+  UNIQUE (source_revision_id, locale, content_sha256),
   FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id),
   FOREIGN KEY (restaurant_id, source_revision_id) REFERENCES menu_item_revisions (restaurant_id, id)
 );
+-- Approvals for translations are rows in `approvals` (§3.5). AI drafts never reach 'approved' without one.
 
--- Same shape, smaller: category names, price-option labels (if free text), restaurant description
-CREATE TABLE text_translations (
+CREATE TABLE text_translations (                 -- category names, restaurant description, custom price labels
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
-  subject_type  text NOT NULL CHECK (subject_type IN ('category_name','profile_description','price_option_label')),
+  subject_type  text NOT NULL CHECK (subject_type IN ('category_name','restaurant_description','price_label_custom')),
   subject_id    uuid NOT NULL,
-  source_hash   bytea NOT NULL,                  -- sha256 of English source; mismatch => stale
+  source_hash   bytea NOT NULL,
   locale        text NOT NULL CHECK (locale IN ('kn','hi','ta')),
   text          text NOT NULL,
   origin        text NOT NULL CHECK (origin IN ('ai_draft','human')),
-  state         text NOT NULL,                   -- same states as above
-  decided_by    uuid REFERENCES users(id),
-  decided_at    timestamptz,
+  state         text NOT NULL,
   UNIQUE (subject_type, subject_id, locale, source_hash)
 );
 ```
 
-### 3.5 Content workflow
+### 3.5 Content workflow and approvals
 
 ```sql
 CREATE TABLE review_requests (
@@ -401,6 +441,7 @@ CREATE TABLE review_requests (
                 ('draft','sent_to_owner','completed','partially_completed','cancelled')),
   created_by    uuid NOT NULL REFERENCES users(id),
   sent_at       timestamptz,
+  first_viewed_at timestamptz,
   closed_at     timestamptz,
   UNIQUE (restaurant_id, id)
 );
@@ -409,33 +450,54 @@ CREATE TABLE review_targets (
   id                uuid PRIMARY KEY,
   restaurant_id     uuid NOT NULL,
   review_request_id uuid NOT NULL,
-  target_type       text NOT NULL CHECK (target_type IN ('item_revision','photo_version','item_translation','text_translation')),
+  target_type       text NOT NULL CHECK (target_type IN ('item_revision','photo_version','branding_revision','item_translation','text_translation')),
   target_id         uuid NOT NULL,
+  target_content_sha256 bytea NOT NULL,          -- exact version under review
   decision          text NOT NULL DEFAULT 'pending' CHECK (decision IN ('pending','approved','changes_requested')),
+  approval_id       uuid,                        -- set when approved
   comment           text,
-  decided_by        uuid REFERENCES users(id),
-  decided_at        timestamptz,
-  decision_channel  text CHECK (decision_channel IN ('in_app','recorded_on_behalf')),
-  evidence_asset_id uuid,                         -- required when recorded_on_behalf (D-12)
   FOREIGN KEY (restaurant_id, review_request_id) REFERENCES review_requests (restaurant_id, id),
   UNIQUE (review_request_id, target_type, target_id),
-  CHECK (decision_channel IS DISTINCT FROM 'recorded_on_behalf' OR evidence_asset_id IS NOT NULL),
   CHECK (decision <> 'changes_requested' OR comment IS NOT NULL)
 );
+
+-- One row per approval decision (D-11, D-12, D-64). Approval never publishes (D-13).
+CREATE TABLE approvals (
+  id                    uuid PRIMARY KEY,
+  restaurant_id         uuid NOT NULL REFERENCES restaurants(id),
+  target_type           text NOT NULL CHECK (target_type IN ('item_revision','photo_version','branding_revision','item_translation','text_translation')),
+  target_id             uuid NOT NULL,
+  target_content_sha256 bytea NOT NULL,          -- the exact approved version
+  approver_user_id      uuid NOT NULL REFERENCES users(id),   -- owner; or internal approver for team-approved languages
+  approver_capacity     text NOT NULL CHECK (approver_capacity IN ('restaurant_owner','menuly_language_approver')),
+  approved_at           timestamptz NOT NULL,    -- when the approver approved (external: time stated in the evidence)
+  channel               text NOT NULL CHECK (channel IN ('in_app_save_and_approve','in_app_review','external_recorded')),
+  recorded_by_user_id   uuid REFERENCES users(id),       -- employee who recorded an external approval
+  recorded_at           timestamptz NOT NULL DEFAULT now(),
+  evidence_asset_id     uuid,                    -- screenshot/export of the owner's message
+  review_target_id      uuid,
+  UNIQUE (restaurant_id, id),
+  CHECK (channel <> 'external_recorded' OR (evidence_asset_id IS NOT NULL AND recorded_by_user_id IS NOT NULL)),
+  CHECK (recorded_by_user_id IS NULL OR recorded_by_user_id <> approver_user_id),
+  CHECK (approver_capacity <> 'menuly_language_approver' OR target_type IN ('item_translation','text_translation'))
+);
+CREATE INDEX ON approvals (target_type, target_id);
+-- Service rule: approver_capacity = 'restaurant_owner' requires an active owner membership at approved_at.
+-- Approvals are append-only (no UPDATE/DELETE grants).
 ```
 
-### 3.6 Media and photography
+### 3.6 Media and photography (in the thin release, D-66)
 
 ```sql
 CREATE TABLE media_assets (
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
   purpose          text NOT NULL CHECK (purpose IN
-                   ('menu_source','photo_source','photo_edited','logo','cover','approval_evidence')),
-  bucket           text NOT NULL,
+                   ('photo_source','photo_edited','logo','cover','approval_evidence','menu_source')),
+  bucket           text NOT NULL,                -- always the private bucket
   storage_key      text NOT NULL UNIQUE,
   original_filename text,
-  detected_type    text,                          -- from magic bytes, not client MIME
+  detected_type    text,                         -- from magic bytes, not client MIME
   byte_size        bigint,
   sha256           bytea,
   width            int, height int, page_count int,
@@ -446,16 +508,18 @@ CREATE TABLE media_assets (
   deleted_at       timestamptz,
   UNIQUE (restaurant_id, id)
 );
-CREATE INDEX ON media_assets (restaurant_id, sha256);   -- duplicate detection
+CREATE INDEX ON media_assets (restaurant_id, sha256);
 
-CREATE TABLE media_derivatives (
+CREATE TABLE media_renditions (                  -- generated at approval into private storage
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL,
   asset_id      uuid NOT NULL,
-  format        text NOT NULL CHECK (format IN ('webp','jpeg','avif')),   -- avif (D-30)
+  format        text NOT NULL CHECK (format IN ('webp','jpeg','avif')),   -- avif: D-30
   width         int NOT NULL, height int NOT NULL,
   byte_size     bigint NOT NULL,
-  public_key    text NOT NULL UNIQUE,
+  private_key   text NOT NULL UNIQUE,
+  published_key text UNIQUE,                     -- set when copied to the published-images bucket at publish
+  published_at  timestamptz,
   created_at    timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (restaurant_id, asset_id) REFERENCES media_assets (restaurant_id, id),
   UNIQUE (asset_id, format, width)
@@ -470,9 +534,7 @@ CREATE TABLE photography_jobs (
   scheduled_start  timestamptz,
   location_notes   text,
   assigned_to      uuid REFERENCES users(id),
-  service_order_id uuid,
-  rights_status    text NOT NULL DEFAULT 'company_held' CHECK (rights_status IN ('company_held','transferred')), -- (D-22)
-  rights_transferred_at timestamptz,
+  service_record_id uuid,
   created_by       uuid NOT NULL REFERENCES users(id),
   created_at       timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id)
@@ -500,15 +562,15 @@ CREATE TABLE photo_versions (
   restaurant_id    uuid NOT NULL,
   task_id          uuid NOT NULL,
   version_no       int NOT NULL,
-  source_asset_id  uuid NOT NULL,
-  edited_asset_id  uuid,
+  source_asset_id  uuid NOT NULL,                -- original retained (D-66)
+  edited_asset_id  uuid,                         -- edited master retained (D-66)
   edit_notes       text,
-  integrity_checklist jsonb,                     -- {"actual_dish":true,"no_added_ingredients":true,...}
+  integrity_checklist jsonb,                     -- actual_dish, no_added_or_removed_ingredients, no_portion_change,
+                                                 -- no_material_change, no_synthetic_imagery: all true required to submit
+  content_sha256   bytea,                        -- hash of edited master; approvals reference it
   state            text NOT NULL DEFAULT 'editing' CHECK (state IN
                    ('editing','preview_ready','client_review','changes_requested','approved','superseded')),
   created_by       uuid NOT NULL REFERENCES users(id),
-  decided_by       uuid REFERENCES users(id),
-  decided_at       timestamptz,
   created_at       timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id),
   UNIQUE (task_id, version_no),
@@ -517,11 +579,11 @@ CREATE TABLE photo_versions (
   FOREIGN KEY (restaurant_id, edited_asset_id) REFERENCES media_assets (restaurant_id, id)
 );
 
-ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, primary_photo_version_id)
+ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_photo_version_id)
   REFERENCES photo_versions (restaurant_id, id);
 ```
 
-### 3.7 Menu import
+### 3.7 Menu import (later stage, D-29)
 
 ```sql
 CREATE TABLE menu_imports (
@@ -576,75 +638,82 @@ CREATE TABLE menu_import_rows (
 );
 ```
 
-### 3.8 Publishing and QR
+### 3.8 Publishing and QR (D-13, D-62, D-63, D-03)
 
 ```sql
+-- Published baseline: created only by an explicit internal full publish (or rollback activation)
 CREATE TABLE publications (
-  id             uuid PRIMARY KEY,
-  restaurant_id  uuid NOT NULL REFERENCES restaurants(id),
-  version_no     int NOT NULL,
-  schema_version int NOT NULL,
-  snapshot       jsonb NOT NULL,                 -- public-safe document only
-  snapshot_sha256 bytea NOT NULL,
-  trigger        text NOT NULL CHECK (trigger IN ('content_publish','live_update','branding_change','rollback','manual')),
-  published_by   uuid REFERENCES users(id),      -- NULL for system-triggered
-  change_summary jsonb,                          -- diff summary for history UI
-  created_at     timestamptz NOT NULL DEFAULT now(),
+  id                 uuid PRIMARY KEY,
+  restaurant_id      uuid NOT NULL REFERENCES restaurants(id),
+  version_no         int NOT NULL,
+  state              text NOT NULL DEFAULT 'building' CHECK (state IN ('building','active','superseded','failed')),
+  branding_revision_id uuid NOT NULL,            -- approved branding frozen in this baseline
+  basic_fields       jsonb NOT NULL,             -- categories/order/contacts etc. per D-44, frozen
+  published_by       uuid NOT NULL REFERENCES users(id),   -- internal user (D-13)
+  diff_summary       jsonb NOT NULL,             -- what the publisher confirmed
+  created_at         timestamptz NOT NULL DEFAULT now(),
+  activated_at       timestamptz,
   UNIQUE (restaurant_id, version_no),
-  UNIQUE (restaurant_id, id)
+  UNIQUE (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, branding_revision_id) REFERENCES branding_revisions (restaurant_id, id)
 );
-ALTER TABLE restaurants ADD FOREIGN KEY (id, current_publication_id)
-  REFERENCES publications (restaurant_id, id);
+
+CREATE TABLE publication_items (                 -- which approved content each item had at publish time
+  restaurant_id    uuid NOT NULL,
+  publication_id   uuid NOT NULL,
+  item_id          uuid NOT NULL,
+  revision_id      uuid NOT NULL,                -- must be an approved revision
+  photo_version_id uuid,                         -- must be an approved photo version
+  PRIMARY KEY (publication_id, item_id),
+  FOREIGN KEY (restaurant_id, publication_id) REFERENCES publications (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, revision_id) REFERENCES menu_item_revisions (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, photo_version_id) REFERENCES photo_versions (restaurant_id, id)
+);
+
+-- What customers receive: always rendered from one baseline + current fast-update fields
+CREATE TABLE public_snapshots (
+  id               uuid PRIMARY KEY,
+  restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
+  snapshot_no      int NOT NULL,
+  publication_id   uuid NOT NULL,                -- the baseline it was rendered from
+  trigger          text NOT NULL CHECK (trigger IN ('full_publish','fast_update','rollback','pause','resume')),
+  schema_version   int NOT NULL,
+  snapshot         jsonb NOT NULL,               -- public-safe document only (allow-listed fields)
+  snapshot_sha256  bytea NOT NULL,
+  source_event_ids uuid[] NOT NULL DEFAULT '{}', -- domain events that caused this render
+  created_by       uuid REFERENCES users(id),    -- NULL for fast-update renders by the worker
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (restaurant_id, snapshot_no),
+  UNIQUE (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, publication_id) REFERENCES publications (restaurant_id, id)
+);
+
+ALTER TABLE restaurants ADD FOREIGN KEY (id, current_publication_id) REFERENCES publications (restaurant_id, id);
+ALTER TABLE restaurants ADD FOREIGN KEY (id, current_public_snapshot_id) REFERENCES public_snapshots (restaurant_id, id);
+ALTER TABLE restaurants ADD FOREIGN KEY (id, approved_branding_revision_id) REFERENCES branding_revisions (restaurant_id, id);
 
 CREATE TABLE qr_codes (
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
-  code          text NOT NULL UNIQUE,            -- short random, e.g. 8 chars base32 (D-03)
+  code          text NOT NULL UNIQUE,            -- short random (e.g. 8 chars base32); never reassigned
   created_at    timestamptz NOT NULL DEFAULT now(),
   revoked_at    timestamptz
 );
 CREATE UNIQUE INDEX one_active_qr ON qr_codes (restaurant_id) WHERE revoked_at IS NULL;
 ```
 
-Public host resolution (`slug → restaurant_id → current_publication_id → snapshot`) runs through `app_platform` in a dedicated read-only repository that selects **only** from `restaurants` (id, slug, status, current_publication_id), `restaurant_slug_history` and `publications.snapshot`.
+The public read path (`app_platform`, read-only repository) selects only `restaurants (id, slug, status, current_public_snapshot_id)`, `restaurant_slug_history`, `qr_codes` and `public_snapshots.snapshot`. It never reads revisions, approvals or baselines.
 
-Publication retention **[R]**: keep all `content_publish`/`manual`/`rollback` publications; keep `live_update` publications for 30 days except the current one.
+Retention **[R]**: publications and `full_publish`/`rollback` snapshots are kept for the life of the account (rollback history, D-62); `fast_update` snapshots older than 90 days are pruned except the current one (each is reproducible from its baseline and the audit log).
 
-### 3.9 Analytics (definitions per D-23)
+### 3.9 Analytics
 
-```sql
-CREATE TABLE analytics_events (
-  id            bigint GENERATED ALWAYS AS IDENTITY,
-  restaurant_id uuid NOT NULL,
-  occurred_at   timestamptz NOT NULL,
-  event_type    text NOT NULL CHECK (event_type IN ('menu_open','category_view','item_view','language_select')),
-  source        text CHECK (source IN ('qr','direct')),
-  visitor_key   bytea,                           -- privacy-preserving identifier (D-23); never raw IP/UA
-  session_key   bytea,
-  locale        text,
-  item_id       uuid,
-  category_id   uuid,
-  PRIMARY KEY (id, occurred_at)
-) PARTITION BY RANGE (occurred_at);              -- monthly partitions; drop partitions past retention
+First pilot (D-23, confirmed): only restaurant-level QR opens and menu visits, aggregated from API and CDN logs into `public_traffic_daily` (§3.11a). **No customer-side event table exists in the thin release.**
 
-CREATE TABLE analytics_daily (                   -- one row per restaurant per IST day
-  restaurant_id   uuid NOT NULL,
-  day             date NOT NULL,                 -- Asia/Kolkata calendar day
-  menu_opens      int NOT NULL DEFAULT 0,
-  qr_opens        int NOT NULL DEFAULT 0,
-  unique_visitors int NOT NULL DEFAULT 0,
-  PRIMARY KEY (restaurant_id, day)
-);
-CREATE TABLE analytics_daily_items (restaurant_id uuid, day date, item_id uuid, views int, PRIMARY KEY (restaurant_id, day, item_id));
-CREATE TABLE analytics_daily_categories (restaurant_id uuid, day date, category_id uuid, views int, PRIMARY KEY (restaurant_id, day, category_id));
-CREATE TABLE analytics_daily_locales (restaurant_id uuid, day date, locale text, sessions int, PRIMARY KEY (restaurant_id, day, locale));
--- Weekly/monthly unique visitors: computed from raw events while within retention,
--- or stored as additional rollups; exact approach depends on the identifier chosen in D-23.
-```
+Later Phase 1 analytics (dish/category/language views, unique visitors) will add an event table only after D-23 (B) and legal review. The design will keep events per restaurant origin, with no cross-restaurant identifier and no IP or user-agent storage.
 
-Analytics tables are written only by the ingestion endpoint and rollup jobs (`app_platform`), and read by tenant-scoped report queries (RLS on aggregate tables).
-
-### 3.10 Billing and services
+### 3.10 Trial, billing and service records
 
 ```sql
 CREATE TABLE plans (
@@ -652,7 +721,7 @@ CREATE TABLE plans (
   name           text NOT NULL,
   price_paise    bigint,                         -- NULL until decided; never hard-coded
   billing_period text CHECK (billing_period IN ('monthly','quarterly','yearly')),
-  trial_days     int NOT NULL DEFAULT 7,
+  trial_days     int NOT NULL DEFAULT 30,        -- D-05 (was 7 in the handover)
   active         boolean NOT NULL DEFAULT true,
   created_at     timestamptz NOT NULL DEFAULT now()
 );
@@ -662,57 +731,40 @@ CREATE TABLE subscriptions (
   restaurant_id        uuid NOT NULL REFERENCES restaurants(id),
   plan_id              uuid NOT NULL REFERENCES plans(id),
   state                text NOT NULL DEFAULT 'not_started' CHECK (state IN
-                       ('not_started','trialing','active','past_due','expired','cancelled')),
-  trial_starts_at      timestamptz,
+                       ('not_started','trialing','trial_ended','active','past_due','paused','cancelled')),
+                       -- states after trial_ended follow the D-04 decision; no automatic transitions in the thin release
+  trial_days_snapshot  int,                      -- plan.trial_days copied at trial start
+  trial_starts_at      timestamptz,              -- = restaurants.first_published_at; never reset (D-05)
   trial_ends_at        timestamptz,
   current_period_start timestamptz,
   current_period_end   timestamptz,
-  price_paise_snapshot bigint,                   -- price agreed at activation
+  price_paise_snapshot bigint,
   cancelled_at         timestamptz,
   notes                text,
   created_at           timestamptz NOT NULL DEFAULT now(),
   updated_at           timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX one_live_subscription ON subscriptions (restaurant_id)
-  WHERE state IN ('not_started','trialing','active','past_due');
+  WHERE state NOT IN ('cancelled');
 
-CREATE TABLE photography_packages (
-  id          uuid PRIMARY KEY,
-  name        text NOT NULL,
-  intake      text CHECK (intake IN ('restaurant_supplied','on_site')),  -- NULL = either
-  min_items   int NOT NULL, max_items int,
-  price_paise bigint,                            -- TBD
-  revision_rounds_included int,                  -- TBD
-  active      boolean NOT NULL DEFAULT true
-);
-
-CREATE TABLE service_orders (
+-- Service records needed in the thin release for photography payment/rights status (D-22)
+CREATE TABLE service_records (
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
   kind          text NOT NULL CHECK (kind IN ('setup','photography')),
-  package_id    uuid REFERENCES photography_packages(id),
+  intake        text CHECK (intake IN ('restaurant_supplied','on_site')),
   item_count    int,
-  amount_paise  bigint,                          -- agreed amount for this order
-  state         text NOT NULL DEFAULT 'quoted' CHECK (state IN ('quoted','confirmed','completed','cancelled')),
-  payment_state text NOT NULL DEFAULT 'unpaid' CHECK (payment_state IN ('unpaid','partially_paid','paid','waived')),
+  amount_paise  bigint,                          -- agreed amount; NULL while pricing is TBD
+  payment_state text NOT NULL DEFAULT 'unpaid' CHECK (payment_state IN ('unpaid','partially_paid','paid','waived','not_applicable')),
+  rights_status text CHECK (rights_status IN ('company_held','transferred')),  -- photography only (D-22)
+  rights_transferred_at timestamptz,
   notes         text,
   created_by    uuid NOT NULL REFERENCES users(id),
   created_at    timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE photography_jobs ADD FOREIGN KEY (service_record_id) REFERENCES service_records(id);
 
-CREATE TABLE payment_records (                   -- manual records; gateway later (D-39)
-  id               uuid PRIMARY KEY,
-  restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
-  service_order_id uuid REFERENCES service_orders(id),
-  subscription_id  uuid REFERENCES subscriptions(id),
-  amount_paise     bigint NOT NULL CHECK (amount_paise > 0),
-  method           text NOT NULL CHECK (method IN ('upi','bank_transfer','cash','card','cheque','other')),
-  reference        text,
-  received_at      timestamptz NOT NULL,
-  recorded_by      uuid NOT NULL REFERENCES users(id),
-  created_at       timestamptz NOT NULL DEFAULT now(),
-  CHECK ((service_order_id IS NOT NULL) <> (subscription_id IS NOT NULL))
-);
+-- Later Phase 1: photography_packages, payment_records (manual), gateway integration (D-39)
 ```
 
 ### 3.11 Audit and domain events
@@ -723,7 +775,7 @@ The audit log is also the pilot's domain event log. Event names, payloads and gu
 CREATE TABLE audit_logs (
   id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   event_id       uuid NOT NULL UNIQUE,            -- generated once by the app; deduplication key
-  event_name     text NOT NULL,                   -- registered name, e.g. 'item.live_updated'
+  event_name     text NOT NULL,                   -- registered name, e.g. 'item.prices_updated'
   event_version  int  NOT NULL DEFAULT 1,
   occurred_at    timestamptz NOT NULL DEFAULT clock_timestamp(),
   restaurant_id  uuid,                            -- NULL only for events registered as platform events
@@ -736,7 +788,7 @@ CREATE TABLE audit_logs (
   correlation_id uuid,
   target_type    text,
   target_id      uuid,
-  channel        text CHECK (channel IN ('in_app','recorded_on_behalf','owner_self','system')),
+  channel        text CHECK (channel IN ('in_app_save_and_approve','in_app_review','external_recorded','system')),
   app_version    text NOT NULL,                   -- git SHA
   payload        jsonb NOT NULL DEFAULT '{}'::jsonb   -- validated against registry schema; no secrets
 );
@@ -791,8 +843,8 @@ River's own tables, created by River's migration tool and tracked alongside goos
 
 - Every tenant table: leading `restaurant_id` in its main access index.
 - Partial indexes exclude archived rows for the hot dashboard lists.
-- `publications (restaurant_id, version_no DESC)` for history.
-- Work queues: `photo_tasks (state, assigned_editor)`, `menu_item_translations (state, locale)`, `review_targets (decision)` — platform-scoped queries via `app_platform`.
+- `publications (restaurant_id, version_no DESC)` and `public_snapshots (restaurant_id, snapshot_no DESC)` for history.
+- Work queues: `photo_tasks (state, assigned_editor)`, `review_targets (decision)`, items with `approved_revision_id` not in the current baseline ("approved, awaiting publish") — platform-scoped queries via `app_platform`.
 
 ## 5. Size and growth estimate (pilot)
 
@@ -801,22 +853,24 @@ River's own tables, created by River's migration tool and tracked alongside goos
 | Items | ~1,500 | trivial |
 | Revisions + translations | ~10,000 rows | trivial |
 | Media originals | ~3,000 files, ~10–20 GB | S3 cost negligible |
-| Publications | depends on edit frequency; ~100 KB each | retention policy in §3.8 |
-| Analytics events | ~10–50k/day (estimate, depends on traffic) | monthly partitions; Postgres is ample |
+| Public snapshots | one per publish or fast update; ~100 KB each | retention policy in §3.8 |
+| Domain events (`audit_logs`) | a few thousand/day | trivial |
+| Public traffic aggregates | one row per restaurant per day | trivial |
 
 ## 6. Retention and deletion (to be confirmed, D-31)
 
 | Data | Proposed retention |
 |---|---|
-| Raw analytics events | 90 days, then aggregates only |
-| Daily aggregates | life of account + 12 months |
+| Customer analytics events | none collected in the first pilot (D-23) |
+| Public traffic daily aggregates | see doc 09 §8 |
 | Quarantine uploads | 1 day |
 | Rejected uploads | deleted immediately (metadata 30 days) |
 | Originals and edited masters | life of account; on churn per contract (D-22/D-31) |
-| Audit logs | ≥ 3 years (legal review) |
+| Audit logs and approvals | ≥ 3 years, subject to legal review (D-49) |
+| Billing and payment records | statutory period per counsel (doc 11 §C) |
 | Logs, ops tables, pilot exports | See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §8 |
 | Sessions/tokens | purge 30 days after expiry |
 
 ## 7. Backups and restore
 
-RDS automated backups with PITR (retention per D-27, suggested 14 days) plus a manual snapshot before every production migration. S3 versioning on the private bucket. A restore drill (restore to a new instance, run integrity checks and the isolation test suite against it) is part of Stage 6 and is repeated quarterly.
+Point-in-time recovery (retention per D-27, suggested 14 days; database hosting per D-24) plus a manual snapshot before every production migration. S3 versioning on the private bucket. A restore drill (restore to a new instance, run integrity checks and the isolation test suite against it) is a launch gate (`12-prerequisites-and-launch-gates.md`) and is repeated quarterly; monthly portable exports are described in doc 09 §8.

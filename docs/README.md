@@ -1,18 +1,21 @@
-# Menu Content Studio — Design Documents
+# Menuly — Design Documents
 
-Phase 1 design package, prepared from the founder handover. Status: **draft for founder review**. No application code has been written yet.
+Phase 1 design package. **Status: awaiting founder approval of the 2026-12-10 update. No application code or infrastructure has been built.** Decision status lives in the decision register; where any document conflicts with it, the register wins.
 
 | # | Document | Contents |
 |---|---|---|
-| 00 | [Handover](00-handover.md) | Original founder handover (source of truth for confirmed decisions) |
-| 01 | [Discovery review](01-discovery-review.md) | Product playback, confirmed decisions, stack assessment, challenges to assumptions, risks, missing requirements |
-| 02 | [PRD](02-prd.md) | Phase 1 requirements by epic, acceptance criteria, non-functional requirements |
-| 03 | [System architecture](03-system-architecture.md) | Deployables, routing, Go modules, tenant isolation, publishing, media, jobs, security, infrastructure |
-| 04 | [Domain model](04-domain-model.md) | Entities, modelling decisions, state machines, permission matrix, invariants, audit events |
-| 05 | [Database design](05-database-design.md) | PostgreSQL schema (illustrative DDL), RLS, indexing, retention, backups |
-| 06 | [Implementation plan](06-implementation-plan.md) | Stages 0–6, exit criteria, pilot readiness checklist, testing strategy |
-| 07 | [Decision register](07-decision-register.md) | Open decisions (D-01…D-40) with options and recommendations |
-| 08 | [Pilot success criteria](08-pilot-success-criteria.md) | Must-pass launch gates and improvement metrics for the thin end-to-end pilot |
-| 09 | [Pilot observability plan](09-pilot-observability-plan.md) | Event catalogue, data sources, dashboard and scorecard, alerts, retention, privacy (India), costs, data quality |
+| 00 | [Handover](00-handover.md) | Original founder handover (historical; some decisions superseded) |
+| 01 | [Discovery review](01-discovery-review.md) | First review, challenges and their outcomes |
+| 02 | [PRD](02-prd.md) | Phase 1 requirements with thin-release markers |
+| 03 | [System architecture](03-system-architecture.md) | Hosts and cookies, modules, authorization, publishing and fast updates, media, security |
+| 04 | [Domain model](04-domain-model.md) | Entities, state machines, proposed permission matrix, invariants |
+| 05 | [Database design](05-database-design.md) | PostgreSQL schema (illustrative DDL), RLS, retention, backups |
+| 06 | [Implementation roadmap](06-implementation-plan.md) | Thin-release steps T0–T15 in dependency order; later Phase 1 stages |
+| 07 | [Decision register](07-decision-register.md) | Confirmed decisions, open decisions, superseded statements |
+| 08 | [Pilot success criteria](08-pilot-success-criteria.md) | Accepted must-pass gates and improvement metrics |
+| 09 | [Pilot observability plan](09-pilot-observability-plan.md) | Events, sources, scorecards, alerts, retention, privacy, costs, checklist F |
+| 10 | [AWS infrastructure options](10-aws-infrastructure-options.md) | Cost-optimised comparison (decision open) |
+| 11 | [Open decision proposals](11-open-decision-proposals.md) | A Sentry · B analytics privacy · C retention · D Workspace · E trial/subscription expiry |
+| 12 | [Prerequisites and launch gates](12-prerequisites-and-launch-gates.md) | Consolidated prerequisites and launch gates |
 
-Legend used throughout: **[C]** confirmed in handover · **[R]** recommendation awaiting approval · **[D-xx]** open decision.
+Legend: **[C]** confirmed · **[R]** recommendation awaiting approval · **[D-xx]** open decision.

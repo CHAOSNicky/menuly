@@ -1,3 +1,5 @@
+> **Repository note (added 2026-12-10):** this is the original founder handover, kept unchanged as the historical source. Some of its decisions have since been replaced by the founder, for example the 7-day trial (now 30 days from first publication). The current status of every decision is in [`07-decision-register.md`](07-decision-register.md); superseded statements are listed in its §3.
+
 # Menu Content Studio --- Product & Engineering Handover
 
 **Document purpose:** Transfer the product vision, business decisions,

@@ -1,6 +1,6 @@
 # 09 — Pilot Observability & Data Collection Plan (Thin End-to-End Release)
 
-**Status:** Draft for founder review.
+**Status:** Overall approach **accepted by the founder on 2026-12-10** (D-70). Open parts: error tracking (A / D-26), unique-visitor method for later stages (B / D-23), final retention (C / D-49), Workspace plan (D / D-48). The implementation checklist (F) is §13. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, external approvals, internal 2FA, `menuly.co.in` hosts).
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
 **Legal note:** Section 9 summarises Indian requirements as I understand them. It is not legal advice. Counsel must confirm it before launch.
@@ -25,10 +25,10 @@
 | M3 | Structured JSON logs with request, restaurant, user and release identifiers; no secrets; 180-day retention | 5.2 |
 | M4 | CloudWatch metrics (via Embedded Metric Format in logs), alarms, SNS email alerts, and an ops dashboard | 7 |
 | M5 | External uptime canary (every 5 min, all pilot restaurants), hourly propagation probe, daily reconciliation job | 5.5 |
-| M6 | CloudFront and ALB access logs to S3 in `ap-south-1`; nightly rollup into Postgres; `/q/{code}` served uncached so the API logs every QR redirect | 5.4 |
-| M7 | Error tracking for API, worker and both dashboards (decision D-26) | 7.1 |
+| M6 | CloudFront and origin access logs (ALB or reverse proxy, per D-24) to S3 in `ap-south-1`; nightly rollup into Postgres; `/q/{code}` served uncached so the API logs every QR redirect | 5.4 |
+| M7 | Error tracking for API, worker and dashboards: CloudWatch always; Sentry free plan only if D-26 checks pass | 7.1 |
 | M8 | CloudTrail enabled; RDS connection logging; a break-glass procedure for direct database access | 7.4 |
-| M9 | Google Sheets workbook (roster, time log, support log, QR placements, field tests, usability sessions) with data validation | 5.6 |
+| M9 | Google Sheets workbook on the company Workspace account (plan per D-48) with roster, time log, support log, QR placements, field tests, usability sessions, interviews; data validation | 5.6 |
 | M10 | GitHub labels and issue templates (bug, incident, engineer intervention, pilot feedback) | 5.7 |
 | M11 | Weekly report pack (SQL views + scheduled CSV export) and the scorecard sheet | 6 |
 | M12 | Lighthouse CI results persisted beyond CI artifact expiry | 5.3 |
@@ -38,14 +38,14 @@
 
 | # | Useful later (not before go-live) | Trigger |
 |---|---|---|
-| L1 | Customer-side events (dish views, category views, language choice) and real-user performance (Web Vitals) | Stage 5 analytics, after D-23 and privacy review. **The thin release cannot measure which dishes customers view.** Measuring that in this pilot would be a scope change for you to decide |
+| L1 | Customer-side events (dish, category, language views; unique visitors) and real-user performance (Web Vitals) | **Not collected in the first pilot (confirmed, D-23).** Later Phase 1 only, after decision B (doc 11) and legal review |
 | L2 | Per-message email delivery tracking (SES event destination) | If invitation or reset problems appear |
 | L3 | Automated import of the weekly CSVs into Google Sheets (Sheets API) | If the manual import becomes a burden |
 | L4 | Athena tables over CDN logs for ad-hoc queries | First ad-hoc question the rollup cannot answer |
 | L5 | Distributed tracing (OpenTelemetry / X-Ray) | When latency causes cannot be found from logs |
 | L6 | Cross-region backup copies to AWS Hyderabad (`ap-south-2`), which keeps data in India | Before scaling beyond the pilot |
 | L7 | S3 Object Lock on the audit/log archive | Before scaling, or if counsel requires tamper-evidence |
-| L8 | Photography, media, AI and translation events (catalogue in §4.9) | When Stages 3–4 ship |
+| L8 | AI extraction and translation events (§4.9) | When those later stages ship. Photography events are now must-have (§4.9) |
 | L9 | Alert routing to chat or phone | When on-call is formalised |
 | L10 | Self-service data export for restaurants | Post-pilot product decision |
 
@@ -55,7 +55,7 @@
 |---|---|---|---|
 | **A — Domain events** | Committed business state changes (created, updated, approved, published) | `audit_logs` table, same DB transaction as the change | Exactly one event per committed change. No event if the change rolls back |
 | **B — Operational events** | Things that did not change state or happened outside a transaction: failed logins, edit conflicts, failed publications, probes, job failures, requests | Structured logs → CloudWatch Logs; key ones also as CloudWatch metrics; selected ones also persisted to ops tables | At-least-once; complete within log retention |
-| **C — Edge traffic** | Every public HTTP request seen by CloudFront and the ALB | CDN/ALB access logs in S3, then a nightly rollup into Postgres | Best effort: AWS delivers CloudFront standard logs on a best-effort basis, so treat counts as approximate and cross-check with Class B |
+| **C — Edge traffic** | Every public HTTP request seen by CloudFront and the origin | CDN and origin access logs in S3, then a nightly rollup into Postgres | Best effort: AWS delivers CloudFront standard logs on a best-effort basis, so treat counts as approximate and cross-check with Class B |
 | **D — Manual records** | Work and observations that happen offline: team time, support contacts, QR placements, in-venue tests, usability sessions, interviews | Google Sheets | As complete as the process discipline (checked weekly, §11) |
 | **E — Issues and incidents** | Bugs, incidents, engineer interventions, feedback | GitHub Issues | Permanent history |
 
@@ -63,7 +63,7 @@
 
 ### 4.1 Naming convention
 
-`<entity>.<past_tense_action>` in lowercase snake case, for example `item.live_updated` or `publication.failed`. Names are registered in one Go file (`internal/audit/registry.go`). An unregistered name fails tests (§11). This catalogue supersedes the initial list in `04-domain-model.md` §8.
+`<entity>.<past_tense_action>` in lowercase snake case, for example `item.prices_updated` or `publication.failed`. Names are registered in one Go file (`internal/audit/registry.go`). An unregistered name fails tests (§11). This catalogue supersedes the initial list in `04-domain-model.md` §8.
 
 ### 4.2 Common envelope (every Class A event)
 
@@ -82,7 +82,7 @@
 | `request_id` | text | if from a request | Joins the event to its log lines |
 | `correlation_id` | uuid | optional | Groups related events (a review request, a publication run, an import) |
 | `target_type`, `target_id` | text, uuid | yes for entity events | |
-| `channel` | text | for decisions | `in_app`, `recorded_on_behalf`, `owner_self`, `system` |
+| `channel` | text | for approvals | `in_app_save_and_approve`, `in_app_review`, `external_recorded`, `system` |
 | `app_version` | text | yes | Git SHA of the running release |
 | `payload` | jsonb | yes (may be `{}`) | Event-specific fields below; validated against the registered schema |
 
@@ -102,8 +102,7 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `restaurant.status_changed` | A | `from`, `to`, `reason` | lifecycle |
 | `restaurant.slug_changed` | A | `from`, `to` | QR-3 |
 | `profile.updated` | A | `fields_changed[]` | onboarding progress |
-| `branding.updated` | A | `fields_changed[]` | |
-| `template.changed` | A | `from_key`, `to_key` | QR-3 |
+| `branding_revision.created` / `branding_revision.state_changed` | A | `revision_no`, `from`, `to`, `fields_changed[]` | governed branding (D-10) |
 | `user.invited` | A | `invited_role`, `expires_at`, `invitation_id` | ON-1 |
 | `user.invitation_accepted` | A | `invitation_id`, `seconds_since_invite` | ON-1, RV-2 |
 | `user.invitation_expired` | A (system) | `invitation_id` | ON-1 friction |
@@ -116,6 +115,11 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `auth.password_reset_completed` | A | — | ON-2 |
 | `auth.session_revoked` | A | `reason` | OP-1, BG-2 drill 8 |
 | `internal.restaurant_accessed` | A | `reason` (optional) | audit of team access |
+| `auth.totp_enrolled` | A (platform) | — | D-09 coverage |
+| `auth.totp_failed` | B | `user_id` | security |
+| `auth.recovery_code_used` | A (platform) | `remaining_codes` | security |
+| `auth.totp_reset` | A (platform) | `reset_by`, `verification_method` | recovery procedure audit |
+| `auth.break_glass_used` | A (platform) + GitHub issue | `operator`, `reason` | D-50 |
 
 Offline onboarding milestones (first contact, menu source received, missing info received, QR printed, QR installed) go in the roster sheet with dates, because they do not happen in the system.
 
@@ -125,13 +129,16 @@ Offline onboarding milestones (first contact, menu source received, missing info
 |---|---|---|---|
 | `category.created` / `category.updated` / `category.archived` | A | `fields_changed[]` | ME-3 |
 | `category.reordered` | A | `moved_count` | |
-| `item.created` | A | `category_id`, `price_type`, `created_via` (`manual`) | ME-3 |
-| `item.live_updated` | A | `changes` (`{"price_paise":[14000,15000]}`, `{"availability":["available","unavailable"]}`), `change_kinds[]` | UP-3, UP-4, PB-6 |
+| `item.created` | A | `category_id`, `price_mode`, `created_via` (`manual`) | ME-3 |
+| `item.prices_updated` | A | `before` and `after` lists of `{label, amount_paise}`, `price_mode` before/after, `in_published_baseline` (bool) | UP-3, UP-4, PB-6 |
+| `item.availability_updated` | A | `from`, `to`, `unavailable_display`, `in_published_baseline` | UP-3, UP-4, PB-6 |
+| `item.structure_updated` | A | `changes` (category, order, visibility; per D-44) | ME-3 |
+| `restaurant.tax_display_changed` | A | `from`, `to` | D-14 |
 | `item.archived` | A | — | |
 | `revision.created` | A | `revision_no`, `based_on_revision_id`, `fields_present[]`, `provenance` | ME-4, ME-5 |
 | `revision.saved` | A | `save_seq`, `fields_changed[]` (explicit saves only, no autosave noise) | ME-6 friction |
 | `revision.state_changed` | A | `from`, `to`, `comment_present` | RV-3 |
-| `revision.sensitive_verified` | A | `fields[]` (dietary, allergens, ingredients) | RV-1 |
+| `revision.allergen_state_set` | A | `state` (`contains`, `none_confirmed`, `not_provided`), `codes_count` | RV-1, D-16 |
 | `edit.conflict_detected` | B | `target_type`, `target_id`, `expected_version`, `actual_version` | ME-1, UP-2 |
 | `edit.validation_failed` | B | `target_type`, `field_errors[]` (field names and codes only, never the values) | ME-6 |
 
@@ -142,7 +149,8 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | `review_request.created` | A | `target_count`, `target_types{}` | RV-3 |
 | `review_request.sent` | A | `target_count`, `notify_channel` (`email`) | RV-3 start |
 | `review_request.viewed` | A | `first_view` (bool), `seconds_since_sent` | RV-3 breakdown (sent → seen → decided) |
-| `review.decision_recorded` | A | `review_request_id`, `decision`, `channel`, `evidence_asset_id`, `seconds_since_sent` | RV-1, RV-3, RV-5 |
+| `review.changes_requested` | A | `review_request_id`, `target_type`, `target_id`, `seconds_since_sent` | RV-3, ME-4, PH-6 |
+| `approval.recorded` | A | `target_type`, `target_id`, `target_content_sha256`, `approver_user_id`, `approver_capacity`, `channel` (`in_app_save_and_approve`, `in_app_review`, `external_recorded`), `approved_at`, `recorded_by_user_id`, `evidence_asset_id`, `review_request_id`, `seconds_since_sent` | RV-1, RV-3, RV-5, RV-8 |
 | `review_request.closed` | A | `state`, `approved_count`, `changes_requested_count`, `pending_count`, `duration_s` | RV-3, RV-4 |
 
 Owner reminders sent over WhatsApp or phone are logged in the time log as `review_chasing` (RV-6).
@@ -151,14 +159,16 @@ Owner reminders sent over WhatsApp or phone are logged in the time log as `revie
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
-| `publication.requested` | A | `trigger`, `source_event_ids[]` | PB-6 lag start |
-| `publication.created` | A | `version_no`, `trigger`, `snapshot_sha256`, `snapshot_bytes`, `item_count`, `public_item_count`, `build_ms`, `lag_ms` (first source change → committed) | PB-6, PB-7, PB-8 |
-| `publication.skipped_no_change` | A | `snapshot_sha256` | noise check |
-| `publication.failed` | B + persisted | `stage` (`build`, `validate`, `write`), `error_code`, `attempt` | PB-4, PB-7 |
-| `publication.rolled_back` | A | `from_version`, `to_version` | PB-5 |
-| `menu.unpublished` / `menu.republished` | A | `reason` | OP-1 |
+| `publication.preview_generated` | A | `diff_counts` (items added/removed/changed, photos, branding) | RV-8 |
+| `publication.activated` | A | `publication_id`, `version_no`, `trigger` (`full_publish`, `rollback`), `published_by`, `items_in_baseline`, `diff_counts`, `oldest_included_approval_age_s` | RV-8, PB-8 |
+| `public_snapshot.rendered` | A | `snapshot_no`, `publication_id`, `trigger` (`full_publish`, `fast_update`, `rollback`, `pause`, `resume`), `snapshot_sha256`, `snapshot_bytes`, `public_item_count`, `build_ms`, `lag_ms` (first source change → live), `source_event_ids[]` | PB-6, PB-7, PB-8, PB-9 |
+| `public_snapshot.skipped_no_change` | A | `snapshot_sha256` | noise check |
+| `publication.failed` | B + persisted | `stage` (`build`, `validate`, `copy_images`, `render`, `write`), `error_code`, `attempt` | PB-4, PB-7 |
+| `media.renditions_released` | A | `photo_version_ids[]`, `count` | PH-2 |
+| `menu.paused` / `menu.resumed` | A | `reason` | OP-1, D-04 |
+| `trial.started` | A | `first_published_at`, `trial_days`, `trial_ends_at` | D-05 |
 | `probe.propagation_measured` | B + `ops_probe_runs` | `changed_at`, `visible_at`, `latency_ms`, `outcome` | PB-6 |
-| `reconciliation.completed` | B + `ops_reconciliation_runs` | `restaurants_checked`, `checks_run`, `mismatch_count` | PB-1, PB-3, RV-1 |
+| `reconciliation.completed` | B + `ops_reconciliation_runs` | `restaurants_checked`, `checks_run`, `mismatch_count`. Checks: `snapshot_matches_baseline_and_live_fields`, `fast_update_matches_baseline`, `governed_fields_approved`, `no_unpublished_content_public`, `published_images_match_baselines`, `photo_assets_retained` | PB-1, PB-3, PB-9, PB-10, RV-1, PH-1, PH-2 |
 | `reconciliation.mismatch_found` | B + `ops_reconciliation_runs` | `restaurant_id`, `check`, `detail` | PB-3 (alert) |
 
 ### 4.8 QR, public traffic and performance
@@ -167,7 +177,7 @@ Owner reminders sent over WhatsApp or phone are logged in the time log as `revie
 |---|---|---|---|
 | `qr.created` / `qr.revoked` | A | `code` | QR-3 |
 | `qr.downloaded` | A | `format` (`png`, `svg`) | whether owners got their QR |
-| `public.qr_redirected` (API log) | B | `qr_code`, `restaurant_id`, `status`, `edge_pop` | QR-8 (authoritative QR count) |
+| `public.qr_redirected` (API log for `menuly.co.in/q/{code}`) | B | `qr_code`, `restaurant_id`, `target_host`, `status`, `restaurant_status` | QR-8 (authoritative QR-open count, D-03) |
 | `public.host_not_found` (API log) | B | `host_label` (truncated), `status` | BG-2 drill 6, mistyped slugs |
 | Menu loads per restaurant (CDN log rollup) | C | `day_ist`, `restaurant_id`, `menu_loads`, `qr_redirects`, `bot_requests_excluded`, `cache_hit_ratio`, `status_5xx`, `bytes`, `p50/p95 time_taken_ms` | QR-8, QR-9 |
 | API latency and errors per route | B (EMF metric) | `route`, `status_class`, `duration_ms` | QR-9 |
@@ -178,11 +188,25 @@ Owner reminders sent over WhatsApp or phone are logged in the time log as `revie
 
 Team test scans inflate QR counts. Every planned team scan is logged in the field-test sheet with its time, and the weekly report shows those scans separately.
 
-### 4.9 Photography, media, AI and translations (useful later, not in the thin release)
+### 4.9 Photography and media (must-have, D-66) and later-stage events
 
-Photography is not in the thin release (decision pending from doc 08 §8 item 3). If the team does any photography work during the pilot, it is recorded in a **photo log sheet**: `restaurant_code`, `item_ref`, `intake_path`, `received_at`, `edit_minutes`, `revision_rounds`, `approved_at`, `approval_channel`. When Stages 3–4 ship, these events are added:
+Photography is in the thin release. Must-have events:
 
-`media.upload_requested`, `media.upload_validated`, `media.upload_rejected` (`reason`, `detected_type`, `bytes`, `megapixels`), `media.derivatives_generated` (`ms`, `formats[]`), `photography_job.state_changed`, `photo_task.state_changed`, `photo_version.created` (`version_no`, `integrity_checklist`), `import.created`, `import.extraction_completed` / `import.extraction_failed`, `import.row_reviewed`, `import.applied` (`rows_applied`), `ai_run.completed` (`provider`, `model`, `prompt_version`, `input_tokens`, `output_tokens`, `latency_ms`, `cost_estimate_paise`), `translation.state_changed` (`locale`, `from`, `to`), `translation.stale_marked`.
+| Event | Class | Key payload fields | Feeds |
+|---|---|---|---|
+| `photography_job.created` / `photography_job.state_changed` | A | `intake` (`restaurant_supplied`, `on_site`), `from`, `to`, `scheduled_start`, `assigned_to` | PH-7, PH-9 |
+| `media.upload_requested` | A | `purpose`, `declared_bytes` | PH-4 |
+| `media.upload_validated` | A | `asset_id`, `detected_type`, `bytes`, `width`, `height`, `megapixels`, `sha256_prefix` | PH-1 |
+| `media.upload_rejected` | B | `reason`, `detected_type`, `bytes`, `megapixels` | PH-4 |
+| `photo_task.state_changed` | A | `item_id`, `from`, `to` | PH-7 |
+| `photo_version.created` | A | `version_no`, `source_asset_id`, `edited_asset_id` | PH-5, PH-6 |
+| `photo_version.integrity_checklist_completed` | A | `checklist` (all booleans) | PH-3 |
+| `media.renditions_generated` | A | `asset_id`, `formats[]`, `widths[]`, `ms` | performance |
+| `service_record.updated` | A | `kind`, `payment_state`, `rights_status` | D-22 |
+
+Approvals of photo versions use `approval.recorded` (§4.6); public release uses `media.renditions_released` (§4.7). Team editing and shoot time come from the time log (`photo_editing`, `photo_shoot`, `photo_travel`).
+
+Later stages add: `import.created`, `import.extraction_completed` / `import.extraction_failed`, `import.row_reviewed`, `import.applied`, `ai_run.completed` (`provider`, `model`, `prompt_version`, `input_tokens`, `output_tokens`, `latency_ms`, `cost_estimate_paise`), `translation.state_changed` (`locale`, `from`, `to`), `translation.stale_marked`, `language_approver.set`.
 
 ### 4.10 Operations and releases
 
@@ -209,7 +233,7 @@ Photography is not in the thin release (decision pending from doc 08 §8 item 3)
 
 ### 5.2 Structured logs → CloudWatch Logs
 
-- Go `slog` JSON to stdout, collected by the ECS `awslogs` driver. Log groups: `/menuly/{env}/api`, `/menuly/{env}/worker`.
+- Go `slog` JSON to stdout, collected by the container `awslogs` log driver on the chosen compute (D-24). Log groups: `/menuly/{env}/api`, `/menuly/{env}/worker`.
 - Every line: `ts`, `level`, `msg`, `request_id`, `restaurant_id`, `user_id`, `route`, `status`, `duration_ms`, `app_version`, `env`.
 - Never logged: passwords, session tokens, cookies, reset/invite links, request bodies, full user agents. IP addresses are logged only on authentication endpoints (security purpose).
 - Retention: 180 days (see §9.3 for why).
@@ -221,7 +245,7 @@ Lighthouse CI and axe results are uploaded as a summary JSON per build to the pr
 
 ### 5.4 CDN and load balancer logs
 
-- CloudFront standard logs for the public-menu distribution and ALB access logs, delivered to a dedicated `{env}-menuly-logs` bucket in `ap-south-1`. Block public access, versioning on, lifecycle delete at 180 days. Access is restricted to the platform-admin role, and every read is recorded by CloudTrail.
+- CloudFront standard logs for the public-menu and apex distributions and origin access logs (ALB or reverse proxy, per D-24), delivered to a dedicated `{env}-menuly-logs` bucket in `ap-south-1`. Block public access, versioning on, lifecycle delete at 180 days. Access is restricted to the platform-admin role, and every read is recorded by CloudTrail.
 - The `/q/{code}` response carries `Cache-Control: no-store`, so every scan reaches the API and is logged (`public.qr_redirected`). This is the authoritative QR count. CloudFront logs are the cross-check.
 - A nightly worker job (`analytics.cdn_rollup`, existing job framework) parses the previous IST day's log files and writes `public_traffic_daily`. It recomputes the last 3 days each run to absorb late log delivery. Known bot user agents are counted separately and excluded.
 
@@ -233,18 +257,17 @@ Lighthouse CI and axe results are uploaded as a summary JSON per build to the pr
 
 ### 5.6 Google Sheets (Class D)
 
-One workbook, **"Menuly Pilot Records"**, owned by a company Google Workspace account (not a personal Gmail account). It is shared only with named team members and has these tabs:
+One workbook, **"Menuly Pilot Records"**, owned by the company-managed Google Workspace account on `menuly.co.in` (confirmed, D-72; plan per D-48). Maintained by the **Pilot Operations Owner** (D-69). It holds reports, scorecards and operational logs only: menu data stays in PostgreSQL, photos in S3, application logs in AWS, backups in AWS. It is shared only with named team members and has these tabs:
 
 | Tab | Columns | Validation |
 |---|---|---|
 | `roster` (restricted) | `restaurant_code`, `restaurant_id`, `name`, `segment`, `source_menu_items`, `first_contact_at`, `menu_source_received_at`, `go_live_at`, `owner_contact` | Codes unique; dates as dates |
-| `time_log` | `entry_id`, `date_ist`, `team_member_code`, `restaurant_code`, `activity`, `minutes`, `notes` | Dropdowns for codes and activity (categories from doc 08 §3); minutes 1–600 |
+| `time_log` | `entry_id`, `date_ist`, `team_member_code`, `restaurant_code`, `activity`, `phase` (`onboarding` / `recurring`), `minutes`, `notes` | Dropdowns for codes and activity (categories from doc 08 §3); minutes 1–600 |
 | `support_log` | `ticket_id` (`SUP-0001`), `restaurant_code`, `reported_at_ist`, `reporter_role`, `channel`, `category`, `severity`, `summary`, `github_issue`, `first_response_at`, `resolved_at`, `team_minutes` | Dropdowns; `summary` must not contain phone numbers or customer details |
 | `qr_placements` | see §4.8 | |
 | `field_tests` | in-venue timings and team test scans (§4.8) | |
-| `usability_sessions` | `session_id`, `restaurant_code`, `participant_role`, `task` (T1–T6), `result`, `seconds`, `hints`, `consent_recorded`, `notes` | `consent_recorded` must be `yes` |
+| `usability_sessions` | `session_id`, `restaurant_code`, `participant_role`, `task` (T1–T8), `result`, `seconds`, `hints`, `consent_recorded`, `notes` | `consent_recorded` must be `yes` |
 | `interviews` | `restaurant_code`, `date`, `ease_prices`, `ease_review`, `ease_public_menu`, `stop_reasons`, `asked_team_for` | Ratings 1–5 |
-| `photo_log` | only if photo work happens (§4.9) | |
 | `scorecard` | weekly import (§6) | |
 
 ### 5.7 GitHub Issues (Class E)
@@ -268,7 +291,7 @@ One workbook, **"Menuly Pilot Records"**, owned by a company Google Workspace ac
 | Reconciliation mismatches (last run) | EMF metric |
 | Login failures, throttles | EMF metrics |
 | RDS CPU, connections, free storage, replica/backup status | RDS metrics |
-| ECS task count, CPU, memory, restarts | ECS metrics |
+| Compute health: task/instance count, CPU, memory, restarts | ECS or EC2 metrics (per D-24) |
 | SES sends, bounces, complaints | SES metrics |
 | Error-tracking issue count (link) | D-26 tool |
 
@@ -295,16 +318,17 @@ A **programme summary** row aggregates all restaurants (medians and counts) and 
 
 ## 7. Error tracking, alerts, incident history and audit trails
 
-### 7.1 Error tracking (D-26)
+### 7.1 Error tracking (D-26, open — proposal in doc 11 §A)
 
-| Option | Covers | Cost/complexity |
-|---|---|---|
-| **A. Sentry (or similar), recommended** | API, worker, both dashboards, public menu; stack traces with source maps; grouping; release tracking | One external vendor. Configure: no IP storage, PII scrubbing, no request bodies, release = git SHA. Data stored outside India: acceptable only after counsel review (§9) |
-| B. CloudWatch only | Backend errors via logs + metric filters | No new vendor. Frontend errors would need a small reporting endpoint, which is extra code to maintain |
+- **CloudWatch** is always the primary source for backend errors and all alarms.
+- **Sentry free Developer plan** is added for stack traces, grouping and frontend errors **only if** its quota, terms and privacy settings are verified (doc 11 §A). No paid plan without founder approval.
+- If Sentry is not used: dashboards and the public menu send errors to a small `/api/client-errors` endpoint that writes structured logs (rate-limited, no identifiers).
+- Public-menu errors never carry user identifiers: only release, route, browser family and error fingerprint.
 
-Public-menu errors are sent with no user identifiers, only release, route, browser family and error fingerprint.
+### 7.2 Alerts (CloudWatch alarms → SNS → email to the primary support contact and the founder)
 
-### 7.2 Alerts (CloudWatch alarms → SNS → email to on-call and founder)
+During support hours (Monday–Saturday, 9 AM–9 PM IST) the primary support contact acknowledges and escalates S1 alerts immediately to the founder (technical escalation owner, D-67). Outside support hours S1 alerts go to the emergency contact defined before launch (D-47, open).
+
 
 | Alarm | Condition | Severity |
 |---|---|---|
@@ -333,7 +357,7 @@ Every S1/S2 event and every triggered S1/S2 alarm gets a GitHub `type/incident` 
 | Trail | What it records | Integrity |
 |---|---|---|
 | `audit_logs` | All Class A domain events | Application roles have no `UPDATE`/`DELETE`; only the migrator owns the table |
-| AWS CloudTrail | All AWS management actions (IAM, S3 policy, RDS, ECS) and S3 data events on the logs bucket | Trail to the logs bucket, log file validation on |
+| AWS CloudTrail | All AWS management actions (IAM, S3 policy, RDS, compute) and S3 data events on the logs bucket | Trail to the logs bucket, log file validation on |
 | RDS logs | `log_connections`, `log_disconnections`, DDL statements (`log_statement = 'ddl'`) exported to CloudWatch Logs | 180 days |
 | Break-glass access | Any human database session requires a `type/engineer-intervention` issue opened before access, read-only role by default, write role only with founder approval recorded in the issue | Reviewed weekly against RDS connection logs |
 | GitHub | Code, deploys (`release.deployed`), issue history | GitHub's own history |
@@ -349,7 +373,7 @@ Every S1/S2 event and every triggered S1/S2 alarm gets a GitHub `type/incident` 
 | `live_update` publications | 30 days except current (doc 05 §3.8) | Reproducible from events |
 | `public_traffic_daily`, ops tables | Life of the pilot + 3 years (aggregates, no personal data) | Future decisions |
 | CloudWatch application logs | 180 days | CERT-In directions (§9.3) |
-| CDN and ALB access logs (contain IPs) | 180 days, then deleted | CERT-In; minimisation |
+| CDN and origin access logs (contain IPs) | 180 days, then deleted | CERT-In; minimisation |
 | RDS logs | 180 days | Same |
 | CloudTrail | 1 year | Security |
 | CloudWatch metrics | AWS default (up to 15 months at reduced resolution) | Trends; important series also in ops tables |
@@ -402,7 +426,7 @@ Counsel must confirm everything in this section before launch. No compliance cla
 | Restaurant owners and staff | Name, email, phone (optional), role, login times, device class, IP on auth events, actions in audit log | DB, logs, error tracker | Account, security, accountability, pilot measurement |
 | Restaurant owners | Contact details, support conversations, interview answers, usability observations | Sheets (restricted tabs) | Support and pilot evaluation |
 | Menuly team | Name, role, actions, time log entries | DB, Sheets | Operations and capacity measurement |
-| Menu visitors (customers) | IP address and user agent in CDN/ALB access logs only; no identifiers, no cookies, no localStorage ID in the thin release | Logs bucket (180 days) | Security, reliability, aggregate traffic counts |
+| Menu visitors (customers) | IP address and user agent in CDN and origin access logs only; no identifiers, no cookies, no localStorage ID in the thin release | Logs bucket (180 days) | Security, reliability, aggregate traffic counts |
 
 ### 9.2 Digital Personal Data Protection Act, 2023 and DPDP Rules, 2025
 
@@ -421,7 +445,7 @@ The Act's obligations commence in phases under the Rules. Check which provisions
 ### 9.3 CERT-In Directions (April 2022)
 
 1. Specified cyber incidents must be reported to CERT-In **within 6 hours** of noticing them. The incident template includes this check.
-2. ICT system logs must be kept for a **rolling 180 days within Indian jurisdiction**. That is why application, CDN, ALB and RDS logs are kept for 180 days in `ap-south-1`.
+2. ICT system logs must be kept for a **rolling 180 days within Indian jurisdiction**. That is why application, CDN, origin and database logs are kept for 180 days in `ap-south-1`.
 3. System clocks must be synchronised to an approved NTP source. AWS services use the Amazon Time Sync Service; counsel or a security adviser should confirm this is acceptable.
 
 ### 9.4 IT Act, 2000 and SPDI Rules, 2011
@@ -433,27 +457,28 @@ Until the DPDP provisions fully replace them, the SPDI Rules treat passwords as 
 - Usability sessions: written or recorded consent before the session (`consent_recorded = yes`). Screen recordings, if any, capture the phone screen only (no faces or voices unless separately agreed) and are deleted 90 days after the pilot ends.
 - Team time log: team members are told what is recorded and why.
 
-## 10. Infrastructure and storage cost (estimate)
+## 10. Observability cost estimate (expected pilot usage)
 
-Estimates assume 10 pilot restaurants, about 300 menu loads per restaurant per day, light dashboard use, and `ap-south-1` pricing as I understand it. **Verify with the AWS Pricing Calculator before committing.** These costs are in addition to the base application infrastructure (ECS, RDS, ALB, CloudFront delivery).
+Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light dashboard use, `ap-south-1`. Figures are estimates; **verify in the AWS Pricing Calculator.** Base infrastructure (compute, database, load balancer if any, CloudFront delivery) is costed in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md).
 
-| Item | Volume assumption | Approx. monthly cost (USD) |
+| Item | Volume assumption | Approx. monthly (USD) |
 |---|---|---|
 | CloudWatch Logs ingestion + 180-day storage | ~1–3 GB/month | 1–3 |
-| CloudWatch custom metrics (EMF) | ~30 metrics, low cardinality (no per-request dimensions; per-restaurant dimensions only where listed) | ~9 |
+| CloudWatch custom metrics (EMF) | ~30 metrics, low cardinality | ~9 |
 | CloudWatch alarms | ~20 | ~2 |
-| CloudWatch dashboard | 1 (first 3 are free) | 0–3 |
-| CloudWatch Synthetics canary | 1 canary every 5 min ≈ 8,640 runs | ~10–12 |
-| CloudFront standard logs (legacy logging to S3) + ALB logs in S3 | ~1–2 GB/month, 180-day lifecycle | < 1 |
-| CloudTrail (one management trail) + S3 data events on logs bucket | Low | 1–3 |
-| RDS extra storage for events, ops tables, publications | < 2 GB | < 1 |
-| Manual snapshots and monthly logical exports | ~5–15 GB in S3/snapshots | 1–2 |
+| CloudWatch dashboard | 1 (first 3 free) | 0–3 |
+| CloudWatch Synthetics canary | 1 canary every 5 min (~8,640 runs) checking all pilot restaurants | ~10–12 |
+| CloudFront and load-balancer/origin access logs in S3 | ~1–2 GB/month, 180-day lifecycle | < 1 |
+| CloudTrail (first management trail) + S3 data events on the logs bucket | Low | 1–3 |
+| Database storage for events, ops tables, snapshots | < 2 GB | < 1 |
+| Pre-migration snapshots and monthly portable exports | ~5–15 GB | 1–2 |
 | SNS email | Few hundred messages | ~0 |
-| Error tracking (D-26) | Low volume | 0 (free tier) to ~30 |
-| Google Workspace, GitHub | Existing accounts assumed | 0 extra |
-| **Total observability overhead** | | **about 25–65 per month** |
+| Sentry Developer plan (if D-26 checks pass) | Expected 200–3,000 errors/month with public-menu sampling | **0** (no paid plan without approval) |
+| Google Workspace (D-48) | 2–3 seats on the lowest suitable plan | Reported ₹99–270 per seat per month + GST, to verify (doc 11 §D); outside AWS |
+| GitHub | Existing account | 0 extra (CI minutes: doc 10 §7) |
+| **AWS observability total** | | **about 25–35 per month** |
 
-Cost risks to avoid: a 1-minute canary per restaurant (about 40 times the cost above), high-cardinality metric dimensions (such as one metric per item or per user), and logging request bodies.
+Cost risks to avoid: a 1-minute canary per restaurant (about 40 times the canary cost above), high-cardinality metric dimensions (one metric per item or per user), and logging request bodies.
 
 ## 11. Preventing missing, duplicate or inconsistent measurements
 
@@ -474,11 +499,85 @@ Cost risks to avoid: a 1-minute canary per restaurant (about 40 times the cost a
 | Silent loss of logs | Alarm on missing canary data; daily check that the previous day's CDN log files exist; CloudWatch log group subscription errors alarm |
 | Event gaps after restore | Restore drill checks `audit_logs` id continuity and that the latest publication matches the reconciliation result |
 
-## 12. Decisions needed
+## 12. Decision status
 
-1. **D-26:** error tracking. Choose Sentry (recommended) or CloudWatch only.
-2. Confirm that the thin release collects **no** customer-side dish/category/language events (L1 stays in Stage 5). Choosing otherwise is a scope change.
-3. Confirm the 180-day log retention, and ask counsel about one-year log retention under the DPDP Rules.
-4. Name the owner of the weekly report import and of the Sheets completeness check.
-5. Confirm that a company Google Workspace account (not a personal Gmail) will own the pilot workbook.
-6. Arrange legal review of §9: the privacy notice, the basis for visitor logs, the breach procedure and the vendor list.
+| Item | Status |
+|---|---|
+| Overall approach, sources of truth, envelope fields, data separation, dashboard + scorecards, alert testing, incident records, audit trails, controlled DB access, backups and drills, `stale-if-error`, reproducible reports | **Confirmed** (D-70) |
+| First pilot collects only restaurant-level QR opens and menu visits | **Confirmed** (D-23) |
+| Pilot Operations Owner runs weekly reporting and completeness checks | **Confirmed** (D-69) |
+| Company-managed Google account owns the workbook | **Confirmed** (D-72); plan open (D-48) |
+| Error tracking: Sentry free plan vs CloudWatch only | **Open** (D-26, doc 11 §A) |
+| Unique visitors in later stages | **Open** (D-23 B, doc 11 §B) |
+| Log retention 180 days | **Provisional**; final after counsel (D-49, doc 11 §C) |
+| Legal review of §9 | **Launch prerequisite**, arranged by the founder (D-71) |
+| Out-of-hours emergency contact for S1 alerts | **Open** (D-47) |
+
+## 13. Implementation checklist (F)
+
+Every item is **must-have before the first restaurant goes live** unless marked *later*. "Verify" is the evidence the Pilot Operations Owner or founder checks before signing off launch gate G5 (doc 12).
+
+### 13.1 Event coverage
+| # | Task | Verify |
+|---|---|---|
+| F1 | Event registry (`internal/audit/registry.go`) with JSON schema per event for §4.4–4.10 | CI test lists every registered event and its schema |
+| F2 | `audit.Record(tx, …)` used by every state-changing service method | CI check: each service method writing governed/fast-update/publishing/photo tables calls it; per-transition unit tests assert exactly one event |
+| F3 | Envelope fields populated (event ID, server time, restaurant, actor, role, source app, device class, request ID, release SHA) | Integration test inserts one of each event and checks no required field is null |
+| F4 | `release.deployed` emitted by every deploy | Deploy log shows the event with the git SHA |
+| F5 | Approval events carry approver, recorder, channel, evidence and content hash | Test: external approval without evidence or with recorder = approver is rejected and logged as a validation failure |
+| F6 | Publishing events distinguish baseline activation and public snapshot renders by trigger | End-to-end test: approve → publish → fast update → rollback produces the expected sequence |
+
+### 13.2 Data hygiene
+| # | Task | Verify |
+|---|---|---|
+| F7 | `restaurants.kind` with default `test`; only platform admins set `pilot` | Permission test; event `restaurant.kind_changed` |
+| F8 | All report views filter `kind = 'pilot'` and separate internal actors | Report test with mixed fixture data returns only pilot rows |
+| F9 | Canary/probe use the `test` restaurant and an excluded user agent | Weekly report shows zero canary traffic in pilot rows |
+| F10 | Team test scans logged in `field_tests` | Scorecard shows `team_test_scans` column |
+
+### 13.3 Logs, metrics, alerts, dashboard
+| # | Task | Verify |
+|---|---|---|
+| F11 | Structured JSON logs with redaction; 180-day retention on all log groups | Log sample review: no tokens, cookies, bodies; retention setting checked |
+| F12 | EMF metrics for requests, jobs, publications, probe, reconciliation, logins | Metrics visible on the dashboard |
+| F13 | All alarms in §7.2 created | **Each alarm triggered once**; email received by support contact and founder |
+| F14 | CloudWatch ops dashboard (§6.1) | Screenshot attached to the launch-gate record |
+| F15 | Error tracking per D-26 outcome | Test error from API, worker, each dashboard, public menu appears with release SHA and without identifiers |
+
+### 13.4 Public traffic
+| # | Task | Verify |
+|---|---|---|
+| F16 | `menuly.co.in/q/{code}` returns 302 with `no-store`; each open logged | Ten test scans → ten `public.qr_redirected` log lines |
+| F17 | CloudFront and origin access logs to the logs bucket in `ap-south-1`, 180-day lifecycle, restricted access | Bucket policy and lifecycle reviewed; CloudTrail records reads |
+| F18 | Nightly `ops.cdn_rollup` (recomputes last 3 days) | Rebuild of a past week matches stored values (report-accuracy check) |
+| F19 | API vs CDN QR-count cross-check | Weekly check runs; difference reported |
+
+### 13.5 Checks and probes
+| # | Task | Verify |
+|---|---|---|
+| F20 | 5-minute uptime canary across all pilot restaurants | Canary green; failure alarm tested |
+| F21 | Hourly propagation probe on the `test` restaurant | `ops_probe_runs` shows p95 ≤ 60 s for 7 days before launch |
+| F22 | Daily reconciliation with all checks in §4.7 | Seeded mismatch (test restaurant) raises the alarm |
+| F23 | `stale-if-error` behaviour | Drill: stop the origin; public menu still served within the window |
+
+### 13.6 Reports and scorecards
+| # | Task | Verify |
+|---|---|---|
+| F24 | SQL views named after doc 08 metric IDs (including PH-*, RV-8) | Views return expected values on fixture data |
+| F25 | Weekly CSV job (Monday 06:00 IST) to private S3; `menuly report pilot --week` on demand | Re-running the same week produces byte-identical CSVs (no double counting) |
+| F26 | Google Sheets workbook with validation, owned by the company account | Pilot Operations Owner imports a dry-run week end to end |
+| F27 | GitHub labels and templates (§5.7) | Templates visible in the repository |
+
+### 13.7 Audit, access and backups
+| # | Task | Verify |
+|---|---|---|
+| F28 | `audit_logs` and `approvals` append-only for app roles | Privilege test: UPDATE/DELETE denied |
+| F29 | CloudTrail on, log file validation on | Trail status checked |
+| F30 | RDS connection and DDL logging exported to CloudWatch (or equivalent for D-24) | Test connection appears in logs |
+| F31 | Break-glass procedure documented; read-only DB role default | Dry run with a GitHub `engineer-intervention` issue |
+| F32 | PITR, pre-migration snapshots, monthly portable export, S3 versioning | Settings checked; first export produced |
+| F33 | Four restore drills (§8.4) | Drill records with timings in the runbook |
+| F34 | Weekly Sheets export and monthly GitHub export to the archive | First exports present |
+
+### 13.8 Later (not before go-live)
+L1–L10 in §2.

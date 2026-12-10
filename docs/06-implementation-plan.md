@@ -1,138 +1,86 @@
-# 06 — Phased Implementation Plan
+# 06 — Implementation Roadmap (Thin Release First)
 
-**Status:** Draft for founder review. No calendar dates are committed. Sizes are relative (S/M/L) for one small team and will be re-estimated after Stage 0.
+**Last updated:** 2026-12-10, after the founder's consolidated response.
+**Status:** Draft for founder approval. **No implementation starts until the founder approves the updated documents** (founder instruction, 2026-12-10). No calendar dates are committed.
+
+**Build order (D-29, confirmed):** the thin end-to-end release comes first: internal team creates the restaurant → team enters the menu → owner reviews and approves → Menuly team publishes → customer scans the QR and views the menu. Photography is included (D-66). After the pilot validates the workflow, the remaining Phase 1 features follow. Nothing is removed from Phase 1.
 
 ---
 
-## 1. Approach
+## 1. Thin-release steps in dependency order
 
-The handover's suggested sequence (§20) builds by layer: foundation → menu → photography → public menu → translation/analytics/billing. **Recommendation:** build a thin **vertical slice** first, so a real restaurant menu can be published on a subdomain early, and then deepen each area. This reduces integration risk (the publishing snapshot touches every module) and lets the pilot start earlier (C1, D-29). All confirmed Phase 1 scope remains in the plan.
+Each step lists what it depends on, the open decisions that must be closed before it starts, and its exit check. Every step ships with migrations, OpenAPI updates, tests (including isolation and permission tests for new endpoints), domain events (doc 09) and documentation.
 
-Every stage ships with: migrations, OpenAPI updates, unit + integration tests, tenant-isolation tests for new endpoints, audit events, docs updates, and a staging deploy.
-
-## 2. Stages
-
-### Stage 0 — Design closure (current)
-**Goal:** approve this design and close blocking decisions.
-- Founder review of docs 01–07.
-- Close decisions marked "blocks Stage 1" in the register.
-- Write ADR-001…008 (see `03-system-architecture.md` §17).
-- Produce the OpenAPI contract for Stage 1–2 endpoints.
-- Define the pilot success thresholds (founder).
-**Exit:** written approval of scope, architecture and the Stage 1 decisions.
-
-### Stage 1 — Platform foundation (M)
-- Monorepo: pnpm workspaces, Go module, lint/format, `docker-compose` (Postgres, MinIO, Mailpit), Makefile/task runner, CLAUDE.md.
-- CI (GitHub Actions): Go tests with Postgres container, TS typecheck/lint/test, OpenAPI lint, migration check, RLS-coverage check.
-- Go API skeleton: config, logging, errors (problem+json), router, middleware, health checks, `serve`/`worker`/`migrate` modes, River setup.
-- Identity: users, sessions, login/logout, password reset, invitations, throttling, CSRF.
-- Tenancy: restaurants, memberships, internal roles, permission checks, `TenantScope`, RLS helpers.
-- Audit writer.
-- Admin dashboard shell (login, restaurant list/create, invite owner) and restaurant dashboard shell (login, accept invite, member management).
-- Isolation test harness (generic "A cannot touch B" test per endpoint).
-- Terraform for staging: VPC, RDS, ECS, ALB, S3, CloudFront (app/admin), SES, Secrets.
-**Exit:** staging environment where admin creates a restaurant, invites an owner, owner logs in and invites staff; isolation and permission tests green.
-**Decisions needed:** D-01 (can use placeholder domain), D-06, D-07, D-08, D-09, D-24, D-26.
-
-### Stage 2 — Vertical slice: menu → publish → public menu (L)
-- Catalog: categories, items, live fields, price model (per D-14), sort order, availability/visibility rules, featured sections.
-- Revisions with owner self-approval path (D-11) and basic owner approval (in-app).
-- Platform vocabularies (dietary, allergens, tags) with English labels.
-- Publishing: snapshot builder + schema + allow-list tests, debounced republish job, publication history.
-- Public menu app: host resolution, **one** template, landing, categories, item detail, unavailable/hidden handling, English only, performance budget in CI (Lighthouse CI against a fixture restaurant).
-- Wildcard CloudFront + DNS on staging; caching headers.
-- QR: code generation, `/q/{code}` redirect (per D-03), PNG/SVG download.
-- Draft preview using `menu-render`.
-**Exit:** a manually entered restaurant is published at `{slug}.{menu-domain}` on staging, reachable by QR; price change visible ≤ 60 s; no draft leakage (automated tests).
-**Decisions needed:** D-02, D-03, D-10, D-11, D-13, D-14, D-15, D-16, D-32.
-
-### Stage 3 — Content operations and photography (L)
-- Media upload pipeline: presign, quarantine, validation job, HEIC support, derivatives.
-- Photography jobs, photo tasks, versions, integrity checklist, assignment.
-- Review requests (batched), per-target decisions, changes-requested loop, recorded-on-behalf approvals with evidence (D-12).
-- Email notifications for review requests and decisions (D-35).
-- Branding: logo/cover upload, colours with contrast enforcement, font catalog (Latin + Indic fallbacks).
-- Admin work queues and failed-job list.
-**Exit:** both photo intake paths run end to end on staging with approval and publication; owner can approve a batch from a phone.
-**Decisions needed:** D-12, D-21, D-22, D-30, D-35, D-37 (fonts).
-
-### Stage 4 — AI import and translations (M–L)
-- AI provider integration (D-25) behind `Extractor`/`Translator` interfaces, `ai_runs` logging, cost caps.
-- Menu import: upload, extraction job, review UI with source side-by-side, flags, apply (idempotent).
-- Translations: draft generation per locale, internal review queue per language, owner approval per language, staleness on revision change, fallback (D-18).
-- Platform vocabulary translations reviewed in kn/hi/ta.
-- Public menu: language selector, per-script font loading, cross-script search.
-**Exit:** a real pilot menu PDF is extracted, reviewed and applied; four languages published with correct fallback.
-**Decisions needed:** D-17, D-18, D-25.
-
-### Stage 5 — Presentation completeness, analytics and commercial records (M–L)
-- Remaining templates (to 3–5 total) and template configuration UI (D-37).
-- Search, filters (D-19), featured sections polish, grid/list.
-- Analytics: event ingestion, bot filtering, rollups (IST), dashboard reports with definitions (D-23), retention purge.
-- Subscriptions: plans as data, trial start/expiry (D-05), reminders, public behaviour on expiry (D-04).
-- Service orders, photography packages, manual payment records.
-- Printable QR poster PDF.
-**Exit:** a restaurant's full lifecycle (onboard → trial → active/expired) works on staging; analytics numbers reconcile with a scripted traffic test.
-**Decisions needed:** D-04, D-05, D-19, D-20, D-23, D-34, D-38.
-
-### Stage 6 — Pilot readiness (M)
-- Production infrastructure (Terraform), WAF, alarms, error tracking, uptime checks.
-- End-to-end tests (Playwright) for core journeys on mobile viewports.
-- Security pass: upload fuzzing, authz review, dependency scan, headers/CSP check.
-- Performance verification on real mid-range Android over throttled network.
-- Backup restore drill (documented), runbooks, support process.
-- Legal pages in place (privacy notice, terms, allergen disclaimer) after legal review.
-- Onboard pilot restaurants (D-29 may allow earlier starts).
-**Exit:** pilot readiness checklist (§4) complete.
-
-## 3. Dependency view
+| Step | Name | Depends on | Decisions needed before starting | Exit check |
+|---|---|---|---|---|
+| T0 | **Documentation approval and decision closure** | — | Founder approval of docs 01–12; D-24 (infrastructure), D-41 (permissions), D-50 (break-glass), D-45 (staging hostnames), D-27 (backup targets) | Approved docs; ADR-001…011 written |
+| T1 | **Accounts and foundations outside code** | T0 | D-24, D-48 (Workspace) | AWS account with root MFA and IAM Identity Center; `menuly.co.in` registered and delegated to Route 53; GitHub repo settings and branch protection; company Google Workspace account; legal review started (D-71) |
+| T2 | **Repository and CI skeleton** | T0 | — | Monorepo (pnpm workspaces + Go module), lint/format, docker compose (Postgres, MinIO, Mailpit), CI running Go and TS tests, OpenAPI lint, RLS-coverage check, event-registry check |
+| T3 | **Infrastructure baseline (staging)** | T1, T2 | D-24, D-45 | IaC for chosen option (doc 10): network, database with PITR, buckets (private, published images, web, logs), CloudFront distributions (apex, app, admin, wildcard), certificates, SES, secrets; deploy pipeline to staging |
+| T4 | **Platform core and observability foundations** | T2, T3 | D-26 (Sentry or CloudWatch only) | Config, structured logging with EMF metrics, error handling, River jobs, `audit_logs` event registry with schema validation, DB roles + RLS helpers, `restaurants.kind`, `release.deployed` event |
+| T5 | **Identity, 2FA and capability authorization** | T4 | D-41, D-50 | Login/logout, sessions with host-only `__Host-` cookies per app, CSRF (Origin + header), password reset, invitations, mandatory internal TOTP with recovery codes, role/capability tables seeded, internal access policy `all_restaurants`; isolation + permission suites green |
+| T6 | **Tenancy and admin shell** | T5 | D-02 (slug rules, reserved list) | Admin creates restaurant (with `kind`), invites owner; owner accepts and invites manager/staff; admin and restaurant dashboard shells |
+| T7 | **Catalog and fast-update fields** | T6 | D-43 (price labels), D-44 (field classes), D-15, D-16 (allergen list, dietary taxonomy) | Categories, items, price entries collection, price on request, tax display, availability, visibility, allergen three-state with central list; quick availability screen |
+| T8 | **Governed content and approvals** | T7 | D-35 (notifications), D-44 | Item revisions with content hashes, owner "Save Changes & Approve" / "Save as Draft", manager/staff submit, review requests, per-target decisions, external approval recording with evidence (recorder ≠ approver), email notifications |
+| T9 | **Media and photography** | T8 (approvals), T3 (buckets) | D-21, D-22 (before publishing photos), D-30, D-40 | Upload pipeline (presign, quarantine, validation, HEIC), photography jobs (both intakes), photo tasks/versions, integrity checklist, previews in review requests, private renditions on approval, originals and masters retained, service record with payment/rights status |
+| T10 | **Branding (governed) and one template** | T8, T9 | D-37 (which template, fonts), D-52 (photo placeholder) | Branding revisions (logo, cover, colours, font, template, description) with approval; `menu-render` package with one template; contrast enforcement |
+| T11 | **Publishing, fast updates and rollback** | T7–T10 | D-42 (publish scope), D-46 (stale window) | Baseline builder with diff + confirm (internal only), public snapshot renderer with allow-list and schema, fast-update render from current baseline, rendition copy at publish, rollback, pause, `first_published_at` + trial dates (30 days), cache headers incl. `stale-if-error`, emergency purge runbook |
+| T12 | **Public menu and QR** | T11 | D-34, D-38, D-54 | Host resolution, not-found page, landing, categories, item detail with price entries, allergen states, tax note; `menuly.co.in/q/{code}` redirect (`no-store`, logged); PNG/SVG downloads; placeholder main website with privacy notice; draft preview in dashboards |
+| T13 | **Pilot observability (must-haves)** | T4 onward; completes after T12 | D-26, D-49 (provisional 180 days in place) | Checklist in doc 09 §13 complete: alarms tested, canary, probe, reconciliation, CDN rollup, weekly report job, Sheets workbook, GitHub templates, CloudTrail, break-glass procedure |
+| T14 | **Hardening and drills** | T12, T13 | — | Security pass, upload fuzzing, performance budget on reference device, accessibility check, Playwright end-to-end journeys, four restore drills, eight failure drills, runbooks |
+| T15 | **Production and launch gates** | T14 + legal review | D-47 (emergency contact), legal sign-off (D-71), D-04 must be decided before the first trial ends | Production environment; all launch gates in doc 12 signed off |
+| P | **Pilot** | T15 | — | Restaurants onboarded; weekly scorecards; final review when every restaurant has ≥ 4 weeks live from its own first publication (D-65) |
 
 ```mermaid
-flowchart LR
-  S0[Stage 0<br/>Design closure] --> S1[Stage 1<br/>Foundation]
-  S1 --> S2[Stage 2<br/>Vertical slice]
-  S2 --> S3[Stage 3<br/>Content ops & photos]
-  S2 --> S4[Stage 4<br/>AI import & translations]
-  S3 --> S5[Stage 5<br/>Templates, analytics, billing]
-  S4 --> S5
-  S5 --> S6[Stage 6<br/>Pilot readiness]
-  S3 -. optional early pilot (D-29) .-> P[(First pilot<br/>restaurants)]
+flowchart TD
+  T0[T0 Docs + decisions] --> T1[T1 Accounts, domain, Workspace]
+  T0 --> T2[T2 Repo + CI]
+  T1 --> T3[T3 Staging infra]
+  T2 --> T3
+  T2 --> T4[T4 Platform core + events]
+  T3 --> T4
+  T4 --> T5[T5 Identity, 2FA, capabilities]
+  T5 --> T6[T6 Tenancy + admin shell]
+  T6 --> T7[T7 Catalog + fast-update fields]
+  T7 --> T8[T8 Governed content + approvals]
+  T8 --> T9[T9 Media + photography]
+  T8 --> T10[T10 Branding + one template]
+  T9 --> T10
+  T10 --> T11[T11 Publishing, fast updates, rollback]
+  T9 --> T11
+  T11 --> T12[T12 Public menu + QR]
+  T4 -.-> T13[T13 Observability must-haves]
+  T12 --> T13
+  T12 --> T14[T14 Hardening + drills]
+  T13 --> T14
+  T14 --> T15[T15 Production + launch gates]
+  T15 --> P[Pilot]
 ```
 
-Stages 3 and 4 can run in parallel if there are two developers.
+**Parallel work** (if two people): T9 media pipeline can start once T8's approval model is merged; T13 observability tasks run alongside T5–T12; legal review (T1) runs in parallel with all engineering.
 
-## 4. Pilot readiness checklist
+## 2. Remaining Phase 1 work (after pilot validation; order to be revisited with pilot findings)
 
-- [ ] All Phase 1 functional requirements implemented or explicitly deferred by the founder
-- [ ] Tenant isolation suite: 100% of tenant endpoints covered, green
-- [ ] Permission matrix tests green
-- [ ] No-draft-leak tests green (snapshot allow-list, hidden/archived/unapproved)
-- [ ] Upload security tests green (oversize, wrong type, polyglot, decompression bomb, HEIC)
-- [ ] Public menu meets performance budget on reference device/network
-- [ ] Accessibility check (WCAG 2.1 AA) on each template
-- [ ] Backup restore drill completed and documented
-- [ ] Runbooks written and reviewed
-- [ ] Monitoring, alerting, error tracking live
-- [ ] Privacy notice, terms, allergen disclaimer reviewed by counsel
-- [ ] Pilot success thresholds defined by founder
-- [ ] Support process and contact defined
+| Stage | Content | Key decisions |
+|---|---|---|
+| L1 | Translations: AI drafts, team review, per-language approval routing (owner vs Menuly team), English fallback, language selector, Indic font loading | D-17, D-18, D-25, D-51, D-53 |
+| L2 | AI-assisted menu import (PDF/image extraction, review, apply) | D-25 |
+| L3 | Remaining templates (to 3–5), template configuration, search, filters, featured sections | D-37, D-19, D-20 |
+| L4 | Customer analytics beyond QR opens and visits (only after privacy decision and legal review) and the restaurant-facing analytics dashboard | D-23 (B) |
+| L5 | Subscription lifecycle automation (trial expiry, paid periods, reminders), setup/photography packages, payment records, gateway | D-04, D-39 |
+| L6 | Onboarding checklist UI, printable QR poster, notifications beyond email | D-35 |
 
-## 5. Testing strategy
+## 3. Testing strategy
 
 | Level | Tooling | Focus |
 |---|---|---|
-| Unit (Go) | `go test` | state machines, snapshot builder, slug rules, price formatting, permission sets |
-| Integration (Go) | `testcontainers-go` Postgres, MinIO | stores with RLS, transactions, jobs, isolation suite |
-| Contract | OpenAPI lint + generated types compile | API drift |
-| Frontend unit | Vitest + Testing Library | components, templates with long Kannada/Tamil fixtures |
-| E2E | Playwright (mobile viewports) | onboarding → approval → publish → public menu → QR |
-| Performance | Lighthouse CI | public menu budget |
-| Security | upload fuzz corpus, authz matrix tests, dependency scanning | |
+| Unit (Go) | `go test` | State machines, approval rules (recorder ≠ approver), snapshot allow-list, fast-update isolation from drafts, price entries, allergen states, capability checks |
+| Integration (Go) | `testcontainers-go` Postgres, MinIO | RLS, transactions + events, jobs, rendition release at publish, isolation suite |
+| Contract | OpenAPI lint, generated types | API drift |
+| Frontend | Vitest + Testing Library | Forms ("Save Changes & Approve" vs "Save as Draft"), templates |
+| End-to-end | Playwright, mobile viewports | Create restaurant → enter menu → photo review → owner approval → internal publish → QR → public menu → fast update |
+| Performance | Lighthouse CI | Public menu budget |
+| Security | Upload fuzz corpus, authz matrix, cookie/CSRF tests across subdomains, dependency scan | |
 
-## 6. What I need from you to start Stage 1
-
-The decisions marked **blocks Stage 1** in [`07-decision-register.md`](07-decision-register.md), plus approval of:
-1. The live-fields vs governed-content model (PRD §4).
-2. Publication snapshots as the only public data source (C10).
-3. The vertical-slice stage order in this document.
-4. The infrastructure direction (ECS Fargate, RDS, Terraform, GitHub Actions).
+## 4. Launch gates and prerequisites
+Consolidated in [`12-prerequisites-and-launch-gates.md`](12-prerequisites-and-launch-gates.md).
