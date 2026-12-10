@@ -126,16 +126,30 @@
 - **F4:** no answer recorded. Doc 06 T2 now describes the local SeaweedFS service as built; the choice is local only and still open for founder comment.
 - The founder also set four requirements on the gaps found here: health endpoints and readiness-gated replacement (D-84), static error pages hosted outside EC2 (D-85, item 6.1-6), a public menu fallback that survives cache eviction (D-86), and restricted origin-key storage evaluated in Secrets Manager (D-87, open D-24c). Designs: `origin-resilience-design.md` (draft).
 
+**Founder answers (R7, 2026-12-10):** error-page wording as drafted (D-85); Secrets Manager (D-24c, Confirmed); ECS service-update deploys on condition that ECS costs no more than plain EC2 (D-75a, Confirmed; checked in V1 and V3); measurement conditions as proposed (D-83, Confirmed); QR fallback page during outages accepted (D-86). On F4 the founder asked which option is best; the comparison is below.
+
+**F4 comparison (local development and integration tests only; AWS uses real S3):**
+
+| Option | Status (checked 2026-12-10) | Fit |
+|---|---|---|
+| MinIO community edition | No longer maintained, no security fixes; official images gone from Docker Hub | Not recommended |
+| LocalStack | Current images need an account and auth token; free tier is for non-commercial use | Not recommended (account and likely cost) |
+| Garage | Maintained, light; no bucket versioning or bucket policies | Not recommended (Menuly uses versioning) |
+| RustFS | Broadest S3 coverage on paper; young, maturity reports differ | Reconsider after the pilot |
+| **SeaweedFS** | Maintained, Apache-2.0, official image pinned by digest in T2; broad S3 API with some limits | **Recommended [R]** |
+
+Recommendation [R]: keep SeaweedFS. Whatever the emulator, S3 behaviours that matter for security (presigned upload size limits, versioning, origin access control, origin failover) are proven against real S3 on staging (V2, G6), never only locally. When upload code exists (T9), a local test checks whether SeaweedFS rejects an oversized presigned upload; if it does not, that test runs on staging only. Awaiting the founder's confirmation.
+
 ## 4. Gate mapping after this desk review
 
 | Gate | Desk-review input | Status |
 |---|---|---|
 | V1 | `v1-pricing-calculator-inputs.md` | **Not completed** (inputs prepared) |
 | V2 | §6.1 items 4–6, §6.2, §6.3, §6.5, §6.6 items 1–3, 5 | **Not completed** |
-| V3 | §6.4 | **Not completed**; targets are initial (D-83), measurement conditions open |
-| V4 | §6.1 items 1–5, §6.3 items 1–2; readiness gating (D-84), menu fallback (D-86) | **Not completed**; target initial (D-83); certificate storage open (D-24c) |
+| V3 | §6.4 | **Not completed**; targets and conditions confirmed (D-83); ECS agent overhead measured (D-75a cost condition) |
+| V4 | §6.1 items 1–5, §6.3 items 1–2; readiness gating (D-84), menu fallback (D-86) | **Not completed**; target and conditions confirmed (D-83); certificate in Secrets Manager (D-24c) |
 | V5 | §6.6 item 4 | **Not completed** |
-| V6 | §6.2 item 4, §6.7 | **Not completed**; outage threshold set (D-82); mechanism open (D-75a) |
+| V6 | §6.2 item 4, §6.7 | **Not completed**; outage threshold set (D-82); ECS service-update deploys (D-75a) |
 | V7 | Doc 10 §13, including the risks added with D-82 and D-86 | **Not completed** |
 
 Per D-24a, T3 may start only after the founder has reviewed V1 and this desk review. That start still needs a separate authorization.

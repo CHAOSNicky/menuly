@@ -1,6 +1,6 @@
 # Menuly — Design Documents
 
-Phase 1 design package. **Status: documentation only. No application code or infrastructure has been built, and no implementation (including T1 and T2) is authorized until the founder's separate go-ahead.** P1 (documentation approval) was approved on 2026-12-10 against baseline commit `3b9d9f6`; later founder decisions are recorded in the register. After the final decision round (R5, 2026-12-10) every founder decision is confirmed except the legal entity name (D-33); validation gates V1–V7, legal gates and verifications remain (register §2). Decision status lives in the decision register; where any document conflicts with it, the register wins.
+Phase 1 design package. **Status:** the founder authorized T2 (repository and CI skeleton) and preparation work only; T2 is built. No infrastructure has been provisioned, and T3 and later steps are not authorized. P1 (documentation approval) was approved on 2026-12-10 against baseline commit `3b9d9f6`; later founder decisions are recorded in the register. After the founder's rounds R5–R7 (2026-12-10) every founder decision is confirmed except the legal entity name (D-33); validation gates V1–V7, legal gates and verifications remain (register §2). Decision status lives in the decision register; where any document conflicts with it, the register wins.
 
 | # | Document | Contents |
 |---|---|---|
@@ -18,5 +18,8 @@ Phase 1 design package. **Status: documentation only. No application code or inf
 | 10 | [AWS infrastructure](10-aws-infrastructure-options.md) | Confirmed infrastructure (D-24, D-24a, D-24b, D-80), validation gates V1–V7 (not completed), operations decisions, residual risks, comparison history |
 | 11 | [Decision proposals A–E](11-open-decision-proposals.md) | A Sentry · B analytics privacy · C retention · D Workspace · E trial expiry — all decided 2026-12-10; kept as reasoning |
 | 12 | [Prerequisites and launch gates](12-prerequisites-and-launch-gates.md) | Consolidated prerequisites, stage-specific decisions and launch gates |
+| prep | [V1 Pricing Calculator inputs](prep/v1-pricing-calculator-inputs.md) | **Draft** inputs for gate V1 (not run) |
+| prep | [Doc 10 §6 desk review](prep/doc10-s6-desk-review.md) | **Draft** desk review required by D-24a before T3 |
+| prep | [Origin resilience design](prep/origin-resilience-design.md) | **Draft** design for D-81–D-87, D-24c, D-75a: health, replacement, error pages, menu fallback, origin certificate |
 
 Legend: **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (only D-33 entity name remains).

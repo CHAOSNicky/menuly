@@ -22,7 +22,7 @@
 
 Burstable CPU: image processing on `t4g.small` (2 vCPU burstable, 2 GiB) may exhaust CPU credits or memory; V3 decides whether the size holds. Staging is extra (§5: same shape, stopped when idle, ≈ 15–30 per month, D-24b).
 
-**Infrastructure details (D-24b, confirmed R5):** staging has the same shape as production and is **stopped when idle** (RDS restarts automatically after 7 days stopped, so the stop schedule re-stops it); production RDS class **`db.t4g.small`**; application secrets in **SSM Parameter Store** (`SecureString`, KMS); origin HTTPS certificate from **Let's Encrypt by DNS-01 validation through Route 53** on an origin hostname, cached in SSM so a replacement instance reuses it instead of re-issuing, with renewal monitored. V4 validates certificate reuse and renewal.
+**Infrastructure details (D-24b, confirmed R5):** staging has the same shape as production and is **stopped when idle** (RDS restarts automatically after 7 days stopped, so the stop schedule re-stops it); production RDS class **`db.t4g.small`**; application secrets in **SSM Parameter Store** (`SecureString`, KMS); origin HTTPS certificate from **Let's Encrypt by DNS-01 validation through Route 53** on an origin hostname, stored so a replacement instance reuses it instead of re-issuing, with renewal monitored; **storage amended by D-24c (R7): Secrets Manager**, readable only by the API task role. V4 validates certificate reuse and renewal.
 
 ---
 
@@ -134,11 +134,11 @@ Each check needs evidence (log, timing, screenshot) recorded in the D-24 decisio
 
 ### 6.1 EC2 replacement (B)
 - [ ] Auto Scaling group (min = max = desired) with EC2 and application health checks; a launch template with IMDSv2 required. API and worker run as ECS tasks on the instance (D-81); the container health check uses `/health/live` (D-84).
-- [ ] Terminate the instance during working traffic: measure time until a new instance serves healthy requests (initial target ≤ 10 min, D-83; measurement conditions open).
+- [ ] Terminate the instance during working traffic: measure time until a new instance serves healthy requests (target ≤ 10 min under the D-83 conditions: 3 runs, end point `/health/ready` 200 and a dashboard API request through CloudFront 200; pass if the maximum ≤ 10 min).
 - [ ] **Readiness gating (D-84):** the new instance is considered healthy, and receives the Elastic IP, only after `/health/ready` passes; an instance that never becomes ready is abandoned and replaced, with an alarm.
 - [ ] The new instance bootstraps with no manual steps: pulls the approved image by digest from ECR, reads configuration from SSM, starts API and worker.
 - [ ] **Stable origin address after replacement:** the boot script re-associates the Elastic IP (or updates the origin DNS record); CloudFront reaches the new instance without configuration changes.
-- [ ] **Origin TLS survives replacement (D-24b; storage open, D-24c, proposal Secrets Manager readable only by the API task role):** the Let's Encrypt certificate is read from its store on boot (re-issued by DNS-01 only when near expiry), so replacements never hit issuance rate limits; renewal tested and alarmed; CloudFront → origin stays HTTPS.
+- [ ] **Origin TLS survives replacement (D-24b, D-24c):** the Let's Encrypt certificate is read from Secrets Manager on start by the API task (the only reader) (re-issued by DNS-01 only when near expiry), so replacements never hit issuance rate limits; renewal tested and alarmed; CloudFront → origin stays HTTPS.
 - [ ] During replacement, public menus keep serving through `stale-if-error` and, for entries no longer cached, the S3 fallback copy through origin failover (D-86); dashboards show the static error page from S3 (D-85), not a hang. Tested with a warm, an expired and an evicted cache entry.
 - [ ] (A) Task replacement: stop a task; ALB health checks route around it; a new task starts automatically; time measured.
 
@@ -156,7 +156,7 @@ Each check needs evidence (log, timing, screenshot) recorded in the D-24 decisio
 
 ### 6.4 Photo-processing capacity
 - [ ] (V3) Benchmark on `t4g.small` (D-24): a 50 MP HEIC and a 12 MP JPEG through validation and all renditions; record time and peak memory.
-- [ ] Batch test: 60 photos uploaded together are fully processed within a recorded time (initial target ≤ 15 min, D-83) without the API slowing (initial target p95 under 1.5 s during the batch, D-83). Pass/fail only once the founder confirms the measurement conditions.
+- [ ] Batch test: 60 photos uploaded together are fully processed within a recorded time (target ≤ 15 min, D-83) without the API slowing (target p95 under 1.5 s during the batch, D-83). Conditions (D-83): photo mix 40 × 12 MP JPEG, 15 × 24 MP HEIC, 5 × 48–50 MP HEIC; full and empty CPU credit balance; k6 at 5 requests/s on dashboard reads.
 - [ ] Container memory limits set (e.g. API and worker separately) so an image job cannot starve the API.
 - [ ] Worker concurrency limit set; oversized images rejected before decode (pixel limit).
 - [ ] (B) Burstable CPU credits: credit balance monitored; behaviour under sustained processing understood (unlimited-mode surcharges or throttling) and alarmed.
@@ -178,7 +178,7 @@ Each check needs evidence (log, timing, screenshot) recorded in the D-24 decisio
 
 ### 6.7 Deployment rollback
 - [ ] Images tagged by git SHA and referenced by digest; the last N releases retained in ECR.
-- [ ] Deploys run through SSM Run Command (no SSH) with manual approval for production (D-75). With one instance and no ALB there is no load balancer to switch traffic: a brief dashboard outage per deploy is accepted if the measured outage is ≤ 30 s; otherwise a local container switch (start new, check readiness, switch, keep old for rollback) is built (D-82, confirmed). Public menus are covered by `stale-if-error` and the fallback copy (D-86) either way. Under ECS on EC2 the deploy mechanism itself (ECS service update vs SSM Run Command) is **open** (D-75a).
+- [ ] Deploys run as an ECS service update to a digest-pinned task definition (D-75a), no SSH, with manual approval for production (D-75); ECS adds no cost compared with plain EC2 (cost condition, D-75a). With one instance and no ALB there is no load balancer to switch traffic: a brief dashboard outage per deploy is accepted if the measured outage is ≤ 30 s; otherwise a local container switch (start new, check readiness, switch, keep old for rollback) is built (D-82, confirmed). Public menus are covered by `stale-if-error` and the fallback copy (D-86) either way.
 - [ ] Database migrations run as a separate, controlled migration job before the new version starts (D-75).
 - [ ] Database migrations are expand/contract, so the previous application version runs against the new schema.
 - [ ] Manual rollback drill: from the decision to the previous version serving traffic, timed (target ≤ 15 min, doc 08 drill 5).
@@ -229,7 +229,7 @@ Recorded from R2; the founder described them as previously agreed. Implementatio
 | ID | Decision | Implementation notes |
 |---|---|---|
 | D-74 | IAM Identity Center, individual identities, mandatory MFA; no shared human credentials; GitHub OIDC with separate staging and production roles | Root user MFA, no root keys (P7) |
-| D-75 | SSM Run Command for production deployments; no SSH; immutable ECR image digests; manual production deployment approval; separate, controlled migration job; expand/contract migrations | Release digest recorded in SSM; replacement instances use it, never "latest" **[R]**. Under ECS on EC2 (D-81) the mechanism is **open** (D-75a): proposal ECS service update to a digest-pinned task definition, migrations as a one-off ECS task |
+| D-75 | SSM Run Command for production deployments; no SSH; immutable ECR image digests; manual production deployment approval; separate, controlled migration job; expand/contract migrations | Release digest recorded in SSM; replacement instances use it, never "latest" **[R]**. **Amended by D-75a (R7):** ECS service update to a digest-pinned task definition, migrations as a one-off ECS task, SSM Run Command for operations; ECS must cost no more than plain EC2 |
 | D-76 | ECR image scanning; Dependabot; Systems Manager Patch Manager. GuardDuty, Inspector, AWS Config and Cost Anomaly Detection deferred | Patch window outside support hours (Mon–Sat 9 AM–9 PM IST) **[R]** |
 | D-77 | Staging smoke tests, Playwright critical journeys, k6 load and stress tests | k6 runs against staging only **[R]** |
 | D-78 | CloudWatch monitoring and alerting; incident response and recovery procedures; cost tagging, monthly cost review, AWS Budgets | Tags `env`, `app`, `component` **[R]** |
@@ -252,14 +252,14 @@ The one-account risk is recorded by founder decision (D-80). The other risks are
 |---|---|---|
 | Single EC2 instance, single AZ, no ALB | Instance or AZ failure stops dashboards and API until replacement | Auto Scaling group of one with readiness-gated Elastic IP move (D-84); public menus served from cache (`stale-if-error`, 24 h, D-46) and, for evicted entries, from the S3 fallback copy (D-86); static error pages from S3 (D-85); V4 measures replacement time |
 | Single-AZ RDS | AZ failure needs a restore | PITR; restore drills measure RPO/RTO (V5, D-27) |
-| Burstable `t4g.small` | CPU credit exhaustion or memory pressure during photo batches slows the API | Worker concurrency and memory limits; credit alarms; V3 benchmark |
+| Burstable `t4g.small` | CPU credit exhaustion or memory pressure during photo batches slows the API; the ECS agent also uses memory | Worker concurrency and memory limits; credit alarms; V3 benchmark incl. ECS agent overhead (a larger instance would break the D-75a cost condition and returns to the founder) |
 | Deploys without a traffic switch | Brief dashboard outage per deploy; accepted only if measured ≤ 30 s, otherwise a local switch is built (D-82) | §6.7; V6 |
-| Origin TLS on the instance | Certificate renewal or loss on replacement breaks CloudFront → origin | Let's Encrypt DNS-01, cached in SSM, renewal alarm (D-24b; storage open, D-24c); V4 |
+| Origin TLS on the instance | Certificate renewal or loss on replacement breaks CloudFront → origin | Let's Encrypt DNS-01, stored in Secrets Manager, renewal function and alarm (D-24b, D-24c); V4 |
 | Staging stopped when idle | Staging unavailable until started; RDS auto-restarts after 7 days | Start/stop schedule and runbook; drills start staging first |
 | WAF deferred | No managed edge rules | In-app rate limiting; revisit after the pilot |
 | Staging same-site with production | Staging builds on `*.staging.menuly.co.in` could toss cookies on `.menuly.co.in` | `__Host-` cookies, duplicate-cookie rejection, G3 tests incl. staging |
 | Public menu fallback copy out of date | During an outage the fallback serves an older snapshot if the last fallback write failed | Written after every successful render; write-failure alarm; daily reconciliation `fallback_matches_current_snapshot` (D-86) |
-| QR during an outage | Scans get a fallback page instead of the logged 302 (D-03); counts come from CDN logs | Pending founder acceptance (D-86, §2.4 of doc 07) |
+| QR during an outage | Scans get a fallback page instead of the logged 302 (D-03); counts come from CDN logs | Accepted by the founder as outage behaviour (D-86, R7) |
 | Environment separation in one account (chosen, D-80) | Mistakes can reach production | Separate OpenTofu state and OIDC roles, permission boundaries, production apply only with manual approval (§12); risk recorded by founder decision |
 
 ## Sources checked (2026-12-10)

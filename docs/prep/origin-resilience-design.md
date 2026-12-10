@@ -1,6 +1,6 @@
 # Origin resilience design: health, replacement, error pages, menu fallback, origin certificate (draft)
 
-**Status: DRAFT for founder review**, prepared 2026-12-10 after the founder's answers on the doc 10 §6 desk review. It applies founder decisions F1 and F2, records F3 as initial test targets, and designs the four founder requirements on the "small design gaps". Designs marked **[R]** are proposals until the founder reviews them; nothing here was provisioned or tested on AWS. The decision status of every item is in `07-decision-register.md` (D-81 to D-87, D-24c, D-75a).
+**Status: DRAFT for founder review**, prepared 2026-12-10 after the founder's answers on the doc 10 §6 desk review (R6) and updated after the founder's answers on its open items (R7). Decided: F1–F3 (D-81–D-83), the error-page wording (D-85), Secrets Manager for the origin key (D-24c), the ECS deploy mechanism with a cost condition (D-75a) and QR behaviour during an outage (D-86). Designs still marked **[R]** (replacement steps, error-page hosting, menu fallback mechanism) are proposals until the founder reviews them; nothing here was provisioned or tested on AWS. The decision status of every item is in `07-decision-register.md` (D-81 to D-87, D-24c, D-75a).
 
 **Built in the repository now (no infrastructure):** `/health/live` and `/health/ready` with `menuly healthcheck live|ready` (§3); the static error pages and their CI check (§4); a CI check that rejects private keys in the repository (§2.5).
 
@@ -12,13 +12,20 @@
 |---|---|---|
 | F1 | API and worker run as two **ECS tasks on the EC2 instance** (ECS on EC2, no Fargate, no load balancer), each with its own IAM task role; the instance metadata hop limit is 1 so containers cannot use the instance role | D-81, Confirmed |
 | F2 | Deploys may cause a **brief dashboard outage** (old task stopped, new task started) if the measured outage is **≤ 30 s**; if it is longer, a local switch is built (start new, check readiness, switch, keep old for rollback). Public menus are covered by §5 throughout | D-82, Confirmed |
-| F3 | Replacement ≤ 10 min, 60-photo batch ≤ 15 min and API p95 < 1.5 s during the batch are **initial test targets**, not pass/fail requirements, until the founder confirms the measurement conditions (proposed in §6) | D-83, Partly confirmed |
+| F3 | Replacement ≤ 10 min, 60-photo batch ≤ 15 min and API p95 < 1.5 s during the batch, measured under the conditions in §6 | D-83, Partly confirmed in R6; measurement conditions (§6) confirmed in R7, so the targets are now pass/fail |
 
-**Inconsistency found (needs a founder decision, D-75a):** D-75 says production deployments go "through SSM Run Command". With ECS on EC2 (F1) the natural deploy is an **ECS service update** to a new task definition pinned by image digest, and migrations run as a one-off **ECS task**. Proposal **[R]**: GitHub Actions (OIDC, manual approval for production, unchanged) registers the task definition and updates the service; SSM Run Command remains for operations and for the readiness verification step (§3.3). Everything else in D-75 (no SSH, immutable digests, manual approval, separate migration job, expand/contract) is unchanged.
+**Inconsistency found in R6, decided in R7 (D-75a, Confirmed with a cost condition):** D-75 says production deployments go "through SSM Run Command". With ECS on EC2 (F1) the natural deploy is an **ECS service update** to a new task definition pinned by image digest, and migrations run as a one-off **ECS task**. Decision: GitHub Actions (OIDC, manual approval for production, unchanged) registers the task definition and updates the service; SSM Run Command remains for operations and for the readiness verification step (§3.3). Everything else in D-75 (no SSH, immutable digests, manual approval, separate migration job, expand/contract) is unchanged.
+
+**Cost condition (R7): ECS must not cost more than plain EC2.** The AWS pricing page states there is no additional charge for the EC2 launch type; you pay for the EC2 instances, EBS volumes and public IPv4 addresses you create (checked 2026-12-10). To keep it that way:
+- EC2 launch type only: no Fargate, no ECS Managed Instances (which add a fee on top of EC2), no load balancer.
+- CloudWatch Container Insights **off**; the existing EMF metrics and logs (doc 09) are enough.
+- ECS-optimized Amazon Linux AMI (no AMI charge); ECS Exec, if used, goes through Session Manager at no charge.
+- **Bridge** network mode, not `awsvpc`: no extra network interfaces, and with hop limit 1 the containers cannot reach the instance metadata service (in `host` mode they could).
+- The one real cost risk is capacity: the ECS agent uses some memory and CPU on a 2 GiB `t4g.small`. V3 measures it; if it would force a larger instance, the condition fails and the choice returns to the founder.
 
 ---
 
-## 2. Origin certificate and private key: Secrets Manager evaluation (requirement D-87; storage choice D-24c, open)
+## 2. Origin certificate and private key: Secrets Manager evaluation (requirement D-87; Secrets Manager confirmed, D-24c)
 
 ### 2.1 Requirement
 
@@ -37,7 +44,7 @@ Store the origin TLS certificate and private key so that only the processes that
 
 ACM exportable public certificates are another option (ACM issues and renews; the certificate is exported to the instance). It is priced per certificate; check availability and price in V1 before considering it. Not recommended for the pilot unless cheaper.
 
-### 2.3 Proposed design [R]
+### 2.3 Design (D-24c confirmed in R7; implementation details settled in T3)
 
 1. **One secret per environment** (`menuly/<env>/origin-tls`), JSON `{ "certificate_chain": "...", "private_key": "..." }`, ECDSA P-256 key, encrypted with the environment's customer managed KMS key.
 2. **Readers:** only the **API task role** (the Go server terminates origin TLS itself; no proxy). The application reads the secret at start through the SDK, keeps it in memory, never writes it to disk or logs, and re-reads it every few hours so a renewal needs no restart. It is **not** injected as an environment variable (environment variables are visible to anyone who can inspect the container on the host).
@@ -47,7 +54,7 @@ ACM exportable public certificates are another option (ACM issues and renews; th
 6. **Monitoring:** days-to-expiry metric from the API and an alarm at 20 days; rotation failure alarm.
 7. **Scope:** only the origin certificate moves to Secrets Manager. Other application secrets stay in SSM Parameter Store per D-24b unless the founder decides otherwise.
 
-**Founder decision needed (D-24c):** approve Secrets Manager for the origin certificate and key (this amends the "cached in SSM" part of D-24b).
+**Decided (D-24c, R7):** Secrets Manager for the origin certificate and key, as above. This amends the "cached in SSM" part of D-24b.
 
 ### 2.4 Effect on V4
 
@@ -91,7 +98,7 @@ ECS deploys with minimum healthy 0 % / maximum 100 % (one task per port on one i
 
 `static/error-pages/menu-unavailable.html` (public menu and QR) and `service-unavailable.html` (dashboards, main site). Self-contained (no scripts, no external resources), `noindex`, under 8 KB, mobile-friendly. `pnpm error-pages:check` (CI) enforces this and prints each page's Content-Security-Policy with the style hash.
 
-**Wording needs founder confirmation:** the founder's message was cut off after "should see a clear message:". The drafts read:
+**Wording confirmed by the founder (R7)** as drafted (the original request was cut off after "should see a clear message:"):
 - Menu: "This menu is temporarily unavailable. Please ask the restaurant staff for a menu. We are working to bring the menu back. Please try again in a few minutes."
 - Dashboards: "Menuly is temporarily unavailable. We are working to restore the service. Please try again in a few minutes. If the problem continues, contact Menuly support."
 
@@ -136,7 +143,7 @@ CloudFront does not guarantee that cached objects stay for the whole `stale-if-e
 
 ### 5.4 QR codes during an outage
 
-`/q/{code}` is never cached (D-03). Its fallback object `fallback/q/{code}` is a small static HTML page (no scripts) that links to and refreshes to `https://{slug}.menuly.co.in/`, written whenever a QR code's target changes. During an outage a scan therefore still reaches the menu, with a page instead of the usual 302. These opens are counted from CloudFront logs (status 200 on `/q/*` instead of 302), not from the API log. **This degraded behaviour needs founder acceptance** because D-03 specifies a 302 logged by the API.
+`/q/{code}` is never cached (D-03). Its fallback object `fallback/q/{code}` is a small static HTML page (no scripts) that links to and refreshes to `https://{slug}.menuly.co.in/`, written whenever a QR code's target changes. During an outage a scan therefore still reaches the menu, with a page instead of the usual 302. These opens are counted from CloudFront logs (status 200 on `/q/*` instead of 302), not from the API log. **Accepted by the founder (R7)** as degraded outage behaviour, an exception to the 302 logged by the API in D-03.
 
 ### 5.5 Security
 
@@ -167,9 +174,9 @@ CloudFront does not guarantee that cached objects stay for the whole `stale-if-e
 
 ---
 
-## 6. Proposed measurement conditions for F3 (for founder confirmation)
+## 6. Measurement conditions for D-83 (confirmed in R7)
 
-| Target | Proposed conditions |
+| Target | Conditions |
 |---|---|
 | Instance replacement ≤ 10 min | Staging with production shape; image already in ECR; start = instance terminated (or failed status check); end = `/health/ready` 200 on the new instance **and** a dashboard API request through CloudFront returns 200; 3 runs, report each and the maximum; pass if the maximum ≤ 10 min |
 | 60-photo batch ≤ 15 min | 40 × 12 MP JPEG, 15 × 24 MP HEIC, 5 × 48–50 MP HEIC, uploaded together by one user; start = last upload confirmed; end = last rendition stored; CPU credit balance at the start recorded; run once with a full and once with an empty credit balance; pass if both ≤ 15 min |
@@ -179,4 +186,4 @@ CloudFront does not guarantee that cached objects stay for the whole `stale-if-e
 
 ## 7. Cost notes for V1
 
-Secrets Manager (one secret per environment), a rotation Lambda and the fallback objects are small; origin groups and custom error responses have no separate CloudFront charge to my knowledge (verify). Added to the V1 sheet as rows to price.
+ECS on the EC2 launch type has no separate charge (§1). Secrets Manager (one secret per environment), a rotation Lambda and the fallback objects are small; origin groups and custom error responses have no separate CloudFront charge to my knowledge (verify). Added to the V1 sheet as rows to price.

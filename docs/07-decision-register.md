@@ -1,6 +1,6 @@
 # 07 — Decision Register
 
-**Last updated:** 2026-12-10, after the founder's answers on the doc 10 §6 desk review and the origin-resilience requirements (R6).
+**Last updated:** 2026-12-10, after the founder's answers on the R6 open items (R7).
 **Rule:** an item is **Confirmed** only when the founder confirmed it explicitly. A selected direction does not complete its validation or legal gates; those are listed separately in §2 and are **not completed**.
 
 **Sources:**
@@ -10,6 +10,7 @@
 - **R4** — the founder's corrections (2026-12-10).
 - **R5** — the founder's final decision round (2026-12-10). Every R5 question stated that the chosen answer would be recorded as **Confirmed**; where an answer changed an earlier confirmed decision, the founder was asked to confirm the change explicitly.
 - **R6** — the founder's answers to F1–F3 of the doc 10 §6 desk review (`prep/doc10-s6-desk-review.md`) and the four "small design gaps" requirements (2026-12-10). The designs that apply them are drafts for review in `prep/origin-resilience-design.md`.
+- **R7** — the founder's answers on the five items R6 left open (2026-12-10): error-page wording, origin-certificate storage, deploy mechanism (with a cost condition), measurement conditions and QR behaviour during an outage.
 
 Status values: **Confirmed** · **Partly confirmed** · **Open** · **Superseded**.
 
@@ -45,22 +46,24 @@ Status values: **Confirmed** · **Partly confirmed** · **Open** · **Superseded
 | D-61 | Monorepo | Confirmed | R1 #13 |
 | D-24 | **AWS architecture direction:** EC2 `t4g.small` initially, single-AZ, CloudFront → instance as a direct origin (no ALB initially); public application subnet with Elastic IP; RDS PostgreSQL Single-AZ in a private database subnet; CloudFront in front; private S3 buckets; OpenTofu; GitHub Actions with OIDC; AWS WAF deferred during the pilot; staging and production separated (D-80). Cost verification and technical validation (V1–V7) are **mandatory production gates** | Confirmed. **Gates V1–V7 not completed** (§2.1). The direction is not permission to provision | R2; R4 |
 | D-24a | **Gate sequence:** V1 (Pricing Calculator) and a desk review of the doc 10 §6 checklist before staging is built (T3); V2–V6 executed on staging during T3–T14; production only after all seven gates pass with evidence | Confirmed | R5 |
-| D-24b | **Infrastructure details:** staging has the same shape as production (EC2 + RDS) and is **stopped when idle**; production RDS class **`db.t4g.small`**; application secrets in **SSM Parameter Store** (SecureString, KMS); origin HTTPS certificate from **Let's Encrypt via DNS-01 through Route 53** on an origin hostname, cached in SSM so a replacement instance reuses it, renewal monitored (validated in V4) | Confirmed. **Open:** proposal to store the origin certificate and key in Secrets Manager instead (D-24c, §2.4) | R5 |
+| D-24b | **Infrastructure details:** staging has the same shape as production (EC2 + RDS) and is **stopped when idle**; production RDS class **`db.t4g.small`**; application secrets in **SSM Parameter Store** (SecureString, KMS); origin HTTPS certificate from **Let's Encrypt via DNS-01 through Route 53** on an origin hostname, cached in SSM so a replacement instance reuses it, renewal monitored (validated in V4) | Confirmed. **Amended by D-24c (R7):** the origin certificate and key are stored in Secrets Manager, not SSM | R5 |
+| D-24c | **Origin certificate and private key storage:** **AWS Secrets Manager**, one secret per environment (certificate chain and key together), encrypted with the environment's KMS key; readable only by the API task role and writable only by the certificate-renewal function (ACME DNS-01, Route 53 permission limited to the `_acme-challenge` record); a resource policy denies every other principal; OpenTofu creates the secret without a value, so the key is never in GitHub or OpenTofu state. Other application secrets stay in SSM Parameter Store (D-24b). Design: `prep/origin-resilience-design.md` §2 | Confirmed | R7 #2 |
 | D-80 | **Environment separation:** staging and production in **one AWS account**, separated by VPC, resources, tags, IAM roles and boundaries, separate OpenTofu state and separate GitHub OIDC roles. Residual risk accepted for recording: an IAM or OpenTofu mistake could reach production (doc 10 §12–13) | Confirmed | R5 |
 | D-74 | **AWS identity and access:** IAM Identity Center with individual identities and mandatory MFA; no shared human credentials; GitHub OIDC with separate staging and production roles | Confirmed | R2 §3 |
-| D-75 | **Deployment:** production deployments through SSM Run Command; no SSH deployment; immutable ECR image digests; manual production deployment approval; database migrations as a controlled, separate migration job; backward-compatible expand/contract migrations | Confirmed. **Open:** the deploy mechanism under ECS on EC2 (D-75a, §2.4) | R2 §3 |
+| D-75 | **Deployment:** production deployments through SSM Run Command; no SSH deployment; immutable ECR image digests; manual production deployment approval; database migrations as a controlled, separate migration job; backward-compatible expand/contract migrations | Confirmed. **Amended by D-75a (R7)** for the deploy mechanism | R2 §3 |
+| D-75a | **Deploy mechanism under ECS on EC2 (D-81):** GitHub Actions (OIDC, manual approval for production) registers a task definition pinned to the image digest and updates the ECS service; migrations run as a one-off ECS task before the new version; SSM Run Command remains for operations and the post-deploy readiness check. No SSH; all other D-75 terms unchanged. **Condition set by the founder:** ECS must not cost more than running the same containers on plain EC2 (verification in §2.3) | Confirmed, with the cost condition | R7 #3 |
 | D-76 | **Security maintenance:** ECR image scanning; Dependabot; Systems Manager Patch Manager. GuardDuty, Inspector, AWS Config and Cost Anomaly Detection deferred | Confirmed | R2 §3 |
 | D-77 | **Testing:** staging smoke tests, Playwright critical journeys, k6 load and stress testing | Confirmed | R2 §3 |
 | D-78 | **Monitoring, incidents and cost:** CloudWatch monitoring and alerting; incident response and recovery procedures; cost tagging, monthly cost review and AWS Budgets | Confirmed | R2 §3 |
 | D-79 | **Persistence:** no routine EBS snapshots for application instances; instances rebuilt from infrastructure definitions and versioned images; persistent data only in RDS and S3 | Confirmed | R2 §3 |
 | D-27 | **Backup and recovery targets:** RDS point-in-time recovery 14 days; RPO ≤ 15 min; RTO ≤ 4 h; Single-AZ for the pilot; Multi-AZ reconsidered after the pilot on measured needs; restore drills compare measured RPO/RTO with these targets | Confirmed | R5 |
-| D-81 | **Container runtime on the instance:** API and worker run as two **ECS tasks on the EC2 instance** (ECS on EC2; no Fargate, no load balancer), each with its own IAM task role; instance metadata hop limit 1 so containers cannot use the instance role. Applies D-24; resolves desk review F1 | Confirmed | R6 (F1) |
+| D-81 | **Container runtime on the instance:** API and worker run as two **ECS tasks on the EC2 instance** (ECS on EC2; no Fargate, no load balancer), each with its own IAM task role; instance metadata hop limit 1 so containers cannot use the instance role. Applies D-24; resolves desk review F1. **Cost condition (R7):** no extra cost compared with plain EC2 | Confirmed (cost condition verified in V1/V3, §2.3) | R6 (F1); R7 #3 |
 | D-82 | **Deploy switch:** a brief dashboard outage during a deploy is accepted **if the measured outage is ≤ 30 s**; if it is longer, a local container switch (start new, check readiness, switch, keep old for rollback) is built. Measured in V6. Resolves desk review F2 | Confirmed (measurement pending, V6) | R6 (F2) |
-| D-83 | **Initial performance and recovery test targets:** instance replacement ≤ 10 min; 60-photo batch ≤ 15 min; API p95 < 1.5 s during the batch. These are **initial targets to test, not pass/fail requirements** until the founder confirms the exact measurement conditions (proposed in `prep/origin-resilience-design.md` §6) | Partly confirmed. **Open:** measurement conditions (§2.4) | R6 (F3) |
+| D-83 | **Performance and recovery targets (pass/fail for V3 and V4):** (1) **instance replacement ≤ 10 min**, measured on staging with production shape and the image already in ECR, from instance termination (or failed status check) until `/health/ready` returns 200 on the new instance **and** a dashboard API request through CloudFront returns 200; 3 runs, pass if the maximum ≤ 10 min. (2) **60-photo batch ≤ 15 min**: 40 × 12 MP JPEG, 15 × 24 MP HEIC, 5 × 48–50 MP HEIC uploaded together by one user, from the last upload confirmed until the last rendition stored; run once with a full and once with an empty CPU credit balance; pass if both ≤ 15 min. (3) **API p95 < 1.5 s during the batch**: k6 at 5 requests/s on dashboard read endpoints through CloudFront for the whole batch, uploads excluded, cross-checked in the API metrics | Confirmed | R6 (F3); R7 #4 |
 | D-84 | **Health endpoints:** `/health/live` confirms the application process is alive; `/health/ready` confirms the application is ready to receive requests and its critical dependencies are available. The replacement mechanism verifies readiness before it considers a new instance healthy | Confirmed (requirement). Endpoints built in the repository; replacement design **[R]** pending review; validated in V4 | R6 |
-| D-85 | **Static error page** hosted separately from the EC2 application (S3, served through CloudFront), so customers and restaurant owners see a clear message when the origin is unavailable | Confirmed (requirement). Pages built in the repository; hosting design **[R]**. **Open:** wording (§2.4) | R6 |
-| D-86 | **Public menu fallback:** preserve the last successfully published menu snapshot; appropriate CloudFront caching and error handling; evaluate stale-content serving during origin failures; test with an intentionally expired or evicted cache entry; serve the public menu during an origin outage where technically supported. Extends D-46 | Confirmed (requirement). Design **[R]** (S3 fallback copy + CloudFront origin failover) pending review; tests in doc 12 G6 | R6 |
-| D-87 | **Origin certificate and private key:** access restricted to the required deployment and application processes; private keys never in GitHub repositories or source code (CI check `make secrets-scan`). Secrets Manager to be evaluated for storage | Confirmed (requirement). Storage choice **open** (D-24c, §2.4) | R6 |
+| D-85 | **Static error page** hosted separately from the EC2 application (S3, served through CloudFront), so customers and restaurant owners see a clear message when the origin is unavailable | Confirmed (requirement). Pages built in the repository; hosting design **[R]**. English wording as drafted confirmed (R7); Kannada, Hindi and Tamil versions to be reviewed before the pilot **[R]** (D-17/D-51) | R6; R7 #1 |
+| D-86 | **Public menu fallback:** preserve the last successfully published menu snapshot; appropriate CloudFront caching and error handling; evaluate stale-content serving during origin failures; test with an intentionally expired or evicted cache entry; serve the public menu during an origin outage where technically supported. Extends D-46 | Confirmed (requirement). Design **[R]** (S3 fallback copy + CloudFront origin failover) pending review; tests in doc 12 G6. **QR during an outage (R7, accepted):** `/q/{code}` serves a fallback page that leads to the current menu instead of the 302 in D-03, and those opens are counted from CloudFront logs instead of the API log | R6; R7 #5 |
+| D-87 | **Origin certificate and private key:** access restricted to the required deployment and application processes; private keys never in GitHub repositories or source code (CI check `make secrets-scan`). Storage: Secrets Manager (D-24c) | Confirmed | R6; R7 #2 |
 | D-26 | **Error tracking:** Sentry free Developer plan alongside CloudWatch **only if** current limits, terms and privacy settings are verified (one user, PII off, sampling); otherwise CloudWatch only. No paid plan without founder approval. CloudWatch logging does not wait | Confirmed (verification pending, §2.3) | R2; R5 |
 
 Note on D-74–D-79: the founder described these as previously agreed. No earlier record existed in this repository, so they are recorded from R2.
@@ -70,7 +73,7 @@ Note on D-74–D-79: the founder described these as previously agreed. No earlie
 | ID | Decision | Status | Source |
 |---|---|---|---|
 | D-01 | Parent domain `menuly.co.in`. Main website `menuly.co.in`; restaurant dashboard `app.menuly.co.in`; internal dashboard `admin.menuly.co.in`; public menus `{restaurant-slug}.menuly.co.in`. HTTPS everywhere. Secure, host-only, HttpOnly cookies. Restaurant-dashboard and internal authentication boundaries are separate. Dashboard cookies are never shared with public restaurant subdomains (mitigations in `03-system-architecture.md` §4) | Confirmed | R1 #16–21 |
-| D-03 | Permanent short QR links (`menuly.co.in/q/{code}`) that redirect to the current menu URL. QR identity is permanent even if the menu URL changes. Visits are counted when the redirect link is opened; camera scans that never open the link are not counted | Confirmed | R1 #39–41 |
+| D-03 | Permanent short QR links (`menuly.co.in/q/{code}`) that redirect to the current menu URL. QR identity is permanent even if the menu URL changes. Visits are counted when the redirect link is opened; camera scans that never open the link are not counted | Confirmed. Outage exception: D-86 (R7) | R1 #39–41 |
 | D-02 | **Slugs.** Menuly Admin controls slug creation and changes. Unique; checked against a reserved-word list. Lowercase letters, numbers and hyphens; **3–40 characters; no leading, trailing or consecutive hyphens**. A changed slug permanently redirects the old URL to the new URL. Old slugs are never reused, including after restaurant closure | Confirmed | R2; R5 |
 | D-45 | **Staging hostnames.** Public menu `{slug}.staging.menuly.co.in`; dashboard `app.staging.menuly.co.in`; admin `admin.staging.menuly.co.in`; main site and QR links **`staging.menuly.co.in`** and **`staging.menuly.co.in/q/{code}`**. Staging has its own wildcard TLS certificate (covering `staging.menuly.co.in` too). `staging` is a reserved restaurant slug | Confirmed | R2; R5 |
 | D-54 | **Main website:** simple static placeholder at `menuly.co.in` with contact details and privacy notice; a full marketing site is outside the engineering thin release | Confirmed | R5 |
@@ -160,7 +163,7 @@ Note on D-74–D-79: the founder described these as previously agreed. No earlie
 | V1 | Verify estimated costs in the AWS Pricing Calculator for `ap-south-1` | Before T3 |
 | V2 | Technical validation (doc 10 §6) | Desk review before T3; executed on staging T3–T14 |
 | V3 | Benchmark the application and image processing on `t4g.small` | Staging (T3, T9) |
-| V4 | EC2 replacement and recovery, incl. readiness-gated Elastic IP reassociation (D-84), origin HTTPS certificate (D-24b; storage per D-24c) and public menu fallback during the outage (D-86) | Staging (T3, T14) |
+| V4 | EC2 replacement and recovery against the D-83 target, incl. readiness-gated Elastic IP reassociation (D-84), origin HTTPS certificate from Secrets Manager (D-24b, D-24c) and public menu fallback during the outage (D-86) | Staging (T3, T14) |
 | V5 | Database recovery measuring actual RPO and RTO against D-27 | Staging (T14) |
 | V6 | Application rollback | Staging (T14) |
 | V7 | Residual risks documented (doc 10 §13) | Before production (T15) |
@@ -183,23 +186,15 @@ Note on D-74–D-79: the founder described these as previously agreed. No earlie
 |---|---|---|
 | Sentry free plan: current limits, terms and privacy settings verified; otherwise CloudWatch only | D-26 | Before T13 error-tracking integration |
 | Google Workspace plan, price and admin features verified for `menuly.co.in` | D-48 | Before the pilot workbook (T13) |
-| Let's Encrypt DNS-01 issuance, caching and renewal on replacement | D-24b | V4 |
+| Let's Encrypt DNS-01 issuance, renewal by the rotation function, pickup without restart, and denial for every role except the API task role | D-24b, D-24c | V4 |
+| ECS adds no AWS charge compared with plain EC2: EC2 launch type only (no Fargate, no ECS Managed Instances), no load balancer, Container Insights off, ECS-optimized AMI. The AWS pricing page states no additional charge for the EC2 launch type (checked 2026-12-10); confirm in the calculator | D-75a, D-81 | V1 |
+| The ECS agent's memory and CPU overhead fits on `t4g.small` together with the API and worker; if it would force a larger instance, the cost condition fails and the choice returns to the founder | D-75a, D-81 | V3 |
 | Measured deploy outage ≤ 30 s, otherwise build the local container switch | D-82 | V6 |
 | Origin failover to the menu fallback copy with a warm, an expired and an evicted cache entry | D-86 | V4, G6 |
 
 ### 2.4 Open decisions
 
-Besides the open input in D-33 (legal entity name), the following came out of R6. Proposals are in `prep/origin-resilience-design.md`; none is decided until the founder confirms it.
-
-| ID | Question | Proposal | Needed before |
-|---|---|---|---|
-| D-24c | Where to store the origin certificate and private key | **AWS Secrets Manager**, one secret per environment, readable only by the API task role and writable only by the renewal function, resource policy deny for everyone else, created by OpenTofu without a value. Amends the "cached in SSM" part of D-24b | T3 |
-| D-75a | Deployment mechanism under ECS on EC2 (D-81). D-75 says "through SSM Run Command"; ECS deploys naturally use an ECS service update and run migrations as a one-off ECS task | Deploy by ECS service update to a digest-pinned task definition; migrations as a one-off ECS task; SSM Run Command for operations and readiness verification. All other D-75 terms unchanged | T3/T4 deploy design |
-| D-83 | Measurement conditions for the initial test targets | Design §6 (staging with production shape, defined start and end points, photo mix, CPU credit states, k6 load) | V3, V4 pass/fail |
-| D-85 | Error-page wording (the founder's message ended at "should see a clear message:") and Kannada, Hindi and Tamil versions | Drafted English wording in design §4.1; translations reviewed per D-17/D-51 | T3 hosting; translations before the pilot |
-| D-86 | QR links during an origin outage: a fallback page that leads to the menu instead of the 302 in D-03, counted from CDN logs instead of the API log | Accept as degraded outage behaviour | T11 |
-
-New questions found during implementation are added here and brought to the founder.
+None, except the open input in D-33 (legal entity name). The R6 items were decided in R7 (D-24c, D-75a, D-83, D-85, D-86). New questions found during implementation are added here and brought to the founder.
 
 ## 3. Superseded statements
 
@@ -225,6 +220,9 @@ New questions found during implementation are added here and brought to the foun
 | Earlier D-24 (open) and doc 10 comparison | ECS Fargate vs EC2; Terraform/OpenTofu or CDK; `t4g.medium` sizing | EC2 `t4g.small`, OpenTofu (D-24); comparison kept as history |
 | Earlier PRD FR-10.6 "[C]" | Placeholder marked confirmed early | Placeholder confirmed by the founder (D-52, R5) |
 | Earlier `03` §4 | Separate registrable domain for public menus | Single parent domain (D-01) |
+| D-24b "cached in SSM" (origin certificate) | Origin certificate and key cached in SSM Parameter Store | Secrets Manager, readable only by the API task role (D-24c, R7) |
+| D-75 "through SSM Run Command" | Production deploys through SSM Run Command | ECS service update to a digest-pinned task definition; SSM Run Command for operations (D-75a, R7) |
+| D-03 during an origin outage | Every QR open is a 302 logged by the API | During an origin outage only: fallback page, counted from CloudFront logs (D-86, R7) |
 | Earlier `08` §1 | Photos excluded from the first pilot | Photography included (D-66) |
 | Earlier `05` `menu_items.price_paise` | Single price field | Price collection (D-14, D-43) |
 | Earlier allergen model | Two states | Three explicit states and the FSSAI list (D-16) |
