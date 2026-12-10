@@ -223,4 +223,6 @@ Invariants:
 
 ## 8. Audit event catalogue (initial)
 
+> Superseded for naming and payloads by [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §4. The list below is kept as the original outline.
+
 `auth.login`, `auth.login_failed`, `auth.password_reset`, `member.invited`, `member.role_changed`, `member.removed`, `restaurant.created`, `restaurant.status_changed`, `restaurant.slug_changed`, `branding.updated`, `template.changed`, `category.*`, `item.created`, `item.archived`, `item.live_updated` (price/availability/visibility, with before/after), `revision.*` (each transition), `review.decision` (with channel, evidence id), `photo_version.*`, `translation.*`, `import.applied`, `publication.created`, `publication.rolled_back`, `menu.unpublished`, `qr.created`, `qr.revoked`, `subscription.*`, `service_order.*`, `payment.recorded`, `internal.access` (internal user opened a restaurant workspace).

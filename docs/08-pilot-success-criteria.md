@@ -29,6 +29,8 @@ If the founder decides to include part of the photo workflow in the first pilot 
 
 ## 3. Measurement setup (no new product features)
 
+Full event names, fields, sources and retention are specified in [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
+
 | Source | Already in design? | Used for |
 |---|---|---|
 | `audit_logs` (actor, action, target, timestamp) | Yes | onboarding timestamps, who made updates, approval records |

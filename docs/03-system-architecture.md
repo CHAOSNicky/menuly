@@ -302,6 +302,8 @@ Alternatives considered for compute: EC2 + Docker Compose (cheapest, more ops wo
 
 ## 15. Observability and operations
 
+Pilot-specific detail (event catalogue, alerts, dashboards, retention) is in [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
+
 - `slog` JSON logs with `request_id`, `restaurant_id`, `user_id`, `route`, `status`, `duration`.
 - Metrics: request rate/latency/error by route; job queue depth, failures; publication latency (change → live); snapshot size.
 - Uptime checks: a synthetic restaurant's public menu and `/healthz`.

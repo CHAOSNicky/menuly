@@ -122,6 +122,7 @@ CREATE TABLE restaurants (
   display_name    text NOT NULL CHECK (char_length(display_name) <= 120),
   status          text NOT NULL DEFAULT 'onboarding'
                   CHECK (status IN ('onboarding','active','suspended','churned')),
+  kind            text NOT NULL DEFAULT 'test' CHECK (kind IN ('pilot','test','demo','internal')),  -- metrics filter, doc 09 §4.3
   timezone        text NOT NULL DEFAULT 'Asia/Kolkata',
   enabled_locales text[] NOT NULL DEFAULT ARRAY['en','kn','hi','ta'],
   unavailable_default text NOT NULL DEFAULT 'show_as_unavailable'
@@ -714,25 +715,73 @@ CREATE TABLE payment_records (                   -- manual records; gateway late
 );
 ```
 
-### 3.11 Audit
+### 3.11 Audit and domain events
+
+The audit log is also the pilot's domain event log. Event names, payloads and guarantees are specified in [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §3–4.
 
 ```sql
 CREATE TABLE audit_logs (
-  id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  occurred_at   timestamptz NOT NULL DEFAULT now(),
-  actor_user_id uuid,
-  actor_kind    text NOT NULL CHECK (actor_kind IN ('internal','restaurant','system')),
-  restaurant_id uuid,                            -- NULL for platform-level actions
-  action        text NOT NULL,                   -- e.g. 'item.live_updated'
-  target_type   text,
-  target_id     uuid,
-  changes       jsonb,                           -- {"price_paise":[14000,15000]} — redacted, no secrets
-  request_id    text,
-  channel       text                             -- in_app | recorded_on_behalf | system
+  id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  event_id       uuid NOT NULL UNIQUE,            -- generated once by the app; deduplication key
+  event_name     text NOT NULL,                   -- registered name, e.g. 'item.live_updated'
+  event_version  int  NOT NULL DEFAULT 1,
+  occurred_at    timestamptz NOT NULL DEFAULT clock_timestamp(),
+  restaurant_id  uuid,                            -- NULL only for events registered as platform events
+  actor_kind     text NOT NULL CHECK (actor_kind IN ('internal','restaurant','system')),
+  actor_user_id  uuid,
+  actor_role     text,                            -- role at the time of the action
+  source_app     text NOT NULL CHECK (source_app IN ('admin','restaurant','public','worker','cli')),
+  device_class   text CHECK (device_class IN ('mobile','tablet','desktop')),
+  request_id     text,
+  correlation_id uuid,
+  target_type    text,
+  target_id      uuid,
+  channel        text CHECK (channel IN ('in_app','recorded_on_behalf','owner_self','system')),
+  app_version    text NOT NULL,                   -- git SHA
+  payload        jsonb NOT NULL DEFAULT '{}'::jsonb   -- validated against registry schema; no secrets
 );
 CREATE INDEX ON audit_logs (restaurant_id, occurred_at DESC);
+CREATE INDEX ON audit_logs (event_name, occurred_at DESC);
 CREATE INDEX ON audit_logs (target_type, target_id);
 REVOKE UPDATE, DELETE ON audit_logs FROM app_tenant, app_platform;
+```
+
+### 3.11a Pilot operations tables (internal, no personal data)
+
+```sql
+CREATE TABLE ops_probe_runs (
+  id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  ran_at        timestamptz NOT NULL DEFAULT now(),
+  probe         text NOT NULL,                    -- 'propagation'
+  restaurant_id uuid NOT NULL,
+  latency_ms    int,
+  outcome       text NOT NULL CHECK (outcome IN ('ok','slow','failed')),
+  detail        jsonb
+);
+
+CREATE TABLE ops_reconciliation_runs (
+  id            bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  ran_at        timestamptz NOT NULL DEFAULT now(),
+  restaurant_id uuid NOT NULL,
+  check_name    text NOT NULL,                    -- 'snapshot_matches_state', 'governed_fields_approved', ...
+  outcome       text NOT NULL CHECK (outcome IN ('ok','mismatch','error')),
+  detail        jsonb
+);
+
+CREATE TABLE public_traffic_daily (               -- rolled up nightly from CDN/API logs; aggregates only
+  restaurant_id         uuid NOT NULL,
+  day_ist               date NOT NULL,
+  menu_loads            int NOT NULL,
+  qr_redirects          int NOT NULL,
+  bot_requests_excluded int NOT NULL,
+  status_5xx            int NOT NULL,
+  cache_hits            int NOT NULL,
+  bytes                 bigint NOT NULL,
+  p50_ms                int, p95_ms int,
+  source_log_files      int NOT NULL,
+  computed_at           timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (restaurant_id, day_ist)
+);
 ```
 
 ### 3.12 Jobs
@@ -765,6 +814,7 @@ River's own tables, created by River's migration tool and tracked alongside goos
 | Rejected uploads | deleted immediately (metadata 30 days) |
 | Originals and edited masters | life of account; on churn per contract (D-22/D-31) |
 | Audit logs | ≥ 3 years (legal review) |
+| Logs, ops tables, pilot exports | See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §8 |
 | Sessions/tokens | purge 30 days after expiry |
 
 ## 7. Backups and restore
