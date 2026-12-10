@@ -27,7 +27,7 @@ Those items are approved only when the founder confirms them individually and th
 
 | # | Prerequisite or decision | Owner | Status | Needed before |
 |---|---|---|---|---|
-| P1 | Founder approval of docs 01–12, with the scope in §1.1 | Founder | **Pending** | T0 exit (and so every later step) |
+| P1 | Founder approval of docs 01–12, with the scope in §1.1 | Founder | **Approved** by the founder on 2026-12-10. Approved documentation baseline: commit `3b9d9f6e091a0fd4c9fd7ab551f43958c2fd6446` on branch `claude/awesome-sagan-zkbsm5` | T0 exit (and so every later step) |
 | P7 | AWS account: root MFA, no root keys, IAM Identity Center with MFA, billing alerts (action, not a decision) | Founder | Not started | T1 |
 | P8 | `menuly.co.in` registered, delegated to Route 53, registrar lock and registrar-account 2FA (action) | Founder | Not started | T1 |
 | P9 | GitHub: branch protection, required reviews for `main`, protected `production` environment, OIDC role for CI (action) | Founder | Not started | T2 |

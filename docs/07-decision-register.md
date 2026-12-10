@@ -5,6 +5,8 @@
 
 Status values: **Confirmed** · **Partly confirmed** · **Open** · **Superseded**.
 
+**P1 (documentation approval):** **Approved** by the founder on 2026-12-10. Approved documentation baseline: commit `3b9d9f6e091a0fd4c9fd7ab551f43958c2fd6446` on branch `claude/awesome-sagan-zkbsm5`. Scope as defined in `12-prerequisites-and-launch-gates.md` §1.1: documented requirements and Confirmed decisions only.
+
 ---
 
 ## 1. Confirmed decisions
