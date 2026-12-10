@@ -1,27 +1,53 @@
 package httpserver
 
 import (
-	"encoding/json"
+	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
+
+	"github.com/chaosnicky/menuly/services/api/internal/health"
 )
 
-func TestHealth(t *testing.T) {
-	rec := httptest.NewRecorder()
-	Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/healthz", nil))
+var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
 
+func serve(t *testing.T, h *health.Health, method, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	Handler(h).ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), method, path, nil))
+	return rec
+}
+
+func TestHealthRoutes(t *testing.T) {
+	failing := health.New(discard, time.Second, health.Check{
+		Name: "database",
+		Run:  func(context.Context) error { return errors.New("down") },
+	})
+	cases := []struct {
+		method, path string
+		want         int
+	}{
+		{http.MethodGet, "/health/live", http.StatusOK},
+		{http.MethodGet, "/health/ready", http.StatusServiceUnavailable},
+		{http.MethodPost, "/health/live", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/healthz", http.StatusNotFound},
+		{http.MethodGet, "/api/anything", http.StatusNotFound},
+	}
+	for _, c := range cases {
+		if got := serve(t, failing, c.method, c.path).Code; got != c.want {
+			t.Errorf("%s %s = %d, want %d", c.method, c.path, got, c.want)
+		}
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	rec := serve(t, health.New(discard, time.Second), http.MethodGet, "/health/ready")
 	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200", rec.Code)
-	}
-	var body map[string]string
-	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
-		t.Fatal(err)
-	}
-	if body["status"] != "ok" {
-		t.Fatalf("body = %v", body)
+		t.Fatalf("status = %d", rec.Code)
 	}
 	for header, want := range map[string]string{
 		"X-Content-Type-Options": "nosniff",
@@ -34,24 +60,8 @@ func TestHealth(t *testing.T) {
 	}
 }
 
-func TestHealthRejectsOtherMethods(t *testing.T) {
-	rec := httptest.NewRecorder()
-	Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/healthz", nil))
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("status = %d, want 405", rec.Code)
-	}
-}
-
-func TestUnknownRouteIs404(t *testing.T) {
-	rec := httptest.NewRecorder()
-	Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/anything", nil))
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404", rec.Code)
-	}
-}
-
 func TestServerTimeoutsSet(t *testing.T) {
-	srv := New("127.0.0.1:0", slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv := New("127.0.0.1:0", discard, health.New(discard, time.Second))
 	if srv.ReadHeaderTimeout == 0 || srv.ReadTimeout == 0 || srv.WriteTimeout == 0 || srv.IdleTimeout == 0 {
 		t.Fatal("all server timeouts must be set")
 	}

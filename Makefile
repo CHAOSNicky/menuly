@@ -8,13 +8,14 @@ GOVULNCHECK_VERSION := v1.11.0
 # Build tools with the same Go toolchain as the module (go.mod is the single source).
 export GOTOOLCHAIN := go$(shell sed -n 's/^go //p' $(API)/go.mod)
 
-.PHONY: help dev-init dev-up dev-down check go-check go-lint go-test go-vuln web-check migrate rlscheck
+.PHONY: help dev-init dev-up dev-down check secrets-scan go-check go-lint go-test go-vuln web-check migrate rlscheck
 
 help:
 	@echo "make dev-init   create .env and dev/seaweedfs/s3.json from the examples (never overwrites)"
 	@echo "make dev-up     start local Postgres, object storage and mail capture"
 	@echo "make dev-down   stop local services (data volumes are kept)"
 	@echo "make check      run every CI check that does not need a database"
+	@echo "make secrets-scan  fail if a tracked file contains a private key"
 	@echo "make migrate    apply migrations to DATABASE_URL"
 	@echo "make rlscheck   verify row-level security on DATABASE_URL"
 
@@ -28,7 +29,14 @@ dev-up:
 dev-down:
 	docker compose down
 
-check: go-check web-check
+check: secrets-scan go-check web-check
+
+# Private keys never live in the repository (origin TLS key: Secrets Manager, see
+# docs/prep/origin-resilience-design.md §2). Fails on any tracked file with a PEM private-key header.
+secrets-scan:
+	@if git grep -I -n -E -e '-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----' -- . ; then \
+		echo "secrets-scan: private key found in tracked files (listed above)"; exit 1; \
+	else echo "secrets-scan: no private keys in tracked files"; fi
 
 go-check: go-lint go-test
 

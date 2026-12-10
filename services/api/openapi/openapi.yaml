@@ -4,7 +4,7 @@ info:
   version: 0.0.0
   summary: Contract-first API for the Menuly public menu, restaurant dashboard and admin dashboard.
   description: |
-    T2 skeleton: only the health endpoint is defined. Endpoints are added with
+    T2 skeleton: only the health endpoints are defined. Endpoints are added with
     the steps that implement them (doc 03 §12). Errors use RFC 9457 problem
     details.
   license:
@@ -18,36 +18,70 @@ tags:
   - name: operations
     description: Health and operational endpoints.
 paths:
-  /healthz:
+  /health/live:
     get:
-      operationId: getHealth
+      operationId: getHealthLive
       summary: Liveness check
-      description: Returns 200 when the process is serving requests. Never cached.
+      description: |
+        Returns 200 while the process is running and serving HTTP. Checks no
+        dependencies, so a database outage never triggers restarts. Used by the
+        container health check. Not routed through CloudFront.
       tags: [operations]
       responses:
         "200":
-          description: The process is healthy.
-          headers:
-            Cache-Control:
-              description: Always `no-store`.
-              schema:
-                type: string
+          description: The process is alive.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Health"
+                $ref: "#/components/schemas/Liveness"
+        "405":
+          description: Method not allowed.
+  /health/ready:
+    get:
+      operationId: getHealthReady
+      summary: Readiness check
+      description: |
+        Returns 200 only when every critical dependency check passes (currently
+        the database) and the process is not shutting down. Used to gate traffic
+        to a new instance or release. Never includes error details. Not routed
+        through CloudFront.
+      tags: [operations]
+      responses:
+        "200":
+          description: Ready to receive requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Readiness"
+        "503":
+          description: Not ready (a dependency check failed, or the process is draining).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Readiness"
         "405":
           description: Method not allowed.
 components:
   schemas:
-    Health:
+    Liveness:
       type: object
       additionalProperties: false
-      required: [status, version]
+      required: [status]
       properties:
         status:
           type: string
-          enum: [ok]
-        version:
+          enum: [alive]
+    Readiness:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
           type: string
-          description: Release identifier (git SHA in CI builds).
+          enum: [ready, not_ready, draining]
+        checks:
+          type: object
+          description: Result per critical dependency.
+          additionalProperties:
+            type: string
+            enum: [ok, unavailable]

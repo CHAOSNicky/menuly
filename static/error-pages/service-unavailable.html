@@ -1,0 +1,65 @@
+<!doctype html>
+<!--
+  Static error page served by CloudFront from S3 when the application origin is
+  unavailable (founder requirement 2026-12-10). Self-contained: no scripts, no
+  external resources. `pnpm error-pages:check` validates this and prints the
+  Content-Security-Policy (with the style hash) for the CloudFront response
+  headers policy.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Menuly is temporarily unavailable</title>
+    <style>
+      body {
+        margin: 0;
+        font-family:
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          "Noto Sans",
+          "Noto Sans Kannada",
+          "Noto Sans Devanagari",
+          "Noto Sans Tamil",
+          sans-serif;
+        background: #f7f7f5;
+        color: #1f1f1f;
+        line-height: 1.5;
+      }
+      main {
+        max-width: 32rem;
+        margin: 0 auto;
+        padding: 3rem 1.25rem;
+      }
+      h1 {
+        font-size: 1.5rem;
+        line-height: 1.3;
+        margin: 0 0 1rem;
+      }
+      p {
+        margin: 0 0 1rem;
+        font-size: 1.0625rem;
+      }
+      .note {
+        color: #4a4a4a;
+        font-size: 0.9375rem;
+      }
+      footer {
+        margin-top: 2rem;
+        color: #5c5c5c;
+        font-size: 0.8125rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Menuly is temporarily unavailable</h1>
+      <p>We are working to restore the service. Please try again in a few minutes.</p>
+      <p>If the problem continues, contact Menuly support.</p>
+      <footer>Menuly</footer>
+    </main>
+  </body>
+</html>

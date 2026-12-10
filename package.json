@@ -15,7 +15,8 @@
     "test": "pnpm -r run test",
     "build": "pnpm -r run build",
     "openapi:lint": "REDOCLY_TELEMETRY=off redocly lint services/api/openapi/openapi.yaml",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm openapi:lint && pnpm build"
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm openapi:lint && pnpm error-pages:check && pnpm build",
+    "error-pages:check": "node scripts/check-error-pages.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

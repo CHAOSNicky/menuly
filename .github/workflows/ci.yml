@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   go:
-    name: Go — format, vet, lint, test, vulnerabilities
+    name: Go — private keys, format, vet, lint, test, vulnerabilities
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -34,6 +34,8 @@ jobs:
         with:
           go-version-file: services/api/go.mod
           cache-dependency-path: services/api/go.sum
+      - name: No private keys in the repository
+        run: make secrets-scan
       - name: Format, vet and lint
         run: make go-lint
       - name: Unit tests (race detector)
@@ -87,7 +89,7 @@ jobs:
         run: go test -count=1 ./internal/dbcheck/
 
   web:
-    name: Front end — format, lint, typecheck, test, OpenAPI, build
+    name: Front end — format, lint, typecheck, test, OpenAPI, error pages, build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -111,5 +113,7 @@ jobs:
         run: pnpm test
       - name: OpenAPI lint
         run: pnpm openapi:lint
+      - name: Static error pages check
+        run: pnpm error-pages:check
       - name: Build
         run: pnpm build
