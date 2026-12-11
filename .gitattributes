@@ -1,3 +1,4 @@
 * text=auto eol=lf
 pnpm-lock.yaml linguist-generated=true -diff
 go.sum linguist-generated=true
+docs/prep/v1-evidence/** -text -diff

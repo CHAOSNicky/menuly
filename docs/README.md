@@ -18,7 +18,8 @@ Phase 1 design package. **Status:** the founder authorized T2 (repository and CI
 | 10 | [AWS infrastructure](10-aws-infrastructure-options.md) | Confirmed infrastructure (D-24, D-24a, D-24b, D-80), validation gates V1–V7 (not completed), operations decisions, residual risks, comparison history |
 | 11 | [Decision proposals A–E](11-open-decision-proposals.md) | A Sentry · B analytics privacy · C retention · D Workspace · E trial expiry — all decided 2026-12-10; kept as reasoning |
 | 12 | [Prerequisites and launch gates](12-prerequisites-and-launch-gates.md) | Consolidated prerequisites, stage-specific decisions and launch gates |
-| prep | [V1 Pricing Calculator inputs](prep/v1-pricing-calculator-inputs.md) | Input specification **accepted** (2026-12-11, R18); calculator run, exports and comparison outstanding; V1 not completed |
+| prep | [V1 Pricing Calculator inputs](prep/v1-pricing-calculator-inputs.md) | Input specification **accepted** (2026-12-11, R18); §7 result sheet filled in; V1 not completed |
+| prep | [V1 Pricing Calculator results](prep/v1-calculator-results.md) | Calculator evidence (Low, Expected, High; links; exports in `prep/v1-evidence/`) and comparison with doc 10 §0, **awaiting founder acceptance**; V1 not completed |
 | prep | [Doc 10 §6 desk review](prep/doc10-s6-desk-review.md) | Desk review required by D-24a before T3: **accepted** by the founder (2026-12-11, R17); no gate passed |
 | prep | [Origin resilience design](prep/origin-resilience-design.md) | **Approved design** (D-90, 2026-12-11; not built, not validated): health, ECS deploy/rollback/replacement, error pages, menu and QR fallback, origin certificate (D-81–D-88, D-24c, D-75a) |
 

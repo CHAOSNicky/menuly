@@ -480,7 +480,7 @@ Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light
 | CloudWatch custom metrics (EMF, CloudWatch agent and the canary's 3 default Synthetics metrics) | ~38 metrics, low cardinality (inventory in `prep/v1-pricing-calculator-inputs.md` §2d) | ~11–12 |
 | CloudWatch alarms | ~24 (inventory in V1 §2d) | ~2–3 |
 | CloudWatch dashboard | 1 (first 3 free) | 0–3 |
-| CloudWatch Synthetics canary | 1 canary every 5 min (~8,640 runs) checking all pilot restaurants | ~10–12 for runs, plus its underlying Lambda if charged separately (V1 P17b; verify); its 3 metrics are in the custom-metrics row, its logs in the CloudWatch Logs row and its artifacts in S3 |
+| CloudWatch Synthetics canary | 1 canary every 5 min (~8,640 runs) checking all pilot restaurants | ~10–12 for runs (V1 calculator, awaiting acceptance: 14.69 at 0.0017 per run in `ap-south-1`, plus 4.32 for its Lambda), plus its underlying Lambda if charged separately (V1 P17b; verify); its 3 metrics are in the custom-metrics row, its logs in the CloudWatch Logs row and its artifacts in S3 |
 | CloudFront and load-balancer/origin access logs in S3 | ~1–2 GB/month, 180-day lifecycle | < 1 |
 | CloudTrail (first management trail; `GetObject` data events on `cloudfront/` and `origin/`, D-89) | Management events: no charge; data events ~50,000/month (both environments) | 1–3 (storage of trail files and data events) |
 | Database storage for events, ops tables, snapshots | < 2 GB, inside the 20 GB RDS storage already priced in doc 10 §0 | 0 extra |

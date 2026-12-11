@@ -1,6 +1,6 @@
 # V1 — AWS Pricing Calculator inputs (preparation draft)
 
-**Status: INPUT SPECIFICATION ACCEPTED** by the founder on 2026-12-11 (R18), as at commit `9a98d9e`: the quantities here are the accepted planning inputs for the calculator run, including 38 production custom metrics with the canary's 3 default Synthetics metrics and the canary costs as separate entries (runs, metrics, logs, Lambda in P17b, S3 artifacts). The implementation checks stay required: the canary's actual memory and duration (P17b), its artifact count (P5) and the metrics it actually publishes (§2d). **This acceptance covers the inputs only.** The calculator estimate, its exports, the §7 comparison and the founder's acceptance of the figures are still outstanding, so **V1 is not completed and T3 stays blocked.** Prepared 2026-12-10 as preparation work authorized with T2; revised 2026-12-11 (R8: double counting removed, ECS and Secrets Manager rows; R9: CloudTrail data events decided; R10: temporary replacement capacity as its own lines P1b and S1b; R12: disk-usage metric and alarm for the image cache, so 31 custom metrics and 23 alarms in production, 11 metrics and 6 alarms in staging; R16: CloudTrail data events split per environment, billable Route 53 queries separated from free alias queries, production and staging KMS keys explicit, and a monitoring and edge inventory (§2d) that replaces the earlier metric and alarm counts; R17: the canary's three default Synthetics metrics counted as custom metrics, so 38 in production, and canary artifact writes added to P5). **V1 is not completed, and stays incomplete until the actual AWS Pricing Calculator estimate, its exports and the §7 comparison exist:** no figure here has been entered into or checked against the AWS Pricing Calculator, no AWS account was used, no resources were created and no costs were incurred. Quantities are planning assumptions taken from docs 09 and 10; they are not decisions. Unit prices are deliberately **not** stated: the calculator supplies them.
+**Status: INPUT SPECIFICATION ACCEPTED** by the founder on 2026-12-11 (R18), as at commit `9a98d9e`: the quantities here are the accepted planning inputs for the calculator run, including 38 production custom metrics with the canary's 3 default Synthetics metrics and the canary costs as separate entries (runs, metrics, logs, Lambda in P17b, S3 artifacts). The implementation checks stay required: the canary's actual memory and duration (P17b), its artifact count (P5) and the metrics it actually publishes (§2d). **This acceptance covers the inputs only.** **Calculator evidence produced 2026-12-11** (Low, Expected and High estimates, share links, CSV/PDF/JSON exports and the §7 comparison; details in [`v1-calculator-results.md`](v1-calculator-results.md)); it **awaits the founder's review and acceptance**, so **V1 is not completed and T3 stays blocked.** Prepared 2026-12-10 as preparation work authorized with T2; revised 2026-12-11 (R8: double counting removed, ECS and Secrets Manager rows; R9: CloudTrail data events decided; R10: temporary replacement capacity as its own lines P1b and S1b; R12: disk-usage metric and alarm for the image cache, so 31 custom metrics and 23 alarms in production, 11 metrics and 6 alarms in staging; R16: CloudTrail data events split per environment, billable Route 53 queries separated from free alias queries, production and staging KMS keys explicit, and a monitoring and edge inventory (§2d) that replaces the earlier metric and alarm counts; R17: the canary's three default Synthetics metrics counted as custom metrics, so 38 in production, and canary artifact writes added to P5). **V1 is not completed, and stays incomplete until the founder accepts the calculator figures:** the quantities here were entered into the AWS Pricing Calculator on 2026-12-11 (results in `v1-calculator-results.md`, §7 below); no AWS account was used, no resources were created and no costs were incurred. Quantities are planning assumptions taken from docs 09 and 10; they are not decisions. Unit prices are deliberately **not** stated: the calculator supplies them.
 
 **Purpose:** give the person running V1 every input needed to build one AWS Pricing Calculator estimate for the confirmed infrastructure (D-24, D-24a, D-24b, D-80, D-27), so the result can be compared with the doc 10 §0 estimate (production ≈ 79–103 USD/month, revised in R8; staging ≈ 15–30 USD/month).
 
@@ -244,24 +244,26 @@ Not CloudWatch alarms (counted as SNS messages in P13): notifications sent by th
 
 ---
 
-## 7. Result sheet (to fill in after running the calculator)
+## 7. Result sheet (filled in 2026-12-11; awaiting founder review)
+
+Figures are USD/month: the calculator estimate plus the lines it cannot take or prices net of a free allowance, priced from the AWS Price List API (results §3). Line-level detail, the reconciliation and the deviations from §1 are in [`v1-calculator-results.md`](v1-calculator-results.md).
 
 | Group | Doc 10 estimate (USD/month) | Calculator Low | Calculator Expected | Calculator High | Notes |
 |---|---|---|---|---|---|
-| Production | ≈ 79–103 (≈ 82–102 before R8) | | | | |
-| Staging (stopped when idle) | ≈ 15–30 | | | | |
-| Account-level | ≈ 0 | | | | |
-| **Total** | **≈ 94–133** | | | | |
-| Of which CloudTrail S3 data events (P12b production + S10 staging, D-89) | — | | | | Shown for information; included in the group totals above, once each |
-| Free tier effect (§6) | — | | | | Outside the baseline; not used in the comparison with doc 10 |
+| Production | ≈ 79–103 (≈ 82–102 before R8) | 92.89 | 100.27 | 134.18 | Calculator alone 89.38 / 96.24 / 122.69. Low and Expected inside the range; High 30 % above (stress scenario: 3× traffic, 10 GB logs, CPU credits) |
+| Staging (stopped when idle) | ≈ 15–30 | 15.97 | 20.08 | 28.96 | Calculator alone 15.86 / 19.97 / 28.80. Inside the range in all three |
+| Account-level | ≈ 0 | 0.00 | 0.00 | 0.00 | Not entered (two budgets without actions assumed free; verify) |
+| **Total** | **≈ 94–133** | **108.86** | **120.35** | **163.13** | Calculator alone 105.24 / 116.21 / 151.50 |
+| Of which CloudTrail S3 data events (P12b production + S10 staging, D-89) | — | 0.02 | 0.05 | 0.50 | Shown for information; included in the group totals above, once each |
+| Free tier effect (§6) | — | — | about −23 (indicative, unverified) | — | Outside the baseline; not used in the comparison with doc 10 (results §5) |
 
 | Evidence | Value |
 |---|---|
-| Calculator shareable link | |
-| Export file (CSV/PDF) stored at | |
-| Date run | |
-| Run by | |
-| Differences > 20% from doc 10, with cause | |
-| Founder decision on the result | |
+| Calculator shareable link | Low https://calculator.aws/#/estimate?id=037cc28031c9aa1e91d886082f5d4ebb6a5ef121 · Expected https://calculator.aws/#/estimate?id=a94939697ca631902e7b7d02d94eb10b0ef9a85f · High https://calculator.aws/#/estimate?id=7db58c8dc054519558d5ea6c2624e575891ecec8 (public links; expire after one year) |
+| Export file (CSV/PDF) stored at | `docs/prep/v1-evidence/Menuly-V1-{Low,Expected,High}.{csv,pdf,json}`, checksums in `docs/prep/v1-evidence/SHA256SUMS` |
+| Date run | 2026-12-11 |
+| Run by | Claude, automated through the calculator's web interface, for the founder; no AWS account used |
+| Differences > 20% from doc 10, with cause | High production (+30 %) and High total (+23 %): stress scenario traffic and logs. CloudFront High (+237 % over 8): traffic. Canary (runs 14.69 + Lambda 4.32) +58 % over doc 09's 10–12: `ap-south-1` run price 0.0017 and Lambda charged separately. Route 53 (−46 %) and ECR (−40 %): small absolute amounts. Results §4.1 |
+| Founder decision on the result | **Pending** |
 
 The 20% line above is only a prompt for explanation, not an acceptance rule; the acceptance threshold is the founder's decision.

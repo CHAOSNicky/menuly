@@ -20,6 +20,8 @@
 | Common components (§2), WAF deferred | ≈ 32–51 |
 | **Total** | **≈ 79–103** |
 
+**V1 calculator figures (2026-12-11, awaiting founder acceptance; this estimate is not changed by them):** production Low 92.89, Expected 100.27, High 134.18 USD/month; staging 15.97 / 20.08 / 28.96 ([`prep/v1-calculator-results.md`](prep/v1-calculator-results.md)).
+
 The total was ≈ 82–102 before R8; §2 now counts CloudTrail, S3 log storage and database event storage once (they were also in the observability line) and adds the Secrets Manager secret (D-24c).
 
 Burstable CPU: image processing on `t4g.small` (2 vCPU burstable, 2 GiB) may exhaust CPU credits or memory; V3 decides whether the size holds. Staging is extra (§5: same shape, stopped when idle, ≈ 15–30 per month, D-24b).
