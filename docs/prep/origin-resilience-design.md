@@ -570,7 +570,7 @@ ECS on the EC2 launch type has no separate charge (§1). The design adds:
 - two CloudWatch alarms for interrupted runs, Auto Scaling group metrics, and one standard SSM parameter (§3.8.4);
 - one disk-usage custom metric and one alarm per environment for the image cache (§3.3);
 - **R19 (D-91):** the staging Elastic IP is billed only while staging runs (§1); the design's alarms (§2.3, §3.3, §3.8.4, §5.3) are all kept among the 12 production alarms of doc 09 §7.2;
-- CloudTrail `GetObject` data events on the CDN and origin log prefixes (D-89).
+- CloudTrail `GetObject` data events on the CDN and origin log prefixes and, from R21, the CloudWatch Logs export prefix (D-89).
 
 Origin groups and custom error responses have no separate CloudFront charge to my knowledge (verify). All of these are rows in the V1 sheet. V1 remains **not completed** until the founder accepts the calculator figures (R19 inputs).
 

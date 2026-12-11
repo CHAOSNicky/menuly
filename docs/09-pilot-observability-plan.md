@@ -382,7 +382,7 @@ Every S1/S2 event and every triggered S1/S2 alarm gets a GitHub `type/incident` 
 | Trail | What it records | Integrity |
 |---|---|---|
 | `audit_logs` | All Class A domain events | Application roles have no `UPDATE`/`DELETE`; only the migrator owns the table |
-| AWS CloudTrail | All AWS management actions (IAM, S3 policy, RDS, compute). S3 data events: read-only `GetObject` on the logs bucket prefixes `cloudfront/` and `origin/` only (D-89), so log deliveries, the trail's own files and every other bucket create no data events | Trail to the logs bucket under `cloudtrail/` (kept 1 year), log file validation on |
+| AWS CloudTrail | All AWS management actions (IAM, S3 policy, RDS, compute). S3 data events: read-only `GetObject` on the logs bucket prefixes `cloudfront/`, `origin/` and `cloudwatch/` only (D-89; `cloudwatch/` added R21), so log deliveries, exports, the trail's own files and every other bucket create no data events | Trail to the logs bucket under `cloudtrail/` (kept 1 year), log file validation on |
 | RDS logs | `log_connections`, `log_disconnections`, DDL statements (`log_statement = 'ddl'`) exported to CloudWatch Logs | 180 days (30 in CloudWatch Logs, then S3 exports, §5.2) |
 | Break-glass access | Any human database session requires a `type/engineer-intervention` issue opened before access, read-only role by default, write role only with founder approval recorded in the issue | Reviewed weekly against RDS connection logs |
 | GitHub | Code, deploys (`release.deployed`), issue history | GitHub's own history |
@@ -494,7 +494,7 @@ Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light
 | CloudWatch dashboard | None in phase 1 (D-91) | 0 |
 | CloudWatch Synthetics canary | 1 canary every 15 min (~2,880 runs, D-91) checking all pilot restaurants | ~4.9 for runs (0.0017 per run in `ap-south-1`) plus ~1.4 for its Lambda execution (V1 P17b); its 3 metrics are in the custom-metrics row, its logs in the CloudWatch Logs row and its artifacts in S3 |
 | CloudFront and load-balancer/origin access logs in S3 | ~1–2 GB/month, 180-day lifecycle | < 1 |
-| CloudTrail (first management trail; `GetObject` data events on `cloudfront/` and `origin/`, D-89) | Management events: no charge; data events ~50,000/month (both environments) | 1–3 (storage of trail files and data events) |
+| CloudTrail (first management trail; `GetObject` data events on `cloudfront/`, `origin/` and `cloudwatch/`, D-89) | Management events: no charge; data events ~50,000/month (both environments) | 1–3 (storage of trail files and data events) |
 | Database storage for events, ops tables, snapshots | < 2 GB, inside the 20 GB RDS storage already priced in doc 10 §0 | 0 extra |
 | Pre-migration snapshots (RDS backup storage, V1 P3) and monthly portable exports (S3, V1 P5) | ~5–15 GB | 1–2 |
 | SNS email | Few hundred messages | ~0 |

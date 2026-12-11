@@ -103,7 +103,7 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
 **Other**
 - [ ] Upload test corpus passes (oversize, wrong type, polyglot, decompression bomb, HEIC).
 - [ ] CSP and security headers verified on all hosts; HSTS on.
-- [ ] AWS root MFA, least-privilege roles, CloudTrail on, with `GetObject` data events only on the CDN and origin log prefixes (D-89); application secrets only in SSM Parameter Store (D-24b) and the origin certificate and key only in Secrets Manager, readable only by the API task role (D-24c); staging and production IAM roles, OIDC roles and OpenTofu state separated in the one account (D-80).
+- [ ] AWS root MFA, least-privilege roles, CloudTrail on, with `GetObject` data events only on the CDN and origin log prefixes and the CloudWatch Logs export prefix `cloudwatch/` (D-89, R21); application secrets only in SSM Parameter Store (D-24b) and the origin certificate and key only in Secrets Manager, readable only by the API task role (D-24c); staging and production IAM roles, OIDC roles and OpenTofu state separated in the one account (D-80).
 - [ ] Dependency scan clean of known critical issues.
 
 ### G4 — Product correctness (must-pass criteria, doc 08)
