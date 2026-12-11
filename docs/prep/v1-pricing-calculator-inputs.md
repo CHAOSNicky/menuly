@@ -1,6 +1,6 @@
 # V1 — AWS Pricing Calculator inputs (preparation draft)
 
-**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2; revised 2026-12-11 (R8: double counting removed, ECS and Secrets Manager rows; R9: CloudTrail data events decided; R10: temporary replacement capacity as its own lines P1b and S1b; R12: disk-usage metric and alarm for the image cache, so 31 custom metrics and 23 alarms in production, 11 metrics and 6 alarms in staging; R16: CloudTrail data events split per environment, billable Route 53 queries separated from free alias queries, production and staging KMS keys explicit, and a monitoring and edge inventory (§2d) that replaces the earlier metric and alarm counts). **Awaiting the founder's review and explicit acceptance;** T3 stays blocked until then (D-24a). **V1 is not completed, and stays incomplete until the actual AWS Pricing Calculator estimate, its exports and the §7 comparison exist:** no figure here has been entered into or checked against the AWS Pricing Calculator, no AWS account was used, no resources were created and no costs were incurred. Quantities are planning assumptions taken from docs 09 and 10; they are not decisions. Unit prices are deliberately **not** stated: the calculator supplies them.
+**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2; revised 2026-12-11 (R8: double counting removed, ECS and Secrets Manager rows; R9: CloudTrail data events decided; R10: temporary replacement capacity as its own lines P1b and S1b; R12: disk-usage metric and alarm for the image cache, so 31 custom metrics and 23 alarms in production, 11 metrics and 6 alarms in staging; R16: CloudTrail data events split per environment, billable Route 53 queries separated from free alias queries, production and staging KMS keys explicit, and a monitoring and edge inventory (§2d) that replaces the earlier metric and alarm counts; R17: the canary's three default Synthetics metrics counted as custom metrics, so 38 in production, and canary artifact writes added to P5). **Awaiting the founder's review and explicit acceptance;** T3 stays blocked until then (D-24a). **V1 is not completed, and stays incomplete until the actual AWS Pricing Calculator estimate, its exports and the §7 comparison exist:** no figure here has been entered into or checked against the AWS Pricing Calculator, no AWS account was used, no resources were created and no costs were incurred. Quantities are planning assumptions taken from docs 09 and 10; they are not decisions. Unit prices are deliberately **not** stated: the calculator supplies them.
 
 **Purpose:** give the person running V1 every input needed to build one AWS Pricing Calculator estimate for the confirmed infrastructure (D-24, D-24a, D-24b, D-80, D-27), so the result can be compared with the doc 10 §0 estimate (production ≈ 79–103 USD/month, revised in R8; staging ≈ 15–30 USD/month).
 
@@ -53,7 +53,7 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | | | CloudFront KeyValueStore | 1 store (< 1 MB); reads ≤ **2.25 million/month** | Only the wildcard function reads the store (retired-slug map, D-02); the other functions do not, so reads follow wildcard invocations, not all invocations |
 | | | Real-time logs | Off | Standard logs to S3 only (doc 09) |
 | P5 | Amazon S3 Standard | Storage | 60 GB-month | All S3 storage of the environment; breakdown in §2b (counted once) |
-| | | PUT/COPY/POST/LIST requests | 120,000/month | Uploads, renditions, publish copies, log delivery, ~20,000 fallback-copy writes (D-86) |
+| | | PUT/COPY/POST/LIST requests | 150,000/month | Uploads, renditions, publish copies, log delivery, ~20,000 fallback-copy writes (D-86), ~26,000 canary artifact writes (8,640 runs × about 3 objects; confirm the canary's actual artifact count) |
 | | | GET/SELECT requests | 320,000/month | CloudFront cache misses for images and bundles, ~20,000 `HeadObject` before fallback writes, nightly log reads |
 | | | Data transfer to CloudFront | 0 (no charge) | |
 | | | Versioning | On for the private bucket (included in storage figure) | Doc 03 §8 |
@@ -73,11 +73,11 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | | | Data transfer | 0 (same-region pull) | |
 | P11 | Amazon CloudWatch | Logs ingested | 3 GB/month | Doc 09 §10 (1–3 GB) |
 | | | Logs stored | 18 GB-month (180-day retention) | D-49 working value; an upper bound if stored size is billed compressed (check in the calculator) |
-| | | Custom metrics | **35** | Inventory in §2d (doc 09 EMF ≈ 30 plus 5 named metrics) |
+| | | Custom metrics | **38** | Inventory in §2d: doc 09 EMF ≈ 30, 5 named metrics, and the canary's 3 default Synthetics metrics (`SuccessPercent`, `Duration`, `Failed`), which are charged as custom metrics |
 | | | Standard alarms | **24** | Inventory in §2d |
 | | | Auto Scaling group metrics | Enabled on this group (1-minute); not entered | No published charge (verify); the staging group is the same (S6). Drive the interrupted-replacement alarm |
 | | | Dashboards | 1 | |
-| | | Synthetics canary runs | 8,640/month (one canary every 5 min) | Doc 09 §10; production only. Its underlying Lambda is P17b; its logs are inside "Logs ingested"; its artifacts are in P5 |
+| | | Synthetics canary runs | 8,640/month (one canary every 5 min) | Doc 09 §10; production only. Each canary cost is entered once (§2d): runs here; its 3 default metrics in "Custom metrics"; its logs in "Logs ingested" and "Logs stored"; its Lambda in P17b; its artifacts in P5 (storage and PUTs) |
 | P12 | AWS CloudTrail | Management events | First trail (no charge) | D-70; trail files stored in the logs bucket are in P5 |
 | P12b | AWS CloudTrail (production) | S3 data events | **Included in the baseline. Production logs bucket only:** read-only `GetObject` on `cloudfront/` and `origin/`: **Expected 45,000/month** (Low 20,000, High 450,000). Staging is S10; no data events on any other bucket or prefix | **D-89, Confirmed (R9)**. Volume is mainly the nightly `analytics.cdn_rollup` reads (3 days of log files per night). One trail in the account (D-70, D-80) records both environments, but each environment's events are entered once, on its own line; together 50,000/month Expected, as in doc 09 §10 |
 | P13 | Amazon SNS | Email notifications | 500/month | Alarm emails |
@@ -103,7 +103,7 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | S4 | Amazon CloudFront | Data transfer / requests | 1 GB, 50,000 requests | Staging distributions (`*.staging`, `app.staging`, `admin.staging`, `staging.`) |
 | | | CloudFront Functions / KeyValueStore | ≤ 50,000 invocations; 1 staging store, reads ≤ 45,000 | Same rules as P4: one function per request at most; only the wildcard function reads the store |
 | S5 | Amazon S3 | Storage / requests | 5 GB-month; 10,000 PUT; 20,000 GET | |
-| S6 | Amazon CloudWatch | Logs / metrics / alarms | 0.5 GB logs; **6 metric-months** (the 35 metrics of §2d, sent only while staging runs: 35 × 120 h / 730 h; High 12); **6 alarms** (§2d) | Metrics are charged pro rata by the hours they are sent (verify); alarms are charged whether or not data arrives. No canary on staging. Auto Scaling group metrics: no published charge (verify) |
+| S6 | Amazon CloudWatch | Logs / metrics / alarms | 0.5 GB logs; **6 metric-months** (the 35 non-canary metrics of §2d, sent only while staging runs: 35 × 120 h / 730 h; High 12; staging has no canary, so no Synthetics metrics); **6 alarms** (§2d) | Metrics are charged pro rata by the hours they are sent (verify); alarms are charged whether or not data arrives. No canary on staging. Auto Scaling group metrics: no published charge (verify) |
 | S7 | AWS KMS (staging) | Customer managed keys / requests | **1 staging key** (e.g. `menuly-staging`); 10,000 requests/month | Separate from the production key (D-80); same uses as P8. Requests while staging runs and during tests |
 | S8 | Amazon SES | Emails | 200/month | |
 | S9 | AWS Secrets Manager / Lambda | 1 secret; ~10 renewals/month | D-24c (separate staging secret and key, D-80) | |
@@ -146,9 +146,12 @@ In doc 10 §2 (corrected in R8) CloudTrail and log storage appear only in the ob
 | Origin certificate days to expiry, emitted by the API (design §2.3) | | 1 |
 | Menu fallback write failures (design §5.3; doc 09 `public_snapshot.fallback_write_failed`) | | 1 |
 | Replacement run-record age (design §3.8.4) | Publisher not yet designed (see the note below) | 1 |
-| **Total** | | **35** |
+| CloudWatch Synthetics, one canary (doc 09 §5.5): default canary metrics, charged as custom metrics per the CloudWatch pricing page | `SuccessPercent`, `Duration`, `Failed` (dimension `CanaryName`) | 3 |
+| **Total** | | **38** |
 
-Not entered as custom metrics (AWS-published metrics with no custom-metric charge; verify for Synthetics): EC2, EBS, RDS, SES, CloudFront default metrics, Lambda, ECS service CPU and memory (Container Insights off), Auto Scaling group metrics, Synthetics canary metrics.
+**Canary metric configuration (to confirm when the canary is built):** the count of 3 assumes one canary that publishes only its default metrics. Synthetics can also publish optional metrics: per-step success and duration, HTTP 2xx/4xx/5xx and failed-request counts, and aggregated copies without the `CanaryName` dimension. Each one left on is another custom metric; per-step metrics for one step per pilot restaurant would add about 20. The canary's configuration therefore turns the optional metrics off, unless a later decision needs one, and the count is checked against the metrics the canary actually publishes.
+
+Not entered as custom metrics (AWS-published metrics with no custom-metric charge): EC2, EBS, RDS, SES, CloudFront default metrics, Lambda, ECS service CPU and memory (Container Insights off), Auto Scaling group metrics (verify). Synthetics canary metrics **are** entered (above).
 
 **Standard alarms (production):**
 
@@ -173,7 +176,7 @@ Not CloudWatch alarms (counted as SNS messages in P13): notifications sent by th
 |---|---|---|
 | CloudFront Functions invocations | P4 (production), S4 (staging) | At most one viewer-request function per request, so invocations ≤ requests of that environment |
 | KeyValueStore reads | P4, S4 | Only the wildcard function reads the store, so reads ≤ wildcard invocations |
-| Canary | P11 (runs), P17b (Lambda), P11 logs, P5 artifacts | Production only; each cost in one line |
+| Canary | Runs: P11 "Synthetics canary runs". Metrics: P11 "Custom metrics" (3 of 38). Logs: P11 "Logs ingested" and "Logs stored". Lambda: P17b. Artifacts: P5 storage and PUTs | Production only; each of the five costs in exactly one line. The canary alarms (public menu down, canary no data) are among the 24 alarms; no other alarm is added |
 | CloudTrail data events | P12b (production), S10 (staging) | Each environment's logs bucket in its own line; one trail |
 | Route 53 | P6 only | One hosted zone for both environments; alias queries not entered |
 | KMS | P8 (production key), S7 (staging key) | One key per environment |
@@ -232,7 +235,7 @@ Not CloudWatch alarms (counted as SNS messages in P13): notifications sent by th
 | Item | What to check |
 |---|---|
 | CloudFront always-free allowance | Whether a monthly data-transfer, request and CloudFront Functions allowance applies to this account; if so, P4 may be near zero at pilot volumes |
-| CloudWatch free allowance | Whether the free custom metrics, alarms, logs and canary runs apply; the baseline still enters all 35 metrics, 24 alarms and 8,640 runs |
+| CloudWatch free allowance | Whether the free custom metrics, alarms, logs and canary runs apply; the baseline still enters all 38 metrics, 24 alarms and 8,640 runs |
 | KMS, Lambda, S3, SES, EventBridge free allowances | Whether each applies to this account and region; the baseline enters full requests and invocations (P8, S7, P17, P17b) |
 | New-account credits or free plan | Whether the account has credits; record them but **exclude** them from the comparison, because they expire |
 | Data transfer out to internet | Monthly free allowance across services |
