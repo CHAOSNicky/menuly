@@ -2,8 +2,8 @@
 
 **Product:** Menuly (domain `menuly.co.in`; customer-facing brand Menuly; legal entity name an open input, D-33)
 **Phase:** 1 (built thin release first, D-29)
-**Last updated:** 2026-12-11, after the founder's documentation review (R24; decision statuses per `07-decision-register.md`; open questions in its §2.4)
-**Legend:** **[C]** confirmed (handover or founder response; see `07-decision-register.md`) · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (none remain except the D-33 entity name; legal and validation gates are in doc 07 §2)
+**Last updated:** 2026-12-11, after the founder's answers to the R24 questions (R25; decision statuses per `07-decision-register.md`)
+**Legend:** **[C]** confirmed (handover or founder response; see `07-decision-register.md`) · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (none remain; open inputs: the D-33 entity name and the D-93 pilot terms; legal and validation gates are in doc 07 §2)
 **Build marker:** each epic shows **Thin release: Yes / Partial / Later**. "Later" means still in Phase 1, built after the pilot validates the core workflow. Nothing is removed from Phase 1 (D-29).
 
 Requirements are numbered `FR-<epic>.<n>`. Acceptance criteria (AC) are written so they can become automated tests.
@@ -70,7 +70,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - Restaurant managers or the internal team prepare governed changes as drafts and submit them for owner approval; Staff do not edit governed content (D-41).
 - When the **owner** edits governed content, they choose **"Save Changes & Approve"** (approves that exact version) or **"Save as Draft"** (D-11).
 - Each approval records: approver identity, timestamp, the exact approved version (revision ID + content hash), channel, and audit history.
-- **External approvals** (e.g. WhatsApp) may be recorded by authorized internal employees with evidence. The owner is recorded as approver; the employee is recorded as recorder and is never the approver (D-12).
+- **External approvals** (e.g. WhatsApp) may be recorded by authorized internal employees with evidence. The owner is recorded as approver; the employee is recorded as recorder and is never the approver (D-12). **Exception (D-12, amended R25):** dietary and allergen data are approved only in-app by the Owner.
 - Translations: during onboarding the owner selects the languages they will review and approve; the Menuly team approves the remaining languages; status is per language and changes to the selection are audited (D-51, D-64). English is canonical; an English change marks affected translations outdated until re-approved (D-17).
 
 ### 4.4 Publishing rules **[C]**
@@ -94,11 +94,14 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-1.9 Every protected action authorized server-side. **[C]**
 - FR-1.10 Google login and public self-registration are out of the thin release. **[C]**
 - FR-1.11 Both dashboards (restaurant and admin) are available in English and Kannada before the pilot; the user chooses the UI language. **[C]** D-28
+- FR-1.12 Owners can enrol an optional authenticator-app second factor (TOTP, RFC 6238) with 10 single-use recovery codes, using the same implementation as FR-1.8; once enrolled it is required at every Owner login. Recovery by a Platform Owner after identity verification, with session revocation and audit **[R]**. **[C]** D-36 (amended R25)
 
 **AC**
 - A user without access to restaurant X receives 404 for any `/api/restaurants/X/...` endpoint.
 - A Staff user cannot invoke a capability their role lacks, even via direct API calls.
 - An internal user without enrolled TOTP cannot reach any admin endpoint except enrollment.
+- An Owner with an enrolled TOTP factor cannot reach any restaurant endpoint until the second factor is verified in that session.
+- A restaurant user of a restaurant whose recovery period has ended, or that is churned, cannot start or keep a dashboard session (D-04b, D-31).
 - An `admin.menuly.co.in` session cookie is never sent to `app.menuly.co.in` or to any restaurant subdomain.
 
 ### E2 — Restaurant accounts and onboarding — Thin release: **Yes**
@@ -164,11 +167,12 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 - FR-6.6 External approvals are recorded only by Platform Owners and Menuly Admins (D-12, D-41a); the recorder can never be stored as approver.
 - FR-6.7 Changes requested return the target to `draft` with the comment, and notify the preparer.
 - FR-6.8 Owner is notified by email when a review request is waiting; WhatsApp/SMS reconsidered after the pilot. **[C]** D-35
-- FR-6.9 Dietary/allergen verification is an owner approval (in-app or external with evidence). **[C]**
+- FR-6.9 Dietary/allergen verification is an **in-app** Owner approval: a revision that sets or changes the dietary class, the Jain-friendly or Vegan attributes, the allergen state or allergen codes cannot be approved externally. **[C]** D-12 (amended R25), D-16
 
 **AC**
 - Approving a revision changes nothing on the public menu until an internal user publishes.
 - An external approval without evidence, or with the recorder as approver, is rejected.
+- An external approval of a revision that sets or changes dietary or allergen data is rejected.
 - Editing an approved revision creates a new draft; the approval does not carry over.
 
 ### E7 — Photography and media operations — Thin release: **Yes** **[C]** D-66
@@ -213,6 +217,8 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 - FR-9.7 Unpublish/pause menu (internal). **[C]**
 - FR-9.8 The first successful full publish records `first_published_at` and starts the 30-day trial. **[C]** D-05
 - FR-9.10 Emergency purge: a Menuly Admin can trigger a **targeted** CloudFront invalidation for a restaurant (incorrect prices, harmful content, serious compliance issues); each purge is audited; broad `/*` invalidation is not the normal process. **[C]** D-46
+- FR-9.11 Daily price digest: each morning the Owner receives an email listing the previous day's price changes made by Staff and Managers (item, label, old and new price, who, when); no email on days without such changes. **[C]** D-41 (R25); schedule **[R]**
+- FR-9.12 Restaurant emergency path: Owners and Managers can hide an item already on the public menu instantly with a fast update (item visibility), and every restaurant role can mark it unavailable with the "hide" display rule; Menuly then corrects the content, publishes after Owner approval and purges the cache if needed (FR-9.10). **[C]** D-94; role assignment **[R]**
 - *(FR-9.9 is not used; requirement IDs are stable and never renumbered.)*
 
 **AC**
@@ -253,9 +259,11 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 
 - FR-13.1 Plan configured as data; price TBD; trial length 30 days stored as data. **[C]** D-05
 - FR-13.2 Trial starts at first successful full publish; later publications do not restart it. **[C]**
-- FR-13.3 Trial expiry **[C]** D-04: after the 30-day trial the public menu is paused (neutral paused page via the same QR), the dashboard becomes read-only, data and photos are preserved; a 30-day recovery period follows in which the restaurant can subscribe and reactivate without rebuilding; permanent deletion follows a separate retention and legal policy. No deletion is implemented (D-31). The pause is **automatic at day 30, always, with no extensions**; when the recovery period ends without a subscription the menu stays paused and the dashboard read-only, and a Menuly Admin can still reactivate. A lapsed paid subscription gets a 7-day grace period with the menu live and notices to the owner, then the same pause. **[C]** D-04. The owner sees the trial end date in the dashboard.
+- FR-13.3 Trial expiry **[C]** D-04: after the 30-day trial the public menu is paused (neutral paused page via the same QR), the dashboard becomes read-only, data and photos are preserved; a 30-day recovery period follows in which the restaurant can subscribe and reactivate without rebuilding; permanent deletion follows a separate retention and legal policy. No deletion is implemented (D-31). The pause is **automatic at day 30, always, with no extensions**; when the recovery period ends without a subscription the menu stays paused, restaurant users lose dashboard access (sessions revoked; login shows a paused notice), data is kept, export is offered on request (D-31), and a Menuly Admin can still reactivate, which restores access (D-04b, amended R25). A lapsed paid subscription gets a 7-day grace period with the menu live and notices to the owner, then the same pause. **[C]** D-04. The owner sees the trial end date in the dashboard.
 - FR-13.4 Photography service records with separate payment status and usage-rights status, agreement reference, and founder-approved exceptions. **[C]** D-22
 - FR-13.5 Payments and subscription status recorded manually; gateway and recurring billing chosen after pricing and terms are set. **[C]** D-39. Setup/photography packages and reminders: **Later**.
+- FR-13.6 Pilot terms: before the first pilot publication the founder sets the pilot terms (a pilot price, or ₹0 for a fixed pilot period); they are recorded for each pilot restaurant as a subscription on a pilot plan, so a restaurant with agreed terms does not pause at day 30. **[C]** D-93
+- FR-13.7 `churned` is set only manually by a Menuly Admin, with a reason, when a restaurant leaves; it behaves like a paused restaurant after its recovery period (neutral paused page, no restaurant dashboard access, data kept); a Menuly Admin can reactivate. **[C]** D-31 (R25)
 
 ### E14 — Platform operations — Thin release: **Yes**
 
@@ -269,7 +277,7 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 ## 6. Non-functional requirements
 
 ### 6.1 Public menu performance budget **[C]** (doc 08)
-Mid-range Android, throttled slow 4G: LCP ≤ 2.5 s; first-load JS ≤ 120 KB gzip; snapshot ≤ 60 KB gzip for 150 items; total first-load transfer ≤ 300 KB with first-viewport images ≤ 100 KB (D-92); lazy responsive images; fast-update propagation p95 ≤ 60 s.
+Mid-range Android, throttled slow 4G: LCP ≤ 2.5 s; first-load JS ≤ 120 KB gzip; snapshot ≤ 60 KB gzip for 150 items; a 300-item test menu also passes with snapshot ≤ 120 KB gzip and LCP ≤ 2.5 s (D-65, R25); total first-load transfer ≤ 300 KB with first-viewport images ≤ 100 KB (D-92); lazy responsive images; fast-update propagation p95 ≤ 60 s.
 
 ### 6.2 Accessibility
 WCAG 2.1 AA for the public menu; touch targets ≥ 44 px; dietary markers use shape + colour + text.
@@ -278,7 +286,7 @@ WCAG 2.1 AA for the public menu; touch targets ≥ 44 px; dietary markers use sh
 Chrome Android, Safari iOS, Samsung Internet (last two majors); in-app browsers of common QR scanners and UPI apps; dashboards on current desktop and mobile browsers.
 
 ### 6.4 Security **[C]**
-Capability-based authorization; tenant isolation; mandatory internal 2FA; secure uploads; HTTPS/HSTS; rate limiting; host-only cookies; separate admin and app auth boundaries; audit logs; private originals; least-privilege IAM; no secrets in logs.
+Capability-based authorization; tenant isolation; mandatory internal 2FA; optional Owner 2FA (D-36, R25); secure uploads; HTTPS/HSTS; rate limiting; host-only cookies; separate admin and app auth boundaries; audit logs; private originals; least-privilege IAM; no secrets in logs.
 
 ### 6.5 Reliability **[C]**
 Point-in-time recovery, monthly portable exports, four restore drills before launch; `stale-if-error` so customers keep seeing the last published menu for up to 24 hours during an origin outage **[C]** D-46. Availability target 99.5% monthly during pilot.
@@ -297,7 +305,7 @@ RDS Single-AZ with 14-day point-in-time recovery; RPO ≤ 15 minutes; RTO ≤ 4 
 
 ## 7. Assumptions (to be confirmed)
 
-1. Pilot restaurants have fewer than ~300 items each. The performance budgets (§6.1) are set for 150 items; how larger menus are tested is open (register §2.4 Q10).
+1. Pilot restaurants have fewer than ~300 items each. The performance budget (§6.1) is tested at 150 items and with a 300-item test menu (D-65, R25).
 2. INR is the only currency.
 3. The internal team is small (≤ 10 people) during the pilot.
 4. Email is acceptable for invitations, password reset and review notifications.

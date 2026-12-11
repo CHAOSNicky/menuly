@@ -1,7 +1,7 @@
 # 03 — System Architecture
 
-**Last updated:** 2026-12-11, after the founder's documentation review (R24; statuses per `07-decision-register.md`).
-**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (`07-decision-register.md`; open: the D-33 entity name and the questions raised in R24, register §2.4).
+**Last updated:** 2026-12-11, after the founder's answers to the R24 questions (R25; statuses per `07-decision-register.md`).
+**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (`07-decision-register.md`; open: the D-33 entity name and the D-93 pilot terms, both inputs).
 
 ---
 
@@ -122,9 +122,11 @@ request
  → rate limit (per IP/route; per account on auth endpoints)
  → session authentication (host-specific cookie → session → user)
  → internal users: require completed TOTP for the session
+ → Owners with an enrolled TOTP factor: require completed TOTP for the session (D-36, R25)
  → CSRF: exact Origin match + custom header on unsafe methods
  → tenant resolution: /api/restaurants/{rid}/...
-     · restaurant user: active membership(user, rid)
+     · restaurant user: active membership(user, rid), and the restaurant's dashboard access not closed
+       (recovery period ended or churned → paused notice only, D-04b, D-31)
      · internal user: internal access policy (currently "all restaurants"; "assigned only" supported)
      · no access → 404
  → capability check, e.g. catalog.price.update, content.approve, publishing.publish
@@ -188,6 +190,7 @@ sequenceDiagram
 ### 7.3 Caching **[C]** D-70, D-46 (24 h window, targeted purge)
 - `GET /api/public/menus/{slug}` **[R]** (the slug in the path must equal the slug of the viewer host, otherwise 404; checked at the edge by the CloudFront Function and again by the API; no query parameters): `Cache-Control: public, max-age=0, s-maxage=30, stale-while-revalidate=15, stale-if-error=86400` (24 h, **[C]** D-46) and an `ETag`. Propagation target p95 ≤ 60 s without invalidations (D-65): the worst case is the fast-update debounce (5 s) plus snapshot rendering plus `s-maxage` (30 s) plus `stale-while-revalidate` (15 s), about 52 s; the probe (`ops.propagation_probe`) measures it. The former value `stale-while-revalidate=60` allowed about 95 s and was corrected in R24 (**[R]**). If the origin fails, CloudFront keeps serving the last published snapshot for up to the `stale-if-error` window. The cached response is always a published, public-safe snapshot, so it is safe to serve; the risk is staleness of prices/availability, which the bounded window limits.
 - **Emergency purge [C] D-46:** a Menuly Admin triggers a **targeted** invalidation for one restaurant (incorrect prices, harmful content, serious compliance issues); the action is audited (`cdn.invalidation_requested` / `cdn.invalidation_completed`). Broad `/*` invalidation is not the normal process. Design **[R]**: CloudFront invalidates by path and cannot target a `Host` value, so the public menu API carries the slug in its path and the purge invalidates `/api/public/menus/{slug}*`; harmful images are purged by their content-addressed `/img/{key}` paths. Runbook: fix the content first (rollback or fast update), check the origin is healthy (a purge during an origin outage removes the stale copy customers would otherwise see), then purge. Feasibility is part of V2.
+- **Restaurant emergency path [C] D-94:** publishing stays internal. Out of hours a restaurant hides a wrong or harmful item at once with a fast update (item visibility, Owner and Manager **[R]**; or unavailable with the `hide` display rule, all restaurant roles), which reaches the public menu within the propagation target; Menuly then corrects the content, publishes after Owner approval and purges if needed.
 - **Slug change [C] D-02:** the old host permanently redirects to the new host. Mechanism **[R]**: a CloudFront Function with a key-value map of retired → current slugs returns `301` at the edge for the old public host; the map is updated when a slug changes; old slugs are never reused. Verified in V2.
 - `/q/*`: `Cache-Control: no-store`; every open reaches the API and is logged.
 - **Origin outage fallback [C] D-86 (requirement), design approved D-90 (not built)** (`prep/origin-resilience-design.md` §5): `stale-if-error` covers only objects still in the edge cache, and CloudFront may evict them before 24 h. The worker therefore writes each successfully rendered public snapshot to a private S3 fallback copy after the database commit (never before, so a failed render keeps the previous copy). A CloudFront origin group serves `/api/public/menus/*` and `/q/*` from that copy when the API origin fails (connection failure, timeout, 500/502/503/504). The slug/host check runs in the CloudFront Function at the edge so the fallback can never serve another restaurant's menu. Tested with a warm, an expired and an evicted cache entry (doc 12 G6).
@@ -227,11 +230,12 @@ Postgres-backed queue (River) **[R]**: transactional enqueue, retries, unique/de
 | `publishing.full_publish` | Publisher confirms (runs build + copy + render) |
 | `publishing.fast_render` | Price/availability change (unique per restaurant, 5 s debounce) |
 | `notify.email` | Invitations, resets, review requests |
+| `notify.price_digest` | Daily 07:00 IST **[R]**: emails each Owner the previous day's price changes made by Staff and Managers, read from the audit log; nothing sent when there were none (**[C]** D-41, R25) |
 | `ops.propagation_probe` | Hourly |
 | `ops.reconciliation` | Daily 04:00 IST |
 | `ops.cdn_rollup` | Nightly |
 | `ops.weekly_report` | Monday 06:00 IST |
-| `billing.trial_dates` | On first publish: records trial dates. Daily: sends reminders before the trial ends; **pauses the public menu automatically at day 30** unless a subscription is recorded (no extensions); at the end of the recovery period sets the dashboard read-only and keeps the menu paused (Menuly Admin can reactivate); starts a 7-day grace period for a lapsed paid subscription (menu live, owner notices) and then pauses (**[C]** D-04). Each pause renders a paused-state snapshot and is audited |
+| `billing.trial_dates` | On first publish: records trial dates. Daily: sends reminders before the trial ends; **pauses the public menu automatically at day 30** unless a subscription is recorded (no extensions); at the end of the recovery period closes restaurant users' dashboard access (sessions revoked, login shows a paused notice) and keeps the menu paused (Menuly Admin can reactivate, which restores access; D-04b amended R25); starts a 7-day grace period for a lapsed paid subscription (menu live, owner notices) and then pauses (**[C]** D-04). Each pause renders a paused-state snapshot and is audited |
 | `publishing.offer_window` | An offer's `valid_from` or `valid_to` passes: renders a new public snapshot from the current baseline so the offer appears or disappears (**[C]** D-20; mechanism **[R]**) |
 
 Failed jobs are visible in the admin dashboard with retry/discard actions.
@@ -242,6 +246,7 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 |---|---|
 | Passwords | Argon2id; minimum length 10 |
 | Internal 2FA **[C]** | TOTP (RFC 6238) mandatory for all internal users; secret encrypted at rest; 10 single-use recovery codes hashed; enrollment forced at first login; recovery by Platform Owner after out-of-band identity check, revoking all sessions; Platform Owner recovery **[C]** D-50 (≥ 2 Platform Owners, offline recovery codes, audited procedure) |
+| Owner 2FA **[C]** D-36 (R25) | Optional TOTP for Owners with the same implementation and 10 recovery codes; once enrolled, required at every Owner login; recovery by a Platform Owner after an out-of-band identity check, revoking all sessions **[R]** |
 | Sessions | Random 256-bit token, SHA-256 stored; idle and absolute timeouts (admin 12 h absolute); revocation on password/2FA change |
 | Cookies **[C]** | `__Host-` prefix, Secure, HttpOnly, host-only, separate per app |
 | CSRF | Per-session CSRF token + exact Origin allow-list + custom header (SameSite not relied on) |
@@ -296,7 +301,7 @@ See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
 | SSR server | Public menu misses the performance budget |
 | Per-tenant database | A tenant requires contractual isolation |
 
-## 17. ADRs to write before implementation
-**Status:** none written yet; whether to write them or drop the list is open (register §2.4 Q9).
+## 17. Architecture decision records
+**Status:** written (R25) in [`adr/`](adr/README.md). Each ADR records which parts are founder-confirmed and which are technical recommendations (**[R]**).
 
-ADR-001 modular monolith (API/worker modes) · ADR-002 tenant isolation · ADR-003 baselines, public snapshots and fast updates · ADR-004 governed content and approvals (incl. external) · ADR-005 Postgres job queue · ADR-006 sessions, cookies and CSRF on a shared parent domain · ADR-007 capability authorization · ADR-008 media storage and publish-time image release · ADR-009 QR redirect · ADR-010 infrastructure (after D-24) · ADR-011 OpenAPI contract-first.
+[ADR-001](adr/ADR-001-modular-monolith.md) modular monolith (API/worker modes) · [ADR-002](adr/ADR-002-tenant-isolation.md) tenant isolation · [ADR-003](adr/ADR-003-baselines-snapshots-fast-updates.md) baselines, public snapshots and fast updates · [ADR-004](adr/ADR-004-governed-content-approvals.md) governed content and approvals (incl. external) · [ADR-005](adr/ADR-005-postgres-job-queue.md) Postgres job queue · [ADR-006](adr/ADR-006-sessions-cookies-csrf.md) sessions, cookies and CSRF on a shared parent domain · [ADR-007](adr/ADR-007-capability-authorization.md) capability authorization · [ADR-008](adr/ADR-008-media-storage-image-release.md) media storage and publish-time image release · [ADR-009](adr/ADR-009-qr-redirect.md) QR redirect · [ADR-010](adr/ADR-010-infrastructure.md) infrastructure · [ADR-011](adr/ADR-011-openapi-contract-first.md) OpenAPI contract-first.

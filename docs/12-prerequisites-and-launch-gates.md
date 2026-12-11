@@ -1,7 +1,7 @@
 # 12 — Implementation Prerequisites, Stage-Specific Decisions and Launch Gates
 
-**Last updated:** 2026-12-11, after the founder's documentation review (R24).
-**Status:** The single consolidated list. After R5 every stage-specific founder decision is **Confirmed**, except D-92 (delegated in R22, awaiting confirmation); what remains are the questions raised in R24 (doc 07 §2.4), actions, validation gates V2–V7 (V1 passed in R20), legal gates, verifications and one input (legal entity name, D-33). Confirming a decision here does **not** authorize implementation; each step waits for the founder's separate go-ahead (T2 authorized 2026-12-10 and completed; **T3 authorized 2026-12-11, R23**, paused by the founder in R24, and waiting for the T1 actions P7 and P8).
+**Last updated:** 2026-12-11, after the founder's answers to the R24 questions (R25).
+**Status:** The single consolidated list. Every stage-specific founder decision is **Confirmed** (the R24 review questions were answered in R25); what remains are actions, validation gates V2–V7 (V1 passed in R20), legal gates, verifications and two inputs: the legal entity name (D-33) and the pilot terms (D-93, P26). Confirming a decision here does **not** authorize implementation; each step waits for the founder's separate go-ahead (T2 authorized 2026-12-10 and completed; **T3 authorized 2026-12-11, R23**, paused by the founder in R24 until the founder resumes it, and waiting for the T1 actions P7 and P8).
 
 ---
 
@@ -42,9 +42,9 @@ With P1 approved, **T2 (repository and CI skeleton) can start**; it needs no oth
 | P5 | Staging hostnames (D-45), incl. `staging.menuly.co.in` and `staging.menuly.co.in/q/{code}` | Founder | **Confirmed** | T3 | T0–T2 |
 | P6 | Backup targets (D-27): 14-day PITR, RPO ≤ 15 min, RTO ≤ 4 h, Single-AZ, Multi-AZ revisited after the pilot | Founder | **Confirmed** | Restore-drill pass/fail (T14); production configuration (T15) | T0–T13 |
 | P12 | Error tracking (D-26): free Sentry only if quota, terms and data location are verified, else CloudWatch only. CloudWatch logging proceeds in T4 regardless | Founder | **Confirmed**; verification pending (doc 07 §2.3) | Error-tracking item F15 (T13) | T4 platform core |
-| P3 | Permission model (D-41 amended in R5: Staff update availability and prices; D-41a: four internal roles Platform Owner, Menuly Admin, Photographer, Support) | Founder | **Confirmed** | T5 | T0–T4 |
+| P3 | Permission model (D-41 amended in R5: Staff update availability and prices, with a daily digest of their price changes to the Owner, R25; D-41a: four internal roles Platform Owner, Menuly Admin, Photographer, Support) | Founder | **Confirmed** | T5 | T0–T4 |
 | P4 | Platform Owner recovery (D-50) | Founder | **Confirmed** (≥ 2 Platform Owners, MFA, offline recovery codes, audited procedure, no shared credentials) | T5 | T0–T4 |
-| P24 | Login method (D-36: email/password only) and dashboard languages (D-28: English and Kannada, both dashboards, before the pilot) | Founder | **Confirmed** | T5 | T0–T4 |
+| P24 | Login method (D-36: email/password; optional Owner TOTP, amended R25) and dashboard languages (D-28: English and Kannada, both dashboards, before the pilot) | Founder | **Confirmed** | T5 | T0–T4 |
 | P13 | Slug rules (D-02): a–z, 0–9, hyphen; 3–40 characters; clean hyphens; reserved list (content is a technical list, doc 03 §4) | Founder | **Confirmed** | T6 | T0–T5 |
 | P14 | Catalog rules: one menu (D-15); price entries 1–6, amount > ₹0, single entry may be unlabelled, 2–6 all labelled (D-43); field classification (D-44); FSSAI allergen list, veg/non-veg/egg plus Jain-friendly and Vegan attributes on restaurant confirmation (D-16); display-only offers in the pilot (D-20) | Founder | **Confirmed**; allergen list subject to the counsel check (G2) | T7 (offers also T8, T11) | T0–T6 |
 | P19 | Review notification channel (D-35: email in the pilot) | Founder | **Confirmed** | T8 | T0–T7 |
@@ -57,19 +57,20 @@ With P1 approved, **T2 (repository and CI skeleton) can start**; it needs no oth
 | P25 | Legal entity name (D-33); customer-facing brand is Menuly (confirmed) | Founder | **Open input** | Contracts, privacy notice and terms (G2) | All engineering steps |
 | P18 | Phase 1 languages (D-53): English, Kannada, Hindi, Tamil, included in the thin release | Founder | **Confirmed** | — | — |
 | P20 | ON-4 scope (D-73): menu entry for menus up to 60 items, excluding photography and translation; both reported separately, plus total | Founder | **Confirmed** | First restaurant onboarding | All engineering steps |
-| P22 | Out-of-hours emergency contact (D-47): the founder by phone | Founder | **Confirmed**; must be tested before launch (G1) | T15 / launch | All engineering steps |
-| P23 | Trial and subscription (D-04): automatic pause at day 30, always, no extensions; neutral paused page via the same QR; read-only dashboard; data and photos kept; 30-day recovery period; after it the menu stays paused and the dashboard read-only, Menuly Admin can reactivate; paid lapse: 7-day grace with the menu live and notices, then the same pause; payments recorded manually (D-39) | Founder | **Confirmed** | T11 (built before launch) | T0–T10 |
+| P22 | Out-of-hours emergency contact (D-47): the founder by phone; alarm emails to a dedicated alert address with high-priority push on the founder's phone (R25) | Founder | **Confirmed**; must be tested before launch (G1) | T15 / launch | All engineering steps |
+| P23 | Trial and subscription (D-04): automatic pause at day 30, always, no extensions; neutral paused page via the same QR; read-only dashboard; data and photos kept; 30-day recovery period; after it the menu stays paused and restaurant users lose dashboard access (D-04b, amended R25), Menuly Admin can reactivate; `churned` only as a manual Menuly Admin status (D-31, R25); paid lapse: 7-day grace with the menu live and notices, then the same pause; payments recorded manually (D-39) | Founder | **Confirmed** | T11 (built before launch) | T0–T10 |
+| P26 | Pilot terms (D-93, R25): a pilot price, or ₹0 for a fixed pilot period, recorded per pilot restaurant as a subscription so it does not pause at day 30 | Founder | **Open input** (decision confirmed; terms to be set) | Before the first pilot publication (G8) | All engineering steps |
 
 ## 2. Launch gates (before the first pilot restaurant's QR is placed in public)
 
 All gates must be signed off by the founder. Improvement metrics are **not** launch gates (D-65).
 
 ### G1 — Decisions closed for launch
-- [ ] No founder decision is open (register §2.4); the legal entity name (D-33) has been supplied before contracts and notices are finalised.
+- [ ] No founder decision is open (register §2.4); the legal entity name (D-33) has been supplied before contracts and notices are finalised; the pilot terms (D-93) are set.
 - [ ] D-24 gates V1–V7 passed with recorded evidence, in the D-24a sequence (register §2.1). V1 passed (R20, 2026-12-11); V2–V7 open.
 - [ ] 1-year no-upfront EC2 Instance Savings Plan and RDS reservation bought for the production sizes confirmed by V3 (D-92); production uptime check live (D-92).
 - [ ] Verifications in register §2.3 recorded (Sentry terms if used, Workspace plan, Let's Encrypt DNS-01 issuance and renewal).
-- [ ] D-47 (P22): out-of-hours path to the founder by phone tested (call or message received).
+- [ ] D-47 (P22): out-of-hours path to the founder by phone tested: a test alarm outside support hours raises an audible high-priority push on the founder's phone (F35b, R25).
 
 ### G2 — Legal (D-71, launch prerequisite)
 - [ ] Counsel's written review covering DPDP Act and Rules (as in force on launch date), CERT-In Directions, privacy notices (public menu, dashboards, main website), consent (usability sessions, team time log notice), retention (doc 11 §C), processors and transfers (AWS, Google, GitHub, Sentry if used), incident and breach obligations.
@@ -156,7 +157,8 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
 ### G8 — Per-restaurant go-live (for each restaurant)
 - [ ] `kind = pilot`; owner account active; manager/staff invited as needed; owner's language selection recorded (D-51); internal assignee set (D-40).
 - [ ] Menu entered; prices double-checked against the owner-confirmed list (ME-2).
-- [ ] Owner approvals recorded (in-app or external with evidence); photos approved with integrity checklist.
+- [ ] Owner approvals recorded (in-app or external with evidence; dietary and allergen data in-app only, D-12 R25); photos approved with integrity checklist.
+- [ ] Pilot terms (D-93, P26) recorded as the restaurant's subscription before its first publication.
 - [ ] Internal publish done; host-swap test passed (PB-2); QR printed, placed and scan-tested in venue lighting (QR-2).
 - [ ] Support contacts and hours communicated (BG-4).
 - [ ] First publication timestamp and trial end date shown to the owner.

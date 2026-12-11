@@ -1,6 +1,6 @@
 # 09 — Pilot Observability & Data Collection Plan (Thin End-to-End Release)
 
-**Status:** Overall approach **accepted by the founder on 2026-12-10** (D-70). The former open parts were decided in the final decision round (R5): error tracking (A / D-26: Sentry free plan only if verified, else CloudWatch only), unique visitors later (B / D-23: device-local first-visit flags after legal review), retention (C / D-49: 180 days / ≥ 3 years as working values, final values after counsel), Workspace (D / D-48: cheapest verified plan, 2–3 seats). Updated for R5 also with offer-window, automatic-pause and paid-lapse events. The implementation checklist (F) is §13. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, external approvals, internal 2FA, `menuly.co.in` hosts). Updated again on 2026-12-10 for the second founder response and corrections: translation, language-approver, emergency-purge, trial-expiry and D-22 events added; compute wording aligned to the D-24 EC2 direction; OpenTofu. Nothing in the checklist (F) is marked complete. **Updated 2026-12-11 for the phase-1 cost reductions (R19, D-91):** uptime canary every 15 minutes instead of 5; about 12 custom metrics (V1 inputs §2d) instead of 38, with the other measurements kept as structured log fields and ops-table rows; 12 alarms (§7.2) instead of 24; no custom CloudWatch dashboard in phase 1 (§6.1). **R20:** logs stay available for **180 days in `ap-south-1`** (§9.3): 30 days in CloudWatch Logs plus a daily export to S3 kept 180 days (§5.2; D-91 item 8). **R22 (D-92, cost target ₹6,000/month):** the Synthetics canary is replaced by a scheduled Lambda uptime check every 5 minutes (§5.5); 9 custom metrics (API p95 latency now from logs); alarms unchanged at 12. **R24 (documentation review):** references and retention corrected; the D-92 items are delegated, awaiting founder confirmation; out-of-hours alarm delivery is an open question (register §2.4 Q6, Q8).
+**Status:** Overall approach **accepted by the founder on 2026-12-10** (D-70). The former open parts were decided in the final decision round (R5): error tracking (A / D-26: Sentry free plan only if verified, else CloudWatch only), unique visitors later (B / D-23: device-local first-visit flags after legal review), retention (C / D-49: 180 days / ≥ 3 years as working values, final values after counsel), Workspace (D / D-48: cheapest verified plan, 2–3 seats). Updated for R5 also with offer-window, automatic-pause and paid-lapse events. The implementation checklist (F) is §13. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, external approvals, internal 2FA, `menuly.co.in` hosts). Updated again on 2026-12-10 for the second founder response and corrections: translation, language-approver, emergency-purge, trial-expiry and D-22 events added; compute wording aligned to the D-24 EC2 direction; OpenTofu. Nothing in the checklist (F) is marked complete. **Updated 2026-12-11 for the phase-1 cost reductions (R19, D-91):** uptime canary every 15 minutes instead of 5; about 12 custom metrics (V1 inputs §2d) instead of 38, with the other measurements kept as structured log fields and ops-table rows; 12 alarms (§7.2) instead of 24; no custom CloudWatch dashboard in phase 1 (§6.1). **R20:** logs stay available for **180 days in `ap-south-1`** (§9.3): 30 days in CloudWatch Logs plus a daily export to S3 kept 180 days (§5.2; D-91 item 8). **R22 (D-92, cost target ₹6,000/month):** the Synthetics canary is replaced by a scheduled Lambda uptime check every 5 minutes (§5.5); 9 custom metrics (API p95 latency now from logs); alarms unchanged at 12. **R24 (documentation review):** references and retention corrected. **R25:** D-92 confirmed; alarm emails go to a dedicated alert address with high-priority push on the founder's phone (D-47, §7.2); Owner TOTP events, the daily price digest and the `churned` status added (§4).
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
 **Legal note:** Section 9 summarises Indian requirements as I understand them. It is not legal advice. Counsel must confirm it before launch.
@@ -46,7 +46,7 @@
 | L6 | Cross-region backup copies to AWS Hyderabad (`ap-south-2`), which keeps data in India | Before scaling beyond the pilot |
 | L7 | S3 Object Lock on the audit/log archive | Before scaling, or if counsel requires tamper-evidence |
 | L8 | AI extraction and AI translation-draft events (§4.9) | When those later stages ship (D-25). Photography and translation workflow events are must-have (§4.9) |
-| L9 | Alert routing to chat or a paging service | When on-call is formalised (until then: how S1 alarms reach the founder's phone out of hours, D-47, is open, register §2.4 Q8) |
+| L9 | Alert routing to chat or a paging service | When on-call is formalised (until then: alarm emails with high-priority push on the founder's phone, D-47, §7.2) |
 | L10 | Self-service data export for restaurants | Post-pilot product decision |
 
 ## 3. Event classes
@@ -115,7 +115,7 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `auth.password_reset_completed` | A | — | ON-2 |
 | `auth.session_revoked` | A | `reason` | OP-1, BG-2 drill 8 |
 | `internal.restaurant_accessed` | A | `reason` (optional) | audit of team access |
-| `auth.totp_enrolled` | A (platform) | — | D-09 coverage |
+| `auth.totp_enrolled` | A (platform; tenant for an Owner) | `user_kind` (`internal`, `owner`) | D-09 coverage; Owner adoption of optional TOTP (D-36, R25) |
 | `auth.totp_failed` | B | `user_id` | security |
 | `auth.recovery_code_used` | A (platform) | `remaining_codes` | security |
 | `auth.totp_reset` | A (platform) | `reset_by`, `verification_method` | recovery procedure audit |
@@ -168,7 +168,9 @@ Owner reminders sent over WhatsApp or phone are logged in the time log as `revie
 | `menu.paused` / `menu.resumed` | A | `reason` (`trial_expired`, `paid_lapse_grace_ended`, `internal`, `other`), `paused_by` (`system` for the automatic pause) | OP-1, D-04 |
 | `trial.reminder_sent` | A (system) | `days_before_end`, `channel` (`email`) | D-04 |
 | `trial.expired` | A (system) | `trial_ends_at`, `recovery_ends_at`; followed by `menu.paused` (automatic, D-04) | D-04 |
-| `trial.recovery_period_ended` | A (system) | `recovery_ends_at`, `subscription_state`; dashboard stays read-only | D-04 |
+| `trial.recovery_period_ended` | A (system) | `recovery_ends_at`, `subscription_state`, `sessions_revoked`; restaurant dashboard access closed (D-04b, R25) | D-04 |
+| `restaurant.churned` / `restaurant.reactivated` | A | `reason` (required for `churned`), `by_user_id` (Menuly Admin) | D-31 (R25) |
+| `notify.price_digest_sent` | A (system) | `owner_user_id`, `changes_count`, `period_start`, `period_end` | D-41 (R25) |
 | `subscription.recorded` | A | `state` (`active`, `grace`, `lapsed`, `cancelled`), `period_start`, `period_end`, `recorded_by` (manual record, D-39) | D-04, D-39 |
 | `subscription.grace_started` / `subscription.grace_ended` | A (system) | `grace_ends_at`; `grace_ended` is followed by `menu.paused` | D-04 |
 | `offer.window_changed` | A (system) | `item_id`, `change` (`started`, `expired`), `publication_id`; followed by `public_snapshot.rendered` (trigger `offer_window`) | D-20 |
@@ -341,7 +343,7 @@ A **programme summary** row aggregates all restaurants (medians and counts) and 
 
 ### 7.2 Alerts (CloudWatch alarms → SNS → email to the primary support contact and the founder)
 
-During support hours (Monday–Saturday, 9 AM–9 PM IST) the primary support contact acknowledges and escalates S1 alerts immediately to the founder (technical escalation owner, D-67). Outside support hours S1 alerts go to the founder by phone (D-47, confirmed); the path is tested before launch. Alarms are sent by email (SNS, D-91), so how an alarm reaches the founder's phone out of hours is open (register §2.4 Q8).
+During support hours (Monday–Saturday, 9 AM–9 PM IST) the primary support contact acknowledges and escalates S1 alerts immediately to the founder (technical escalation owner, D-67). Outside support hours S1 alerts go to the founder by phone (D-47, confirmed); the path is tested before launch. Alarms are sent by email (SNS, D-91) to a dedicated alert address; the founder's phone gives that address high-priority push notifications that sound out of hours (D-47, R25; no added cost). Email delivery is not guaranteed, so the path is tested before launch (F35b) and after any phone or mail-app change.
 
 
 | # | Alarm | Condition | Severity |
@@ -541,7 +543,7 @@ Cost risks to avoid: a browser-based Synthetics canary (about 5–19 USD/month i
 | Language usage and dish-detail browsing answered through interviews only; no such analytics in the first pilot | **Confirmed** (D-23) |
 | Targeted, audited emergency purge; 24 h stale window | **Confirmed** (D-46) |
 | Phase-1 cost reductions: 12 alarms, no custom dashboard (D-91); about 12 custom metrics and the canary every 15 min (D-91, both superseded by D-92) | **Confirmed** (D-91, R19) |
-| Cost target ₹6,000/month: Lambda uptime check every 5 min, 9 custom metrics | **Delegated** (D-92, R22); founder confirmation requested (register §2.4 Q6) |
+| Cost target ₹6,000/month: Lambda uptime check every 5 min, 9 custom metrics | **Confirmed** (D-92, R22; confirmed R25) |
 | CloudWatch Logs 30 days plus daily S3 exports kept 180 days (D-91 item 8) | **Confirmed** (R20) |
 
 ## 13. Implementation checklist (F)
@@ -609,9 +611,9 @@ Every item is **must-have before the first restaurant goes live** unless marked 
 | F32 | PITR, pre-migration snapshots, monthly portable export, S3 versioning | Settings checked; first export produced |
 | F33 | Four restore drills (§8.4) | Drill records with timings in the runbook |
 | F34 | Weekly Sheets export and monthly GitHub export to the archive | First exports present |
-| F35 | Automatic pause at trial end, post-recovery read-only state and paid-lapse grace (D-04) emit their events and alert the team | Test restaurants with back-dated trial and back-dated paid period: menu pauses at day 30, stays paused after recovery, pauses after 7-day grace; events present |
+| F35 | Automatic pause at trial end, closing of restaurant dashboard access after the recovery period (D-04b, R25) and paid-lapse grace (D-04) emit their events and alert the team | Test restaurants with back-dated trial and back-dated paid period: menu pauses at day 30; after recovery the menu stays paused and restaurant sessions are revoked and refused; pauses after 7-day grace; a pilot subscription (D-93) prevents the day-30 pause; events present |
 | F35a | Offer start/expiry re-render (D-20) | Test offer with a past `valid_to` disappears from the public snapshot within the propagation target; `offer.window_changed` present |
-| F35b | Out-of-hours S1 path to the founder by phone (D-47) | Test call/alert received and recorded |
+| F35b | Out-of-hours S1 path to the founder by phone (D-47, R25): alarm email to the dedicated alert address raises a high-priority push on the founder's phone | Test alarm outside support hours received audibly on the phone and recorded |
 | F36 | Emergency purge audited (D-46) | Test purge on staging produces `cdn.invalidation_*` events and a `cdn_invalidations` row |
 | F37 | AWS Budgets alert and cost-allocation tags active (D-78) | Test budget threshold notification received |
 

@@ -1,6 +1,6 @@
 # 05 — Database Design (PostgreSQL)
 
-**Status:** Part of the documentation approved by the founder in P1 (2026-12-10); the schema itself is a technical recommendation (**[R]**), not a founder decision (doc 12 §1.1). Updated 2026-12-11 after the founder's documentation review (R24; statuses per `07-decision-register.md`). This is a design, not a migration. DDL below is illustrative and will be split into `goose` migrations during implementation. **(D-xx)** references point to the decision in `07-decision-register.md`; no column depends on an open founder decision. Legal gates (doc 07 §2.2) may still change the allergen vocabulary, retention values and agreement fields.
+**Status:** Part of the documentation approved by the founder in P1 (2026-12-10); the schema itself is a technical recommendation (**[R]**), not a founder decision (doc 12 §1.1). Updated 2026-12-11 after the founder's documentation review (R24) and answers (R25; statuses per `07-decision-register.md`). This is a design, not a migration. DDL below is illustrative and will be split into `goose` migrations during implementation. **(D-xx)** references point to the decision in `07-decision-register.md`; no column depends on an open founder decision. Legal gates (doc 07 §2.2) may still change the allergen vocabulary, retention values and agreement fields.
 
 ---
 
@@ -73,7 +73,8 @@ CREATE TABLE sessions (
   user_id      uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   token_hash   bytea NOT NULL UNIQUE,            -- sha256 of cookie token
   app          text NOT NULL CHECK (app IN ('admin','restaurant')),   -- separate auth boundaries (D-01)
-  mfa_verified_at timestamptz,                   -- required before any admin endpoint (D-09)
+  mfa_verified_at timestamptz,                   -- required before any admin endpoint (D-09), and before any restaurant
+                                                 -- endpoint for a user with an enrolled factor (Owner TOTP, D-36 R25)
   created_at   timestamptz NOT NULL DEFAULT now(),
   last_seen_at timestamptz NOT NULL DEFAULT now(),
   idle_expires_at     timestamptz NOT NULL,
@@ -100,7 +101,7 @@ CREATE TABLE auth_failures (                     -- throttling without Redis
   PRIMARY KEY (key, window_start)
 );
 
--- Mandatory TOTP for every internal user (D-09)
+-- TOTP: mandatory for every internal user (D-09); optional for Owners, required at every login once enrolled (D-36, R25)
 CREATE TABLE totp_factors (
   user_id          uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   secret_encrypted bytea NOT NULL,               -- envelope-encrypted with a KMS/app key
@@ -152,7 +153,7 @@ CREATE TABLE restaurants (
   display_name    text NOT NULL CHECK (char_length(display_name) <= 120),
   kind            text NOT NULL DEFAULT 'test' CHECK (kind IN ('pilot','test','demo','internal')),  -- metrics filter (D-70)
   status          text NOT NULL DEFAULT 'onboarding'
-                  CHECK (status IN ('onboarding','active','paused','churned')),   -- paused: neutral page via QR, read-only dashboard, data kept (D-04)
+                  CHECK (status IN ('onboarding','active','paused','churned')),   -- paused: neutral page via QR, data kept (D-04); churned: manual, Menuly Admin (D-31, R25)
   timezone        text NOT NULL DEFAULT 'Asia/Kolkata',
   enabled_locales text[] NOT NULL DEFAULT ARRAY['en'],   -- languages offered on the public menu; kn/hi/ta enabled per restaurant (D-53); a language shows only approved translations (D-51)
   unavailable_default text NOT NULL DEFAULT 'show_as_unavailable'
@@ -160,7 +161,12 @@ CREATE TABLE restaurants (
   tax_display     text NOT NULL DEFAULT 'not_specified'
                   CHECK (tax_display IN ('inclusive','exclusive','not_specified')),   -- D-14; fast update (D-44)
   search_indexable boolean NOT NULL DEFAULT true,  -- D-34 [C]: per-restaurant setting; paused/unpublished menus are noindex regardless
-  dashboard_read_only_reason text CHECK (dashboard_read_only_reason IN ('trial_ended','recovery_ended','paid_lapse')),  -- D-04; NULL = editable
+  dashboard_access text NOT NULL DEFAULT 'full' CHECK (dashboard_access IN ('full','read_only','none')),
+                                                 -- D-04: read_only while paused (trial ended, paid lapse);
+                                                 -- none after the recovery period or when churned (D-04b, D-31, R25)
+  dashboard_access_reason text CHECK (dashboard_access_reason IN ('trial_ended','paid_lapse','recovery_ended','churned')),
+  churned_at      timestamptz,                   -- set only by a Menuly Admin (D-31, R25)
+  churn_reason    text CHECK (char_length(churn_reason) <= 500),
   approved_branding_revision_id uuid,            -- latest approved branding (not necessarily published)
   current_publication_id   uuid,                 -- active published baseline
   current_public_snapshot_id uuid,               -- what customers receive
@@ -169,7 +175,10 @@ CREATE TABLE restaurants (
   created_by      uuid REFERENCES users(id),
   created_at      timestamptz NOT NULL DEFAULT now(),
   updated_at      timestamptz NOT NULL DEFAULT now(),
-  version         int NOT NULL DEFAULT 1
+  version         int NOT NULL DEFAULT 1,
+  CHECK ((dashboard_access = 'full') = (dashboard_access_reason IS NULL)),
+  CHECK ((status = 'churned') = (churned_at IS NOT NULL AND churn_reason IS NOT NULL)),
+  CHECK (status <> 'churned' OR dashboard_access = 'none')
 );
 -- Tenant root: RLS policy uses id = app_current_restaurant(). A trigger rejects changing first_published_at once set.
 
@@ -524,6 +533,8 @@ CREATE TABLE approvals (
 );
 CREATE INDEX ON approvals (target_type, target_id);
 -- Service rule: approver_capacity = 'restaurant_owner' requires an active owner membership at approved_at.
+-- Service rule (D-12, amended R25): an item_revision whose dietary class, attributes, allergen state or allergen codes
+-- differ from the item's approved revision (or that sets them for the first time) accepts only an in_app channel.
 -- Approvals are append-only (no UPDATE/DELETE grants).
 ```
 
@@ -787,11 +798,13 @@ Later Phase 1 analytics (dish/category/language views, unique visitors) will add
 CREATE TABLE plans (
   id             uuid PRIMARY KEY,
   name           text NOT NULL,
-  price_paise    bigint,                         -- NULL until decided; never hard-coded
+  kind           text NOT NULL DEFAULT 'standard' CHECK (kind IN ('standard','pilot')),   -- pilot: D-93 (R25)
+  price_paise    bigint CHECK (price_paise >= 0),   -- NULL until decided; never hard-coded; 0 allowed only for a pilot plan
   billing_period text CHECK (billing_period IN ('monthly','quarterly','yearly')),
   trial_days     int NOT NULL DEFAULT 30,        -- D-05 (was 7 in the handover)
   active         boolean NOT NULL DEFAULT true,
-  created_at     timestamptz NOT NULL DEFAULT now()
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  CHECK (price_paise IS NULL OR price_paise > 0 OR kind = 'pilot')
 );
 
 CREATE TABLE subscriptions (
@@ -802,7 +815,10 @@ CREATE TABLE subscriptions (
                        ('not_started','trialing','trial_ended','active','grace','lapsed','cancelled')),
                        -- D-04 [C]: trial_ended is set automatically at day 30, always, no extensions => menu paused
                        -- (neutral page), dashboard read-only, data kept; 30-day recovery period. After recovery_ends_at
-                       -- the state stays trial_ended (menu paused, read-only); Menuly Admin can reactivate on subscription.
+                       -- the state stays trial_ended (menu paused) and restaurant users lose dashboard access (D-04b, R25);
+                       -- Menuly Admin can reactivate on subscription.
+                       -- Pilot terms (D-93): recorded before the trial ends as an active subscription on a 'pilot' plan with
+                       -- the agreed period (current_period_end) and price (possibly 0).
                        -- Paid lapse: active -> grace (7 days, menu live, notices) -> lapsed (paused, read-only).
                        -- Status is recorded manually by internal users (D-39 [C]); no gateway in the pilot.
   trial_days_snapshot  int,                      -- plan.trial_days copied at trial start
