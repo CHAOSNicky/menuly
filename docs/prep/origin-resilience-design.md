@@ -1,9 +1,9 @@
-# Origin resilience design: health, ECS operations, error pages, menu fallback, origin certificate (draft)
+# Origin resilience design: health, ECS operations, error pages, menu fallback, origin certificate
 
-**Status: DRAFT for founder review.** Prepared 2026-12-10 after the founder's answers on the doc 10 §6 desk review (R6) and its open items (R7); revised 2026-12-11 for the founder's review questions (R8) and decisions R9 (CloudTrail data events kept, D-89; D-82 extended to planned replacements); planned-replacement guarantees added for the founder's final review (§3.8, R10); network-interface rule for the Elastic IP move and the deploy outage budget and its measurement clarified (§3.8.3, §3.9, R11); polling deadline for the old instance's new address, interruption formula N − L, overlapping probe requests, image cache and cleanup, and the required T4 shutdown change (R12); interruption endpoints defined by send and completion times, with out-of-order handling, invalid runs and the early-fail boundary (§3.8.2, R13). Nothing here was provisioned or tested on AWS; T3 has not started.
+**Status: APPROVED DESIGN.** The founder approved the three mechanisms on 2026-12-11 (R14, D-90), as written at commit `f29e4f870738ee92cc49d1de807793e75f2847e3`. Approval covers the design only: it does not authorize T3, provisioning, production deployment or application feature development; nothing here is built on AWS; every assumption in §8 and every validation gate remains open until its test has passed. Prepared 2026-12-10 after the founder's answers on the doc 10 §6 desk review (R6) and its open items (R7); revised 2026-12-11 for the founder's review questions (R8) and decisions R9 (CloudTrail data events kept, D-89; D-82 extended to planned replacements); planned-replacement guarantees added for the founder's final review (§3.8, R10); network-interface rule for the Elastic IP move and the deploy outage budget and its measurement clarified (§3.8.3, §3.9, R11); polling deadline for the old instance's new address, interruption formula N − L, overlapping probe requests, image cache and cleanup, and the required T4 shutdown change (R12); interruption endpoints defined by send and completion times, with out-of-order handling, invalid runs and the early-fail boundary (§3.8.2, R13). Nothing here was provisioned or tested on AWS; T3 has not started.
 
 - **Decided** (register `07-decision-register.md`): F1–F3 (D-81–D-83), error-page wording (D-85), Secrets Manager for the origin certificate and key (D-24c), ECS service-update deploys with the cost condition (D-75a), QR behaviour during an outage (D-86), SeaweedFS for local development only (D-88), the ≤ 30 s limit for deploys **and planned replacements** with the old instance serving until the new one is ready (D-82, amended R9), scoped CloudTrail data events on the CDN and origin logs (D-89).
-- **For founder approval** (marked **[R]**): the three mechanisms in this document: (1) ECS operations and readiness-gated replacement (§3), (2) error-page hosting (§4.2), (3) public menu fallback (§5). §8 lists what approval would and would not cover, and the assumptions still to verify.
+- **Approved by the founder (D-90, R14)**: the three mechanisms in this document. **[R]** now marks approved design that is not yet built or provisioned; values marked provisional or proposed (for example the step 9b polling deadline) are settled from staging evidence as the text describes. The mechanisms: (1) ECS operations and readiness-gated replacement (§3), (2) error-page hosting (§4.2), (3) public menu fallback (§5). §8 lists what approval would and would not cover, and the assumptions still to verify.
 
 **Built in the repository (no infrastructure):** `/health/live` and `/health/ready` with `menuly healthcheck live|ready` (§3.1); the static error pages and their CI check (§4.1); a CI check that rejects private keys (§2.5).
 
@@ -574,14 +574,14 @@ Origin groups and custom error responses have no separate CloudFront charge to m
 
 ---
 
-## 8. What approval covers, and assumptions still to verify
+## 8. What the approval covers, and assumptions still to verify
 
-**Approving this design would approve:**
+**Approved by the founder on 2026-12-11 (D-90):**
 - §3: the ECS layout, deploy, rollback, replacement and readiness mechanisms, including the planned-replacement workflow that implements D-82 as amended (temporary capacity, 30 s cutover gate, rollback and cleanup), its guarantees and reconciliation (§3.8), the network interface rule (§3.8.3), the deploy outage budget and its measurement (§3.9), the image cache and cleanup (§3.3), and moving reboot-requiring patches to replacements.
 - §4.2: the error-page hosting.
 - §5: the menu and QR fallback, including the `X-Menuly-Viewer-Host` routing change.
 
-It would not authorize T3 or any provisioning.
+It does not authorize T3, provisioning, production deployment or application feature development. All assumptions below remain open until their tests pass.
 
 **Assumptions to verify (owner and gate):**
 

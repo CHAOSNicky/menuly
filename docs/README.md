@@ -20,6 +20,6 @@ Phase 1 design package. **Status:** the founder authorized T2 (repository and CI
 | 12 | [Prerequisites and launch gates](12-prerequisites-and-launch-gates.md) | Consolidated prerequisites, stage-specific decisions and launch gates |
 | prep | [V1 Pricing Calculator inputs](prep/v1-pricing-calculator-inputs.md) | **Draft** inputs for gate V1 (not run) |
 | prep | [Doc 10 §6 desk review](prep/doc10-s6-desk-review.md) | **Draft** desk review required by D-24a before T3 |
-| prep | [Origin resilience design](prep/origin-resilience-design.md) | **Draft** for founder approval: health, ECS deploy/rollback/replacement, error pages, menu and QR fallback, origin certificate (D-81–D-88, D-24c, D-75a) |
+| prep | [Origin resilience design](prep/origin-resilience-design.md) | **Approved design** (D-90, 2026-12-11; not built, not validated): health, ECS deploy/rollback/replacement, error pages, menu and QR fallback, origin certificate (D-81–D-88, D-24c, D-75a) |
 
 Legend: **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (only D-33 entity name remains).
