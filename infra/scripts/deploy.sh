@@ -2,8 +2,9 @@
 # Deploy one release to an environment by ECS service update (D-75a; design
 # §3.3 steps 3-12). Runs in GitHub Actions with menuly-<env>-deploy.
 #   infra/scripts/deploy.sh <staging|production> <account>.dkr.ecr.ap-south-1.amazonaws.com/menuly/api@sha256:<64 hex> <git sha>
-# Smoke tests and the independent probe measurement (V6 evidence) run as
-# separate workflow steps around this script.
+# The independent probe (V6 evidence, design §3.9) runs as separate workflow
+# steps around this script; PROBE_PID marks its cutover. Smoke tests through
+# CloudFront (step 11) arrive with the application (T4).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=lib.sh
@@ -55,27 +56,9 @@ code=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'task
 [ "$code" = 0 ] || die "migration exit code $code; services untouched"
 log "migration done"
 
-# Steps 7-9: api switch, stability, readiness.
-switch() {
-  local service=$1 td=$2
-  aws ecs update-service --cluster "$cluster" --service "$service" --task-definition "$td" >/dev/null
-  aws ecs wait services-stable --cluster "$cluster" --services "$service"
-  local current
-  current=$(service_task_def "$cluster" "$service")
-  [ "$current" = "$td" ] || die "$service is on $current after the deploy (circuit breaker rolled back)"
-}
-date -u +%Y-%m-%dT%H:%M:%SZ >"${RUNNER_TEMP:-/tmp}/api-switch-start"
-switch api "$td_api"
-api_task=$(aws ecs list-tasks --cluster "$cluster" --service-name api --desired-status RUNNING --query 'taskArns[0]' --output text)
-ok=false
-for _ in $(seq 1 6); do
-  if run_document Menuly-ReadinessCheck "$instance" 30 "TaskArn=$api_task"; then ok=true; break; fi
-  sleep 10
-done
-$ok || die "api not ready within 60 s after the switch; run the rollback workflow"
-
-# Step 10: worker only after the api is ready.
-switch worker "$td_worker"
+# Steps 7-10: api switch, stability, readiness (automatic rollback of the api
+# to the step-3 target if not ready in 60 s), then the worker.
+switch_release "$cluster" "$instance" "$td_api" "$td_worker" "$prev_api"
 
 # Record the deploy on the image (keeps it in the 10-release window, D-92).
 manifest=$(aws ecr batch-get-image --repository-name menuly/api --image-ids imageDigest="$digest" \

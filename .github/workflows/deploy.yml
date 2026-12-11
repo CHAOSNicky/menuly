@@ -42,6 +42,10 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    env:
+      # The probe needs /api/ping (T4). Set the repository variable MENULY_PROBE
+      # to "off" only for infrastructure-only runs before the application exists.
+      PROBE: ${{ vars.MENULY_PROBE == 'off' && 'off' || 'on' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,10 +63,51 @@ jobs:
             echo "::notice::Staging runtime is not running (D-92); image built, deploy skipped."
             echo "skip=true" >>"$GITHUB_ENV"
           fi
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: env.skip != 'true' && env.PROBE == 'on'
+        with:
+          go-version-file: infra/ops/go.mod
+          cache-dependency-path: infra/ops/go.sum
+      # Independent probe (design §3.9): starts here, at least 60 s before the
+      # api switch (the pre-pull and the migration run first).
+      - name: Start the probe
+        if: env.skip != 'true' && env.PROBE == 'on'
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: infra/scripts/probe.sh start "$ENVIRONMENT"
       - name: Deploy
+        id: deploy
         if: env.skip != 'true'
         env:
           IMAGE: ${{ inputs.image }}
           ENVIRONMENT: ${{ inputs.environment }}
           RELEASE: ${{ github.sha }}
         run: infra/scripts/deploy.sh "$ENVIRONMENT" "$IMAGE" "$RELEASE"
+      - name: Measure the deploy outage (limit 30 s, D-82)
+        id: measure
+        if: always() && env.PROBE_PID != '' && steps.deploy.outputs.new_api_task != ''
+        env:
+          OLD_TASK: ${{ steps.deploy.outputs.old_api_task }}
+          NEW_TASK: ${{ steps.deploy.outputs.new_api_task }}
+        run: |
+          set +e
+          infra/scripts/probe.sh measure deploy "$OLD_TASK" "$NEW_TASK" 1 5m
+          code=$?
+          { echo '### Deploy outage measurement'; echo '```json'; cat "$RUNNER_TEMP/probe-result.json" 2>/dev/null; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+          exit $code
+      - name: Stop the probe
+        if: always() && env.PROBE_PID != ''
+        run: infra/scripts/probe.sh stop
+      # A failed deploy, a deploy over 30 s or an unmeasured production deploy
+      # raises an alarm (design §3.4, §3.9).
+      - name: Alarm
+        if: failure() && env.skip != 'true'
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DEPLOY: ${{ steps.deploy.outcome }}
+          MEASURE: ${{ steps.measure.outcome }}
+        run: |
+          topic=$(aws ssm get-parameter --name "/menuly/$ENVIRONMENT/infra/outputs" --query Parameter.Value --output text | jq -r .alerts_topic_arn)
+          aws sns publish --topic-arn "$topic" --subject "Menuly $ENVIRONMENT: deploy needs attention" \
+            --message "Deploy: $DEPLOY. Outage measurement: $MEASURE. Run: $RUN_URL. Open an incident record (design §3.4, §3.9)." >/dev/null
