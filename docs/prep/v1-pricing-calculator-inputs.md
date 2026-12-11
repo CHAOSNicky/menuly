@@ -71,8 +71,8 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | | | Data transfer | 0 (same-region pull) | |
 | P11 | Amazon CloudWatch | Logs ingested | 3 GB/month | Doc 09 §10 (1–3 GB) |
 | | | Logs stored | 18 GB-month (180-day retention) | D-49 working value; an upper bound if stored size is billed compressed (check in the calculator) |
-| | | Custom metrics | 30 | Doc 09 §10 |
-| | | Standard alarms | 22 | Includes the two interrupted-replacement alarms (design §3.8.4) |
+| | | Custom metrics | 31 | Doc 09 §10 (30) plus the disk-usage metric for the image cache (design §3.3) |
+| | | Standard alarms | 23 | Includes the two interrupted-replacement alarms (design §3.8.4) and the disk-usage alarm (design §3.3) |
 | | | Auto Scaling group metrics | Enabled on the production and staging groups (1-minute) | Drive the interrupted-replacement alarms; record any charge the calculator shows (expected none) |
 | | | Dashboards | 1 | |
 | | | Synthetics canary runs | 8,640/month (one canary every 5 min) | Doc 09 §10 |
@@ -99,7 +99,7 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | | | Backup storage | 0 GB beyond free allowance | |
 | S4 | Amazon CloudFront | Data transfer / requests | 1 GB, 50,000 requests | Staging distributions (`*.staging`, `app.staging`, `admin.staging`, `staging.`) |
 | S5 | Amazon S3 | Storage / requests | 5 GB-month; 10,000 PUT; 20,000 GET | |
-| S6 | Amazon CloudWatch | Logs / metrics / alarms | 0.5 GB; 10 metrics; 5 alarms | No canary on staging |
+| S6 | Amazon CloudWatch | Logs / metrics / alarms | 0.5 GB; 11 metrics; 6 alarms | No canary on staging |
 | S7 | AWS KMS | Keys | 1 (separate staging key, D-80) | |
 | S8 | Amazon SES | Emails | 200/month | |
 | S9 | AWS Secrets Manager / Lambda | 1 secret; ~10 renewals/month | D-24c (separate staging secret and key, D-80) | |
