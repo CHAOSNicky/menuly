@@ -66,7 +66,7 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
 
 ### G1 — Decisions closed for launch
 - [ ] No founder decision is open (register §2.4); the legal entity name (D-33) has been supplied before contracts and notices are finalised.
-- [ ] D-24 gates V1–V7 passed with recorded evidence, in the D-24a sequence (register §2.1).
+- [ ] D-24 gates V1–V7 passed with recorded evidence, in the D-24a sequence (register §2.1). V1 passed (R20, 2026-12-11); V2–V7 open.
 - [ ] Verifications in register §2.3 recorded (Sentry terms if used, Workspace plan, Let's Encrypt DNS-01 issuance and renewal).
 - [ ] D-47 (P22): out-of-hours path to the founder by phone tested (call or message received).
 

@@ -1,6 +1,6 @@
 # 09 — Pilot Observability & Data Collection Plan (Thin End-to-End Release)
 
-**Status:** Overall approach **accepted by the founder on 2026-12-10** (D-70). The former open parts were decided in the final decision round (R5): error tracking (A / D-26: Sentry free plan only if verified, else CloudWatch only), unique visitors later (B / D-23: device-local first-visit flags after legal review), retention (C / D-49: 180 days / ≥ 3 years as working values, final values after counsel), Workspace (D / D-48: cheapest verified plan, 2–3 seats). Updated for R5 also with offer-window, automatic-pause and paid-lapse events. The implementation checklist (F) is §13. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, external approvals, internal 2FA, `menuly.co.in` hosts). Updated again on 2026-12-10 for the second founder response and corrections: translation, language-approver, emergency-purge, trial-expiry and D-22 events added; compute wording aligned to the D-24 EC2 direction; OpenTofu. Nothing in the checklist (F) is marked complete. **Updated 2026-12-11 for the phase-1 cost reductions (R19, D-91):** uptime canary every 15 minutes instead of 5; about 12 custom metrics (V1 inputs §2d) instead of 38, with the other measurements kept as structured log fields and ops-table rows; 12 alarms (§7.2) instead of 24; no custom CloudWatch dashboard in phase 1 (§6.1). Log retention stays **180 days**: the founder's acceptance of 30 days (R19, item R8) is **held** because it conflicts with the CERT-In 180-day requirement in §9.3 (register §2.4).
+**Status:** Overall approach **accepted by the founder on 2026-12-10** (D-70). The former open parts were decided in the final decision round (R5): error tracking (A / D-26: Sentry free plan only if verified, else CloudWatch only), unique visitors later (B / D-23: device-local first-visit flags after legal review), retention (C / D-49: 180 days / ≥ 3 years as working values, final values after counsel), Workspace (D / D-48: cheapest verified plan, 2–3 seats). Updated for R5 also with offer-window, automatic-pause and paid-lapse events. The implementation checklist (F) is §13. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, external approvals, internal 2FA, `menuly.co.in` hosts). Updated again on 2026-12-10 for the second founder response and corrections: translation, language-approver, emergency-purge, trial-expiry and D-22 events added; compute wording aligned to the D-24 EC2 direction; OpenTofu. Nothing in the checklist (F) is marked complete. **Updated 2026-12-11 for the phase-1 cost reductions (R19, D-91):** uptime canary every 15 minutes instead of 5; about 12 custom metrics (V1 inputs §2d) instead of 38, with the other measurements kept as structured log fields and ops-table rows; 12 alarms (§7.2) instead of 24; no custom CloudWatch dashboard in phase 1 (§6.1). **R20:** logs stay available for **180 days in `ap-south-1`** (§9.3): 30 days in CloudWatch Logs plus a daily export to S3 kept 180 days (§5.2; D-91 item 8).
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
 **Legal note:** Section 9 summarises Indian requirements as I understand them. It is not legal advice. Counsel must confirm it before launch.
@@ -22,7 +22,7 @@
 |---|---|---|
 | M1 | Domain event envelope and thin-release event catalogue, written transactionally to `audit_logs` | 4, 5 |
 | M2 | `restaurants.kind` flag (`pilot`, `test`, `demo`, `internal`) so test data never enters pilot metrics | 4.3 |
-| M3 | Structured JSON logs with request, restaurant, user and release identifiers; no secrets; 180-day retention | 5.2 |
+| M3 | Structured JSON logs with request, restaurant, user and release identifiers; no secrets; 180-day retention (30 days in CloudWatch Logs, 180 days as daily exports in S3, D-91) | 5.2 |
 | M4 | CloudWatch metrics (via Embedded Metric Format in logs; about 12, D-91), alarms, SNS email alerts; no custom dashboard in phase 1 (saved Logs Insights queries and the automatic service dashboards instead, D-91) | 6.1, 7 |
 | M5 | External uptime canary (every 15 min, all pilot restaurants; D-91), hourly propagation probe, daily reconciliation job | 5.5 |
 | M6 | CloudFront and origin access logs (EC2 origin, D-24; no ALB initially) to S3 in `ap-south-1`; nightly rollup into Postgres; `/q/{code}` served uncached so the API logs every QR redirect | 5.4 |
@@ -249,7 +249,7 @@ Later stages add: `import.created`, `import.extraction_completed` / `import.extr
 - Go `slog` JSON to stdout, collected by the container `awslogs` log driver on the EC2 instance (D-24 direction). Log groups: `/menuly/{env}/api`, `/menuly/{env}/worker`.
 - Every line: `ts`, `level`, `msg`, `request_id`, `restaurant_id`, `user_id`, `route`, `status`, `duration_ms`, `app_version`, `env`.
 - Never logged: passwords, session tokens, cookies, reset/invite links, request bodies, full user agents. IP addresses are logged only on authentication endpoints (security purpose).
-- Retention: 180 days (see §9.3 for why).
+- Retention: **180 days in `ap-south-1`** (see §9.3 for why), kept in two places (D-91 item 8, R20): **30 days in CloudWatch Logs** for queries, and a **daily export** of every log group (application, RDS, Session Manager) to the environment's logs bucket under `cloudwatch/{log-group}/{yyyy-mm-dd}/`, with a **180-day lifecycle**. The export is one `CreateExportTask` per log group for the previous IST day, started by EventBridge Scheduler through a small Lambda function that waits for each task to finish (CloudWatch Logs runs one export task per account at a time). A failed or missing export sends an SNS email (Lambda failure destination) and is caught by the daily log-file check (§11); a missed day is re-exported while it is still inside the 30 days. Logs older than 30 days are read from S3 (gzip files) during an investigation.
 - Metrics are emitted with CloudWatch **Embedded Metric Format** inside the same log lines. This adds no agent or service.
 
 ### 5.3 CI
@@ -383,7 +383,7 @@ Every S1/S2 event and every triggered S1/S2 alarm gets a GitHub `type/incident` 
 |---|---|---|
 | `audit_logs` | All Class A domain events | Application roles have no `UPDATE`/`DELETE`; only the migrator owns the table |
 | AWS CloudTrail | All AWS management actions (IAM, S3 policy, RDS, compute). S3 data events: read-only `GetObject` on the logs bucket prefixes `cloudfront/` and `origin/` only (D-89), so log deliveries, the trail's own files and every other bucket create no data events | Trail to the logs bucket under `cloudtrail/` (kept 1 year), log file validation on |
-| RDS logs | `log_connections`, `log_disconnections`, DDL statements (`log_statement = 'ddl'`) exported to CloudWatch Logs | 180 days |
+| RDS logs | `log_connections`, `log_disconnections`, DDL statements (`log_statement = 'ddl'`) exported to CloudWatch Logs | 180 days (30 in CloudWatch Logs, then S3 exports, §5.2) |
 | Break-glass access | Any human database session requires a `type/engineer-intervention` issue opened before access, read-only role by default, write role only with founder approval recorded in the issue | Reviewed weekly against RDS connection logs |
 | GitHub | Code, deploys (`release.deployed`), issue history | GitHub's own history |
 
@@ -397,9 +397,9 @@ Every S1/S2 event and every triggered S1/S2 alarm gets a GitHub `type/incident` 
 | Workflow tables, publications (content publishes) | Life of the restaurant account, then per D-31 | Product data |
 | `live_update` publications | 30 days except current (doc 05 §3.8) | Reproducible from events |
 | `public_traffic_daily`, ops tables | Life of the pilot + 3 years (aggregates, no personal data) | Future decisions |
-| CloudWatch application logs | 180 days | CERT-In directions (§9.3) |
+| CloudWatch application logs | 30 days in CloudWatch Logs + 180 days as daily S3 exports (D-91) | CERT-In directions (§9.3) |
 | CDN and origin access logs (contain IPs) | 180 days, then deleted | CERT-In; minimisation |
-| RDS logs | 180 days | Same |
+| RDS logs | 30 days in CloudWatch Logs + 180 days as daily S3 exports (D-91) | Same |
 | CloudTrail | 1 year | Security |
 | CloudWatch metrics | AWS default (up to 15 months at reduced resolution) | Trends; important series also in ops tables |
 | CI metrics in S3 | Indefinite (tiny) | Performance history |
@@ -488,7 +488,7 @@ Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light
 
 | Item | Volume assumption | Approx. monthly (USD) |
 |---|---|---|
-| CloudWatch Logs ingestion + 180-day storage | ~1–3 GB/month | 1–3 |
+| CloudWatch Logs ingestion + 30-day storage, daily exports kept 180 days in S3 (D-91) | ~1–3 GB/month | 1–3 |
 | CloudWatch custom metrics (EMF, CloudWatch agent and the canary's 3 default Synthetics metrics) | ~12 metrics (D-91), low cardinality (inventory in `prep/v1-pricing-calculator-inputs.md` §2d) | ~3.6 |
 | CloudWatch alarms | 12 (§7.2, D-91) | ~1.2 |
 | CloudWatch dashboard | None in phase 1 (D-91) | 0 |
@@ -521,7 +521,7 @@ Cost risks to avoid: a 1-minute canary per restaurant (about 40 times the canary
 | Metric definitions drifting | Each view is named after its doc 08 metric ID; definitions change only by a reviewed change to the view and doc 08, with a version note in the scorecard |
 | Manual records incomplete | Sheets dropdowns and ranges; weekly completeness check: every team member has time entries for every working day, every support ticket has `resolved_at` or an open reason, every go-live has QR placement rows |
 | Sheets and DB disagree on identity | Only `restaurant_code` + `restaurant_id` from the roster are used; the report pack outputs both |
-| Silent loss of logs | The public-menu-down alarm treats missing canary data as failing; daily check that the previous day's CDN log files exist; a log-subscription-errors alarm only if a subscription filter is introduced (none in phase 1) |
+| Silent loss of logs | The public-menu-down alarm treats missing canary data as failing; daily check that the previous day's CDN log files **and CloudWatch Logs exports** exist; the export function emails on failure (§5.2); a log-subscription-errors alarm only if a subscription filter is introduced (none in phase 1) |
 | Event gaps after restore | Restore drill checks `audit_logs` id continuity and that the latest publication matches the reconciliation result |
 
 ## 12. Decision status
@@ -534,14 +534,14 @@ Cost risks to avoid: a 1-minute canary per restaurant (about 40 times the canary
 | Company-managed Google account owns the workbook | **Confirmed** (D-72); plan: cheapest verified plan with 2–3 seats, **confirmed** (D-48), price to verify before purchase |
 | Error tracking: Sentry free plan if its terms, quota and data location are verified, else CloudWatch only | **Confirmed** (D-26); verification pending |
 | Unique visitors in later stages: device-local first-visit flags, only after legal review | **Confirmed** (D-23 B); legal review is a gate |
-| Log retention 180 days; audit/approvals ≥ 3 years | **Confirmed as working values** (D-49); final values after counsel |
+| Log retention 180 days (30 in CloudWatch Logs + S3 exports, D-91); audit/approvals ≥ 3 years | **Confirmed as working values** (D-49); final values after counsel |
 | Legal review of §9 | **Launch prerequisite**, arranged by the founder (D-71) |
 | Out-of-hours emergency contact for S1 alerts: the founder by phone, tested before launch | **Confirmed** (D-47) |
 | CloudWatch monitoring and alerting, incident procedures, cost tags, monthly cost review, AWS Budgets | **Confirmed** (D-78) |
 | Language usage and dish-detail browsing answered through interviews only; no such analytics in the first pilot | **Confirmed** (D-23) |
 | Targeted, audited emergency purge; 24 h stale window | **Confirmed** (D-46) |
 | Phase-1 cost reductions: canary every 15 min, about 12 custom metrics, 12 alarms, no custom dashboard | **Confirmed** (D-91, R19) |
-| Log retention 30 days instead of 180 (R19 item R8) | **Held, not applied**: conflicts with §9.3 (CERT-In); founder to decide (register §2.4) |
+| CloudWatch Logs 30 days plus daily S3 exports kept 180 days (D-91 item 8) | **Confirmed** (R20) |
 
 ## 13. Implementation checklist (F)
 
@@ -568,7 +568,7 @@ Every item is **must-have before the first restaurant goes live** unless marked 
 ### 13.3 Logs, metrics, alerts, saved queries
 | # | Task | Verify |
 |---|---|---|
-| F11 | Structured JSON logs with redaction; 180-day retention on all log groups | Log sample review: no tokens, cookies, bodies; retention setting checked |
+| F11 | Structured JSON logs with redaction; 30-day retention on all log groups; daily export to `cloudwatch/` in the logs bucket with a 180-day lifecycle (§5.2) | Log sample review: no tokens, cookies, bodies; retention and lifecycle settings checked; one day's export restored and read; a forced export failure sends the email |
 | F12 | EMF metrics per the V1 §2d inventory (about 12, D-91); all other measurements (requests by route group, publications, jobs, probe, reconciliation, logins) as structured log fields | Metrics visible in CloudWatch; no other metric names published (check the metric count against §2d) |
 | F13 | All alarms in §7.2 created | **Each alarm triggered once**; email received by support contact and founder |
 | F14 | Saved Logs Insights queries for the §6.1 views, defined in OpenTofu (no custom dashboard in phase 1, D-91) | Each query run once; results screenshot attached to the launch-gate record |
@@ -578,7 +578,7 @@ Every item is **must-have before the first restaurant goes live** unless marked 
 | # | Task | Verify |
 |---|---|---|
 | F16 | `menuly.co.in/q/{code}` returns 302 with `no-store`; each open logged | Ten test scans → ten `public.qr_redirected` log lines |
-| F17 | CloudFront and origin access logs to the logs bucket in `ap-south-1`, 180-day lifecycle on `cloudfront/` and `origin/`, 1 year on `cloudtrail/`, restricted access | Bucket policy and per-prefix lifecycle reviewed; a test `GetObject` on each prefix appears in CloudTrail, and a read in another bucket does not (D-89) |
+| F17 | CloudFront and origin access logs to the logs bucket in `ap-south-1`, 180-day lifecycle on `cloudfront/`, `origin/` and `cloudwatch/`, 1 year on `cloudtrail/`, restricted access | Bucket policy and per-prefix lifecycle reviewed; a test `GetObject` on each prefix appears in CloudTrail, and a read in another bucket does not (D-89) |
 | F18 | Nightly `ops.cdn_rollup` (recomputes last 3 days) | Rebuild of a past week matches stored values (report-accuracy check) |
 | F19 | API vs CDN QR-count cross-check | Weekly check runs; difference reported |
 

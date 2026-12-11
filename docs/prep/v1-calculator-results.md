@@ -1,6 +1,6 @@
 # V1 — AWS Pricing Calculator results (evidence for founder review)
 
-**Status: EVIDENCE PRODUCED FOR THE R19 INPUTS — AWAITING FOUNDER REVIEW AND ACCEPTANCE.** The calculator estimates were rebuilt on 2026-12-11 for the input specification accepted in R18 (`v1-pricing-calculator-inputs.md` at commit `9a98d9e`) as amended by the phase-1 cost reductions the founder accepted in R19 (D-91). They are saved as Low, Expected and High estimates with public share links and exported as CSV, PDF and JSON. **V1 is not completed.** It passes only when the founder accepts these figures (D-24a; inputs §1 step 9). **T3 stays blocked** and still needs its own authorization after that. No AWS account was used, no resources were created and no AWS costs were incurred: the AWS Pricing Calculator is a public web tool that needs no sign-in.
+**Status: ACCEPTED BY THE FOUNDER ON 2026-12-11 (R20) — V1 PASSED.** T3 is still not authorized. Evidence produced for the R19 inputs: The calculator estimates were rebuilt on 2026-12-11 for the input specification accepted in R18 (`v1-pricing-calculator-inputs.md` at commit `9a98d9e`) as amended by the phase-1 cost reductions the founder accepted in R19 (D-91). They are saved as Low, Expected and High estimates with public share links and exported as CSV, PDF and JSON. The founder accepted these figures in R20, so V1 passed (D-24a; inputs §1 step 9). **T3 still needs its own authorization.** R20 also set CloudWatch Logs retention to 30 days with daily S3 exports kept 180 days (D-91 item 8): about 0.4 USD/month below the Expected figures here (CloudWatch storage about 0.09 instead of 0.54; S3 exports, gzip, about 0.06); not re-run. No AWS account was used, no resources were created and no AWS costs were incurred: the AWS Pricing Calculator is a public web tool that needs no sign-in.
 
 The first run, with the R18 inputs (Expected total 120.35 USD/month), led the founder to ask for a cost-effective phase 1 and is **superseded** (§8). Its evidence is kept in `v1-evidence/r18-inputs/`.
 
@@ -180,7 +180,7 @@ Not over 20 %: the total in High (113.00, +19 % over the revised 95); production
 5. **In High, the calculator's total (103.12) is 0.01 USD above the sum of its lines (103.11)**, a rounding effect inside the calculator; §4 uses the sum of the lines plus §3.
 6. **KeyValueStore API operations** (1 USD per 1,000 writes, from the Price List) are not in the inputs. Writes happen only when a slug is retired (D-02), a few per month, so under 0.01 USD; not added.
 7. **Inconsistency already reported in inputs §2d** stays open: no component publishes the replacement run-record age metric. The cost line does not depend on the choice.
-8. **Held item R8** (30-day log retention) does not affect these figures; they keep 180 days (register §2.4).
+8. **Item R8** (log retention) was held during this run; the figures keep 180 days in CloudWatch Logs. R20 decided 30 days plus S3 exports (about −0.4 USD/month).
 
 ---
 
@@ -216,7 +216,9 @@ Indicative only. Whether each allowance applies to the Menuly account (and wheth
 ## 7. What the founder is asked to decide
 
 1. Accept, or reject with reasons, the figures in §4 (calculator totals with the §3 additions) as the V1 evidence for D-24 as amended by D-91. Acceptance completes V1 only; it does not authorize T3, which needs its own authorization (D-24a).
-2. Decide the held item R8 (30-day log retention; register §2.4). The figures above keep 180 days; withdrawing R8 changes nothing here, and option (b) there would change them by less than 0.45 USD/month.
+2. Held item R8 (30-day log retention): decided in R20 as 30 days in CloudWatch Logs plus daily S3 exports kept 180 days (D-91 item 8).
+
+**Founder decision (R20, 2026-12-11):** item 1 accepted, V1 passed; item 2 decided as above.
 
 ---
 

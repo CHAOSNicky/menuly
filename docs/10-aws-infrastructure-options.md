@@ -7,9 +7,9 @@
 
 **Confirmed direction (R2):** AWS Mumbai; EC2 `t4g.small` initially, single-AZ, CloudFront → instance as a direct origin (no ALB initially); public application subnet with an Elastic IP; RDS PostgreSQL Single-AZ in a private database subnet; CloudFront in front of the application; private S3 buckets; OpenTofu; GitHub Actions with OIDC; AWS WAF deferred during the pilot; staging and production resources separated in one AWS account (D-80, confirmed R5, §12).
 
-**Mandatory gates (confirmed; none completed):** V1 Pricing Calculator verification · V2 technical validation (§6) · V3 application and image-processing benchmark · V4 EC2 replacement and recovery (incl. Elastic IP reassociation and origin HTTPS certificate handling) · V5 database recovery with measured RPO/RTO · V6 application rollback · V7 documented residual risks (§13). **Sequence (D-24a, confirmed R5):** V1 and a desk review of §6 before staging is built (T3); V2–V6 executed on staging during T3–T14; production only after all seven gates pass with evidence.
+**Mandatory gates (confirmed; V1 passed in R20, the others not completed):** V1 Pricing Calculator verification · V2 technical validation (§6) · V3 application and image-processing benchmark · V4 EC2 replacement and recovery (incl. Elastic IP reassociation and origin HTTPS certificate handling) · V5 database recovery with measured RPO/RTO · V6 application rollback · V7 documented residual risks (§13). **Sequence (D-24a, confirmed R5):** V1 and a desk review of §6 before staging is built (T3); V2–V6 executed on staging during T3–T14; production only after all seven gates pass with evidence.
 
-**Production estimate for the confirmed direction (estimate; revised for the phase-1 cost reductions, D-91, R19; V1 not completed):**
+**Production estimate for the confirmed direction (estimate; revised for the phase-1 cost reductions, D-91, R19; V1 calculator figures accepted, R20):**
 
 | Line item | Estimate (USD/month) |
 |---|---|
@@ -20,7 +20,7 @@
 | Common components (§2), WAF deferred; observability reduced by D-91 (doc 09 §10: ≈ 15–20) | ≈ 23–36 (≈ 32–51 before R19) |
 | **Total** | **≈ 55–73** (≈ 79–103 before R19) |
 
-**V1 calculator figures:** see [`prep/v1-calculator-results.md`](prep/v1-calculator-results.md) (R19 inputs, awaiting founder acceptance): production Low 52.82, Expected 60.19, High 94.10 USD/month; staging 10.76 / 13.31 / 18.91. The R18-input run (production Expected 100.27 USD/month) led to D-91 and is superseded.
+**V1 calculator figures:** see [`prep/v1-calculator-results.md`](prep/v1-calculator-results.md) (R19 inputs, **accepted by the founder, R20: V1 passed**): production Low 52.82, Expected 60.19, High 94.10 USD/month; staging 10.76 / 13.31 / 18.91. The R18-input run (production Expected 100.27 USD/month) led to D-91 and is superseded.
 
 The total was ≈ 82–102 before R8; §2 now counts CloudTrail, S3 log storage and database event storage once (they were also in the observability line) and adds the Secrets Manager secret (D-24c).
 
