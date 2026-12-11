@@ -1,6 +1,6 @@
 # 09 — Pilot Observability & Data Collection Plan (Thin End-to-End Release)
 
-**Status:** Overall approach **accepted by the founder on 2026-12-10** (D-70). The former open parts were decided in the final decision round (R5): error tracking (A / D-26: Sentry free plan only if verified, else CloudWatch only), unique visitors later (B / D-23: device-local first-visit flags after legal review), retention (C / D-49: 180 days / ≥ 3 years as working values, final values after counsel), Workspace (D / D-48: cheapest verified plan, 2–3 seats). Updated for R5 also with offer-window, automatic-pause and paid-lapse events. The implementation checklist (F) is §13. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, external approvals, internal 2FA, `menuly.co.in` hosts). Updated again on 2026-12-10 for the second founder response and corrections: translation, language-approver, emergency-purge, trial-expiry and D-22 events added; compute wording aligned to the D-24 EC2 direction; OpenTofu. Nothing in the checklist (F) is marked complete. **Updated 2026-12-11 for the phase-1 cost reductions (R19, D-91):** uptime canary every 15 minutes instead of 5; about 12 custom metrics (V1 inputs §2d) instead of 38, with the other measurements kept as structured log fields and ops-table rows; 12 alarms (§7.2) instead of 24; no custom CloudWatch dashboard in phase 1 (§6.1). **R20:** logs stay available for **180 days in `ap-south-1`** (§9.3): 30 days in CloudWatch Logs plus a daily export to S3 kept 180 days (§5.2; D-91 item 8). **R22 (D-92, cost target ₹6,000/month):** the Synthetics canary is replaced by a scheduled Lambda uptime check every 5 minutes (§5.5); 9 custom metrics (API p95 latency now from logs); alarms unchanged at 12.
+**Status:** Overall approach **accepted by the founder on 2026-12-10** (D-70). The former open parts were decided in the final decision round (R5): error tracking (A / D-26: Sentry free plan only if verified, else CloudWatch only), unique visitors later (B / D-23: device-local first-visit flags after legal review), retention (C / D-49: 180 days / ≥ 3 years as working values, final values after counsel), Workspace (D / D-48: cheapest verified plan, 2–3 seats). Updated for R5 also with offer-window, automatic-pause and paid-lapse events. The implementation checklist (F) is §13. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, external approvals, internal 2FA, `menuly.co.in` hosts). Updated again on 2026-12-10 for the second founder response and corrections: translation, language-approver, emergency-purge, trial-expiry and D-22 events added; compute wording aligned to the D-24 EC2 direction; OpenTofu. Nothing in the checklist (F) is marked complete. **Updated 2026-12-11 for the phase-1 cost reductions (R19, D-91):** uptime canary every 15 minutes instead of 5; about 12 custom metrics (V1 inputs §2d) instead of 38, with the other measurements kept as structured log fields and ops-table rows; 12 alarms (§7.2) instead of 24; no custom CloudWatch dashboard in phase 1 (§6.1). **R20:** logs stay available for **180 days in `ap-south-1`** (§9.3): 30 days in CloudWatch Logs plus a daily export to S3 kept 180 days (§5.2; D-91 item 8). **R22 (D-92, cost target ₹6,000/month):** the Synthetics canary is replaced by a scheduled Lambda uptime check every 5 minutes (§5.5); 9 custom metrics (API p95 latency now from logs); alarms unchanged at 12. **R24 (documentation review):** references and retention corrected; the D-92 items are delegated, awaiting founder confirmation; out-of-hours alarm delivery is an open question (register §2.4 Q6, Q8).
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
 **Legal note:** Section 9 summarises Indian requirements as I understand them. It is not legal advice. Counsel must confirm it before launch.
@@ -23,7 +23,7 @@
 | M1 | Domain event envelope and thin-release event catalogue, written transactionally to `audit_logs` | 4, 5 |
 | M2 | `restaurants.kind` flag (`pilot`, `test`, `demo`, `internal`) so test data never enters pilot metrics | 4.3 |
 | M3 | Structured JSON logs with request, restaurant, user and release identifiers; no secrets; 180-day retention (30 days in CloudWatch Logs, 180 days as daily exports in S3, D-91) | 5.2 |
-| M4 | CloudWatch metrics (via Embedded Metric Format in logs; about 12, D-91), alarms, SNS email alerts; no custom dashboard in phase 1 (saved Logs Insights queries and the automatic service dashboards instead, D-91) | 6.1, 7 |
+| M4 | CloudWatch metrics (via Embedded Metric Format in logs; 9 custom metrics, D-92, which replaced about 12 in D-91), alarms, SNS email alerts; no custom dashboard in phase 1 (saved Logs Insights queries and the automatic service dashboards instead, D-91) | 6.1, 7 |
 | M5 | Uptime check outside the application (scheduled Lambda every 5 min, all pilot restaurants; D-92), hourly propagation probe, daily reconciliation job | 5.5 |
 | M6 | CloudFront and origin access logs (EC2 origin, D-24; no ALB initially) to S3 in `ap-south-1`; nightly rollup into Postgres; `/q/{code}` served uncached so the API logs every QR redirect | 5.4 |
 | M7 | Error tracking for API, worker and dashboards: CloudWatch always; Sentry free plan only if D-26 checks pass | 7.1 |
@@ -46,7 +46,7 @@
 | L6 | Cross-region backup copies to AWS Hyderabad (`ap-south-2`), which keeps data in India | Before scaling beyond the pilot |
 | L7 | S3 Object Lock on the audit/log archive | Before scaling, or if counsel requires tamper-evidence |
 | L8 | AI extraction and AI translation-draft events (§4.9) | When those later stages ship (D-25). Photography and translation workflow events are must-have (§4.9) |
-| L9 | Alert routing to chat or phone | When on-call is formalised |
+| L9 | Alert routing to chat or a paging service | When on-call is formalised (until then: how S1 alarms reach the founder's phone out of hours, D-47, is open, register §2.4 Q8) |
 | L10 | Self-service data export for restaurants | Post-pilot product decision |
 
 ## 3. Event classes
@@ -76,7 +76,7 @@
 | `restaurant_id` | uuid | yes, except platform events | Platform events (no tenant) are explicitly marked `platform` in the registry |
 | `actor_kind` | text | yes | `internal`, `restaurant`, `system` |
 | `actor_user_id` | uuid | if a user acted | |
-| `actor_role` | text | if a user acted | Role **at the time of the action** (`owner`, `manager`, `staff`, `platform_admin`, `operations`, `content_editor`, …) |
+| `actor_role` | text | if a user acted | Role **at the time of the action** (`owner`, `manager`, `staff`, `platform_owner`, `menuly_admin`, `photographer`, `support`; D-41, D-41a) |
 | `source_app` | text | yes | `admin`, `restaurant`, `public`, `worker`, `cli` |
 | `device_class` | text | if a user acted | `mobile`, `tablet`, `desktop` (derived from user agent; the raw user agent is not stored) |
 | `request_id` | text | if from a request | Joins the event to its log lines |
@@ -176,7 +176,7 @@ Owner reminders sent over WhatsApp or phone are logged in the time log as `revie
 | `publication.photo_blocked` | A | `photo_version_id`, `missing` (`payment`, `usage_rights`) | D-22 publish gate |
 | `trial.started` | A | `first_published_at`, `trial_days`, `trial_ends_at` | D-05 |
 | `probe.propagation_measured` | B + `ops_probe_runs` | `changed_at`, `visible_at`, `latency_ms`, `outcome` | PB-6 |
-| `reconciliation.completed` | B + `ops_reconciliation_runs` | `restaurants_checked`, `checks_run`, `mismatch_count`. Checks: `snapshot_matches_baseline_and_live_fields`, `fast_update_matches_baseline`, `governed_fields_approved`, `no_unpublished_content_public`, `published_images_match_baselines`, `photo_assets_retained`, `fallback_matches_current_snapshot` (D-86, design proposed) | PB-1, PB-3, PB-9, PB-10, RV-1, PH-1, PH-2 |
+| `reconciliation.completed` | B + `ops_reconciliation_runs` | `restaurants_checked`, `checks_run`, `mismatch_count`. Checks: `snapshot_matches_baseline_and_live_fields`, `fast_update_matches_baseline`, `governed_fields_approved`, `no_unpublished_content_public`, `published_images_match_baselines`, `photo_assets_retained`, `fallback_matches_current_snapshot` (D-86, design approved in D-90, not built), `offer_entry_valid` (every offer in the live snapshot refers to an existing price entry with a higher price; R24 **[R]**) | PB-1, PB-3, PB-9, PB-10, RV-1, PH-1, PH-2 |
 | `public_snapshot.fallback_write_failed` | B (alarm) | `restaurant_id`, `snapshot_no`, `error_code`, `attempt`. Proposed with D-86: the S3 fallback copy of the public snapshot could not be written | D-86 |
 | `reconciliation.mismatch_found` | B + `ops_reconciliation_runs` | `restaurant_id`, `check`, `detail` | PB-3 (alert) |
 
@@ -341,7 +341,7 @@ A **programme summary** row aggregates all restaurants (medians and counts) and 
 
 ### 7.2 Alerts (CloudWatch alarms → SNS → email to the primary support contact and the founder)
 
-During support hours (Monday–Saturday, 9 AM–9 PM IST) the primary support contact acknowledges and escalates S1 alerts immediately to the founder (technical escalation owner, D-67). Outside support hours S1 alerts go to the founder by phone (D-47, confirmed); the path is tested before launch.
+During support hours (Monday–Saturday, 9 AM–9 PM IST) the primary support contact acknowledges and escalates S1 alerts immediately to the founder (technical escalation owner, D-67). Outside support hours S1 alerts go to the founder by phone (D-47, confirmed); the path is tested before launch. Alarms are sent by email (SNS, D-91), so how an alarm reaches the founder's phone out of hours is open (register §2.4 Q8).
 
 
 | # | Alarm | Condition | Severity |
@@ -395,7 +395,7 @@ Every S1/S2 event and every triggered S1/S2 alarm gets a GitHub `type/incident` 
 |---|---|---|
 | `audit_logs` (domain events) | At least 3 years | Accountability, approval evidence, product history |
 | Workflow tables, publications (content publishes) | Life of the restaurant account, then per D-31 | Product data |
-| `live_update` publications | 30 days except current (doc 05 §3.8) | Reproducible from events |
+| `fast_update` and `offer_window` snapshots | 90 days except current (doc 05 §3.8) | Reproducible from their baseline and the audit log |
 | `public_traffic_daily`, ops tables | Life of the pilot + 3 years (aggregates, no personal data) | Future decisions |
 | CloudWatch application logs | 30 days in CloudWatch Logs + 180 days as daily S3 exports (D-91) | CERT-In directions (§9.3) |
 | CDN and origin access logs (contain IPs) | 180 days, then deleted | CERT-In; minimisation |
@@ -458,7 +458,7 @@ Counsel must confirm everything in this section before launch. No compliance cla
 The Act's obligations commence in phases under the Rules. Check which provisions are in force on the pilot launch date. Points that shape this plan:
 
 1. **Notice and lawful basis.** Owners, staff and team members get a clear notice of what is recorded and why (including the audit log and the time log), with consent where required. Account data the owner provides for the service may fall under the Act's "legitimate uses"; counsel to confirm.
-2. **Visitors.** IP addresses in access logs may be personal data. The privacy notice on the public menu (PRD FR-10.11) must describe this logging. Counsel to confirm the basis for processing it.
+2. **Visitors.** IP addresses in access logs may be personal data. The privacy notice on the public menu (PRD FR-10.7) must describe this logging. Counsel to confirm the basis for processing it.
 3. **Children.** The Act restricts tracking and behavioural monitoring of children. We cannot know a visitor's age. This is a key reason the thin release uses no persistent visitor identifiers, and why L1 needs a privacy review first.
 4. **Purpose limitation and minimisation.** Traffic is reduced to aggregates nightly. Raw logs are kept only for security and legal retention, access-restricted, and never joined to individuals.
 5. **Reasonable security safeguards.** Encryption at rest (RDS, S3) and in transit, access control, access logging (CloudTrail, RDS logs), backups. The Rules also include log-retention provisions (reported as at least one year for certain logs). Counsel to confirm whether these apply and reconcile them with the 180-day values in §8.1.
@@ -540,8 +540,8 @@ Cost risks to avoid: a browser-based Synthetics canary (about 5–19 USD/month i
 | CloudWatch monitoring and alerting, incident procedures, cost tags, monthly cost review, AWS Budgets | **Confirmed** (D-78) |
 | Language usage and dish-detail browsing answered through interviews only; no such analytics in the first pilot | **Confirmed** (D-23) |
 | Targeted, audited emergency purge; 24 h stale window | **Confirmed** (D-46) |
-| Phase-1 cost reductions: about 12 custom metrics, 12 alarms, no custom dashboard (D-91); canary every 15 min (D-91, superseded) | **Confirmed** (D-91, R19) |
-| Cost target ₹6,000/month: Lambda uptime check every 5 min, 9 custom metrics | **Confirmed (delegated)** (D-92, R22) |
+| Phase-1 cost reductions: 12 alarms, no custom dashboard (D-91); about 12 custom metrics and the canary every 15 min (D-91, both superseded by D-92) | **Confirmed** (D-91, R19) |
+| Cost target ₹6,000/month: Lambda uptime check every 5 min, 9 custom metrics | **Delegated** (D-92, R22); founder confirmation requested (register §2.4 Q6) |
 | CloudWatch Logs 30 days plus daily S3 exports kept 180 days (D-91 item 8) | **Confirmed** (R20) |
 
 ## 13. Implementation checklist (F)
@@ -570,7 +570,7 @@ Every item is **must-have before the first restaurant goes live** unless marked 
 | # | Task | Verify |
 |---|---|---|
 | F11 | Structured JSON logs with redaction; 30-day retention on all log groups; daily export to `cloudwatch/` in the logs bucket with a 180-day lifecycle (§5.2) | Log sample review: no tokens, cookies, bodies; retention and lifecycle settings checked; one day's export restored and read; a forced export failure sends the email |
-| F12 | EMF metrics per the V1 §2d inventory (about 12, D-91); all other measurements (requests by route group, publications, jobs, probe, reconciliation, logins) as structured log fields | Metrics visible in CloudWatch; no other metric names published (check the metric count against §2d) |
+| F12 | EMF metrics per the V1 §2d inventory (9 custom metrics in total, D-92); all other measurements (requests by route group, publications, jobs, probe, reconciliation, logins) as structured log fields | Metrics visible in CloudWatch; no other metric names published (check the metric count against §2d) |
 | F13 | All alarms in §7.2 created | **Each alarm triggered once**; email received by support contact and founder |
 | F14 | Saved Logs Insights queries for the §6.1 views, defined in OpenTofu (no custom dashboard in phase 1, D-91) | Each query run once; results screenshot attached to the launch-gate record |
 | F15 | Error tracking per D-26 outcome | Test error from API, worker, each dashboard, public menu appears with release SHA and without identifiers |

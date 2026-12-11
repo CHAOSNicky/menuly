@@ -39,7 +39,7 @@ Full event names, fields, sources and retention are specified in [`09-pilot-obse
 | `publications` table | Yes | version history, correctness checks |
 | Structured API/worker logs and job metrics | Yes | job success, errors, latency |
 | QR redirect logs (API, authoritative for QR opens) and CloudFront standard logs (S3, 180-day retention as the D-49 working value, final value after counsel, restricted access) | Ops config | QR opens (`menuly.co.in/q/*`), menu loads, error rates. Logs contain IP addresses: aggregate for counting only |
-| Synthetic monitor (scheduled script or CloudWatch Synthetics) | Ops tooling | uptime, propagation probe |
+| Uptime check (scheduled Lambda every 5 min, D-92; replaced the CloudWatch Synthetics canary) and propagation probe (`ops.propagation_probe`) | Ops tooling | uptime, propagation probe |
 | Reconciliation script (read-only SQL + snapshot comparison) | Ops tooling | version correctness |
 | Lighthouse CI + manual device test matrix | Ops tooling | performance, accessibility, QR scanning |
 | Team time log (shared spreadsheet: person, restaurant, activity, minutes) | Process | operational effort |
@@ -108,7 +108,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | QR-1 | M | QR resolves to the correct restaurant across scanners | 100% on the test matrix: ≥ 5 Android phones (including one low-cost model), ≥ 2 iPhones; default camera, Google Lens and at least two UPI-app scanners | Manual test matrix before launch, repeated for each printed format | Customers use whatever scanner they already have; UPI apps are a common scanner in India |
 | QR-2 | M | Printed QR readability in the restaurant | 100% scan success at 30–60 cm in the actual seating light, for every print placement | In-venue check at installation, recorded per placement | A QR that fails in dim lighting is a failed menu |
 | QR-3 | M | QR survives branding, template and slug change | Proven in launch testing | Scripted test | Confirmed requirement: the printed QR never breaks |
-| QR-4 | M | Lab performance on the reference profile (mid-range Android, throttled slow 4G) | LCP ≤ 2.5 s; first-load JS ≤ 120 KB gzip; snapshot ≤ 60 KB gzip for 150 items; **total first-load transfer ≤ 300 KB, first-viewport images ≤ 100 KB (WebP/AVIF), other images lazy-loaded (D-92)** | Lighthouse CI on every build; budget failure blocks deploy | Enforces the budget before real users see regressions |
+| QR-4 | M | Lab performance on the reference profile (mid-range Android, throttled slow 4G) | LCP ≤ 2.5 s; first-load JS ≤ 120 KB gzip; snapshot ≤ 60 KB gzip for 150 items; **total first-load transfer ≤ 300 KB, first-viewport images ≤ 100 KB (WebP with JPEG fallback, D-30), other images lazy-loaded (D-92)** | Lighthouse CI on every build; budget failure blocks deploy | Enforces the budget before real users see regressions |
 | QR-5 | M | Accessibility of the template | 0 serious/critical axe violations; text contrast ≥ 4.5:1; touch targets ≥ 44 px | axe in CI + manual check | Readability on small screens in bright or dim light |
 | QR-6 | M | Public menu availability | ≥ 99.5% per month; monitor in place before launch | Uptime check every 5 min covering every pilot restaurant (doc 09 §5.5, D-92; a failed run counts as 5 min unavailable) | Menu down = restaurant has no menu |
 | QR-7 | I | Field time-to-menu in each restaurant (scan → menu readable) on a low-cost Android phone using the venue's real mobile signal | Median ≤ 4 s, worst ≤ 8 s over 5 scans per restaurant | Team performs scans at installation and in week 3; screen-recorded timing | Lab numbers miss basements, crowded networks and in-app browsers |
@@ -177,7 +177,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 
 1. Publication builder fails → previous publication stays live.
 2. Database restored from backup to a new instance (point-in-time) → app works against it; isolation tests pass.
-3. API origin unavailable → public menu keeps serving the last published snapshot: from the edge cache (`stale-if-error`, D-46) and, for entries that were evicted, expired or never cached, from the S3 fallback copy through CloudFront origin failover (D-86, design proposed); no raw error page (static error page from S3, D-85). The drill includes an intentionally invalidated cache entry.
+3. API origin unavailable → public menu keeps serving the last published snapshot: from the edge cache (`stale-if-error`, D-46) and, for entries that were evicted, expired or never cached, from the S3 fallback copy through CloudFront origin failover (D-86; design approved in D-90, not built); no raw error page (static error page from S3, D-85). The drill includes an intentionally invalidated cache entry.
 4. Worker stopped for 15 min → jobs resume and catch up; propagation alert fires.
 5. Bad deploy → rolled back to the previous release within 15 min.
 6. Unknown, mistyped or retired slug → neutral page, no data from another restaurant.

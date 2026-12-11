@@ -1,7 +1,7 @@
 # 03 — System Architecture
 
-**Last updated:** 2026-12-10, after the founder's final decision round (R5; statuses per `07-decision-register.md`).
-**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (`07-decision-register.md`; none remain except the D-33 entity name).
+**Last updated:** 2026-12-11, after the founder's documentation review (R24; statuses per `07-decision-register.md`).
+**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (`07-decision-register.md`; open: the D-33 entity name and the questions raised in R24, register §2.4).
 
 ---
 
@@ -9,7 +9,7 @@
 
 **[C]** Go modular monolith (D-57) · React + TypeScript, PostgreSQL, S3, CloudFront (D-58) · AWS `ap-south-1` (D-59) · Redis only on demonstrated need (D-60) · monorepo (D-61) · multi-tenant from day one with a shared database · tenant-aware data access plus RLS · fast mobile public menu · three independently deployable frontends · background processing only where needed · auditable changes.
 
-**Infrastructure (D-24, D-24a, D-24b, D-80 confirmed):** EC2 `t4g.small` (single-AZ, direct CloudFront origin, no ALB initially), RDS PostgreSQL `db.t4g.micro` (D-91) Single-AZ, private S3, OpenTofu and GitHub Actions with OIDC, SSM Parameter Store for secrets, one AWS account with staging and production separated by VPC, IAM and tags. Cost verification and technical validation (V1–V7) are mandatory staged gates and **not completed**; see [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md). This document describes the application architecture; it does not authorize provisioning.
+**Infrastructure (D-24, D-24a, D-24b, D-80 confirmed):** EC2 `t4g.small` (single-AZ, direct CloudFront origin, no ALB initially), RDS PostgreSQL `db.t4g.micro` (D-91) Single-AZ, private S3, OpenTofu and GitHub Actions with OIDC, SSM Parameter Store for secrets, one AWS account with staging and production separated by VPC, IAM and tags. Cost verification and technical validation (V1–V7) are mandatory staged gates: V1 **passed** (R20), V2–V7 **not completed**; see [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md). This document describes the application architecture; it does not authorize provisioning.
 
 ## 2. System context
 
@@ -44,7 +44,7 @@ flowchart LR
 
 | Deployable | Tech | Hosting | Notes |
 |---|---|---|---|
-| `services/api` mode `serve` | Go | ECS task on the EC2 `t4g.small` instance (**[C]** D-24, D-81; V1–V7 not completed) | Stateless HTTP API for all apps; `/health/live` and `/health/ready` (**[C]** D-84) |
+| `services/api` mode `serve` | Go | ECS task on the EC2 `t4g.small` instance (**[C]** D-24, D-81; V1 passed, V2–V7 not completed) | Stateless HTTP API for all apps; `/health/live` and `/health/ready` (**[C]** D-84) |
 | `services/api` mode `worker` | Go, same artifact | Second ECS task on the same instance, own task role (**[C]** D-24, D-81; V3 benchmark not completed) | Background jobs on a Postgres-backed queue |
 | `apps/public-menu` | React + TS, Vite | S3 + CloudFront | Strict size budget; SPA with pre-rendered fallback page (**[C]** D-32) |
 | `apps/restaurant-dashboard` | React + TS, Vite | S3 + CloudFront | Mobile-first for price/availability and approvals; English and Kannada UI (**[C]** D-28) |
@@ -147,10 +147,10 @@ request
 | 2 | Typed `TenantScope` required by tenant stores |
 | 3 | PostgreSQL RLS (`FORCE ROW LEVEL SECURITY`) keyed on `app.restaurant_id` |
 | 4 | Composite foreign keys `(restaurant_id, id)` |
-| 5 | Public API reads only public snapshots, resolved from the `Host` header |
+| 5 | Public API reads only the current public snapshot, QR codes and slug history, through the separate `app_public` role (RLS applies, no BYPASSRLS). The restaurant is resolved from the slug in the path, which must match the viewer host (§7.3) |
 | 6 | Automated isolation and permission suites over every endpoint |
 
-DB roles **[R]**: `app_tenant` (RLS), `app_platform` (BYPASSRLS, narrow repositories only), `app_migrator`, `app_readonly`.
+DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: column-restricted `SELECT` plus RLS policies that expose only current snapshots, non-revoked QR codes and slug history; no BYPASSRLS), `app_platform` (BYPASSRLS, narrow internal repositories only), `app_migrator`, `app_readonly`.
 
 ## 7. Approval, publishing and fast updates **[C]** D-11, D-13, D-62, D-63
 
@@ -186,7 +186,7 @@ sequenceDiagram
 - The snapshot builder has one allow-list of public fields, validates against a JSON schema and fails closed (current snapshot stays live).
 
 ### 7.3 Caching **[C]** D-70, D-46 (24 h window, targeted purge)
-- `GET /api/public/menus/{slug}` **[R]** (the slug in the path must equal the slug of the viewer host, otherwise 404; checked at the edge by the CloudFront Function and again by the API; no query parameters): `Cache-Control: public, max-age=0, s-maxage=30, stale-while-revalidate=60, stale-if-error=86400` (24 h, **[C]** D-46) and an `ETag`. Propagation target ≤ 60 s without invalidations. If the origin fails, CloudFront keeps serving the last published snapshot for up to the `stale-if-error` window. The cached response is always a published, public-safe snapshot, so it is safe to serve; the risk is staleness of prices/availability, which the bounded window limits.
+- `GET /api/public/menus/{slug}` **[R]** (the slug in the path must equal the slug of the viewer host, otherwise 404; checked at the edge by the CloudFront Function and again by the API; no query parameters): `Cache-Control: public, max-age=0, s-maxage=30, stale-while-revalidate=15, stale-if-error=86400` (24 h, **[C]** D-46) and an `ETag`. Propagation target p95 ≤ 60 s without invalidations (D-65): the worst case is the fast-update debounce (5 s) plus snapshot rendering plus `s-maxage` (30 s) plus `stale-while-revalidate` (15 s), about 52 s; the probe (`ops.propagation_probe`) measures it. The former value `stale-while-revalidate=60` allowed about 95 s and was corrected in R24 (**[R]**). If the origin fails, CloudFront keeps serving the last published snapshot for up to the `stale-if-error` window. The cached response is always a published, public-safe snapshot, so it is safe to serve; the risk is staleness of prices/availability, which the bounded window limits.
 - **Emergency purge [C] D-46:** a Menuly Admin triggers a **targeted** invalidation for one restaurant (incorrect prices, harmful content, serious compliance issues); the action is audited (`cdn.invalidation_requested` / `cdn.invalidation_completed`). Broad `/*` invalidation is not the normal process. Design **[R]**: CloudFront invalidates by path and cannot target a `Host` value, so the public menu API carries the slug in its path and the purge invalidates `/api/public/menus/{slug}*`; harmful images are purged by their content-addressed `/img/{key}` paths. Runbook: fix the content first (rollback or fast update), check the origin is healthy (a purge during an origin outage removes the stale copy customers would otherwise see), then purge. Feasibility is part of V2.
 - **Slug change [C] D-02:** the old host permanently redirects to the new host. Mechanism **[R]**: a CloudFront Function with a key-value map of retired → current slugs returns `301` at the edge for the old public host; the map is updated when a slug changes; old slugs are never reused. Verified in V2.
 - `/q/*`: `Cache-Control: no-store`; every open reaches the API and is logged.
@@ -280,7 +280,7 @@ REST + JSON, contract-first OpenAPI 3.1 with generated TS client and Go types; R
 Unchanged: Vite + React + TS apps; shared packages `api-client`, `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for owners; managers see "Submit for approval"; Staff see only availability and price screens (**[C]** D-41). Both dashboards ship English and Kannada UI strings through the `i18n` package, with a language switch per user (**[C]** D-28). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53), an offers section (D-20) and a footer "Powered by Menuly" mark (D-38); indexing follows the per-restaurant setting, and paused or unpublished menus send `noindex` (D-34).
 
 ## 14. Infrastructure
-D-24, D-24a, D-24b, D-80 and the AWS operations decisions D-74–D-79 (all confirmed) are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory staged validation gates V1–V7 (not completed). Environments: `local` (docker compose: Postgres, SeaweedFS as S3-compatible storage for local development and integration tests only, **[C]** D-88; Mailpit), `staging` (hostnames D-45; same AWS account, separate VPC and IAM, D-80; created on demand and destroyed when idle, D-24b as amended by D-92), `production`. Recovery: 14-day PITR, RPO ≤ 15 min, RTO ≤ 4 h (**[C]** D-27). Deployment: immutable ECR image digests, ECS service update to a digest-pinned task definition with migrations as a one-off ECS task, SSM Run Command only for operations and the readiness check, manual production approval, expand/contract migrations (**[C]** D-75, D-75a; ECS must cost no more than plain EC2; sequence and rollback **[R]** in `prep/origin-resilience-design.md` §3.3–3.4); brief dashboard outage accepted if measured ≤ 30 s (**[C]** D-82). Instance replacement is readiness-gated: the Elastic IP moves to a new instance only after `/health/ready` passes (**[C]** D-84; design **[R]**).
+D-24, D-24a, D-24b, D-80 and the AWS operations decisions D-74–D-79 (all confirmed) are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory staged validation gates V1–V7 (V1 passed in R20; V2–V7 not completed). Environments: `local` (docker compose: Postgres, SeaweedFS as S3-compatible storage for local development and integration tests only, **[C]** D-88; Mailpit), `staging` (hostnames D-45; same AWS account, separate VPC and IAM, D-80; created on demand and destroyed when idle, D-24b as amended by D-92), `production`. Recovery: 14-day PITR, RPO ≤ 15 min, RTO ≤ 4 h (**[C]** D-27). Deployment: immutable ECR image digests, ECS service update to a digest-pinned task definition with migrations as a one-off ECS task, SSM Run Command only for operations and the readiness check, manual production approval, expand/contract migrations (**[C]** D-75, D-75a; ECS must cost no more than plain EC2; sequence and rollback **[R]** in `prep/origin-resilience-design.md` §3.3–3.4); brief dashboard outage accepted if measured ≤ 30 s (**[C]** D-82). Instance replacement is readiness-gated: the Elastic IP moves to a new instance only after `/health/ready` passes (**[C]** D-84; design **[R]**).
 
 ## 15. Observability and operations
 See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
@@ -297,4 +297,6 @@ See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
 | Per-tenant database | A tenant requires contractual isolation |
 
 ## 17. ADRs to write before implementation
+**Status:** none written yet; whether to write them or drop the list is open (register §2.4 Q9).
+
 ADR-001 modular monolith (API/worker modes) · ADR-002 tenant isolation · ADR-003 baselines, public snapshots and fast updates · ADR-004 governed content and approvals (incl. external) · ADR-005 Postgres job queue · ADR-006 sessions, cookies and CSRF on a shared parent domain · ADR-007 capability authorization · ADR-008 media storage and publish-time image release · ADR-009 QR redirect · ADR-010 infrastructure (after D-24) · ADR-011 OpenAPI contract-first.

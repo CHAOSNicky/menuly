@@ -2,7 +2,7 @@
 
 **Product:** Menuly (domain `menuly.co.in`; customer-facing brand Menuly; legal entity name an open input, D-33)
 **Phase:** 1 (built thin release first, D-29)
-**Last updated:** 2026-12-10, after the founder's final decision round (R5; decision statuses per `07-decision-register.md`)
+**Last updated:** 2026-12-11, after the founder's documentation review (R24; decision statuses per `07-decision-register.md`; open questions in its §2.4)
 **Legend:** **[C]** confirmed (handover or founder response; see `07-decision-register.md`) · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (none remain except the D-33 entity name; legal and validation gates are in doc 07 §2)
 **Build marker:** each epic shows **Thin release: Yes / Partial / Later**. "Later" means still in Phase 1, built after the pilot validates the core workflow. Nothing is removed from Phase 1 (D-29).
 
@@ -84,7 +84,6 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 ### E1 — Identity and access — Thin release: **Yes**
 
 - FR-1.1 Email/password authentication for internal and restaurant users; the only login method in Phase 1 (phone OTP revisited after the pilot). **[C]** D-36. Argon2id hashing. **[R]**
-- FR-1.11 Both dashboards (restaurant and admin) are available in English and Kannada before the pilot; the user chooses the UI language. **[C]** D-28
 - FR-1.2 Server-side sessions; session token in `__Host-` prefixed, `Secure`, `HttpOnly`, host-only cookies. Separate cookies and session scopes for `app.menuly.co.in` and `admin.menuly.co.in`; no cookie is ever scoped to `.menuly.co.in`. **[C]** D-01
 - FR-1.3 Password reset by emailed single-use link (≤ 60 min expiry). **[R]**
 - FR-1.4 Invitation flow: internal team invites owner; owner invites manager/staff; single-use link (7-day expiry **[R]**) → set password. **[C]** D-06
@@ -94,6 +93,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-1.8 Mandatory TOTP 2FA for all internal users at every login; 10 single-use recovery codes (shown once, stored hashed); recovery by Platform Owner after identity verification, with session revocation and audit. **[C]** D-09. At least two Platform Owners with MFA; offline emergency recovery codes; audited administrative recovery procedure; super-admin credentials never shared. **[C]** D-50
 - FR-1.9 Every protected action authorized server-side. **[C]**
 - FR-1.10 Google login and public self-registration are out of the thin release. **[C]**
+- FR-1.11 Both dashboards (restaurant and admin) are available in English and Kannada before the pilot; the user chooses the UI language. **[C]** D-28
 
 **AC**
 - A user without access to restaurant X receives 404 for any `/api/restaurants/X/...` endpoint.
@@ -211,8 +211,9 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 - FR-9.5 Rollback (internal): re-activates an earlier published baseline, rendered with current fast-update fields; the exact earlier public snapshots remain stored for reference. **[R]**
 - FR-9.6 Draft preview renders unpublished content through the same templates, watermarked, never cached publicly. **[C]**
 - FR-9.7 Unpublish/pause menu (internal). **[C]**
-- FR-9.10 Emergency purge: a Menuly Admin can trigger a **targeted** CloudFront invalidation for a restaurant (incorrect prices, harmful content, serious compliance issues); each purge is audited; broad `/*` invalidation is not the normal process. **[C]** D-46
 - FR-9.8 The first successful full publish records `first_published_at` and starts the 30-day trial. **[C]** D-05
+- FR-9.10 Emergency purge: a Menuly Admin can trigger a **targeted** CloudFront invalidation for a restaurant (incorrect prices, harmful content, serious compliance issues); each purge is audited; broad `/*` invalidation is not the normal process. **[C]** D-46
+- *(FR-9.9 is not used; requirement IDs are stable and never renumbered.)*
 
 **AC**
 - After an owner approves a description, the public snapshot is unchanged until an internal user publishes.
@@ -230,8 +231,8 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 - FR-10.7 Footer: privacy notice, allergen disclaimer **[C]** (wording after legal review); small "Powered by Menuly" mark linking to `menuly.co.in` **[C]** D-38.
 - FR-10.8 Manual language selector (English, Kannada, Hindi, Tamil) and an offers section with display-only offers (FR-4.15) in the thin release **[C]** D-53, D-20. **Later in Phase 1:** search, filters, other featured sections, templates 3–5.
 - FR-10.9 Indexable by default with a per-restaurant setting; paused or unpublished menus are never indexed. **[C]** D-34
-- FR-10.11 Rendering: single-page app reading the published snapshot, with a pre-rendered fallback page. **[C]** D-32
 - FR-10.10 A paused restaurant's QR and subdomain show a neutral paused page (no menu, no other restaurant, no error). **[C]** D-04
+- FR-10.11 Rendering: single-page app reading the published snapshot, with a pre-rendered fallback page. **[C]** D-32
 
 ### E11 — QR — Thin release: **Yes**
 
@@ -260,10 +261,10 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 
 - FR-14.1 Admin dashboard: restaurant list; queues for photos to edit, reviews awaiting owner, **approved content awaiting publish**; failed background jobs. **[C]**
 - FR-14.2 Internal accounts with roles (Platform Owner, Menuly Admin, Photographer, Support) and mandatory 2FA. **[C]** D-41a
-- FR-14.6 Payment, subscription and trial status shown to internal users and the owner; reminders before trial end and during paid-lapse grace. **[C]** D-04, D-39
 - FR-14.3 Internal users act within any restaurant; each access and action is audited. **[C]**
 - FR-14.4 Audit log for important changes, viewable by internal users. **[C]**
 - FR-14.5 Template, vocabulary and plan management (minimal in thin release: seeded data managed by migrations/CLI). **[R]**
+- FR-14.6 Payment, subscription and trial status shown to internal users and the owner; reminders before trial end and during paid-lapse grace. **[C]** D-04, D-39
 
 ## 6. Non-functional requirements
 
@@ -296,7 +297,7 @@ RDS Single-AZ with 14-day point-in-time recovery; RPO ≤ 15 minutes; RTO ≤ 4 
 
 ## 7. Assumptions (to be confirmed)
 
-1. Pilot restaurants have fewer than ~300 items each.
+1. Pilot restaurants have fewer than ~300 items each. The performance budgets (§6.1) are set for 150 items; how larger menus are tested is open (register §2.4 Q10).
 2. INR is the only currency.
 3. The internal team is small (≤ 10 people) during the pilot.
 4. Email is acceptable for invitations, password reset and review notifications.

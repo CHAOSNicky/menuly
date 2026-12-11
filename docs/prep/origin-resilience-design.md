@@ -435,7 +435,7 @@ Customers keep seeing the **last successfully published** menu of the restaurant
 | Layer | Mechanism | Covers |
 |---|---|---|
 | 1. Static app | Public-menu app, images and error pages come from S3 through CloudFront | Unaffected by an EC2 or RDS outage |
-| 2. Edge cache | Menu API response `s-maxage=30, stale-while-revalidate=60, stale-if-error=86400` (D-46) | Menus still in the edge cache |
+| 2. Edge cache | Menu API response `s-maxage=30, stale-while-revalidate=15, stale-if-error=86400` (D-46; `stale-while-revalidate` corrected from 60 to 15 in R24 so the 60 s propagation target holds, doc 03 §7.3) | Menus still in the edge cache |
 | 3. **Origin failover** | CloudFront origin group (§5.4): primary EC2 API, secondary S3 fallback copy | Menus **evicted or expired** from the cache or never cached at that edge, and RDS outages (the API answers 503, which fails over) |
 | 4. Error page | §4 custom error response | Both origins unavailable |
 
@@ -574,7 +574,7 @@ ECS on the EC2 launch type has no separate charge (§1). The design adds:
 - **R22 (D-92):** staging exists only while it is used (§1), so its root volume, RDS instance, alarms and Elastic IP are billed only for those hours; ECR holds the last 10 releases;
 - CloudTrail `GetObject` data events on the CDN and origin log prefixes and, from R21, the CloudWatch Logs export prefix (D-89).
 
-Origin groups and custom error responses have no separate CloudFront charge to my knowledge (verify). All of these are rows in the V1 sheet. V1 remains **not completed** until the founder accepts the calculator figures (R19 inputs).
+Origin groups and custom error responses have no separate CloudFront charge to my knowledge (verify). All of these are rows in the V1 sheet. V1 **passed** when the founder accepted the calculator figures for the R19 inputs (R20).
 
 ---
 

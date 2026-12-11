@@ -1,7 +1,7 @@
 # 04 — Domain Model, State Machines and Permissions
 
-**Last updated:** 2026-12-10, after the founder's final decision round (R5; statuses per `07-decision-register.md`).
-**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (none remain in this document).
+**Last updated:** 2026-12-11, after the founder's documentation review (R24; statuses per `07-decision-register.md`).
+**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (none in this document; the questions raised in R24 are listed in the register §2.4).
 
 ---
 
@@ -31,7 +31,7 @@
 - **Capability** — a single permitted action checked by the backend. **[C]** D-07
 - **Role** — a named set of capabilities: restaurant roles Owner, Manager, Staff; internal roles Platform Owner, Menuly Admin, Photographer, Support. **[C]** D-41, D-41a
 - **Fast-update field** — price entries, availability, unavailable display mode, visibility of baseline items and tax display; public through fast updates. **[C]** D-63, D-44
-- **Offer** — a display-only discount on an item: original price, offer price, optional validity dates; governed content; hidden automatically after it expires. **[C]** D-20
+- **Offer** — a display-only discount on an item: original price, offer price, optional validity dates; governed content; hidden automatically after it expires. **[C]** D-20. An offer is attached to one price entry by that entry's ID, not by its position **[R]**.
 - **Dietary class and attributes** — veg, non-veg or egg; plus "Jain-friendly" and "Vegan" attributes set only on restaurant confirmation. **[C]** D-16
 - **Governed content** — content needing approval before publication: item name, description, ingredients, dietary/allergen information, portion, photographs, translations, branding. The owner approves; translations in languages the owner did not select are approved by Menuly. **[C]** D-10, D-51
 - **Canonical language** — English; Kannada, Hindi and Tamil are translations of it. **[C]** D-17
@@ -130,7 +130,7 @@ Same states and rules as 5.1 (owner approval; team publish).
 - Public snapshot: created `live`; becomes `replaced` when a newer one goes live. Never edited.
 
 ### 5.7 Restaurant
-`onboarding → active (first successful full publish) → paused ⇄ active → churned`. When paused (e.g. after trial expiry), the QR and subdomain show a neutral paused page, the restaurant dashboard is read-only, and data and photos are kept; reactivation restores the latest public snapshot without rebuilding **[C]** D-04. The pause is automatic (trial end at day 30, or end of the paid-lapse grace); after the recovery period the restaurant stays `paused` with a read-only dashboard, and a Menuly Admin can reactivate it **[C]** D-04. No destructive transition exists in Phase 1 (D-31).
+`onboarding → active (first successful full publish) → paused ⇄ active → churned`. When paused (e.g. after trial expiry), the QR and subdomain show a neutral paused page, the restaurant dashboard is read-only, and data and photos are kept; reactivation restores the latest public snapshot without rebuilding **[C]** D-04. The pause is automatic (trial end at day 30, or end of the paid-lapse grace); after the recovery period the restaurant stays `paused` with a read-only dashboard, and a Menuly Admin can reactivate it **[C]** D-04. No destructive transition exists in Phase 1 (D-31). When and by whom `churned` is set is open (register §2.4 Q11); until decided, nothing sets it.
 
 ### 5.8 Trial and subscription **[C]** D-05, D-04
 `not_started → trialing` at first successful full publish (30 days, never restarted, **no extensions**) `→ trial_ended` automatically at day 30 (menu paused, dashboard read-only) `→ active` on a recorded subscription within or after the 30-day recovery period. After the recovery period the state stays `trial_ended` (menu paused, dashboard read-only); a Menuly Admin can reactivate on subscription. Paid subscription: `active → grace` when the paid period lapses (7 days, menu live, owner notices) `→ lapsed` (menu paused, dashboard read-only; same recovery rules) `→ active` on renewal. Payments are recorded manually (D-39). **[C]** D-04
@@ -177,6 +177,7 @@ The automatic pause (D-04) is performed by the worker, not by a role. Photograph
 | Unavailable display rule (fast update, D-44) | ✓ | ✓ | ✓ |
 | Update price entries and price on request | ✓ | ✓ | ✓ (D-41, R5) |
 | Tax display setting (fast update, D-44) | ✓ | ✓ [R] | ✗ |
+| Hide or show items already in the published baseline (fast update, D-44) | ✓ | ✓ [R] | ✗ [R] |
 | Reorder items/categories, manage categories | ✓ | ✓ | ✗ |
 | Create items (structure) | ✓ | ✓ | ✗ |
 | Edit governed content (incl. offers, D-20): "Save as Draft" / submit for approval | ✓ | ✓ | ✗ |
@@ -218,8 +219,8 @@ Invariants: exactly one Owner per restaurant; ownership transfer is an internal 
 15. A photo version is published only if its payment and usage-rights requirements are met, or a founder-approved exception is recorded (D-22).
 16. A public snapshot never contains a translation that is not approved or is outdated (D-17, D-18).
 17. Staff hold only availability, unavailable-display-rule and price-update capabilities among write capabilities; Photographer and Support hold no publish, approve or governed-content capability (D-41, D-41a).
-18. Every publication follows Owner approval of the content it adds; Menuly approval applies only to translations in languages the owner did not select (D-13, D-41, D-51).
-19. An offer appears in a public snapshot only if it is in the baseline and the render time is inside its validity window; an offer price is above ₹0 (D-20, D-43) and below the original price **[R]**.
+18. Every governed change in a publication has Owner approval, except translations in languages the owner did not select, which Menuly approves (D-10, D-13, D-51). Fields that need no approval (D-44: category names, order, featured sections, contact details) and fast-update fields (D-63) are published without it.
+19. An offer appears in a public snapshot only if it is in the baseline and the render time is inside its validity window; an offer price is above ₹0 (D-20, D-43) and below the original price **[R]**. An offer references its price entry by ID; a fast update changes entries in place and keeps their IDs, and an offer whose entry was removed or whose price is no longer above the offer price is not rendered and is flagged for review **[R]**.
 20. A paused restaurant's public snapshot is the paused page and carries `noindex`; menus are never paused manually by restaurant roles (D-04, D-34).
 
 ## 8. Domain events

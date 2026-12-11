@@ -1,6 +1,6 @@
 # 05 — Database Design (PostgreSQL)
 
-**Status:** Draft for founder review; updated 2026-12-10 after the founder's final decision round (R5; statuses per `07-decision-register.md`). This is a design, not a migration. DDL below is illustrative and will be split into `goose` migrations during implementation. **(D-xx)** references point to the decision in `07-decision-register.md`; no column depends on an open founder decision. Legal gates (doc 07 §2.2) may still change the allergen vocabulary, retention values and agreement fields.
+**Status:** Part of the documentation approved by the founder in P1 (2026-12-10); the schema itself is a technical recommendation (**[R]**), not a founder decision (doc 12 §1.1). Updated 2026-12-11 after the founder's documentation review (R24; statuses per `07-decision-register.md`). This is a design, not a migration. DDL below is illustrative and will be split into `goose` migrations during implementation. **(D-xx)** references point to the decision in `07-decision-register.md`; no column depends on an open founder decision. Legal gates (doc 07 §2.2) may still change the allergen vocabulary, retention values and agreement fields.
 
 ---
 
@@ -27,7 +27,9 @@
 -- Roles (created once by infrastructure)
 -- app_migrator: owns all tables
 -- app_tenant:   RLS enforced, used for tenant-scoped requests
--- app_platform: BYPASSRLS, used only by platform repositories
+-- app_platform: BYPASSRLS, used only by internal platform repositories (never by the public read path)
+-- app_public:   public read path only (R24 [R]); no BYPASSRLS; SELECT on the allow-listed columns of
+--               restaurants, restaurant_slug_history, qr_codes and public_snapshots, with RLS policies (§3.8)
 -- app_readonly: SELECT for support/reporting
 
 -- Helper used by all policies
@@ -314,6 +316,8 @@ CREATE TABLE menu_item_price_entries (
   CHECK (label_code IS NULL OR label_custom IS NULL)
 );
 CREATE INDEX ON menu_item_price_entries (item_id, sort_order);
+-- Fast updates [R] (R24): an edit changes amount, label or sort_order in place and keeps the entry id; only an entry
+-- the user removes is deleted, and a new entry gets a new id. Offers depend on stable ids (menu_item_revision_offers).
 -- Service rule + deferred constraint trigger (D-43 [C]): price_mode = 'listed' requires 1..6 entries; 'on_request' requires none.
 -- D-43 [C] label rule (same trigger): a single entry may be unlabelled; with 2–6 entries every entry has
 -- label_code or label_custom.
@@ -376,15 +380,18 @@ ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_revision_id)
 
 -- Offers (D-20 [C], thin release): display-only discount; the offer price is governed content, so it lives
 -- in the item revision and is frozen by the baseline. The original price is the current fast-update price entry
--- at the same position. Rendering [R]: an offer entry is shown only inside its validity window and only while
--- the offer amount is below the current original amount; otherwise it is hidden. publishing.offer_window
--- re-renders the public snapshot when a window opens or closes.
+-- with the same id (R24 [R]: keyed by entry id, not position, so a reorder or a removed entry can never move an
+-- offer to another price). Rendering [R]: an offer is shown only inside its validity window, only while its entry
+-- exists and only while the offer amount is below the entry's current amount; otherwise it is hidden and flagged
+-- for review (reconciliation check offer_entry_valid). publishing.offer_window re-renders the public snapshot
+-- when a window opens or closes.
 CREATE TABLE menu_item_revision_offers (
   restaurant_id      uuid NOT NULL,
   revision_id        uuid NOT NULL,
-  entry_position     int NOT NULL,               -- matches menu_item_price_entries.sort_order
+  price_entry_id     uuid NOT NULL,              -- menu_item_price_entries.id; no FK: the entry may later be removed
+                                                 -- by a fast update while this revision row stays immutable
   offer_amount_paise bigint NOT NULL CHECK (offer_amount_paise > 0),
-  PRIMARY KEY (revision_id, entry_position),
+  PRIMARY KEY (revision_id, price_entry_id),
   FOREIGN KEY (restaurant_id, revision_id) REFERENCES menu_item_revisions (restaurant_id, id) ON DELETE CASCADE
 );
 -- Immutable once the revision leaves 'draft' (same trigger as the revision); included in content_sha256.
@@ -738,7 +745,7 @@ CREATE TABLE public_snapshots (
   restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
   snapshot_no      int NOT NULL,
   publication_id   uuid NOT NULL,                -- the baseline it was rendered from
-  trigger          text NOT NULL CHECK (trigger IN ('full_publish','fast_update','rollback','pause','resume')),
+  trigger          text NOT NULL CHECK (trigger IN ('full_publish','fast_update','offer_window','rollback','pause','resume')),
   schema_version   int NOT NULL,
   snapshot         jsonb NOT NULL,               -- public-safe document only (allow-listed fields)
   snapshot_sha256  bytea NOT NULL,
@@ -764,9 +771,9 @@ CREATE TABLE qr_codes (
 CREATE UNIQUE INDEX one_active_qr ON qr_codes (restaurant_id) WHERE revoked_at IS NULL;
 ```
 
-The public read path (`app_platform`, read-only repository) selects only `restaurants (id, slug, status, current_public_snapshot_id)`, `restaurant_slug_history`, `qr_codes` and `public_snapshots.snapshot`. It never reads revisions, approvals or baselines.
+The public read path uses its own role `app_public` **[R]** (R24; before R24 this was `app_platform`, which bypasses RLS) and a read-only repository. It selects only `restaurants (id, slug, status, current_public_snapshot_id)`, `restaurant_slug_history`, `qr_codes` and `public_snapshots.snapshot`, through column-level `SELECT` grants and RLS policies for that role: a `public_snapshots` row is visible only when its `id` equals its restaurant's `current_public_snapshot_id`; `qr_codes` only where `revoked_at IS NULL`; `restaurant_slug_history` for redirects. `app_public` has no grant on revisions, approvals, baselines, users or any other table, so a bug in the public path cannot read them.
 
-Retention **[R]**: publications and `full_publish`/`rollback` snapshots are kept for the life of the account (rollback history, D-62); `fast_update` snapshots older than 90 days are pruned except the current one (each is reproducible from its baseline and the audit log).
+Retention **[R]**: publications and `full_publish`/`rollback` snapshots are kept for the life of the account (rollback history, D-62); `fast_update` and `offer_window` snapshots older than 90 days are pruned except the current one (each is reproducible from its baseline and the audit log).
 
 ### 3.9 Analytics
 
