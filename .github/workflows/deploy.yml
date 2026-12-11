@@ -1,0 +1,68 @@
+# Deploy one image digest to an environment by ECS service update (D-75a;
+# design §3.3). Staging is called by the image workflow; production is
+# started by hand with the digest staging tested and waits for approval in
+# the protected production environment (P9). Shares one concurrency group
+# per environment with instance replacement, so they never overlap.
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      image:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [staging, production]
+        required: true
+      image:
+        description: "<account>.dkr.ecr.ap-south-1.amazonaws.com/menuly/api@sha256:<digest>"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    if: vars.AWS_ACCOUNT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: ${{ inputs.environment }}
+    # Job-level so it also holds when this workflow is called from image.yml.
+    concurrency:
+      group: compute-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/menuly-${{ inputs.environment }}-deploy
+          aws-region: ap-south-1
+      - name: Check that staging is running
+        if: inputs.environment == 'staging'
+        run: |
+          n=$(aws ec2 describe-instances --filters Name=tag:aws:autoscaling:groupName,Values=menuly-staging \
+            Name=instance-state-name,Values=running --query 'length(Reservations[].Instances[])' --output text)
+          if [ "$n" = 0 ]; then
+            echo "::notice::Staging runtime is not running (D-92); image built, deploy skipped."
+            echo "skip=true" >>"$GITHUB_ENV"
+          fi
+      - name: Deploy
+        if: env.skip != 'true'
+        env:
+          IMAGE: ${{ inputs.image }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          RELEASE: ${{ github.sha }}
+        run: infra/scripts/deploy.sh "$ENVIRONMENT" "$IMAGE" "$RELEASE"

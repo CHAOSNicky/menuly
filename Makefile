@@ -3,12 +3,14 @@
 # Docker for `make dev-up`.
 
 API := services/api
+# Go modules checked by go-lint, go-test and go-vuln (infra/ops: operations functions, T3).
+GO_MODULES := $(API) infra/ops
 GOLANGCI_LINT_VERSION := v2.16.0
 GOVULNCHECK_VERSION := v1.11.0
 # Build tools with the same Go toolchain as the module (go.mod is the single source).
 export GOTOOLCHAIN := go$(shell sed -n 's/^go //p' $(API)/go.mod)
 
-.PHONY: help dev-init dev-up dev-down check secrets-scan go-check go-lint go-test go-vuln web-check migrate rlscheck
+.PHONY: help dev-init dev-up dev-down check secrets-scan go-check go-lint go-test go-vuln web-check migrate rlscheck infra-check ops-lambda
 
 help:
 	@echo "make dev-init   create .env and dev/seaweedfs/s3.json from the examples (never overwrites)"
@@ -18,6 +20,8 @@ help:
 	@echo "make secrets-scan  fail if a tracked file contains a private key"
 	@echo "make migrate    apply migrations to DATABASE_URL"
 	@echo "make rlscheck   verify row-level security on DATABASE_URL"
+	@echo "make infra-check   OpenTofu format and validate, shellcheck, SSM documents (needs tofu, shellcheck)"
+	@echo "make ops-lambda    build infra/ops/dist/ops-lambda.zip (arm64) for the operations functions"
 
 dev-init:
 	@test -f .env || (cp .env.example .env && echo "created .env: replace the CHANGE_ME values")
@@ -41,15 +45,18 @@ secrets-scan:
 go-check: go-lint go-test
 
 go-lint:
-	cd $(API) && test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)
-	cd $(API) && go vet ./...
-	cd $(API) && go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...
+	@for m in $(GO_MODULES); do \
+		echo "== $$m"; \
+		(cd $$m && test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)) || exit 1; \
+		(cd $$m && go vet ./...) || exit 1; \
+		(cd $$m && go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...) || exit 1; \
+	done
 
 go-test:
-	cd $(API) && go test -race ./...
+	@for m in $(GO_MODULES); do (cd $$m && go test -race ./...) || exit 1; done
 
 go-vuln:
-	cd $(API) && go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+	@for m in $(GO_MODULES); do (cd $$m && go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...) || exit 1; done
 
 web-check:
 	pnpm install --frozen-lockfile
@@ -60,3 +67,15 @@ migrate:
 
 rlscheck:
 	cd $(API) && go run ./cmd/rlscheck
+
+infra-check:
+	@infra/scripts/check.sh
+
+# The operations Lambda (infra/ops): one arm64 binary named bootstrap for the
+# provided.al2023 runtime; MENULY_FUNCTION selects the function. The
+# environment module deploys this zip (variable ops_lambda_zip).
+ops-lambda:
+	@mkdir -p infra/ops/dist
+	@cd infra/ops && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -tags lambda.norpc -ldflags='-s -w' -o dist/bootstrap ./cmd/ops
+	@cd infra/ops/dist && rm -f ops-lambda.zip && touch -d 1980-01-01T00:00:00Z bootstrap && zip -q -X ops-lambda.zip bootstrap && rm bootstrap
+	@echo "infra/ops/dist/ops-lambda.zip"

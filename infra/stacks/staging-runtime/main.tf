@@ -5,7 +5,8 @@
 #
 #   create:  tofu apply -var restore_snapshot_identifier=<latest final snapshot> \
 #                       -var final_snapshot_identifier=menuly-staging-final-<UTC timestamp>
-#   destroy: tofu destroy (same variables): RDS takes its final snapshot first.
+#   destroy: tofu destroy: RDS first takes the final snapshot named at create
+#            (the name is kept in the state; output final_snapshot_identifier).
 
 terraform {
   required_version = ">= 1.11.0"
@@ -86,9 +87,19 @@ module "runtime" {
 
 output "runtime" {
   value = {
-    origin_ip   = module.runtime.origin_ip
-    asg_name    = module.runtime.asg_name
-    db_endpoint = module.runtime.db_endpoint
-    alarm_names = module.runtime.alarm_names
+    origin_ip                 = module.runtime.origin_ip
+    asg_name                  = module.runtime.asg_name
+    db_endpoint               = module.runtime.db_endpoint
+    final_snapshot_identifier = module.runtime.final_snapshot_identifier
+    alarm_names               = module.runtime.alarm_names
   }
+}
+
+# Read by the staging workflow's destroy step (top-level for tofu output -raw).
+output "final_snapshot_identifier" {
+  value = var.final_snapshot_identifier
+}
+
+output "restore_snapshot_identifier" {
+  value = var.restore_snapshot_identifier
 }

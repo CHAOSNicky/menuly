@@ -1,0 +1,94 @@
+# Create or destroy the on-demand staging runtime (D-92; infra/README.md).
+# Create restores the latest menuly-staging-final-* snapshot; destroy takes
+# the final snapshot named at create (RDS deletes the instance only after the
+# snapshot exists). The nightly run destroys a runtime left running.
+# Inactive until the AWS account exists (repository variable AWS_ACCOUNT_ID).
+name: Staging runtime
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [create, destroy]
+        required: true
+  schedule:
+    # 22:47 IST: destroy a runtime left running (no-op when none exists).
+    - cron: "17 17 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compute-staging
+  cancel-in-progress: false
+
+env:
+  # Latest 1.11 patch release; provider lock files are committed with the
+  # first apply in T1 (bootstrap), after which init runs with -lockfile=readonly.
+  TOFU_VERSION: "~1.11.0"
+
+jobs:
+  runtime:
+    name: ${{ github.event_name == 'schedule' && 'destroy (nightly)' || inputs.action }}
+    if: vars.AWS_ACCOUNT_ID != '' && (github.event_name != 'schedule' || vars.STAGING_NIGHTLY_DESTROY == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: staging
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: infra/stacks/staging-runtime
+    env:
+      ACTION: ${{ github.event_name == 'schedule' && 'destroy' || inputs.action }}
+      ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      # Both false only until T4's first deploy (see the stack's variables).
+      READINESS_GATE: ${{ vars.STAGING_READINESS_GATE || 'true' }}
+      SERVICES_ENABLED: ${{ vars.STAGING_SERVICES_ENABLED || 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/menuly-staging-runtime
+          aws-region: ap-south-1
+      - name: Init
+        run: tofu init -backend-config="bucket=menuly-tfstate-$ACCOUNT_ID"
+      - name: Create
+        if: env.ACTION == 'create'
+        run: |
+          latest=$(aws rds describe-db-snapshots --snapshot-type manual \
+            --query "reverse(sort_by(DBSnapshots[?starts_with(DBSnapshotIdentifier, 'menuly-staging-final-') && Status=='available'], &SnapshotCreateTime))[0].DBSnapshotIdentifier" \
+            --output text)
+          [ "$latest" = None ] && latest=""
+          echo "restoring from: ${latest:-<empty database>}"
+          tofu apply -auto-approve \
+            -var "account_id=$ACCOUNT_ID" \
+            -var "restore_snapshot_identifier=$latest" \
+            -var "final_snapshot_identifier=menuly-staging-final-$(date -u +%Y%m%dT%H%MZ)" \
+            -var "readiness_gate=$READINESS_GATE" \
+            -var "services_enabled=$SERVICES_ENABLED"
+      - name: Destroy
+        if: env.ACTION == 'destroy'
+        run: |
+          final=$(tofu output -raw final_snapshot_identifier 2>/dev/null || true)
+          if [ -z "$final" ]; then
+            echo "::notice::No staging runtime in state; nothing to destroy."
+            exit 0
+          fi
+          restore=$(tofu output -raw restore_snapshot_identifier 2>/dev/null || true)
+          tofu destroy -auto-approve \
+            -var "account_id=$ACCOUNT_ID" \
+            -var "restore_snapshot_identifier=$restore" \
+            -var "final_snapshot_identifier=$final" \
+            -var "readiness_gate=$READINESS_GATE" \
+            -var "services_enabled=$SERVICES_ENABLED"

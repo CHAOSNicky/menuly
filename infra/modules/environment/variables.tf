@@ -54,7 +54,7 @@ variable "vpc_cidr" {
 }
 
 variable "ops_lambda_zip" {
-  description = "Path to the zip of the infra/ops Lambda binary (built by `make -C infra ops-lambda`)."
+  description = "Path to the zip of the infra/ops Lambda binary (built by `make ops-lambda`)."
   type        = string
 }
 

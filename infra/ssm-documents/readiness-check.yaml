@@ -1,0 +1,19 @@
+schemaVersion: "2.2"
+description: "Menuly: readiness of one api task (design §3.6). Runs only `menuly healthcheck ready` inside that task's api container."
+parameters:
+  TaskArn:
+    type: String
+    description: ECS task ARN of the api task to check
+    allowedPattern: "^arn:aws:ecs:ap-south-1:[0-9]{12}:task/menuly-(staging|production)/[0-9a-f]{32}$"
+mainSteps:
+  - action: aws:runShellScript
+    name: readiness
+    inputs:
+      timeoutSeconds: "60"
+      runCommand:
+        - "set -euo pipefail"
+        - "TASK='{{ TaskArn }}'"
+        - "CID=$(docker ps -q --filter \"label=com.amazonaws.ecs.task-arn=$TASK\" --filter 'label=com.amazonaws.ecs.container-name=api')"
+        - "if [ -z \"$CID\" ]; then echo 'api container of the task not found on this instance'; exit 2; fi"
+        - "docker exec \"$CID\" /menuly healthcheck ready"
+        - "echo ready"

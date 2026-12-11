@@ -61,7 +61,7 @@ variable "admin_role_arn_patterns" {
 }
 
 variable "ops_lambda_zip" {
-  description = "Built by `make -C infra ops-lambda`."
+  description = "Built by `make ops-lambda`."
   type        = string
   default     = "../../ops/dist/ops-lambda.zip"
 }

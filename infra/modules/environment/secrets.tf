@@ -145,6 +145,7 @@ resource "aws_ssm_parameter" "outputs" {
   tier        = "Standard"
   value = jsonencode({
     env                     = var.env
+    account_id              = local.account_id
     env_domain              = local.env_domain
     origin_host             = local.origin_host
     zone_id                 = data.aws_route53_zone.root.zone_id

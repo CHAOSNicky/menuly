@@ -9,3 +9,6 @@ crash.log
 *.tfvars
 *.tfvars.json
 !*.tfvars.example
+*.whl
+# Built Lambda package (make ops-lambda)
+ops/dist/

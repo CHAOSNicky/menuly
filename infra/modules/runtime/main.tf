@@ -180,10 +180,10 @@ resource "aws_autoscaling_group" "this" {
 
 # ----------------------------------------------------------------- database
 
-# The master password lives in SSM (environment stack, write-only value); it
-# is read here only to create the instance and kept in the encrypted state.
-data "aws_ssm_parameter" "db_master_password" {
-  name            = local.o.db_master_password_ssm
+# The master password lives in SSM (environment stack, write-only value). It
+# is read ephemerally and passed write-only, so it is never in the state.
+ephemeral "aws_ssm_parameter" "db_master_password" {
+  arn             = "arn:aws:ssm:ap-south-1:${local.o.account_id}:parameter${local.o.db_master_password_ssm}"
   with_decryption = true
 }
 
@@ -197,7 +197,8 @@ resource "aws_db_instance" "this" {
   snapshot_identifier = var.restore_snapshot_identifier != "" ? var.restore_snapshot_identifier : null
   db_name             = var.restore_snapshot_identifier != "" ? null : "menuly"
   username            = var.restore_snapshot_identifier != "" ? null : "menuly_master"
-  password            = data.aws_ssm_parameter.db_master_password.value
+  password_wo         = ephemeral.aws_ssm_parameter.db_master_password.value
+  password_wo_version = 1
 
   allocated_storage     = var.db_allocated_storage
   max_allocated_storage = 0 # no autoscaling; the free-storage alarm watches it
@@ -234,7 +235,7 @@ resource "aws_db_instance" "this" {
   lifecycle {
     # A restored staging database keeps the snapshot it came from; later
     # runs pass a newer snapshot without replacing a running instance.
-    ignore_changes = [snapshot_identifier, password]
+    ignore_changes = [snapshot_identifier]
   }
 }
 

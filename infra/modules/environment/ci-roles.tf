@@ -119,6 +119,17 @@ data "aws_iam_policy_document" "ci_deploy" {
     actions   = ["ecs:RegisterTaskDefinition"]
     resources = ["*"]
   }
+  # The task definitions carry app/env/component tags (infra/ecs/*.json).
+  statement {
+    sid       = "TagNewTaskDefinitions"
+    actions   = ["ecs:TagResource"]
+    resources = ["arn:aws:ecs:${local.region}:${local.account_id}:task-definition/${local.name}-*:*"]
+    condition {
+      test     = "StringEquals"
+      variable = "ecs:CreateAction"
+      values   = ["RegisterTaskDefinition"]
+    }
+  }
   statement {
     sid       = "UpdateServices"
     actions   = ["ecs:UpdateService"]

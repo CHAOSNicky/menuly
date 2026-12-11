@@ -2,8 +2,9 @@
 #
 # Security posture:
 # - Read-only GITHUB_TOKEN; no secrets, no AWS credentials and no deploy steps.
-#   Deployment jobs (GitHub OIDC to AWS, SSM Run Command) arrive in T3 and need
-#   the protected environments set up in P9.
+#   AWS jobs (GitHub OIDC) live in image.yml, deploy.yml and staging-runtime.yml
+#   (T3); they stay inactive until the AWS account and the protected
+#   environments exist (P7, P9) and the AWS_ACCOUNT_ID variable is set.
 # - Every third-party action is pinned to a full commit SHA; Dependabot updates them.
 # - Checkout does not persist credentials.
 name: CI
@@ -33,7 +34,9 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: services/api/go.mod
-          cache-dependency-path: services/api/go.sum
+          cache-dependency-path: |
+            services/api/go.sum
+            infra/ops/go.sum
       - name: No private keys in the repository
         run: make secrets-scan
       - name: Format, vet and lint
@@ -117,3 +120,25 @@ jobs:
         run: pnpm error-pages:check
       - name: Build
         run: pnpm build
+
+  infra:
+    name: Infrastructure — OpenTofu format and validate, shellcheck, SSM documents, Lambda build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: "~1.11.0"
+          tofu_wrapper: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: infra/ops/go.mod
+          cache-dependency-path: infra/ops/go.sum
+      # No AWS credentials: validation runs without a backend and touches no AWS resource.
+      - name: Static checks
+        run: make infra-check
+      - name: Build the operations Lambda package
+        run: make ops-lambda

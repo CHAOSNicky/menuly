@@ -14,6 +14,10 @@ output "launch_template_id" {
   value = aws_launch_template.this.id
 }
 
+output "final_snapshot_identifier" {
+  value = aws_db_instance.this.final_snapshot_identifier
+}
+
 output "db_endpoint" {
   value = aws_db_instance.this.address
 }
