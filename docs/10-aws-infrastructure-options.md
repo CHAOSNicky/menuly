@@ -1,6 +1,6 @@
 # 10 — AWS Infrastructure Options (Cost-Optimised Comparison)
 
-**Status:** Updated 2026-12-11 after the founder's rounds R5–R8. **Confirmed:** the D-24 direction (§0), the gate sequence (D-24a), the infrastructure details (D-24b, origin certificate storage amended by D-24c), environment separation in one account (D-80), ECS on EC2 (D-81) with ECS service-update deploys (D-75a), and real S3 in AWS with SeaweedFS only locally (D-88). Cost verification and technical validation (gates V1–V7) are **mandatory and not completed**. The decisions are **not** permission to provision infrastructure. §1–§10 keep the original comparison as history; §11–§13 record the confirmed operational decisions, environment separation and residual risks.
+**Status:** Updated 2026-12-11 after the founder's rounds R5–R8, and for the phase-1 cost reductions (R19, D-91: RDS `db.t4g.micro`, reduced observability, staging Elastic IP only while running; §0, §5 note). **Confirmed:** the D-24 direction (§0), the gate sequence (D-24a), the infrastructure details (D-24b, origin certificate storage amended by D-24c), environment separation in one account (D-80), ECS on EC2 (D-81) with ECS service-update deploys (D-75a), and real S3 in AWS with SeaweedFS only locally (D-88). Cost verification and technical validation (gates V1–V7) are **mandatory and not completed**. The decisions are **not** permission to provision infrastructure. §1–§10 keep the original comparison as history; §11–§13 record the confirmed operational decisions, environment separation and residual risks.
 **Region:** AWS Mumbai `ap-south-1` (confirmed, D-59).
 
 ## 0. Confirmed direction (D-24) and current estimate
@@ -9,22 +9,22 @@
 
 **Mandatory gates (confirmed; none completed):** V1 Pricing Calculator verification · V2 technical validation (§6) · V3 application and image-processing benchmark · V4 EC2 replacement and recovery (incl. Elastic IP reassociation and origin HTTPS certificate handling) · V5 database recovery with measured RPO/RTO · V6 application rollback · V7 documented residual risks (§13). **Sequence (D-24a, confirmed R5):** V1 and a desk review of §6 before staging is built (T3); V2–V6 executed on staging during T3–T14; production only after all seven gates pass with evidence.
 
-**Production estimate for the confirmed direction (estimate, V1 not done):**
+**Production estimate for the confirmed direction (estimate; revised for the phase-1 cost reductions, D-91, R19; V1 not completed):**
 
 | Line item | Estimate (USD/month) |
 |---|---|
 | EC2 `t4g.small` ✔ (≈ 0.0112/h) running API + worker | ≈ 8–9 |
 | gp3 root volume 30 GB (ECS-optimized AMI default) | ≈ 2–3 |
 | 1 Elastic IP | ≈ 3.65 |
-| RDS PostgreSQL Single-AZ `db.t4g.small` ✔ (D-24b) + 20 GB gp3, 14-day PITR (D-27) | ≈ 33–36 |
-| Common components (§2), WAF deferred | ≈ 32–51 |
-| **Total** | **≈ 79–103** |
+| RDS PostgreSQL Single-AZ **`db.t4g.micro`** (D-24b as amended by D-91; 0.021/h) + 20 GB gp3, 14-day PITR (D-27) | ≈ 18–21 (≈ 33–36 with `db.t4g.small` before R19) |
+| Common components (§2), WAF deferred; observability reduced by D-91 (doc 09 §10: ≈ 15–20) | ≈ 23–36 (≈ 32–51 before R19) |
+| **Total** | **≈ 55–73** (≈ 79–103 before R19) |
 
-**V1 calculator figures (2026-12-11, awaiting founder acceptance; this estimate is not changed by them):** production Low 92.89, Expected 100.27, High 134.18 USD/month; staging 15.97 / 20.08 / 28.96 ([`prep/v1-calculator-results.md`](prep/v1-calculator-results.md)).
+**V1 calculator figures:** see [`prep/v1-calculator-results.md`](prep/v1-calculator-results.md) (R19 inputs, awaiting founder acceptance): production Low 52.82, Expected 60.19, High 94.10 USD/month; staging 10.76 / 13.31 / 18.91. The R18-input run (production Expected 100.27 USD/month) led to D-91 and is superseded.
 
 The total was ≈ 82–102 before R8; §2 now counts CloudTrail, S3 log storage and database event storage once (they were also in the observability line) and adds the Secrets Manager secret (D-24c).
 
-Burstable CPU: image processing on `t4g.small` (2 vCPU burstable, 2 GiB) may exhaust CPU credits or memory; V3 decides whether the size holds. Staging is extra (§5: same shape, stopped when idle, ≈ 15–30 per month, D-24b).
+Burstable CPU: image processing on `t4g.small` (2 vCPU burstable, 2 GiB) may exhaust CPU credits or memory; V3 decides whether the size holds. Staging is extra (§5: same shape, stopped when idle, ≈ 15–30 per month before R19, about 11–22 with D-91's `db.t4g.micro` and an Elastic IP allocated only while staging runs; D-24b, D-91). Database sizing on `db.t4g.micro` (1 GiB): V3 also checks memory, connection count and CPU credits; the upgrade path is an instance-class change to `db.t4g.small`.
 
 **Infrastructure details (D-24b, confirmed R5):** staging has the same shape as production and is **stopped when idle** (RDS restarts automatically after 7 days stopped, so the stop schedule re-stops it); production RDS class **`db.t4g.small`**; application secrets in **SSM Parameter Store** (`SecureString`, KMS); origin HTTPS certificate from **Let's Encrypt by DNS-01 validation through Route 53** on an origin hostname, stored so a replacement instance reuses it instead of re-issuing, with renewal monitored; **storage amended by D-24c (R7): Secrets Manager**, readable only by the API task role. V4 validates certificate reuse and renewal.
 

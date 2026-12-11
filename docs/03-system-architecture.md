@@ -9,7 +9,7 @@
 
 **[C]** Go modular monolith (D-57) · React + TypeScript, PostgreSQL, S3, CloudFront (D-58) · AWS `ap-south-1` (D-59) · Redis only on demonstrated need (D-60) · monorepo (D-61) · multi-tenant from day one with a shared database · tenant-aware data access plus RLS · fast mobile public menu · three independently deployable frontends · background processing only where needed · auditable changes.
 
-**Infrastructure (D-24, D-24a, D-24b, D-80 confirmed):** EC2 `t4g.small` (single-AZ, direct CloudFront origin, no ALB initially), RDS PostgreSQL `db.t4g.small` Single-AZ, private S3, OpenTofu and GitHub Actions with OIDC, SSM Parameter Store for secrets, one AWS account with staging and production separated by VPC, IAM and tags. Cost verification and technical validation (V1–V7) are mandatory staged gates and **not completed**; see [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md). This document describes the application architecture; it does not authorize provisioning.
+**Infrastructure (D-24, D-24a, D-24b, D-80 confirmed):** EC2 `t4g.small` (single-AZ, direct CloudFront origin, no ALB initially), RDS PostgreSQL `db.t4g.micro` (D-91) Single-AZ, private S3, OpenTofu and GitHub Actions with OIDC, SSM Parameter Store for secrets, one AWS account with staging and production separated by VPC, IAM and tags. Cost verification and technical validation (V1–V7) are mandatory staged gates and **not completed**; see [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md). This document describes the application architecture; it does not authorize provisioning.
 
 ## 2. System context
 

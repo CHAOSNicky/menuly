@@ -969,4 +969,4 @@ D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved 
 
 ## 7. Backups and restore
 
-Point-in-time recovery on RDS Single-AZ `db.t4g.small` (D-24, D-24b) with 14-day retention, RPO ≤ 15 min and RTO ≤ 4 h (D-27, confirmed; Multi-AZ revisited after the pilot) plus a manual snapshot before every production migration. S3 versioning on the private bucket. A restore drill (restore to a new instance, run integrity checks and the isolation test suite against it) is a launch gate (`12-prerequisites-and-launch-gates.md`) and is repeated quarterly; monthly portable exports are described in doc 09 §8.
+Point-in-time recovery on RDS Single-AZ `db.t4g.micro` (D-24, D-24b, D-91) with 14-day retention, RPO ≤ 15 min and RTO ≤ 4 h (D-27, confirmed; Multi-AZ revisited after the pilot) plus a manual snapshot before every production migration. S3 versioning on the private bucket. A restore drill (restore to a new instance, run integrity checks and the isolation test suite against it) is a launch gate (`12-prerequisites-and-launch-gates.md`) and is repeated quarterly; monthly portable exports are described in doc 09 §8.
