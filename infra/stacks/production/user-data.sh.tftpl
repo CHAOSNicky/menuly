@@ -31,7 +31,10 @@ sysctl --system >/dev/null
 id menuly >/dev/null 2>&1 || useradd --system --home-dir /var/lib/menuly --shell /sbin/nologin menuly
 id caddy >/dev/null 2>&1 || useradd --system --home-dir /var/lib/caddy --shell /sbin/nologin caddy
 install -d -m 0755 /opt/menuly /opt/menuly/releases /etc/menuly /etc/caddy
-install -d -m 0750 -o menuly -g menuly /var/lib/menuly /var/lib/menuly/media /var/lib/menuly/watch
+# Caddy (another user) serves /var/lib/menuly/media: traverse and read only.
+install -d -m 0751 -o menuly -g menuly /var/lib/menuly
+install -d -m 0755 -o menuly -g menuly /var/lib/menuly/media
+install -d -m 0750 -o menuly -g menuly /var/lib/menuly/watch
 install -d -m 0700 -o caddy -g caddy /var/lib/caddy
 
 mkdir -p /etc/systemd/journald.conf.d

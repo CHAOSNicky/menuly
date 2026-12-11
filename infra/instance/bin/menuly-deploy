@@ -31,6 +31,7 @@ if [ ! -f "$dir/VERSION" ]; then
   tar --zstd -xf "$tmp/menuly-$id.tar.zst" -C "$dir.partial" --no-same-owner
   [ "$(cat "$dir.partial/VERSION")" = "$id" ] || { echo "VERSION does not match $id" >&2; exit 1; }
   chown -R root:root "$dir.partial"
+  chmod -R u=rwX,go=rX "$dir.partial"
   mv -T "$dir.partial" "$dir"
 fi
 

@@ -38,6 +38,8 @@ done
 cp -R static/error-pages "$stage/static/error-pages"
 cp -R infra/instance "$stage/instance"
 
+# Readable by the caddy and menuly users on the instance.
+chmod -R u=rwX,go=rX "$stage"
 pkg="menuly-$sha.tar.zst"
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(git log -1 --format=%ct)" \
   -C "$stage" -cf - . | zstd -q -19 -o "$out/$pkg" -f
