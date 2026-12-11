@@ -1,0 +1,88 @@
+# Manual rollback to earlier api and worker revisions (design §3.4; doc 08
+# drill 5, target <= 15 min). Production waits for approval in the protected
+# production environment (P9). Measured by the independent probe like a deploy.
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [staging, production]
+        required: true
+      api_revision:
+        description: "Revision number of menuly-<env>-api"
+        type: string
+        required: true
+      worker_revision:
+        description: "Revision number of menuly-<env>-worker (same release)"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    name: Roll back ${{ inputs.environment }}
+    if: vars.AWS_ACCOUNT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: compute-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROBE: ${{ vars.MENULY_PROBE == 'off' && 'off' || 'on' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/menuly-${{ inputs.environment }}-deploy
+          aws-region: ap-south-1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: env.PROBE == 'on'
+        with:
+          go-version-file: infra/ops/go.mod
+          cache-dependency-path: infra/ops/go.sum
+      - name: Start the probe
+        if: env.PROBE == 'on'
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: infra/scripts/probe.sh start "$ENVIRONMENT"
+      - name: Roll back
+        id: rollback
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          API_REVISION: ${{ inputs.api_revision }}
+          WORKER_REVISION: ${{ inputs.worker_revision }}
+        run: infra/scripts/rollback.sh "$ENVIRONMENT" "$API_REVISION" "$WORKER_REVISION"
+      - name: Measure the outage
+        id: measure
+        if: always() && env.PROBE_PID != '' && steps.rollback.outputs.new_api_task != ''
+        env:
+          OLD_TASK: ${{ steps.rollback.outputs.old_api_task }}
+          NEW_TASK: ${{ steps.rollback.outputs.new_api_task }}
+        run: |
+          set +e
+          infra/scripts/probe.sh measure deploy "$OLD_TASK" "$NEW_TASK" 1 5m
+          code=$?
+          { echo '### Rollback outage measurement'; echo '```json'; cat "$RUNNER_TEMP/probe-result.json" 2>/dev/null; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+          exit $code
+      - name: Stop the probe
+        if: always() && env.PROBE_PID != ''
+        run: infra/scripts/probe.sh stop
+      - name: Alarm
+        if: failure()
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          topic=$(aws ssm get-parameter --name "/menuly/$ENVIRONMENT/infra/outputs" --query Parameter.Value --output text | jq -r .alerts_topic_arn)
+          aws sns publish --topic-arn "$topic" --subject "Menuly $ENVIRONMENT: rollback failed" \
+            --message "Rollback run $RUN_URL failed. Open an incident record (design §3.4)." >/dev/null

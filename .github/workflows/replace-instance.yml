@@ -1,0 +1,85 @@
+# Planned instance replacement and reconciliation (D-82 as amended in R9,
+# D-84; design §3.5, §3.8). Manual dispatch; production waits for approval
+# in the protected production environment (P9). Shares the compute
+# concurrency group with deploy and rollback, so they never overlap. Run it
+# in the patch window outside support hours.
+name: Replace instance
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        type: choice
+        options: [staging, production]
+        required: true
+      mode:
+        type: choice
+        options: [replace, reconcile]
+        required: true
+      ami:
+        description: "replace: ami-... or recommended (latest ECS-optimized AL2023 arm64)"
+        type: string
+        default: recommended
+      instance_type:
+        description: "replace: new instance type (empty keeps the current one)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    name: ${{ inputs.mode }} ${{ inputs.environment }}
+    if: vars.AWS_ACCOUNT_ID != ''
+    runs-on: ubuntu-24.04
+    # Within the 1-hour OIDC session of the ops role.
+    timeout-minutes: 60
+    environment: ${{ inputs.environment }}
+    concurrency:
+      group: compute-${{ inputs.environment }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/menuly-${{ inputs.environment }}-ops
+          aws-region: ap-south-1
+          role-duration-seconds: 3600
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: infra/ops/go.mod
+          cache-dependency-path: infra/ops/go.sum
+      # The probe runs for the whole run; the cutover needs its 60 s baseline.
+      - name: Start the probe
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: infra/scripts/probe.sh start "$ENVIRONMENT"
+      - name: ${{ inputs.mode }}
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          MODE: ${{ inputs.mode }}
+          AMI: ${{ inputs.ami }}
+          INSTANCE_TYPE: ${{ inputs.instance_type }}
+          # Gate step 9: one dashboard and one menu request answered by the new
+          # node. Environment variables of the GitHub environment (T4).
+          DASHBOARD_URL: ${{ vars.MENULY_DASHBOARD_CHECK_URL }}
+          MENU_URL: ${{ vars.MENULY_MENU_CHECK_URL }}
+        run: |
+          if [ "$MODE" = replace ]; then
+            infra/scripts/replace-instance.sh replace "$ENVIRONMENT" "$AMI" "$INSTANCE_TYPE"
+          else
+            infra/scripts/replace-instance.sh reconcile "$ENVIRONMENT"
+          fi
+      - name: Probe result
+        if: always()
+        run: |
+          { echo '### Probe result'; echo '```json'; cat "$RUNNER_TEMP/probe-result.json" 2>/dev/null || echo '{}'; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
+      - name: Stop the probe
+        if: always() && env.PROBE_PID != ''
+        run: infra/scripts/probe.sh stop
