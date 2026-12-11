@@ -1,6 +1,6 @@
 # 07 — Decision Register
 
-**Last updated:** 2026-12-11, after the founder's answers to the R24 questions (R25).
+**Last updated:** 2026-12-11, after the founder resumed T3 (R26).
 **Rule:** an item is **Confirmed** only when the founder confirmed it explicitly. A selected direction does not complete its validation or legal gates; those are listed separately in §2 with their status (V1 passed in R20; every other gate and check is **not completed**).
 
 **Sources:**
@@ -27,12 +27,13 @@
 - **R23** — the founder's authorization of T3 (2026-12-11), given conditionally: "if the next thing is authorizing the T3, then I'm authorizing it". The condition holds: both D-24a pre-conditions were accepted (desk review R17, V1 R20) and T3's own authorization was the only remaining step of its gate. **T3 (infrastructure baseline, staging) is authorized.** Its dependency T1 is **not done**: the AWS account (P7) and the `menuly.co.in` domain in Route 53 (P8) are founder actions not yet started, and the GitHub settings of P9 (protected `staging` and `production` environments) are needed for the workflows. Until then T3 work is limited to writing and checking the infrastructure code without AWS; nothing is applied, provisioned or bought. T1 itself, production (T15) and every later step are not authorized by R23.
 - **R24** — the founder's documentation review (2026-12-11), with the instruction to stop T3 work, correct all mistakes and inconsistencies and ask every needed input in one batch. **T3 work is paused** (T3 stays authorized; nothing was committed or provisioned; it resumes on the founder's word). Stale statuses and references were corrected across the documents (no decision changed); technical fixes were recorded as recommendations (**[R]**): offers keyed by price entry ID, an `app_public` database role for the public read path, `stale-while-revalidate=15` so cached menus meet the 60 s propagation target, the `offer_window` snapshot trigger, and the hide-item capability. D-92 relabelled as delegated. The questions that needed the founder were listed in §2.4 and answered in R25.
 - **R25** — the founder's answers to the R24 questions (2026-12-11): "1A 2A 3A 4A 5A 6A 7A 8A 9A 10A 11A"; the legal entity name (Q12) is not available yet. Recorded as D-93 (pilot terms), D-94 (restaurant emergency path) and amendments of D-04b, D-12, D-31, D-36, D-41, D-47 and D-65; D-92 confirmed. The ADRs were written (`adr/`, Q9). T3 stays paused until the founder resumes it.
+- **R26** — the founder's instruction "resume T3" (2026-12-11). T3 work continues under the R23 authorization: infrastructure code written and checked without AWS; nothing is applied, provisioned or bought until T1 (P7, P8) and P9 are done. No other step is authorized.
 
 Status values: **Confirmed** · **Partly confirmed** · **Delegated** (decided under an explicit one-time founder delegation; binding as a working decision until the founder confirms or changes it; no decision has this status at present) · **Open** · **Superseded**.
 
 **This register is the authoritative source for decision status.** Other documents, including the project overview in `00-handover.md`, must match it.
 
-**P1 (documentation approval):** **Approved** by the founder on 2026-12-10. Approved documentation baseline: commit `3b9d9f6e091a0fd4c9fd7ab551f43958c2fd6446` on branch `claude/awesome-sagan-zkbsm5`. Scope as defined in `12-prerequisites-and-launch-gates.md` §1.1. Decisions confirmed later (R2, R4, R5) are recorded below. They are documentation decisions and **do not authorize implementation**. Each implementation step needs a separate founder go-ahead: T2 was authorized on 2026-12-10 (completed), T3 on 2026-12-11 (R23; paused in R24). Nothing else is authorized.
+**P1 (documentation approval):** **Approved** by the founder on 2026-12-10. Approved documentation baseline: commit `3b9d9f6e091a0fd4c9fd7ab551f43958c2fd6446` on branch `claude/awesome-sagan-zkbsm5`. Scope as defined in `12-prerequisites-and-launch-gates.md` §1.1. Decisions confirmed later (R2, R4, R5) are recorded below. They are documentation decisions and **do not authorize implementation**. Each implementation step needs a separate founder go-ahead: T2 was authorized on 2026-12-10 (completed), T3 on 2026-12-11 (R23; paused in R24, resumed in R26). Nothing else is authorized.
 
 ---
 

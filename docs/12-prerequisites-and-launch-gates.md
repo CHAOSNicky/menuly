@@ -1,7 +1,7 @@
 # 12 — Implementation Prerequisites, Stage-Specific Decisions and Launch Gates
 
 **Last updated:** 2026-12-11, after the founder's answers to the R24 questions (R25).
-**Status:** The single consolidated list. Every stage-specific founder decision is **Confirmed** (the R24 review questions were answered in R25); what remains are actions, validation gates V2–V7 (V1 passed in R20), legal gates, verifications and two inputs: the legal entity name (D-33) and the pilot terms (D-93, P26). Confirming a decision here does **not** authorize implementation; each step waits for the founder's separate go-ahead (T2 authorized 2026-12-10 and completed; **T3 authorized 2026-12-11, R23**, paused by the founder in R24 until the founder resumes it, and waiting for the T1 actions P7 and P8).
+**Status:** The single consolidated list. Every stage-specific founder decision is **Confirmed** (the R24 review questions were answered in R25); what remains are actions, validation gates V2–V7 (V1 passed in R20), legal gates, verifications and two inputs: the legal entity name (D-33) and the pilot terms (D-93, P26). Confirming a decision here does **not** authorize implementation; each step waits for the founder's separate go-ahead (T2 authorized 2026-12-10 and completed; **T3 authorized 2026-12-11, R23**, paused for the documentation review in R24 and resumed in R26, waiting for the T1 actions P7 and P8).
 
 ---
 
@@ -30,7 +30,7 @@ Those items are approved only when the founder confirms them individually and th
 | P1 | Founder approval of docs 01–12, with the scope in §1.1 | Founder | **Approved** by the founder on 2026-12-10. Approved documentation baseline: commit `3b9d9f6e091a0fd4c9fd7ab551f43958c2fd6446` on branch `claude/awesome-sagan-zkbsm5` | T0 exit (and so every later step) |
 | P7 | AWS account: root MFA, no root keys, IAM Identity Center with individual identities and MFA (D-74), AWS Budgets (including the account-level ₹6,000/month target budget, D-92) and cost-allocation tags (D-78) (action, not a decision) | Founder | Not started; **blocks all T3 provisioning** (T3 authorized R23) | T1 |
 | P8 | `menuly.co.in` registered, delegated to Route 53, registrar lock and registrar-account 2FA (action) | Founder | Not started; **blocks all T3 provisioning** (certificates, DNS, SES) | T1 |
-| P9 | GitHub: branch protection, required reviews for `main`, protected `production` environment, OIDC role for CI (action). **T3 (R23):** also a `staging` environment limited to `main`; the OIDC provider and roles themselves are created by T3's OpenTofu (to live in `infra/`, not yet committed; T3 paused in R24), and the AWS account ID is stored as the repository variable `AWS_ACCOUNT_ID` | Founder | Not started; needed before the T3 workflows run | T2 (environments: T3) |
+| P9 | GitHub: branch protection, required reviews for `main`, protected `production` environment, OIDC role for CI (action). **T3 (R23):** also a `staging` environment limited to `main`; the OIDC provider and roles themselves are created by T3's OpenTofu (`infra/`), and the AWS account ID is stored as the repository variable `AWS_ACCOUNT_ID` | Founder | Not started; needed before the T3 workflows run | T2 (environments: T3) |
 
 With P1 approved, **T2 (repository and CI skeleton) can start**; it needs no other decision. T1 needs only the actions P7–P8.
 
