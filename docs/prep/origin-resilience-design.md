@@ -1,6 +1,6 @@
 # Origin resilience design: health, ECS operations, error pages, menu fallback, origin certificate (draft)
 
-**Status: DRAFT for founder review.** Prepared 2026-12-10 after the founder's answers on the doc 10 §6 desk review (R6) and its open items (R7); revised 2026-12-11 for the founder's review questions (R8) and decisions R9 (CloudTrail data events kept, D-89; D-82 extended to planned replacements); planned-replacement guarantees added for the founder's final review (§3.8, R10); network-interface rule for the Elastic IP move and the deploy outage budget and its measurement clarified (§3.8.3, §3.9, R11); polling deadline for the old instance's new address, interruption formula N − L, overlapping probe requests, image cache and cleanup, and the required T4 shutdown change (R12). Nothing here was provisioned or tested on AWS; T3 has not started.
+**Status: DRAFT for founder review.** Prepared 2026-12-10 after the founder's answers on the doc 10 §6 desk review (R6) and its open items (R7); revised 2026-12-11 for the founder's review questions (R8) and decisions R9 (CloudTrail data events kept, D-89; D-82 extended to planned replacements); planned-replacement guarantees added for the founder's final review (§3.8, R10); network-interface rule for the Elastic IP move and the deploy outage budget and its measurement clarified (§3.8.3, §3.9, R11); polling deadline for the old instance's new address, interruption formula N − L, overlapping probe requests, image cache and cleanup, and the required T4 shutdown change (R12); interruption endpoints defined by send and completion times, with out-of-order handling, invalid runs and the early-fail boundary (§3.8.2, R13). Nothing here was provisioned or tested on AWS; T3 has not started.
 
 - **Decided** (register `07-decision-register.md`): F1–F3 (D-81–D-83), error-page wording (D-85), Secrets Manager for the origin certificate and key (D-24c), ECS service-update deploys with the cost condition (D-75a), QR behaviour during an outage (D-86), SeaweedFS for local development only (D-88), the ≤ 30 s limit for deploys **and planned replacements** with the old instance serving until the new one is ready (D-82, amended R9), scoped CloudTrail data events on the CDN and origin logs (D-89).
 - **For founder approval** (marked **[R]**): the three mechanisms in this document: (1) ECS operations and readiness-gated replacement (§3), (2) error-page hosting (§4.2), (3) public menu fallback (§5). §8 lists what approval would and would not cover, and the assumptions still to verify.
@@ -171,7 +171,7 @@ A `replace-instance` GitHub Actions workflow drives every step (manual dispatch;
 |---|---|
 | 7 | Preconditions, checked within the 30 s before the move: both instances still have exactly one network interface and one private IPv4 address; both `api` tasks pass readiness; the Elastic IP is associated with the old instance; the `api` revision equals the recorded one; the probe has shown 60 consecutive seconds of success from the old node |
 | 8 | Move the Elastic IP with one `AssociateAddress` call (allocation ID, new instance ID, reassociation allowed) |
-| 9 | **Gate:** measured interruption **≤ 30 s**, no answer from the old node after the first answer from the new node, then 60 s of uninterrupted success from the new node; plus one dashboard request and one menu request that are answered by the new node (not by the menu fallback) |
+| 9 | **Gate:** measured interruption **≤ 30 s** (§3.8.2), no old-node answer to any request sent after request N, a valid measurement, then 60 s of uninterrupted success from the new node; plus one dashboard request and one menu request that are answered by the new node (not by the menu fallback) |
 | 9b | **Old instance outbound check** (every run, after the gate, before draining). The workflow polls every 10 s until all three hold, up to a **polling deadline**: `DescribeInstances` shows a new public IPv4 address on the old instance (not the Elastic IP); ECS reports its container instance `agentConnected`; `Menuly-ReadinessCheck` on the old `api` task succeeds through SSM. AWS documents the new address as assigned within a few minutes, with no guaranteed bound, so the deadline is **provisionally 10 min** and is replaced after V4 by a value justified by the staging evidence (§3.8.3). The time each condition took is recorded with the run (A12). Traffic is already on the new instance, so a failure does not roll back: cleanup continues, the old instance is terminated after at most 5 more minutes even if it cannot be drained gracefully (River releases a job it held after its rescue timeout), an alarm fires and the run is recorded as successful **with A12 failed**, which fails V4 |
 
 *If the gate passes, cleanup:*
@@ -246,15 +246,14 @@ The service has `availabilityZoneRebalancing` explicitly **disabled**, so ECS ne
 
 **The probe.** It runs on the GitHub-hosted runner, outside AWS and outside the instances. It goes through CloudFront exactly as users do. The `app.` distribution has no origin group, so no fallback can hide an outage.
 - It sends one request every second on a fixed schedule, whether or not earlier requests have finished, with a 3 s timeout each and caching disabled (overlap handling below).
-- For every request it records the send time, the result (success, timeout, status code) and `X-Menuly-Node`.
+- For every request it records the sequence number, the send time, the completion time (when the full response was received), the result (success, timeout, status code) and `X-Menuly-Node`. All timestamps come from one monotonic clock on the runner.
 - It starts at least 60 s before the cutover and stops after the gate decision.
 
 **Overlapping requests.** With one request per second and a 3 s timeout, up to three requests (four at a boundary) can be in flight at once:
 - Request *k* is sent at start + *k* seconds by a scheduler that never waits for earlier requests. The probe allows up to 4 concurrent requests.
 - Every request opens its **own connection** (no keep-alive reuse, no HTTP/2 multiplexing), so a request stuck on a dead connection cannot delay or fail the requests after it.
 - The 3 s timeout covers the whole request: DNS, connect, TLS and response. A request is a **success** only if a `204` with an `X-Menuly-Node` header arrives within 3 s of its send time; a timeout, connection error, any other status, or a response after the timeout is a **failure**.
-- Each result is recorded against its sequence number and **send time**, not its completion time. Responses can complete out of order; the analysis sorts by send time.
-- If two consecutive send times are more than 1.5 s apart (the runner fell behind), the measurement is invalid: a planned replacement treats it as a gate failure and rolls back, and a deploy's V6 run is repeated.
+- The probe sequence is ordered by **send time** (sequence number). Responses can complete out of order; completion times are used only for the end of the interruption (below).
 - Response times of successful requests are recorded with the run.
 
 **Sequence:**
@@ -266,15 +265,38 @@ The service has `availabilityZoneRebalancing` explicitly **disabled**, so ECS ne
 | T0 | One `AssociateAddress` call: allocation ID, new instance ID, `AllowReassociation`. EC2 moves the association in one operation; there is no separate disassociate call. The old instance keeps running and stays ready |
 | T0 → +5 s | `DescribeAddresses` confirms the association is on the new instance |
 | T0 → +30 s | The probe watches. CloudFront's connections to the old address now reach the new instance and reconnect |
-| L + 30 s → L + 33 s | Once every request sent up to L + 30 s has completed or timed out (at the latest L + 33 s) without a `204` from the new node, N − L must exceed 30 s: the gate fails at that moment and rollback R1 starts. The interruption therefore never runs past about 33 s plus the rollback move |
+| `L.s` + 30 s | **Early-fail boundary:** if, at probe-clock time `L.s` + 30 s, no new-node `204` that can still qualify as N has completed, `N.c` must exceed `L.s` + 30 s and the interruption must exceed 30 s. The gate fails at that moment and rollback R1 starts (rules below). The interruption therefore never runs past about 30 s plus the rollback move |
 | N → N + 60 s | Stability window after the first success from the new node |
 
-**What counts as interruption:**
-- `L` is the send time of the last `204` from the old node.
-- `N` is the send time of the first `204` from the new node that is followed by 60 s with no failed request. A `503` (starting or draining) counts as a failed request.
-- **Interruption = N − L**, at 1 s resolution. Service was seen working at L and again at N, so the real gap lies inside that interval: N − L never understates it and can overstate it by up to about 2 s. A cutover with no failed request measures 1 s.
-- If a request fails inside the stability window, `N` moves to the first success after that failure.
-- An answer from the old node after the first answer from the new one fails the gate. That cannot happen through a single Elastic IP, so it means something is wrong.
+**What counts as interruption.** Each request has a send time `s` and, if it succeeds, a completion time `c`.
+- `L` is the old-node `204` with the **latest send time**. Its send time `L.s` is used.
+- `N` is the **first new-node `204` in send order** such that every request sent in the following 60 s is a `204` from the new node. Its completion time `N.c` is used. A `503` (starting or draining) counts as a failed request. If a request fails inside the window, N moves to the first new-node success sent after that failure.
+- **Interruption = `N.c` − `L.s`.**
+
+Why these two ends:
+- The old node accepted request L at some moment no earlier than `L.s`, so it was still serving then. The new node had answered request N by `N.c`. Any gap the probe can see therefore lies between `L.s` and `N.c`, so the measure **never understates** it.
+- The completion time of L would not give this guarantee. During graceful shutdown the old task finishes requests it already accepted while new connections are refused, so L can complete after the outage has begun. `N.c` − `L.s` is never smaller than `N.c` − `L.c`, so this definition is never more lenient than one using `L.c`.
+- It overstates by up to about 1 s from the schedule, plus the response time of N and the outbound leg of L, each below the 3 s timeout and normally well under 1 s. Both response times are recorded, so the overstatement is visible. A cutover with no failed request measures about 1 s plus one response time.
+
+**Out-of-order responses:**
+- L, N and the stability window are chosen in send order; completion order is never used to choose them.
+- An old-node `204` that completes after a new-node `204` is allowed if its request was **sent before N**: it was in flight across the move. It is recorded as out of order. It sets `L` only if it has the latest send time of all old-node successes, and then `N.c` − `L.s` is still well defined, because L was sent before N.
+- An old-node `204` to a request **sent after N** fails the gate. That cannot happen through a single Elastic IP, so it means something is wrong.
+- A new-node `204` sent before N that is followed by a failure within 60 s does not count; it is recorded.
+
+**Invalid measurement.** The run is invalid if:
+- two consecutive send times are more than 1.5 s apart (the runner fell behind);
+- the probe could not send a request on schedule because 4 were in flight;
+- the probe stopped before the gate decision; or
+- the 60 s baseline of old-node successes was not complete before T0.
+
+An invalid run is a **gate failure** for a planned replacement (rollback R1–R5). Errors on the runner itself (DNS, local network) cannot be told apart from an outage, so they count as failed requests, not as an invalid run.
+
+**Early-fail rules:**
+- The boundary uses the latest `L.s` received so far.
+- A request still in flight at that moment was sent within the last 3 s. If it later returns an old-node `204`, that `204` is recorded but does not reverse the decision. Failing early is the safe direction, because the old instance is still there.
+- A new-node `204` that completed before the boundary stops the early fail only while it can still qualify as N. If a failure inside its 60 s window disqualifies it, and no other candidate completed by `L.s` + 30 s, the gate fails as soon as that failure is seen.
+- The decision is final: responses that arrive after it are recorded only.
 
 **Gate pass:**
 - Interruption ≤ 30 s.
@@ -359,12 +381,12 @@ With one instance and a static host port, the old `api` task must stop before th
 | 4. Readiness | Listener open → first ready answer | `/api/ping` answers `204` only when ready, so the first success already includes the database check. The workflow's readiness check (§3.3 step 9) runs after this and adds nothing unless it fails (then the rollback is measured too) | < 1 s | Workflow readiness timeout 60 s |
 | 5. CloudFront reconnection | First ready answer → first success through CloudFront | During phases 1–4 nothing listens on host port 443, so the host refuses connections and CloudFront returns 502 at once instead of waiting for its connection timeout. CloudFront's pooled connections to the old task were closed during shutdown, so its next request opens a new TCP and TLS connection. The `app.` and `admin.` distributions cache error responses for **0 s** (§4.2), so no cached 502 outlives the outage | ≤ 1 s | — |
 
-Expected measured interruption (N − L): approximately **6–17 s**, against the **30 s** limit. The low end is the sum of the phase lows plus up to 1 s from the 1 s probe schedule; the high end is the sum of the phase highs. A2 and the stop-to-start time (A16) stay open until V6 has measured them.
+Expected measured interruption (`N.c` − `L.s`): approximately **6–18 s**, against the **30 s** limit. The low end is the sum of the phase lows plus up to 1 s from the 1 s probe schedule. The high end is the sum of the phase highs (17 s) plus the response time of request N, normally well under 1 s, which the completion-time end now includes. A2 and the stop-to-start time (A16) stay open until V6 has measured them.
 
 **Measurement (V6 and every production deploy).**
 - The deploy workflow runs the same independent probe as §3.8.2: a GitHub-hosted runner, one request per second to `app./api/ping` on a fixed schedule, 3 s timeout each, through CloudFront, on a distribution without an origin group. It adds no cache-busting parameter, so a cached error would count against the deploy.
 - It starts at least 60 s before step 7 and stops 60 s after the first ready answer from the new node.
-- `L` is the send time of the last `204` from the old node. `N` is the send time of the first `204` from the new node that is followed by 60 s without a failed request. **Interruption = N − L**, as in §3.8.2, with the same handling of overlapping requests. Because `/api/ping` returns 503 while the old task drains and until the new task is ready, every phase above is inside the interval: old-task shutdown, ECS stop-to-start, startup, readiness and CloudFront reconnection. Nothing is subtracted.
+- `L`, `N` and **interruption = `N.c` − `L.s`** are defined exactly as in §3.8.2 (send time of the last old-node success, completion time of the first stable new-node success), with the same handling of overlapping and out-of-order responses and the same invalid-run rules. A deploy has no early-fail boundary, because it is not rolled back for its outage: it is measured to the end. An invalid V6 run is repeated; an invalid production measurement is recorded as unmeasured and raises an alarm. Because `/api/ping` returns 503 while the old task drains and until the new task is ready, every phase above is inside the interval: old-task shutdown, ECS stop-to-start, startup, readiness and CloudFront reconnection. Nothing is subtracted.
 - In the stability window, one dashboard request must also be answered by the new node.
 - For diagnosis only, the workflow records each phase from the ECS task timestamps (`stoppingAt` and `executionStoppedAt` of the old task, `createdAt` and `startedAt` of the new task) and the application's `shutdown started`, `stopped` and `listening` log lines **[R] (T4)**. These come from AWS and container clocks; pass or fail uses only the probe, which runs on one clock.
 - A rollback deploy (§3.4) is measured the same way.
@@ -566,7 +588,7 @@ It would not authorize T3 or any provisioning.
 | # | Assumption | Verified in |
 |---|---|---|
 | A1 | The ECS agent, API (512 MiB), worker (1 GiB) and a migration task (128 MiB) fit on `t4g.small`; otherwise the cost condition is re-opened | V3 |
-| A2 | Deploy interruption N − L measured by the probe (§3.9) ≤ 30 s, including old-task shutdown, ECS stop-to-start, startup, readiness and CloudFront reconnection; estimated approximately 6–17 s; otherwise §3.7 | V6 |
+| A2 | Deploy interruption `N.c` − `L.s` measured by the probe (§3.8.2, §3.9) ≤ 30 s, including old-task shutdown, ECS stop-to-start, startup, readiness and CloudFront reconnection; estimated approximately 6–18 s; otherwise §3.7 | V6 |
 | A3 | A hung origin fails over within about 8 s with response timeout 4 s; connection failure within about 6 s | V2 / R2, R2b |
 | A4 | S3 conditional `PutObject` (`If-Match`, `If-None-Match`) behaves as documented on the versioned fallback bucket | T11 integration test on staging |
 | A5 | SeaweedFS may not implement conditional writes or presigned-POST limits like S3; such tests run on staging (D-88) | T9, T11 |
