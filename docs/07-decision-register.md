@@ -194,7 +194,7 @@ Note on D-74–D-79: the founder described these as previously agreed. No earlie
 | ECS adds no AWS charge compared with plain EC2: EC2 launch type only (no Fargate, no ECS Managed Instances), no load balancer, Container Insights off, ECS-optimized AMI. The AWS pricing page states no additional charge for the EC2 launch type (checked 2026-12-10); confirm in the calculator | D-75a, D-81 | V1 |
 | The ECS agent's memory and CPU overhead fits on `t4g.small` together with the API and worker; if it would force a larger instance, the cost condition fails and the choice returns to the founder | D-75a, D-81 | V3 |
 | Measured deploy outage ≤ 30 s, otherwise build the local container switch | D-82 | V6 |
-| Planned replacement: old instance serves until the new one is ready; measured cutover ≤ 30 s (3 runs); a forced failure (readiness timeout, cutover over 30 s) rolls back to the old instance and leaves the group at one instance | D-82 | V4 |
+| Planned replacement: old instance serves until the new one is ready; measured cutover ≤ 30 s (3 runs); a forced failure (readiness timeout, cutover over 30 s) rolls back to the old instance and leaves the group at one instance; a run interrupted at each phase is reconciled to the steady state (design §3.8) | D-82 | V4 |
 | CloudTrail records a `GetObject` on `cloudfront/` and `origin/` and records nothing for objects in other buckets or prefixes | D-89 | V2, F17 |
 | Origin failover to the menu fallback copy with a warm, an expired and an evicted cache entry | D-86 | V4, G6 |
 

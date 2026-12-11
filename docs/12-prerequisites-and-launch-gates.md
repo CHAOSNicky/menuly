@@ -141,7 +141,7 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
 - [ ] **Static error pages (D-85):** with the origin stopped, dashboards and unpublished menus show the static page from S3 within about 6 s, with no hang; the page loads no external resource (CSP checked).
 - [ ] **Readiness-gated replacement (D-84):** a terminated instance is replaced and the Elastic IP moves only after `/health/ready` passes; an instance with the database unreachable is not put into service. Passes the D-83 target (≤ 10 min, 3 runs, measured as defined in D-83).
 - [ ] Deploy outage measured on staging; accepted only if ≤ 30 s, otherwise the local container switch is built (D-82).
-- [ ] Planned instance replacement on staging (D-82 as amended R9): the old instance serves until the new one is ready; measured cutover ≤ 30 s in 3 runs; a forced failure rolls back to the old instance and leaves the group at one instance.
+- [ ] Planned instance replacement on staging (D-82 as amended R9): the old instance serves until the new one is ready; measured cutover ≤ 30 s in 3 runs; a forced failure rolls back to the old instance and leaves the group at one instance; a run interrupted at each phase of design §3.8.4 is reconciled to the steady state.
 - [ ] Rollback to a previous publication ≤ 5 min (rehearsed).
 - [ ] Runbooks: restore, deploy rollback, publication rollback, pause menu, secret rotation, compromised account, targeted emergency CloudFront purge (D-46), Platform Owner recovery (D-50).
 

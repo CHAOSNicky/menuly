@@ -1,6 +1,6 @@
 # Origin resilience design: health, ECS operations, error pages, menu fallback, origin certificate (draft)
 
-**Status: DRAFT for founder review.** Prepared 2026-12-10 after the founder's answers on the doc 10 §6 desk review (R6) and its open items (R7); revised 2026-12-11 for the founder's review questions (R8) and decisions R9 (CloudTrail data events kept, D-89; D-82 extended to planned replacements). Nothing here was provisioned or tested on AWS; T3 has not started.
+**Status: DRAFT for founder review.** Prepared 2026-12-10 after the founder's answers on the doc 10 §6 desk review (R6) and its open items (R7); revised 2026-12-11 for the founder's review questions (R8) and decisions R9 (CloudTrail data events kept, D-89; D-82 extended to planned replacements); planned-replacement guarantees added for the founder's final review (§3.8, R10). Nothing here was provisioned or tested on AWS; T3 has not started.
 
 - **Decided** (register `07-decision-register.md`): F1–F3 (D-81–D-83), error-page wording (D-85), Secrets Manager for the origin certificate and key (D-24c), ECS service-update deploys with the cost condition (D-75a), QR behaviour during an outage (D-86), SeaweedFS for local development only (D-88), the ≤ 30 s limit for deploys **and planned replacements** with the old instance serving until the new one is ready (D-82, amended R9), scoped CloudTrail data events on the CDN and origin logs (D-89).
 - **For founder approval** (marked **[R]**): the three mechanisms in this document: (1) ECS operations and readiness-gated replacement (§3), (2) error-page hosting (§4.2), (3) public menu fallback (§5). §8 lists what approval would and would not cover, and the assumptions still to verify.
@@ -134,51 +134,50 @@ Timing (D-83, ≤ 10 min) is EC2 detection + boot and agent registration + image
 
 **Planned (new AMI, OS patches that need a reboot, instance type change) — D-82 as amended in R9:**
 
-Rule: the old instance keeps serving all traffic until the new instance is healthy and ready; the only traffic interruption is the Elastic IP move, which must measure **≤ 30 s**; otherwise the replacement is rolled back and is **not** a successful replacement.
+Rule: the old instance keeps serving all traffic until the new instance is healthy and ready. The only traffic interruption is the Elastic IP move, which must measure **≤ 30 s** on the independent probe. Otherwise the replacement is rolled back and is **not** a successful replacement.
 
-A `replace-instance` GitHub Actions workflow drives every step (manual dispatch; production requires approval in the protected environment, P9). It shares one concurrency group with the deploy workflow, so a deploy and a replacement never overlap. It runs in the patch window outside support hours. Auto Scaling instance refresh is **not** used, because it would terminate the old instance on its own schedule rather than after the cutover check.
+A `replace-instance` GitHub Actions workflow drives every step (manual dispatch; production requires approval in the protected environment, P9). It shares one concurrency group with the deploy workflow, so a deploy and a replacement never overlap. It runs in the patch window outside support hours. Auto Scaling instance refresh is **not** used, because it would terminate the old instance on its own schedule rather than after the cutover gate. The guarantees behind each step (placement, cutover measurement, rollback protection, recovery from an interrupted run) are in §3.8.
 
-*Temporary capacity:*
+*Preparation and temporary capacity:*
 
 | Step | Action | State afterwards |
 |---|---|---|
-| 0 | Record the starting state: old instance ID, Elastic IP association, `api` and `worker` revisions; set scale-in protection on the old instance | Group 1/1/1, old instance protected |
+| 0 | Refuse to start if a run record exists (§3.8.4) or the group is not 1/1/1. Write the run record: run ID, old instance ID, Elastic IP allocation and association, launch template default version, `api` and `worker` revisions. Tag the old instance `menuly:replacement-role=old`. Set scale-in protection on it | Group 1/1/1, old instance protected, run record `phase=prepared` |
 | 1 | New launch template version (new AMI or instance type) becomes the default | Old instance unchanged |
 | 2 | `UpdateAutoScalingGroup`: **max 2, desired 2** (min stays 1) | The group launches one new instance; the launch lifecycle hook holds it in `Pending:Wait` |
-| 3 | The new instance joins the cluster; its boot script sees the old instance and stays in planned mode (step 4 of the unplanned list). `Menuly-PullImage` pre-pulls the current images on it | Two container instances; tasks only on the old one |
-| 4 | `api` desired count **2**. Host port 443 is already taken on the old instance, so ECS can place the second task only on the new instance (a `distinctInstance` placement constraint makes this explicit) | Old `api` serving; new `api` starting, no traffic |
-| 5 | `Menuly-ReadinessCheck` on the new task, for up to 10 min; then the workflow completes the lifecycle action with `CONTINUE` | New instance `InService`, ready, still no traffic |
+| 3 | Record the new instance ID from the scaling activity; tag it `menuly:replacement-role=new`. `SuspendProcesses`: `Launch`, `ReplaceUnhealthy`, `AZRebalance` for the rest of the run, so the group cannot add, swap or rebalance instances behind the workflow's back | Exactly two instances; the group cannot change them on its own |
+| 4 | Wait until the new instance's container instance is `ACTIVE` with the agent connected; its boot script sees the old instance and stays in planned mode. `Menuly-PullImage` pre-pulls the current images | Two container instances; tasks only on the old one |
+| 5 | `api` desired count **2**. Placement is forced onto the new instance (§3.8.1); the workflow confirms the new task's container instance is the new instance | Old `api` serving; new `api` starting, no traffic |
+| 6 | `Menuly-ReadinessCheck` on the new task, for up to 10 min; then the workflow completes the lifecycle action with `CONTINUE`. From step 2 until here the workflow sends `RecordLifecycleActionHeartbeat` every 5 min, so the hook's 15-minute timeout cannot expire during a slow boot or readiness wait; if the workflow dies, the timeout's default `ABANDON` removes the instance | New instance `InService`, ready, still no traffic |
 
-*Cutover and the 30-second gate:*
+*Cutover and the 30-second gate (sequence and measurement in §3.8.2):*
 
 | Step | Action |
 |---|---|
-| 6 | Start a probe from the workflow runner: one request per second to `GET https://app.menuly.co.in/api/ping` through CloudFront. The `app.` distribution has no origin group, so a fallback can never hide an outage. `/api/ping` **[R]** (T4) returns only an opaque boot identifier for the serving node, no data |
-| 7 | Move the Elastic IP to the new instance (`AssociateAddress`, reassociation allowed) |
-| 8 | **Gate:** the outage is the time from the first failed probe after step 7 to the first success that carries the new node's identifier (0 if no probe failed). Pass only if the outage is **≤ 30 s**, the new node answers within 30 s, and a menu request and a dashboard request through CloudFront succeed |
+| 7 | Preconditions, checked within the 30 s before the move: both `api` tasks pass readiness; the Elastic IP is associated with the old instance; the `api` revision equals the recorded one; the probe has shown 60 consecutive seconds of success from the old node |
+| 8 | Move the Elastic IP with one `AssociateAddress` call (allocation ID, new instance ID, reassociation allowed) |
+| 9 | **Gate:** measured interruption **≤ 30 s**, no answer from the old node after the first answer from the new node, then 60 s of uninterrupted success from the new node; plus one dashboard request and one menu request that are answered by the new node (not by the menu fallback) |
 
 *If the gate passes, cleanup:*
 
 | Step | Action | State afterwards |
 |---|---|---|
-| 9 | Set the old container instance to `DRAINING`, then set `api` desired count back to **1**. ECS stops the old `api` task (the replacement it would try to place has no free port and is cancelled by the desired count), stops the old `worker` (up to 120 s; River releases or finishes its job) and starts `worker` on the new instance | All tasks on the new instance |
-| 10 | Remove scale-in protection from the old instance; `TerminateInstanceInAutoScalingGroup` on it **with desired capacity decremented** | Group desired 1 |
-| 11 | `UpdateAutoScalingGroup`: **max 1** | Group back to 1/1/1 |
-| 12 | Verify the end state: group 1/1/1; `api` 1 and `worker` 1 running on the new instance; Elastic IP on the new instance; old container instance deregistered; no instance outside the group. Record `infra.instance_replaced` with the measured outage (V4 evidence) | Done |
+| 10 | Set the old container instance to `DRAINING`, then set `api` desired count back to **1**. ECS stops the old `api` task (the replacement it would try to place has no free port and is cancelled by the desired count), stops the old `worker` (up to 120 s; River releases or finishes its job) and starts `worker` on the new instance | All tasks on the new instance |
+| 11 | Remove scale-in protection from the old instance; `TerminateInstanceInAutoScalingGroup` on the old instance ID **with desired capacity decremented** | Group desired 1 |
+| 12 | `UpdateAutoScalingGroup`: **max 1**; `ResumeProcesses` | Group back to 1/1/1, no suspended processes |
+| 13 | Verify the steady state (§3.8.4). Record `infra.instance_replaced` with the measured interruption (V4 evidence); delete the run record | Done |
 
-*If anything fails before or at the gate (readiness timeout, gate failure, any API error), rollback:*
+*If anything fails before or at the gate (readiness timeout, gate failure, precondition failure, any API error), rollback (guarantees in §3.8.3):*
 
 | Step | Action |
 |---|---|
-| R1 | If the Elastic IP was moved, move it back to the old instance (the old `api` task never stopped, so it serves again immediately) |
-| R2 | Set the **new** container instance to `DRAINING`, then `api` desired count 1 |
-| R3 | If the lifecycle action is still pending, complete it with `ABANDON`; otherwise `TerminateInstanceInAutoScalingGroup` on the new instance with desired capacity decremented |
-| R4 | `UpdateAutoScalingGroup` max 1; remove the old instance's scale-in protection; verify the end state as in step 12 (on the old instance) |
-| R5 | Mark the run **failed**, raise an alarm and open an incident record. A failed run never counts as a replacement; the launch template default is reset to the previous version |
+| R1 | If the Elastic IP was moved, move it back to the old instance with one `AssociateAddress` call. The old `api` task never stopped, so it serves again as soon as packets arrive. The probe must show the old node again |
+| R2 | Set the **new** container instance to `DRAINING`, then `api` desired count 1. Only tasks on the new instance stop |
+| R3 | If the new instance's lifecycle action is still pending, complete it with `ABANDON`; otherwise `TerminateInstanceInAutoScalingGroup` on the **new instance ID** with desired capacity decremented |
+| R4 | `UpdateAutoScalingGroup` max 1; `ResumeProcesses`; remove the old instance's scale-in protection; reset the launch template default to the recorded version |
+| R5 | Verify the steady state on the old instance (§3.8.4). Mark the run **failed**, raise an alarm and open an incident record; delete the run record. A failed run never counts as a replacement |
 
-If the workflow itself dies mid-run, an hourly check alarms on any group whose desired or max is above 1, or any extra container instance, for more than 2 hours; the runbook applies R1–R5 by hand.
-
-*Temporary cost:* a second `t4g.small` with a 30 GiB root volume for roughly 15–30 minutes per replacement, and its auto-assigned public IPv4 address during boot (no NAT gateway; the instance needs internet access before it holds the Elastic IP). Priced in V1 (P1). The account's On-Demand vCPU quota must allow two production instances plus staging at the same time (checked with P7).
+*Temporary cost (priced in V1, line P1b):* a second `t4g.small` with a 30 GiB root volume for roughly 15–30 minutes per run (longer for a rolled-back run), its auto-assigned public IPv4 address, and the old instance's new auto-assigned address between the cutover and its termination. The account's On-Demand vCPU quota must allow two production instances plus staging at the same time (checked with P7).
 
 **OS patching.** An in-place reboot of the only instance interrupts traffic for longer than 30 s, so it would break D-82. Patch Manager (D-76) therefore scans and installs patches that need **no reboot**. Patches that need a reboot (kernel, ECS agent, container runtime) arrive as a newer ECS-optimized AMI through the planned replacement above.
 
@@ -192,7 +191,7 @@ If the workflow itself dies mid-run, an hourly check alarms on any group whose d
 | `autoscaling:CompleteLifecycleAction` on this group | `CONTINUE` / `ABANDON` (unplanned replacement only) |
 | `ecs:ListContainerInstances` on this cluster | Detect a planned replacement (boot step 4) |
 
-No Route 53 access and no secret access (D-24c). The instance role cannot change the group's capacity or drain instances; only the replacement workflow's role can (`autoscaling:UpdateAutoScalingGroup`, `SetInstanceProtection`, `TerminateInstanceInAutoScalingGroup`, `CompleteLifecycleAction` on this group; `ecs:UpdateService`, `UpdateContainerInstancesState` on this cluster; `ec2:AssociateAddress` on this Elastic IP; the two SSM documents), limited to its environment.
+No Route 53 access and no secret access (D-24c). The instance role cannot change the group's capacity or drain instances; only the replacement workflow's role can (`autoscaling:UpdateAutoScalingGroup`, `SetInstanceProtection`, `SuspendProcesses`, `ResumeProcesses`, `TerminateInstanceInAutoScalingGroup`, `CompleteLifecycleAction`, `RecordLifecycleActionHeartbeat` on this group; `ecs:UpdateService`, `UpdateContainerInstancesState` on this cluster; `ec2:AssociateAddress` on this Elastic IP and `ec2:CreateTags` on instances of this group; `ssm:PutParameter`/`DeleteParameter` on its run record; the two SSM documents), limited to its environment.
 
 ### 3.6 Readiness verification
 
@@ -200,7 +199,7 @@ No Route 53 access and no secret access (D-24c). The instance role cannot change
 |---|---|---|---|
 | Always, every 10 s | live | ECS container health check inside each container | ECS replaces the task. Readiness is never used for restarts, so a database outage does not cause restart loops |
 | Unplanned replacement | ready | Boot script on the host: `docker exec` into the local `api` container, `menuly healthcheck ready` | `ABANDON`, retry, alarm |
-| Planned replacement | ready, then the 30 s cutover gate | `Menuly-ReadinessCheck` on the new task; probe through `app.` during the Elastic IP move | Rollback R1–R5; run marked failed |
+| Planned replacement | ready on both tasks, then the 30 s cutover gate | `Menuly-ReadinessCheck` on both `api` tasks; independent probe through `app.` (§3.8.2) | Rollback R1–R5; run marked failed |
 | Deploy | live, then ready | ECS circuit breaker (live); then `Menuly-ReadinessCheck` | ECS rollback; workflow rollback (§3.4) |
 | From outside | public paths | 5-minute canary through CloudFront (doc 09 F20) | Alarm |
 
@@ -209,6 +208,105 @@ No Route 53 access and no secret access (D-24c). The instance role cannot change
 ### 3.7 Local switch, only if the measured deploy outage exceeds 30 s (D-82) [R]
 
 Two API services (`api-blue`, `api-green`) on host ports 8443 and 8444, and a host-level port redirect (nftables) from 443 to the active one. An SSM document flips the redirect after the new service passes readiness; the old service stays up for instant rollback. TLS stays inside the API task, so the origin key never leaves it. During the switch two API tasks run (extra 512 MiB), which V3 must show fits on `t4g.small` (cost condition, D-75a). Designed in detail only if V6 shows it is needed.
+
+### 3.8 Planned replacement guarantees [R]
+
+#### 3.8.1 Placement of the second `api` task on the new instance
+
+Four independent conditions each exclude the old instance; together they leave the new instance as the only possible place:
+
+| Mechanism | Effect |
+|---|---|
+| Static host port 443 in bridge mode | The old instance already has port 443 bound by the running `api` task, so ECS cannot place a second `api` task there. Placement fails with a port conflict rather than sharing the port |
+| `distinctInstance` placement constraint on the `api` service (set permanently; it has no effect while there is one instance) | ECS never places two tasks of the service on the same container instance |
+| Group shape during the run | Max 2 and `Launch` suspended (step 3), so the cluster has exactly two container instances: the old one and the new one. No third instance can appear and take the task |
+| Order of steps | Desired count 2 is set only after the new container instance is `ACTIVE` with its agent connected (step 4), so the task is never left waiting for an instance that does not exist yet |
+
+The service has `availabilityZoneRebalancing` explicitly **disabled**, so ECS never moves tasks between instances on its own. If the second task cannot be placed on the new instance (for example, not enough memory), it stays pending: it is never placed on the old instance. The workflow waits up to 5 min, then rolls back. After placement the workflow reads the task's container instance and compares its EC2 instance ID with the recorded new instance ID. A mismatch, which the conditions above should make impossible, also rolls back.
+
+#### 3.8.2 Elastic IP cutover sequence and the independent probe
+
+**Node identification.** `GET /api/ping` **[R]** (T4) is a cheap unauthenticated endpoint on the `app.` distribution. It returns `204` with the header `X-Menuly-Node`, the first 12 hex characters of SHA-256 of the task ARN, which the API reads from the ECS task metadata endpoint. It returns no data. The workflow knows both task ARNs, so it can tell which node answered. The S3 menu fallback never carries this header, so a menu answered from the fallback cannot be mistaken for the origin.
+
+**The probe.** It runs on the GitHub-hosted runner, outside AWS and outside the instances. It goes through CloudFront exactly as users do. The `app.` distribution has no origin group, so no fallback can hide an outage.
+- It sends one request every second on a fixed schedule, whether or not earlier requests have finished, with a 3 s timeout each and caching disabled.
+- For every request it records the send time, the result (success, timeout, status code) and `X-Menuly-Node`.
+- It starts at least 60 s before the cutover and stops after the gate decision.
+
+**Sequence:**
+
+| Time | Action |
+|---|---|
+| T−60 s → T0 | Probe baseline: every request must succeed from the old node. Otherwise the cutover is not attempted (rollback without any move) |
+| T0 − 30 s → T0 | Preconditions of step 7 re-checked |
+| T0 | One `AssociateAddress` call: allocation ID, new instance ID, `AllowReassociation`. EC2 moves the association in one operation; there is no separate disassociate call. The old instance keeps running and stays ready |
+| T0 → +5 s | `DescribeAddresses` confirms the association is on the new instance |
+| T0 → +30 s | The probe watches. CloudFront's connections to the old address now reach the new instance and reconnect |
+| +30 s | If no request has succeeded from the new node by now, the gate fails at once and rollback R1 starts. The interruption therefore never runs past about 30 s plus the rollback move |
+| N → N + 60 s | Stability window after the first success from the new node |
+
+**What counts as interruption:**
+- `L` is the send time of the last request answered by the old node.
+- `N` is the send time of the first request answered by the new node that is followed by 60 s with no failed request.
+- Interruption = max(0, N − L − 1 s), at 1 s resolution: the longest stretch in which no probe request was answered.
+- If a request fails inside the stability window, `N` moves to the first success after that failure.
+- An answer from the old node after the first answer from the new one fails the gate. That cannot happen through a single Elastic IP, so it means something is wrong.
+
+**Gate pass:**
+- Interruption ≤ 30 s.
+- A dashboard request and a menu request through CloudFront are both answered by the new node.
+
+The numbers are recorded with the run. CloudFront logs for `app.` in the same window are kept as a cross-check, but the gate uses the probe.
+
+#### 3.8.3 Why the old instance stays ready and protected until cleanup
+
+| Risk to the old instance | Guarantee |
+|---|---|
+| The group terminates it when capacity goes back to 1 | The workflow **never** lowers desired capacity with `UpdateAutoScalingGroup` while two instances exist. It always terminates a named instance with `TerminateInstanceInAutoScalingGroup`: the new one on rollback, the old one only after the gate passed. Scale-in protection on the old instance (step 0) is a second layer and is removed only immediately before that termination |
+| The group replaces or rebalances it | `ReplaceUnhealthy` and `AZRebalance` are suspended for the run, so the group takes no action on either instance by itself |
+| ECS stops its `api` task | Before the gate passes, the workflow never drains the old instance and never lowers `api` below 2. The only stop that can happen is a real liveness failure, which the next item covers. Deploys cannot run (shared concurrency group), and the recorded `api` revision is compared before the cutover |
+| It loses readiness before or during the cutover | Readiness of the old task is checked within 30 s before the move. The probe shows the old node answering until T0. On rollback the probe must show the old node again |
+| It loses its connection to AWS services after the Elastic IP leaves | The launch template assigns a public IPv4 address. When the Elastic IP is moved away, EC2 gives the old instance a new public address, so the ECS and SSM agents and its outbound calls keep working without a NAT gateway (verified in V4, A12). Rollback does not depend on this: moving the Elastic IP back needs only the EC2 API, and recovery is checked through the probe, not through SSM |
+| The old instance itself fails during the run (status check) | With `ReplaceUnhealthy` suspended, the group does not replace it. The workflow watches the old node's readiness. If the old instance is lost before cutover and the new instance is ready, the workflow moves the Elastic IP to the new instance as an **emergency promotion**: an incident, never counted as a successful planned replacement. Otherwise it resumes the processes and leaves recovery to the unplanned path |
+
+#### 3.8.4 Interrupted or partially failed runs: reconciliation
+
+**State.** The run record is the SSM parameter `/menuly/<env>/replacement/run`, a JSON value with the run ID, phase, IDs, recorded versions and the gate result. It is written **before** each mutating step. Instance tags (`menuly:replacement-run`, `menuly:replacement-role`) carry the same IDs on the instances. AWS's observed state is always the source of truth; the record says what the run intended.
+
+**Steady state (the only allowed end state):**
+- The group is at min 1, max 1, desired 1, with no suspended processes and no scale-in protection.
+- Exactly one `InService` instance (the survivor), which is also the only `ACTIVE` ECS container instance.
+- `api` 1 and `worker` 1 running on the survivor.
+- The Elastic IP is associated with the survivor, and the probe answers from the survivor's node.
+- The launch template default matches the survivor's version.
+- No run record.
+
+**Detection.** CloudWatch alarms fire if the group's `GroupDesiredCapacity` or `GroupMaxSize` metric (Auto Scaling group metrics, enabled) stays above 1 for 30 min, or if the run record exists for more than 60 min. An interrupted workflow therefore always alerts. The lifecycle hook's default result is `ABANDON`, and `Launch` is suspended, so a new instance left in `Pending:Wait` is removed and not replaced.
+
+**Reconcile.** `replace-instance` in `reconcile` mode, with the same approval in production. It is idempotent: every action first checks the current state, so it can run any number of times.
+1. **Read the observed state:** group, instances, protection, suspended processes, lifecycle states; ECS container instances and the tasks on each; the Elastic IP association; readiness of each `api` task; the probe.
+2. **Choose the survivor:**
+
+   | Observed situation | Survivor |
+   |---|---|
+   | The gate result in the record is **pass**, and the Elastic IP is on a ready new instance | The new instance (finish cleanup; the run counts as successful) |
+   | Anything else, and the old instance is ready | The **old** instance. An unproven cutover is never treated as successful (D-82). If the Elastic IP is on the new instance, it moves back, and that move is measured too |
+   | The old instance is not ready, and the new instance is ready | The new instance, as an emergency promotion (incident, not a successful replacement) |
+   | Neither is ready | No promotion. Resume processes and leave recovery to the unplanned path; incident |
+3. **Converge**, in this order:
+   - Elastic IP to the survivor if needed.
+   - Drain the other container instance, then `api` desired 1 and `worker` desired 1.
+   - Complete any pending lifecycle action of the other instance with `ABANDON`, or terminate it by ID with the desired capacity decremented.
+   - Max 1; resume processes; remove protection; set the launch template default to the survivor's version.
+4. **Verify the steady state**, record the outcome (success, failed or incident) and delete the run record.
+
+| Interrupted after | Observed | Reconcile result |
+|---|---|---|
+| Step 0–1 | 1 instance, protected, maybe a new template default | Remove protection, reset template default; nothing else |
+| Step 2–4 | 2 instances (new one pending or ready), processes suspended, no new task | Abandon or terminate the new instance; old survives |
+| Step 5–6 | 2 `api` tasks, Elastic IP on the old instance | Drain the new instance, `api` 1, terminate the new instance; old survives |
+| Step 7–9 (gate not recorded) | Elastic IP on either instance | Old survives if ready (Elastic IP moved back if needed); the run is failed |
+| Step 10–12 (gate passed) | Old draining or gone, capacity possibly still 2 | Finish cleanup; new survives; the run is successful |
 
 ---
 
@@ -379,7 +477,8 @@ ECS on the EC2 launch type has no separate charge (§1). The design adds:
 - one Secrets Manager secret per environment and a rotation function;
 - one small fallback bucket per environment, with its PUT and HEAD requests;
 - CloudFront Function invocations on the dashboard and QR behaviours;
-- a second instance for about 15–30 minutes per planned replacement (§3.5);
+- temporary replacement capacity per planned replacement (§3.5): a second instance with its root volume and public IPv4 address for about 15–30 minutes, longer for a rolled-back run (V1 P1b, S1b);
+- two CloudWatch alarms for interrupted runs, Auto Scaling group metrics, and one standard SSM parameter (§3.8.4);
 - CloudTrail `GetObject` data events on the CDN and origin log prefixes (D-89).
 
 Origin groups and custom error responses have no separate CloudFront charge to my knowledge (verify). All of these are rows in the V1 sheet. V1 remains **not completed** until the calculator estimate, its exports and the comparison exist.
@@ -389,7 +488,7 @@ Origin groups and custom error responses have no separate CloudFront charge to m
 ## 8. What approval covers, and assumptions still to verify
 
 **Approving this design would approve:**
-- §3: the ECS layout, deploy, rollback, replacement and readiness mechanisms, including the planned-replacement workflow that implements D-82 as amended (temporary capacity, 30 s cutover gate, rollback and cleanup) and moving reboot-requiring patches to replacements.
+- §3: the ECS layout, deploy, rollback, replacement and readiness mechanisms, including the planned-replacement workflow that implements D-82 as amended (temporary capacity, 30 s cutover gate, rollback and cleanup), its guarantees and reconciliation (§3.8), and moving reboot-requiring patches to replacements.
 - §4.2: the error-page hosting.
 - §5: the menu and QR fallback, including the `X-Menuly-Viewer-Host` routing change.
 
@@ -407,6 +506,10 @@ It would not authorize T3 or any provisioning.
 | A6 | The ECS-optimized AMI's 30 GiB root snapshot sets the minimum root volume size | T3 |
 | A7 | The Elastic IP move plus CloudFront reconnecting takes well under 30 s, so planned replacements pass the gate | V4 (3 runs) |
 | A8 | The account's On-Demand vCPU quota allows a second production instance during a replacement | T3 / P7 |
-| A9 | ECS places the second `api` task only on the new instance (port 443 plus `distinctInstance`) and cancels the unplaceable replacement when the desired count returns to 1 | V4 |
+| A9 | ECS places the second `api` task only on the new instance (port 443, `distinctInstance`, two instances only) and cancels the unplaceable replacement when the desired count returns to 1 | V4 |
+| A12 | When the Elastic IP moves away, EC2 assigns the old instance a new public IPv4 address, so its agents keep working | V4 |
+| A13 | Auto Scaling group metrics can be enabled at no extra charge and drive the interrupted-run alarms | T3 / V1 |
+| A14 | The probe on a GitHub-hosted runner gives 1 s resolution through CloudFront without rate limiting by the in-app limiter (the probe path is exempt or within limits) | V4 |
+| A15 | Each reconcile row in §3.8.4 is exercised by interrupting a staging run at that step | V4 |
 | A10 | The menu endpoint takes no query parameters, and QR codes use one fixed alphabet | T11, T10 |
 | A11 | Every issued QR code has a fallback object before it is printed | T10 reconciliation |

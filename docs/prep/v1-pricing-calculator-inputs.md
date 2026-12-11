@@ -1,6 +1,6 @@
 # V1 — AWS Pricing Calculator inputs (preparation draft)
 
-**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2; revised 2026-12-11 (R8: double counting removed, ECS and Secrets Manager rows; R9: CloudTrail data events decided, temporary instance for planned replacements). **V1 is not completed, and stays incomplete until the actual AWS Pricing Calculator estimate, its exports and the §7 comparison exist:** no figure here has been entered into or checked against the AWS Pricing Calculator, no AWS account was used, no resources were created and no costs were incurred. Quantities are planning assumptions taken from docs 09 and 10; they are not decisions. Unit prices are deliberately **not** stated: the calculator supplies them.
+**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2; revised 2026-12-11 (R8: double counting removed, ECS and Secrets Manager rows; R9: CloudTrail data events decided; R10: temporary replacement capacity as its own lines P1b and S1b). **V1 is not completed, and stays incomplete until the actual AWS Pricing Calculator estimate, its exports and the §7 comparison exist:** no figure here has been entered into or checked against the AWS Pricing Calculator, no AWS account was used, no resources were created and no costs were incurred. Quantities are planning assumptions taken from docs 09 and 10; they are not decisions. Unit prices are deliberately **not** stated: the calculator supplies them.
 
 **Purpose:** give the person running V1 every input needed to build one AWS Pricing Calculator estimate for the confirmed infrastructure (D-24, D-24a, D-24b, D-80, D-27), so the result can be compared with the doc 10 §0 estimate (production ≈ 79–103 USD/month, revised in R8; staging ≈ 15–30 USD/month).
 
@@ -27,12 +27,16 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | # | Calculator service | Field | Expected input | Source / note |
 |---|---|---|---|---|
 | P1 | Amazon EC2 | Instance type | `t4g.small` (Linux, shared tenancy) | D-24 |
-| | | Quantity / usage | 1 instance, 730 h/month (100%), **plus a temporary second instance during planned replacements: 1 h/month Expected, 4 h/month High** (and its 30 GB root volume for the same hours) | Auto Scaling group of one, temporarily two (D-82 as amended R9; design §3.5) |
+| | | Quantity / usage | 1 instance, 730 h/month (100%) | Auto Scaling group of one (no extra charge); temporary second instance in P1b |
 | | | Pricing strategy | On-Demand | |
 | | | CPU credits (T4g unlimited mode) | 0 surplus vCPU-hours (Low/Expected); 100 vCPU-hours (High) | Doc 10 §6.4: credit mode decided in T3; High covers sustained photo batches |
 | | | EBS root volume | gp3, 30 GB, baseline IOPS/throughput (3,000 / 125 MB/s) | ECS-optimized AMI default root volume (D-81); no snapshots (D-79) |
 | | | Data transfer out to internet | 1 GB/month | Origin → CloudFront is not internet egress; this covers OS/package traffic replies |
-| P2 | Amazon VPC | Public IPv4 addresses (in use) | 1 address × 730 h, plus 1 h/month (Expected) for the replacement instance's auto-assigned address while it boots | Elastic IP for the direct origin (D-24); no NAT gateway |
+| P1b | Amazon EC2 (temporary replacement capacity) | `t4g.small` On-Demand, separate line | **Low 0.5 h, Expected 1 h, High 4 h per month** | D-82 as amended (R9); design §3.5, §3.8. Basis: about 2 planned replacements a month (new ECS-optimized AMIs and reboot-requiring patches), 15–30 min each with the second instance running; High adds rolled-back runs, reconcile runs and a slow readiness wait (up to 10 min each) |
+| | | EBS gp3 for the same hours | 30 GB × the same hours (≈ 0.04 GB-month Expected; enter as GB-month) | Root volume of the temporary instance; deleted on termination |
+| | | Public IPv4 for the same hours | 2 addresses × the same hours | The new instance's auto-assigned address while it boots, and the old instance's new auto-assigned address between the cutover and its termination |
+| | | Probe | Outside AWS (GitHub-hosted runner, about 30 runner-minutes per run) | GitHub cost, not in the AWS total |
+| P2 | Amazon VPC | Public IPv4 addresses (in use) | 1 address × 730 h | Elastic IP for the direct origin (D-24); no NAT gateway. Temporary addresses during replacements are in P1b |
 | | | NAT gateway / interface endpoints | **0** | Doc 10 §3: public app subnet, S3 gateway endpoint (free) |
 | P3 | Amazon RDS for PostgreSQL | Instance | `db.t4g.small`, Single-AZ, On-Demand, 730 h | D-24b, D-27 |
 | | | Engine version | PostgreSQL 17 (keep in standard support; Extended Support is charged) | Matches local/CI image `postgres:17.12` |
@@ -68,7 +72,8 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | P11 | Amazon CloudWatch | Logs ingested | 3 GB/month | Doc 09 §10 (1–3 GB) |
 | | | Logs stored | 18 GB-month (180-day retention) | D-49 working value; an upper bound if stored size is billed compressed (check in the calculator) |
 | | | Custom metrics | 30 | Doc 09 §10 |
-| | | Standard alarms | 20 | |
+| | | Standard alarms | 22 | Includes the two interrupted-replacement alarms (design §3.8.4) |
+| | | Auto Scaling group metrics | Enabled on the production and staging groups (1-minute) | Drive the interrupted-replacement alarms; record any charge the calculator shows (expected none) |
 | | | Dashboards | 1 | |
 | | | Synthetics canary runs | 8,640/month (one canary every 5 min) | Doc 09 §10 |
 | P12 | AWS CloudTrail | Management events | First trail (no charge) | D-70; trail files stored in the logs bucket are in P5 |
@@ -87,6 +92,7 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 |---|---|---|---|---|
 | S1 | Amazon EC2 | `t4g.small`, On-Demand | **120 h/month** (Low 60 h, High 250 h) | Stopped outside test sessions |
 | | | EBS gp3 | 30 GB (billed while stopped) | ECS-optimized AMI default root volume |
+| S1b | Amazon EC2 (temporary replacement capacity) | `t4g.small`, 30 GB gp3, 2 public IPv4 addresses | **Expected 2 h/month** (Low 1 h, High 6 h) | Rehearsals on staging, including forced failures and interrupted-run reconciles (V4); staging rehearses every new AMI before production |
 | S2 | Amazon VPC | Public IPv4 | 1 address × **730 h** | An allocated Elastic IP is billed while the instance is stopped |
 | S3 | Amazon RDS for PostgreSQL | `db.t4g.small`, Single-AZ | **120 h/month** (Low 60, High 250) | RDS restarts automatically after 7 days stopped; the schedule re-stops it |
 | | | Storage gp3 | 20 GB (billed while stopped) | |
@@ -150,6 +156,7 @@ In doc 10 §2 (corrected in R8) CloudTrail and log storage appear only in the ob
 | EC2 surplus CPU credits | 0 | 0 | 100 vCPU-h |
 | RDS backup storage beyond free | 0 | 0 | 20 GB |
 | Staging hours (EC2 and RDS) | 60 h | 120 h | 250 h |
+| Temporary replacement capacity (P1b production / S1b staging) | 0.5 h / 1 h | 1 h / 2 h | 4 h / 6 h |
 
 ---
 
