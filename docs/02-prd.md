@@ -268,7 +268,7 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 ## 6. Non-functional requirements
 
 ### 6.1 Public menu performance budget **[C]** (doc 08)
-Mid-range Android, throttled slow 4G: LCP ≤ 2.5 s; first-load JS ≤ 120 KB gzip; snapshot ≤ 60 KB gzip for 150 items; lazy responsive images; fast-update propagation p95 ≤ 60 s.
+Mid-range Android, throttled slow 4G: LCP ≤ 2.5 s; first-load JS ≤ 120 KB gzip; snapshot ≤ 60 KB gzip for 150 items; total first-load transfer ≤ 300 KB with first-viewport images ≤ 100 KB (D-92); lazy responsive images; fast-update propagation p95 ≤ 60 s.
 
 ### 6.2 Accessibility
 WCAG 2.1 AA for the public menu; touch targets ≥ 44 px; dietary markers use shape + colour + text.

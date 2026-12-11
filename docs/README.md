@@ -19,7 +19,7 @@ Phase 1 design package. **Status:** the founder authorized T2 (repository and CI
 | 11 | [Decision proposals A–E](11-open-decision-proposals.md) | A Sentry · B analytics privacy · C retention · D Workspace · E trial expiry — all decided 2026-12-10; kept as reasoning |
 | 12 | [Prerequisites and launch gates](12-prerequisites-and-launch-gates.md) | Consolidated prerequisites, stage-specific decisions and launch gates |
 | prep | [V1 Pricing Calculator inputs](prep/v1-pricing-calculator-inputs.md) | Input specification **accepted** (R18), amended for the phase-1 cost reductions (R19, D-91); §7 result sheet for the R19 run; **V1 passed** (R20) |
-| prep | [V1 Pricing Calculator results](prep/v1-calculator-results.md) | Calculator evidence for the R19 inputs (Low, Expected, High; links; exports in `prep/v1-evidence/r19-inputs/`) and comparison with doc 10 §0, **accepted by the founder (R20): V1 passed**; the superseded R18 run is kept in `prep/v1-evidence/r18-inputs/` |
+| prep | [V1 Pricing Calculator results](prep/v1-calculator-results.md) | Current evidence for the ₹6,000/month target (R22, D-92; exports in `prep/v1-evidence/r22-inputs/`); V1 passed in R20 on the R19 figures (`r19-inputs/`); R18 run superseded (`r18-inputs/`) |
 | prep | [Doc 10 §6 desk review](prep/doc10-s6-desk-review.md) | Desk review required by D-24a before T3: **accepted** by the founder (2026-12-11, R17); no gate passed |
 | prep | [Origin resilience design](prep/origin-resilience-design.md) | **Approved design** (D-90, 2026-12-11; not built, not validated): health, ECS deploy/rollback/replacement, error pages, menu and QR fallback, origin certificate (D-81–D-88, D-24c, D-75a) |
 

@@ -28,7 +28,7 @@ Those items are approved only when the founder confirms them individually and th
 | # | Prerequisite or decision | Owner | Status | Needed before |
 |---|---|---|---|---|
 | P1 | Founder approval of docs 01–12, with the scope in §1.1 | Founder | **Approved** by the founder on 2026-12-10. Approved documentation baseline: commit `3b9d9f6e091a0fd4c9fd7ab551f43958c2fd6446` on branch `claude/awesome-sagan-zkbsm5` | T0 exit (and so every later step) |
-| P7 | AWS account: root MFA, no root keys, IAM Identity Center with individual identities and MFA (D-74), AWS Budgets and cost-allocation tags (D-78) (action, not a decision) | Founder | Not started | T1 |
+| P7 | AWS account: root MFA, no root keys, IAM Identity Center with individual identities and MFA (D-74), AWS Budgets (including the account-level ₹6,000/month target budget, D-92) and cost-allocation tags (D-78) (action, not a decision) | Founder | Not started | T1 |
 | P8 | `menuly.co.in` registered, delegated to Route 53, registrar lock and registrar-account 2FA (action) | Founder | Not started | T1 |
 | P9 | GitHub: branch protection, required reviews for `main`, protected `production` environment, OIDC role for CI (action) | Founder | Not started | T2 |
 
@@ -38,7 +38,7 @@ With P1 approved, **T2 (repository and CI skeleton) can start**; it needs no oth
 
 | # | Decision | Owner | Status | Needed before | Does not block |
 |---|---|---|---|---|---|
-| P2 | Infrastructure (D-24, D-24a, D-24b, D-80): EC2 `t4g.small` direct origin, RDS `db.t4g.micro` (D-91) Single-AZ, private S3, OpenTofu, GitHub OIDC, WAF deferred; staging same shape, stopped when idle; SSM Parameter Store for application secrets; Let's Encrypt DNS-01 origin certificate stored in Secrets Manager (D-24c); one AWS account, separated. **Gates V1–V7 not completed** (V1 + §6 desk review before T3; V2–V6 on staging; all seven before production) | Founder | **Confirmed**; gates pending | T3 (V1 + desk review); production (T15) after all gates | T0–T2 |
+| P2 | Infrastructure (D-24, D-24a, D-24b, D-80): EC2 `t4g.small` direct origin, RDS `db.t4g.micro` (D-91) Single-AZ, private S3, OpenTofu, GitHub OIDC, WAF deferred; staging same shape, created on demand and destroyed when idle (D-92); SSM Parameter Store for application secrets; Let's Encrypt DNS-01 origin certificate stored in Secrets Manager (D-24c); one AWS account, separated. **Gates V1–V7 not completed** (V1 + §6 desk review before T3; V2–V6 on staging; all seven before production) | Founder | **Confirmed**; gates pending | T3 (V1 + desk review); production (T15) after all gates | T0–T2 |
 | P5 | Staging hostnames (D-45), incl. `staging.menuly.co.in` and `staging.menuly.co.in/q/{code}` | Founder | **Confirmed** | T3 | T0–T2 |
 | P6 | Backup targets (D-27): 14-day PITR, RPO ≤ 15 min, RTO ≤ 4 h, Single-AZ, Multi-AZ revisited after the pilot | Founder | **Confirmed** | Restore-drill pass/fail (T14); production configuration (T15) | T0–T13 |
 | P12 | Error tracking (D-26): free Sentry only if quota, terms and data location are verified, else CloudWatch only. CloudWatch logging proceeds in T4 regardless | Founder | **Confirmed**; verification pending (doc 07 §2.3) | Error-tracking item F15 (T13) | T4 platform core |
@@ -67,6 +67,7 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
 ### G1 — Decisions closed for launch
 - [ ] No founder decision is open (register §2.4); the legal entity name (D-33) has been supplied before contracts and notices are finalised.
 - [ ] D-24 gates V1–V7 passed with recorded evidence, in the D-24a sequence (register §2.1). V1 passed (R20, 2026-12-11); V2–V7 open.
+- [ ] 1-year no-upfront EC2 Instance Savings Plan and RDS reservation bought for the production sizes confirmed by V3 (D-92); production uptime check live (D-92).
 - [ ] Verifications in register §2.3 recorded (Sentry terms if used, Workspace plan, Let's Encrypt DNS-01 issuance and renewal).
 - [ ] D-47 (P22): out-of-hours path to the founder by phone tested (call or message received).
 

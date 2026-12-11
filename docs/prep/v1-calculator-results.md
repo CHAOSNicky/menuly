@@ -1,227 +1,217 @@
-# V1 — AWS Pricing Calculator results (evidence for founder review)
+# V1 — AWS Pricing Calculator results (evidence)
 
-**Status: ACCEPTED BY THE FOUNDER ON 2026-12-11 (R20) — V1 PASSED.** T3 is still not authorized. Evidence produced for the R19 inputs: The calculator estimates were rebuilt on 2026-12-11 for the input specification accepted in R18 (`v1-pricing-calculator-inputs.md` at commit `9a98d9e`) as amended by the phase-1 cost reductions the founder accepted in R19 (D-91). They are saved as Low, Expected and High estimates with public share links and exported as CSV, PDF and JSON. The founder accepted these figures in R20, so V1 passed (D-24a; inputs §1 step 9). **T3 still needs its own authorization.** R20 also set CloudWatch Logs retention to 30 days with daily S3 exports kept 180 days (D-91 item 8): about 0.4 USD/month below the Expected figures here (CloudWatch storage about 0.09 instead of 0.54; S3 exports, gzip, about 0.06); not re-run. No AWS account was used, no resources were created and no AWS costs were incurred: the AWS Pricing Calculator is a public web tool that needs no sign-in.
+**Status: CURRENT EVIDENCE FOR THE ₹6,000/MONTH COST TARGET (R22, D-92).** V1 **passed** on 2026-12-11 (R20), when the founder accepted the R19-input figures (Expected 73.50 USD/month, §8). In R22 the founder asked for a monthly AWS cost below ₹6,000 and delegated the changes. D-92 records them, and this run prices the resulting configuration. It is reported to the founder; V1 stays passed, because these figures are lower than the accepted ones. **T3 is still not authorized.** No AWS account was used, nothing was provisioned or purchased, and no AWS costs were incurred: the AWS Pricing Calculator is a public web tool that needs no sign-in.
 
-The first run, with the R18 inputs (Expected total 120.35 USD/month), led the founder to ask for a cost-effective phase 1 and is **superseded** (§8). Its evidence is kept in `v1-evidence/r18-inputs/`.
+**Run by:** Claude (automated through the calculator's web interface with a headless browser), 2026-12-11, for the founder. **Region:** Asia Pacific (Mumbai) `ap-south-1` for every regional service; CloudFront priced for the region "India". **Currency:** USD per month, excluding GST unless a column says otherwise.
 
-**Run by:** Claude (automated through the calculator's web interface with a headless browser), 2026-12-11, for the founder. **Region:** Asia Pacific (Mumbai) `ap-south-1` for every regional service; CloudFront priced for the region "India". **Pricing model:** On-Demand everywhere. **Currency:** USD per month, excluding GST.
-
-**What changed from the R18 inputs (D-91):** RDS `db.t4g.micro` in production and staging (P3, S3); canary every 15 minutes, so 2,880 runs and 2,880 canary Lambda invocations (P11, P17b) and 135,000 S3 PUTs (P5); 12 production custom metrics, 12 alarms and no dashboard (P11); staging metric-months 1 / 2 / 4 (S6); the staging Elastic IP billed only while staging runs (S2, now priced outside the calculator, M13). **Unchanged:** CloudWatch log retention 180 days, because R19 item R8 is held (register §2.4); every other quantity.
+**What changed from the R19 inputs (D-92):**
+- Production EC2 under a **1-year EC2 Instance Savings Plan, no upfront** (P1), and production RDS as a **1-year reserved instance, no upfront** (P3). Both are bought at production launch (T15), after V3. Temporary capacity and staging stay On-Demand.
+- CloudFront **36 GB** Expected (was 50), from the page-weight budget (P4).
+- The Synthetics canary is replaced by a **Lambda uptime check every 5 minutes** (P11, P14, P17b; fewer S3 writes in P5).
+- **9 custom metrics** (was 12).
+- ECR keeps the **last 10 releases** (P10).
+- **Staging on demand**: **60 h** Expected (was 120). Root volume, RDS storage, alarms and the Elastic IP exist only for those hours (S1–S6).
+- Unchanged: everything else. The CloudWatch Logs 30-day retention with S3 exports (D-91 item 8, R20) is now priced (M7, M11).
 
 ---
 
-## 1. Evidence
+## 1. Target check
+
+| | Low | Expected | High |
+|---|---|---|---|
+| Baseline, USD/month before GST (§4) | 43.20 | **50.16** | 87.87 |
+| ₹ at the planning rate ₹100/USD, **with 18 % GST** | ₹5,098 | **₹5,919** | ₹10,369 |
+| ₹ at ₹96.5/USD (mid-2026 market data), with 18 % GST | ₹4,920 | ₹5,712 | ₹10,006 |
+| ₹ at ₹100/USD, before GST (if GST is recovered as input tax credit) | ₹4,320 | ₹5,016 | ₹8,787 |
+| **Below ₹6,000 (with GST, ₹100/USD)?** | Yes | **Yes** | No (stress scenario) |
+
+- **Target basis:** Expected pilot usage, production and staging together, including GST. The ₹100/USD planning rate is above the mid-2026 market rate of about ₹96.5/USD, to leave margin for rupee movement and the billing entity's exchange rate. Whether GST is recovered depends on the legal entity and its registration (D-33, open).
+- **High is a stress scenario** (three times the traffic, 10 GB of logs, CPU credits). It is above the target by design; the account-level budget alert (D-92) warns before that happens.
+- **Free tiers and credits are not used** in these figures; they would lower the real bill (§6).
+
+---
+
+## 2. Evidence
 
 | Scenario | Calculator monthly total (USD) | Shareable link (saved from the Share dialog) | Exports in this repository |
 |---|---|---|---|
-| Low | 62.66 | https://calculator.aws/#/estimate?id=07fb0c5e47da79aeaf7e76b0040b7b59c3d9d8af | `v1-evidence/r19-inputs/Menuly-V1-Low.{csv,pdf,json}` |
-| Expected | 71.76 | https://calculator.aws/#/estimate?id=5db7ce5703cd21173289981ee09ede2aa2b16857 | `v1-evidence/r19-inputs/Menuly-V1-Expected.{csv,pdf,json}` |
-| High | 103.12 | https://calculator.aws/#/estimate?id=b6195c9f081476bed38690ae2aafd88af78235f0 | `v1-evidence/r19-inputs/Menuly-V1-High.{csv,pdf,json}` |
+| Low | 45.10 | https://calculator.aws/#/estimate?id=828c50a57fc4a4899596d2e50644bd11941e3c3f | `v1-evidence/r22-inputs/Menuly-V1-Low.{csv,pdf,json}` |
+| Expected | 51.51 | https://calculator.aws/#/estimate?id=d716f398701409e309a481468ab0d1410ee6bc25 | `v1-evidence/r22-inputs/Menuly-V1-Expected.{csv,pdf,json}` |
+| High | 82.06 | https://calculator.aws/#/estimate?id=121e391f3ac998cf0f5c12bb77f0e1465f7075c2 | `v1-evidence/r22-inputs/Menuly-V1-High.{csv,pdf,json}` |
 
-- The calculator states that a public share link **expires after one year** (about 2027-12-11). The exports are the durable record; `v1-evidence/r19-inputs/SHA256SUMS` holds their checksums, and `.gitattributes` keeps the files byte-for-byte.
-- Each JSON export also carries its own share URL (`Metadata.Share Url`), created by the calculator at export time: Low https://calculator.aws/#/estimate?id=9d79458399a62b277e9291ab3ab386dc5aad8cab, Expected https://calculator.aws/#/estimate?id=1b1375a2e38ed969291993751aee94e5949dfaaa, High https://calculator.aws/#/estimate?id=dc8ab34b0949d674192b2f02f66ce8e78b098e73. All six links were reopened after saving; each showed the same monthly total as its export.
+- **Link expiry:** public share links expire after one year (about 2027-12-11). The exports are the durable record. `v1-evidence/r22-inputs/SHA256SUMS` holds their checksums.
+- **Export-time links:** each JSON export also carries its own share URL, created at export time: Low https://calculator.aws/#/estimate?id=cecfbd238c25849eb32fc0e67e0dbac123d82f2f, Expected https://calculator.aws/#/estimate?id=73713a744986530d27952c11b05288b84cacfac7, High https://calculator.aws/#/estimate?id=1ee59da225beaa312e76ab861996d814de481b4f.
+- **Links reopened:** all six links were reopened after saving. Each showed the same monthly total as its export, except that the High links show 82.05 where the export says 82.06 (a rounding difference inside the calculator).
 
-### 1.1 Deviations from the run procedure (inputs §1), reported
+### 2.1 Deviations and calculator limits, reported
 
-| Procedure step | What was done | Effect |
+| Item | What was done | Effect |
 |---|---|---|
-| Step 1: name the estimate `Menuly V1 — <date>` | The estimates kept the calculator's default name **"My Estimate"**; the scenario is identified by the file names and the links above | None on figures |
-| Step 2: three groups (Production, Staging, Account-level) | **Production** and **Staging** groups only. The Account-level group (A1 AWS Budgets, two budgets without actions) was not created | A1 is recorded as 0, as in doc 10 (≈ 0). Whether budgets without actions are free stays a check (§6) |
-| Step 6: Expected first, then copies | Each scenario was built from scratch by the same script with the scenario's values (inputs §4) | Same inputs; avoids a copy carrying a stale value |
-| P1b and S1b EBS hours | The calculator's EBS form rejects 0.5 hours, so the Low P1b root-volume line was entered as 1 hour | Under 0.01 USD |
-| S1 | Two lines: instance hours, and the 30 GB root volume for 730 hours (separate EBS line), because the EC2 form prorates EBS by instance hours and the volume is billed while stopped | Matches the input |
-| S2 (staging Elastic IP) | Not entered in the calculator: its public IPv4 field takes a number of addresses but no hours. Priced outside the calculator as M13 (hours × 0.005 USD) | Included in the staging totals |
-| Rows with a zero published price (P9 SSM, P12 management events, P15 ECS, P18, P19, ACM, alias queries, gateway endpoint) | Not entered, as the inputs require | None |
+| Estimate name and groups | The calculator's default name "My Estimate"; Production and Staging groups only. Account-level (two AWS Budgets plus the D-92 target budget) not entered | Budgets without actions assumed free (verify, §7) |
+| Expected first, then copies | Each scenario built from scratch by the same script (inputs §4) | Same inputs |
+| P1 Savings Plan | The calculator's "EC2 Instance Savings Plans, 1 year, No upfront" option for `t4g.small` | The calculator applies the plan rate to the full 730 h |
+| P3 reservation | RDS "Reserved, 1yr, No Upfront" for `db.t4g.micro` Single-AZ | Matches the Price List (0.0165 USD/h) |
+| S2 staging Elastic IP | The calculator's public IPv4 field takes no hours | Priced outside it (M13) |
+| S3 staging RDS storage | The calculator bills storage for the whole month and refuses less than 20 GB | Corrected for the hours staging exists (M14); snapshot storage while destroyed added (M15). This is a calculator limit, not a free allowance |
+| S6 staging alarms | Alarms exist only while staging exists; the calculator takes whole alarms per month | Priced outside it by hours (M16) |
+| Zero-price rows (SSM, CloudTrail management events, ECS, origin groups, ACM, alias queries, gateway endpoint) | Not entered | None |
 
 ---
 
-## 2. Calculator figures by line (USD/month)
+## 3. Calculator figures by line (USD/month)
 
-Figures are the calculator's, rounded to cents (the CSV holds the unrounded values). Components the calculator lists twice for one entry (P2's empty VPC component; P5's and S5's zero data-transfer component; S9's secret and its Lambda) are summed into one line.
+The figures are the calculator's, rounded to cents; the CSV files hold the unrounded values.
 
 **Production group**
 
 | Line | Low | Expected | High |
 |---|---|---|---|
-| P1 EC2 `t4g.small`, 730 h, 30 GB gp3, 1 GB out | 11.03 | 11.03 | 11.03 |
+| P1 EC2 `t4g.small`, **EC2 Instance Savings Plan 1 yr no upfront**, 730 h, 30 GB gp3, 1 GB out | 8.03 | 8.03 | 8.03 |
 | P1b temporary replacement EC2 (0.5 / 1 / 4 h) | 0.01 | 0.01 | 0.04 |
 | P1b temporary replacement root volume | 0.00 | 0.00 | 0.03 |
 | P2 Elastic IP (1 public IPv4 × 730 h) | 3.65 | 3.65 | 3.65 |
-| P3 RDS **`db.t4g.micro`** Single-AZ, 20 GB gp3 (+ 20 GB backup High) | 17.95 | 17.95 | 19.85 |
-| P4 CloudFront, India (20 / 50 / 150 GB; 1.2 / 2.5 / 8 M HTTPS) | 3.62 | 8.45 | 25.95 |
-| P5 S3 Standard (35 / 60 / 120 GB; 135,000 PUT; 320,000 GET) | 1.68 | 2.30 | 3.80 |
+| P3 RDS `db.t4g.micro` Single-AZ, **reserved 1 yr no upfront**, 20 GB gp3 (+ 20 GB backup High) | 14.66 | 14.66 | 16.56 |
+| P4 CloudFront, India (20 / **36** / 150 GB; 1.2 / 2.5 / 8 M HTTPS) | 3.62 | 6.92 | 25.95 |
+| P5 S3 Standard (35 / 60 / 120 GB; 125,000 PUT; 320,000 GET) | 1.63 | 2.25 | 3.75 |
 | P6 Route 53 (1 zone; 0.05 / 0.1 / 1 M billable queries) | 0.52 | 0.54 | 0.90 |
 | P7 SES (3,000 emails) | 0.30 | 0.30 | 0.30 |
 | P8 KMS production key (50,000 requests) | 1.15 | 1.15 | 1.15 |
-| P10 ECR (3 GB) | 0.30 | 0.30 | 0.30 |
-| P11 CloudWatch (**12** metrics, **12** alarms, **no** dashboard, 1 / 3 / 10 GB logs, **2,880** canary runs) | 10.20 | 11.55 | 16.27 |
+| P10 ECR (**1.5 GB**, last 10 releases) | 0.15 | 0.15 | 0.15 |
+| P11 CloudWatch (**9** metrics, 12 alarms, no dashboard, 1 / 3 / 10 GB logs, **no canary**) | 4.57 | 5.92 | 10.64 |
 | P12b CloudTrail S3 data events (20,000 / 45,000 / 450,000) | 0.02 | 0.04 | 0.45 |
 | P13 SNS (500 email notifications) | 0.00 | 0.00 | 0.00 |
-| P14 EventBridge Scheduler (< 1,000) | 0.00 | 0.00 | 0.00 |
+| P14 EventBridge Scheduler (**10,000**, incl. 8,640 uptime checks) | 0.00 | 0.00 | 0.00 |
 | P16 Secrets Manager (1 secret, 5,000 calls) | 0.43 | 0.43 | 0.43 |
 | P17 Lambda, certificate renewal | 0.01 | 0.01 | 0.01 |
-| P17b Lambda, canary runtime (**2,880** × 30 s × 1,024 MB) | 1.44 | 1.44 | 1.44 |
-| **Production, calculator** | **52.31** | **59.15** | **85.61** |
+| P17b Lambda, **uptime check** (8,640 × 5 s × 256 MB) | 0.18 | 0.18 | 0.18 |
+| **Production, calculator** | **38.94** | **44.26** | **72.24** |
 
 **Staging group**
 
 | Line | Low | Expected | High |
 |---|---|---|---|
-| S1 EC2 `t4g.small` instance hours (60 / 120 / 250 h) | 0.67 | 1.34 | 2.80 |
-| S1 root volume 30 GB gp3 × 730 h (billed while stopped) | 2.74 | 2.74 | 2.74 |
+| S1 EC2 `t4g.small`, staging on demand (**30 / 60 / 120 h**) | 0.34 | 0.67 | 1.34 |
+| S1 root volume 30 GB gp3 × the staging hours | 0.11 | 0.22 | 0.44 |
 | S1b temporary replacement EC2 (1 / 2 / 6 h) | 0.01 | 0.02 | 0.07 |
 | S1b temporary replacement root volume | 0.00 | 0.00 | 0.03 |
-| S3 RDS **`db.t4g.micro`** (60 / 120 / 250 h) + 20 GB gp3 for the month | 3.88 | 5.14 | 7.87 |
+| S3 RDS `db.t4g.micro` (**30 / 60 / 120 h**) + 20 GB gp3 for the whole month (corrected in M14) | 3.25 | 3.88 | 5.14 |
 | S4 CloudFront (1 GB, 50,000 requests) | 0.17 | 0.17 | 0.17 |
 | S5 S3 (5 GB; 10,000 PUT; 20,000 GET) | 0.18 | 0.18 | 0.18 |
-| S6 CloudWatch (**1 / 2 / 4** metric-months, 6 alarms, 0.5 GB logs) | 1.24 | 1.54 | 2.14 |
+| S6 CloudWatch (1 / 1 / 2 metric-months, 0.5 GB logs; alarms in M16) | 0.64 | 0.64 | 0.94 |
 | S7 KMS staging key (10,000 requests) | 1.03 | 1.03 | 1.03 |
 | S8 SES (200 emails) | 0.02 | 0.02 | 0.02 |
 | S9 Secrets Manager (1 secret) and certificate renewal Lambda | 0.41 | 0.41 | 0.41 |
 | S10 CloudTrail S3 data events (2,000 / 5,000 / 50,000) | 0.00 | 0.01 | 0.05 |
-| **Staging, calculator** | **10.35** | **12.60** | **17.50** |
+| **Staging, calculator** | **6.16** | **7.25** | **9.82** |
 
-**Calculator totals:** Low 62.66 · Expected 71.76 · High 103.12 (the share links show the same totals).
+**Calculator totals:** Low 45.10 · Expected 51.51 · High 82.06.
 
 ---
 
-## 3. Lines added outside the calculator (baseline completion)
+## 4. Lines priced outside the calculator, and totals
 
-The calculator cannot take some accepted inputs, and in two places it applies a free allowance that the baseline must not subtract (inputs §1 step 7). These lines were priced from the **AWS Price List API** (`pricing.us-east-1.amazonaws.com`, public offer files for `ap-south-1`; CloudFront offer published 2026-10-19, EC2 2026-12-11, RDS, VPC and CloudWatch 2026-12-10) and added to the group totals. The R18 run's dashboard line (3.00) is gone: D-91 has no dashboard.
+Priced from the AWS Price List API for `ap-south-1` (offer files of 2026-10-19 to 2026-12-11). Free allowances are excluded, as the inputs require.
 
-| # | Line | Basis (unit price) | Low | Expected | High |
+| # | Line | Basis | Low | Expected | High |
 |---|---|---|---|---|---|
-| M1 | CloudFront Functions, production (P4) | 1.2 / 2.5 / 8 M invocations × 0.10 USD per million, full quantity (the offer's first 2 M at 0 USD is treated as a free allowance and excluded) | 0.12 | 0.25 | 0.80 |
-| M2 | KeyValueStore reads, production (P4) | 1.1 / 2.25 / 7.2 M × 0.03 USD per million, full quantity (first 2 M at 0 USD excluded likewise) | 0.03 | 0.07 | 0.22 |
+| M1 | CloudFront Functions, production (P4) | 1.2 / 2.5 / 8 M invocations × 0.10 USD per million, full quantity (the offer's first 2 M at 0 USD treated as a free allowance and excluded) | 0.12 | 0.25 | 0.80 |
+| M2 | KeyValueStore reads, production (P4) | 1.1 / 2.25 / 7.2 M × 0.03 USD per million, full quantity | 0.03 | 0.07 | 0.22 |
 | M3 | EC2 T4g surplus CPU credits (P1) | 0 / 0 / 100 vCPU-h × 0.04 USD | 0.00 | 0.00 | 4.00 |
 | M4 | RDS T4g CPU credits (P3) | 0 / 0 / 20 vCPU-h × 0.075 USD | 0.00 | 0.00 | 1.50 |
-| M6 | CloudWatch canary runs (P11) | 100 runs × 0.0017 USD; the calculator deducts 100 free runs (§3.1) | 0.17 | 0.17 | 0.17 |
-| M7 | CloudWatch Logs storage beyond the first month (P11) | Accepted input, unchanged (180-day retention; R19 item R8 held): 6 / 18 / 60 GB-month × 0.03 USD, less the one month of compressed storage the calculator already includes (15 % of ingestion) | 0.18 | 0.53 | 1.75 |
+| M7 | CloudWatch Logs: 30 days stored plus daily exports kept 180 days in S3 (D-91 item 8) | CloudWatch: ingestion (1 / 3 / 10 GB) × 0.03 USD for one month stored, less the month the calculator already includes (15 % of ingestion); S3: gzip exports at about 15 % of ingestion × 6 months × 0.025 USD | 0.05 | 0.14 | 0.48 |
 | M8 | Temporary public IPv4, production (P1b) | 2 addresses × 0.5 / 1 / 4 h × 0.005 USD | 0.01 | 0.01 | 0.04 |
 | M9 | SNS email notifications (P13) | 500 × 2.00 USD per 100,000; the calculator shows 0.00 (free allowance) | 0.01 | 0.01 | 0.01 |
-| | **Production additions** | | **0.51** | **1.03** | **8.49** |
+| M17 | EventBridge Scheduler invocations (P14) | 10,000 × 1.00 USD per million; the calculator shows 0.00 (free allowance) | 0.01 | 0.01 | 0.01 |
+| | **Production additions** | | **0.23** | **0.49** | **7.06** |
 | M10 | CloudFront Functions and KeyValueStore, staging (S4) | 50,000 × 0.10 USD/M + 45,000 × 0.03 USD/M | 0.01 | 0.01 | 0.01 |
-| M11 | CloudWatch Logs storage beyond the first month, staging (S6) | 3 GB-month × 0.03 USD, less the calculator's first month | 0.09 | 0.09 | 0.09 |
+| M11 | CloudWatch Logs, staging: 30 days plus S3 exports | 0.5 GB as in M7 | 0.02 | 0.02 | 0.02 |
 | M12 | Temporary public IPv4, staging (S1b) | 2 addresses × 1 / 2 / 6 h × 0.005 USD | 0.01 | 0.02 | 0.06 |
-| M13 | **Staging Elastic IP while staging runs (S2, D-91)** | 1 address × 60 / 120 / 250 h × 0.005 USD; the calculator's public IPv4 field has no hours | 0.30 | 0.60 | 1.25 |
-| | **Staging additions** | | **0.40** | **0.71** | **1.40** |
+| M13 | Staging Elastic IP while staging exists (S2) | 1 address × 30 / 60 / 120 h × 0.005 USD | 0.15 | 0.30 | 0.60 |
+| M14 | **Correction:** staging RDS storage exists only while staging exists (S3) | The calculator bills 20 GB × 0.131 USD for the whole month and refuses less than 20 GB; minus 2.62 × (1 − hours / 730). Not a free allowance | -2.51 | -2.40 | -2.19 |
+| M15 | Staging snapshot storage while staging is destroyed (S3) | About 2 GB of data × 0.095 USD × (730 − hours) / 730 | 0.18 | 0.17 | 0.16 |
+| M16 | Staging alarms while staging exists (S6) | 6 alarms × 0.10 USD × hours / 730 (pro rata, verify) | 0.02 | 0.05 | 0.10 |
+| | **Staging additions** | | **-2.12** | **-1.83** | **-1.24** |
 
-Rounded to cents per line; the totals in §4 use unrounded values. M3 and M4 apply only if T3 chooses unlimited CPU credit mode (doc 10 §6.4); they are in High as the inputs specify. RDS T4g CPU credits are priced per vCPU-hour, the same for `db.t4g.micro` as for `db.t4g.small`.
+**Baseline totals (calculator + the lines above):**
 
-### 3.1 How the calculator's CloudWatch figures were reconciled
+| Group | Doc 10 §0 as revised in R19 | R19 figures, accepted (R20) | Low | Expected | High |
+|---|---|---|---|---|---|
+| Production | ≈ 55–73 | 60.19 (Expected) | **39.16** | **44.75** | **79.29** |
+| Staging | about 11–22 | 13.31 | **4.04** | **5.42** | **8.58** |
+| **Total** | **≈ 66–95** | **73.50** | **43.20** | **50.16** | **87.87** |
+| Calculator only | — | 71.76 | 45.10 | 51.51 | 82.06 |
 
-P11 was rebuilt from the Price List unit prices for `ap-south-1` (custom metric 0.30, standard alarm 0.10, log ingestion 0.67 per GB, log storage 0.03 per GB-month, canary run 0.0017): 12 × 0.30 + 12 × 0.10 + ingestion × (0.67 + 0.15 × 0.03) + (2,880 − 100) × 0.0017 matches the calculator's figure to within 0.01 USD in all three scenarios. So the calculator charges all 12 metrics and 12 alarms, adds one month of log storage at 15 % compression, and deducts 100 free canary runs (restored by M6). S6 reconciles as metric-months × 0.30 + 6 × 0.10 + 0.5 GB × 0.6745, with no free allowance.
+**Saving from D-92 (R19 figures minus these, Expected):** 23.34 USD/month (production 15.44, staging 7.89).
 
-### 3.2 Checks that the calculator applied no other free allowance
+### 4.1 Checks against the Price List
 
 | Line | Check | Result |
 |---|---|---|
-| P3 RDS | 730 h × 0.021 + 20 GB × 0.131 = 17.95 | Matches the Price List (`db.t4g.micro` 0.021/h) |
-| S3 RDS | 120 h × 0.021 + 2.62 = 5.14 (Expected) | Storage billed for the whole month while stopped |
-| P4 CloudFront | 50 GB × 0.109 + 2.5 M × 0.012 per 10,000 = 8.45 | Full price; no free allowance applied |
-| P8, S7 KMS | 1.00 + 50,000 × 0.03 per 10,000 = 1.15; 1.00 + 0.03 = 1.03 | No free requests deducted |
-| P17b Lambda | 2,880 × 30 s × 1 GB = 86,400 GB-s × 0.0000166667 + requests = 1.44 | No free compute deducted |
+| P1 | 730 h × 0.0071 (EC2 Instance Savings Plan rate) + 30 GB gp3 2.74 + 1 GB out 0.11 = 8.03 | The plan rate equals the 1-year no-upfront Standard RI rate in the Price List |
+| P3 | 730 h × 0.0165 + 20 GB × 0.131 = 14.66 | Matches the Price List reservation rate |
+| P4 | 36 GB × 0.109 + 2.5 M × 0.012 per 10,000 = 6.92 | No free allowance applied |
+| P11 | 9 × 0.30 + 12 × 0.10 + 3 GB × (0.67 + 0.15 × 0.03) = 5.92 (calculator) | Reconciles to within 0.01 |
+| P17b | 8,640 × 5 s × 0.25 GB × 0.0000166667 + requests = 0.18 | No free compute deducted |
 
 ---
 
-## 4. Totals and comparison with doc 10 §0
+## 5. Comparison and observations
 
-**Baseline totals (calculator + §3 additions; free allowances and credits excluded):**
+### 5.1 What changed against the accepted R19 figures (Expected, USD/month)
 
-| Group | Doc 10 §0 before R19 | Doc 10 §0 revised for D-91 (estimate) | Low | Expected | High | R18 run, Expected (superseded) |
-|---|---|---|---|---|---|---|
-| Production | ≈ 79–103 | ≈ 55–73 | **52.82** | **60.19** | **94.10** | 100.27 |
-| Staging (stopped when idle) | ≈ 15–30 | about 11–22 | **10.76** | **13.31** | **18.91** | 20.08 |
-| Account-level | ≈ 0 | ≈ 0 | 0.00 | 0.00 | 0.00 | 0.00 |
-| **Total** | **≈ 94–133** | **≈ 66–95** | **63.58** | **73.50** | **113.00** | 120.35 |
-| Of which CloudTrail S3 data events (P12b + S10) | — | — | 0.02 | 0.05 | 0.50 | 0.05 |
-| Calculator only (before §3) | — | — | 62.66 | 71.76 | 103.12 | 116.21 |
-
-**Saving from D-91 (baseline, R18 run minus this run):** Low 45.28 · Expected 46.85 · High 50.13 USD/month.
-
-**Doc 10 §0 lines against the Expected figures:**
-
-| Doc 10 §0 line | Doc 10 (revised for D-91) | Calculator Expected (with §3) | Lines | Within range? |
+| Item | R19 (accepted) | R22 | Change | Cause (D-92 item) |
 |---|---|---|---|---|
-| EC2 `t4g.small` | ≈ 8–9 | 8.30 (instance, 1 GB out, temporary capacity) | P1, P1b | Yes |
-| gp3 root volume 30 GB | ≈ 2–3 | 2.74 | P1 | Yes |
-| 1 Elastic IP | ≈ 3.65 | 3.66 (incl. temporary addresses) | P2, M8 | Yes |
-| RDS `db.t4g.micro` + 20 GB + PITR | ≈ 18–21 | 17.95 (High 21.35) | P3, M4 | Yes |
-| CloudFront | ≈ 4–8 (§2) | 8.77 (High 26.97) | P4, M1, M2 | Expected 10 % above |
-| S3 | ≈ 1–3 | 2.30 | P5 | Yes |
-| Route 53 | ≈ 1 | 0.54 | P6 | Below |
-| SES | ≈ 0–1 | 0.30 | P7 | Yes |
-| Secrets Manager + renewal Lambda | ≈ 0.5–1 | 0.44 | P16, P17 | Slightly below |
-| KMS | ≈ 1 | 1.15 | P8 | Yes |
-| ECR | ≈ 0.5 | 0.30 | P10 | Below |
-| Observability (CloudWatch, canary, CloudTrail) | ≈ 15–20 (doc 09 §10 as revised) | 13.74 (Low 12.02, High 20.10) | P11, M6, M7, P17b, P12b, P13, M9 | Expected 8 % below; within 20 % |
-| ECS, SSM, EventBridge | 0 | 0.00 | P9, P14, P15 | Yes |
+| Production EC2 with root volume (P1) | 11.03 | 8.03 | -2.99 | Savings Plan (5) |
+| Production RDS (P3) | 17.95 | 14.66 | -3.29 | Reservation (5) |
+| CloudFront with Functions and KeyValueStore (P4, M1, M2) | 8.77 | 7.24 | -1.53 | Page-weight budget, 36 GB (6) |
+| Observability (P11, uptime check, scheduler, logs, CloudTrail) | 13.74 | 6.31 | -7.43 | Lambda uptime check instead of the canary (2), 9 metrics (3); log storage now priced at 30 days plus S3 exports |
+| ECR and S3 (P10, P5) | 2.60 | 2.40 | -0.20 | 10 releases (7); no canary artifacts |
+| **Staging** | 13.31 | 5.42 | -7.89 | On demand, 60 h (4) |
+| **Total** | **73.50** | **50.16** | **-23.34** | |
 
-### 4.1 Differences of more than 20 % from doc 10, with cause
+Against doc 10 §0 as revised in R19 (production ≈ 55–73, staging about 11–22, total ≈ 66–95), every Expected figure is now below the range; the causes are the D-92 changes above, and doc 10 §0 is revised to these figures. No figure is above a doc 10 range except High, the stress scenario.
 
-A difference is listed when a calculator figure is more than 20 % above the upper bound or more than 20 % below the lower bound of the doc 10 range it is compared with. As the inputs note, 20 % is a prompt for explanation, not an acceptance rule.
+### 5.2 Observations (reported, not decided)
 
-| # | Item | Doc 10 range compared | Calculator | Difference | Cause |
-|---|---|---|---|---|---|
-| D1 | Production total, High | ≈ 55–73 (revised for D-91) | 94.10 | +29 % over 73 | The High scenario is a stress case: 150 GB and 8 M requests (three times doc 10's 30–50 GB basis), 10 GB of logs, unlimited-mode CPU credits (EC2 4.00, RDS 1.50) and 20 GB of RDS backup beyond the free allowance. Doc 10's range is for expected pilot usage. CloudFront alone is about 19 above doc 10's top |
-| D2 | CloudFront, High | ≈ 4–8 | 26.97 | +237 % over 8 | Traffic volume of the High scenario (D1). Expected is 8.77, 10 % over |
-| D3 | Total, Expected, against doc 10 §0 **before** R19 | ≈ 94–133 | 73.50 | 22 % below 94 | The intended effect of D-91 (RDS `db.t4g.micro`, 15-minute canary, 12 metrics, 12 alarms, no dashboard, staging Elastic IP only while running). Against the revised range (≈ 66–95) Expected is inside |
-| D4 | Route 53 | ≈ 1 | 0.54 | −46 % | Doc 10 rounded up; the zone is 0.50 and billable queries are few (alias queries free) |
-| D5 | ECR | ≈ 0.5 | 0.30 | −40 % | 3 GB at 0.10 per GB-month |
+1. **The margin to the target is small:** ₹81 at ₹100/USD with GST (₹288 at ₹96.5/USD). For example, 10 GB more CDN transfer adds about 1.09 USD (about ₹129 with GST). The account-level budget (D-92) alerts at 80 % of the target and on a forecast above it.
+2. **The 1-year commitments total about 207 USD** (EC2 about 62, RDS about 145), billed monthly. They continue for 12 months even if the pilot stops or the sizes change. Bought only at T15, after V3.
+3. **Before production launch the bill is staging only:** about 5.42 USD at 60 h, and about 0.05 USD for every extra staging hour (a 200-hour validation month is about 12 USD).
+4. **V3 sizing is the main risk to the target:** if V3 needs `db.t4g.small`, the reserved database rises by about 12 USD/month (0.033 instead of 0.0165 USD/h). The total would then be about 62 USD, above the target, and the target would need revisiting.
+5. **The real bill is likely lower than the baseline** if the always-free allowances apply to the account (§6). The baseline does not count them.
 
-Not over 20 %: the total in High (113.00, +19 % over the revised 95); production Low (52.82) and staging Low (10.76), 4 % and 2 % below their revised ranges; observability in Low (12.02, 20 % below 15, just inside the threshold). D4 and D5 are small absolute amounts and do not change any group total materially.
-
-### 4.2 Observations for the founder (reported, not decided)
-
-1. **Expected falls from 120.35 to 73.50 USD/month** (production 100.27 → 60.19, staging 20.08 → 13.31), close to the projection of about 74 given when R1–R8 were proposed.
-2. **RDS is now the largest line** (17.95 in production), followed by EC2 with its root volume (11.03), CloudFront (8.77) and observability (13.74). The canary costs 6.34 (runs 4.90 plus Lambda 1.44), down from 19.01.
-3. **About 8 USD/month of staging is billed whatever the hours** (root volume 2.74, RDS storage 2.62, KMS key 1.03, alarms 0.60, Secrets Manager 0.40, CloudWatch logs 0.34, one metric-month 0.30): the remaining cost of keeping staging in the production shape (D-24b).
-4. **The `db.t4g.micro` choice depends on V3** (§6 item 7). If V3 shows it is too small, the instance-class change to `db.t4g.small` adds about 15.3 USD/month in production and about 2.5 in staging (Expected hours).
-5. **In High, the calculator's total (103.12) is 0.01 USD above the sum of its lines (103.11)**, a rounding effect inside the calculator; §4 uses the sum of the lines plus §3.
-6. **KeyValueStore API operations** (1 USD per 1,000 writes, from the Price List) are not in the inputs. Writes happen only when a slug is retired (D-02), a few per month, so under 0.01 USD; not added.
-7. **Inconsistency already reported in inputs §2d** stays open: no component publishes the replacement run-record age metric. The cost line does not depend on the choice.
-8. **Item R8** (log retention) was held during this run; the figures keep 180 days in CloudWatch Logs. R20 decided 30 days plus S3 exports (about −0.4 USD/month).
 
 ---
 
-## 5. Free tier effect (outside the baseline; not used in the comparison)
+## 6. Free tier effect (outside the baseline; indicative, unverified)
 
-Indicative only. Whether each allowance applies to the Menuly account (and whether the account has new-account credits) is **not verified**; no AWS account was used.
-
-| Allowance (if it applies to the account) | Lines affected | Indicative effect, Expected (USD/month) |
-|---|---|---|
-| CloudFront always-free allowance (1 TB out, 10 M requests, 2 M Functions invocations, 2 M KeyValueStore reads) | P4, S4, M1, M2, M10 | about −8.9 |
-| CloudWatch free allowance (10 metrics, 10 alarms, 5 GB logs, 100 canary runs) | P11, S6, M6 | about −6.5 (applied once per account, across both groups) |
-| Lambda free allowance (400,000 GB-s, 1 M requests) | P17b, P17, S9 | about −1.5 |
-| KMS free requests (20,000 per month) | P8, S7 | −0.06 |
-| SNS, SES, EventBridge Scheduler allowances | P13, P7, P14 | about −0.3 |
-| Data transfer out to internet (100 GB per month across services) | P1 | −0.1 |
-| New-account credits | — | Record if any; excluded because they expire |
-| **Indicative total** | | **about −17** |
+| Allowance (if it applies to the account) | Indicative effect, Expected (USD/month) |
+|---|---|
+| CloudFront always-free allowance (1 TB, 10 M requests, 2 M Functions invocations, 2 M KeyValueStore reads) | about −7.5 |
+| CloudWatch free allowance (10 metrics, 10 alarms, 5 GB logs) | about −5.5 |
+| Lambda, KMS, SNS, SES, Scheduler and data-transfer allowances | about −0.8 |
+| **Indicative total** | **about −14** |
 
 ---
 
-## 6. Validation checks still required (not done)
+## 7. Checks still required (not done)
 
-1. The canary's actual memory and duration (P17b assumes 1,024 MB and 30 s per run).
-2. The canary's actual artifact count per run (P5 assumes about 3 objects).
-3. The metrics the canary actually publishes (inputs §2d assumes the 3 default metrics only), and the Synthetics retry setting assumed by doc 09 §5.5 (a retry is billed as a run).
-4. Whether AWS Budgets without actions carry a charge (A1), and whether RDS event subscriptions carry a charge (doc 09 §7.2, backups).
-5. The account's GST treatment and billing entity (excluded from the AWS total).
-6. ECS on the EC2 launch type adds no charge (register: confirm in the calculator). It was **not entered** in the calculator because its published price is zero, so the calculator run does not confirm it; the basis stays the AWS ECS pricing page (checked 2026-12-10).
-7. **New with D-91:** `db.t4g.micro` (1 GiB) holds the pilot workload: memory, connection count with the API and worker pools, CPU credit balance during migrations and the nightly rollup (V3 on staging). Upgrade path: an instance-class change to `db.t4g.small` (a few minutes of downtime on Single-AZ), which adds about 15.3 USD/month in production.
-
----
-
-## 7. What the founder is asked to decide
-
-1. Accept, or reject with reasons, the figures in §4 (calculator totals with the §3 additions) as the V1 evidence for D-24 as amended by D-91. Acceptance completes V1 only; it does not authorize T3, which needs its own authorization (D-24a).
-2. Held item R8 (30-day log retention): decided in R20 as 30 days in CloudWatch Logs plus daily S3 exports kept 180 days (D-91 item 8).
-
-**Founder decision (R20, 2026-12-11):** item 1 accepted, V1 passed; item 2 decided as above.
+1. The uptime check detects a stopped origin, a broken snapshot and a wrong restaurant name, and its alarm fires on missing data (register §2.3, F20). Its actual duration and memory (P17b assumes 5 s and 256 MB).
+2. Staging rebuild on demand in a recorded time (target ≤ 30 min) with RDS restored from the latest snapshot (T3).
+3. Whether AWS Budgets without actions, RDS event subscriptions and alarms that exist only part of the month are charged as assumed (§2.1).
+4. Before buying at T15: that the Savings Plan and the reservation match the sizes V3 confirms (size flexibility within the family, verify).
+5. The page-weight budget holds in Lighthouse CI and in the pilot (average CDN bytes per menu visit ≤ 400 KB); if not, CloudFront rises by about 0.11 USD per extra GB.
+6. Unchanged from earlier runs: `db.t4g.micro` sizing in V3; ECS on EC2 has no charge; GST treatment and billing entity.
+7. **The first pilot bills against the budget** (register §2.3).
 
 ---
 
-## 8. Superseded run (R18 inputs)
+## 8. Superseded runs
 
-The first calculator run on 2026-12-11 used the inputs accepted in R18 (before D-91). Totals with the same kind of §3 additions (including a 3.00 dashboard line): Low 108.86, Expected 120.35, High 163.13 USD/month (calculator alone 105.24 / 116.21 / 151.50; production Expected 100.27, staging Expected 20.08). Links: Low https://calculator.aws/#/estimate?id=037cc28031c9aa1e91d886082f5d4ebb6a5ef121 · Expected https://calculator.aws/#/estimate?id=a94939697ca631902e7b7d02d94eb10b0ef9a85f · High https://calculator.aws/#/estimate?id=7db58c8dc054519558d5ea6c2624e575891ecec8. Exports and checksums: `v1-evidence/r18-inputs/`. That run is **not** the V1 evidence; it is kept as the record that led to D-91. An earlier trial link (`a7a6b7d5…`, one KMS entry only) created while testing the automation is not evidence either.
+- **R19 inputs (accepted in R20, V1 passed):** totals Low 63.58, Expected 73.50, High 113.00 USD/month. Links:
+  - Low https://calculator.aws/#/estimate?id=07fb0c5e47da79aeaf7e76b0040b7b59c3d9d8af
+  - Expected https://calculator.aws/#/estimate?id=5db7ce5703cd21173289981ee09ede2aa2b16857
+  - High https://calculator.aws/#/estimate?id=b6195c9f081476bed38690ae2aafd88af78235f0
+
+  Exports: `v1-evidence/r19-inputs/`. These are the figures the founder accepted; they stay the record of the V1 acceptance.
+- **R18 inputs:** totals 108.86 / 120.35 / 163.13 USD/month. Exports: `v1-evidence/r18-inputs/`. This run led to D-91.
+- **Trial link:** an earlier link (`a7a6b7d5…`) was made while testing the automation. It is not evidence.

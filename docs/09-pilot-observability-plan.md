@@ -1,6 +1,6 @@
 # 09 — Pilot Observability & Data Collection Plan (Thin End-to-End Release)
 
-**Status:** Overall approach **accepted by the founder on 2026-12-10** (D-70). The former open parts were decided in the final decision round (R5): error tracking (A / D-26: Sentry free plan only if verified, else CloudWatch only), unique visitors later (B / D-23: device-local first-visit flags after legal review), retention (C / D-49: 180 days / ≥ 3 years as working values, final values after counsel), Workspace (D / D-48: cheapest verified plan, 2–3 seats). Updated for R5 also with offer-window, automatic-pause and paid-lapse events. The implementation checklist (F) is §13. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, external approvals, internal 2FA, `menuly.co.in` hosts). Updated again on 2026-12-10 for the second founder response and corrections: translation, language-approver, emergency-purge, trial-expiry and D-22 events added; compute wording aligned to the D-24 EC2 direction; OpenTofu. Nothing in the checklist (F) is marked complete. **Updated 2026-12-11 for the phase-1 cost reductions (R19, D-91):** uptime canary every 15 minutes instead of 5; about 12 custom metrics (V1 inputs §2d) instead of 38, with the other measurements kept as structured log fields and ops-table rows; 12 alarms (§7.2) instead of 24; no custom CloudWatch dashboard in phase 1 (§6.1). **R20:** logs stay available for **180 days in `ap-south-1`** (§9.3): 30 days in CloudWatch Logs plus a daily export to S3 kept 180 days (§5.2; D-91 item 8).
+**Status:** Overall approach **accepted by the founder on 2026-12-10** (D-70). The former open parts were decided in the final decision round (R5): error tracking (A / D-26: Sentry free plan only if verified, else CloudWatch only), unique visitors later (B / D-23: device-local first-visit flags after legal review), retention (C / D-49: 180 days / ≥ 3 years as working values, final values after counsel), Workspace (D / D-48: cheapest verified plan, 2–3 seats). Updated for R5 also with offer-window, automatic-pause and paid-lapse events. The implementation checklist (F) is §13. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, external approvals, internal 2FA, `menuly.co.in` hosts). Updated again on 2026-12-10 for the second founder response and corrections: translation, language-approver, emergency-purge, trial-expiry and D-22 events added; compute wording aligned to the D-24 EC2 direction; OpenTofu. Nothing in the checklist (F) is marked complete. **Updated 2026-12-11 for the phase-1 cost reductions (R19, D-91):** uptime canary every 15 minutes instead of 5; about 12 custom metrics (V1 inputs §2d) instead of 38, with the other measurements kept as structured log fields and ops-table rows; 12 alarms (§7.2) instead of 24; no custom CloudWatch dashboard in phase 1 (§6.1). **R20:** logs stay available for **180 days in `ap-south-1`** (§9.3): 30 days in CloudWatch Logs plus a daily export to S3 kept 180 days (§5.2; D-91 item 8). **R22 (D-92, cost target ₹6,000/month):** the Synthetics canary is replaced by a scheduled Lambda uptime check every 5 minutes (§5.5); 9 custom metrics (API p95 latency now from logs); alarms unchanged at 12.
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
 **Legal note:** Section 9 summarises Indian requirements as I understand them. It is not legal advice. Counsel must confirm it before launch.
@@ -24,7 +24,7 @@
 | M2 | `restaurants.kind` flag (`pilot`, `test`, `demo`, `internal`) so test data never enters pilot metrics | 4.3 |
 | M3 | Structured JSON logs with request, restaurant, user and release identifiers; no secrets; 180-day retention (30 days in CloudWatch Logs, 180 days as daily exports in S3, D-91) | 5.2 |
 | M4 | CloudWatch metrics (via Embedded Metric Format in logs; about 12, D-91), alarms, SNS email alerts; no custom dashboard in phase 1 (saved Logs Insights queries and the automatic service dashboards instead, D-91) | 6.1, 7 |
-| M5 | External uptime canary (every 15 min, all pilot restaurants; D-91), hourly propagation probe, daily reconciliation job | 5.5 |
+| M5 | Uptime check outside the application (scheduled Lambda every 5 min, all pilot restaurants; D-92), hourly propagation probe, daily reconciliation job | 5.5 |
 | M6 | CloudFront and origin access logs (EC2 origin, D-24; no ALB initially) to S3 in `ap-south-1`; nightly rollup into Postgres; `/q/{code}` served uncached so the API logs every QR redirect | 5.4 |
 | M7 | Error tracking for API, worker and dashboards: CloudWatch always; Sentry free plan only if D-26 checks pass | 7.1 |
 | M8 | CloudTrail enabled; RDS connection logging; a break-glass procedure for direct database access | 7.4 |
@@ -189,9 +189,9 @@ Owner reminders sent over WhatsApp or phone are logged in the time log as `revie
 | `public.qr_redirected` (API log for `menuly.co.in/q/{code}`) | B | `qr_code`, `restaurant_id`, `target_host`, `status`, `restaurant_status` | QR-8 (authoritative QR-open count, D-03) |
 | `public.host_not_found` (API log) | B | `host_label` (truncated), `status` | BG-2 drill 6, mistyped slugs |
 | Menu loads per restaurant (CDN log rollup) | C | `day_ist`, `restaurant_id`, `menu_loads`, `qr_redirects`, `bot_requests_excluded`, `cache_hit_ratio`, `status_5xx`, `bytes`, `p50/p95 time_taken_ms` | QR-8, QR-9 |
-| API latency and errors per route | B (EMF metric) | `route`, `status_class`, `duration_ms` | QR-9 |
+| API latency and errors per route | B (log fields `route`, `status`, `duration_ms`; API 5xx also as an EMF metric, D-92) | `route`, `status_class`, `duration_ms` | QR-9 |
 | Lighthouse CI per build | CI → S3 | `git_sha`, `fixture`, `lcp_ms`, `tbt_ms`, `cls`, `js_bytes_gz`, `snapshot_bytes_gz`, `a11y_violations` | QR-4, QR-5 |
-| Canary run | B (Synthetics) | `restaurant_id`, `status`, `duration_ms` | QR-6 |
+| Uptime check run | B (uptime Lambda logs and its metric, D-92) | `restaurant_id`, `status`, `duration_ms` | QR-6 |
 | In-venue time-to-menu | D (sheet) | `restaurant_code`, `date`, `device_model`, `network`, `signal_bars`, `seconds_to_readable`, `scanner_app` | QR-7 |
 | QR placement | D (sheet) | `placement_id`, `restaurant_code`, `location`, `print_size_cm`, `installed_at`, `scan_test_result`, `light_condition` | QR-2 |
 
@@ -264,7 +264,7 @@ Lighthouse CI and axe results are uploaded as a summary JSON per build to the pr
 
 ### 5.5 Synthetic checks
 
-- **Uptime canary:** one CloudWatch Synthetics canary every **15 minutes** (D-91, R19; was 5). It publishes only its default metrics (`SuccessPercent`, `Duration`, `Failed`) and retries a failed run once before reporting failure (verify in T4 that the Synthetics retry setting exists as assumed and that a retry is billed as a run). Each run loads `/q/{code}` and the menu snapshot for every pilot restaurant and checks the expected restaurant name. It runs outside the application, so it still works when the app is down.
+- **Uptime check (D-92, R22; replaces the Synthetics canary of D-91):** a small Lambda function (Go, 256 MB) started by EventBridge Scheduler **every 5 minutes**. Each run requests `/q/{code}` and the menu snapshot for every pilot restaurant through CloudFront, checks the redirect target and the expected restaurant name, retries a failed request once after 10 s, logs one line per restaurant (`restaurant_id`, `status`, `duration_ms`) and publishes one custom metric: the number of failing restaurants in the run. It uses a known user agent excluded from pilot traffic (F9). It runs outside the application (Lambda, not the instance), so it still works when the app is down. It does not render the page in a browser; Lighthouse CI covers rendering (QR-4).
 - **Propagation probe:** worker job, hourly, on the production `test` restaurant. It changes a price, polls the public snapshot through CloudFront until the change is visible, records `latency_ms` in `ops_probe_runs`, then restores the price.
 - **Reconciliation:** worker job, daily at 04:00 IST. It rebuilds each pilot restaurant's snapshot in memory and compares it with the current publication. It also checks that every governed field in the snapshot has an approval event, and that no hidden, archived or unapproved record is present.
 
@@ -293,13 +293,13 @@ One workbook, **"Menuly Pilot Records"**, owned by the company-managed Google Wo
 
 ### 6.1 Live operations view (phase 1: no custom dashboard, D-91)
 
-Phase 1 has **no custom CloudWatch dashboard** (D-91, R19; a dashboard costs about 3 USD/month and is a phase 2 item). The same views come from free or already-paid sources: CloudWatch's automatic service dashboards (default metrics), the Synthetics console, and **saved Logs Insights queries** defined in OpenTofu (queries are billed only by the data they scan).
+Phase 1 has **no custom CloudWatch dashboard** (D-91, R19; a dashboard costs about 3 USD/month and is a phase 2 item). The same views come from free or already-paid sources: CloudWatch's automatic service dashboards (default metrics), the uptime check's log group, and **saved Logs Insights queries** defined in OpenTofu (queries are billed only by the data they scan).
 
 | View | Phase 1 source |
 |---|---|
-| Public menu availability per restaurant (canary) | Synthetics console (canary runs and screenshots on failure) |
+| Public menu availability per restaurant (uptime check) | Uptime metric and a saved Logs Insights query on the uptime check's log lines |
 | Public 5xx rate, cache hit ratio | CloudFront console reports (default metrics) |
-| API request rate, p95 latency, 5xx | API 5xx and p95 latency metrics (one each, no route-group dimension); by route group: saved Logs Insights query on `route`, `status`, `duration_ms` |
+| API request rate, p95 latency, 5xx | API 5xx metric (no route-group dimension); p95 latency and all values by route group: saved Logs Insights query on `route`, `status`, `duration_ms` (D-92) |
 | Propagation probe latency (last 48 h) | `ops_probe_runs` and a saved Logs Insights query |
 | Publications created / failed; reconciliation mismatches | Saved Logs Insights queries and ops tables; failures also raise the menu-consistency alarm (§7.2) |
 | Job queue depth and oldest job age; job failures | Oldest-job-age metric; queue depth and failures by saved Logs Insights query |
@@ -323,12 +323,12 @@ SQL views in the database, one per scorecard block, each named after the doc 08 
 | Review | `reviews_sent`, `reviews_closed`, `median_hours_sent_to_decision` (RV-3), `reviews_pending_gt_5d`, `in_app_decision_pct` (RV-5), `reminders` (RV-6) | DB + time log |
 | Publishing | `publications_by_trigger`, `publication_failures` (PB-7), `reconciliation_mismatches` (PB-3), `rollbacks` | DB + ops tables |
 | Updates | `live_updates_total`, `live_updates_by_restaurant_pct` (UP-3), `self_update_days` (UP-4), `mobile_update_pct` | DB |
-| Public | `qr_redirects`, `menu_loads`, `team_test_scans`, `status_5xx`, `availability_pct` (QR-6), `p95_time_taken_ms` | ops tables + canary + field tests |
+| Public | `qr_redirects`, `menu_loads`, `team_test_scans`, `status_5xx`, `availability_pct` (QR-6), `p95_time_taken_ms` | ops tables + uptime check + field tests |
 | Effort & support | `team_minutes_total` and by activity (OP-2, OP-5), `support_contacts` (OP-3), `engineer_interventions` (OP-4) | Sheets + GitHub |
 | Quality | `open_S1`, `open_S2`, `new_S3_S4` (BG-1, BG-8), `incidents` | GitHub |
 | Gate status | `M_criteria_status` (green/red per doc 08 M IDs), `notes` | computed + reviewer |
 
-A **programme summary** row aggregates all restaurants (medians and counts) and adds platform-wide values: propagation p95, canary availability, Lighthouse trend, job failure rate.
+A **programme summary** row aggregates all restaurants (medians and counts) and adds platform-wide values: propagation p95, uptime-check availability, Lighthouse trend, job failure rate.
 
 ## 7. Error tracking, alerts, incident history and audit trails
 
@@ -346,7 +346,7 @@ During support hours (Monday–Saturday, 9 AM–9 PM IST) the primary support co
 
 | # | Alarm | Condition | Severity |
 |---|---|---|---|
-| 1 | Public menu down | Canary run fails (after its one retry) for any pilot restaurant, **or no canary data for 30 min** (missing data treated as failing; replaces the separate "canary itself" alarm) | S1 |
+| 1 | Public menu down | Uptime check reports a failing restaurant (after its one retry) on 2 consecutive runs, **or no uptime data for 15 min** (missing data treated as failing; covers a stopped checker) | S1 |
 | 2 | API errors | API 5xx > 1% for 10 min (covers the public menu API, QR redirects and dashboards; replaces the separate "public 5xx" alarm, whose origin errors it includes) | S1 |
 | 3 | Menu consistency | Any of: `publication.failed` with no later success for that restaurant within 15 min; propagation probe latency > 60 s on 2 consecutive runs or probe failed; reconciliation `mismatch_count > 0`. One metric; the logs say which | S1 until triaged |
 | 4 | Job backlog | Oldest job age > 10 min | S2 |
@@ -363,7 +363,7 @@ During support hours (Monday–Saturday, 9 AM–9 PM IST) the primary support co
 
 | Former alarm | Phase 1 handling |
 |---|---|
-| API latency (p95 > 1.5 s) | Metric kept, no alarm; reviewed weekly and in V3 |
+| API latency (p95 > 1.5 s) | No metric and no alarm (D-92): p95 from logs by saved Logs Insights query, reviewed weekly; measured in V3 |
 | Login failure spike | Structured logs and a saved Logs Insights query; in-app throttling unchanged |
 | RDS connections > 80% of max | No alarm: the API and worker connection pools are sized well below `max_connections` of `db.t4g.micro` (checked in V3) |
 | Backups missing | **RDS event notification** (backup category) to the same SNS topic: an alert without a CloudWatch alarm (verify that RDS event subscriptions carry no charge) |
@@ -489,10 +489,10 @@ Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light
 | Item | Volume assumption | Approx. monthly (USD) |
 |---|---|---|
 | CloudWatch Logs ingestion + 30-day storage, daily exports kept 180 days in S3 (D-91) | ~1–3 GB/month | 1–3 |
-| CloudWatch custom metrics (EMF, CloudWatch agent and the canary's 3 default Synthetics metrics) | ~12 metrics (D-91), low cardinality (inventory in `prep/v1-pricing-calculator-inputs.md` §2d) | ~3.6 |
+| CloudWatch custom metrics (EMF, CloudWatch agent, the uptime metric) | 9 metrics (D-92), low cardinality (inventory in `prep/v1-pricing-calculator-inputs.md` §2d) | ~2.7 |
 | CloudWatch alarms | 12 (§7.2, D-91) | ~1.2 |
 | CloudWatch dashboard | None in phase 1 (D-91) | 0 |
-| CloudWatch Synthetics canary | 1 canary every 15 min (~2,880 runs, D-91) checking all pilot restaurants | ~4.9 for runs (0.0017 per run in `ap-south-1`) plus ~1.4 for its Lambda execution (V1 P17b); its 3 metrics are in the custom-metrics row, its logs in the CloudWatch Logs row and its artifacts in S3 |
+| Uptime check (D-92) | Lambda every 5 min (8,640 runs, 256 MB, ~5 s) started by EventBridge Scheduler, checking all pilot restaurants | ~0.2 (Lambda and scheduler); its metric is in the custom-metrics row and its logs in the CloudWatch Logs row |
 | CloudFront and load-balancer/origin access logs in S3 | ~1–2 GB/month, 180-day lifecycle | < 1 |
 | CloudTrail (first management trail; `GetObject` data events on `cloudfront/`, `origin/` and `cloudwatch/`, D-89) | Management events: no charge; data events ~50,000/month (both environments) | 1–3 (storage of trail files and data events) |
 | Database storage for events, ops tables, snapshots | < 2 GB, inside the 20 GB RDS storage already priced in doc 10 §0 | 0 extra |
@@ -501,9 +501,9 @@ Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light
 | Sentry Developer plan (if D-26 checks pass) | Expected 200–3,000 errors/month with public-menu sampling | **0** (no paid plan without approval) |
 | Google Workspace (D-48) | 2–3 seats on the lowest suitable plan | Reported ₹99–270 per seat per month + GST, to verify (doc 11 §D); outside AWS |
 | GitHub | Existing account | 0 extra (CI minutes: doc 10 §7) |
-| **AWS observability total** | | **about 15–20 per month** (about 24–35 before D-91; V1 figures in `prep/v1-calculator-results.md`) |
+| **AWS observability total** | | **about 7–10 per month** (about 15–20 after D-91 and about 24–35 before it; V1 figures in `prep/v1-calculator-results.md`) |
 
-Cost risks to avoid: a 1-minute canary per restaurant (about 40 times the canary cost above), high-cardinality metric dimensions (one metric per item or per user), and logging request bodies.
+Cost risks to avoid: a browser-based Synthetics canary (about 5–19 USD/month in the earlier estimates), high-cardinality metric dimensions (one metric per item or per user), and logging request bodies.
 
 ## 11. Preventing missing, duplicate or inconsistent measurements
 
@@ -516,12 +516,12 @@ Cost risks to avoid: a 1-minute canary per restaurant (about 40 times the canary
 | Clock inconsistency | Database clock for Class A, server clock for Class B, both UTC. Client time is never used for metrics. A single SQL function converts to IST for reporting |
 | Double counting in aggregates | Rollups recompute whole days from raw data (`DELETE` + `INSERT` for that day in one transaction), never increment counters. Reruns are idempotent |
 | Late or missing CDN logs | Nightly rollup recomputes the last 3 days; QR counts come from API logs (authoritative); a weekly check compares API QR counts with CDN QR counts and flags differences above 5% |
-| Test, demo and team traffic in pilot metrics | `restaurants.kind` filter in every view; internal actors are separated; planned team test scans are logged and reported separately; the canary and probe use the `test` restaurant or a known user agent that is excluded |
+| Test, demo and team traffic in pilot metrics | `restaurants.kind` filter in every view; internal actors are separated; planned team test scans are logged and reported separately; the uptime check and probe use the `test` restaurant or a known user agent that is excluded |
 | Bots inflating traffic | Known-bot user agents excluded and counted separately; the excluded count appears in the scorecard so the filter is visible |
 | Metric definitions drifting | Each view is named after its doc 08 metric ID; definitions change only by a reviewed change to the view and doc 08, with a version note in the scorecard |
 | Manual records incomplete | Sheets dropdowns and ranges; weekly completeness check: every team member has time entries for every working day, every support ticket has `resolved_at` or an open reason, every go-live has QR placement rows |
 | Sheets and DB disagree on identity | Only `restaurant_code` + `restaurant_id` from the roster are used; the report pack outputs both |
-| Silent loss of logs | The public-menu-down alarm treats missing canary data as failing; daily check that the previous day's CDN log files **and CloudWatch Logs exports** exist; the export function emails on failure (§5.2); a log-subscription-errors alarm only if a subscription filter is introduced (none in phase 1) |
+| Silent loss of logs | The public-menu-down alarm treats missing uptime data as failing; daily check that the previous day's CDN log files **and CloudWatch Logs exports** exist; the export function emails on failure (§5.2); a log-subscription-errors alarm only if a subscription filter is introduced (none in phase 1) |
 | Event gaps after restore | Restore drill checks `audit_logs` id continuity and that the latest publication matches the reconciliation result |
 
 ## 12. Decision status
@@ -540,7 +540,8 @@ Cost risks to avoid: a 1-minute canary per restaurant (about 40 times the canary
 | CloudWatch monitoring and alerting, incident procedures, cost tags, monthly cost review, AWS Budgets | **Confirmed** (D-78) |
 | Language usage and dish-detail browsing answered through interviews only; no such analytics in the first pilot | **Confirmed** (D-23) |
 | Targeted, audited emergency purge; 24 h stale window | **Confirmed** (D-46) |
-| Phase-1 cost reductions: canary every 15 min, about 12 custom metrics, 12 alarms, no custom dashboard | **Confirmed** (D-91, R19) |
+| Phase-1 cost reductions: about 12 custom metrics, 12 alarms, no custom dashboard (D-91); canary every 15 min (D-91, superseded) | **Confirmed** (D-91, R19) |
+| Cost target ₹6,000/month: Lambda uptime check every 5 min, 9 custom metrics | **Confirmed (delegated)** (D-92, R22) |
 | CloudWatch Logs 30 days plus daily S3 exports kept 180 days (D-91 item 8) | **Confirmed** (R20) |
 
 ## 13. Implementation checklist (F)
@@ -562,7 +563,7 @@ Every item is **must-have before the first restaurant goes live** unless marked 
 |---|---|---|
 | F7 | `restaurants.kind` with default `test`; only platform admins set `pilot` | Permission test; event `restaurant.kind_changed` |
 | F8 | All report views filter `kind = 'pilot'` and separate internal actors | Report test with mixed fixture data returns only pilot rows |
-| F9 | Canary/probe use the `test` restaurant and an excluded user agent | Weekly report shows zero canary traffic in pilot rows |
+| F9 | Uptime check and probe use the `test` restaurant or an excluded user agent | Weekly report shows zero uptime-check traffic in pilot rows |
 | F10 | Team test scans logged in `field_tests` | Scorecard shows `team_test_scans` column |
 
 ### 13.3 Logs, metrics, alerts, saved queries
@@ -585,7 +586,7 @@ Every item is **must-have before the first restaurant goes live** unless marked 
 ### 13.5 Checks and probes
 | # | Task | Verify |
 |---|---|---|
-| F20 | 15-minute uptime canary across all pilot restaurants (D-91) | Canary green; failure alarm and the missing-data case tested |
+| F20 | 5-minute Lambda uptime check across all pilot restaurants (D-92) | Check green; failure alarm, a wrong restaurant name and the missing-data case tested |
 | F21 | Hourly propagation probe on the `test` restaurant | `ops_probe_runs` shows p95 ≤ 60 s for 7 days before launch |
 | F22 | Daily reconciliation with all checks in §4.7 | Seeded mismatch (test restaurant) raises the alarm |
 | F23 | `stale-if-error` and origin failover to the S3 fallback copy (D-86) | Drills R1–R11 in `prep/origin-resilience-design.md` §5.7: warm, expired and evicted cache entries; hung origin; database down; paused restaurant; forged host; QR; dashboard error page; concurrent renders |
