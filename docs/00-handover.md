@@ -201,11 +201,12 @@ AI image enhancement with human approval; automated background replacement withi
 | Region | AWS Mumbai `ap-south-1` | Confirmed (D-59) |
 | Cache | Redis only on demonstrated need | Confirmed (D-60) |
 | Repository | Monorepo | Confirmed (D-61) |
+| Local object storage | SeaweedFS for local development and integration tests; AWS staging and production use real S3 | Confirmed (D-88) |
 | Authentication | Email/password only in Phase 1; Google login later; phone OTP revisited after the pilot | Confirmed (handover; D-36) |
 | AI | Vision-capable LLM for extraction and translation drafts; provider chosen by a bake-off on real menus; team drafts until then | Confirmed (handover; D-25) |
 | Compute | EC2 `t4g.small`, single-AZ, CloudFront direct origin, no ALB initially; public app subnet with Elastic IP; API and worker as ECS tasks with separate roles; origin certificate from Let's Encrypt (DNS-01), stored in Secrets Manager | Confirmed (D-24, D-24b, D-24c, D-81) |
 | Database hosting | RDS PostgreSQL `db.t4g.small` Single-AZ, private subnet | Confirmed (D-24, D-24b) |
-| Secrets | SSM Parameter Store (`SecureString`) | Confirmed (D-24b) |
+| Secrets | Application secrets in SSM Parameter Store (`SecureString`); origin certificate and key in Secrets Manager, readable only by the API task role | Confirmed (D-24b, D-24c) |
 | Staging | Same shape as production; stopped when idle | Confirmed (D-24b) |
 | IaC and CI/CD | OpenTofu; GitHub Actions with OIDC | Confirmed direction (D-24) |
 | WAF | Deferred during the pilot | Confirmed direction (D-24) |
@@ -261,9 +262,10 @@ Testing strategy: [`06-implementation-plan.md`](06-implementation-plan.md) §3. 
 
 ## 22. What remains open (full list in the register §2)
 
-After R7 **no founder decision is open** except one input. The five items R6 opened were decided in R7. What remains are gates and verifications, none completed:
+After R8 one input and one inconsistency are open; the five items R6 opened were decided in R7. What remains are these, the design review, and gates and verifications, none completed:
 - **Input:** legal entity name (D-33); the brand Menuly is confirmed.
-- **Under review:** the draft mechanisms in `prep/origin-resilience-design.md` (readiness-gated replacement, error-page hosting, menu fallback); the F4 local storage recommendation in the desk review.
+- **Open (register §2.4):** CloudTrail S3 data events on the logs bucket; doc 09 includes them, the founder's R8 message refers to a deferral not recorded anywhere.
+- **Under review:** the three mechanisms in `prep/origin-resilience-design.md` (ECS deploy, rollback and readiness-gated replacement; error-page hosting; menu and QR fallback).
 - **Cost condition (D-75a, D-81):** ECS must not cost more than plain EC2; checked in V1 (no ECS charge) and V3 (agent overhead fits `t4g.small`).
 - **Validation gates (D-24, sequence D-24a):** V1 Pricing Calculator; V2 technical validation; V3 benchmark; V4 EC2 replacement incl. Elastic IP, the origin certificate from Secrets Manager and the menu fallback; V5 database recovery with measured RPO/RTO; V6 rollback; V7 residual risks.
 - **Legal gates:** legal review (D-71); photography agreement and onboarding terms (D-22); FSSAI allergen list and disclaimer check (D-16); final retention values (D-49, D-31); entity name in contracts and notices (D-33); later analytics only after legal review (D-23 B); Sentry data transfer, if used (D-26).
@@ -302,6 +304,7 @@ Menuly is a multi-tenant SaaS with a managed content service, launching in Benga
 | 2026-12-10 | Updated for the founder's final decision round (R5): all remaining founder decisions confirmed (incl. Staff price updates, four internal roles, automatic pause at day 30, paid-lapse grace, offers in the pilot, two templates before the pilot, English/Kannada dashboards, FSSAI allergen list, infrastructure details D-24a/b and D-80, D-27 targets); only the legal entity name remains open. |
 | 2026-12-10 | Updated for the founder's R6 answers: D-81 (ECS on EC2, per-task roles), D-82 (deploy outage ≤ 30 s), D-83 (initial test targets, partly confirmed), requirements D-84–D-87 (health endpoints and readiness gating, static error pages, public menu fallback, private-key handling); open items D-24c, D-75a and the R6 parts of D-83, D-85, D-86. |
 | 2026-12-10 | Updated for the founder's R7 answers: D-24c (Secrets Manager for the origin certificate and key), D-75a (ECS service-update deploys, on condition that ECS costs no more than plain EC2), D-83 measurement conditions (targets now pass/fail), English error-page wording (D-85), QR fallback page during outages (D-86). No founder decision open except the legal entity name. |
+| 2026-12-11 | Updated for the founder's R8 message: D-88 (SeaweedFS for local development and integration tests; real S3 in AWS). Review fixes before design approval: ECS deploy, rollback, replacement and readiness clarified; fallback write guarantees; CloudFront no longer forwards the viewer `Host` (origin certificate and S3 fallback); cost estimates de-duplicated (production ≈ 79–103); CloudTrail data-events inconsistency opened (register §2.4). |
 
 **Main changes from the original handover** (history kept in the archive and in register §3):
 - Name: "Menu Content Studio" → working name "Menuly"; parent domain `menuly.co.in` decided.

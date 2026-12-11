@@ -1,8 +1,8 @@
 # V1 — AWS Pricing Calculator inputs (preparation draft)
 
-**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2. **V1 is not completed:** no figure here has been entered into or checked against the AWS Pricing Calculator, no AWS account was used, no resources were created and no costs were incurred. Quantities are planning assumptions taken from docs 09 and 10; they are not decisions. Unit prices are deliberately **not** stated: the calculator supplies them.
+**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2; revised 2026-12-11 (R8: double counting removed, CloudTrail data events separated, ECS and Secrets Manager rows). **V1 is not completed, and stays incomplete until the actual AWS Pricing Calculator estimate, its exports and the §7 comparison exist:** no figure here has been entered into or checked against the AWS Pricing Calculator, no AWS account was used, no resources were created and no costs were incurred. Quantities are planning assumptions taken from docs 09 and 10; they are not decisions. Unit prices are deliberately **not** stated: the calculator supplies them.
 
-**Purpose:** give the person running V1 every input needed to build one AWS Pricing Calculator estimate for the confirmed infrastructure (D-24, D-24a, D-24b, D-80, D-27), so the result can be compared with the doc 10 §0 estimate (production ≈ 82–102 USD/month; staging ≈ 15–30 USD/month).
+**Purpose:** give the person running V1 every input needed to build one AWS Pricing Calculator estimate for the confirmed infrastructure (D-24, D-24a, D-24b, D-80, D-27), so the result can be compared with the doc 10 §0 estimate (production ≈ 79–103 USD/month, revised in R8; staging ≈ 15–30 USD/month).
 
 ---
 
@@ -30,7 +30,7 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | | | Quantity / usage | 1 instance, 730 h/month (100%) | Auto Scaling group of one (no extra charge) |
 | | | Pricing strategy | On-Demand | |
 | | | CPU credits (T4g unlimited mode) | 0 surplus vCPU-hours (Low/Expected); 100 vCPU-hours (High) | Doc 10 §6.4: credit mode decided in T3; High covers sustained photo batches |
-| | | EBS root volume | gp3, 30 GB, baseline IOPS/throughput (3,000 / 125 MB/s) | Doc 10 §0 (20–30 GB); no snapshots (D-79) |
+| | | EBS root volume | gp3, 30 GB, baseline IOPS/throughput (3,000 / 125 MB/s) | ECS-optimized AMI default root volume (D-81); no snapshots (D-79) |
 | | | Data transfer out to internet | 1 GB/month | Origin → CloudFront is not internet egress; this covers OS/package traffic replies |
 | P2 | Amazon VPC | Public IPv4 addresses (in use) | 1 address × 730 h | Elastic IP for the direct origin (D-24) |
 | | | NAT gateway / interface endpoints | **0** | Doc 10 §3: public app subnet, S3 gateway endpoint (free) |
@@ -45,12 +45,12 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | | | HTTPS requests — India | 2.5 million/month | See §3 derivation |
 | | | Origin shield | Off | |
 | | | Invalidation paths | 50/month (within the free monthly allowance) | Targeted purge only (D-46) |
-| | | CloudFront Functions invocations | 2.5 million/month | Old-slug 301 redirect on viewer requests to the wildcard distribution (doc 03 §7.3) |
+| | | CloudFront Functions invocations | 2.5 million/month (upper bound: every request) | Wildcard: retired-slug 301 and host/slug check; menu, QR and dashboard API behaviours: viewer host header (origin-resilience design §5.4) |
 | | | CloudFront KeyValueStore reads | 2.5 million/month; 1 store, < 1 MB | Same function |
 | | | Real-time logs | Off | Standard logs to S3 only (doc 09) |
-| P5 | Amazon S3 Standard | Storage | 60 GB-month | Photos 20–30 GB (doc 10 §1) + versions + web bundles + 180-day logs + monthly exports |
-| | | PUT/COPY/POST/LIST requests | 100,000/month | Uploads, renditions, publish copies, log delivery |
-| | | GET/SELECT requests | 300,000/month | CloudFront cache misses for images and bundles |
+| P5 | Amazon S3 Standard | Storage | 60 GB-month | All S3 storage of the environment; breakdown in §2b (counted once) |
+| | | PUT/COPY/POST/LIST requests | 120,000/month | Uploads, renditions, publish copies, log delivery, ~20,000 fallback-copy writes (D-86) |
+| | | GET/SELECT requests | 320,000/month | CloudFront cache misses for images and bundles, ~20,000 `HeadObject` before fallback writes, nightly log reads |
 | | | Data transfer to CloudFront | 0 (no charge) | |
 | | | Versioning | On for the private bucket (included in storage figure) | Doc 03 §8 |
 | P6 | Amazon Route 53 | Hosted zones | 1 (`menuly.co.in`) | P8 |
@@ -59,26 +59,26 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | P7 | Amazon SES | Outbound emails | 3,000/month | Invitations, resets, review notifications (D-35), trial reminders (D-04) |
 | | | Attachments | 0 | |
 | | | Dedicated IPs | 0 | |
-| P8 | AWS KMS | Customer managed keys | 1 | TOTP secret encryption, SSM `SecureString` (D-24b) |
+| P8 | AWS KMS | Customer managed keys | 1 | TOTP secret encryption, SSM `SecureString` (D-24b), origin certificate secret (D-24c) |
 | | | Requests | 50,000/month | |
-| P9 | AWS Systems Manager | Parameter Store | Standard parameters, standard throughput; 1 advanced parameter **only if** the Let's Encrypt chain exceeds 4 KB (see desk review §6.1 item 5) | D-24b |
-| | | Run Command, Session Manager, Patch Manager | No charge for EC2 | D-75, D-76 |
+| P9 | AWS Systems Manager | Parameter Store | Standard parameters, standard throughput only (the origin certificate is in Secrets Manager, P16) | D-24b, D-24c |
+| | | Run Command (custom documents `Menuly-PullImage`, `Menuly-ReadinessCheck`), Session Manager, Patch Manager | No charge for EC2 | D-75a, D-76 |
 | P10 | Amazon ECR | Storage | 3 GB-month (last 20 releases) | D-75; basic scanning (D-76) |
 | | | Data transfer | 0 (same-region pull) | |
 | P11 | Amazon CloudWatch | Logs ingested | 3 GB/month | Doc 09 §10 (1–3 GB) |
-| | | Logs stored | 18 GB-month (180-day retention) | D-49 working value |
+| | | Logs stored | 18 GB-month (180-day retention) | D-49 working value; an upper bound if stored size is billed compressed (check in the calculator) |
 | | | Custom metrics | 30 | Doc 09 §10 |
 | | | Standard alarms | 20 | |
 | | | Dashboards | 1 | |
 | | | Synthetics canary runs | 8,640/month (one canary every 5 min) | Doc 09 §10 |
-| P12 | AWS CloudTrail | Management events | First trail (no charge) | D-70 |
-| | | S3 data events | 500,000/month (logs bucket only) | Doc 09 §10 |
+| P12 | AWS CloudTrail | Management events | First trail (no charge) | D-70; trail files stored in the logs bucket are in P5 |
+| P12b | AWS CloudTrail | S3 data events, logs bucket | **Enter as a separate line.** Expected 50,000/month, High 500,000/month (read events on `cloudfront/` and `origin/` only) | **Open (register §2.4):** doc 09 §5.4, §7.4, §10 and F17 include these events; the founder's R8 message refers to a decision deferring them, which is not in the register. Report the total with and without this line |
 | P13 | Amazon SNS | Email notifications | 500/month | Alarm emails |
 | P14 | Amazon EventBridge Scheduler | Invocations | < 1,000/month | Scheduled jobs that need AWS triggers, if any |
 | P15 | Amazon ECS (EC2 launch type) | Cluster, services, tasks | **No charge** for the EC2 launch type (AWS ECS pricing page, checked 2026-12-10); cost is the instance in P1. Keep Container Insights off; no Fargate, no ECS Managed Instances, no load balancer | D-81, D-75a: founder condition that ECS costs no more than plain EC2 (R7) |
 | P16 | AWS Secrets Manager | Secrets / API calls | 1 secret; ~5,000 API calls/month (API reads every few hours plus restarts) | D-24c, confirmed R7 (origin certificate and key); `origin-resilience-design.md` §2 |
 | P17 | AWS Lambda | Requests / duration | ~10 invocations/month, 512 MB, < 60 s each (certificate renewal) | D-24c (renewal function); expected within the free allowance (verify) |
-| P18 | Amazon S3 (fallback copy and error pages) | Storage / requests | < 0.1 GB; ~20,000 PUT/month (one per rendered snapshot and QR change); GETs only during outages | D-85, D-86 (R6); included in P5 storage, add the PUTs |
+| P18 | Amazon S3 (fallback copy and error pages) | — | **No separate entry:** storage, PUTs and HEADs are in P5 | D-85, D-86 |
 | P19 | Amazon CloudFront (origin groups, custom error responses) | — | No separate charge expected (verify); failover requests count as normal requests in P4 | D-85, D-86 (R6) |
 
 ## 2a. Staging group (D-24b: same shape as production, **stopped when idle**)
@@ -86,7 +86,7 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | # | Calculator service | Field | Expected input | Note |
 |---|---|---|---|---|
 | S1 | Amazon EC2 | `t4g.small`, On-Demand | **120 h/month** (Low 60 h, High 250 h) | Stopped outside test sessions |
-| | | EBS gp3 | 20 GB (billed while stopped) | |
+| | | EBS gp3 | 30 GB (billed while stopped) | ECS-optimized AMI default root volume |
 | S2 | Amazon VPC | Public IPv4 | 1 address × **730 h** | An allocated Elastic IP is billed while the instance is stopped |
 | S3 | Amazon RDS for PostgreSQL | `db.t4g.small`, Single-AZ | **120 h/month** (Low 60, High 250) | RDS restarts automatically after 7 days stopped; the schedule re-stops it |
 | | | Storage gp3 | 20 GB (billed while stopped) | |
@@ -98,7 +98,24 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | S8 | Amazon SES | Emails | 200/month | |
 | S9 | AWS Secrets Manager / Lambda | 1 secret; ~10 renewals/month | D-24c (separate staging secret and key, D-80) | |
 
-## 2b. Account-level group
+## 2b. Where each storage and logging cost is counted (no double counting)
+
+| Cost | Counted in | Not counted again in |
+|---|---|---|
+| Photos (originals, masters, renditions) and published renditions | P5 | — |
+| Web bundles, error pages, menu and QR fallback copy | P5 | P18 (no separate entry) |
+| CloudFront and origin access logs in S3 (180 days) | P5 storage; delivery PUTs in P5 | P11 (CloudWatch Logs is a different store) |
+| CloudTrail log files in S3 (1 year) | P5 storage | P12 / P12b (events only) |
+| Monthly portable exports in S3 | P5 | P3 |
+| Pre-migration manual RDS snapshots | P3 backup storage | P5 |
+| Application, RDS and Session Manager logs | P11 | P5 |
+| Database rows for events and ops tables | P3 storage (20 GB) | Doc 09 §10 (now 0 extra) |
+
+P5 60 GB-month (Expected) = photos 20–30 GB + noncurrent versions ≈ 5 GB + web bundles, error pages and fallback copy < 1 GB + CDN and origin logs 6–12 GB (1–2 GB/month kept 6 months) + CloudTrail files < 1 GB + exports 3–10 GB ≈ 35–59 GB, rounded up.
+
+In doc 10 §2 (corrected in R8) CloudTrail and log storage appear only in the observability line; before R8 they were also listed on their own rows.
+
+## 2c. Account-level group
 
 | # | Service | Input | Note |
 |---|---|---|---|
@@ -164,10 +181,11 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 
 | Group | Doc 10 estimate (USD/month) | Calculator Low | Calculator Expected | Calculator High | Notes |
 |---|---|---|---|---|---|
-| Production | ≈ 82–102 | | | | |
+| Production | ≈ 79–103 (≈ 82–102 before R8) | | | | |
 | Staging (stopped when idle) | ≈ 15–30 | | | | |
 | Account-level | ≈ 0 | | | | |
-| **Total** | **≈ 97–132** | | | | |
+| **Total** | **≈ 94–133** | | | | |
+| Of which CloudTrail S3 data events (P12b, open) | — | | | | Report separately until the founder decides |
 | Free tier effect (§6) | — | | | | |
 
 | Evidence | Value |

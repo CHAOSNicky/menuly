@@ -1,6 +1,6 @@
 # 07 — Decision Register
 
-**Last updated:** 2026-12-10, after the founder's answers on the R6 open items (R7).
+**Last updated:** 2026-12-11, after the founder's review questions on the origin-resilience designs (R8).
 **Rule:** an item is **Confirmed** only when the founder confirmed it explicitly. A selected direction does not complete its validation or legal gates; those are listed separately in §2 and are **not completed**.
 
 **Sources:**
@@ -11,6 +11,7 @@
 - **R5** — the founder's final decision round (2026-12-10). Every R5 question stated that the chosen answer would be recorded as **Confirmed**; where an answer changed an earlier confirmed decision, the founder was asked to confirm the change explicitly.
 - **R6** — the founder's answers to F1–F3 of the doc 10 §6 desk review (`prep/doc10-s6-desk-review.md`) and the four "small design gaps" requirements (2026-12-10). The designs that apply them are drafts for review in `prep/origin-resilience-design.md`.
 - **R7** — the founder's answers on the five items R6 left open (2026-12-10): error-page wording, origin-certificate storage, deploy mechanism (with a cost condition), measurement conditions and QR behaviour during an outage.
+- **R8** — the founder's message of 2026-12-11: SeaweedFS confirmed for local development and integration tests, and review questions on the three origin-resilience designs (which remain proposals until the founder approves them).
 
 Status values: **Confirmed** · **Partly confirmed** · **Open** · **Superseded**.
 
@@ -64,6 +65,7 @@ Status values: **Confirmed** · **Partly confirmed** · **Open** · **Superseded
 | D-85 | **Static error page** hosted separately from the EC2 application (S3, served through CloudFront), so customers and restaurant owners see a clear message when the origin is unavailable | Confirmed (requirement). Pages built in the repository; hosting design **[R]**. English wording as drafted confirmed (R7); Kannada, Hindi and Tamil versions to be reviewed before the pilot **[R]** (D-17/D-51) | R6; R7 #1 |
 | D-86 | **Public menu fallback:** preserve the last successfully published menu snapshot; appropriate CloudFront caching and error handling; evaluate stale-content serving during origin failures; test with an intentionally expired or evicted cache entry; serve the public menu during an origin outage where technically supported. Extends D-46 | Confirmed (requirement). Design **[R]** (S3 fallback copy + CloudFront origin failover) pending review; tests in doc 12 G6. **QR during an outage (R7, accepted):** `/q/{code}` serves a fallback page that leads to the current menu instead of the 302 in D-03, and those opens are counted from CloudFront logs instead of the API log | R6; R7 #5 |
 | D-87 | **Origin certificate and private key:** access restricted to the required deployment and application processes; private keys never in GitHub repositories or source code (CI check `make secrets-scan`). Storage: Secrets Manager (D-24c) | Confirmed | R6; R7 #2 |
+| D-88 | **Local S3-compatible storage:** **SeaweedFS** for local development and integration tests (docker compose; `testcontainers-go`). AWS staging and production use **real Amazon S3**. S3 behaviour that matters for security or correctness (presigned upload limits, versioning, origin access control, origin failover, conditional writes) is proven on staging against real S3, never only locally. Resolves desk review F4 | Confirmed | R8 |
 | D-26 | **Error tracking:** Sentry free Developer plan alongside CloudWatch **only if** current limits, terms and privacy settings are verified (one user, PII off, sampling); otherwise CloudWatch only. No paid plan without founder approval. CloudWatch logging does not wait | Confirmed (verification pending, §2.3) | R2; R5 |
 
 Note on D-74–D-79: the founder described these as previously agreed. No earlier record existed in this repository, so they are recorded from R2.
@@ -194,7 +196,13 @@ Note on D-74–D-79: the founder described these as previously agreed. No earlie
 
 ### 2.4 Open decisions
 
-None, except the open input in D-33 (legal entity name). The R6 items were decided in R7 (D-24c, D-75a, D-83, D-85, D-86). New questions found during implementation are added here and brought to the founder.
+Besides the open input in D-33 (legal entity name), one inconsistency found in R8 needs the founder. The R6 items were decided in R7 (D-24c, D-75a, D-83, D-85, D-86).
+
+| Question | Sources | Options | Needed before |
+|---|---|---|---|
+| CloudTrail S3 data events on the logs bucket | Doc 09 §5.4, §7.4, §10 and F17 (accepted plan, D-70) **include** them, so that every read of the CDN and origin logs (which contain IP addresses) is recorded. The founder's R8 message refers to an existing decision to **defer** object-level data events; no such decision is recorded in this register or any document | (a) Keep, limited to read events on `cloudfront/` and `origin/` (≈ 50,000 events/month expected, a few cents) **[R]**; (b) defer, and change doc 09 §5.4, §7.4, §10 and F17 so log reads are controlled by access policy only. V1 prices the line separately either way (P12b) | V1 comparison; T13 (F17) |
+
+New questions found during implementation are added here and brought to the founder.
 
 ## 3. Superseded statements
 
@@ -222,6 +230,7 @@ None, except the open input in D-33 (legal entity name). The R6 items were decid
 | Earlier `03` §4 | Separate registrable domain for public menus | Single parent domain (D-01) |
 | D-24b "cached in SSM" (origin certificate) | Origin certificate and key cached in SSM Parameter Store | Secrets Manager, readable only by the API task role (D-24c, R7) |
 | D-75 "through SSM Run Command" | Production deploys through SSM Run Command | ECS service update to a digest-pinned task definition; SSM Run Command for operations (D-75a, R7) |
+| Doc 06 T2 and test strategy "MinIO" | MinIO for local object storage | SeaweedFS locally; real S3 in AWS (D-88, R8) |
 | D-03 during an origin outage | Every QR open is a 302 logged by the API | During an origin outage only: fallback page, counted from CloudFront logs (D-86, R7) |
 | Earlier `08` §1 | Photos excluded from the first pilot | Photography included (D-66) |
 | Earlier `05` `menu_items.price_paise` | Single price field | Price collection (D-14, D-43) |

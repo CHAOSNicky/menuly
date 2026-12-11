@@ -26,8 +26,8 @@ services:
       retries: 10
 
   # S3-compatible object storage for local uploads and renditions.
-  # Doc 06 names MinIO, but official MinIO images are no longer published on
-  # Docker Hub; SeaweedFS (S3 API, Apache-2.0) is used instead pending review.
+  # SeaweedFS (S3 API, Apache-2.0) for local development and integration tests
+  # only (D-88). AWS staging and production use real Amazon S3.
   object-storage:
     image: chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
     command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json"]

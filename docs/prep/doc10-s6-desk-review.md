@@ -1,6 +1,6 @@
 # Doc 10 §6 — Infrastructure validation checklist: desk review (preparation draft)
 
-**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2. This is the **desk review** that D-24a requires before staging is built (T3). It checks each item of the doc 10 §6 checklist against the current design documents, and lists gaps and the evidence each item needs on staging. **It is not technical validation:** nothing was provisioned, tested or measured, and no item of V2–V6 is completed. Recommendations marked **[R]** are proposals, not decisions.
+**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2; revised 2026-12-11 (R8) so that no cell describes the pre-ECS design. Statuses in §2 are those of the original review; §2a gives the status after R6–R8. This is the **desk review** that D-24a requires before staging is built (T3). It checks each item of the doc 10 §6 checklist against the current design documents, and lists gaps and the evidence each item needs on staging. **It is not technical validation:** nothing was provisioned, tested or measured, and no item of V2–V6 is completed. Recommendations marked **[R]** are proposals, not decisions.
 
 **Sources reviewed:** doc 03 (architecture), doc 05 §7 (backups), doc 06 (T3–T15), doc 07 (D-24, D-24a, D-24b, D-27, D-46, D-75–D-80), doc 08 §4.8 (failure drills), doc 09 (observability), doc 10 §0, §6, §11–§13.
 
@@ -30,7 +30,7 @@
 2. **Deployment switch:** build a local container switch, or accept a brief dashboard outage per deploy and record it as a residual risk (doc 10 §6.7, §13).
 3. **Targets still labelled "proposal"** in §6: EC2 replacement time (≤ 10 min), 60-photo batch time (≤ 15 min) and API p95 during a batch (< 1.5 s). They need confirmation to be pass/fail criteria for V3 and V4.
 
-**Inconsistency to note:** doc 06 T2 names MinIO for local storage; official MinIO images are no longer published on Docker Hub, so the T2 skeleton uses SeaweedFS locally. This affects local development only, not AWS.
+**Inconsistency noted at review time, resolved:** doc 06 T2 named MinIO for local storage; SeaweedFS is now **Confirmed** for local development and integration tests, with real S3 in AWS (D-88, R8).
 
 ---
 
@@ -40,12 +40,12 @@
 
 | # | Checklist item | Design status | What the documents say | Gap / T3 design work | Evidence needed (gate) |
 |---|---|---|---|---|---|
-| 1 | Auto Scaling group (min = max = desired = 1) with EC2 and application health checks; launch template with IMDSv2 required | **Partly covered** | Doc 10 §13: Auto Scaling group of one | Without a load balancer, the Auto Scaling group has only EC2 status checks. An **application** health check needs its own mechanism. **[R]** an on-instance watchdog calls `autoscaling:SetInstanceHealth` (IAM-scoped to this group) after repeated `/healthz` failures; a CloudWatch alarm on the canary notifies the team. *Updated after R6:* the endpoints are now `/health/live` and `/health/ready` (D-84); under ECS on EC2 (D-81) the ECS container health check on `/health/live` restarts a hung task, and readiness gates the Elastic IP move on replacement (`origin-resilience-design.md` §3) | V4: kill the app process; instance replaced without manual action |
+| 1 | Auto Scaling group (min = max = desired = 1), health check type EC2; launch template with IMDSv2 required, hop limit 1, joins the ECS cluster | **Partly covered** | Doc 10 §13: Auto Scaling group of one | Without a load balancer, the Auto Scaling group uses EC2 status checks only (health check type EC2). *Updated R8:* application health is handled inside the instance by ECS (D-81): the container health check on `/health/live` (D-84) replaces a hung task. A launch lifecycle hook gates traffic on `/health/ready` before the Elastic IP moves (`origin-resilience-design.md` §3.5). The earlier watchdog idea is dropped; the canary alarm remains | V4: kill the app process; instance replaced without manual action |
 | 2 | Terminate the instance during traffic; measure time to healthy (target proposal ≤ 10 min) | **Partly covered** | Target is a **proposal** in doc 10 §6 | Target needs founder confirmation to be pass/fail | V4: timed termination drill |
-| 3 | New instance bootstraps with no manual steps: image by digest from ECR, configuration from SSM, starts API and worker | **Partly covered** | D-75: approved release digest recorded in SSM; never "latest" | T3 must choose **[R]**: Amazon Linux 2023 arm64 AMI; API and worker as two containers of the same image under systemd; config and secrets read from SSM Parameter Store at start | V4: boot log shows digest pulled and both modes healthy |
+| 3 | New instance needs no manual steps: joins the ECS cluster; ECS starts API and worker from the current task definitions (image by digest) | **Partly covered** | D-75: approved release digest recorded in SSM; never "latest" | *Updated R8* **[R]**: ECS-optimized Amazon Linux 2023 arm64 AMI; the instance joins the ECS cluster and ECS starts the `api` and `worker` services' current task definitions (image by digest); the boot script only gates readiness and moves the Elastic IP. Each task reads its configuration from SSM Parameter Store with its own task role; only the API task reads the origin certificate from Secrets Manager (D-24c). Design: `origin-resilience-design.md` §3.2, §3.5 | V4: ECS events show both services started from the current revisions; readiness passed before the Elastic IP moved |
 | 4 | Stable origin address after replacement (Elastic IP re-associated or origin DNS updated) | **Partly covered** | D-24: Elastic IP; D-24b: origin hostname | CloudFront custom origins take a **domain name**, not an IP: an origin hostname (e.g. `origin.menuly.co.in` and `origin.staging.menuly.co.in`) points at the Elastic IP. Boot script re-associates the Elastic IP; IAM permission `ec2:AssociateAddress` scoped to that allocation **[R]** | V4: CloudFront reaches the new instance with no CloudFront change |
-| 5 | Origin TLS survives replacement without rate-limit risk | **Partly covered** | D-24b: Let's Encrypt via DNS-01 through Route 53, cached in SSM, renewal monitored | (a) SSM **standard** parameters hold 4 KB; a full chain plus key may exceed it. **[R]** ECDSA P-256 key; store key and full chain as separate `SecureString` parameters; use an advanced parameter only if still too large (small monthly charge, V1 P9). (b) Scope the Route 53 permission to TXT records for `_acme-challenge.<origin host>` only. (c) Renewal writes back to SSM; a days-to-expiry metric with an alarm. (d) Confirm CloudFront trusts the Let's Encrypt chain and validates the origin name | V4: replacement reuses the cached certificate; forced renewal works; alarm fires on a near-expiry test certificate |
-| 6 | During replacement, public menus keep serving (`stale-if-error`); dashboards show a clear error, not a hang | **Gap** (dashboards) / Covered (menus, D-46) | D-46: 24 h `stale-if-error` on the menu API | (a) Dashboards: set CloudFront origin connection timeout and attempts low **[R]** (e.g. 5 s × 2) and custom error responses for 502/503/504 to a static "temporarily unavailable" page. (b) `stale-if-error` serves only objects still in the edge cache; rarely requested menus may have been evicted. The V2 drill must measure this for a low-traffic test restaurant | V2: origin-down drill (doc 08 drill 3) for a busy and a quiet menu; dashboard error page shown within the timeout |
+| 5 | Origin TLS survives replacement without rate-limit risk | **Partly covered** | D-24b: Let's Encrypt via DNS-01 through Route 53, renewal monitored; *storage amended by D-24c (R7): Secrets Manager* | *Updated R8:* (a) one Secrets Manager secret per environment holds chain and key (64 KB limit, so no size issue); readable only by the API task role, written only by the rotation function; resource policy denies everyone else; created by OpenTofu without a value. (b) The rotation function holds the Route 53 permission, limited to TXT records for `_acme-challenge.<origin host>`; the instance holds none. (c) Days-to-expiry metric and alarm; rotation-failure alarm. (d) Confirm CloudFront trusts the Let's Encrypt chain and validates the origin name; the viewer `Host` is not forwarded, so the certificate needs only the origin host name (`origin-resilience-design.md` §2.3, §5.4) | V4: replacement reads the current secret version; forced rotation picked up without restart; other roles denied; alarm fires on a near-expiry test certificate |
+| 6 | During replacement, public menus keep serving (`stale-if-error`); dashboards show a clear error, not a hang | **Gap** (dashboards) / Covered (menus, D-46) | D-46: 24 h `stale-if-error` on the menu API | (a) Dashboards: set CloudFront origin connection timeout and attempts low **[R]** (e.g. 5 s × 2) and custom error responses for 502/503/504 to a static "temporarily unavailable" page. (b) `stale-if-error` serves only objects still in the edge cache; rarely requested menus may have been evicted. The V2 drill must measure this for a low-traffic test restaurant. *Updated R8:* designed as D-85 (error pages) and D-86 (S3 fallback through an origin group), `origin-resilience-design.md` §4–§5 | V2: origin-down drill (doc 08 drill 3) for a busy and a quiet menu; dashboard error page shown within the timeout |
 | 7 | (A) Task replacement behind an ALB | **Not applicable** | Fargate not chosen (D-24) | — | — |
 
 ### 6.2 Stateless application deployment
@@ -62,7 +62,7 @@
 | # | Checklist item | Design status | What the documents say | Gap / T3 design work | Evidence needed |
 |---|---|---|---|---|---|
 | 1 | No business data on instance disks; root volume `DeleteOnTermination` acceptable | **Covered** | D-79 | — | V4: replacement loses no data |
-| 2 | Logs leave the host continuously | **Partly covered** | Doc 09: CloudWatch Logs | Choose the shipping method **[R]**: Docker `awslogs` driver (no agent) for container logs; CloudWatch agent for system logs. A few seconds of buffered logs can be lost on abrupt termination: record as accepted | V4: logs up to termination visible |
+| 2 | Logs leave the host continuously | **Partly covered** | Doc 09: CloudWatch Logs | Choose the shipping method **[R]**: the `awslogs` log driver in the ECS task definitions (no agent) for container logs; CloudWatch agent for system logs. A few seconds of buffered logs can be lost on abrupt termination: record as accepted | V4: logs up to termination visible |
 | 3 | S3 versioning on the private bucket; deletes need the platform-admin role | **Covered** | Doc 03 §8: versioning on | Add **[R]**: Block Public Access on every bucket; bucket policies deny non-TLS requests; application roles have no `s3:DeleteObject` outside `quarantine/` (lifecycle handles expiry) | V2: policy review |
 | 4 | (B, staging only) PostgreSQL in a container | **Not applicable** | D-24b: staging uses RDS (same shape as production) | — | — |
 
@@ -72,7 +72,7 @@
 |---|---|---|---|---|---|
 | 1 | (V3) Benchmark on `t4g.small`: 50 MP HEIC and 12 MP JPEG through validation and all renditions; time and peak memory | **Partly covered** | Doc 03 §8: 50 MP limit; renditions 320/640/1280 WebP + JPEG (D-30) | Desk estimate: a fully decoded 50 MP image is ~200 MB in memory; HEIC decoding may need several times that. With 2 GiB shared with the API, one large image at a time is plausible; two may not be. Benchmark decides | V3 |
 | 2 | Batch: 60 photos processed within a recorded time (proposal ≤ 15 min) without API p95 exceeding 1.5 s | **Gap** (targets) | Both targets are **proposals** | Founder confirmation needed for pass/fail | V3 |
-| 3 | Container memory limits for API and worker separately | **Partly covered** | Not specified | **[R]** API 512 MB, worker 1 GB, leaving the rest for the OS; tune after V3 | V3 |
+| 3 | Container memory limits for API and worker separately | **Partly covered** | Not specified | **[R]** ECS task memory hard limits: API 512 MiB, worker 1 GiB, migration task 128 MiB, leaving the rest for the OS and the ECS agent; tune after V3 (`origin-resilience-design.md` §3.2) | V3 |
 | 4 | Worker concurrency limit; oversized images rejected before decode | **Covered** (pixel limit) / Partly (concurrency) | Doc 03 §8: pixel limit before decode | **[R]** worker concurrency 1 for images above 24 MP, 2 otherwise | V3 |
 | 5 | Burstable CPU credits monitored; unlimited-mode surcharges or throttling understood and alarmed | **Partly covered** | Doc 10 §0 notes the risk | Choose credit mode **[R]**: unlimited (no throttling) with an alarm on surplus-credit charges; V1 High scenario prices 100 surplus vCPU-hours | V3; V1 |
 
@@ -102,11 +102,23 @@
 | # | Checklist item | Design status | What the documents say | Gap / T3 design work | Evidence needed |
 |---|---|---|---|---|---|
 | 1 | Images tagged by git SHA, referenced by digest; last N releases kept in ECR | **Partly covered** | D-75 digests | **[R]** ECR lifecycle policy: keep the last 20 release images; tag immutability on | V6 |
-| 2 | SSM Run Command deploys with manual production approval; local container switch **or** accepted brief outage | **Gap** (choice) | D-75; doc 10 §6.7 | **Founder decision needed:** (a) a local reverse proxy that starts the new container, health-checks it and switches (old container kept for instant rollback), or (b) accept a brief dashboard outage per deploy (public menus covered by `stale-if-error`) and record the risk. **[R]** (b) for the pilot if measured outage ≤ 30 s, else (a) | V6: timed deploy |
+| 2 | SSM Run Command deploys with manual production approval; local container switch **or** accepted brief outage | **Gap** (choice) | D-75; doc 10 §6.7 | Options at review time: (a) a local switch with the old version kept for instant rollback, or (b) accept a brief dashboard outage per deploy. *Decided:* D-82 (b if measured ≤ 30 s, else a) and D-75a (ECS service update, not SSM Run Command). Under ECS, (a) means two API services and a host port redirect (`origin-resilience-design.md` §3.7); the deploy and rollback sequence is in §3.3–3.4 | V6: timed deploy |
 | 3 | Migrations as a separate controlled job before the new version | **Covered** | D-75; T2 ships `menuly migrate up` | Migration job uses separate migrator credentials from SSM (doc 03 §6.2 DB roles) | V6 |
 | 4 | Expand/contract migrations | **Covered** | D-75 | **[R]** later CI check: previous release's tests run against the new schema | V6 |
 | 5 | Manual rollback drill ≤ 15 min | **Covered** | Doc 08 failure drill 5 (accepted, D-65) | — | V6 |
-| 6 | Replacement always uses the approved release recorded in SSM | **Partly covered** | D-75 **[R]** | Boot script reads the digest parameter; deploy updates it only after a healthy start | V4 + V6 |
+| 6 | Replacement always uses the approved release (the ECS service's current task definition revision) | **Partly covered** | D-75, D-75a | *Updated R8:* the approved release is the ECS service's current task definition revision (digest-pinned); a replacement instance receives it from ECS; no separate digest parameter in SSM (`origin-resilience-design.md` §3.4) | V4 + V6 |
+
+### 2a. Status after R6–R8 (items whose status changed)
+
+| Item | At review (2026-12-10) | Now | Basis |
+|---|---|---|---|
+| 6.1-2 Replacement time target | Partly covered | **Covered** (target and conditions confirmed) | D-83 |
+| 6.1-6 Dashboards during replacement | Gap | **Partly covered** (pages built; hosting and fallback designed, pending approval) | D-85, D-86 |
+| 6.4-2 Batch targets | Gap | **Covered** (targets and conditions confirmed) | D-83 |
+| 6.5-4 IAM separation | Gap | **Partly covered** (ECS task roles confirmed; hop limit 1 and bridge mode designed) | D-81 |
+| 6.7-2 Deploy switch | Gap | **Partly covered** (threshold and mechanism confirmed; sequence designed) | D-82, D-75a |
+
+Totals now: 17 covered, 18 partly covered, 0 gaps, 2 not applicable (37 items). "Covered" still means design only; no staging evidence exists for any item.
 
 ---
 
@@ -117,7 +129,7 @@
 | F1 | IAM separation of API and worker on one instance (§6.5 item 4) | (a) ECS on EC2 with per-task roles; (b) one shared role, record risk; (c) custom credential brokering | (a) | T3 design (instance bootstrap) |
 | F2 | Deployment switch (§6.7 item 2) | (a) local container switch; (b) brief outage accepted and recorded | (b) if measured ≤ 30 s, else (a) | T3/T4 deploy design; V6 pass/fail |
 | F3 | Proposed targets in §6 | Confirm or change: replacement ≤ 10 min; 60-photo batch ≤ 15 min; API p95 < 1.5 s during the batch | Confirm as proposed | V3, V4 pass/fail |
-| F4 | Local object storage in docker compose (development only) | SeaweedFS (as in T2) or another S3-compatible emulator | Keep SeaweedFS; update doc 06 T2 wording at the next documentation pass | Nothing in AWS |
+| F4 | Local object storage in docker compose (development only) | SeaweedFS (as in T2) or another S3-compatible emulator | Keep SeaweedFS | Nothing in AWS. **Confirmed: D-88 (R8)** |
 
 **Founder answers (R6, 2026-12-10), recorded in the register:**
 - **F1:** recommendation accepted, ECS on EC2 with per-task roles and IMDS hop limit 1 → **D-81, Confirmed**. This raised an inconsistency with D-75 ("SSM Run Command" deploys), recorded as **open D-75a**.
@@ -136,15 +148,15 @@
 | LocalStack | Current images need an account and auth token; free tier is for non-commercial use | Not recommended (account and likely cost) |
 | Garage | Maintained, light; no bucket versioning or bucket policies | Not recommended (Menuly uses versioning) |
 | RustFS | Broadest S3 coverage on paper; young, maturity reports differ | Reconsider after the pilot |
-| **SeaweedFS** | Maintained, Apache-2.0, official image pinned by digest in T2; broad S3 API with some limits | **Recommended [R]** |
+| **SeaweedFS** | Maintained, Apache-2.0, official image pinned by digest in T2; broad S3 API with some limits | **Confirmed (D-88, R8)** |
 
-Recommendation [R]: keep SeaweedFS. Whatever the emulator, S3 behaviours that matter for security (presigned upload size limits, versioning, origin access control, origin failover) are proven against real S3 on staging (V2, G6), never only locally. When upload code exists (T9), a local test checks whether SeaweedFS rejects an oversized presigned upload; if it does not, that test runs on staging only. Awaiting the founder's confirmation.
+**Founder answer (R8, 2026-12-11): SeaweedFS confirmed** for local development and integration tests; AWS staging and production use real S3 (D-88). Whatever the emulator, S3 behaviours that matter for security (presigned upload size limits, versioning, origin access control, origin failover) are proven against real S3 on staging (V2, G6), never only locally. When upload code exists (T9), a local test checks whether SeaweedFS rejects an oversized presigned upload; if it does not, that test runs on staging only. The same applies to S3 conditional writes used by the menu fallback (D-86).
 
 ## 4. Gate mapping after this desk review
 
 | Gate | Desk-review input | Status |
 |---|---|---|
-| V1 | `v1-pricing-calculator-inputs.md` | **Not completed** (inputs prepared) |
+| V1 | `v1-pricing-calculator-inputs.md` | **Not completed** (inputs prepared and revised in R8; no calculator estimate, export or comparison yet; CloudTrail data events open) |
 | V2 | §6.1 items 4–6, §6.2, §6.3, §6.5, §6.6 items 1–3, 5 | **Not completed** |
 | V3 | §6.4 | **Not completed**; targets and conditions confirmed (D-83); ECS agent overhead measured (D-75a cost condition) |
 | V4 | §6.1 items 1–5, §6.3 items 1–2; readiness gating (D-84), menu fallback (D-86) | **Not completed**; target and conditions confirmed (D-83); certificate in Secrets Manager (D-24c) |
