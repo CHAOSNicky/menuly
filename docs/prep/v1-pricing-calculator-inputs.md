@@ -1,6 +1,6 @@
 # V1 — AWS Pricing Calculator inputs (preparation draft)
 
-**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2; revised 2026-12-11 (R8: double counting removed, ECS and Secrets Manager rows; R9: CloudTrail data events decided; R10: temporary replacement capacity as its own lines P1b and S1b; R12: disk-usage metric and alarm for the image cache, so 31 custom metrics and 23 alarms in production, 11 metrics and 6 alarms in staging). **Awaiting the founder's review and explicit acceptance;** T3 stays blocked until then (D-24a). **V1 is not completed, and stays incomplete until the actual AWS Pricing Calculator estimate, its exports and the §7 comparison exist:** no figure here has been entered into or checked against the AWS Pricing Calculator, no AWS account was used, no resources were created and no costs were incurred. Quantities are planning assumptions taken from docs 09 and 10; they are not decisions. Unit prices are deliberately **not** stated: the calculator supplies them.
+**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2; revised 2026-12-11 (R8: double counting removed, ECS and Secrets Manager rows; R9: CloudTrail data events decided; R10: temporary replacement capacity as its own lines P1b and S1b; R12: disk-usage metric and alarm for the image cache, so 31 custom metrics and 23 alarms in production, 11 metrics and 6 alarms in staging; R16: CloudTrail data events split per environment, billable Route 53 queries separated from free alias queries, production and staging KMS keys explicit, and a monitoring and edge inventory (§2d) that replaces the earlier metric and alarm counts). **Awaiting the founder's review and explicit acceptance;** T3 stays blocked until then (D-24a). **V1 is not completed, and stays incomplete until the actual AWS Pricing Calculator estimate, its exports and the §7 comparison exist:** no figure here has been entered into or checked against the AWS Pricing Calculator, no AWS account was used, no resources were created and no costs were incurred. Quantities are planning assumptions taken from docs 09 and 10; they are not decisions. Unit prices are deliberately **not** stated: the calculator supplies them.
 
 **Purpose:** give the person running V1 every input needed to build one AWS Pricing Calculator estimate for the confirmed infrastructure (D-24, D-24a, D-24b, D-80, D-27), so the result can be compared with the doc 10 §0 estimate (production ≈ 79–103 USD/month, revised in R8; staging ≈ 15–30 USD/month).
 
@@ -14,7 +14,7 @@
 4. Pricing model: **On-Demand** everywhere. Do not apply Savings Plans or Reserved Instances in the baseline (§5 prices them as an option).
 5. Hours per month: **730** for always-on resources.
 6. Enter the **Expected** column first; then save copies of the estimate for **Low** and **High** (§4).
-7. Record free-tier effects separately (§6): the calculator may not apply them, and they may not apply to this account.
+7. **Enter full quantities; never subtract a free tier or credit in the baseline.** Free-tier effects and credits are recorded only in §6 and the "Free tier effect" row of §7, outside the baseline comparison: the calculator may not apply them, and they may not apply to this account. Items whose **published price** is zero (for example Route 53 alias queries to CloudFront) are not free-tier benefits; they are simply not entered (§6).
 8. Export the estimate (shareable link + CSV/PDF) and attach it to the D-24 decision record as V1 evidence, with the date and the person who ran it.
 9. Fill in §7 (comparison) and return the sheet for founder review. V1 passes only when the founder accepts the verified figures (D-24a).
 
@@ -49,40 +49,43 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | | | HTTPS requests — India | 2.5 million/month | See §3 derivation |
 | | | Origin shield | Off | |
 | | | Invalidation paths | 50/month (within the free monthly allowance) | Targeted purge only (D-46) |
-| | | CloudFront Functions invocations | 2.5 million/month (upper bound: every request) | Wildcard: retired-slug 301 and host/slug check; menu, QR and dashboard API behaviours: viewer host header (origin-resilience design §5.4) |
-| | | CloudFront KeyValueStore reads | 2.5 million/month; 1 store, < 1 MB | Same function |
+| | | CloudFront Functions invocations | 2.5 million/month (upper bound) | A request runs at most one viewer-request function, so invocations ≤ requests (§2d): wildcard menu function (retired-slug 301 and host/slug check) ≤ 2.25 M; dashboard API behaviours on `app.` and `admin.` (viewer host header) ≈ 0.1 M; QR behaviour on the apex ≤ 0.09 M (origin-resilience design §5.4) |
+| | | CloudFront KeyValueStore | 1 store (< 1 MB); reads ≤ **2.25 million/month** | Only the wildcard function reads the store (retired-slug map, D-02); the other functions do not, so reads follow wildcard invocations, not all invocations |
 | | | Real-time logs | Off | Standard logs to S3 only (doc 09) |
 | P5 | Amazon S3 Standard | Storage | 60 GB-month | All S3 storage of the environment; breakdown in §2b (counted once) |
 | | | PUT/COPY/POST/LIST requests | 120,000/month | Uploads, renditions, publish copies, log delivery, ~20,000 fallback-copy writes (D-86) |
 | | | GET/SELECT requests | 320,000/month | CloudFront cache misses for images and bundles, ~20,000 `HeadObject` before fallback writes, nightly log reads |
 | | | Data transfer to CloudFront | 0 (no charge) | |
 | | | Versioning | On for the private bucket (included in storage figure) | Doc 03 §8 |
-| P6 | Amazon Route 53 | Hosted zones | 1 (`menuly.co.in`) | P8 |
-| | | Standard queries | 3 million/month | Alias queries to CloudFront are free; still enter the total |
+| P6 | Amazon Route 53 | Hosted zones | 1 (`menuly.co.in`), **shared by production and staging; entered once, here** | P8. Staging host names are records in this zone (D-45), so staging adds no hosted zone (no Route 53 line in §2a) |
+| | | **Standard queries (billable)** | **0.1 million/month** (Low 0.05 M, High 1 M) | Non-alias records only: the origin host names `origin.` and `origin.staging.` (A records to the Elastic IPs, resolved by CloudFront when it connects to the origin), mail records (MX, SPF and DMARC TXT, SES DKIM CNAMEs) queried by mail servers, and ACM and `_acme-challenge` validation records. Includes staging's few queries |
+| | | Alias queries to CloudFront (no charge) | ~3 million/month — **do not enter** | Apex, `app.`, `admin.`, wildcard menus and the staging aliases are alias records to CloudFront distributions; AWS publishes no charge for alias queries to CloudFront. Recorded for information only: a zero published price, not a free-tier benefit |
 | | | Health checks | 0 | |
 | P7 | Amazon SES | Outbound emails | 3,000/month | Invitations, resets, review notifications (D-35), trial reminders (D-04) |
 | | | Attachments | 0 | |
 | | | Dedicated IPs | 0 | |
-| P8 | AWS KMS | Customer managed keys | 1 | TOTP secret encryption, SSM `SecureString` (D-24b), origin certificate secret (D-24c) |
-| | | Requests | 50,000/month | |
+| P8 | AWS KMS (production) | Customer managed keys | **1 production key** (symmetric, e.g. `menuly-production`) | Separate keys per environment (D-80); the staging key is S7. Uses: TOTP secret encryption, SSM `SecureString` (D-24b), the origin certificate secret (D-24c). Other encryption at rest (RDS, EBS, S3, CloudWatch Logs) uses AWS managed or AWS owned keys as documented (doc 10 §2), with no monthly key charge; whether AWS charges requests made to AWS managed keys on your behalf: verify in the calculator |
+| | | Requests | 50,000/month | Decrypts for SSM parameters and the origin secret at task start and on re-reads, and TOTP checks at sign-in; generous for the pilot |
+| | | Automatic key rotation | Not entered | If enabled in T3, the monthly charge of a rotated key rises after each of its first two annual rotations (verify); no effect in the first pilot year |
 | P9 | AWS Systems Manager | Parameter Store | Standard parameters, standard throughput only (the origin certificate is in Secrets Manager, P16) | D-24b, D-24c |
 | | | Run Command (custom documents `Menuly-PullImage`, `Menuly-ReadinessCheck`), Session Manager, Patch Manager | No charge for EC2 | D-75a, D-76 |
 | P10 | Amazon ECR | Storage | 3 GB-month (last 20 releases) | D-75; basic scanning (D-76) |
 | | | Data transfer | 0 (same-region pull) | |
 | P11 | Amazon CloudWatch | Logs ingested | 3 GB/month | Doc 09 §10 (1–3 GB) |
 | | | Logs stored | 18 GB-month (180-day retention) | D-49 working value; an upper bound if stored size is billed compressed (check in the calculator) |
-| | | Custom metrics | 31 | Doc 09 §10 (30) plus the disk-usage metric for the image cache (design §3.3) |
-| | | Standard alarms | 23 | Includes the two interrupted-replacement alarms (design §3.8.4) and the disk-usage alarm (design §3.3) |
-| | | Auto Scaling group metrics | Enabled on the production and staging groups (1-minute) | Drive the interrupted-replacement alarms; record any charge the calculator shows (expected none) |
+| | | Custom metrics | **35** | Inventory in §2d (doc 09 EMF ≈ 30 plus 5 named metrics) |
+| | | Standard alarms | **24** | Inventory in §2d |
+| | | Auto Scaling group metrics | Enabled on this group (1-minute); not entered | No published charge (verify); the staging group is the same (S6). Drive the interrupted-replacement alarm |
 | | | Dashboards | 1 | |
-| | | Synthetics canary runs | 8,640/month (one canary every 5 min) | Doc 09 §10 |
+| | | Synthetics canary runs | 8,640/month (one canary every 5 min) | Doc 09 §10; production only. Its underlying Lambda is P17b; its logs are inside "Logs ingested"; its artifacts are in P5 |
 | P12 | AWS CloudTrail | Management events | First trail (no charge) | D-70; trail files stored in the logs bucket are in P5 |
-| P12b | AWS CloudTrail | S3 data events | **Included in the baseline.** Read-only `GetObject` on `cloudfront/` and `origin/` of the production and staging logs buckets only: Expected 50,000/month, High 500,000/month. No data events on any other bucket or prefix | **D-89, Confirmed (R9)**. Volume is mainly the nightly `analytics.cdn_rollup` reads (3 days of log files per night) |
+| P12b | AWS CloudTrail (production) | S3 data events | **Included in the baseline. Production logs bucket only:** read-only `GetObject` on `cloudfront/` and `origin/`: **Expected 45,000/month** (Low 20,000, High 450,000). Staging is S10; no data events on any other bucket or prefix | **D-89, Confirmed (R9)**. Volume is mainly the nightly `analytics.cdn_rollup` reads (3 days of log files per night). One trail in the account (D-70, D-80) records both environments, but each environment's events are entered once, on its own line; together 50,000/month Expected, as in doc 09 §10 |
 | P13 | Amazon SNS | Email notifications | 500/month | Alarm emails |
 | P14 | Amazon EventBridge Scheduler | Invocations | < 1,000/month | Scheduled jobs that need AWS triggers, if any |
 | P15 | Amazon ECS (EC2 launch type) | Cluster, services, tasks | **No charge** for the EC2 launch type (AWS ECS pricing page, checked 2026-12-10); cost is the instance in P1. Keep Container Insights off; no Fargate, no ECS Managed Instances, no load balancer | D-81, D-75a: founder condition that ECS costs no more than plain EC2 (R7) |
 | P16 | AWS Secrets Manager | Secrets / API calls | 1 secret; ~5,000 API calls/month (API reads every few hours plus restarts) | D-24c, confirmed R7 (origin certificate and key); `origin-resilience-design.md` §2 |
-| P17 | AWS Lambda | Requests / duration | ~10 invocations/month, 512 MB, < 60 s each (certificate renewal) | D-24c (renewal function); expected within the free allowance (verify) |
+| P17 | AWS Lambda | Requests / duration | ~10 invocations/month, 512 MB, < 60 s each (certificate renewal) | D-24c (renewal function). Enter the full usage; a free allowance belongs only in §6 |
+| P17b | AWS Lambda (canary runtime) | Requests / duration | 8,640 invocations/month, ~30 s each, at the canary's configured memory (about 1 GB; check) | Synthetics canaries run on Lambda in the account; AWS lists Lambda, S3 and CloudWatch Logs as charged in addition to canary runs (verify on the CloudWatch pricing page; enter only if charged separately). Basis: each run loads `/q/{code}` and the snapshot for 10 pilot restaurants (doc 09 §5.5) |
 | P18 | Amazon S3 (fallback copy and error pages) | — | **No separate entry:** storage, PUTs and HEADs are in P5 | D-85, D-86 |
 | P19 | Amazon CloudFront (origin groups, custom error responses) | — | No separate charge expected (verify); failover requests count as normal requests in P4 | D-85, D-86 (R6) |
 
@@ -98,11 +101,13 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | | | Storage gp3 | 20 GB (billed while stopped) | |
 | | | Backup storage | 0 GB beyond free allowance | |
 | S4 | Amazon CloudFront | Data transfer / requests | 1 GB, 50,000 requests | Staging distributions (`*.staging`, `app.staging`, `admin.staging`, `staging.`) |
+| | | CloudFront Functions / KeyValueStore | ≤ 50,000 invocations; 1 staging store, reads ≤ 45,000 | Same rules as P4: one function per request at most; only the wildcard function reads the store |
 | S5 | Amazon S3 | Storage / requests | 5 GB-month; 10,000 PUT; 20,000 GET | |
-| S6 | Amazon CloudWatch | Logs / metrics / alarms | 0.5 GB; 11 metrics; 6 alarms | No canary on staging |
-| S7 | AWS KMS | Keys | 1 (separate staging key, D-80) | |
+| S6 | Amazon CloudWatch | Logs / metrics / alarms | 0.5 GB logs; **6 metric-months** (the 35 metrics of §2d, sent only while staging runs: 35 × 120 h / 730 h; High 12); **6 alarms** (§2d) | Metrics are charged pro rata by the hours they are sent (verify); alarms are charged whether or not data arrives. No canary on staging. Auto Scaling group metrics: no published charge (verify) |
+| S7 | AWS KMS (staging) | Customer managed keys / requests | **1 staging key** (e.g. `menuly-staging`); 10,000 requests/month | Separate from the production key (D-80); same uses as P8. Requests while staging runs and during tests |
 | S8 | Amazon SES | Emails | 200/month | |
 | S9 | AWS Secrets Manager / Lambda | 1 secret; ~10 renewals/month | D-24c (separate staging secret and key, D-80) | |
+| S10 | AWS CloudTrail (staging) | S3 data events | **Staging logs bucket only:** read-only `GetObject` on `cloudfront/` and `origin/`: **Expected 5,000/month** (Low 2,000, High 50,000) | D-89. Staging is stopped when idle, so its rollup runs and log volume are a fraction of production's. Not counted in P12b |
 
 ## 2b. Where each storage and logging cost is counted (no double counting)
 
@@ -117,7 +122,7 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | Application, RDS and Session Manager logs | P11 | P5 |
 | Database rows for events and ops tables | P3 storage (20 GB) | Doc 09 §10 (now 0 extra) |
 
-P5 60 GB-month (Expected) = photos 20–30 GB + noncurrent versions ≈ 5 GB + web bundles, error pages and fallback copy < 1 GB + CDN and origin logs 6–12 GB (1–2 GB/month kept 6 months) + CloudTrail files < 1 GB + exports 3–10 GB ≈ 35–59 GB, rounded up.
+P5 60 GB-month (Expected) = photos 20–30 GB + noncurrent versions ≈ 5 GB + web bundles, error pages and fallback copy < 1 GB + CDN and origin logs 6–12 GB (1–2 GB/month kept 6 months) + CloudTrail files < 1 GB + canary artifacts < 1 GB (screenshots only on failure) + exports 3–10 GB ≈ 35–60 GB, rounded up.
 
 In doc 10 §2 (corrected in R8) CloudTrail and log storage appear only in the observability line; before R8 they were also listed on their own rows.
 
@@ -128,6 +133,52 @@ In doc 10 §2 (corrected in R8) CloudTrail and log storage appear only in the ob
 | A1 | AWS Budgets | 2 budgets (production, staging), no budget actions | D-78; check whether budgets carry a charge |
 | A2 | IAM Identity Center, IAM, GitHub OIDC | No charge | D-74 |
 | A3 | AWS WAF, GuardDuty, Inspector, Config, Cost Anomaly Detection | **Not included** (deferred, D-24, D-76) | Priced only as toggles (§5) |
+
+## 2d. Monitoring and edge inventory (counted once each)
+
+**Custom metrics (production; each is one metric with the environment and Auto Scaling group as its only dimensions):**
+
+| Source | Metrics | Count |
+|---|---|---|
+| Doc 09 EMF metrics: API requests, p95 latency and 5xx by route group; publications; jobs and oldest job age; propagation probe; reconciliation; logins and throttles | Doc 09 §10 estimate; the exact list is fixed in T4, and this count follows it | 30 |
+| CloudWatch agent: memory used (doc 09 §6) | `mem_used_percent` | 1 |
+| CloudWatch agent: root file system used (design §3.3) | `disk_used_percent` | 1 |
+| Origin certificate days to expiry, emitted by the API (design §2.3) | | 1 |
+| Menu fallback write failures (design §5.3; doc 09 `public_snapshot.fallback_write_failed`) | | 1 |
+| Replacement run-record age (design §3.8.4) | Publisher not yet designed (see the note below) | 1 |
+| **Total** | | **35** |
+
+Not entered as custom metrics (AWS-published metrics with no custom-metric charge; verify for Synthetics): EC2, EBS, RDS, SES, CloudFront default metrics, Lambda, ECS service CPU and memory (Container Insights off), Auto Scaling group metrics, Synthetics canary metrics.
+
+**Standard alarms (production):**
+
+| Source | Alarms | Count |
+|---|---|---|
+| Doc 09 §7.2 | Public menu down; public 5xx; propagation slow; reconciliation mismatch; publication failures; job backlog; API errors; API latency; login failure spike; RDS CPU, free storage and connections (3); backups missing; SES bounce and complaint (2); canary no data | 16 |
+| Doc 09 §11 (silent loss of logs) | Log subscription errors | 1 |
+| Design §2.3 | Origin certificate days to expiry; rotation failure | 2 |
+| Design §5.3 | Menu fallback write failed | 1 |
+| Design §3.8.4 | Group capacity above 1 for 30 min; run record older than 60 min | 2 |
+| Design §3.3 | Root disk above 75 % | 1 |
+| Desk review §6.4 item 5 [R] | Surplus CPU credit charges (if unlimited mode is chosen in T3) | 1 |
+| **Total** | | **24** |
+
+Not CloudWatch alarms (counted as SNS messages in P13): notifications sent by the deploy and replacement workflows (failed or reconciled runs, A12 failure, deploy outage over 30 s or unmeasured), the boot script's `ABANDON` notice, and EventBridge rules on AWS events (for example a change to the origin secret's resource policy, design §2.3; no published charge for rules on AWS service events, verify). If T3 implements any of them as a CloudWatch alarm on a metric, add one alarm, and one custom metric if needed, per item.
+
+**Staging alarms (6):** group capacity, run-record age, root disk, certificate days to expiry, rotation failure, fallback write failed. Staging has no canary and no doc 09 §7.2 alarms.
+
+**Edge and other usage:**
+
+| Item | Counted in | Rule that prevents double counting |
+|---|---|---|
+| CloudFront Functions invocations | P4 (production), S4 (staging) | At most one viewer-request function per request, so invocations ≤ requests of that environment |
+| KeyValueStore reads | P4, S4 | Only the wildcard function reads the store, so reads ≤ wildcard invocations |
+| Canary | P11 (runs), P17b (Lambda), P11 logs, P5 artifacts | Production only; each cost in one line |
+| CloudTrail data events | P12b (production), S10 (staging) | Each environment's logs bucket in its own line; one trail |
+| Route 53 | P6 only | One hosted zone for both environments; alias queries not entered |
+| KMS | P8 (production key), S7 (staging key) | One key per environment |
+
+**Inconsistency to resolve (reported, not decided):** the approved design (§3.8.4) alarms when the replacement run record exists for more than 60 min, but no component is designated to publish that age as a metric, and the deploy or replacement workflow cannot do it after it has been interrupted. Options for T3: a small scheduled function, or a periodic worker job, that reads the run record and publishes its age. The cost line here (one metric, one alarm, and for a scheduled function a few thousand invocations within P14 and P17) does not depend on the choice.
 
 ---
 
@@ -151,6 +202,9 @@ In doc 10 §2 (corrected in R8) CloudTrail and log storage appear only in the ob
 | Pilot restaurants | 5 | 10 | 10 (busy) |
 | CloudFront data transfer out | 20 GB | 50 GB | 150 GB |
 | CloudFront requests / Function invocations | 1.2 M | 2.5 M | 8 M |
+| KeyValueStore reads (wildcard share, ~90 %) | 1.1 M | 2.25 M | 7.2 M |
+| Route 53 billable standard queries | 0.05 M | 0.1 M | 1 M |
+| CloudTrail data events (production P12b / staging S10) | 20,000 / 2,000 | 45,000 / 5,000 | 450,000 / 50,000 |
 | S3 storage | 35 GB | 60 GB | 120 GB |
 | CloudWatch logs ingested | 1 GB | 3 GB | 10 GB |
 | EC2 surplus CPU credits | 0 | 0 | 100 vCPU-h |
@@ -178,9 +232,12 @@ In doc 10 §2 (corrected in R8) CloudTrail and log storage appear only in the ob
 | Item | What to check |
 |---|---|
 | CloudFront always-free allowance | Whether a monthly data-transfer, request and CloudFront Functions allowance applies to this account; if so, P4 may be near zero at pilot volumes |
-| S3, CloudWatch, KMS, SES, EventBridge free allowances | Whether each applies to this account and region |
+| CloudWatch free allowance | Whether the free custom metrics, alarms, logs and canary runs apply; the baseline still enters all 35 metrics, 24 alarms and 8,640 runs |
+| KMS, Lambda, S3, SES, EventBridge free allowances | Whether each applies to this account and region; the baseline enters full requests and invocations (P8, S7, P17, P17b) |
 | New-account credits or free plan | Whether the account has credits; record them but **exclude** them from the comparison, because they expire |
 | Data transfer out to internet | Monthly free allowance across services |
+
+**Zero published price (not free tier, not entered):** Route 53 alias queries to CloudFront; ECS on the EC2 launch type; the first copy of CloudTrail management events; ACM public certificates used with CloudFront; S3 gateway endpoint; S3 to CloudFront data transfer; Auto Scaling group metrics (verify). These are absent from the baseline because their price is zero, not because of a free allowance.
 
 ---
 
@@ -192,8 +249,8 @@ In doc 10 §2 (corrected in R8) CloudTrail and log storage appear only in the ob
 | Staging (stopped when idle) | ≈ 15–30 | | | | |
 | Account-level | ≈ 0 | | | | |
 | **Total** | **≈ 94–133** | | | | |
-| Of which CloudTrail S3 data events (P12b, D-89) | — | | | | Shown for information; included in the total |
-| Free tier effect (§6) | — | | | | |
+| Of which CloudTrail S3 data events (P12b production + S10 staging, D-89) | — | | | | Shown for information; included in the group totals above, once each |
+| Free tier effect (§6) | — | | | | Outside the baseline; not used in the comparison with doc 10 |
 
 | Evidence | Value |
 |---|---|
