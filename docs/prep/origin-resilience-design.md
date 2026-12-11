@@ -392,7 +392,7 @@ Expected measured interruption (`N.c` − `L.s`): approximately **6–18 s**, ag
 - A rollback deploy (§3.4) is measured the same way.
 - **Shutdown as implemented (T4):** in each V6 run, phase 1 must end within the 10 s application deadline, and the old container must exit by itself (exit code 0, not killed at `stopTimeout`). One additional staging run holds a dashboard request open past 10 s and shows the process closing it at 10 s and exiting. A deploy image still carrying the 20 s wait fails this check.
 
-**V6 conditions (proposed, following D-83):** staging with production shape; image pre-pulled; dashboard load from k6 at 5 requests/s through CloudFront during the deploy, so the shutdown includes requests in progress; 3 runs; each run and its phases reported. **Pass only if every run measures ≤ 30 s.** Otherwise D-82 requires the local switch (§3.7).
+**V6 test requirements (approved with this design, D-90; not yet run, V6 open):** staging with production shape; image pre-pulled; dashboard load from k6 at 5 requests/s through CloudFront during the deploy, so the shutdown includes requests in progress; 3 runs; each run and its phases reported. **Pass only if every run measures ≤ 30 s.** Otherwise D-82 requires the local switch (§3.7).
 
 **Production:** every deploy records its measured interruption with `release.deployed`. A deploy over 30 s raises an alarm and an incident and is reported against D-82.
 

@@ -1,6 +1,6 @@
 # Doc 10 §6 — Infrastructure validation checklist: desk review (preparation draft)
 
-**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2; revised 2026-12-11 (R8) so that no cell describes the pre-ECS design. Statuses in §2 are those of the original review; §2a gives the status after R6–R8. This is the **desk review** that D-24a requires before staging is built (T3). It checks each item of the doc 10 §6 checklist against the current design documents, and lists gaps and the evidence each item needs on staging. **It is not technical validation:** nothing was provisioned, tested or measured, and no item of V2–V6 is completed. Recommendations marked **[R]** are proposals, not decisions.
+**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2; revised 2026-12-11 (R8) so that no cell describes the pre-ECS design, and (R15) for the approved origin-resilience designs (D-90). **Awaiting the founder's review and explicit acceptance;** until then T3 stays blocked (D-24a). Statuses in §2 are those of the original review; §2a gives the status after R6–R8. This is the **desk review** that D-24a requires before staging is built (T3). It checks each item of the doc 10 §6 checklist against the current design documents, and lists gaps and the evidence each item needs on staging. **It is not technical validation:** nothing was provisioned, tested or measured, and no item of V2–V6 is completed. Recommendations marked **[R]** are proposals, not decisions.
 
 **Sources reviewed:** doc 03 (architecture), doc 05 §7 (backups), doc 06 (T3–T15), doc 07 (D-24, D-24a, D-24b, D-27, D-46, D-75–D-80), doc 08 §4.8 (failure drills), doc 09 (observability), doc 10 §0, §6, §11–§13.
 
@@ -113,7 +113,7 @@
 | Item | At review (2026-12-10) | Now | Basis |
 |---|---|---|---|
 | 6.1-2 Replacement time target | Partly covered | **Covered** (target and conditions confirmed) | D-83 |
-| 6.1-6 Dashboards during replacement | Gap | **Partly covered** (pages built; hosting and fallback designed, pending approval) | D-85, D-86 |
+| 6.1-6 Dashboards during replacement | Gap | **Partly covered** (pages built; hosting and fallback designs approved, not built) | D-85, D-86, D-90 |
 | 6.4-2 Batch targets | Gap | **Covered** (targets and conditions confirmed) | D-83 |
 | 6.5-4 IAM separation | Gap | **Partly covered** (ECS task roles confirmed; hop limit 1 and bridge mode designed) | D-81 |
 | 6.7-2 Deploy switch | Gap | **Partly covered** (threshold and mechanism confirmed; sequence designed) | D-82, D-75a |
@@ -161,9 +161,9 @@ Totals now: 17 covered, 18 partly covered, 0 gaps, 2 not applicable (37 items). 
 | V1 | `v1-pricing-calculator-inputs.md` | **Not completed** (inputs prepared and revised in R8; no calculator estimate, export or comparison yet; CloudTrail data events decided, D-89) |
 | V2 | §6.1 items 4–6, §6.2, §6.3, §6.5, §6.6 items 1–3, 5 | **Not completed** |
 | V3 | §6.4 | **Not completed**; targets and conditions confirmed (D-83); ECS agent overhead measured (D-75a cost condition) |
-| V4 | §6.1 items 1–5, §6.3 items 1–2; readiness gating (D-84), menu fallback (D-86) | **Not completed**; target and conditions confirmed (D-83); certificate in Secrets Manager (D-24c) |
+| V4 | §6.1 items 1–5, §6.3 items 1–2; readiness gating (D-84), menu fallback (D-86) | **Not completed**; target and conditions confirmed (D-83); certificate in Secrets Manager (D-24c); replacement, cutover gate and fallback designs approved (D-90) |
 | V5 | §6.6 item 4 | **Not completed** |
-| V6 | §6.2 item 4, §6.7 | **Not completed**; outage threshold set (D-82); ECS service-update deploys (D-75a) |
+| V6 | §6.2 item 4, §6.7 | **Not completed**; outage threshold set (D-82); ECS service-update deploys (D-75a); test requirements approved with the design (D-90, design §3.9: 3 staging runs under k6 load, each ≤ 30 s), not run |
 | V7 | Doc 10 §13, including the risks added with D-82 and D-86 | **Not completed** |
 
-Per D-24a, T3 may start only after the founder has reviewed V1 and this desk review. That start still needs a separate authorization.
+Per D-24a, T3 may start only after the founder has reviewed and **explicitly accepted** the V1 evidence and this desk review. Neither has been accepted (V1 is not completed). T3 then still needs a separate authorization.
