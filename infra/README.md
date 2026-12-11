@@ -140,18 +140,43 @@ instance or swap it in as the root volume, and copy out the database with
 
 ### Alerts
 
-| Alert                           | First action                                                                                       |
-| ------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Public menu down (uptime alarm) | Session Manager: `systemctl status caddy menuly-api postgresql`; `journalctl -u menuly-api -n 200` |
-| Instance status check           | Wait for the automatic reboot; if it repeats, check the console output, then rebuild               |
-| System status check             | EC2 recovers the instance automatically; confirm the uptime alarm clears                           |
-| `disk`                          | `du -xh /                                                                                          | sort -h                                            | tail`; old releases, journal size (`journalctl --vacuum-time=7d`) |
-| `memory`                        | `systemctl status menuly-worker` (photo batch?); consider `t4g.medium` (doc 10 §0)                 |
-| `failed-unit`                   | `systemctl --failed`; `journalctl -u <unit>`                                                       |
-| `backup` / `backup-age`         | `journalctl -u menuly-backup`; run `sudo menuly-backup`                                            |
-| `certificate`                   | `journalctl -u caddy                                                                               | grep -i acme`; DNS still points at the Elastic IP? |
-| `logship`                       | `journalctl -u menuly-logship`; run `sudo menuly-logship`                                          |
-| Budget                          | Cost Explorer by service; data transfer above the page-weight budget?                              |
+| Alert                                     | First action                                                                                               |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Public menu down (uptime alarm)           | Session Manager: `systemctl status caddy menuly-api postgresql`; `journalctl -u menuly-api -n 200`         |
+| Instance status check                     | Wait for the automatic reboot; if it repeats, check the console output, then rebuild                       |
+| System status check                       | EC2 recovers the instance automatically; confirm the uptime alarm clears                                   |
+| `disk`                                    | `du -xh / \| sort -h \| tail`; old releases, journal size (`journalctl --vacuum-time=7d`)                  |
+| `memory`                                  | `systemctl status menuly-worker` (photo batch?); consider `t4g.medium` (doc 10 §0)                         |
+| `failed-unit`                             | `systemctl --failed`; `journalctl -u <unit>`                                                               |
+| `backup` / `backup-age`                   | `journalctl -u menuly-backup`; run `sudo menuly-backup`                                                    |
+| `certificate`                             | `journalctl -u caddy \| grep -i acme`; DNS still points at the Elastic IP?                                 |
+| `api-errors`                              | API 5xx query below; `journalctl -u menuly-api -p err -n 100`                                              |
+| `app-menu-consistency`, `app-job-backlog` | The e-mail carries the log message; `journalctl -u menuly-worker -n 200`; admin dashboard failed-jobs view |
+| `logship`                                 | `journalctl -u menuly-logship`; run `sudo menuly-logship`                                                  |
+| Budget                                    | Cost Explorer by service; data transfer above the page-weight budget?                                      |
+
+### Saved log queries (doc 09 §6.1)
+
+Run on the instance through Session Manager. The journal holds 14 days; older
+days are in `s3://<bucket>/logs/journal/` (download, then `zstd -dc`).
+
+```bash
+# API requests, 5xx and p95 latency by route in the last hour
+journalctl -u menuly-api --since -1h -o cat | jq -cR 'fromjson? | select(.route?)' | jq -sr '
+  group_by(.route)[] |
+  (map(.duration_ms) | sort) as $d |
+  "\(.[0].route)\t\(length)\t\(map(select(.status >= 500)) | length)\t\($d[(($d | length) * 0.95 | floor)])"'
+
+# Public requests and 5xx per host today (Caddy access log)
+journalctl -u caddy --since today -o cat | jq -rR 'fromjson? | select(.msg == "handled request") |
+  "\(.request.host) \(.status)"' | sort | uniq -c | sort -rn | head -30
+
+# Failed logins and throttles in the last 24 h
+journalctl -u menuly-api --since -24h -o cat | jq -cR 'fromjson? | select(.msg? // "" | test("login|throttle"))'
+
+# Application alerts in the last 24 h
+journalctl -u menuly-api -u menuly-worker --since -24h -o cat | jq -cR 'fromjson? | select(.alert?)'
+```
 
 ### Uptime targets
 
@@ -173,6 +198,13 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
 - T4 adds `GET /internal/tls/allowed?domain=<host>` (Caddy's on-demand TLS
   `ask`): 200 only for an existing or retired restaurant slug under the
   domain. Caddy never proxies `/internal/*` from outside.
+- T12 adds `GET /internal/host-check` (Caddy `forward_auth` before the
+  public-menu app on `{slug}.` hosts): `200` for a current slug, `301` with
+  `Location: https://<new-slug>.<domain><X-Menuly-Original-URI>` for a retired
+  slug (D-02), `404` otherwise. Until it exists, restaurant hosts return the
+  `forward_auth` error.
+- The API's graceful-shutdown deadline goes from 20 s to 10 s in T4, below
+  the unit's `TimeoutStopSec=30`, so a deploy restart stays short.
 - Database access is peer authentication over the Unix socket as OS user
   `menuly` (`DATABASE_URL=postgres:///menuly?host=/run/postgresql`). T4's
   narrower database roles (`app_public` and others) need `pg_ident.conf`

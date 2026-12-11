@@ -17,7 +17,7 @@
 | Processes on the instance | **Caddy** (HTTPS, static files, reverse proxy), the Go **API** and **worker** (one binary, two systemd services, separate Unix users), **PostgreSQL 17** from the Amazon Linux repository (16 if 17 is not packaged; checked in T3), listening only on its local Unix socket. No containers, no ECS, no load balancer |
 | HTTPS | **Caddy with Let's Encrypt.** Certificates for `menuly.co.in`, `app.` and `admin.` by the HTTP challenge; restaurant subdomains (`{slug}.menuly.co.in`) by Caddy's on-demand TLS, allowed only for slugs the API confirms (an internal `ask` endpoint). Certificates and keys stay on the instance disk, readable only by the Caddy user; never in GitHub (D-87). No CloudFront, no ACM |
 | Database | PostgreSQL on the instance. **Hourly `pg_dump` to S3 kept 14 days** and a **daily EBS snapshot kept 7 days** (Data Lifecycle Manager). RPO ≤ 1 h, RTO ≤ 4 h (D-27 amended) |
-| Files | **One private S3 bucket** (block public access, versioning, SSE-S3) for photo originals, masters and renditions, database dumps, log archives and release packages. Published renditions are also written to the instance disk, where Caddy serves them; S3 is the source of truth and the disk copy is rebuilt from it after a restore. S3 gateway endpoint (no charge) |
+| Files | **One private S3 bucket** (block public access, versioning, SSE-S3) for photo originals, masters and renditions (`media/`, with unvalidated uploads in `media/quarantine/` for 1 day), database dumps, log archives, release packages, reports and CloudTrail files. Published renditions are also written to the instance disk, where Caddy serves them; S3 is the source of truth and the disk copy is rebuilt from it after a restore. S3 gateway endpoint (no charge) |
 | Secrets | **SSM Parameter Store `SecureString`** with the AWS-managed key (no customer-managed KMS key, no Secrets Manager). The instance role reads only `/menuly/production/*` |
 | Deploys | GitHub Actions (OIDC, manual approval in the protected `production` environment) builds an arm64 release package, uploads it with its SHA-256 to S3 and runs the SSM document `Menuly-Deploy` on the instance: download, verify, migrate (expand/contract), switch, restart, check `/health/ready`, switch back on failure. **A few seconds of downtime per deploy is accepted.** Rollback = deploy an earlier release (D-75 amended) |
 | Recovery | EC2 automatic recovery on a failed system status check, reboot on a failed instance status check (two CloudWatch alarms). Loss of the instance or its volume: rebuild with OpenTofu, restore the latest dump, re-sync the media copy, deploy the last release (runbook in `infra/README.md`). **Downtime during recovery is accepted** |
@@ -41,7 +41,7 @@
 | SES | ≈ 0.1 |
 | CloudWatch: 3 alarms, 1 custom metric, uptime function logs (7 days) | ≈ 0.7 |
 | Lambda + EventBridge Scheduler (8,640 checks) | ≈ 0.05 |
-| SNS email, SSM Parameter Store standard, AWS-managed KMS keys, Data Lifecycle Manager, CloudTrail management trail (first copy), Budgets (2) | ≈ 0 |
+| SNS email, SSM Parameter Store standard, AWS-managed KMS keys, Data Lifecycle Manager, CloudTrail management trail (first copy), Budgets (1) | ≈ 0 |
 | CloudTrail `GetObject` data events on `logs/` | ≈ 0.01 |
 | **Total, Expected** | **≈ 18.5 USD ≈ ₹2,180 with 18 % GST at ₹100/USD** |
 
@@ -90,8 +90,8 @@ EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─
 |---|---|
 | Network | One VPC (`10.20.0.0/16`), one public subnet in `ap-south-1a`, internet gateway, S3 gateway endpoint. No NAT gateway, no private subnets, no interface endpoints. Security group: inbound TCP 80 and 443 from anywhere (IPv4); nothing else; no SSH (Session Manager instead) |
 | Instance hardening | IMDSv2 required with hop limit 1; encrypted root volume; SSM agent; SELinux as shipped; automatic security updates; services run as dedicated non-root users with systemd sandboxing (`ProtectSystem`, `NoNewPrivileges`, `PrivateTmp`) |
-| Instance role | Read `/menuly/production/*` parameters; read/write only the bucket prefixes it needs (`media/`, `backups/`, `logs/`, read `releases/`); `ses:SendEmail` from the verified domain; `sns:Publish` to the alerts topic; SSM managed-instance permissions. API and worker share it (no per-process roles without containers): accepted risk §7 |
-| Hostnames (D-01) | `menuly.co.in` (main site and `/q/{code}`), `app.menuly.co.in`, `admin.menuly.co.in`, `{slug}.menuly.co.in`. Route 53 `A` records for the apex, `app`, `admin` and the wildcard `*` all point to the Elastic IP. No staging hostnames (D-45 superseded) |
+| Instance role | Read `/menuly/production/*` parameters; read/write only the bucket prefixes it needs (`media/`, `backups/db/`, `reports/`, write `logs/`, read `releases/`); `ses:SendEmail` from the verified domain; `sns:Publish` to the alerts topic; SSM managed-instance permissions. API and worker share it (no per-process roles without containers): accepted risk §7 |
+| Hostnames (D-01) | `menuly.co.in` (main site and `/q/{code}`), `app.menuly.co.in`, `admin.menuly.co.in`, `{slug}.menuly.co.in`. Route 53 `A` records for the apex, `app`, `admin` and the wildcard `*` all point to the Elastic IP. No staging hostnames (D-45 superseded). Retired slugs: before serving the public-menu app, Caddy asks the API (`/internal/host-check`, `forward_auth`), which answers `301` to the current host (D-02) |
 | Caching | No CDN. Hashed static assets and content-addressed renditions: `Cache-Control: public, max-age=31536000, immutable`. Menu snapshot JSON: `public, max-age=30` with an `ETag`, so a publish or fast update reaches visitors within the 60 s target (doc 08) without any purge. Compression by Caddy (zstd, gzip) |
 | Error page (D-85 amended) | When the API does not answer, Caddy serves the static error pages (`static/error-pages`) for dashboard and menu hosts. When the whole instance is down, visitors see a browser connection error: accepted |
 | Email | SES in `ap-south-1`, domain identity with DKIM, SPF and DMARC in Route 53 |
@@ -110,7 +110,7 @@ EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─
 
 1. A merge to `main` passes CI. The *Release* workflow builds the Go binary (`GOOS=linux GOARCH=arm64`), the three web apps and the static pages into `menuly-<git sha>.tar.zst`, writes its SHA-256 and uploads both to `s3://<bucket>/releases/`.
 2. *Deploy* (manual dispatch, protected `production` environment with the founder's approval, P9) runs `Menuly-Deploy` with the release ID through SSM Run Command.
-3. On the instance: download, verify the SHA-256, unpack to `/opt/menuly/releases/<id>`, run `menuly migrate up` (expand/contract, D-75), point `/opt/menuly/current` at the new release, restart `menuly-api` and `menuly-worker`, and require `/health/ready` within 60 s. On failure it points back to the previous release, restarts and fails the run.
+3. On the instance: download, verify the SHA-256, unpack to `/opt/menuly/releases/<id>`, take a database dump, run `menuly migrate up` (expand/contract, D-75), point `/opt/menuly/current` at the new release, restart `menuly-api` and `menuly-worker`, and require `/health/ready` within 60 s. On failure it points back to the previous release, restarts and fails the run.
 4. Downtime is the restart (expected a few seconds), accepted (D-82 superseded). The deploy records the release ID and duration in the run summary.
 5. **Rollback:** *Deploy* with an earlier release ID. The last 5 releases stay on disk; packages stay in S3 for 180 days. The database is never rolled back; a bad migration is fixed forward.
 
@@ -118,7 +118,7 @@ EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─
 
 | What | How | Kept |
 |---|---|---|
-| Database | `pg_dump -Fc` every hour by a systemd timer, uploaded to `backups/db/`; failure emails through SNS; the on-instance check alerts if the newest dump is older than 2 h | 14 days (S3 lifecycle) |
+| Database | `pg_dump -Fc` every hour by a systemd timer and before every migration, uploaded to `backups/db/`; failure emails through SNS; the on-instance check alerts if the newest dump is older than 2 h | 14 days (S3 lifecycle); monthly long-term copy under `reports/archive/db/` (doc 09 §8.2) |
 | Whole volume | Daily EBS snapshot by Data Lifecycle Manager | 7 snapshots |
 | Photos | S3 versioning; previous versions expire after 30 days | Current versions indefinitely (D-31) |
 | Release packages | `releases/` | 180 days |
@@ -138,8 +138,8 @@ EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─
 ### 4.4 Logs, alerts and audit
 
 - Application logs are structured JSON to journald; Caddy writes JSON access logs. Both are kept 14 days on the instance and uploaded daily, compressed, to `logs/` (180-day lifecycle) for D-49. Searching: `journalctl` and `jq` on the instance through Session Manager; for older days, download from S3. No CloudWatch Logs, no Logs Insights (phase 2).
-- **Alerts (5):** uptime alarm; instance status alarm (reboot); system status alarm (recover); the on-instance check (`menuly-watch`, every 15 min: disk > 80 %, available memory < 10 % for 15 min, a failed systemd unit, newest dump older than 2 h, a certificate expiring within 14 days; each problem emailed at most once every 6 h); AWS Budgets. All go to the dedicated alert address with high-priority push (D-47).
-- **Audit:** CloudTrail event history (90 days, management events) plus one trail to S3 for management events and `GetObject` on `logs/` (D-89 amended: these files contain visitor IP addresses). Application audit trails stay in PostgreSQL (`audit_logs`).
+- **Alerts (5):** uptime alarm; instance status alarm (reboot); system status alarm (recover); the on-instance check (`menuly-watch`, every 15 min: disk > 80 %, available memory < 10 % for 15 min, a failed systemd unit, newest dump older than 2 h, a certificate expiring within 14 days, API 5xx above 1 % in 15 min, and application log lines carrying an `alert` field such as `menu-consistency` or `job-backlog`; each problem emailed at most once every 6 h; doc 09 §7.2); AWS Budgets. All go to the dedicated alert address with high-priority push (D-47).
+- **Audit:** CloudTrail event history (90 days, management events) plus one trail to S3 for management events and `GetObject` on `logs/` (D-89 amended: these files contain visitor IP addresses); trail files kept 1 year under `cloudtrail/`. Application audit trails stay in PostgreSQL (`audit_logs`).
 
 ### 4.5 Patching and access
 
@@ -186,6 +186,7 @@ Executed during the **pre-launch rehearsal** on the production environment with 
 | No staging | A change reaches production after local and CI tests only | Expand/contract migrations, automatic switch-back on a failed readiness check, quick rollback, deploys outside support hours for risky changes; a restored dump can be used locally to rehearse migrations |
 | No CDN | Visitors far from Mumbai see more latency; no edge caching or shielding | Accepted (R27); pilot is in Bengaluru; long-lived caching of static files and renditions; compression |
 | No menu fallback during an outage | A public menu and its QR link fail while the instance is down (D-86 superseded) | Accepted (R27) |
+| Availability target QR-6 (≥ 99.5 % a month, D-65) | About 3.6 h of downtime a month is allowed; one full rebuild (up to 4 h) would miss it | Reboot and automatic recovery take minutes; a miss is recorded and reviewed with the founder (doc 08) |
 | API and worker share the instance role | A compromised process could use the other's AWS permissions | The role is narrow (one bucket's prefixes, one parameter path, SES, SNS); separate Unix users and systemd sandboxing |
 | On-demand TLS | Certificate issuance depends on Let's Encrypt being reachable on first visit to a new restaurant subdomain | Caddy issues the certificate when the restaurant is created (warm-up request in the onboarding checklist) |
 | Burstable CPU | Credit exhaustion during photo batches slows everything | Worker runs one job at a time at low priority (`Nice=10`); V3 with an empty credit balance |

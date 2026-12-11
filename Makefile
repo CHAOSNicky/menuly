@@ -36,8 +36,8 @@ dev-down:
 
 check: secrets-scan go-check web-check
 
-# Private keys never live in the repository (origin TLS key: Secrets Manager, see
-# docs/prep/origin-resilience-design.md §2). Fails on any tracked file with a PEM private-key header.
+# Private keys never live in the repository (D-87; TLS keys stay with Caddy on the
+# instance, docs/10-aws-infrastructure-options.md §5). Fails on any tracked file with a PEM private-key header.
 secrets-scan:
 	@if git grep -I -n -E -e '-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----' -- . ; then \
 		echo "secrets-scan: private key found in tracked files (listed above)"; exit 1; \

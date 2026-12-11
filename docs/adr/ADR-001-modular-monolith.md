@@ -1,6 +1,6 @@
 # ADR-001 — Modular monolith with API and worker modes
 
-**Status:** Accepted (2026-12-11, R25). **Founder-confirmed:** Go modular monolith, no premature microservices (D-57); monorepo (D-61); API and worker as two ECS tasks on the EC2 instance, each with its own task role (D-81). **Technical recommendations [R]:** the module layout and dependency rules.
+**Status:** Accepted (2026-12-11, R25); **partly superseded by [ADR-012](ADR-012-lean-phase1-infrastructure.md)** (R27, D-95): the binary is no longer packaged as a container image, and the API and worker run as two systemd services sharing one instance role instead of two ECS tasks with their own task roles. **Founder-confirmed:** Go modular monolith, no premature microservices (D-57); monorepo (D-61); API and worker as two ECS tasks on the EC2 instance, each with its own task role (D-81). **Technical recommendations [R]:** the module layout and dependency rules.
 **Detail:** [`../03-system-architecture.md`](../03-system-architecture.md) §3, §5.
 
 ## Context

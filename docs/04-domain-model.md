@@ -1,6 +1,6 @@
 # 04 — Domain Model, State Machines and Permissions
 
-**Last updated:** 2026-12-11, after the founder's answers to the R24 questions (R25; statuses per `07-decision-register.md`).
+**Last updated:** 2026-12-11, after the founder's R27 instruction (D-95, Delegated: no CDN in phase 1, so the CDN purge entity is removed; statuses per `07-decision-register.md`).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (none in this document).
 
 ---
@@ -22,7 +22,6 @@
 | billing | Plan, TrialRecord/Subscription |
 | audit | AuditLog (domain events) |
 | translation | RestaurantLanguageApprover, ItemTranslation, TextTranslation (thin release, D-53) |
-| cdn | CdnInvalidation (targeted emergency purge, D-46) |
 | later | MenuImport, analytics |
 
 ## 2. Glossary
@@ -161,7 +160,6 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Approve translations in languages the owner did not select (D-51) | ✓ | ✓ | ✗ | ✗ |
 | **Publish / roll back** — only content the Owner approved (D-13, D-41) | ✓ | ✓ | ✗ | ✗ |
 | Reactivate a paused menu after subscription (D-04) | ✓ | ✓ | ✗ | ✗ |
-| Targeted emergency CDN purge, audited (D-46) | ✓ | ✓ | ✗ | ✗ |
 | Trial dates, service, payment and rights records (D-22, D-39) | ✓ | ✓ | ✗ | read |
 | Record a founder-approved D-22 exception | ✓ (founder approval evidence required) | records only, with founder approval evidence | ✗ | ✗ |
 | View audit log | ✓ | ✓ | ✗ | ✓ |

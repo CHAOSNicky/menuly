@@ -1,7 +1,7 @@
 # 12 — Implementation Prerequisites, Stage-Specific Decisions and Launch Gates
 
-**Last updated:** 2026-12-11, after the founder's answers to the R24 questions (R25).
-**Status:** The single consolidated list. Every stage-specific founder decision is **Confirmed** (the R24 review questions were answered in R25); what remains are actions, validation gates V2–V7 (V1 passed in R20), legal gates, verifications and two inputs: the legal entity name (D-33) and the pilot terms (D-93, P26). Confirming a decision here does **not** authorize implementation; each step waits for the founder's separate go-ahead (T2 authorized 2026-12-10 and completed; **T3 authorized 2026-12-11, R23**, paused for the documentation review in R24 and resumed in R26, waiting for the T1 actions P7 and P8).
+**Last updated:** 2026-12-11, after the founder's R27 instruction (lean phase-1 infrastructure below ₹4,000/month, **D-95, Delegated**).
+**Status:** The single consolidated list. Every stage-specific founder decision is **Confirmed** (the R24 review questions were answered in R25); D-95 (R27) is **Delegated**, a working decision until the founder confirms or changes it; what remains are actions, validation gates V1–V7 (V1 passed in R20 for the superseded configuration and is **reopened** for D-95), legal gates, verifications and two inputs: the legal entity name (D-33) and the pilot terms (D-93, P26). Confirming a decision here does **not** authorize implementation; each step waits for the founder's separate go-ahead (T2 authorized 2026-12-10 and completed; **T3 authorized 2026-12-11, R23**, paused for the documentation review in R24, resumed in R26 and rescoped to the single production environment by R27, waiting for the T1 actions P7 and P8).
 
 ---
 
@@ -28,9 +28,9 @@ Those items are approved only when the founder confirms them individually and th
 | # | Prerequisite or decision | Owner | Status | Needed before |
 |---|---|---|---|---|
 | P1 | Founder approval of docs 01–12, with the scope in §1.1 | Founder | **Approved** by the founder on 2026-12-10. Approved documentation baseline: commit `3b9d9f6e091a0fd4c9fd7ab551f43958c2fd6446` on branch `claude/awesome-sagan-zkbsm5` | T0 exit (and so every later step) |
-| P7 | AWS account: root MFA, no root keys, IAM Identity Center with individual identities and MFA (D-74), AWS Budgets (including the account-level ₹6,000/month target budget, D-92) and cost-allocation tags (D-78) (action, not a decision) | Founder | Not started; **blocks all T3 provisioning** (T3 authorized R23) | T1 |
-| P8 | `menuly.co.in` registered, delegated to Route 53, registrar lock and registrar-account 2FA (action) | Founder | Not started; **blocks all T3 provisioning** (certificates, DNS, SES) | T1 |
-| P9 | GitHub: branch protection, required reviews for `main`, protected `production` environment, OIDC role for CI (action). **T3 (R23):** also a `staging` environment limited to `main`; the OIDC provider and roles themselves are created by T3's OpenTofu (`infra/`), and the AWS account ID is stored as the repository variable `AWS_ACCOUNT_ID` | Founder | Not started; needed before the T3 workflows run | T2 (environments: T3) |
+| P7 | AWS account: root MFA, no root keys, IAM Identity Center with individual identities and MFA (D-74), cost-allocation tags activated (D-78) (action, not a decision). The 33 USD monthly AWS Budgets budget for the ₹4,000 target (D-95) is created by T3's OpenTofu | Founder | Not started; **blocks all T3 provisioning** (T3 authorized R23) | T1 |
+| P8 | `menuly.co.in` registered, delegated to Route 53, registrar lock and registrar-account 2FA (action) | Founder | Not started; **blocks all T3 provisioning** (DNS, certificates, SES) | T1 |
+| P9 | GitHub: branch protection, required reviews for `main`, protected `production` environment with the founder as required reviewer (action). The OIDC provider and roles are created by T3's OpenTofu (`infra/`); the repository variables `AWS_ACCOUNT_ID`, `MENULY_INSTANCE_ID` and `MENULY_DOMAIN` are set after the first apply (`infra/README.md`). No `staging` environment (D-95) | Founder | Not started; needed before the *Release* and *Deploy* workflows run | T2 (environment: T3) |
 
 With P1 approved, **T2 (repository and CI skeleton) can start**; it needs no other decision. T1 needs only the actions P7–P8.
 
@@ -38,10 +38,10 @@ With P1 approved, **T2 (repository and CI skeleton) can start**; it needs no oth
 
 | # | Decision | Owner | Status | Needed before | Does not block |
 |---|---|---|---|---|---|
-| P2 | Infrastructure (D-24, D-24a, D-24b, D-80): EC2 `t4g.small` direct origin, RDS `db.t4g.micro` (D-91) Single-AZ, private S3, OpenTofu, GitHub OIDC, WAF deferred; staging same shape, created on demand and destroyed when idle (D-92); SSM Parameter Store for application secrets; Let's Encrypt DNS-01 origin certificate stored in Secrets Manager (D-24c); one AWS account, separated. **Gate V1 passed (R20); V2–V7 not completed** (V1 + §6 desk review before T3; V2–V6 on staging; all seven before production) | Founder | **Confirmed**; V1 passed, V2–V7 pending | T3 (V1 + desk review; both accepted, T3 authorized R23); production (T15) after all gates | T0–T2 |
-| P5 | Staging hostnames (D-45), incl. `staging.menuly.co.in` and `staging.menuly.co.in/q/{code}` | Founder | **Confirmed** | T3 | T0–T2 |
-| P6 | Backup targets (D-27): 14-day PITR, RPO ≤ 15 min, RTO ≤ 4 h, Single-AZ, Multi-AZ revisited after the pilot | Founder | **Confirmed** | Restore-drill pass/fail (T14); production configuration (T15) | T0–T13 |
-| P12 | Error tracking (D-26): free Sentry only if quota, terms and data location are verified, else CloudWatch only. CloudWatch logging proceeds in T4 regardless | Founder | **Confirmed**; verification pending (doc 07 §2.3) | Error-tracking item F15 (T13) | T4 platform core |
+| P2 | Infrastructure (D-95, which supersedes the D-24 direction, D-24b, D-24c and the staging part of D-80): production only, no staging; one EC2 `t4g.small` with Elastic IP running Caddy (Let's Encrypt), the API, the worker and PostgreSQL 17; one private S3 bucket; SSM Parameter Store; OpenTofu, GitHub OIDC; WAF deferred; total AWS cost below ₹4,000/month. **Gate V1 reopened for D-95; V2–V7 not completed** (V1 before the first `tofu apply`; V2–V6 in the pre-launch rehearsal; all seven before the pilot launch) | Founder (delegated to Claude, R27) | **Delegated (D-95)**; V1–V7 pending | First `tofu apply` (V1); pilot launch (T15) after all gates | T0–T2 |
+| P5 | Staging hostnames (D-45) | Founder | **Superseded** by D-95 (R27): no staging environment; `staging` stays a reserved slug | — | — |
+| P6 | Backup targets (D-27 as amended by D-95): hourly `pg_dump` to S3 (14 days) and daily EBS snapshots (7), RPO ≤ 1 h, RTO ≤ 4 h, single AZ; a managed database revisited after the pilot | Founder (amendment delegated, R27) | **Confirmed** (D-27), amended by D-95 (Delegated) | Restore-drill pass/fail (T14); production configuration (T15) | T0–T13 |
+| P12 | Error tracking (D-26): free Sentry only if quota, terms and data location are verified, else the application logs only. Logging to journald proceeds in T4 regardless | Founder | **Confirmed**; verification pending (doc 07 §2.3) | Error-tracking item F15 (T13) | T4 platform core |
 | P3 | Permission model (D-41 amended in R5: Staff update availability and prices, with a daily digest of their price changes to the Owner, R25; D-41a: four internal roles Platform Owner, Menuly Admin, Photographer, Support) | Founder | **Confirmed** | T5 | T0–T4 |
 | P4 | Platform Owner recovery (D-50) | Founder | **Confirmed** (≥ 2 Platform Owners, MFA, offline recovery codes, audited procedure, no shared credentials) | T5 | T0–T4 |
 | P24 | Login method (D-36: email/password; optional Owner TOTP, amended R25) and dashboard languages (D-28: English and Kannada, both dashboards, before the pilot) | Founder | **Confirmed** | T5 | T0–T4 |
@@ -49,7 +49,7 @@ With P1 approved, **T2 (repository and CI skeleton) can start**; it needs no oth
 | P14 | Catalog rules: one menu (D-15); price entries 1–6, amount > ₹0, single entry may be unlabelled, 2–6 all labelled (D-43); field classification (D-44); FSSAI allergen list, veg/non-veg/egg plus Jain-friendly and Vegan attributes on restaurant confirmation (D-16); display-only offers in the pilot (D-20) | Founder | **Confirmed**; allergen list subject to the counsel check (G2) | T7 (offers also T8, T11) | T0–T6 |
 | P19 | Review notification channel (D-35: email in the pilot) | Founder | **Confirmed** | T8 | T0–T7 |
 | P16 | Templates (D-37: 3–5 in Phase 1, two before the pilot, designs from the founder's team, script-paired fonts); photo placeholder (D-52: neutral graphic); previews (D-21: dashboard + signed links); images (D-30: WebP + JPEG); work assignment (D-40: assignee fields) | Founder | **Confirmed**; the two template designs are an input from the founder's team | T9 (D-21, D-30, D-40), T10 (D-37, D-52) | T0–T8 |
-| P15 | Publish scope (D-42); 24 h stale window and targeted, audited emergency purge (D-46) | Founder | **Confirmed** | T11 | T0–T10 |
+| P15 | Publish scope (D-42); emergency corrections (D-46 as amended by D-95: no CDN, so no stale window and no purge; corrections by fast update or rollback reach visitors within a minute) | Founder | **Confirmed** (D-46 amended by D-95, Delegated) | T11 | T0–T10 |
 | P17 | Photography rights and payment (D-22): agreement before a shoot; payment and usage-rights status separate; no publication until both are satisfied; founder-approved, audited exceptions; ownership after payment is business intent only; restaurant-supplied photos need a rights confirmation with evidence, no payment gate unless editing is paid | Founder + counsel | **Confirmed**; counsel review of the agreement wording is a legal gate | Publishing any pilot photo | Building the photography workflow (T9) |
 | P21 | Rendering (D-32: SPA + pre-render fallback); indexing (D-34: indexable by default, per-restaurant setting); "Powered by Menuly" footer mark (D-38); main website static placeholder (D-54) | Founder | **Confirmed** | T12 | T0–T11 |
 | P10 | Company Google Workspace account (D-48: cheapest verified plan, 2–3 seats), 2-step verification enforced, external sharing restricted | Founder + Pilot Operations Owner | **Confirmed**; price and feature verification pending | Pilot workbook in T13 | T0–T12 |
@@ -67,9 +67,9 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
 
 ### G1 — Decisions closed for launch
 - [ ] No founder decision is open (register §2.4); the legal entity name (D-33) has been supplied before contracts and notices are finalised; the pilot terms (D-93) are set.
-- [ ] D-24 gates V1–V7 passed with recorded evidence, in the D-24a sequence (register §2.1). V1 passed (R20, 2026-12-11); V2–V7 open.
-- [ ] 1-year no-upfront EC2 Instance Savings Plan and RDS reservation bought for the production sizes confirmed by V3 (D-92); production uptime check live (D-92).
-- [ ] Verifications in register §2.3 recorded (Sentry terms if used, Workspace plan, Let's Encrypt DNS-01 issuance and renewal).
+- [ ] Gates V1–V7 passed with recorded evidence (register §2.1, D-95). V1 passed in R20 for the superseded configuration and is reopened for D-95; V2–V7 open.
+- [ ] 1-year no-upfront EC2 Instance Savings Plan bought for the instance size confirmed by V3 (D-92 item 5, D-95; no RDS reservation); production uptime check live (D-92 item 2).
+- [ ] Verifications in register §2.3 recorded (Sentry terms if used, Workspace plan, Caddy certificate issuance and renewal, PostgreSQL packaging, `t4g.small` memory).
 - [ ] D-47 (P22): out-of-hours path to the founder by phone tested: a test alarm outside support hours raises an audible high-priority push on the founder's phone (F35b, R25).
 
 ### G2 — Legal (D-71, launch prerequisite)
@@ -98,14 +98,14 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
 
 **CSRF, CORS, Host and Origin validation**
 - [ ] CSRF protection on every state-changing request: per-session CSRF token (synchronizer or signed double-submit) **plus** exact `Origin` match **plus** the custom request header. Requests with a missing or unexpected `Origin` on unsafe methods are rejected.
-- [ ] Strict CORS allowlist: the dashboards call the API same-origin through CloudFront, so the API sends **no** `Access-Control-Allow-*` headers by default. Any cross-origin need is an explicit allowlist entry (exact scheme + host), never a wildcard, never a reflected `Origin`, and never `Access-Control-Allow-Credentials` for public endpoints. Tests: preflight and simple requests from a restaurant subdomain, `menuly.co.in`, `null` and an external origin are refused.
+- [ ] Strict CORS allowlist: the dashboards call the API same-origin through Caddy, so the API sends **no** `Access-Control-Allow-*` headers by default. Any cross-origin need is an explicit allowlist entry (exact scheme + host), never a wildcard, never a reflected `Origin`, and never `Access-Control-Allow-Credentials` for public endpoints. Tests: preflight and simple requests from a restaurant subdomain, `menuly.co.in`, `null` and an external origin are refused.
 - [ ] Host validation: each API route group accepts only its expected hosts (`admin.menuly.co.in` for `/api/admin/*`; `app.menuly.co.in` for restaurant APIs; `{slug}.menuly.co.in` for `/api/public/*`; `menuly.co.in` for `/q/*`). Requests with other or missing hosts are rejected. The check uses the viewer host passed by the CloudFront Function in `X-Menuly-Viewer-Host`, because the viewer `Host` is not forwarded to the origin (design §5.4); a test sends a forged `X-Menuly-Viewer-Host` from the viewer and confirms the function overwrites it. The origin accepts traffic only from CloudFront (network rule plus a secret origin header), so a forged host cannot reach it directly.
 - [ ] Tests: admin API called from `app.` host and from a restaurant subdomain is rejected; restaurant API from `admin.` is rejected; public API never returns a different restaurant for a forged `Host` (PB-2).
 
 **Other**
 - [ ] Upload test corpus passes (oversize, wrong type, polyglot, decompression bomb, HEIC).
 - [ ] CSP and security headers verified on all hosts; HSTS on.
-- [ ] AWS root MFA, least-privilege roles, CloudTrail on, with `GetObject` data events only on the CDN and origin log prefixes and the CloudWatch Logs export prefix `cloudwatch/` (D-89, R21); application secrets only in SSM Parameter Store (D-24b) and the origin certificate and key only in Secrets Manager, readable only by the API task role (D-24c); staging and production IAM roles, OIDC roles and OpenTofu state separated in the one account (D-80).
+- [ ] AWS root MFA, least-privilege roles, CloudTrail on, with `GetObject` data events only on the `logs/` prefix (D-89 amended by D-95); application secrets only in SSM Parameter Store (D-24b); TLS keys only on the instance, readable only by the Caddy user, never in GitHub, state or S3 (D-87, D-95); instance reachable only on ports 80 and 443 and through Session Manager.
 - [ ] Dependency scan clean of known critical issues.
 
 ### G4 — Product correctness (must-pass criteria, doc 08)
@@ -125,27 +125,25 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
 - [ ] Slug change: old host redirects permanently; a retired slug cannot be assigned again (D-02).
 - [ ] Languages: only approved translations are published; an English change marks translations outdated; unapproved or outdated translations fall back to English; no automatic transliteration; owner-selected vs Menuly-approved languages routed correctly and changes audited (D-17, D-18, D-51).
 - [ ] Photos: an unpaid or rights-pending photo is never published unless a founder-approved exception is recorded (D-22).
-- [ ] Targeted emergency purge works on staging and is audited (D-46).
+- [ ] Emergency correction: a wrong price fixed by fast update reaches the public menu within 60 s, with no CDN purge (D-46 amended by D-95).
 
 ### G5 — Observability (doc 09 §13)
 - [ ] Checklist F1–F37 complete with evidence.
-- [ ] Every alarm triggered once and received.
+- [ ] Every alert in doc 09 §7.2 triggered once and received.
 - [ ] Dry-run weekly report imported by the Pilot Operations Owner; re-run produces identical CSVs.
 - [ ] Test/demo/internal exclusion verified.
 
 ### G6 — Reliability and recovery
-- [ ] Four restore drills complete (doc 09 §8.4). Each database restore drill **measures actual RPO and RTO**, not just backup availability:
+- [ ] Restore drills complete (doc 09 §8.4). Each database restore drill **measures actual RPO and RTO**, not just backup availability:
   - **Measured RPO:** a marker row is written every minute before the simulated failure; RPO = time between the chosen failure point and the newest marker present after restore.
   - **Measured RTO:** time from declaring the incident to the application serving correct data again, verified by the isolation suite and a reconciliation run.
-  - Results are recorded with timestamps and pass only if RPO ≤ 15 min and RTO ≤ 4 h (P6, D-27 confirmed).
-- [ ] Eight failure drills complete (doc 08 §4.8), including the origin-down drill.
-- [ ] **Public menu fallback (D-86):** with the API origin stopped, the menu is served (a) from a warm cache entry, (b) after the cache entry expired, (c) after it was intentionally invalidated (evicted), (d) for a menu never requested at that edge location, (e) with the origin hung rather than down and (f) with only the database down; a paused restaurant shows the paused state; a forged host/slug pair returns 404 at the edge; concurrent renders leave the fallback at the newest snapshot (scenarios R1–R11, `prep/origin-resilience-design.md` §5.7).
-- [ ] **Static error pages (D-85):** with the origin stopped, dashboards and unpublished menus show the static page from S3 within about 6 s, with no hang; the page loads no external resource (CSP checked).
-- [ ] **Readiness-gated replacement (D-84):** a terminated instance is replaced and the Elastic IP moves only after `/health/ready` passes; an instance with the database unreachable is not put into service. Passes the D-83 target (≤ 10 min, 3 runs, measured as defined in D-83).
-- [ ] Deploy outage measured on staging by the independent probe (old-task shutdown through CloudFront reconnection, design §3.9); accepted only if ≤ 30 s, otherwise the local container switch is built (D-82).
-- [ ] Planned instance replacement on staging (D-82 as amended R9): the old instance serves until the new one is ready; measured cutover ≤ 30 s in 3 runs; a forced failure rolls back to the old instance and leaves the group at one instance; a run interrupted at each phase of design §3.8.4 is reconciled to the steady state.
+  - Results are recorded with timestamps and pass only if RPO ≤ 1 h and RTO ≤ 4 h (P6, D-27 as amended by D-95).
+- [ ] Eight failure drills complete (doc 08 §4.8), including the API-down and instance-down drill.
+- [ ] **Static error pages (D-85, served by Caddy under D-95):** with the API stopped, dashboards and public menus show the static page within about 6 s, with no hang; the page loads no external resource (CSP checked). There is no public-menu fallback during an outage (D-86 superseded by D-95).
+- [ ] **Instance recovery (D-95, V4):** a reboot and a forced instance-status alarm bring the service back by themselves; a full rebuild with OpenTofu and restore from S3 completes within the 4 h RTO.
+- [ ] **Deploy (D-95, V6):** a deploy, a rollback to the previous release and a deliberately failing release that switches back by itself; deploy downtime recorded (no pass limit; D-82 superseded).
 - [ ] Rollback to a previous publication ≤ 5 min (rehearsed).
-- [ ] Runbooks: restore, deploy rollback, publication rollback, pause menu, secret rotation, compromised account, targeted emergency CloudFront purge (D-46), Platform Owner recovery (D-50).
+- [ ] Runbooks: restore, deploy rollback, publication rollback, pause menu, secret rotation, compromised account, instance rebuild (`infra/README.md`), Platform Owner recovery (D-50).
 
 ### G7 — Operations
 - [ ] Support hours (Mon–Sat, 9 AM–9 PM IST), primary support contact and escalation path documented and rehearsed (D-67); out-of-hours contact is the founder by phone (D-47).

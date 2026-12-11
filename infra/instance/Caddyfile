@@ -6,7 +6,7 @@
 	email __ACME_EMAIL__
 	# Restaurant subdomains get a certificate on first visit, only if the API
 	# says the slug exists (current or retired). /internal/* is never proxied
-	# from outside.
+	# from outside: only /api/* and /q/* reach the API directly.
 	on_demand_tls {
 		ask http://127.0.0.1:8080/internal/tls/allowed
 	}
@@ -109,6 +109,13 @@ admin.__DOMAIN__ {
 		file_server
 	}
 	handle {
+		# Retired slugs redirect permanently to the current host (D-02): the
+		# API answers 2xx for a current slug and 301 with a Location for a
+		# retired one, which Caddy returns to the visitor as it is.
+		forward_auth 127.0.0.1:8080 {
+			uri /internal/host-check
+			header_up X-Menuly-Original-URI {http.request.orig_uri}
+		}
 		root * /opt/menuly/current/web/public-menu
 		import spa
 	}

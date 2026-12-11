@@ -51,7 +51,7 @@ data "aws_iam_policy_document" "instance" {
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = ["media/*", "backups/db/*", "releases/*"]
+      values   = ["media/*", "backups/db/*", "releases/*", "reports/*"]
     }
   }
   statement {
@@ -68,6 +68,11 @@ data "aws_iam_policy_document" "instance" {
     sid       = "LogArchives"
     actions   = ["s3:PutObject"]
     resources = ["${aws_s3_bucket.data.arn}/logs/*"]
+  }
+  statement {
+    sid       = "Reports"
+    actions   = ["s3:GetObject", "s3:PutObject"]
+    resources = ["${aws_s3_bucket.data.arn}/reports/*"]
   }
   statement {
     sid       = "Releases"

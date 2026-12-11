@@ -24,8 +24,8 @@ paths:
       summary: Liveness check
       description: |
         Returns 200 while the process is running and serving HTTP. Checks no
-        dependencies, so a database outage never triggers restarts. Used by the
-        container health check. Not routed through CloudFront.
+        dependencies, so a database outage never triggers restarts. Checked on
+        the instance only (127.0.0.1); Caddy does not route it.
       tags: [operations]
       responses:
         "200":
@@ -43,8 +43,9 @@ paths:
       description: |
         Returns 200 only when every critical dependency check passes (currently
         the database) and the process is not shutting down. Used to gate traffic
-        to a new instance or release. Never includes error details. Not routed
-        through CloudFront.
+        to a new release (the deploy script requires it within 60 s). Never
+        includes error details. Checked on the instance only (127.0.0.1); Caddy
+        does not route it.
       tags: [operations]
       responses:
         "200":

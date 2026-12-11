@@ -1,6 +1,6 @@
 # 05 — Database Design (PostgreSQL)
 
-**Status:** Part of the documentation approved by the founder in P1 (2026-12-10); the schema itself is a technical recommendation (**[R]**), not a founder decision (doc 12 §1.1). Updated 2026-12-11 after the founder's documentation review (R24) and answers (R25; statuses per `07-decision-register.md`). This is a design, not a migration. DDL below is illustrative and will be split into `goose` migrations during implementation. **(D-xx)** references point to the decision in `07-decision-register.md`; no column depends on an open founder decision. Legal gates (doc 07 §2.2) may still change the allergen vocabulary, retention values and agreement fields.
+**Status:** Part of the documentation approved by the founder in P1 (2026-12-10); the schema itself is a technical recommendation (**[R]**), not a founder decision (doc 12 §1.1). Updated 2026-12-11 after the founder's documentation review (R24) and answers (R25), and for D-95 (R27, Delegated: PostgreSQL on the EC2 instance, no CDN, so `cdn_invalidations` is removed; statuses per `07-decision-register.md`). This is a design, not a migration. DDL below is illustrative and will be split into `goose` migrations during implementation. **(D-xx)** references point to the decision in `07-decision-register.md`; no column depends on an open founder decision. Legal gates (doc 07 §2.2) may still change the allergen vocabulary, retention values and agreement fields.
 
 ---
 
@@ -735,21 +735,6 @@ CREATE TABLE publication_translations (
   FOREIGN KEY (restaurant_id, publication_id) REFERENCES publications (restaurant_id, id)
 );
 
--- Targeted emergency purges (D-46): audited; never '/*' in normal use
-CREATE TABLE cdn_invalidations (
-  id               uuid PRIMARY KEY,
-  restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
-  paths            text[] NOT NULL,              -- e.g. '/api/public/menus/{slug}*', '/img/{key}'
-  reason           text NOT NULL CHECK (reason IN ('incorrect_price','harmful_content','compliance','other')),
-  note             text NOT NULL,
-  requested_by     uuid NOT NULL REFERENCES users(id),   -- Menuly Admin or Platform Owner
-  cloudfront_invalidation_id text,
-  state            text NOT NULL DEFAULT 'requested' CHECK (state IN ('requested','in_progress','completed','failed')),
-  created_at       timestamptz NOT NULL DEFAULT now(),
-  completed_at     timestamptz,
-  CHECK (NOT ('/*' = ANY (paths)))                -- broad purge needs a separate break-glass procedure
-);
-
 -- What customers receive: always rendered from one baseline + current fast-update fields
 CREATE TABLE public_snapshots (
   id               uuid PRIMARY KEY,
@@ -788,7 +773,7 @@ Retention **[R]**: publications and `full_publish`/`rollback` snapshots are kept
 
 ### 3.9 Analytics
 
-First pilot (D-23, confirmed): only restaurant-level QR opens and menu visits, aggregated from API and CDN logs into `public_traffic_daily` (§3.11a). **No customer-side event table exists in the thin release.**
+First pilot (D-23, confirmed): only restaurant-level QR opens and menu visits, aggregated from the API log and the Caddy access log into `public_traffic_daily` (§3.11a). **No customer-side event table exists in the thin release.**
 
 Later Phase 1 analytics (dish/category/language views, unique visitors) will add an event table only after legal review. Unique visitors use device-local first-visit flags (D-23 B, confirmed): the browser sends only a boolean "first visit today/this week"; no identifier is stored or sent. The design keeps events per restaurant origin, with no cross-restaurant identifier and no IP or user-agent storage.
 
@@ -937,14 +922,13 @@ CREATE TABLE ops_reconciliation_runs (
   detail        jsonb
 );
 
-CREATE TABLE public_traffic_daily (               -- rolled up nightly from CDN/API logs; aggregates only
+CREATE TABLE public_traffic_daily (               -- rolled up nightly from the Caddy access log and API log; aggregates only
   restaurant_id         uuid NOT NULL,
   day_ist               date NOT NULL,
   menu_loads            int NOT NULL,
   qr_redirects          int NOT NULL,
   bot_requests_excluded int NOT NULL,
   status_5xx            int NOT NULL,
-  cache_hits            int NOT NULL,
   bytes                 bigint NOT NULL,
   p50_ms                int, p95_ms int,
   source_log_files      int NOT NULL,
@@ -992,4 +976,4 @@ D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved 
 
 ## 7. Backups and restore
 
-Point-in-time recovery on RDS Single-AZ `db.t4g.micro` (D-24, D-24b, D-91) with 14-day retention, RPO ≤ 15 min and RTO ≤ 4 h (D-27, confirmed; Multi-AZ revisited after the pilot) plus a manual snapshot before every production migration. S3 versioning on the private bucket. A restore drill (restore to a new instance, run integrity checks and the isolation test suite against it) is a launch gate (`12-prerequisites-and-launch-gates.md`) and is repeated quarterly; monthly portable exports are described in doc 09 §8.
+PostgreSQL runs on the EC2 instance (D-95). An hourly `pg_dump` (custom format) goes to S3 and is kept 14 days, a dump is taken before every production migration, and a daily EBS snapshot of the volume is kept 7 days: RPO ≤ 1 h and RTO ≤ 4 h (D-27 as amended by D-95; a managed database with point-in-time recovery is the phase-2 option). S3 versioning on the bucket. A restore drill (restore a dump into a scratch database, run integrity checks and the isolation test suite against it) is a launch gate (`12-prerequisites-and-launch-gates.md`) and is repeated quarterly; monthly portable exports are described in doc 09 §8.

@@ -46,7 +46,9 @@ systemctl daemon-reload
 # 3. Settings and keys.
 /usr/local/sbin/menuly-env
 
-# 4. Migrations run before the switch; the running release works with them.
+# 4. A database dump first (doc 09 §8.2), then the migrations, before the
+# switch; the running release works with them.
+systemctl start menuly-backup.service
 systemd-run --wait --pipe --quiet --collect --uid=menuly --gid=menuly \
   -p EnvironmentFile=/etc/menuly/menuly.env "$dir/bin/menuly" migrate up
 

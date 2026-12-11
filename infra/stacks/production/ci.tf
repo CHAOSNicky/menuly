@@ -44,6 +44,12 @@ data "aws_iam_policy_document" "release" {
     actions   = ["s3:PutObject", "s3:GetObject"]
     resources = ["${aws_s3_bucket.data.arn}/releases/*"]
   }
+  # Lighthouse CI and axe summaries per build (doc 09 §5.3), kept indefinitely.
+  statement {
+    sid       = "CiMetrics"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.data.arn}/reports/ci/*"]
+  }
 }
 
 resource "aws_iam_role_policy" "release" {

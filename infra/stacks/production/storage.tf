@@ -1,10 +1,13 @@
 # One private bucket (D-95). Prefixes:
 #   media/       photo originals, masters, private previews and published
-#                renditions (media/published/ is mirrored to the instance disk)
+#                renditions (media/published/ is mirrored to the instance disk;
+#                media/quarantine/ holds unvalidated uploads for 1 day)
 #   backups/db/  hourly pg_dump files, 14 days (D-27 amended)
 #   logs/        daily journal archives, 180 days (D-49)
 #   releases/    release packages and their SHA-256 files, 180 days
-#   cloudtrail/  CloudTrail files, 180 days
+#   cloudtrail/  CloudTrail files, 1 year (doc 09 §8.1)
+#   reports/     weekly pilot CSVs (reports/pilot/), CI metrics (reports/ci/)
+#                and manual archives (reports/archive/); kept
 
 resource "aws_s3_bucket" "data" {
   bucket = local.bucket
@@ -49,10 +52,11 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "data" {
 
 locals {
   expiring_prefixes = {
-    "backups/db/" = 14
-    "logs/"       = 180
-    "releases/"   = 180
-    "cloudtrail/" = 180
+    "media/quarantine/" = 1
+    "backups/db/"       = 14
+    "logs/"             = 180
+    "releases/"         = 180
+    "cloudtrail/"       = 365
   }
 }
 
