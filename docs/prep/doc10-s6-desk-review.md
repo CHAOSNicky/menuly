@@ -84,7 +84,7 @@
 | 2 | Origin rejects requests without the secret CloudFront header and with unexpected `Host` | **Covered** | Doc 03 §4 item 3d; doc 12 G3 | Add **[R]**: secret header value in SSM; rotation accepts two values during the switch-over | V2 + G3 tests |
 | 3 | No SSH; port 22 closed; admin access only through SSM Session Manager, logged | **Covered** | D-75 | Session Manager logging destination (CloudWatch Logs) to be configured | V2 |
 | 4 | IMDSv2 required; least-privilege roles (API presigns only to `quarantine/`) | **Gap** | Doc 03 §10: "Separate roles for API and worker" | **Inconsistency:** API and worker run on **one** instance (D-24), which has **one** instance profile, so both containers would share one role. Options: (a) run the two containers with **ECS on EC2** (no control-plane charge), which gives each task its own IAM role, and set the IMDS hop limit to 1 so containers cannot use the instance role; (b) accept one shared role with the union of permissions and record the weaker separation as a residual risk; (c) other credential brokering (more custom code). **Founder decision needed**; **[R]** option (a) | V2: from the API container, a write to `renditions/` is denied |
-| 5 | OS patching automated (patch baseline, schedule outside support hours, reboot tested) | **Covered** | D-76 Patch Manager; patch window outside Mon–Sat 9 AM–9 PM IST | Alternatively replace the instance with a newer AMI; either way a reboot drill is needed | V2: patch run + reboot |
+| 5 | OS patching automated (patch baseline, schedule outside support hours; reboot-requiring patches by planned replacement) | **Covered** | D-76 Patch Manager; patch window outside Mon–Sat 9 AM–9 PM IST | Alternatively replace the instance with a newer AMI; either way a reboot drill is needed. *Updated R9:* an in-place reboot would exceed the 30 s limit (D-82 amended), so reboot-requiring patches go through a planned replacement and Patch Manager installs only no-reboot patches (`origin-resilience-design.md` §3.5) | V2: patch run without reboot; V4: planned replacement with a new AMI |
 
 ### 6.6 Database availability
 
@@ -150,13 +150,15 @@ Totals now: 17 covered, 18 partly covered, 0 gaps, 2 not applicable (37 items). 
 | RustFS | Broadest S3 coverage on paper; young, maturity reports differ | Reconsider after the pilot |
 | **SeaweedFS** | Maintained, Apache-2.0, official image pinned by digest in T2; broad S3 API with some limits | **Confirmed (D-88, R8)** |
 
+**Founder decisions R9 (2026-12-11):** CloudTrail `GetObject` data events kept, scoped to the CDN and origin log prefixes (D-89); D-82 extended to planned instance replacements, with the old instance serving until the new one is ready (design §3.5).
+
 **Founder answer (R8, 2026-12-11): SeaweedFS confirmed** for local development and integration tests; AWS staging and production use real S3 (D-88). Whatever the emulator, S3 behaviours that matter for security (presigned upload size limits, versioning, origin access control, origin failover) are proven against real S3 on staging (V2, G6), never only locally. When upload code exists (T9), a local test checks whether SeaweedFS rejects an oversized presigned upload; if it does not, that test runs on staging only. The same applies to S3 conditional writes used by the menu fallback (D-86).
 
 ## 4. Gate mapping after this desk review
 
 | Gate | Desk-review input | Status |
 |---|---|---|
-| V1 | `v1-pricing-calculator-inputs.md` | **Not completed** (inputs prepared and revised in R8; no calculator estimate, export or comparison yet; CloudTrail data events open) |
+| V1 | `v1-pricing-calculator-inputs.md` | **Not completed** (inputs prepared and revised in R8; no calculator estimate, export or comparison yet; CloudTrail data events decided, D-89) |
 | V2 | §6.1 items 4–6, §6.2, §6.3, §6.5, §6.6 items 1–3, 5 | **Not completed** |
 | V3 | §6.4 | **Not completed**; targets and conditions confirmed (D-83); ECS agent overhead measured (D-75a cost condition) |
 | V4 | §6.1 items 1–5, §6.3 items 1–2; readiness gating (D-84), menu fallback (D-86) | **Not completed**; target and conditions confirmed (D-83); certificate in Secrets Manager (D-24c) |

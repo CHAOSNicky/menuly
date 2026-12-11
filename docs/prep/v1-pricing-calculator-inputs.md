@@ -1,6 +1,6 @@
 # V1 — AWS Pricing Calculator inputs (preparation draft)
 
-**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2; revised 2026-12-11 (R8: double counting removed, CloudTrail data events separated, ECS and Secrets Manager rows). **V1 is not completed, and stays incomplete until the actual AWS Pricing Calculator estimate, its exports and the §7 comparison exist:** no figure here has been entered into or checked against the AWS Pricing Calculator, no AWS account was used, no resources were created and no costs were incurred. Quantities are planning assumptions taken from docs 09 and 10; they are not decisions. Unit prices are deliberately **not** stated: the calculator supplies them.
+**Status: DRAFT for founder review.** Prepared 2026-12-10 as preparation work authorized with T2; revised 2026-12-11 (R8: double counting removed, ECS and Secrets Manager rows; R9: CloudTrail data events decided, temporary instance for planned replacements). **V1 is not completed, and stays incomplete until the actual AWS Pricing Calculator estimate, its exports and the §7 comparison exist:** no figure here has been entered into or checked against the AWS Pricing Calculator, no AWS account was used, no resources were created and no costs were incurred. Quantities are planning assumptions taken from docs 09 and 10; they are not decisions. Unit prices are deliberately **not** stated: the calculator supplies them.
 
 **Purpose:** give the person running V1 every input needed to build one AWS Pricing Calculator estimate for the confirmed infrastructure (D-24, D-24a, D-24b, D-80, D-27), so the result can be compared with the doc 10 §0 estimate (production ≈ 79–103 USD/month, revised in R8; staging ≈ 15–30 USD/month).
 
@@ -27,12 +27,12 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | # | Calculator service | Field | Expected input | Source / note |
 |---|---|---|---|---|
 | P1 | Amazon EC2 | Instance type | `t4g.small` (Linux, shared tenancy) | D-24 |
-| | | Quantity / usage | 1 instance, 730 h/month (100%) | Auto Scaling group of one (no extra charge) |
+| | | Quantity / usage | 1 instance, 730 h/month (100%), **plus a temporary second instance during planned replacements: 1 h/month Expected, 4 h/month High** (and its 30 GB root volume for the same hours) | Auto Scaling group of one, temporarily two (D-82 as amended R9; design §3.5) |
 | | | Pricing strategy | On-Demand | |
 | | | CPU credits (T4g unlimited mode) | 0 surplus vCPU-hours (Low/Expected); 100 vCPU-hours (High) | Doc 10 §6.4: credit mode decided in T3; High covers sustained photo batches |
 | | | EBS root volume | gp3, 30 GB, baseline IOPS/throughput (3,000 / 125 MB/s) | ECS-optimized AMI default root volume (D-81); no snapshots (D-79) |
 | | | Data transfer out to internet | 1 GB/month | Origin → CloudFront is not internet egress; this covers OS/package traffic replies |
-| P2 | Amazon VPC | Public IPv4 addresses (in use) | 1 address × 730 h | Elastic IP for the direct origin (D-24) |
+| P2 | Amazon VPC | Public IPv4 addresses (in use) | 1 address × 730 h, plus 1 h/month (Expected) for the replacement instance's auto-assigned address while it boots | Elastic IP for the direct origin (D-24); no NAT gateway |
 | | | NAT gateway / interface endpoints | **0** | Doc 10 §3: public app subnet, S3 gateway endpoint (free) |
 | P3 | Amazon RDS for PostgreSQL | Instance | `db.t4g.small`, Single-AZ, On-Demand, 730 h | D-24b, D-27 |
 | | | Engine version | PostgreSQL 17 (keep in standard support; Extended Support is charged) | Matches local/CI image `postgres:17.12` |
@@ -72,7 +72,7 @@ Exclusions from the AWS total (record separately): GST on the AWS invoice (check
 | | | Dashboards | 1 | |
 | | | Synthetics canary runs | 8,640/month (one canary every 5 min) | Doc 09 §10 |
 | P12 | AWS CloudTrail | Management events | First trail (no charge) | D-70; trail files stored in the logs bucket are in P5 |
-| P12b | AWS CloudTrail | S3 data events, logs bucket | **Enter as a separate line.** Expected 50,000/month, High 500,000/month (read events on `cloudfront/` and `origin/` only) | **Open (register §2.4):** doc 09 §5.4, §7.4, §10 and F17 include these events; the founder's R8 message refers to a decision deferring them, which is not in the register. Report the total with and without this line |
+| P12b | AWS CloudTrail | S3 data events | **Included in the baseline.** Read-only `GetObject` on `cloudfront/` and `origin/` of the production and staging logs buckets only: Expected 50,000/month, High 500,000/month. No data events on any other bucket or prefix | **D-89, Confirmed (R9)**. Volume is mainly the nightly `analytics.cdn_rollup` reads (3 days of log files per night) |
 | P13 | Amazon SNS | Email notifications | 500/month | Alarm emails |
 | P14 | Amazon EventBridge Scheduler | Invocations | < 1,000/month | Scheduled jobs that need AWS triggers, if any |
 | P15 | Amazon ECS (EC2 launch type) | Cluster, services, tasks | **No charge** for the EC2 launch type (AWS ECS pricing page, checked 2026-12-10); cost is the instance in P1. Keep Container Insights off; no Fargate, no ECS Managed Instances, no load balancer | D-81, D-75a: founder condition that ECS costs no more than plain EC2 (R7) |
@@ -185,7 +185,7 @@ In doc 10 §2 (corrected in R8) CloudTrail and log storage appear only in the ob
 | Staging (stopped when idle) | ≈ 15–30 | | | | |
 | Account-level | ≈ 0 | | | | |
 | **Total** | **≈ 94–133** | | | | |
-| Of which CloudTrail S3 data events (P12b, open) | — | | | | Report separately until the founder decides |
+| Of which CloudTrail S3 data events (P12b, D-89) | — | | | | Shown for information; included in the total |
 | Free tier effect (§6) | — | | | | |
 
 | Evidence | Value |

@@ -258,7 +258,7 @@ Lighthouse CI and axe results are uploaded as a summary JSON per build to the pr
 
 ### 5.4 CDN and load balancer logs
 
-- CloudFront standard logs for the public-menu and apex distributions and origin access logs from the EC2 origin (D-24 direction), delivered to a dedicated `{env}-menuly-logs` bucket in `ap-south-1` under the prefixes `cloudfront/` and `origin/`. Block public access, versioning on. Lifecycle rules are per prefix **[R]**: `cloudfront/` and `origin/` are deleted (current and noncurrent versions) at 180 days; CloudTrail's files under `cloudtrail/` are kept 1 year (§8.1), so one bucket-wide 180-day rule would delete them too early. Access is restricted to the platform-admin role. Reads are recorded by CloudTrail only if S3 data events on this bucket are kept: **open**, register §2.4.
+- CloudFront standard logs for the public-menu and apex distributions and origin access logs from the EC2 origin (D-24 direction), delivered to a dedicated `{env}-menuly-logs` bucket in `ap-south-1` under the prefixes `cloudfront/` and `origin/`. Block public access, versioning on. Lifecycle rules are per prefix **[R]**: `cloudfront/` and `origin/` are deleted (current and noncurrent versions) at 180 days; CloudTrail's files under `cloudtrail/` are kept 1 year (§8.1), so one bucket-wide 180-day rule would delete them too early. Access is restricted to the platform-admin role (and the worker role for `analytics.cdn_rollup`). Every `GetObject` on `cloudfront/` and `origin/` is recorded by CloudTrail, because these logs contain visitor IP addresses (D-89).
 - The `/q/{code}` response carries `Cache-Control: no-store`, so every scan reaches the API and is logged (`public.qr_redirected`). This is the authoritative QR count. CloudFront logs are the cross-check.
 - A nightly worker job (`analytics.cdn_rollup`, existing job framework) parses the previous IST day's log files and writes `public_traffic_daily`. It recomputes the last 3 days each run to absorb late log delivery. Known bot user agents are counted separately and excluded.
 
@@ -370,7 +370,7 @@ Every S1/S2 event and every triggered S1/S2 alarm gets a GitHub `type/incident` 
 | Trail | What it records | Integrity |
 |---|---|---|
 | `audit_logs` | All Class A domain events | Application roles have no `UPDATE`/`DELETE`; only the migrator owns the table |
-| AWS CloudTrail | All AWS management actions (IAM, S3 policy, RDS, compute). S3 data events on the logs bucket: **open** (register §2.4); if kept, read events on `cloudfront/` and `origin/` only, so log deliveries and the trail's own files create no events **[R]** | Trail to the logs bucket under `cloudtrail/` (kept 1 year), log file validation on |
+| AWS CloudTrail | All AWS management actions (IAM, S3 policy, RDS, compute). S3 data events: read-only `GetObject` on the logs bucket prefixes `cloudfront/` and `origin/` only (D-89), so log deliveries, the trail's own files and every other bucket create no data events | Trail to the logs bucket under `cloudtrail/` (kept 1 year), log file validation on |
 | RDS logs | `log_connections`, `log_disconnections`, DDL statements (`log_statement = 'ddl'`) exported to CloudWatch Logs | 180 days |
 | Break-glass access | Any human database session requires a `type/engineer-intervention` issue opened before access, read-only role by default, write role only with founder approval recorded in the issue | Reviewed weekly against RDS connection logs |
 | GitHub | Code, deploys (`release.deployed`), issue history | GitHub's own history |
@@ -482,7 +482,7 @@ Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light
 | CloudWatch dashboard | 1 (first 3 free) | 0–3 |
 | CloudWatch Synthetics canary | 1 canary every 5 min (~8,640 runs) checking all pilot restaurants | ~10–12 |
 | CloudFront and load-balancer/origin access logs in S3 | ~1–2 GB/month, 180-day lifecycle | < 1 |
-| CloudTrail (first management trail; S3 data events on the logs bucket only if kept, register §2.4) | Management events: no charge; read data events, if kept: ~50,000/month | 1–3 (storage of trail files, data events if kept) |
+| CloudTrail (first management trail; `GetObject` data events on `cloudfront/` and `origin/`, D-89) | Management events: no charge; data events ~50,000/month (both environments) | 1–3 (storage of trail files and data events) |
 | Database storage for events, ops tables, snapshots | < 2 GB, inside the 20 GB RDS storage already priced in doc 10 §0 | 0 extra |
 | Pre-migration snapshots (RDS backup storage, V1 P3) and monthly portable exports (S3, V1 P5) | ~5–15 GB | 1–2 |
 | SNS email | Few hundred messages | ~0 |
@@ -564,7 +564,7 @@ Every item is **must-have before the first restaurant goes live** unless marked 
 | # | Task | Verify |
 |---|---|---|
 | F16 | `menuly.co.in/q/{code}` returns 302 with `no-store`; each open logged | Ten test scans → ten `public.qr_redirected` log lines |
-| F17 | CloudFront and origin access logs to the logs bucket in `ap-south-1`, 180-day lifecycle on `cloudfront/` and `origin/`, 1 year on `cloudtrail/`, restricted access | Bucket policy and per-prefix lifecycle reviewed; CloudTrail records reads only if data events are kept (register §2.4) |
+| F17 | CloudFront and origin access logs to the logs bucket in `ap-south-1`, 180-day lifecycle on `cloudfront/` and `origin/`, 1 year on `cloudtrail/`, restricted access | Bucket policy and per-prefix lifecycle reviewed; a test `GetObject` on each prefix appears in CloudTrail, and a read in another bucket does not (D-89) |
 | F18 | Nightly `ops.cdn_rollup` (recomputes last 3 days) | Rebuild of a past week matches stored values (report-accuracy check) |
 | F19 | API vs CDN QR-count cross-check | Weekly check runs; difference reported |
 

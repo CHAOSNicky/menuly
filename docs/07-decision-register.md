@@ -1,6 +1,6 @@
 # 07 — Decision Register
 
-**Last updated:** 2026-12-11, after the founder's review questions on the origin-resilience designs (R8).
+**Last updated:** 2026-12-11, after the founder's decisions R9 (CloudTrail data events; D-82 extended to planned replacements).
 **Rule:** an item is **Confirmed** only when the founder confirmed it explicitly. A selected direction does not complete its validation or legal gates; those are listed separately in §2 and are **not completed**.
 
 **Sources:**
@@ -12,6 +12,7 @@
 - **R6** — the founder's answers to F1–F3 of the doc 10 §6 desk review (`prep/doc10-s6-desk-review.md`) and the four "small design gaps" requirements (2026-12-10). The designs that apply them are drafts for review in `prep/origin-resilience-design.md`.
 - **R7** — the founder's answers on the five items R6 left open (2026-12-10): error-page wording, origin-certificate storage, deploy mechanism (with a cost condition), measurement conditions and QR behaviour during an outage.
 - **R8** — the founder's message of 2026-12-11: SeaweedFS confirmed for local development and integration tests, and review questions on the three origin-resilience designs (which remain proposals until the founder approves them).
+- **R9** — the founder's decisions of 2026-12-11: CloudTrail S3 data events kept, scoped to read-only `GetObject` on the CDN and origin log prefixes (D-89); the D-82 ≤ 30 s limit extended to planned instance replacements, with the old instance serving until the replacement is healthy and ready (D-82 amended). No T3 authorization.
 
 Status values: **Confirmed** · **Partly confirmed** · **Open** · **Superseded**.
 
@@ -59,12 +60,13 @@ Status values: **Confirmed** · **Partly confirmed** · **Open** · **Superseded
 | D-79 | **Persistence:** no routine EBS snapshots for application instances; instances rebuilt from infrastructure definitions and versioned images; persistent data only in RDS and S3 | Confirmed | R2 §3 |
 | D-27 | **Backup and recovery targets:** RDS point-in-time recovery 14 days; RPO ≤ 15 min; RTO ≤ 4 h; Single-AZ for the pilot; Multi-AZ reconsidered after the pilot on measured needs; restore drills compare measured RPO/RTO with these targets | Confirmed | R5 |
 | D-81 | **Container runtime on the instance:** API and worker run as two **ECS tasks on the EC2 instance** (ECS on EC2; no Fargate, no load balancer), each with its own IAM task role; instance metadata hop limit 1 so containers cannot use the instance role. Applies D-24; resolves desk review F1. **Cost condition (R7):** no extra cost compared with plain EC2 | Confirmed (cost condition verified in V1/V3, §2.3) | R6 (F1); R7 #3 |
-| D-82 | **Deploy switch:** a brief dashboard outage during a deploy is accepted **if the measured outage is ≤ 30 s**; if it is longer, a local container switch (start new, check readiness, switch, keep old for rollback) is built. Measured in V6. Resolves desk review F2 | Confirmed (measurement pending, V6) | R6 (F2) |
+| D-82 | **Outage limit for deploys and planned instance replacements:** a brief dashboard outage is accepted **only if the measured outage is ≤ 30 s**. **Deploys:** if longer, a local container switch (start new, check readiness, switch, keep old for rollback) is built; measured in V6. **Planned instance replacements (R9):** the old instance keeps serving traffic until the replacement is healthy and ready; the one-instance Auto Scaling group temporarily runs two instances (launch before terminate) and is returned to one afterwards; a replacement whose measured cutover outage exceeds 30 s, or that does not become ready, is rolled back to the old instance and is **not** a successful replacement; measured in V4. Unplanned replacements (instance failure) cannot keep the old instance serving and use the D-83 target instead. Mechanism: `prep/origin-resilience-design.md` §3.5 **[R]**, including applying reboot-requiring OS patches by planned replacement. Resolves desk review F2 | Confirmed (amended R9; measurements pending, V4/V6) | R6 (F2); R9 #2 |
 | D-83 | **Performance and recovery targets (pass/fail for V3 and V4):** (1) **instance replacement ≤ 10 min**, measured on staging with production shape and the image already in ECR, from instance termination (or failed status check) until `/health/ready` returns 200 on the new instance **and** a dashboard API request through CloudFront returns 200; 3 runs, pass if the maximum ≤ 10 min. (2) **60-photo batch ≤ 15 min**: 40 × 12 MP JPEG, 15 × 24 MP HEIC, 5 × 48–50 MP HEIC uploaded together by one user, from the last upload confirmed until the last rendition stored; run once with a full and once with an empty CPU credit balance; pass if both ≤ 15 min. (3) **API p95 < 1.5 s during the batch**: k6 at 5 requests/s on dashboard read endpoints through CloudFront for the whole batch, uploads excluded, cross-checked in the API metrics | Confirmed | R6 (F3); R7 #4 |
 | D-84 | **Health endpoints:** `/health/live` confirms the application process is alive; `/health/ready` confirms the application is ready to receive requests and its critical dependencies are available. The replacement mechanism verifies readiness before it considers a new instance healthy | Confirmed (requirement). Endpoints built in the repository; replacement design **[R]** pending review; validated in V4 | R6 |
 | D-85 | **Static error page** hosted separately from the EC2 application (S3, served through CloudFront), so customers and restaurant owners see a clear message when the origin is unavailable | Confirmed (requirement). Pages built in the repository; hosting design **[R]**. English wording as drafted confirmed (R7); Kannada, Hindi and Tamil versions to be reviewed before the pilot **[R]** (D-17/D-51) | R6; R7 #1 |
 | D-86 | **Public menu fallback:** preserve the last successfully published menu snapshot; appropriate CloudFront caching and error handling; evaluate stale-content serving during origin failures; test with an intentionally expired or evicted cache entry; serve the public menu during an origin outage where technically supported. Extends D-46 | Confirmed (requirement). Design **[R]** (S3 fallback copy + CloudFront origin failover) pending review; tests in doc 12 G6. **QR during an outage (R7, accepted):** `/q/{code}` serves a fallback page that leads to the current menu instead of the 302 in D-03, and those opens are counted from CloudFront logs instead of the API log | R6; R7 #5 |
 | D-87 | **Origin certificate and private key:** access restricted to the required deployment and application processes; private keys never in GitHub repositories or source code (CI check `make secrets-scan`). Storage: Secrets Manager (D-24c) | Confirmed | R6; R7 #2 |
+| D-89 | **CloudTrail S3 data events:** kept, **read-only `GetObject` only**, scoped by advanced event selectors to the CDN and origin log prefixes (`cloudfront/`, `origin/`) of each environment's logs bucket, because those logs contain visitor IP addresses and every access must be auditable. **No** object-level logging on any other bucket or prefix (not account-wide, not the trail's own `cloudtrail/` files). Management events as before (D-70) | Confirmed | R9 #1 |
 | D-88 | **Local S3-compatible storage:** **SeaweedFS** for local development and integration tests (docker compose; `testcontainers-go`). AWS staging and production use **real Amazon S3**. S3 behaviour that matters for security or correctness (presigned upload limits, versioning, origin access control, origin failover, conditional writes) is proven on staging against real S3, never only locally. Resolves desk review F4 | Confirmed | R8 |
 | D-26 | **Error tracking:** Sentry free Developer plan alongside CloudWatch **only if** current limits, terms and privacy settings are verified (one user, PII off, sampling); otherwise CloudWatch only. No paid plan without founder approval. CloudWatch logging does not wait | Confirmed (verification pending, §2.3) | R2; R5 |
 
@@ -192,17 +194,13 @@ Note on D-74–D-79: the founder described these as previously agreed. No earlie
 | ECS adds no AWS charge compared with plain EC2: EC2 launch type only (no Fargate, no ECS Managed Instances), no load balancer, Container Insights off, ECS-optimized AMI. The AWS pricing page states no additional charge for the EC2 launch type (checked 2026-12-10); confirm in the calculator | D-75a, D-81 | V1 |
 | The ECS agent's memory and CPU overhead fits on `t4g.small` together with the API and worker; if it would force a larger instance, the cost condition fails and the choice returns to the founder | D-75a, D-81 | V3 |
 | Measured deploy outage ≤ 30 s, otherwise build the local container switch | D-82 | V6 |
+| Planned replacement: old instance serves until the new one is ready; measured cutover ≤ 30 s (3 runs); a forced failure (readiness timeout, cutover over 30 s) rolls back to the old instance and leaves the group at one instance | D-82 | V4 |
+| CloudTrail records a `GetObject` on `cloudfront/` and `origin/` and records nothing for objects in other buckets or prefixes | D-89 | V2, F17 |
 | Origin failover to the menu fallback copy with a warm, an expired and an evicted cache entry | D-86 | V4, G6 |
 
 ### 2.4 Open decisions
 
-Besides the open input in D-33 (legal entity name), one inconsistency found in R8 needs the founder. The R6 items were decided in R7 (D-24c, D-75a, D-83, D-85, D-86).
-
-| Question | Sources | Options | Needed before |
-|---|---|---|---|
-| CloudTrail S3 data events on the logs bucket | Doc 09 §5.4, §7.4, §10 and F17 (accepted plan, D-70) **include** them, so that every read of the CDN and origin logs (which contain IP addresses) is recorded. The founder's R8 message refers to an existing decision to **defer** object-level data events; no such decision is recorded in this register or any document | (a) Keep, limited to read events on `cloudfront/` and `origin/` (≈ 50,000 events/month expected, a few cents) **[R]**; (b) defer, and change doc 09 §5.4, §7.4, §10 and F17 so log reads are controlled by access policy only. V1 prices the line separately either way (P12b) | V1 comparison; T13 (F17) |
-
-New questions found during implementation are added here and brought to the founder.
+None, except the open input in D-33 (legal entity name). The CloudTrail data-events question raised in R8 was decided in R9 (D-89). New questions found during implementation are added here and brought to the founder.
 
 ## 3. Superseded statements
 
@@ -230,6 +228,8 @@ New questions found during implementation are added here and brought to the foun
 | Earlier `03` §4 | Separate registrable domain for public menus | Single parent domain (D-01) |
 | D-24b "cached in SSM" (origin certificate) | Origin certificate and key cached in SSM Parameter Store | Secrets Manager, readable only by the API task role (D-24c, R7) |
 | D-75 "through SSM Run Command" | Production deploys through SSM Run Command | ECS service update to a digest-pinned task definition; SSM Run Command for operations (D-75a, R7) |
+| D-82 (deploys only) | ≤ 30 s outage limit for deploys | Also planned instance replacements, old instance serving until the new one is ready (D-82 amended, R9) |
+| Doc 09 §7.4 "S3 data events on the logs bucket" (all events) | Data events on the whole logs bucket | Read-only `GetObject` on `cloudfront/` and `origin/` only (D-89, R9) |
 | Doc 06 T2 and test strategy "MinIO" | MinIO for local object storage | SeaweedFS locally; real S3 in AWS (D-88, R8) |
 | D-03 during an origin outage | Every QR open is a 302 logged by the API | During an origin outage only: fallback page, counted from CloudFront logs (D-86, R7) |
 | Earlier `08` §1 | Photos excluded from the first pilot | Photography included (D-66) |

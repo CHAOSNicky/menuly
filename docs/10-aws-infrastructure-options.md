@@ -141,7 +141,7 @@ Each check needs evidence (log, timing, screenshot) recorded in the D-24 decisio
 - [ ] The new instance needs no manual steps: it joins the ECS cluster and ECS starts the `api` and `worker` tasks from the services' current task definitions (image pinned by digest, never "latest"). Each task reads its configuration from SSM Parameter Store with its own task role; only the API task reads the origin certificate from Secrets Manager (D-24c). The boot script does not start containers; it only gates readiness and moves the Elastic IP.
 - [ ] **Stable origin address after replacement:** after readiness the boot script re-associates the Elastic IP; CloudFront's origin host name resolves to that address, so CloudFront needs no configuration change.
 - [ ] **Origin TLS survives replacement (D-24b, D-24c):** the API task (the only reader) reads the Let's Encrypt certificate and key from Secrets Manager at start; the rotation function renews by DNS-01 only when near expiry, so replacements never hit issuance rate limits; renewal tested and alarmed; the instance role and the worker role are denied; CloudFront → origin stays HTTPS.
-- [ ] **Planned replacement (new AMI):** an instance refresh launches the new instance first; the boot script pre-pulls the images, drains the old container instance, waits for readiness and then moves the Elastic IP; the outage is measured like a deploy outage (design §3.5).
+- [ ] **Planned replacement (D-82 as amended R9; design §3.5):** the `replace-instance` workflow raises the group to max 2 / desired 2, starts a second `api` task on the new instance while the old instance keeps serving, checks readiness, moves the Elastic IP under a probe and passes only if the measured cutover outage is ≤ 30 s; it then drains and terminates the old instance and returns the group to 1/1/1. A readiness failure or a cutover over 30 s moves the Elastic IP back, removes the new instance and marks the run failed. Measured 3 times, plus one forced failure.
 - [ ] During replacement, public menus keep serving through `stale-if-error` and, for entries no longer cached, the S3 fallback copy through origin failover (D-86); dashboards show the static error page from S3 (D-85), not a hang. Tested with a warm, an expired and an evicted cache entry.
 - [ ] (A) Task replacement: stop a task; ALB health checks route around it; a new task starts automatically; time measured.
 
@@ -169,7 +169,7 @@ Each check needs evidence (log, timing, screenshot) recorded in the D-24 decisio
 - [ ] The origin rejects requests without the secret CloudFront header and requests with unexpected `Host` values (doc 12 G3).
 - [ ] No SSH: port 22 closed; administrative access only through SSM Session Manager, logged.
 - [ ] IMDSv2 required with hop limit 1; separate ECS task roles for API and worker (D-81), least privilege (API can presign only to `quarantine/`); a container cannot obtain the instance role's credentials.
-- [ ] OS patching automated (B): patch baseline, schedule outside support hours, reboot tested.
+- [ ] OS patching automated (B): Patch Manager baseline and schedule outside support hours for patches that need no reboot; patches that need a reboot are applied as a newer ECS-optimized AMI through a planned replacement, because an in-place reboot would exceed the 30 s limit (D-82).
 
 ### 6.6 Database availability
 - [ ] RDS in private subnets; encryption at rest; automated backups and PITR enabled.
@@ -257,7 +257,7 @@ The one-account risk is recorded by founder decision (D-80). The other risks are
 | Single EC2 instance, single AZ, no ALB | Instance or AZ failure stops dashboards and API until replacement | Auto Scaling group of one with readiness-gated Elastic IP move (D-84); public menus served from cache (`stale-if-error`, 24 h, D-46) and, for evicted entries, from the S3 fallback copy (D-86); static error pages from S3 (D-85); V4 measures replacement time |
 | Single-AZ RDS | AZ failure needs a restore | PITR; restore drills measure RPO/RTO (V5, D-27) |
 | Burstable `t4g.small` | CPU credit exhaustion or memory pressure during photo batches slows the API; the ECS agent also uses memory | Worker concurrency and memory limits; credit alarms; V3 benchmark incl. ECS agent overhead (a larger instance would break the D-75a cost condition and returns to the founder) |
-| Deploys without a traffic switch | Brief dashboard outage per deploy; accepted only if measured ≤ 30 s, otherwise a local switch is built (D-82) | §6.7; V6 |
+| Deploys and planned replacements on one instance | Brief dashboard outage per deploy and per planned replacement; accepted only if measured ≤ 30 s: deploys otherwise get a local switch, replacements otherwise roll back (D-82) | §6.1, §6.7; V4, V6 |
 | Origin TLS on the instance | Certificate renewal or loss on replacement breaks CloudFront → origin | Let's Encrypt DNS-01, stored in Secrets Manager, renewal function and alarm (D-24b, D-24c); V4 |
 | Staging stopped when idle | Staging unavailable until started; RDS auto-restarts after 7 days | Start/stop schedule and runbook; drills start staging first |
 | WAF deferred | No managed edge rules | In-app rate limiting; revisit after the pilot |

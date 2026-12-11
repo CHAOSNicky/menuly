@@ -262,9 +262,8 @@ Testing strategy: [`06-implementation-plan.md`](06-implementation-plan.md) §3. 
 
 ## 22. What remains open (full list in the register §2)
 
-After R8 one input and one inconsistency are open; the five items R6 opened were decided in R7. What remains are these, the design review, and gates and verifications, none completed:
+After R9 **no founder decision is open** except one input. What remains is the design review, and gates and verifications, none completed:
 - **Input:** legal entity name (D-33); the brand Menuly is confirmed.
-- **Open (register §2.4):** CloudTrail S3 data events on the logs bucket; doc 09 includes them, the founder's R8 message refers to a deferral not recorded anywhere.
 - **Under review:** the three mechanisms in `prep/origin-resilience-design.md` (ECS deploy, rollback and readiness-gated replacement; error-page hosting; menu and QR fallback).
 - **Cost condition (D-75a, D-81):** ECS must not cost more than plain EC2; checked in V1 (no ECS charge) and V3 (agent overhead fits `t4g.small`).
 - **Validation gates (D-24, sequence D-24a):** V1 Pricing Calculator; V2 technical validation; V3 benchmark; V4 EC2 replacement incl. Elastic IP, the origin certificate from Secrets Manager and the menu fallback; V5 database recovery with measured RPO/RTO; V6 rollback; V7 residual risks.
@@ -305,6 +304,7 @@ Menuly is a multi-tenant SaaS with a managed content service, launching in Benga
 | 2026-12-10 | Updated for the founder's R6 answers: D-81 (ECS on EC2, per-task roles), D-82 (deploy outage ≤ 30 s), D-83 (initial test targets, partly confirmed), requirements D-84–D-87 (health endpoints and readiness gating, static error pages, public menu fallback, private-key handling); open items D-24c, D-75a and the R6 parts of D-83, D-85, D-86. |
 | 2026-12-10 | Updated for the founder's R7 answers: D-24c (Secrets Manager for the origin certificate and key), D-75a (ECS service-update deploys, on condition that ECS costs no more than plain EC2), D-83 measurement conditions (targets now pass/fail), English error-page wording (D-85), QR fallback page during outages (D-86). No founder decision open except the legal entity name. |
 | 2026-12-11 | Updated for the founder's R8 message: D-88 (SeaweedFS for local development and integration tests; real S3 in AWS). Review fixes before design approval: ECS deploy, rollback, replacement and readiness clarified; fallback write guarantees; CloudFront no longer forwards the viewer `Host` (origin certificate and S3 fallback); cost estimates de-duplicated (production ≈ 79–103); CloudTrail data-events inconsistency opened (register §2.4). |
+| 2026-12-11 | Updated for the founder's R9 decisions: D-89 (CloudTrail `GetObject` data events only on the CDN and origin log prefixes); D-82 amended (≤ 30 s limit also for planned instance replacements, old instance serving until the new one is ready, failed cutover rolled back). No T3 authorization. |
 
 **Main changes from the original handover** (history kept in the archive and in register §3):
 - Name: "Menu Content Studio" → working name "Menuly"; parent domain `menuly.co.in` decided.

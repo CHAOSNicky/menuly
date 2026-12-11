@@ -1,6 +1,6 @@
 # Menuly — Design Documents
 
-Phase 1 design package. **Status:** the founder authorized T2 (repository and CI skeleton) and preparation work only; T2 is built. No infrastructure has been provisioned, and T3 and later steps are not authorized. P1 (documentation approval) was approved on 2026-12-10 against baseline commit `3b9d9f6`; later founder decisions are recorded in the register. After the founder's rounds R5–R8 (2026-12-10/11) every founder decision is confirmed except the legal entity name (D-33) and one inconsistency on CloudTrail data events (register §2.4); validation gates V1–V7, legal gates and verifications remain (register §2). Decision status lives in the decision register; where any document conflicts with it, the register wins.
+Phase 1 design package. **Status:** the founder authorized T2 (repository and CI skeleton) and preparation work only; T2 is built. No infrastructure has been provisioned, and T3 and later steps are not authorized. P1 (documentation approval) was approved on 2026-12-10 against baseline commit `3b9d9f6`; later founder decisions are recorded in the register. After the founder's rounds R5–R9 (2026-12-10/11) every founder decision is confirmed except the legal entity name (D-33); validation gates V1–V7, legal gates and verifications remain (register §2). Decision status lives in the decision register; where any document conflicts with it, the register wins.
 
 | # | Document | Contents |
 |---|---|---|
