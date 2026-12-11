@@ -1,0 +1,103 @@
+#!/bin/bash
+# Menuly production instance: first-boot setup (D-95; doc 10 §2). Rendered by
+# OpenTofu (templatefile) and run once by cloud-init as root. It installs the
+# base system; every release then installs the current instance files
+# (infra/instance) through menuly-deploy.
+#   1. Packages, swap, users, directories, journald limits.
+#   2. PostgreSQL on its local Unix socket only, peer authentication.
+#   3. Automatic security updates.
+#   4. Instance settings and a bootstrap copy of menuly-deploy and menuly-env.
+#   5. If a release was deployed before (rebuild), deploy it again.
+set -euo pipefail
+exec > >(tee -a /var/log/menuly-bootstrap.log) 2>&1
+
+# ---------------------------------------------------------------- packages
+dnf install -y jq zstd dnf-automatic dnf-plugins-core
+if dnf list --available postgresql17-server >/dev/null 2>&1; then PG=17; else PG=16; fi
+dnf install -y "postgresql$PG-server" "postgresql$PG"
+
+# ------------------------------------------------------------------- swap
+if [ ! -f /swapfile ]; then
+  dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
+  chmod 0600 /swapfile
+  mkswap /swapfile
+  echo '/swapfile none swap defaults 0 0' >>/etc/fstab
+  swapon /swapfile
+fi
+echo 'vm.swappiness=10' >/etc/sysctl.d/90-menuly.conf
+sysctl --system >/dev/null
+
+# ---------------------------------------------------- users and directories
+id menuly >/dev/null 2>&1 || useradd --system --home-dir /var/lib/menuly --shell /sbin/nologin menuly
+id caddy >/dev/null 2>&1 || useradd --system --home-dir /var/lib/caddy --shell /sbin/nologin caddy
+install -d -m 0755 /opt/menuly /opt/menuly/releases /etc/menuly /etc/caddy
+install -d -m 0750 -o menuly -g menuly /var/lib/menuly /var/lib/menuly/media /var/lib/menuly/watch
+install -d -m 0700 -o caddy -g caddy /var/lib/caddy
+
+mkdir -p /etc/systemd/journald.conf.d
+cat >/etc/systemd/journald.conf.d/menuly.conf <<'JOURNALD'
+[Journal]
+Storage=persistent
+SystemMaxUse=2G
+MaxRetentionSec=14day
+JOURNALD
+systemctl restart systemd-journald
+
+# ------------------------------------------------------------- PostgreSQL
+if [ ! -f /var/lib/pgsql/data/PG_VERSION ]; then
+  postgresql-setup --initdb
+  cat >>/var/lib/pgsql/data/postgresql.conf <<'PGCONF'
+# Menuly (doc 10 §1): local Unix socket only, sized for t4g.small.
+listen_addresses = ''
+max_connections = 40
+shared_buffers = 256MB
+effective_cache_size = 768MB
+work_mem = 4MB
+maintenance_work_mem = 64MB
+log_min_duration_statement = 500
+timezone = 'UTC'
+PGCONF
+  cat >/var/lib/pgsql/data/pg_hba.conf <<'PGHBA'
+# Unix socket, peer authentication only (no passwords, no network).
+local   all   postgres   peer
+local   menuly   menuly   peer
+PGHBA
+fi
+systemctl enable --now postgresql
+runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = 'menuly'" | grep -q 1 ||
+  runuser -u postgres -- createuser menuly
+runuser -u postgres -- psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'menuly'" | grep -q 1 ||
+  runuser -u postgres -- createdb -O menuly menuly
+
+# --------------------------------------------------- automatic security updates
+sed -i 's/^upgrade_type.*/upgrade_type = security/; s/^apply_updates.*/apply_updates = yes/' /etc/dnf/automatic.conf
+systemctl enable --now dnf-automatic.timer
+
+# ------------------------------------------------------ instance settings
+cat >/etc/menuly/instance.env <<'INSTANCE'
+MENULY_DOMAIN=${domain}
+MENULY_BUCKET=${bucket}
+MENULY_ALERTS_TOPIC=${alerts_topic}
+MENULY_SSM_PREFIX=${ssm_prefix}
+MENULY_ACME_EMAIL=${acme_email}
+AWS_REGION=ap-south-1
+AWS_DEFAULT_REGION=ap-south-1
+INSTANCE
+chmod 0644 /etc/menuly/instance.env
+
+# Bootstrap copies; each release installs its own versions.
+cat >/usr/local/sbin/menuly-deploy <<'DEPLOY'
+${deploy_script}
+DEPLOY
+cat >/usr/local/sbin/menuly-env <<'ENVSCRIPT'
+${env_script}
+ENVSCRIPT
+chmod 0755 /usr/local/sbin/menuly-deploy /usr/local/sbin/menuly-env
+
+# --------------------------------------------- rebuild: redeploy the release
+release=$(aws ssm get-parameter --name "${ssm_prefix}/release/current" --query Parameter.Value --output text --region ap-south-1 || echo none)
+if [ "$release" != none ]; then
+  /usr/local/sbin/menuly-deploy "$release" ||
+    echo "menuly-deploy $release failed; see the runbook (infra/README.md, Rebuild)"
+fi
+echo "menuly bootstrap done"

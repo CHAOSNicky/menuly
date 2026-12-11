@@ -1,0 +1,31 @@
+[Unit]
+Description=Menuly worker: jobs and photo renditions (doc 10 §2)
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=menuly
+Group=menuly
+EnvironmentFile=/etc/menuly/menuly.env
+# Its own health listener; the API uses 127.0.0.1:8080.
+ExecStart=/usr/bin/env MENULY_HTTP_ADDR=127.0.0.1:8081 /opt/menuly/current/bin/menuly worker
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=120
+# One job at a time at low priority, so the API and PostgreSQL keep CPU and
+# memory during photo batches (doc 10 §1, §7).
+Nice=10
+MemoryMax=900M
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/menuly
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+
+[Install]
+WantedBy=multi-user.target

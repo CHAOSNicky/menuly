@@ -10,15 +10,15 @@ import (
 	"time"
 )
 
-// A fake CloudFront: the apex answers /q/{code}; menu hosts answer the snapshot.
+// A fake origin: the apex answers /q/{code}; menu hosts answer the snapshot.
 func fakeEdge(t *testing.T, redirectTo, name string, menuStatus int) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Host == "staging.menuly.co.in" && strings.HasPrefix(r.URL.Path, "/q/"):
+		case r.Host == "menuly.co.in" && strings.HasPrefix(r.URL.Path, "/q/"):
 			w.Header().Set("Location", redirectTo)
 			w.WriteHeader(http.StatusFound)
-		case strings.HasSuffix(r.Host, ".staging.menuly.co.in") && strings.HasPrefix(r.URL.Path, "/api/public/menus/"):
+		case strings.HasSuffix(r.Host, ".menuly.co.in") && strings.HasPrefix(r.URL.Path, "/api/public/menus/"):
 			w.WriteHeader(menuStatus)
 			_, _ = w.Write([]byte(`{"restaurant":{"name":"` + name + `"},"categories":[]}`))
 		default:
@@ -34,7 +34,7 @@ func checker(srv *httptest.Server) *Checker {
 	}}
 	c := NewClient()
 	c.Transport = tr
-	return &Checker{Cfg: Config{ApexHost: "staging.menuly.co.in", EnvDomain: "staging.menuly.co.in",
+	return &Checker{Cfg: Config{ApexHost: "menuly.co.in", EnvDomain: "menuly.co.in",
 		UserAgent: "test", RetryDelay: time.Millisecond, Scheme: "http"}, Client: c}
 }
 
@@ -47,11 +47,11 @@ func TestCheck(t *testing.T) {
 		menuStatus int
 		ok         bool
 	}{
-		{"healthy", "https://dosa-corner.staging.menuly.co.in", "Dosa Corner", 200, true},
-		{"wrong redirect", "https://other.staging.menuly.co.in", "Dosa Corner", 200, false},
-		{"plain http redirect", "http://dosa-corner.staging.menuly.co.in", "Dosa Corner", 200, false},
-		{"menu error", "https://dosa-corner.staging.menuly.co.in", "Dosa Corner", 503, false},
-		{"wrong restaurant", "https://dosa-corner.staging.menuly.co.in", "Idli House", 200, false},
+		{"healthy", "https://dosa-corner.menuly.co.in", "Dosa Corner", 200, true},
+		{"wrong redirect", "https://other.menuly.co.in", "Dosa Corner", 200, false},
+		{"plain http redirect", "http://dosa-corner.menuly.co.in", "Dosa Corner", 200, false},
+		{"menu error", "https://dosa-corner.menuly.co.in", "Dosa Corner", 503, false},
+		{"wrong restaurant", "https://dosa-corner.menuly.co.in", "Idli House", 200, false},
 	}
 	for _, c := range cases {
 		srv := fakeEdge(t, c.redirect, c.menuName, c.menuStatus)

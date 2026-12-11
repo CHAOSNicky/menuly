@@ -1,0 +1,87 @@
+#!/bin/bash
+# menuly-deploy <release id>: install and start one release (doc 10 §4.1).
+# Run as root by the Menuly-Deploy SSM document, and at first boot of a
+# rebuilt instance. A release ID is the full git SHA of the build.
+#   1. Download releases/menuly-<id>.tar.zst and its .sha256 from S3; verify.
+#   2. Unpack to /opt/menuly/releases/<id>; install the instance files it
+#      carries (scripts, systemd units, Caddyfile, Caddy binary).
+#   3. Render /etc/menuly/menuly.env from SSM (menuly-env).
+#   4. Migrate (expand/contract, D-75) with the new binary.
+#   5. Switch /opt/menuly/current, restart the API and the worker, reload Caddy.
+#   6. Require /health/ready within 60 s; otherwise switch back and fail.
+#   7. Record the release in SSM and keep the newest 5 releases on disk.
+set -euo pipefail
+# shellcheck source=/dev/null # written by user data
+. /etc/menuly/instance.env
+
+id=${1:-}
+[[ "$id" =~ ^[0-9a-f]{40}$ ]] || { echo "usage: menuly-deploy <40-hex release id>" >&2; exit 64; }
+releases=/opt/menuly/releases
+dir=$releases/$id
+log() { echo "menuly-deploy: $*"; }
+
+# 1-2. Fetch and unpack (skipped when the release is already on disk).
+if [ ! -f "$dir/VERSION" ]; then
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  aws s3 cp --only-show-errors "s3://$MENULY_BUCKET/releases/menuly-$id.tar.zst" "$tmp/"
+  aws s3 cp --only-show-errors "s3://$MENULY_BUCKET/releases/menuly-$id.tar.zst.sha256" "$tmp/"
+  (cd "$tmp" && sha256sum --check --strict "menuly-$id.tar.zst.sha256")
+  mkdir -p "$dir.partial"
+  tar --zstd -xf "$tmp/menuly-$id.tar.zst" -C "$dir.partial" --no-same-owner
+  [ "$(cat "$dir.partial/VERSION")" = "$id" ] || { echo "VERSION does not match $id" >&2; exit 1; }
+  chown -R root:root "$dir.partial"
+  mv -T "$dir.partial" "$dir"
+fi
+
+install -m 0755 "$dir"/instance/bin/* /usr/local/sbin/
+install -m 0644 "$dir"/instance/systemd/* /etc/systemd/system/
+install -m 0755 "$dir/bin/caddy" /usr/local/bin/caddy.new && mv -f /usr/local/bin/caddy.new /usr/local/bin/caddy
+sed "s/__DOMAIN__/$MENULY_DOMAIN/g; s/__ACME_EMAIL__/$MENULY_ACME_EMAIL/g" "$dir/instance/Caddyfile" >/etc/caddy/Caddyfile.new
+/usr/local/bin/caddy validate --config /etc/caddy/Caddyfile.new --adapter caddyfile >/dev/null
+mv -f /etc/caddy/Caddyfile.new /etc/caddy/Caddyfile
+systemctl daemon-reload
+
+# 3. Settings and keys.
+/usr/local/sbin/menuly-env
+
+# 4. Migrations run before the switch; the running release works with them.
+systemd-run --wait --pipe --quiet --collect --uid=menuly --gid=menuly \
+  -p EnvironmentFile=/etc/menuly/menuly.env "$dir/bin/menuly" migrate up
+
+# 5. Switch.
+prev=$(readlink -f /opt/menuly/current 2>/dev/null || true)
+switch_to() {
+  ln -sfn "$1" /opt/menuly/current.new
+  mv -T /opt/menuly/current.new /opt/menuly/current
+  systemctl restart menuly-api menuly-worker
+}
+switch_to "$dir"
+systemctl enable --now caddy
+systemctl reload caddy
+
+# 6. Readiness.
+ready() {
+  local _
+  for _ in $(seq 1 30); do
+    curl -fsS -o /dev/null http://127.0.0.1:8080/health/ready && return 0
+    sleep 2
+  done
+  return 1
+}
+if ! ready; then
+  if [ -n "$prev" ] && [ "$prev" != "$dir" ]; then
+    log "release $id not ready within 60 s; switching back to $(basename "$prev")"
+    switch_to "$prev"
+    ready || log "previous release not ready either: incident"
+  fi
+  exit 1
+fi
+
+# 7. Record and tidy up.
+systemctl enable --now menuly-api menuly-worker menuly-backup.timer menuly-watch.timer menuly-logship.timer menuly-reboot-window.timer
+aws ssm put-parameter --name "$MENULY_SSM_PREFIX/release/current" --type String --overwrite --value "$id" >/dev/null
+current=$(readlink -f /opt/menuly/current)
+find "$releases" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' | sort -rn | awk 'NR > 5 { print $2 }' |
+  while read -r old; do [ "$old" = "$current" ] || rm -rf "$old"; done
+log "release $id is live"

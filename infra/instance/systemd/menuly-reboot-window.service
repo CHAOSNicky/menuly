@@ -1,0 +1,7 @@
+[Unit]
+Description=Menuly: weekly reboot only if updates need it (doc 10 §4.5)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/menuly-reboot-window

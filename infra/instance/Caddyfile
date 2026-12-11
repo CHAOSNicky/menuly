@@ -1,0 +1,124 @@
+# Menuly production web server (D-95; doc 10 §2). Installed by menuly-deploy,
+# which replaces __DOMAIN__ and __ACME_EMAIL__. Caddy obtains and renews the
+# Let's Encrypt certificates and keeps them in /var/lib/caddy (never in Git).
+
+{
+	email __ACME_EMAIL__
+	# Restaurant subdomains get a certificate on first visit, only if the API
+	# says the slug exists (current or retired). /internal/* is never proxied
+	# from outside.
+	on_demand_tls {
+		ask http://127.0.0.1:8080/internal/tls/allowed
+	}
+	log {
+		output stderr
+		format json
+	}
+}
+
+(common) {
+	encode zstd gzip
+	log {
+		output stderr
+		format json
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+	# Hashed build assets and content-addressed photo renditions never change.
+	@immutable path /assets/* /media/*
+	header @immutable Cache-Control "public, max-age=31536000, immutable"
+}
+
+(spa) {
+	try_files {path} /index.html
+	file_server
+}
+
+# Main site and permanent QR links (D-01, D-03).
+__DOMAIN__ {
+	import common
+	handle /q/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		root * /opt/menuly/current/web/site
+		file_server
+	}
+	handle_errors 502 503 504 {
+		root * /opt/menuly/current/static/error-pages
+		rewrite * /service-unavailable.html
+		header Content-Security-Policy "default-src 'none'; style-src 'sha256-OpHD5eBthrykuPp6s5UcIuPOrj11BhemerabP3ta6F4='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		header Cache-Control "no-store"
+		file_server
+	}
+}
+
+# Restaurant dashboard.
+app.__DOMAIN__ {
+	import common
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		root * /opt/menuly/current/web/restaurant-dashboard
+		import spa
+	}
+	handle_errors 502 503 504 {
+		root * /opt/menuly/current/static/error-pages
+		rewrite * /service-unavailable.html
+		header Content-Security-Policy "default-src 'none'; style-src 'sha256-OpHD5eBthrykuPp6s5UcIuPOrj11BhemerabP3ta6F4='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		header Cache-Control "no-store"
+		file_server
+	}
+}
+
+# Internal dashboard.
+admin.__DOMAIN__ {
+	import common
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		root * /opt/menuly/current/web/admin-dashboard
+		import spa
+	}
+	handle_errors 502 503 504 {
+		root * /opt/menuly/current/static/error-pages
+		rewrite * /service-unavailable.html
+		header Content-Security-Policy "default-src 'none'; style-src 'sha256-OpHD5eBthrykuPp6s5UcIuPOrj11BhemerabP3ta6F4='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		header Cache-Control "no-store"
+		file_server
+	}
+}
+
+# Public menus: {slug}.menuly.co.in.
+*.__DOMAIN__ {
+	tls {
+		on_demand
+	}
+	import common
+	handle /api/public/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle /media/* {
+		root * /var/lib/menuly
+		file_server
+	}
+	handle {
+		root * /opt/menuly/current/web/public-menu
+		import spa
+	}
+	handle_errors 502 503 504 {
+		root * /opt/menuly/current/static/error-pages
+		rewrite * /menu-unavailable.html
+		header Content-Security-Policy "default-src 'none'; style-src 'sha256-OpHD5eBthrykuPp6s5UcIuPOrj11BhemerabP3ta6F4='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		header Cache-Control "no-store"
+		file_server
+	}
+}
+
+# Plain HTTP redirects to HTTPS (automatic); nothing else listens on port 80.

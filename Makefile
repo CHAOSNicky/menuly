@@ -3,14 +3,14 @@
 # Docker for `make dev-up`.
 
 API := services/api
-# Go modules checked by go-lint, go-test and go-vuln (infra/ops: operations functions, T3).
+# Go modules checked by go-lint, go-test and go-vuln (infra/ops: the uptime function, T3).
 GO_MODULES := $(API) infra/ops
 GOLANGCI_LINT_VERSION := v2.16.0
 GOVULNCHECK_VERSION := v1.11.0
 # Build tools with the same Go toolchain as the module (go.mod is the single source).
 export GOTOOLCHAIN := go$(shell sed -n 's/^go //p' $(API)/go.mod)
 
-.PHONY: help dev-init dev-up dev-down check secrets-scan go-check go-lint go-test go-vuln web-check migrate rlscheck infra-check ops-lambda
+.PHONY: help dev-init dev-up dev-down check secrets-scan go-check go-lint go-test go-vuln web-check migrate rlscheck infra-check uptime-lambda release
 
 help:
 	@echo "make dev-init   create .env and dev/seaweedfs/s3.json from the examples (never overwrites)"
@@ -20,8 +20,9 @@ help:
 	@echo "make secrets-scan  fail if a tracked file contains a private key"
 	@echo "make migrate    apply migrations to DATABASE_URL"
 	@echo "make rlscheck   verify row-level security on DATABASE_URL"
-	@echo "make infra-check   OpenTofu format and validate, shellcheck, SSM documents (needs tofu, shellcheck)"
-	@echo "make ops-lambda    build infra/ops/dist/ops-lambda.zip (arm64) for the operations functions"
+	@echo "make infra-check   OpenTofu format and validate, shellcheck, user data, SSM document, Caddyfile (needs tofu, shellcheck)"
+	@echo "make uptime-lambda build infra/ops/dist/uptime-lambda.zip (arm64) for the uptime check"
+	@echo "make release       build dist/menuly-<git sha>.tar.zst for the production instance (clean tree)"
 
 dev-init:
 	@test -f .env || (cp .env.example .env && echo "created .env: replace the CHANGE_ME values")
@@ -71,11 +72,15 @@ rlscheck:
 infra-check:
 	@infra/scripts/check.sh
 
-# The operations Lambda (infra/ops): one arm64 binary named bootstrap for the
-# provided.al2023 runtime; MENULY_FUNCTION selects the function. The
-# environment module deploys this zip (variable ops_lambda_zip).
-ops-lambda:
+# The uptime check Lambda (infra/ops): one arm64 binary named bootstrap for
+# the provided.al2023 runtime; the production stack deploys this zip
+# (variable uptime_lambda_zip).
+uptime-lambda:
 	@mkdir -p infra/ops/dist
-	@cd infra/ops && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -tags lambda.norpc -ldflags='-s -w' -o dist/bootstrap ./cmd/ops
-	@cd infra/ops/dist && rm -f ops-lambda.zip && touch -d 1980-01-01T00:00:00Z bootstrap && zip -q -X ops-lambda.zip bootstrap && rm bootstrap
-	@echo "infra/ops/dist/ops-lambda.zip"
+	@cd infra/ops && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -tags lambda.norpc -ldflags='-s -w' -o dist/bootstrap ./cmd/uptime
+	@cd infra/ops/dist && rm -f uptime-lambda.zip && touch -d 1980-01-01T00:00:00Z bootstrap && zip -q -X uptime-lambda.zip bootstrap && rm bootstrap
+	@echo "infra/ops/dist/uptime-lambda.zip"
+
+# Release package for the production instance (doc 10 §4.1).
+release:
+	@infra/scripts/build-release.sh

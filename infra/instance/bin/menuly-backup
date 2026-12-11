@@ -1,0 +1,16 @@
+#!/bin/bash
+# menuly-backup: hourly database dump to S3 (D-27 amended: RPO <= 1 h, 14 days
+# kept by the bucket lifecycle). Custom format, so pg_restore can restore one
+# table if needed.
+set -euo pipefail
+# shellcheck source=/dev/null # written by user data
+. /etc/menuly/instance.env
+key="backups/db/menuly-$(date -u +%Y%m%dT%H%MZ).dump"
+if runuser -u postgres -- pg_dump --format=custom --compress=6 menuly |
+  aws s3 cp --only-show-errors - "s3://$MENULY_BUCKET/$key"; then
+  date -u +%s >/var/lib/menuly/watch/last-backup
+  echo "menuly-backup: $key"
+else
+  /usr/local/sbin/menuly-alert backup "Database dump to S3 failed"
+  exit 1
+fi

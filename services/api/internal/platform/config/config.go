@@ -1,8 +1,8 @@
 // Package config reads process configuration from environment variables.
 //
 // Secrets are never read from files in the repository. Locally they come from the
-// developer's environment (see .env.example); in AWS they will come from SSM
-// Parameter Store (D-24b), wired in a later step.
+// developer's environment (see .env.example); in production they come from
+// SSM Parameter Store through /etc/menuly/menuly.env (menuly-env, D-95).
 package config
 
 import (
@@ -15,7 +15,6 @@ import (
 const (
 	EnvLocal      = "local"
 	EnvTest       = "test"
-	EnvStaging    = "staging"
 	EnvProduction = "production"
 )
 
@@ -42,9 +41,9 @@ func fromLookup(lookup func(string) (string, bool)) (Config, error) {
 	cfg.DatabaseURL, _ = lookup("DATABASE_URL")
 
 	switch cfg.Env {
-	case EnvLocal, EnvTest, EnvStaging, EnvProduction:
+	case EnvLocal, EnvTest, EnvProduction:
 	default:
-		return Config{}, fmt.Errorf("MENULY_ENV %q is not one of local, test, staging, production", cfg.Env)
+		return Config{}, fmt.Errorf("MENULY_ENV %q is not one of local, test, production", cfg.Env)
 	}
 	return cfg, nil
 }

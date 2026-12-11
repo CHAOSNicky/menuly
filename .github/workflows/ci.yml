@@ -2,9 +2,9 @@
 #
 # Security posture:
 # - Read-only GITHUB_TOKEN; no secrets, no AWS credentials and no deploy steps.
-#   AWS jobs (GitHub OIDC) live in image.yml, deploy.yml and staging-runtime.yml
-#   (T3); they stay inactive until the AWS account and the protected
-#   environments exist (P7, P9) and the AWS_ACCOUNT_ID variable is set.
+#   AWS jobs (GitHub OIDC) live in release.yml and deploy.yml (T3); they stay
+#   inactive until the AWS account and the protected production environment
+#   exist (P7, P9) and the AWS_ACCOUNT_ID variable is set.
 # - Every third-party action is pinned to a full commit SHA; Dependabot updates them.
 # - Checkout does not persist credentials.
 name: CI
@@ -122,7 +122,7 @@ jobs:
         run: pnpm build
 
   infra:
-    name: Infrastructure — OpenTofu format and validate, shellcheck, SSM documents, Lambda build
+    name: Infrastructure — OpenTofu format and validate, shellcheck, user data, SSM document, Caddyfile, Lambda build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -137,8 +137,11 @@ jobs:
         with:
           go-version-file: infra/ops/go.mod
           cache-dependency-path: infra/ops/go.sum
+      # Caddy for `caddy validate` (same version as the release package).
+      - name: Install Caddy
+        run: go install "github.com/caddyserver/caddy/v2/cmd/caddy@$(sed -n 's/^CADDY_VERSION=//p' infra/scripts/build-release.sh)"
       # No AWS credentials: validation runs without a backend and touches no AWS resource.
       - name: Static checks
-        run: make infra-check
-      - name: Build the operations Lambda package
-        run: make ops-lambda
+        run: PATH="$(go env GOPATH)/bin:$PATH" make infra-check
+      - name: Build the uptime Lambda package
+        run: make uptime-lambda

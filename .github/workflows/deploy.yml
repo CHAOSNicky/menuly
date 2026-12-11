@@ -1,113 +1,55 @@
-# Deploy one image digest to an environment by ECS service update (D-75a;
-# design §3.3). Staging is called by the image workflow; production is
-# started by hand with the digest staging tested and waits for approval in
-# the protected production environment (P9). Shares one concurrency group
-# per environment with instance replacement, so they never overlap.
+# Deploy a release to production (doc 10 §4.1; D-75 amended by D-95).
+# Manual dispatch; the protected production environment requires the
+# founder's approval (P9). Rollback = run it with an earlier release ID.
+# A few seconds of downtime per deploy is accepted (D-82 superseded).
 name: Deploy
 
 on:
-  workflow_call:
-    inputs:
-      environment:
-        type: string
-        required: true
-      image:
-        type: string
-        required: true
   workflow_dispatch:
     inputs:
-      environment:
-        type: choice
-        options: [staging, production]
-        required: true
-      image:
-        description: "<account>.dkr.ecr.ap-south-1.amazonaws.com/menuly/api@sha256:<digest>"
+      release:
+        description: "Release ID: the full git SHA of a commit on main whose Release run succeeded"
         type: string
         required: true
 
 permissions:
   contents: read
 
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
 jobs:
   deploy:
-    name: Deploy to ${{ inputs.environment }}
-    if: vars.AWS_ACCOUNT_ID != ''
+    name: Deploy ${{ inputs.release }}
+    if: vars.AWS_ACCOUNT_ID != '' && vars.MENULY_INSTANCE_ID != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    environment: ${{ inputs.environment }}
-    # Job-level so it also holds when this workflow is called from image.yml.
-    concurrency:
-      group: compute-${{ inputs.environment }}
-      cancel-in-progress: false
+    timeout-minutes: 20
+    environment: production
     permissions:
       contents: read
       id-token: write
-    env:
-      # The probe needs /api/ping (T4). Set the repository variable MENULY_PROBE
-      # to "off" only for infrastructure-only runs before the application exists.
-      PROBE: ${{ vars.MENULY_PROBE == 'off' && 'off' || 'on' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
-          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/menuly-${{ inputs.environment }}-deploy
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/menuly-production-deploy
           aws-region: ap-south-1
-      - name: Check that staging is running
-        if: inputs.environment == 'staging'
-        run: |
-          n=$(aws ec2 describe-instances --filters Name=tag:aws:autoscaling:groupName,Values=menuly-staging \
-            Name=instance-state-name,Values=running --query 'length(Reservations[].Instances[])' --output text)
-          if [ "$n" = 0 ]; then
-            echo "::notice::Staging runtime is not running (D-92); image built, deploy skipped."
-            echo "skip=true" >>"$GITHUB_ENV"
-          fi
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: env.skip != 'true' && env.PROBE == 'on'
-        with:
-          go-version-file: infra/ops/go.mod
-          cache-dependency-path: infra/ops/go.sum
-      # Independent probe (design §3.9): starts here, at least 60 s before the
-      # api switch (the pre-pull and the migration run first).
-      - name: Start the probe
-        if: env.skip != 'true' && env.PROBE == 'on'
-        env:
-          ENVIRONMENT: ${{ inputs.environment }}
-        run: infra/scripts/probe.sh start "$ENVIRONMENT"
       - name: Deploy
-        id: deploy
-        if: env.skip != 'true'
         env:
-          IMAGE: ${{ inputs.image }}
-          ENVIRONMENT: ${{ inputs.environment }}
-          RELEASE: ${{ github.sha }}
-        run: infra/scripts/deploy.sh "$ENVIRONMENT" "$IMAGE" "$RELEASE"
-      - name: Measure the deploy outage (limit 30 s, D-82)
-        id: measure
-        if: always() && env.PROBE_PID != '' && steps.deploy.outputs.new_api_task != ''
+          INSTANCE: ${{ vars.MENULY_INSTANCE_ID }}
+          BUCKET: menuly-${{ vars.AWS_ACCOUNT_ID }}-production
+          RELEASE: ${{ inputs.release }}
+        run: infra/scripts/deploy.sh "$INSTANCE" "$BUCKET" "$RELEASE"
+      # Smoke test from outside (D-77): the dashboards load over HTTPS.
+      - name: Smoke test
         env:
-          OLD_TASK: ${{ steps.deploy.outputs.old_api_task }}
-          NEW_TASK: ${{ steps.deploy.outputs.new_api_task }}
+          DOMAIN: ${{ vars.MENULY_DOMAIN || 'menuly.co.in' }}
         run: |
-          set +e
-          infra/scripts/probe.sh measure deploy "$OLD_TASK" "$NEW_TASK" 1 5m
-          code=$?
-          { echo '### Deploy outage measurement'; echo '```json'; cat "$RUNNER_TEMP/probe-result.json" 2>/dev/null; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
-          exit $code
-      - name: Stop the probe
-        if: always() && env.PROBE_PID != ''
-        run: infra/scripts/probe.sh stop
-      # A failed deploy, a deploy over 30 s or an unmeasured production deploy
-      # raises an alarm (design §3.4, §3.9).
-      - name: Alarm
-        if: failure() && env.skip != 'true'
-        env:
-          ENVIRONMENT: ${{ inputs.environment }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          DEPLOY: ${{ steps.deploy.outcome }}
-          MEASURE: ${{ steps.measure.outcome }}
-        run: |
-          topic=$(aws ssm get-parameter --name "/menuly/$ENVIRONMENT/infra/outputs" --query Parameter.Value --output text | jq -r .alerts_topic_arn)
-          aws sns publish --topic-arn "$topic" --subject "Menuly $ENVIRONMENT: deploy needs attention" \
-            --message "Deploy: $DEPLOY. Outage measurement: $MEASURE. Run: $RUN_URL. Open an incident record (design §3.4, §3.9)." >/dev/null
+          for url in "https://app.$DOMAIN/" "https://admin.$DOMAIN/"; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$url")
+            echo "$url -> $code"
+            [ "$code" = 200 ]
+          done

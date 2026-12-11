@@ -1,0 +1,57 @@
+# Build the release package once per commit on main and upload it to S3 with
+# its SHA-256 (doc 10 §4.1). Deploying it is a separate, approved step
+# (deploy.yml). Inactive until the AWS account exists: set the repository
+# variable AWS_ACCOUNT_ID (P7, P9).
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Build and upload menuly-${{ github.sha }}
+    if: vars.AWS_ACCOUNT_ID != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: services/api/go.mod
+          cache-dependency-path: services/api/go.sum
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install front-end dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build the release package
+        run: make release
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/menuly-release
+          aws-region: ap-south-1
+      - name: Upload
+        env:
+          BUCKET: menuly-${{ vars.AWS_ACCOUNT_ID }}-production
+          SHA: ${{ github.sha }}
+        run: |
+          for f in "dist/menuly-$SHA.tar.zst" "dist/menuly-$SHA.tar.zst.sha256"; do
+            aws s3 cp --only-show-errors "$f" "s3://$BUCKET/releases/"
+          done
+          { echo "### Release"; echo "Uploaded \`menuly-$SHA.tar.zst\`. Deploy it with the Deploy workflow."; } >>"$GITHUB_STEP_SUMMARY"

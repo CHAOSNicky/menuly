@@ -1,6 +1,6 @@
 // Package uptime is the 5-minute uptime check (D-92; doc 09 §5.5). For every
 // pilot restaurant it requests the QR redirect and the public menu snapshot
-// through CloudFront, checks the redirect target and the restaurant name,
+// directly from the instance (no CDN, D-95), checks the redirect target and the restaurant name,
 // retries a failed restaurant once after 10 s, logs one line per restaurant
 // and publishes the number of failing restaurants (UptimeFailingRestaurants).
 package uptime
@@ -42,7 +42,7 @@ type Target struct {
 type Config struct {
 	TargetsParam    string
 	MetricNamespace string
-	ApexHost        string // menuly.co.in or staging.menuly.co.in
+	ApexHost        string // menuly.co.in
 	EnvDomain       string
 	UserAgent       string
 	RetryDelay      time.Duration

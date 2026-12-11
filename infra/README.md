@@ -1,33 +1,45 @@
-# Menuly infrastructure (T3)
+# Menuly infrastructure (T3, lean phase 1)
 
-OpenTofu code, operations functions, deploy tooling and runbooks for the AWS
-baseline (doc 06 T3; doc 10; `docs/prep/origin-resilience-design.md`, cited
-below as "design").
+Infrastructure code, instance files and runbooks for the phase-1 design in
+[`docs/10-aws-infrastructure-options.md`](../docs/10-aws-infrastructure-options.md)
+(D-95, R27): **one production environment, one EC2 instance, one S3 bucket**,
+total AWS cost below ₹4,000 a month. There is no staging environment.
 
 **Status.** Written and checked without AWS. **Nothing has been applied or
-provisioned.** Provisioning waits for T1 (P7 AWS account, P8 domain) and the
-protected GitHub environments (P9). Every AWS workflow stays inactive until
-the repository variable `AWS_ACCOUNT_ID` is set. No validation gate (V2–V7)
-is passed by this code; the gates stay open until their tests have run on
-staging.
+provisioned.** Applying waits for T1 (P7 AWS account, P8 domain) and P9 (the
+protected GitHub `production` environment). The AWS workflows stay inactive
+until the repository variable `AWS_ACCOUNT_ID` is set. No validation gate
+(V1–V7) is passed by this code.
 
 ## Layout
 
-| Path | What |
-|---|---|
-| `stacks/bootstrap` | State bucket and the staging KMS key. Local state first, then moved into the bucket |
-| `stacks/account` | Account-wide: GitHub OIDC provider, ECR `menuly/api`, budget, CloudTrail, the three Menuly SSM documents (names are account-unique) |
-| `stacks/staging` | Persistent part of staging: network, CloudFront, buckets, certificates, SES, secrets, ECS cluster, IAM and OIDC roles, operations Lambda, alarms topic |
-| `stacks/staging-runtime` | On-demand part of staging (D-92): EC2 Auto Scaling group, Elastic IP, RDS, ECS services, alarms. Created and destroyed by a workflow |
-| `modules/environment`, `modules/runtime` | The two modules the stacks use (production reuses them in T15) |
-| `ops/` | Go module: the operations Lambda (`cmd/ops`) and the runner tool `opsctl` (`cmd/opsctl`) |
-| `ecs/` | Task definition templates (`api`, `worker`, `migrate`) and `render.sh` |
-| `ssm-documents/` | `Menuly-PullImage`, `Menuly-ReadinessCheck`, `Menuly-PruneImages` |
-| `scripts/` | `deploy.sh`, `rollback.sh`, `replace-instance.sh`, `probe.sh`, `check.sh`, `lib.sh` |
+| Path                                   | What                                                                                                                                                                       |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stacks/bootstrap`                     | The OpenTofu state bucket. Local state first, then moved into the bucket                                                                                                   |
+| `stacks/production`                    | Everything else: VPC, instance, Elastic IP, bucket, DNS, SES, alarms, uptime function, CloudTrail, budget, GitHub OIDC roles, parameters, the `Menuly-Deploy` SSM document |
+| `stacks/production/user-data.sh.tftpl` | First boot: packages, swap, users, PostgreSQL (socket only, peer authentication), automatic security updates, bootstrap copies of `menuly-deploy` and `menuly-env`         |
+| `instance/`                            | Shipped inside every release package and installed by `menuly-deploy`: `Caddyfile`, systemd units, scripts in `bin/`                                                       |
+| `ssm-documents/deploy.yaml`            | `Menuly-Deploy`: runs only `menuly-deploy <git sha>`                                                                                                                       |
+| `scripts/`                             | `build-release.sh` (release package), `deploy.sh` (used by the deploy workflow), `check.sh` (static checks)                                                                |
+| `ops/`                                 | Go module of the uptime check Lambda (`cmd/uptime`)                                                                                                                        |
 
-The staging stacks encrypt their state on the client with the staging KMS key
-(`encryption.tofu`). They are applied with **OpenTofu only**; Terraform
-ignores `.tofu` files.
+### On the instance
+
+| Path or unit                                        | Purpose                                                                              |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `caddy.service`                                     | HTTPS (Let's Encrypt), static files, reverse proxy; certificates in `/var/lib/caddy` |
+| `menuly-api.service`                                | `menuly serve` on `127.0.0.1:8080`                                                   |
+| `menuly-worker.service`                             | `menuly worker`, health on `127.0.0.1:8081`, `Nice=10`, memory cap 900 MB            |
+| `postgresql.service`                                | PostgreSQL 17 (16 if 17 is not packaged), Unix socket only                           |
+| `menuly-backup.timer`                               | Hourly `pg_dump` to `s3://<bucket>/backups/db/`                                      |
+| `menuly-watch.timer`                                | Every 15 min: disk, memory, failed units, dump age, certificate expiry → SNS         |
+| `menuly-logship.timer`                              | Daily 02:00 IST: yesterday's journal to `s3://<bucket>/logs/`                        |
+| `menuly-reboot-window.timer`                        | Sunday 03:30 IST: reboot only if updates need it                                     |
+| `dnf-automatic.timer`                               | Daily security updates                                                               |
+| `/opt/menuly/releases/<sha>`, `/opt/menuly/current` | Releases on disk (newest 5) and the live one                                         |
+| `/etc/menuly/instance.env`                          | Instance settings (bucket, domain, topic), written by user data                      |
+| `/etc/menuly/menuly.env`                            | Application settings and keys rendered from SSM by `menuly-env` (mode 0640)          |
+| `/var/lib/menuly/media`                             | Copy of `s3://<bucket>/media/published/`, served by Caddy under `/media/`            |
 
 ## Checks (no AWS access)
 
@@ -36,171 +48,150 @@ make infra-check
 ```
 
 ```bash
-make ops-lambda
+make uptime-lambda
 ```
 
-`infra-check` runs `tofu fmt -check`, `tofu validate` of every stack without
-a backend, shellcheck of the scripts, of the rendered user data and of the
-commands of each SSM document, and the SSM document rules (schema 2.2, an
-`allowedPattern` on every parameter, only parameter references in braces). CI
-runs the same in the `infra` job. `go-lint`, `go-test` and `go-vuln` cover
-`infra/ops`.
+`infra-check` runs `tofu fmt -check` and `tofu validate` of both stacks without
+a backend, shellcheck of every script and of the rendered user data (and
+checks it stays under the 16 KB EC2 limit), the SSM document rules, and
+`caddy validate` of the Caddyfile when `caddy` is on `PATH`. CI runs the same
+in the `infra` job.
 
 ## First apply (after T1 and P9)
 
 An administrator signed in through IAM Identity Center with MFA (D-74) runs
-each step after reviewing `tofu plan`. Commit the provider lock file
-(`.terraform.lock.hcl`) of each stack with its first apply, then switch the
-*Staging runtime* workflow's `tofu init` to `-lockfile=readonly`.
+each step after reviewing `tofu plan`. Commit each stack's provider lock file
+(`.terraform.lock.hcl`) with its first apply.
 
-1. **Bootstrap.** `stacks/bootstrap` with local state. Then add the `s3`
+1. **Bootstrap.** `stacks/bootstrap` with local state, then add an `s3`
    backend block and run `tofu init -migrate-state`. Delete the local state
    file afterwards; it never goes into the repository.
-2. **Account.** `stacks/account` with `-backend-config="bucket=menuly-tfstate-<account>"`.
-3. **Operations Lambda package.** `make ops-lambda`.
-4. **Staging (persistent).** `stacks/staging`. It writes
-   `/menuly/staging/infra/outputs`, which the runtime stack and all workflows
-   read. The origin certificate function runs daily at 03:15 IST; invoke it
-   once by hand after the apply so the secret holds a certificate before the
-   first runtime is created.
-5. **Repository variables** (below): `AWS_ACCOUNT_ID`, and for the first
-   runtime `STAGING_READINESS_GATE=false` and `STAGING_SERVICES_ENABLED=false`.
-6. **First runtime.** Run *Staging runtime* → `create`. With no
-   `menuly-staging-final-*` snapshot it starts an empty database.
-7. **First image and task definitions.** A push to `main` (or *Image* by hand)
-   builds the image and calls *Deploy*. The first deploy registers the task
-   definitions, pre-pulls and migrates, then stops at the api switch because
-   the ECS services do not exist yet. This failure is expected once.
-8. Set `STAGING_SERVICES_ENABLED=true` and run *Staging runtime* → `create`
-   again: OpenTofu creates the services on the registered revisions. Once
-   the application answers `menuly healthcheck ready` (T4), set
-   `STAGING_READINESS_GATE=true` and recreate the runtime.
+2. **Uptime function package.** `make uptime-lambda`.
+3. **Production.** `stacks/production` with
+   `-backend-config="bucket=menuly-tfstate-<account>"` and the variables
+   `account_id`, `alert_emails`, `acme_email`. Confirm the SNS e-mail
+   subscriptions. Request SES production access (out of the sandbox).
+4. **GitHub.** Repository variables `AWS_ACCOUNT_ID` and `MENULY_INSTANCE_ID`
+   (output `instance_id`); optional `MENULY_DOMAIN` (default `menuly.co.in`).
+   The `production` environment requires the founder's approval (P9).
+5. **First release.** A push to `main` runs _Release_; then run _Deploy_ with
+   that commit's full SHA. Caddy obtains the certificates for the apex,
+   `app.` and `admin.` on first start.
+6. **Pre-launch rehearsal.** Run the doc 10 §6 checklist (V2–V6) with test
+   data before the first restaurant goes live.
 
-Production (T15) follows the same pattern with its own stack and needs a
-separate go-ahead.
+## GitHub variables
 
-## Repository and environment variables
+| Variable             | Meaning                                                                        |
+| -------------------- | ------------------------------------------------------------------------------ |
+| `AWS_ACCOUNT_ID`     | Activates _Release_ and _Deploy_                                               |
+| `MENULY_INSTANCE_ID` | The production instance (`tofu output instance_id`); update it after a rebuild |
+| `MENULY_DOMAIN`      | Optional; the deploy smoke test uses it                                        |
 
-| Variable | Where | Meaning |
-|---|---|---|
-| `AWS_ACCOUNT_ID` | repository | Activates every AWS workflow. Not a secret |
-| `STAGING_NIGHTLY_DESTROY` | repository | `true`: destroy a staging runtime left running, daily at 22:47 IST |
-| `STAGING_READINESS_GATE` | repository | `false` only before T4 (Elastic IP moves without readiness). Default `true` |
-| `STAGING_SERVICES_ENABLED` | repository | `false` only before the first task definitions exist. Default `true` |
-| `MENULY_PROBE` | repository | `off` disables the outage probe for infrastructure-only runs before `/api/ping` exists (T4). Default on |
-| `MENULY_DASHBOARD_CHECK_URL`, `MENULY_MENU_CHECK_URL` | environment | Gate step 9 of a planned replacement: one dashboard and one menu URL through CloudFront that the API answers with `X-Menuly-Node`. A replacement is refused while either is unset |
+No AWS keys are stored in GitHub: _Release_ assumes `menuly-release` (main
+branch only, upload to `releases/`); _Deploy_ assumes
+`menuly-production-deploy` (protected `production` environment only, runs
+`Menuly-Deploy` on the instance).
 
-No AWS keys are stored in GitHub: every workflow uses GitHub OIDC roles
-scoped to one environment (`menuly-<env>-deploy`, `menuly-<env>-ops`,
-`menuly-staging-runtime`; `menuly-ci-image` for the image push).
+## Runbooks
 
-## Workflows and runbooks
+All instance work happens through **SSM Session Manager** (`aws ssm
+start-session --target <instance id>`); port 22 is closed.
 
-All jobs that change compute in an environment share the concurrency group
-`compute-<env>`, so a deploy, rollback, replacement or staging create/destroy
-never overlap. Production jobs wait for approval in the protected
-`production` environment (P9).
+### Deploy and rollback
 
-### Deploy (design §3.3, §3.4, §3.9)
+_Deploy_ with a release ID (full git SHA of a commit on `main` whose _Release_
+run succeeded). `menuly-deploy` downloads and verifies the package, migrates,
+switches `/opt/menuly/current`, restarts the API and the worker and requires
+`/health/ready` within 60 s, otherwise it switches back. Downtime is the
+restart (seconds), accepted. **Rollback:** _Deploy_ with an earlier release ID.
+Migrations are expand/contract, so the earlier release works with the newer
+schema; the database is never rolled back.
 
-*Image* builds `menuly/api` once on `main`, pushes it by digest and calls
-*Deploy* for staging (skipped with a notice when the staging runtime is not
-running). Production: run *Deploy* by hand with the digest staging tested.
+### Restore the database
 
-`scripts/deploy.sh` records the rollback targets, registers the three
-revisions, pre-pulls (stops with services untouched if less than 3 GiB is
-free), runs the migration (exit code 0 required), switches the api, waits for
-stability, checks readiness for up to 60 s, and only then switches the
-worker. If the api is not ready in 60 s it sets the api back to the recorded
-revision automatically, checks readiness again and fails the run (alarm).
-Afterwards it tags the image `deployed-<env>-<timestamp>` and prunes unused
-images with a keep list built from ECS.
+```bash
+sudo menuly-restore latest
+```
 
-The probe (`opsctl probe`) runs on the runner for the whole deploy and the
-outage is measured as `N.c − L.s` (design §3.8.2). The result is in the job
-summary. Over 30 s, an invalid measurement or a failed deploy fails the run
-and publishes an alarm. Smoke tests (step 11) and the `release.deployed`
-event arrive with T4.
+Or name a dump: `sudo menuly-restore backups/db/menuly-20270115T0900Z.dump`.
+It stops the API and the worker, recreates the database from the dump,
+re-syncs the published photos from S3 and starts the services. Then run
+`sudo menuly-deploy <current release>` if the release has newer migrations
+than the dump. Record the measured RPO and RTO for V5.
 
-### Rollback (design §3.4; doc 08 drill 5)
+### Rebuild the instance (volume or instance lost)
 
-Run *Rollback* with the api and worker revision numbers of an earlier
-release (both must use the same image). It pre-pulls that image, switches
-api then worker exactly like a deploy, and is measured the same way. The
-database is never rolled back (expand/contract, D-75).
+1. `tofu apply -replace=aws_instance.this` in `stacks/production`
+   (`disable_api_termination` must be switched off first for a planned
+   replacement). The old root volume is kept (`delete_on_termination =
+false`); delete it once the new instance is verified.
+2. The new instance runs user data and redeploys the release recorded in
+   `/menuly/production/release/current`, on an empty database.
+3. `sudo menuly-restore latest`.
+4. Update the GitHub variable `MENULY_INSTANCE_ID`.
+5. Check the dashboards, a public menu and a QR link; the uptime alarm must
+   return to OK. Target: within the 4-hour RTO (D-27).
 
-### Planned instance replacement (design §3.5, §3.8)
+To restore from an EBS snapshot instead (data corruption older than the
+dumps), create a volume from the snapshot, attach it to a temporary
+instance or swap it in as the root volume, and copy out the database with
+`pg_dump`.
 
-Run *Replace instance* with `mode=replace` and an AMI (`recommended` = the
-latest ECS-optimized Amazon Linux 2023 arm64) and optionally an instance type,
-in the patch window. `scripts/replace-instance.sh` runs steps 0–13. Any
-failure before the gate passes runs rollback R1–R5: the Elastic IP goes back
-to the old instance (which never stopped serving), the new instance is
-removed by ID, the group returns to 1/1/1 and the run is recorded as
-**failed**. A failed run never counts as a replacement. The job summary holds
-the measured interruption and the old-instance outbound check (A12).
+### Alerts
 
-### Interrupted run: reconcile (design §3.8.4)
+| Alert                           | First action                                                                                       |
+| ------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Public menu down (uptime alarm) | Session Manager: `systemctl status caddy menuly-api postgresql`; `journalctl -u menuly-api -n 200` |
+| Instance status check           | Wait for the automatic reboot; if it repeats, check the console output, then rebuild               |
+| System status check             | EC2 recovers the instance automatically; confirm the uptime alarm clears                           |
+| `disk`                          | `du -xh /                                                                                          | sort -h                                            | tail`; old releases, journal size (`journalctl --vacuum-time=7d`) |
+| `memory`                        | `systemctl status menuly-worker` (photo batch?); consider `t4g.medium` (doc 10 §0)                 |
+| `failed-unit`                   | `systemctl --failed`; `journalctl -u <unit>`                                                       |
+| `backup` / `backup-age`         | `journalctl -u menuly-backup`; run `sudo menuly-backup`                                            |
+| `certificate`                   | `journalctl -u caddy                                                                               | grep -i acme`; DNS still points at the Elastic IP? |
+| `logship`                       | `journalctl -u menuly-logship`; run `sudo menuly-logship`                                          |
+| Budget                          | Cost Explorer by service; data transfer above the page-weight budget?                              |
 
-The `ReplacementRunAgeMinutes` alarm (run record older than 60 min) and the
-group-size alarms fire after an interrupted run. Run *Replace instance* with
-`mode=reconcile`. It is idempotent: it reads the observed state, chooses the
-survivor by the table in §3.8.4, converges and verifies the steady state.
-Outcome `failed` or `incident` publishes an alarm.
+### Uptime targets
 
-### Staging create and destroy (D-92)
+When a restaurant goes live, add it to the SSM parameter
+`/menuly/production/uptime/targets` (JSON list of `restaurant_id`, `slug`,
+`qr_code`, `expected_name`) and open its menu once so Caddy issues its
+certificate.
 
-*Staging runtime* → `create` restores the latest `menuly-staging-final-*`
-snapshot; `destroy` deletes the runtime after RDS has taken the final
-snapshot named at create. Destroy is a no-op when no runtime exists.
+### Updating Caddy
 
-### Disk alarm (design §3.3)
+The Caddy version is pinned in `scripts/build-release.sh` (`CADDY_VERSION`)
+and built from source (checksums from the Go module mirror). Dependabot does
+not update it: check the Caddy releases monthly and bump it in a pull request.
 
-When `disk_used_percent` stays above 75 % for 15 min, run a deploy of the
-current digest (it prunes at the end) or run `Menuly-PruneImages` with the
-keep list that `deploy.sh` builds. The document never forces and never prunes
-images it cannot prove unused.
+## Notes for T4 and later steps
 
-## Notes for T4 and deviations from the design text
-
-- **Image.** The API binary is `/menuly` in a distroless image; `serve`
-  listens with TLS on container port 8443 (host port 443); the worker runs
-  `menuly worker` with its health listener on `127.0.0.1:8081`. Liveness is
-  `/menuly healthcheck live`, readiness `/menuly healthcheck ready`.
-- **Configuration** comes from SSM Parameter Store under `/menuly/<env>/`
-  and the origin certificate from Secrets Manager; the task roles allow only
-  their own paths.
-- **Probe endpoint.** `GET /api/ping` with `X-Menuly-Node` (first 12 hex of
-  SHA-256 of the task ARN) is a T4 deliverable; until it exists the probe
-  must be `off` and no outage can be measured.
-- **Metric contract**, namespace `Menuly/<env>`: `ApiErrorRate` (percent of
-  requests answered 5xx; the alarm inventory names a 5xx count, but its
-  threshold is "above 1 %", which needs a rate), `OldestJobAgeSeconds`, `MenuConsistencyFailures` (also
-  counts fallback lag over 60 s), `OriginCertDaysToExpiry` (API),
-  `FallbackWriteFailures` (worker), `ReplacementRunAgeMinutes` (runwatch
-  function; this resolves the open "run-record age publisher" question),
-  `UptimeFailingRestaurants` (uptime function), and from the CloudWatch agent
-  `mem_used_percent` and `disk_used_percent` with the `AutoScalingGroupName`
-  dimension (disk also `path=/`, `fstype=xfs`).
-- **Alarm 1** (public menu down, production) evaluates 2 of 3 five-minute
-  periods of `UptimeFailingRestaurants` and treats missing data as breaching,
-  so a silent uptime function also alarms.
-- **SSM documents** are created in the account stack, not per environment,
-  because document names are unique per account; the IAM roles still limit
-  each environment to its own instances.
-- **Database master password** is generated at apply and written only as a
-  write-only value (never in state).
-- **Launch template after a replacement.** The workflow makes a new launch
-  template version the default. The next `tofu apply` of the runtime
-  creates a version from the code (recommended AMI at that time); review the
-  plan so it does not undo a newer AMI by accident.
+- The API listens on `127.0.0.1:8080` without TLS; Caddy terminates TLS. The
+  worker runs `menuly worker` with `MENULY_HTTP_ADDR=127.0.0.1:8081`.
+- T4 adds `GET /internal/tls/allowed?domain=<host>` (Caddy's on-demand TLS
+  `ask`): 200 only for an existing or retired restaurant slug under the
+  domain. Caddy never proxies `/internal/*` from outside.
+- Database access is peer authentication over the Unix socket as OS user
+  `menuly` (`DATABASE_URL=postgres:///menuly?host=/run/postgresql`). T4's
+  narrower database roles (`app_public` and others) need `pg_ident.conf`
+  mappings added to the user data and to the pre-launch checklist.
+- Application keys live under `/menuly/production/app/` in SSM; each becomes
+  `MENULY_<NAME>` in `/etc/menuly/menuly.env`. OpenTofu creates `session-key`
+  and `totp-key` write-only.
+- Published renditions are written to `s3://<bucket>/media/published/` and to
+  `/var/lib/menuly/media/` with content-addressed names; Caddy serves them as
+  immutable.
+- Menu snapshot responses: `Cache-Control: public, max-age=30` with an `ETag`
+  (no CDN, no purge; doc 10 §2).
+- If the worker uses libvips through cgo (T9), the release must carry or the
+  user data must install the matching library for Amazon Linux 2023 arm64.
 
 ## Not verified here
 
-- No `tofu apply`, no AWS call, no workflow run: all of it is verified on
-  staging in V2–V7.
-- `govulncheck` and the Docker build could not run in the authoring sandbox
-  (network policy); CI runs `make go-vuln`, and the image workflow builds the
-  image.
+- No `tofu apply`, no AWS call, no workflow run.
+- PostgreSQL 17 packaging on Amazon Linux 2023, `postgresql-setup`, and the
+  user data as a whole run only on a real instance (V2).
 - Local validation used Terraform with a provider mirror; CI validates with
-  OpenTofu `~1.11.0`.
+  OpenTofu `~1.11.0`. The Caddyfile was validated with Caddy v2.11.9.

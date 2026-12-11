@@ -1,280 +1,214 @@
-# 10 — AWS Infrastructure Options (Cost-Optimised Comparison)
+# 10 — AWS Infrastructure (Lean Phase 1, below ₹4,000/month)
 
-**Status:** Updated 2026-12-11 after the founder's rounds R5–R8, and for the phase-1 cost reductions (R19, D-91: RDS `db.t4g.micro`, reduced observability, staging Elastic IP only while running; §0, §5 note). Revised again for the ₹6,000/month cost target (R22, D-92: Savings Plan and RDS reservation at launch, Lambda uptime check, page-weight budget, staging on demand; §0). **Confirmed:** the D-24 direction (§0), the gate sequence (D-24a), the infrastructure details (D-24b, origin certificate storage amended by D-24c), environment separation in one account (D-80), ECS on EC2 (D-81) with ECS service-update deploys (D-75a), and real S3 in AWS with SeaweedFS only locally (D-88). Cost verification and technical validation (gates V1–V7) are **mandatory**: V1 **passed** (R20), V2–V7 **not completed**. D-92 was decided under the founder's R22 delegation and **confirmed by the founder in R25**. The decisions are **not** permission to provision infrastructure; **T3 (staging) was authorized separately on 2026-12-11 (R23)**, was paused for the documentation review (R24) and resumed (R26), and waits for T1 (AWS account, domain); production stays unauthorized. §1–§10 keep the original comparison as history; §11–§13 record the confirmed operational decisions, environment separation and residual risks.
-**Region:** AWS Mumbai `ap-south-1` (confirmed, D-59).
+**Status:** Rewritten on 2026-12-11 for the founder's instruction R27: total AWS cost **below ₹4,000 a month**, no staging environment, cut everything a browse-only digital menu does not need in phase 1, downtime and very low latency are not concerns, and Claude decides without asking. The design below is **D-95**, decided under that delegation (status **Delegated (R27)** in the decision register until the founder confirms or changes it). It supersedes the D-24 direction and the decisions that depended on it (staging, RDS, ECS, CloudFront, the origin-resilience designs); the register lists each change. The R26 version of this document is archived as [`archive/10-aws-infrastructure-options-r26.md`](archive/10-aws-infrastructure-options-r26.md).
 
-## 0. Confirmed direction (D-24) and current estimate
+**Not completed:** cost verification in the AWS Pricing Calculator for this configuration (V1, reopened for R27) and every technical validation gate (V2–V7). **Nothing is provisioned or bought.** Applying the code waits for T1 (P7 AWS account, P8 domain) and P9 (protected GitHub `production` environment).
 
-**Confirmed direction (R2):** AWS Mumbai; EC2 `t4g.small` initially, single-AZ, CloudFront → instance as a direct origin (no ALB initially); public application subnet with an Elastic IP; RDS PostgreSQL Single-AZ in a private database subnet; CloudFront in front of the application; private S3 buckets; OpenTofu; GitHub Actions with OIDC; AWS WAF deferred during the pilot; staging and production resources separated in one AWS account (D-80, confirmed R5, §12).
+**Region:** AWS Mumbai `ap-south-1` (D-59). **All figures are estimates** (USD per month, on-demand unless stated, before 18 % GST); unit prices are those already used in the earlier V1 runs where the item existed, otherwise general AWS pricing knowledge marked ≈.
 
-**Mandatory gates (confirmed; V1 passed in R20, the others not completed):** V1 Pricing Calculator verification · V2 technical validation (§6) · V3 application and image-processing benchmark · V4 EC2 replacement and recovery (incl. Elastic IP reassociation and origin HTTPS certificate handling) · V5 database recovery with measured RPO/RTO · V6 application rollback · V7 documented residual risks (§13). **Sequence (D-24a, confirmed R5):** V1 and a desk review of §6 before staging is built (T3); V2–V6 executed on staging during T3–T14; production only after all seven gates pass with evidence.
+## 0. Decision (D-95) and estimate
 
-**Production estimate for the confirmed direction (revised for the ₹6,000/month cost target, D-92, R22; based on the R22 calculator run):**
+**What phase 1 runs:** one small server and one storage bucket.
 
-| Line item | Estimate (USD/month) |
+| Part | Choice |
 |---|---|
-| EC2 `t4g.small` running API + worker, 1-year EC2 Instance Savings Plan, no upfront (0.0071/h; On-Demand 0.0112/h) | ≈ 5.2 |
-| gp3 root volume 30 GB (ECS-optimized AMI default) | ≈ 2.7 |
-| 1 Elastic IP | ≈ 3.65 |
-| RDS PostgreSQL Single-AZ **`db.t4g.micro`** (D-91), 1-year reservation, no upfront (0.0165/h; On-Demand 0.021/h) + 20 GB gp3, 14-day PITR (D-27) | ≈ 14.7 |
-| Common components (§2), WAF deferred: CloudFront ≈ 7.2 (36 GB with the D-92 page-weight budget), S3 ≈ 2.3, observability ≈ 6.4 (doc 09 §10), KMS, Route 53, SES, Secrets Manager, ECR (10 releases) | ≈ 19 |
-| **Production total** | **≈ 45** (≈ 55–73 after D-91; ≈ 79–103 before it) |
-| **Staging, on demand, 60 h/month (D-92)** | **≈ 5.5** |
-| **Account total, Expected** | **≈ 50 USD before GST ≈ ₹5,900 with 18 % GST at ₹100/USD: below the ₹6,000 target (D-92)** |
+| Environments | **Production only** in AWS. No staging environment. Development and tests run locally (docker compose, SeaweedFS for S3, D-88) and in CI. Before the first restaurant goes live, the production environment is used for a **pre-launch rehearsal** with test data only; the validation gates V2–V6 run there (§6) |
+| Compute | **One EC2 `t4g.small`** (2 vCPU burstable, 2 GiB, Graviton), Amazon Linux 2023 arm64, in a public subnet of one Availability Zone, with one **Elastic IP**. 30 GB gp3 root volume (encrypted) and a 2 GiB swap file. Upgrade path: `t4g.medium` (still below the target, §3) if V3 shows memory or CPU pressure |
+| Processes on the instance | **Caddy** (HTTPS, static files, reverse proxy), the Go **API** and **worker** (one binary, two systemd services, separate Unix users), **PostgreSQL 17** from the Amazon Linux repository (16 if 17 is not packaged; checked in T3), listening only on its local Unix socket. No containers, no ECS, no load balancer |
+| HTTPS | **Caddy with Let's Encrypt.** Certificates for `menuly.co.in`, `app.` and `admin.` by the HTTP challenge; restaurant subdomains (`{slug}.menuly.co.in`) by Caddy's on-demand TLS, allowed only for slugs the API confirms (an internal `ask` endpoint). Certificates and keys stay on the instance disk, readable only by the Caddy user; never in GitHub (D-87). No CloudFront, no ACM |
+| Database | PostgreSQL on the instance. **Hourly `pg_dump` to S3 kept 14 days** and a **daily EBS snapshot kept 7 days** (Data Lifecycle Manager). RPO ≤ 1 h, RTO ≤ 4 h (D-27 amended) |
+| Files | **One private S3 bucket** (block public access, versioning, SSE-S3) for photo originals, masters and renditions, database dumps, log archives and release packages. Published renditions are also written to the instance disk, where Caddy serves them; S3 is the source of truth and the disk copy is rebuilt from it after a restore. S3 gateway endpoint (no charge) |
+| Secrets | **SSM Parameter Store `SecureString`** with the AWS-managed key (no customer-managed KMS key, no Secrets Manager). The instance role reads only `/menuly/production/*` |
+| Deploys | GitHub Actions (OIDC, manual approval in the protected `production` environment) builds an arm64 release package, uploads it with its SHA-256 to S3 and runs the SSM document `Menuly-Deploy` on the instance: download, verify, migrate (expand/contract), switch, restart, check `/health/ready`, switch back on failure. **A few seconds of downtime per deploy is accepted.** Rollback = deploy an earlier release (D-75 amended) |
+| Recovery | EC2 automatic recovery on a failed system status check, reboot on a failed instance status check (two CloudWatch alarms). Loss of the instance or its volume: rebuild with OpenTofu, restore the latest dump, re-sync the media copy, deploy the last release (runbook in `infra/README.md`). **Downtime during recovery is accepted** |
+| Patching | `dnf-automatic` installs security updates daily; a weekly window (Sunday 03:30 IST) reboots only when an update needs it |
+| Monitoring | The Lambda uptime check every 5 min (D-92 item 2, kept) with one metric and one alarm; two EC2 status alarms; an on-instance check every 15 min (disk, memory, failed services, backup age, certificate expiry) that emails through SNS; AWS Budgets. **No CloudWatch Logs for the application** (§4.4) |
+| Logs | Application and Caddy access logs in journald and files on the instance (14 days), plus a **daily compressed upload to S3 kept 180 days** in `ap-south-1` (D-49, CERT-In). CloudTrail: one management-events trail and read-only `GetObject` data events on the `logs/` prefix only (D-89 amended) |
+| Infrastructure code | OpenTofu: a `bootstrap` stack (state bucket) and one `production` stack. State in S3 with SSE-S3 and versioning; it holds no secret (the database password is generated on the instance) |
+| Commitment | A **1-year EC2 Instance Savings Plan, no upfront**, for the `t4g.small` at pilot launch, after V3 confirms the size (about 62 USD over 12 months). No other commitment |
 
-The Savings Plan and the reservation are bought at production launch (T15), after V3 confirms the sizes; a production month without them costs about 6.3 USD more. **V1 calculator figures:** [`prep/v1-calculator-results.md`](prep/v1-calculator-results.md) (R22 run for the D-92 configuration; V1 passed in R20 on the R19 figures, Expected 73.50; the R18 run, Expected 120.35, led to D-91).
+**Estimate (Expected pilot usage, §1):**
 
-The total was ≈ 82–102 before R8; §2 now counts CloudTrail, S3 log storage and database event storage once (they were also in the observability line) and adds the Secrets Manager secret (D-24c).
+| Line item | USD/month |
+|---|---|
+| EC2 `t4g.small` with the 1-year Savings Plan (0.0071/h; On-Demand 0.0112/h = 8.2) | 5.2 |
+| gp3 root volume 30 GB | 2.7 |
+| Elastic IP (public IPv4, 730 h) | 3.65 |
+| EBS snapshots, daily, 7 kept (incremental, ≈ 10 GB billed) | ≈ 0.5 |
+| Data transfer out to the internet, 36 GB (D-92 page-weight budget) at ≈ 0.109/GB | ≈ 3.9 |
+| S3 Standard ≈ 35 GB (photos ≈ 25, dumps ≈ 2, logs ≈ 5, releases ≈ 2) + requests | ≈ 1.1 |
+| Route 53 hosted zone + queries | ≈ 0.6 |
+| SES | ≈ 0.1 |
+| CloudWatch: 3 alarms, 1 custom metric, uptime function logs (7 days) | ≈ 0.7 |
+| Lambda + EventBridge Scheduler (8,640 checks) | ≈ 0.05 |
+| SNS email, SSM Parameter Store standard, AWS-managed KMS keys, Data Lifecycle Manager, CloudTrail management trail (first copy), Budgets (2) | ≈ 0 |
+| CloudTrail `GetObject` data events on `logs/` | ≈ 0.01 |
+| **Total, Expected** | **≈ 18.5 USD ≈ ₹2,180 with 18 % GST at ₹100/USD** |
 
-Burstable CPU: image processing on `t4g.small` (2 vCPU burstable, 2 GiB) may exhaust CPU credits or memory; V3 decides whether the size holds. Staging is extra (§5: same shape; ≈ 15–30 per month when stopped when idle, about 11–22 after D-91, **about 5.5 created on demand for 60 h a month, D-92**). Database sizing on `db.t4g.micro` (1 GiB): V3 also checks memory, connection count and CPU credits; the upgrade path is an instance-class change to `db.t4g.small`.
+| Case | USD before GST | ₹ with GST |
+|---|---|---|
+| Expected, Savings Plan (above) | ≈ 18.5 | ≈ 2,180 |
+| Expected, On-Demand (before the Savings Plan) | ≈ 21.5 | ≈ 2,540 |
+| High (double traffic and storage), Savings Plan | ≈ 23.5 | ≈ 2,770 |
+| Upgrade to `t4g.medium` (Savings Plan ≈ 0.0142/h), Expected | ≈ 23.7 | ≈ 2,800 |
+| **Target ceiling (D-95)** | **≤ 33.9** | **< 4,000** |
 
-**Infrastructure details (D-24b, confirmed R5; amended by D-91 and D-92):** staging has the same shape as production and is **created on demand and destroyed when idle** (D-92, R22; it was stopped when idle, and RDS restarted automatically after 7 days stopped); production RDS class **`db.t4g.micro`** (D-91; was `db.t4g.small`); application secrets in **SSM Parameter Store** (`SecureString`, KMS); origin HTTPS certificate from **Let's Encrypt by DNS-01 validation through Route 53** on an origin hostname, stored so a replacement instance reuses it instead of re-issuing, with renewal monitored; **storage amended by D-24c (R7): Secrets Manager**, readable only by the API task role. V4 validates certificate reuse and renewal.
-
----
-
-**All costs in this document are estimates.** They stay estimates until each line is verified in the AWS Pricing Calculator for `ap-south-1`. A few unit prices were checked against third-party price trackers on 2026-12-10 (marked ✔, sources at the end). The others (marked ≈) come from general AWS pricing knowledge and may differ in `ap-south-1` today. All figures are USD per month, on-demand, excluding GST. Approving the documents (P1) does not approve any figure here (doc 12 §1.1).
-
----
+The planning rate stays **₹100/USD** with **18 % GST** (D-92 convention). Free tiers stay outside the baseline (the always-free 100 GB/month of data transfer out would remove the transfer line entirely). The earlier configuration was ≈ 50 USD (₹5,900) including staging; the saving comes from removing RDS (≈ 14.7), staging (≈ 5.5), CloudFront (≈ 7.2, replaced by ≈ 3.9 of direct transfer), the observability stack (≈ 6.4 → ≈ 0.8), Secrets Manager, the KMS keys and ECR.
 
 ## 1. Workload assumptions (pilot, 5–10 restaurants)
 
 | Item | Assumption |
 |---|---|
-| Public menu traffic | ~300 menu loads per restaurant per day, mostly served from CloudFront cache |
+| Public menu traffic | ~300 menu visits per restaurant per day; ≤ 400 KB transferred per visit (D-92 item 6), 36 GB/month Expected |
 | Dashboard traffic | A few hundred API requests per restaurant per day |
-| API | Go binary; ~0.25 vCPU / 512 MB is ample per instance |
-| Worker | Image validation and renditions with libvips (HEIC up to 50 MP); ~0.5 vCPU / 1–2 GB |
-| Database | < 2 GB data; low connection count; point-in-time recovery required (D-70) |
-| Storage | ~20–30 GB of photos (originals, masters, renditions) |
-| CDN egress | ~30–50 GB/month to India; 36 GB Expected with the D-92 page-weight budget |
+| API | Go binary; ≈ 150–250 MB resident |
+| Worker | Image validation and renditions with libvips (HEIC up to 50 MP), one job at a time, memory-capped by systemd; the largest consumer |
+| Database | < 2 GB data; `shared_buffers` 256 MB; ≤ 20 connections |
+| Storage | ~20–30 GB of photos (originals, masters, renditions) in S3; renditions (≈ 3 GB) also on the instance disk |
 
-## 2. Components common to every option (estimates)
+Memory on `t4g.small` (2 GiB plus 2 GiB swap): PostgreSQL ≈ 400 MB, API ≈ 250 MB, Caddy ≈ 50 MB, OS ≈ 300 MB, worker capped at 900 MB. V3 measures it with the D-83 photo batch; if the batch or the API p95 fails, the instance moves to `t4g.medium` (§3, still below the target).
 
-| Component | Choice | Estimate |
-|---|---|---|
-| CloudFront (4 distributions: apex, app, admin, wildcard menus) | Required | ≈ 4–8 |
-| S3 (private, published images, web bundles, menu fallback copy); log storage is in the observability line | Required | ≈ 1–3 |
-| Route 53 hosted zone + queries | Required | ≈ 1 |
-| ACM certificates (CloudFront; ALB if used) | Required | 0 |
-| Amazon SES | Required | ≈ 0–1 |
-| Secrets: SSM Parameter Store standard (`SecureString`) | Confirmed (D-24b) | 0 (KMS requests negligible) |
-| Origin certificate secret (Secrets Manager, 1 secret) + renewal function (Lambda) | Confirmed (D-24c) | ≈ 0.5–1 |
-| KMS customer key (TOTP secrets, SSM `SecureString`, the origin secret) | Recommended | ≈ 1 |
-| ECR | Required | ≈ 0.5 |
-| Observability (doc 09 §10): CloudWatch, uptime check (D-92; was a canary), CloudTrail, CDN/origin log storage in S3, monthly exports | Required (D-70) | ≈ 24–35 before D-91; ≈ 6–7 after D-92 |
-| AWS WAF (managed rules + rate-based rule) | Optional (in-app rate limiting required either way) | ≈ 8–12 if used |
-| **Common subtotal** | | **≈ 32–51** (≈ 40–63 with WAF). The history tables in §4 used the earlier ≈ 35–50, which counted CloudTrail and log storage twice |
+## 2. Architecture
 
-## 3. Shared networking assumptions (identical for Options A and B)
+```
+Visitors and restaurant users ──HTTPS──► Elastic IP ─► EC2 t4g.small (ap-south-1a, public subnet)
+                                                         ├─ Caddy :80/:443  (Let's Encrypt, static files, reverse proxy)
+                                                         │    ├─ menuly.co.in        main site, /q/{code} → API
+                                                         │    ├─ app. / admin.       dashboards (SPA files) + /api → API
+                                                         │    ├─ {slug}.menuly.co.in public menu app + snapshot API
+                                                         │    └─ /media/*            published renditions from disk
+                                                         ├─ menuly serve   (API, 127.0.0.1:8080)
+                                                         ├─ menuly worker  (jobs, 127.0.0.1:8081 health)
+                                                         └─ PostgreSQL 17  (Unix socket only)
+                                     S3 bucket (private) ◄── gateway endpoint: media, dumps, logs, releases
+                                     SSM Parameter Store, SES, SNS ◄── over the internet gateway
+GitHub Actions ──OIDC──► S3 releases/ + SSM Run Command (Menuly-Deploy)
+EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─► alarm ─► SNS email
+```
 
-To compare like with like, both options use the same network design:
-
-| Assumption | Value for both options |
+| Topic | Design |
 |---|---|
-| VPC | One VPC, two Availability Zones, public and private subnets |
-| Application compute | Public subnets with public IPv4 addresses; inbound restricted by security groups; **no NAT gateway** (a NAT gateway would add ≈ 40+/month to either option) |
-| Database | RDS PostgreSQL in private subnets; reachable only from the application security group |
-| S3 access | S3 gateway VPC endpoint (no charge) |
-| ECR, SSM, CloudWatch, SES access | Over the internet gateway from public subnets (no interface endpoints) |
-| Origin access | Only CloudFront can reach the origin: CloudFront origin-facing managed prefix list in the security group + a secret origin header |
-| TLS to origin | HTTPS from CloudFront to the origin in every option |
-| Database | Same class (db.t4g.small ✔ ≈ 0.042/h) and storage (20 GB gp3) in every basis; Multi-AZ is a separate toggle applied equally |
+| Network | One VPC (`10.20.0.0/16`), one public subnet in `ap-south-1a`, internet gateway, S3 gateway endpoint. No NAT gateway, no private subnets, no interface endpoints. Security group: inbound TCP 80 and 443 from anywhere (IPv4); nothing else; no SSH (Session Manager instead) |
+| Instance hardening | IMDSv2 required with hop limit 1; encrypted root volume; SSM agent; SELinux as shipped; automatic security updates; services run as dedicated non-root users with systemd sandboxing (`ProtectSystem`, `NoNewPrivileges`, `PrivateTmp`) |
+| Instance role | Read `/menuly/production/*` parameters; read/write only the bucket prefixes it needs (`media/`, `backups/`, `logs/`, read `releases/`); `ses:SendEmail` from the verified domain; `sns:Publish` to the alerts topic; SSM managed-instance permissions. API and worker share it (no per-process roles without containers): accepted risk §7 |
+| Hostnames (D-01) | `menuly.co.in` (main site and `/q/{code}`), `app.menuly.co.in`, `admin.menuly.co.in`, `{slug}.menuly.co.in`. Route 53 `A` records for the apex, `app`, `admin` and the wildcard `*` all point to the Elastic IP. No staging hostnames (D-45 superseded) |
+| Caching | No CDN. Hashed static assets and content-addressed renditions: `Cache-Control: public, max-age=31536000, immutable`. Menu snapshot JSON: `public, max-age=30` with an `ETag`, so a publish or fast update reaches visitors within the 60 s target (doc 08) without any purge. Compression by Caddy (zstd, gzip) |
+| Error page (D-85 amended) | When the API does not answer, Caddy serves the static error pages (`static/error-pages`) for dashboard and menu hosts. When the whole instance is down, visitors see a browser connection error: accepted |
+| Email | SES in `ap-south-1`, domain identity with DKIM, SPF and DMARC in Route 53 |
+| Uptime check | The Lambda function from D-92 item 2 (Go, `provided.al2023`, arm64): every 5 min it requests `/q/{code}` (expects a 302 to the restaurant's host) and the menu snapshot (expects the restaurant name) for every pilot restaurant, retries once, and publishes `UptimeFailingRestaurants`. Alarm: ≥ 1 in 2 of 3 periods, missing data breaching |
 
-## 4. Cost comparison on equivalent bases (estimates)
+## 3. Cost notes
 
-> **History:** §1–§10 are the comparison made while D-24 was open. The confirmed direction corresponds to **B1 (EC2 direct origin)**, now sized on `t4g.small` (§0) instead of `t4g.medium`.
+- **Target (D-95):** the whole AWS bill, including GST, stays **below ₹4,000 a month** at Expected usage, at ₹100/USD: **≤ 33.9 USD before GST**. The estimate (≈ 18.5) leaves room for traffic growth and the `t4g.medium` upgrade.
+- **AWS Budgets:** one monthly cost budget of **33 USD** (pre-tax amounts), alerts at 50 % actual (≈ the Expected bill, early warning), 80 % actual and 100 % forecast, to the alert address (D-47).
+- **Savings Plan:** bought at pilot launch after V3; if V3 moves the instance to `t4g.medium`, the plan is bought for that size instead.
+- **What would raise the bill:** traffic far above the page-weight budget (≈ 0.11 USD per extra GB), photo storage growth (0.025 USD/GB), a second instance, or re-adding a CDN, a managed database or staging. Each is a phase-2 decision (§8).
 
-The earlier comparison set Option A (two tasks across AZs behind a load balancer) against Option B (one instance, no load balancer). Those have **different availability**, so the cost gap overstated the difference. Two equivalent bases are shown instead.
+## 4. Operations
 
-### Basis 1 — Single compute instance, single-AZ compute (same availability in A and B)
+### 4.1 Deploy and rollback
 
-| Line item | A1: Fargate | B1: EC2 direct origin | B1+LB: EC2 behind ALB |
-|---|---|---|---|
-| API compute | 1 task, 0.25 vCPU / 0.5 GB ARM ≈ 6–8 | t4g.medium ✔ (≈ 0.0224/h) runs API + worker ≈ 16 | Same as B1 ≈ 16 |
-| Worker compute | 1 task, 0.5 vCPU / 2 GB ARM ≈ 16–20 | (included above) | (included) |
-| Block storage | — | gp3 20–30 GB ≈ 2–3 | ≈ 2–3 |
-| Public IPv4 | 2 task addresses ≈ 7 | 1 Elastic IP ≈ 3.65 | 1 ≈ 3.65 |
-| Load balancer | ALB required for a stable origin ≈ 25–32 (incl. its addresses) | None: CloudFront → instance (Elastic IP + origin TLS) | ALB ≈ 25–32 |
-| Compute + network subtotal | **≈ 54–67** | **≈ 22–23** | **≈ 47–55** |
-| RDS single-AZ (same for all) | ≈ 33–36 | ≈ 33–36 | ≈ 33–36 |
-| Common (§2, without WAF) | ≈ 35–50 | ≈ 35–50 | ≈ 35–50 |
-| **Production total** | **≈ 122–153** | **≈ 90–109** | **≈ 115–141** |
+1. A merge to `main` passes CI. The *Release* workflow builds the Go binary (`GOOS=linux GOARCH=arm64`), the three web apps and the static pages into `menuly-<git sha>.tar.zst`, writes its SHA-256 and uploads both to `s3://<bucket>/releases/`.
+2. *Deploy* (manual dispatch, protected `production` environment with the founder's approval, P9) runs `Menuly-Deploy` with the release ID through SSM Run Command.
+3. On the instance: download, verify the SHA-256, unpack to `/opt/menuly/releases/<id>`, run `menuly migrate up` (expand/contract, D-75), point `/opt/menuly/current` at the new release, restart `menuly-api` and `menuly-worker`, and require `/health/ready` within 60 s. On failure it points back to the previous release, restarts and fails the run.
+4. Downtime is the restart (expected a few seconds), accepted (D-82 superseded). The deploy records the release ID and duration in the run summary.
+5. **Rollback:** *Deploy* with an earlier release ID. The last 5 releases stay on disk; packages stay in S3 for 180 days. The database is never rolled back; a bad migration is fixed forward.
 
-### Basis 2 — Compute in two Availability Zones (same availability in A and B)
+### 4.2 Backups and restore (D-27 amended)
 
-| Line item | A2: Fargate | B2: two EC2 instances |
+| What | How | Kept |
 |---|---|---|
-| Compute | 2 API tasks (0.25/0.5 ARM) + 1 worker task (0.5/2 ARM) ≈ 28–35 | 2 × t4g.small ✔ (≈ 0.0112/h each; API on both, worker on one) ≈ 16–17, or 2 × t4g.medium ≈ 33 |
-| Block storage | — | 2 × gp3 ≈ 4–6 |
-| Public IPv4 | 3 ≈ 11 | 2 ≈ 7 |
-| Load balancer | ALB ≈ 25–32 | ALB ≈ 25–32 (required to spread traffic across instances) |
-| Compute + network subtotal | **≈ 64–78** | **≈ 52–62** (small) / **≈ 69–78** (medium) |
-| RDS single-AZ | ≈ 33–36 | ≈ 33–36 |
-| Common (§2, without WAF) | ≈ 35–50 | ≈ 35–50 |
-| **Production total** | **≈ 132–164** | **≈ 120–148** (small) / **≈ 137–164** (medium) |
+| Database | `pg_dump -Fc` every hour by a systemd timer, uploaded to `backups/db/`; failure emails through SNS; the on-instance check alerts if the newest dump is older than 2 h | 14 days (S3 lifecycle) |
+| Whole volume | Daily EBS snapshot by Data Lifecycle Manager | 7 snapshots |
+| Photos | S3 versioning; previous versions expire after 30 days | Current versions indefinitely (D-31) |
+| Release packages | `releases/` | 180 days |
 
-### Toggles applied equally to any basis
+**Restore drill (V5):** restore the latest dump into a scratch database on the instance (or locally), check row counts and the `rlscheck`, record measured RPO and RTO; before launch and then quarterly.
 
-| Toggle | Estimated effect |
+### 4.3 Recovery
+
+| Failure | What happens | Expected time |
+|---|---|---|
+| Process crash | systemd restarts it (`Restart=on-failure`) | Seconds |
+| Instance status check fails | CloudWatch alarm reboots the instance and emails | ≈ 5 min |
+| Hardware or system status check fails | EC2 automatic recovery moves the instance to new hardware with the same volume and Elastic IP | ≈ 10 min |
+| Volume or instance lost | Rebuild with OpenTofu (`-replace`), restore the newest dump, `aws s3 sync` the renditions, deploy the last release, Caddy re-issues certificates | ≤ 4 h (RTO) |
+| Data corruption | Restore an earlier hourly dump (14 days) or an EBS snapshot (7 days) | ≤ 4 h |
+
+### 4.4 Logs, alerts and audit
+
+- Application logs are structured JSON to journald; Caddy writes JSON access logs. Both are kept 14 days on the instance and uploaded daily, compressed, to `logs/` (180-day lifecycle) for D-49. Searching: `journalctl` and `jq` on the instance through Session Manager; for older days, download from S3. No CloudWatch Logs, no Logs Insights (phase 2).
+- **Alerts (5):** uptime alarm; instance status alarm (reboot); system status alarm (recover); the on-instance check (`menuly-watch`, every 15 min: disk > 80 %, available memory < 10 % for 15 min, a failed systemd unit, newest dump older than 2 h, a certificate expiring within 14 days; each problem emailed at most once every 6 h); AWS Budgets. All go to the dedicated alert address with high-priority push (D-47).
+- **Audit:** CloudTrail event history (90 days, management events) plus one trail to S3 for management events and `GetObject` on `logs/` (D-89 amended: these files contain visitor IP addresses). Application audit trails stay in PostgreSQL (`audit_logs`).
+
+### 4.5 Patching and access
+
+- `dnf-automatic` applies security updates daily; a weekly timer reboots on Sunday at 03:30 IST only when `needs-restarting -r` says so. Caddy and PostgreSQL minor updates come from the same repository; PostgreSQL major upgrades are a planned task.
+- People reach the instance only through **SSM Session Manager** (IAM Identity Center users with MFA, D-74); no SSH keys, port 22 closed.
+- Dependencies: Dependabot and `govulncheck` in CI (D-76 amended; ECR scanning and Patch Manager no longer apply).
+
+## 5. Security summary
+
+| Area | Control |
 |---|---|
-| RDS Multi-AZ | + ≈ 33–36 (roughly doubles the database line) |
-| AWS WAF | + ≈ 8–12 |
-| NAT gateway (only if private-subnet compute is required) | + ≈ 40+ |
-| Staging always on vs stopped when idle (history; on demand since D-92) | See §5 |
+| Exposure | Only ports 80 and 443; HTTP redirects to HTTPS; HSTS on all hosts; database not on the network |
+| TLS keys | Generated and kept by Caddy on the instance (`/var/lib/caddy`, mode 0700); never in GitHub, OpenTofu state or S3 (D-87) |
+| On-demand TLS abuse | Caddy asks the API before issuing a certificate; only existing restaurant slugs (and retired slugs that redirect) are allowed; Let's Encrypt rate limits (50 certificates per registered domain per week) cover 5–10 restaurants with wide margin |
+| Secrets | SSM `SecureString`; the database password is generated on the instance at first boot and stored there and in SSM, never in OpenTofu state |
+| Tenant isolation | Unchanged (PostgreSQL row-level security, ADR-002) |
+| Identity | IAM Identity Center with MFA for people; GitHub OIDC role limited to the release prefix and the `Menuly-Deploy` document on the production instance (D-74) |
+| Rate limiting | In the application; WAF deferred (no edge) |
 
-### What the equivalent comparison shows
-- At **equal availability**, A and B differ by roughly **0–30 per month** (estimate).
-- B1's larger saving (≈ 30–45 per month versus A1) comes from **removing the load balancer**, using CloudFront → instance directly. That saving depends on the B-specific items in the validation checklist (§6) passing: stable origin address after replacement, origin TLS, and origin security.
+## 6. Technical validation checklist (gate V2; also V3–V6) — not completed
 
-## 5. Staging (estimates)
+Executed during the **pre-launch rehearsal** on the production environment with test data, before the first restaurant goes live. Each check needs evidence (log, timing, screenshot) recorded with the gate.
 
-| Approach | A | B |
+| # | Check | Gate |
 |---|---|---|
-| Always on, same shape as production Basis 1 | ≈ 90–120 | ≈ 60–75 |
-| Stopped when idle (tasks scaled to zero / instance stopped; RDS stopped up to 7 days at a time) | ≈ 30–60 | ≈ 15–30 |
-| Database in a container on the staging compute; temporary RDS restored from a snapshot only for drills | n/a for Fargate without extra storage work | ≈ 10–20 |
+| 6.1 | OpenTofu creates the environment from scratch; user data installs Caddy, PostgreSQL, the services and timers; a second `tofu plan` is empty | V2 |
+| 6.2 | Caddy obtains certificates for the apex, `app.` and `admin.`, and on demand for a test restaurant slug; refuses an unknown slug; renews (forced) without a restart | V2 |
+| 6.3 | Only 80/443 reachable from outside; PostgreSQL not reachable; IMDS hop limit 1; Session Manager works and SSH does not | V2 |
+| 6.4 | Deploy, rollback to the previous release, and a deliberately failing release that switches back by itself; deploy downtime recorded (no pass limit, D-82 superseded) | V6 |
+| 6.5 | D-83 photo batch ≤ 15 min and API p95 < 1.5 s during the batch (k6 at 5 requests/s against the instance), with PostgreSQL on the same instance; memory and swap recorded | V3 |
+| 6.6 | QR-4 page budget on the public menu (150 and 300 items) served by Caddy | V3 |
+| 6.7 | Reboot, a forced instance-status alarm (reboot action) and a full rebuild from OpenTofu with restore from S3; rebuild time within the 4 h RTO | V4 |
+| 6.8 | Hourly dump and daily snapshot exist; restore drill measures RPO ≤ 1 h and RTO ≤ 4 h | V5 |
+| 6.9 | Uptime check detects a stopped API, a broken snapshot and a wrong restaurant name; alarm fires on missing data; `menuly-watch` alerts on a filled disk and a stale dump | V2 |
+| 6.10 | Daily log upload reaches `logs/`; CloudTrail records a `GetObject` on `logs/` and nothing for other prefixes | V2 |
+| 6.11 | The first month's bill (Cost Explorer) stays below the ₹4,000 target | Pilot |
 
-## 6. Technical validation checklist (gate V2; also covers V3, V4 and V6) — not completed
+## 7. Residual risks (input to gate V7; not completed)
 
-Each check needs evidence (log, timing, screenshot) recorded in the D-24 decision record. Desk review: `prep/doc10-s6-desk-review.md` (accepted by the founder as the pre-T3 desk review, 2026-12-11, R17; not validation); founder answers R6 (D-81–D-87) and the designs in `prep/origin-resilience-design.md`, approved by the founder (D-90, R14; not built, checks below not completed). With the EC2 direction confirmed, checks marked **B** apply; checks marked **A** (Fargate) no longer apply and are kept as history. Sequence per D-24a (confirmed): desk review before T3; execution on staging during T3–T14.
-
-### 6.1 EC2 replacement (B)
-- [ ] Auto Scaling group (min = max = desired = 1) with health check type EC2 (no load balancer); launch template: ECS-optimized Amazon Linux 2023 arm64 AMI, IMDSv2 required with hop limit 1, user data that joins the ECS cluster. Application health inside the instance is handled by ECS: the API and worker run as ECS tasks (D-81) whose container health check on `/health/live` replaces a hung task (D-84). Design: `prep/origin-resilience-design.md` §3.2.
-- [ ] Terminate the instance during working traffic: measure time until a new instance serves healthy requests (target ≤ 10 min under the D-83 conditions: 3 runs, end point `/health/ready` 200 and a dashboard API request through CloudFront 200; pass if the maximum ≤ 10 min).
-- [ ] **Readiness gating (D-84):** a launch lifecycle hook holds the new instance in `Pending:Wait`; it receives the Elastic IP and is completed with `CONTINUE` only after `menuly healthcheck ready` passes in its API task; an instance that never becomes ready is completed with `ABANDON` and replaced, with an alarm (design §3.5).
-- [ ] The new instance needs no manual steps: it joins the ECS cluster and ECS starts the `api` and `worker` tasks from the services' current task definitions (image pinned by digest, never "latest"). Each task reads its configuration from SSM Parameter Store with its own task role; only the API task reads the origin certificate from Secrets Manager (D-24c). The boot script does not start containers; it only gates readiness and moves the Elastic IP.
-- [ ] **Stable origin address after replacement:** after readiness the boot script re-associates the Elastic IP; CloudFront's origin host name resolves to that address, so CloudFront needs no configuration change.
-- [ ] **Origin TLS survives replacement (D-24b, D-24c):** the API task (the only reader) reads the Let's Encrypt certificate and key from Secrets Manager at start; the rotation function renews by DNS-01 only when near expiry, so replacements never hit issuance rate limits; renewal tested and alarmed; the instance role and the worker role are denied; CloudFront → origin stays HTTPS.
-- [ ] **Planned replacement (D-82 as amended R9; design §3.5):** the `replace-instance` workflow raises the group to max 2 / desired 2, starts a second `api` task on the new instance while the old instance keeps serving, checks readiness, moves the Elastic IP under a probe and passes only if the measured cutover outage is ≤ 30 s; it then drains and terminates the old instance and returns the group to 1/1/1. A readiness failure or a cutover over 30 s moves the Elastic IP back, removes the new instance and marks the run failed. Guarantees (design §3.8): placement only on the new instance, the independent probe's interruption measure, the old instance kept ready and protected, and reconciliation of interrupted runs. Measured 3 times, plus one forced failure and one interrupted run per reconcile row. Instances use only their primary network interface with one private IPv4 address; after each move the old instance's new public address, agent connection, SSM access, ECR pull and log delivery are checked, and the time each took sets the evidence-based polling deadline for step 9b (design §3.8.3, A12).
-- [ ] During replacement, public menus keep serving through `stale-if-error` and, for entries no longer cached, the S3 fallback copy through origin failover (D-86); dashboards show the static error page from S3 (D-85), not a hang. Tested with a warm, an expired and an evicted cache entry.
-- [ ] (A) Task replacement: stop a task; ALB health checks route around it; a new task starts automatically; time measured.
-
-### 6.2 Stateless application deployment
-- [ ] No application state on the instance or task: sessions, jobs, events in PostgreSQL; uploads go directly to S3; configuration from SSM Parameter Store; origin certificate from Secrets Manager.
-- [ ] Temporary files only under a size-limited temp directory, cleaned after each job.
-- [ ] Killing the instance/task mid-upload and mid-job loses nothing: the upload can be retried; the job is retried by the queue; no duplicate events (F2/F5 checks in doc 09).
-- [ ] Overlaps do not conflict: deploys and planned replacements stop the old task before the new one starts (minimum healthy 0 %), but the migration task runs beside the old version (expand/contract) and an old worker may still be finishing a job while the new one starts; jobs are not processed twice; scheduled jobs run once.
-
-### 6.3 Persistent storage
-- [ ] No business data on instance disks or container volumes; root volume `DeleteOnTermination` is acceptable.
-- [ ] Logs leave the host continuously (CloudWatch); nothing needed for audit is lost if a host disappears.
-- [ ] S3 versioning on the private bucket; deletes require the platform-admin role.
-- [ ] (B, staging only) if PostgreSQL runs in a container, its data is documented as disposable and never used for drills.
-
-### 6.4 Photo-processing capacity
-- [ ] (V3) Benchmark on `t4g.small` (D-24): a 50 MP HEIC and a 12 MP JPEG through validation and all renditions; record time and peak memory.
-- [ ] Batch test: 60 photos uploaded together are fully processed within a recorded time (target ≤ 15 min, D-83) without the API slowing (target p95 under 1.5 s during the batch, D-83). Conditions (D-83): photo mix 40 × 12 MP JPEG, 15 × 24 MP HEIC, 5 × 48–50 MP HEIC; full and empty CPU credit balance; k6 at 5 requests/s on dashboard reads.
-- [ ] ECS task memory hard limits set for API and worker separately (design §3.2: 512 MiB and 1 GiB, tuned here) so an image job cannot starve the API; the migration task (128 MiB) can still be placed.
-- [ ] Worker concurrency limit set; oversized images rejected before decode (pixel limit).
-- [ ] (B) Burstable CPU credits: credit balance monitored; behaviour under sustained processing understood (unlimited-mode surcharges or throttling) and alarmed.
-
-### 6.5 Origin security
-- [ ] Security group admits only the CloudFront origin-facing prefix list (and the ALB, where used); a direct request to the instance/ALB public address from the internet is refused.
-- [ ] The origin rejects requests without the secret CloudFront header and requests with unexpected `Host` values (doc 12 G3).
-- [ ] No SSH: port 22 closed; administrative access only through SSM Session Manager, logged.
-- [ ] IMDSv2 required with hop limit 1; separate ECS task roles for API and worker (D-81), least privilege (API can presign only to `quarantine/`); a container cannot obtain the instance role's credentials.
-- [ ] OS patching automated (B): Patch Manager baseline and schedule outside support hours for patches that need no reboot; patches that need a reboot are applied as a newer ECS-optimized AMI through a planned replacement, because an in-place reboot would exceed the 30 s limit (D-82).
-
-### 6.6 Database availability
-- [ ] RDS in private subnets; encryption at rest; automated backups and PITR enabled.
-- [ ] Maintenance and backup windows set outside support hours (Mon–Sat 9 AM–9 PM IST).
-- [ ] Reboot the database: measure application recovery time; connections retry with backoff; no data loss; job queue resumes.
-- [ ] Point-in-time restore drill measures **actual RPO and RTO** (doc 12 G6).
-- [ ] Storage autoscaling or free-storage alarm; connection count alarm.
-- [ ] Restore results checked against D-27 (confirmed): RPO ≤ 15 min, RTO ≤ 4 h; Multi-AZ revisited after the pilot.
-
-### 6.7 Deployment rollback
-- [ ] Images tagged by git SHA and referenced by digest; the last N releases retained in ECR.
-- [ ] Deploys run as an ECS service update to a digest-pinned task definition (D-75a), no SSH, with manual approval for production (D-75); ECS adds no cost compared with plain EC2 (cost condition, D-75a). Sequence (design §3.3): pre-pull, migration task, `api` update, readiness check through a restricted SSM document, then `worker`. With one instance and no ALB the old task stops before the new one starts: this brief dashboard outage is accepted if it measures ≤ 30 s; otherwise the local switch in design §3.7 is built (D-82). The outage is measured by an independent probe through CloudFront and includes old-task shutdown (expected ≤ 2 s, application deadline 10 s; `stopTimeout` 30 s is only the kill ceiling), ECS stop-to-start, startup, readiness and CloudFront reconnection (design §3.9; approved test requirements under D-90: 3 staging runs under k6 load, each ≤ 30 s; not yet run). Measured interruption is the completion time of the first stable new-task response minus the send time of the last old-task success (design §3.8.2); the old task must exit within the 10 s deadline that T4 implements (the T2 skeleton waits 20 s).
-- [ ] Image cache: with `prefer-cached` the agent's image cleanup is off; disk usage alarmed and `Menuly-PruneImages` keeps the running and rollback images; a new instance pulls from ECR (design §3.3). Public menus are covered by `stale-if-error` and the fallback copy (D-86) either way.
-- [ ] Automatic rollback: the ECS deployment circuit breaker (with rollback) handles tasks that fail to start or fail liveness; the workflow rolls back when readiness or the smoke test fails (design §3.4).
-- [ ] Database migrations run as a separate, controlled migration job before the new version starts (D-75).
-- [ ] Database migrations are expand/contract, so the previous application version runs against the new schema.
-- [ ] Manual rollback drill: from the decision to the previous version serving traffic, timed (target ≤ 15 min, doc 08 drill 5).
-- [ ] Instance and task replacement always use the approved release: the ECS service's current task definition revision (digest-pinned), never "latest"; there is no separate release-digest parameter in SSM.
-
-## 7. Recommendation made while D-24 was open (history; superseded by the D-24 direction)
-
-1. If the founder accepts **single-AZ compute** for the pilot: **B1 (EC2 direct origin)**, provided every B-specific check in §6 passes. Estimated saving versus A1: ≈ 30–45 per month.
-2. If the founder wants **compute in two AZs** (Basis 2), or prefers never to manage an operating system: **A2 (Fargate)**. Estimated extra cost versus B2: ≈ 0–15 per month, with no host patching.
-3. Database in both cases: RDS PostgreSQL single-AZ with PITR (Multi-AZ per D-27).
-4. Whichever is chosen, keep one container image and the same IaC structure so a later move is a configuration change.
-5. Verify every figure in the AWS Pricing Calculator for `ap-south-1` before deciding.
-
-## 8. Infrastructure-as-code evaluation (history; **OpenTofu** confirmed, D-24)
-
-| Criterion | Terraform / OpenTofu | AWS CDK (TypeScript) |
+| Risk | Effect | Mitigation |
 |---|---|---|
-| Fit | Declarative, widely known, covers AWS and non-AWS providers | AWS-only; TypeScript matches the frontend stack |
-| State | S3 backend with native lock file (recent Terraform versions) | No separate state (CloudFormation) |
-| Review | `plan` output in pull requests | `cdk diff` in pull requests |
-| Licensing | Terraform: Business Source License (fine for internal use); OpenTofu: open source | Apache 2.0 |
-| Recommendation (not approved) | **Terraform or OpenTofu**, one state per environment, plan on every infrastructure pull request, apply only from CI with approval | Viable alternative |
+| One instance, one AZ, everything on it | Any instance failure stops menus, QR links and dashboards until recovery (minutes for reboot or recovery, up to 4 h for a rebuild) | Accepted by R27 (downtime not a concern for phase 1); automatic recovery, reboot alarm, rebuild runbook, uptime alarm |
+| Database on the instance | Volume loss loses data since the last hourly dump; the database competes with the worker for memory and CPU | Hourly dumps and daily snapshots (RPO ≤ 1 h); worker memory cap; V3; `t4g.medium` upgrade path; RDS is the phase-2 option |
+| No staging | A change reaches production after local and CI tests only | Expand/contract migrations, automatic switch-back on a failed readiness check, quick rollback, deploys outside support hours for risky changes; a restored dump can be used locally to rehearse migrations |
+| No CDN | Visitors far from Mumbai see more latency; no edge caching or shielding | Accepted (R27); pilot is in Bengaluru; long-lived caching of static files and renditions; compression |
+| No menu fallback during an outage | A public menu and its QR link fail while the instance is down (D-86 superseded) | Accepted (R27) |
+| API and worker share the instance role | A compromised process could use the other's AWS permissions | The role is narrow (one bucket's prefixes, one parameter path, SES, SNS); separate Unix users and systemd sandboxing |
+| On-demand TLS | Certificate issuance depends on Let's Encrypt being reachable on first visit to a new restaurant subdomain | Caddy issues the certificate when the restaurant is created (warm-up request in the onboarding checklist) |
+| Burstable CPU | Credit exhaustion during photo batches slows everything | Worker runs one job at a time at low priority (`Nice=10`); V3 with an empty credit balance |
+| 1-year Savings Plan | Paid for 12 months even if the pilot stops | Small (≈ 62 USD); bought only after V3 |
+| WAF deferred | No managed rules | In-app rate limiting; revisit after the pilot |
 
-## 9. GitHub Actions evaluation
+## 8. Removed for phase 1, and the phase-2 path
 
-- **Authentication:** OpenID Connect to an AWS IAM role per environment; no long-lived AWS keys in GitHub.
-- **Pipelines:** pull request → lint, unit and integration tests, OpenAPI and event-registry checks, Lighthouse CI (public-menu changes only), OpenTofu plan, Dependabot updates (D-76). Merge to `main` → build once, push to ECR (image scanning on, referenced by immutable digest), deploy to staging by ECS service update (D-75a; design §3.3), staging smoke tests; Playwright critical journeys and k6 load/stress tests on staging (D-75, D-77). Production → same image, manual approval through a protected environment, migrations as a one-off ECS task before the service update, readiness check, `release.deployed` event.
-- **Cost (estimate):** ≈ 1,500–2,500 CI minutes/month during active development; check the account plan's included minutes and per-minute price.
-- GitHub Actions with OIDC and separate staging and production roles: **confirmed** (D-24, D-74).
-
-## 10. Decision checklist for D-24 (status 2026-12-10)
-
-Resolved by the D-24 direction: items 1, 2, 5 (WAF deferred) and 6 (OpenTofu, GitHub Actions). Resolved in R5: item 3 (stopped when idle, D-24b) and item 4 (`db.t4g.small`, D-24b; Multi-AZ after the pilot, D-27). Gates not completed: item 7 (V1) and item 8 (V2). Original list:
-
-1. Availability basis: single-AZ compute (Basis 1) or two-AZ compute (Basis 2).
-2. Option A or B on that basis.
-3. Staging approach (§5).
-4. RDS instance class; Multi-AZ timing (D-27).
-5. WAF now or later.
-6. Terraform/OpenTofu or CDK; GitHub Actions.
-7. Every price verified in the AWS Pricing Calculator for `ap-south-1`.
-8. Technical validation checklist (§6) passed for the chosen option, with evidence.
-
-## 11. Confirmed AWS operational decisions (D-74–D-79)
-
-Recorded from R2; the founder described them as previously agreed. Implementation notes marked **[R]** are recommendations.
-
-| ID | Decision | Implementation notes |
+| Removed (R27) | Replaced by | Phase-2 trigger |
 |---|---|---|
-| D-74 | IAM Identity Center, individual identities, mandatory MFA; no shared human credentials; GitHub OIDC with separate staging and production roles | Root user MFA, no root keys (P7) |
-| D-75 | SSM Run Command for production deployments; no SSH; immutable ECR image digests; manual production deployment approval; separate, controlled migration job; expand/contract migrations | **Amended by D-75a (R7):** ECS service update to a digest-pinned task definition, migrations as a one-off ECS task, SSM Run Command only for operations and the readiness check; ECS must cost no more than plain EC2. The approved release is the services' current task definition revision, which a replacement instance receives from ECS **[R]** (replaces the earlier release-digest parameter in SSM) |
-| D-76 | ECR image scanning; Dependabot; Systems Manager Patch Manager. GuardDuty, Inspector, AWS Config and Cost Anomaly Detection deferred | Patch window outside support hours (Mon–Sat 9 AM–9 PM IST) **[R]** |
-| D-77 | Staging smoke tests, Playwright critical journeys, k6 load and stress tests | k6 runs against staging only **[R]** |
-| D-78 | CloudWatch monitoring and alerting; incident response and recovery procedures; cost tagging, monthly cost review, AWS Budgets | Tags `env`, `app`, `component` **[R]** |
-| D-79 | No routine EBS snapshots for application instances; rebuild from infrastructure definitions and versioned images; persistent data only in RDS and S3 | Root volume `DeleteOnTermination` (§6.3) |
+| Staging environment (D-92 on demand) | Local and CI tests; pre-launch rehearsal | More engineers or frequent risky migrations |
+| RDS PostgreSQL (D-91) | PostgreSQL on the instance, hourly dumps | Data volume, RPO below 1 h, or more than one instance |
+| ECS on EC2, ECR, task roles (D-81, D-75a) | systemd services, release packages in S3 | Several services or instances |
+| CloudFront, ACM, CloudFront functions and key-value store | Caddy on the instance | Traffic outside India, or bandwidth cost above CloudFront's |
+| Origin certificate in Secrets Manager with a renewal function (D-24c) | Caddy-managed Let's Encrypt certificates | Returns with a CDN |
+| Readiness-gated Auto Scaling replacement, 30 s cutover gate, probe, reconciliation (D-82, D-84 mechanism, D-90) | Automatic recovery, reboot alarm, rebuild runbook | A second instance |
+| Public menu fallback in S3 and CloudFront origin failover (D-86) | — (downtime accepted) | Returns with a CDN |
+| Customer-managed KMS keys, Secrets Manager | AWS-managed keys, SSM Parameter Store | Compliance need |
+| CloudWatch Logs, log export function, 9 custom metrics, 12 alarms (D-91, D-92) | journald + daily S3 upload; 1 metric, 3 alarms, on-instance check | Team size or incident volume |
 
-## 12. Environment separation (D-80, confirmed R5)
+## Sources
 
-**Decision:** staging and production in **one AWS account**, separated by VPCs, resources, tags, IAM roles and permission boundaries, separate OpenTofu state and separate GitHub OIDC roles. The residual risk is recorded (§13).
-
-| Option | Description | Risk | Status |
-|---|---|---|---|
-| One account | As above | An IAM or OpenTofu mistake can reach production data; account-level quotas (SES, CloudFront) are shared | **Chosen** (D-80) |
-| Separate accounts in one AWS Organization | Staging and production accounts; IAM Identity Center across both | Slightly more setup; strongest isolation | Not chosen; can be revisited after the pilot |
-
-## 13. Residual risks (input to gate V7; V7 not completed)
-
-The one-account risk is recorded by founder decision (D-80). The other risks are documented here for gate V7, which needs the founder's sign-off on this list with V2–V6 evidence.
-
-| Risk | Effect | Mitigation in the plan |
-|---|---|---|
-| Single EC2 instance, single AZ, no ALB | Instance or AZ failure stops dashboards and API until replacement | Auto Scaling group of one with readiness-gated Elastic IP move (D-84); public menus served from cache (`stale-if-error`, 24 h, D-46) and, for evicted entries, from the S3 fallback copy (D-86); static error pages from S3 (D-85); V4 measures replacement time |
-| Single-AZ RDS | AZ failure needs a restore | PITR; restore drills measure RPO/RTO (V5, D-27) |
-| Burstable `t4g.small` | CPU credit exhaustion or memory pressure during photo batches slows the API; the ECS agent also uses memory | Worker concurrency and memory limits; credit alarms; V3 benchmark incl. ECS agent overhead (a larger instance would break the D-75a cost condition and returns to the founder) |
-| Deploys and planned replacements on one instance | Brief dashboard outage per deploy and per planned replacement; accepted only if measured ≤ 30 s: deploys otherwise get a local switch, replacements otherwise roll back (D-82) | §6.1, §6.7; V4, V6 |
-| Origin TLS on the instance | Certificate renewal or loss on replacement breaks CloudFront → origin | Let's Encrypt DNS-01, stored in Secrets Manager, renewal function and alarm (D-24b, D-24c); V4 |
-| Staging on demand (D-92) | Staging unavailable until created (target ≤ 30 min, RDS restored from the latest snapshot); a failed restore blocks testing | OpenTofu create/destroy workflow and runbook; snapshot kept (last 2); drills create staging first; the rebuild itself rehearses recovery |
-| 1-year commitments (D-92) | The Savings Plan and RDS reservation are paid for 12 months even if the pilot stops or the size changes | Bought only at production launch after V3; size flexibility within the family (verify) |
-| WAF deferred | No managed edge rules | In-app rate limiting; revisit after the pilot |
-| Staging same-site with production | Staging builds on `*.staging.menuly.co.in` could toss cookies on `.menuly.co.in` | `__Host-` cookies, duplicate-cookie rejection, G3 tests incl. staging |
-| Public menu fallback copy out of date | During an outage the fallback serves an older snapshot if the last fallback write failed | Written after every successful render; write-failure alarm; daily reconciliation `fallback_matches_current_snapshot` (D-86) |
-| QR during an outage | Scans get a fallback page instead of the logged 302 (D-03); counts come from CDN logs | Accepted by the founder as outage behaviour (D-86, R7) |
-| Environment separation in one account (chosen, D-80) | Mistakes can reach production | Separate OpenTofu state and OIDC roles, permission boundaries, production apply only with manual approval (§12); risk recorded by founder decision |
-
-## Sources checked (2026-12-10)
-
-- EC2 t4g.small / t4g.medium Mumbai on-demand rates: [aws-pricing.com t4g.small](https://aws-pricing.com/t4g.small.html), [aws-pricing.com t4g.medium](https://aws-pricing.com/t4g.medium.html), [cloudchipr t4g.small](https://instances.cloudchipr.com/aws/ec2/t4g.small)
-- RDS db.t4g.small / micro Mumbai: [sparecores db.t4g.small](https://sparecores.com/database/aws/db.t4g.small), [bytebase db.t4g.micro](https://www.bytebase.com/dbcost/rds/instance/db.t4g.micro/), [AWS RDS for PostgreSQL pricing](https://aws.amazon.com/rds/postgresql/pricing/)
-- NAT gateway (archived Mumbai rate; current rate unverified): [AWS VPC pricing](https://aws.amazon.com/vpc/pricing/), [NAT gateway pricing docs](https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-pricing.html)
-- Fargate (Mumbai rate **not** confirmed; estimates are approximate): [AWS Fargate pricing](https://aws.amazon.com/fargate/pricing/)
+- Unit prices for EC2 `t4g.small`/`t4g.medium`, gp3, public IPv4, S3, Route 53, CloudWatch and Lambda in `ap-south-1`: as used in the earlier V1 calculator runs (archived in `prep/`); data transfer out and EBS snapshot prices from the AWS pricing pages (≈, to be confirmed in V1 for R27).
+- Caddy on-demand TLS: Caddy documentation (`on_demand_tls`, `ask`).
+- Let's Encrypt rate limits: letsencrypt.org/docs/rate-limits.
+- EC2 automatic recovery and the `recover`/`reboot` alarm actions: Amazon EC2 user guide.

@@ -1,5 +1,5 @@
-# Local development services only (doc 06 T2). Never used for staging or
-# production. Credentials come from .env (copy .env.example); every port binds
+# Local development services only (doc 06 T2). Never used in AWS.
+# Credentials come from .env (copy .env.example); every port binds
 # to 127.0.0.1 so nothing is reachable from the network.
 #
 # Images are pinned by tag and digest; Dependabot proposes updates.
@@ -27,7 +27,7 @@ services:
 
   # S3-compatible object storage for local uploads and renditions.
   # SeaweedFS (S3 API, Apache-2.0) for local development and integration tests
-  # only (D-88). AWS staging and production use real Amazon S3.
+  # only (D-88). Production in AWS uses real Amazon S3.
   object-storage:
     image: chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
     command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json"]

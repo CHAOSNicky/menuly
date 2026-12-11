@@ -2,7 +2,7 @@
 
 Branded, browse-only, multilingual digital menus for restaurants in Bengaluru, delivered as SaaS plus a managed photography and content service.
 
-**Status:** repository and CI skeleton (step T2 in [`docs/06-implementation-plan.md`](docs/06-implementation-plan.md)). No product features, no infrastructure. The design documents in [`docs/`](docs/README.md) are the source of truth; the [decision register](docs/07-decision-register.md) is authoritative for decision status.
+**Status:** repository and CI skeleton (step T2 in [`docs/06-implementation-plan.md`](docs/06-implementation-plan.md)). No product features yet; the lean production infrastructure code (T3, D-95) is in [`infra/`](infra/README.md) and has not been applied. The design documents in [`docs/`](docs/README.md) are the source of truth; the [decision register](docs/07-decision-register.md) is authoritative for decision status.
 
 ## Layout
 
@@ -39,6 +39,6 @@ make check        # runs the CI checks that need no database
 
 ## Security rules for contributors
 
-- Never commit secrets. `.env` and `dev/seaweedfs/s3.json` are git-ignored; staging and production secrets live in SSM Parameter Store (D-24b).
+- Never commit secrets. `.env` and `dev/seaweedfs/s3.json` are git-ignored; production secrets live in SSM Parameter Store (D-95).
 - Dependencies: pnpm installs only versions published at least one day ago and runs no dependency install scripts except reviewed ones (`pnpm-workspace.yaml`); Dependabot proposes updates weekly.
 - CI has a read-only token and no cloud credentials; actions are pinned to commit SHAs.

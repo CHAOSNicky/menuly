@@ -33,14 +33,14 @@ func TestRejectsUnknownEnv(t *testing.T) {
 
 func TestReadsValues(t *testing.T) {
 	cfg, err := fromLookup(lookupFrom(map[string]string{
-		"MENULY_ENV":       EnvStaging,
+		"MENULY_ENV":       EnvProduction,
 		"MENULY_HTTP_ADDR": ":9090",
 		"DATABASE_URL":     "postgres://example/db",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Env != EnvStaging || cfg.HTTPAddr != ":9090" || cfg.RequireDatabase() != nil {
+	if cfg.Env != EnvProduction || cfg.HTTPAddr != ":9090" || cfg.RequireDatabase() != nil {
 		t.Fatalf("unexpected config: %+v", cfg)
 	}
 }

@@ -1,0 +1,10 @@
+[Unit]
+Description=Menuly: hourly database dump to S3 (D-27)
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

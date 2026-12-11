@@ -2,9 +2,9 @@
 //
 // T2 skeleton: only the health endpoints exist. Authentication, CSRF, Host
 // validation, rate limiting and the API routes arrive in T4–T5 (doc 03 §6).
-// The health paths are outside /api/*, so CloudFront never routes public
-// traffic to them; they are called on the instance (container health check,
-// boot-time readiness gate).
+// The health paths are outside /api/*, so Caddy never routes public traffic
+// to them; they are called on the instance (menuly-deploy, `menuly
+// healthcheck`).
 package httpserver
 
 import (

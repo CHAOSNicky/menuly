@@ -9,8 +9,8 @@
 //	menuly migrate status      list migrations and their state
 //	menuly version             print the release identifier
 //
-// `healthcheck` lets a container or boot script probe the local server
-// without curl in the image. The worker, seed, report and admin modes arrive
+// `healthcheck` lets the instance scripts probe the local server
+// without extra tools. The worker, seed, report and admin modes arrive
 // with the steps that need them.
 package main
 
@@ -90,7 +90,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		db.SetMaxOpenConns(10)
 		db.SetConnMaxIdleTime(5 * time.Minute)
 		checks = append(checks, health.Check{Name: "database", Run: db.PingContext})
-	case cfg.Env == config.EnvStaging || cfg.Env == config.EnvProduction:
+	case cfg.Env == config.EnvProduction:
 		// Readiness must cover the database outside local development.
 		return config.ErrMissingDatabaseURL
 	default:

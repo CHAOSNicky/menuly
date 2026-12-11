@@ -1,0 +1,7 @@
+[Unit]
+Description=Menuly: hourly database dump to S3 (D-27)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/menuly-backup

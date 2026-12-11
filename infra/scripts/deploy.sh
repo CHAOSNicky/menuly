@@ -1,77 +1,34 @@
 #!/usr/bin/env bash
-# Deploy one release to an environment by ECS service update (D-75a; design
-# §3.3 steps 3-12). Runs in GitHub Actions with menuly-<env>-deploy.
-#   infra/scripts/deploy.sh <staging|production> <account>.dkr.ecr.ap-south-1.amazonaws.com/menuly/api@sha256:<64 hex> <git sha>
-# The independent probe (V6 evidence, design §3.9) runs as separate workflow
-# steps around this script; PROBE_PID marks its cutover. Smoke tests through
-# CloudFront (step 11) arrive with the application (T4).
+# Run Menuly-Deploy on the production instance and wait (deploy workflow,
+# role menuly-production-deploy). Rollback = the same with an earlier ID.
+#   infra/scripts/deploy.sh <instance id> <bucket> <release id>
 set -euo pipefail
-here=$(cd "$(dirname "$0")" && pwd)
-# shellcheck source=lib.sh
-. "$here/lib.sh"
+export AWS_DEFAULT_REGION=ap-south-1 AWS_PAGER=""
+[ $# -eq 3 ] || { echo "usage: $0 <instance id> <bucket> <release id>" >&2; exit 64; }
+instance=$1 bucket=$2 release=$3
+[[ "$instance" =~ ^i-[0-9a-f]{8,17}$ ]] || { echo "bad instance id" >&2; exit 64; }
+[[ "$release" =~ ^[0-9a-f]{40}$ ]] || { echo "release id must be a full git SHA" >&2; exit 64; }
 
-[ $# -eq 3 ] || die "usage: $0 <env> <image@digest> <git sha>"
-env=$1 image=$2 release=$3
-case "$env" in staging | production) ;; *) die "env must be staging or production" ;; esac
-[[ "$image" =~ ^[0-9]{12}\.dkr\.ecr\.ap-south-1\.amazonaws\.com/menuly/api@(sha256:[0-9a-f]{64})$ ]] || die "image must be menuly/api by digest"
-digest=${BASH_REMATCH[1]}
-repo=${image%@*}
+aws s3api head-object --bucket "$bucket" --key "releases/menuly-$release.tar.zst" >/dev/null ||
+  { echo "release package $release not found in s3://$bucket/releases/" >&2; exit 1; }
+before=$(aws ssm get-parameter --name /menuly/production/release/current --query Parameter.Value --output text)
+echo "current release: $before; deploying $release"
 
-out=$(outputs "$env")
-cluster=$(jq -r .ecs_cluster_name <<<"$out")
-role() { jq -r --arg k "$1" '.task_role_arns[$k]' <<<"$out"; }
-
-instances=$(instance_ids "$env")
-[ "$(wc -w <<<"$instances")" -eq 1 ] || die "expected exactly one running instance, found: ${instances:-none} (replacement in progress?)"
-instance=$instances
-
-# Step 3: rollback targets.
-prev_api=$(service_task_def "$cluster" api)
-prev_worker=$(service_task_def "$cluster" worker)
-log "rollback targets: $prev_api $prev_worker"
-echo "prev_api=$prev_api" >>"${GITHUB_OUTPUT:-/dev/null}"
-echo "prev_worker=$prev_worker" >>"${GITHUB_OUTPUT:-/dev/null}"
-
-# Step 4: register new revisions.
-register() {
-  local name=$1 role_key=$2
-  aws ecs register-task-definition --cli-input-json \
-    "$("$here/../ecs/render.sh" "$name" "$env" "$image" "$(role "$role_key")" "$release")" \
-    --query taskDefinition.taskDefinitionArn --output text
-}
-td_api=$(register api api)
-td_worker=$(register worker worker)
-td_migrate=$(register migrate migrator)
-log "registered $td_api $td_worker $td_migrate"
-
-# Step 5: pre-pull (fails before any change if the disk is short).
-run_document Menuly-PullImage "$instance" 600 "ImageUri=$image"
-
-# Step 6: migration as a one-off task; exit code 0 required.
-task=$(aws ecs run-task --cluster "$cluster" --task-definition "$td_migrate" --launch-type EC2 \
-  --started-by "deploy-$release" --query 'tasks[0].taskArn' --output text)
-[ "$task" != None ] || die "migration task was not placed"
-aws ecs wait tasks-stopped --cluster "$cluster" --tasks "$task"
-code=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task" --query 'tasks[0].containers[0].exitCode' --output text)
-[ "$code" = 0 ] || die "migration exit code $code; services untouched"
-log "migration done"
-
-# Steps 7-10: api switch, stability, readiness (automatic rollback of the api
-# to the step-3 target if not ready in 60 s), then the worker.
-switch_release "$cluster" "$instance" "$td_api" "$td_worker" "$prev_api"
-
-# Record the deploy on the image (keeps it in the 10-release window, D-92).
-manifest=$(aws ecr batch-get-image --repository-name menuly/api --image-ids imageDigest="$digest" \
-  --accept-media-types application/vnd.oci.image.index.v1+json application/vnd.docker.distribution.manifest.list.v2+json \
-  application/vnd.oci.image.manifest.v1+json application/vnd.docker.distribution.manifest.v2+json \
-  --query 'images[0].imageManifest' --output text)
-aws ecr put-image --repository-name menuly/api --image-tag "deployed-$env-$(date -u +%Y%m%dT%H%M%SZ)" \
-  --image-manifest "$manifest" >/dev/null
-
-# Step 12: image cleanup; keep the new and the rollback images.
-keep=$(for td in "$td_api" "$td_worker" "$td_migrate" "$prev_api" "$prev_worker"; do task_def_image "$td"; done |
-  sed -n 's/.*@\(sha256:[0-9a-f]\{64\}\)$/\1/p' | sort -u | head -6 | paste -sd' ')
-[ -n "$keep" ] || die "keep list empty; cleanup skipped"
-run_document Menuly-PruneImages "$instance" 300 "Repository=$repo" "KeepDigests=$keep" || log "image cleanup failed (deploy is complete)"
-
-log "deployed $release ($digest) to $env"
+start=$(date +%s)
+id=$(aws ssm send-command --document-name Menuly-Deploy --instance-ids "$instance" \
+  --parameters "ReleaseId=$release" --timeout-seconds 600 --query Command.CommandId --output text)
+status=Pending
+for _ in $(seq 1 200); do
+  sleep 5
+  status=$(aws ssm get-command-invocation --command-id "$id" --instance-id "$instance" \
+    --query Status --output text 2>/dev/null || echo Pending)
+  case "$status" in Success | Failed | Cancelled | TimedOut) break ;; esac
+done
+aws ssm get-command-invocation --command-id "$id" --instance-id "$instance" \
+  --query '[StandardOutputContent,StandardErrorContent]' --output text || true
+{
+  echo "### Deploy"
+  echo "- release: \`$release\` (previous: \`$before\`)"
+  echo "- result: $status in $(($(date +%s) - start)) s"
+} >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+[ "$status" = Success ]

@@ -1,0 +1,18 @@
+#!/bin/bash
+# menuly-logship: upload yesterday's journal (API, worker, Caddy access log,
+# PostgreSQL, system) to S3, compressed, kept 180 days by the bucket
+# lifecycle (D-49, CERT-In). The day is the IST calendar day.
+set -euo pipefail
+# shellcheck source=/dev/null # written by user data
+. /etc/menuly/instance.env
+day=$(TZ=Asia/Kolkata date -d yesterday +%F)
+since="$(date -u -d "$day 00:00 +0530" '+%F %T') UTC"
+until="$(date -u -d "$day 00:00 +0530 + 1 day" '+%F %T') UTC"
+key="logs/journal/${day//-//}/$(hostname)-$day.json.zst"
+if journalctl --since "$since" --until "$until" -o json --no-pager | zstd -q -19 |
+  aws s3 cp --only-show-errors - "s3://$MENULY_BUCKET/$key"; then
+  echo "menuly-logship: $key"
+else
+  /usr/local/sbin/menuly-alert logship "Daily log upload to S3 failed for $day"
+  exit 1
+fi

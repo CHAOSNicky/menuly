@@ -2,10 +2,11 @@
 # Static checks of the infrastructure code, run by CI (job "infra") and by
 # `make infra-check`. Needs no AWS credentials and touches no AWS resources.
 #   1. OpenTofu format and validate of every stack (no backend).
-#   2. shellcheck of the deploy scripts, of the rendered user data and of
-#      each script inside it, and of the commands of each SSM document.
-#   3. SSM documents: schema 2.2, every parameter has an allowedPattern, and
-#      no Go-template braces other than parameter references.
+#   2. shellcheck of the scripts, of the instance scripts and of the rendered
+#      user data.
+#   3. SSM documents: schema 2.2, an allowedPattern on every parameter, only
+#      parameter references in braces.
+#   4. The Caddyfile, if a caddy binary is on PATH (CI builds one).
 # TOFU may name another compatible binary for local runs.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -19,61 +20,48 @@ echo "== format"
 
 for stack in stacks/*/; do
   echo "== validate $stack"
-  TF_DATA_DIR="$work/data-$(basename "$stack")" "$tofu" -chdir="$stack" init -backend=false -input=false -no-color >"$work/init.log" 2>&1 ||
+  data="$work/data-$(basename "$stack")"
+  TF_DATA_DIR="$data" "$tofu" -chdir="$stack" init -backend=false -input=false -no-color >"$work/init.log" 2>&1 ||
     { cat "$work/init.log"; exit 1; }
-  TF_DATA_DIR="$work/data-$(basename "$stack")" "$tofu" -chdir="$stack" validate -no-color
+  TF_DATA_DIR="$data" "$tofu" -chdir="$stack" validate -no-color
   rm -f "$stack/.terraform.lock.hcl"
 done
 
-echo "== shellcheck scripts"
-(cd scripts && shellcheck -x ./*.sh)
-shellcheck ecs/render.sh
+echo "== shellcheck"
+shellcheck scripts/*.sh instance/bin/*
 
-echo "== shellcheck user data"
-for gate in true false; do
-  expr="base64encode(templatefile(\"modules/runtime/user-data.sh.tftpl\", {
-    env = \"staging\", cluster = \"menuly-staging\", asg_name = \"menuly-staging\",
-    hook_name = \"menuly-staging-launch-readiness\", eip_allocation_id = \"eipalloc-0123456789abcdef0\",
-    alerts_topic_arn = \"arn:aws:sns:ap-south-1:123456789012:menuly-staging-alerts\",
-    metric_namespace = \"Menuly/staging\", run_record_param = \"/menuly/staging/replacement/run\",
-    readiness_gate = $gate }))"
-  tr -d '\n' <<<"$expr" | TF_DATA_DIR="$work/console" "$tofu" console | tr -d '"' | base64 -d >"$work/user-data.sh"
-  shellcheck "$work/user-data.sh"
-  # Scripts written by the user data through quoted heredocs.
-  awk -v dir="$work" '
-    /^cat >\/usr\/local\/sbin\/[a-z-]+ <<'"'"'[A-Z]+'"'"'$/ { split($0, a, "<<\x27"); tag = substr(a[2], 1, length(a[2]) - 1); out = dir "/inner-" tag ".sh"; next }
-    out != "" && $0 == tag { close(out); out = ""; next }
-    out != "" { print > out }
-  ' "$work/user-data.sh"
-  shellcheck "$work"/inner-*.sh
-  rm -f "$work"/inner-*.sh
-done
+echo "== user data"
+expr='base64encode(templatefile("stacks/production/user-data.sh.tftpl", {
+  domain = "menuly.co.in", bucket = "menuly-123456789012-production",
+  alerts_topic = "arn:aws:sns:ap-south-1:123456789012:menuly-production-alerts",
+  ssm_prefix = "/menuly/production", acme_email = "ops@menuly.co.in",
+  deploy_script = file("instance/bin/menuly-deploy"), env_script = file("instance/bin/menuly-env") }))'
+tr -d '\n' <<<"$expr" | TF_DATA_DIR="$work/console" "$tofu" console | tr -d '"' | base64 -d >"$work/user-data.sh"
+size=$(wc -c <"$work/user-data.sh")
+[ "$size" -lt 16384 ] || { echo "user data is $size bytes; EC2 allows 16384" >&2; exit 1; }
+shellcheck "$work/user-data.sh"
 
 echo "== SSM documents"
-python3 - "$work" ssm-documents/*.yaml <<'PY'
+python3 - ssm-documents/*.yaml <<'PY'
 import re, sys, yaml
-work, docs = sys.argv[1], sys.argv[2:]
-for path in docs:
-    with open(path) as f:
-        doc = yaml.safe_load(f)
+for path in sys.argv[1:]:
+    doc = yaml.safe_load(open(path))
     assert doc["schemaVersion"] == "2.2", f"{path}: schemaVersion must be 2.2"
     params = doc.get("parameters", {})
     for name, p in params.items():
         assert p.get("allowedPattern"), f"{path}: parameter {name} has no allowedPattern"
     for step in doc["mainSteps"]:
-        assert step["action"] == "aws:runShellScript", f"{path}: unexpected action {step['action']}"
-        lines = step["inputs"]["runCommand"]
-        script = "\n".join(lines)
-        refs = re.findall(r"\{\{\s*([^}]*?)\s*\}\}", script)
-        for r in refs:
-            assert r in params, f"{path}: {{{{ {r} }}}} is not a document parameter"
-        # Substitute a value that matches each parameter's pattern shape for shellcheck.
-        script = re.sub(r"\{\{\s*[^}]*?\s*\}\}", "PARAM", script)
-        out = f"{work}/{path.split('/')[-1]}.{step['name']}.sh"
-        with open(out, "w") as f:
-            f.write("#!/bin/bash\n" + script + "\n")
-        print(out)
+        script = "\n".join(step["inputs"]["runCommand"])
+        for ref in re.findall(r"\{\{\s*([^}]*?)\s*\}\}", script):
+            assert ref in params, f"{path}: {{{{ {ref} }}}} is not a parameter"
+    print(path, "ok")
 PY
-shellcheck "$work"/*.yaml.*.sh
+
+if command -v caddy >/dev/null; then
+  echo "== Caddyfile"
+  sed 's/__DOMAIN__/menuly.co.in/g; s/__ACME_EMAIL__/ops@menuly.co.in/' instance/Caddyfile >"$work/Caddyfile"
+  caddy validate --config "$work/Caddyfile" --adapter caddyfile >/dev/null 2>&1 ||
+    caddy validate --config "$work/Caddyfile" --adapter caddyfile
+fi
 
 echo "infra checks passed"

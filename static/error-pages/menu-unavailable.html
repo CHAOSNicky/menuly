@@ -1,10 +1,10 @@
 <!doctype html>
 <!--
-  Static error page served by CloudFront from S3 when the application origin is
-  unavailable (founder requirement 2026-12-10). Self-contained: no scripts, no
-  external resources. `pnpm error-pages:check` validates this and prints the
-  Content-Security-Policy (with the style hash) for the CloudFront response
-  headers policy.
+  Static error page served by Caddy on the instance when the application does
+  not answer (D-85, amended by D-95). Self-contained: no scripts, no external
+  resources. `pnpm error-pages:check` validates this, prints the
+  Content-Security-Policy (with the style hash) and checks that
+  infra/instance/Caddyfile sends it.
 -->
 <html lang="en">
   <head>
