@@ -83,6 +83,16 @@ each step after reviewing `tofu plan`. Commit each stack's provider lock file
 6. **Pre-launch rehearsal.** Run the doc 10 §6 checklist (V2–V6) with test
    data before the first restaurant goes live.
 
+## DNS records outside OpenTofu
+
+The Route 53 hosted zone for `menuly.co.in` is created by hand with the domain
+(P8); OpenTofu only reads it. OpenTofu manages the `A` records (apex, `app`,
+`admin`, `*`), the CAA record and the SES records (`mail.` MX and SPF, DKIM,
+DMARC). The Google Workspace records (apex MX, the apex SPF `TXT`, the Google
+site-verification `TXT` and the `google._domainkey` DKIM record, P10) are added
+by hand in the same zone and are never imported into OpenTofu. No DNSSEC in
+phase 1 (D-98).
+
 ## GitHub variables
 
 | Variable             | Meaning                                                                        |
