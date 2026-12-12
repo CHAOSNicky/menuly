@@ -21,4 +21,4 @@ An ADR is never edited to change its decision: a new ADR supersedes it and both 
 | [ADR-009](ADR-009-qr-redirect.md) | Permanent QR redirect (edge and fallback parts superseded by ADR-012) | D-02, D-03, D-86 |
 | [ADR-010](ADR-010-infrastructure.md) | Infrastructure (**superseded** by ADR-012) | D-24, D-24a, D-24b, D-24c, D-80, D-81, D-91, D-92 |
 | [ADR-011](ADR-011-openapi-contract-first.md) | OpenAPI contract-first API | — (technical) |
-| [ADR-012](ADR-012-lean-phase1-infrastructure.md) | Lean phase-1 infrastructure (single instance, below ₹4,000/month) | D-95 (Delegated), D-27, D-46, D-86 |
+| [ADR-012](ADR-012-lean-phase1-infrastructure.md) | Lean phase-1 infrastructure (single instance, below ₹4,000/month) | D-95, D-27, D-46, D-86 |

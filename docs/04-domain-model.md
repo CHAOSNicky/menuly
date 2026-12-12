@@ -1,6 +1,6 @@
 # 04 — Domain Model, State Machines and Permissions
 
-**Last updated:** 2026-12-11, after the founder's R27 instruction (D-95, Delegated: no CDN in phase 1, so the CDN purge entity is removed; statuses per `07-decision-register.md`).
+**Last updated:** 2026-12-11, after the founder's R27 instruction (D-95, confirmed R28: no CDN in phase 1, so the CDN purge entity is removed; statuses per `07-decision-register.md`).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (none in this document).
 
 ---

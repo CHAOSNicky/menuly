@@ -1,6 +1,6 @@
 # ADR-010 — Infrastructure
 
-**Status:** **Superseded by [ADR-012](ADR-012-lean-phase1-infrastructure.md)** (R27, D-95, Delegated). Previously accepted (2026-12-11, R25), written after gate V1 passed (R20). **Founder-confirmed:** AWS direction (D-24) and gate sequence (D-24a); infrastructure details (D-24b, D-24c); one account separated by VPC and IAM (D-80); ECS on EC2 with per-task roles (D-81) and service-update deploys (D-75a); phase-1 cost reductions (D-91) and the ₹6,000/month target (D-92, confirmed R25). **Validation:** V1 passed; V2–V7 open. **Technical recommendations [R]:** module layout and resource details in the OpenTofu code.
+**Status:** **Superseded by [ADR-012](ADR-012-lean-phase1-infrastructure.md)** (R27, D-95, confirmed R28). Previously accepted (2026-12-11, R25), written after gate V1 passed (R20). **Founder-confirmed:** AWS direction (D-24) and gate sequence (D-24a); infrastructure details (D-24b, D-24c); one account separated by VPC and IAM (D-80); ECS on EC2 with per-task roles (D-81) and service-update deploys (D-75a); phase-1 cost reductions (D-91) and the ₹6,000/month target (D-92, confirmed R25). **Validation:** V1 passed; V2–V7 open. **Technical recommendations [R]:** module layout and resource details in the OpenTofu code.
 **Detail:** [`../10-aws-infrastructure-options.md`](../10-aws-infrastructure-options.md); [`../prep/origin-resilience-design.md`](../prep/origin-resilience-design.md); [`../prep/v1-calculator-results.md`](../prep/v1-calculator-results.md).
 
 ## Context

@@ -2,7 +2,7 @@
 
 **Product:** Menuly (domain `menuly.co.in`; customer-facing brand Menuly; legal entity name an open input, D-33)
 **Phase:** 1 (built thin release first, D-29)
-**Last updated:** 2026-12-11, after the founder's R27 instruction (lean phase-1 infrastructure, D-95, Delegated; decision statuses per `07-decision-register.md`)
+**Last updated:** 2026-12-11, after the founder's R27 instruction (lean phase-1 infrastructure, D-95, confirmed R28; decision statuses per `07-decision-register.md`)
 **Legend:** **[C]** confirmed (handover or founder response; see `07-decision-register.md`) · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (none remain; open inputs: the D-33 entity name and the D-93 pilot terms; legal and validation gates are in doc 07 §2)
 **Build marker:** each epic shows **Thin release: Yes / Partial / Later**. "Later" means still in Phase 1, built after the pilot validates the core workflow. Nothing is removed from Phase 1 (D-29).
 
@@ -216,7 +216,7 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 - FR-9.6 Draft preview renders unpublished content through the same templates, watermarked, never cached publicly. **[C]**
 - FR-9.7 Unpublish/pause menu (internal). **[C]**
 - FR-9.8 The first successful full publish records `first_published_at` and starts the 30-day trial. **[C]** D-05
-- FR-9.10 Emergency correction: a Menuly Admin corrects a wrong or harmful menu by fast update or publication rollback; it reaches visitors within about a minute (browser cache ≤ 30 s). There is no CDN and therefore no cache purge in phase 1. **[C]** D-46, amended by D-95 (Delegated, R27)
+- FR-9.10 Emergency correction: a Menuly Admin corrects a wrong or harmful menu by fast update or publication rollback; it reaches visitors within about a minute (browser cache ≤ 30 s). There is no CDN and therefore no cache purge in phase 1. **[C]** D-46, amended by D-95 (R27, confirmed R28)
 - FR-9.11 Daily price digest: each morning the Owner receives an email listing the previous day's price changes made by Staff and Managers (item, label, old and new price, who, when); no email on days without such changes. **[C]** D-41 (R25); schedule **[R]**
 - FR-9.12 Restaurant emergency path: Owners and Managers can hide an item already on the public menu instantly with a fast update (item visibility), and every restaurant role can mark it unavailable with the "hide" display rule; Menuly then corrects the content, publishes after Owner approval and purges the cache if needed (FR-9.10). **[C]** D-94; role assignment **[R]**
 - *(FR-9.9 is not used; requirement IDs are stable and never renumbered.)*
@@ -289,7 +289,7 @@ Chrome Android, Safari iOS, Samsung Internet (last two majors); in-app browsers 
 Capability-based authorization; tenant isolation; mandatory internal 2FA; optional Owner 2FA (D-36, R25); secure uploads; HTTPS/HSTS; rate limiting; host-only cookies; separate admin and app auth boundaries; audit logs; private originals; least-privilege IAM; no secrets in logs.
 
 ### 6.5 Reliability **[C]**
-Hourly database dumps and daily volume snapshots, monthly long-term copies, restore drills before launch. During an outage of the single server the menu is unavailable; short downtime for deploys, patching and recovery is accepted in phase 1 (D-95, Delegated, R27; the 24-hour stale menu of D-46 and the fallback of D-86 no longer apply). Availability target 99.5% monthly during pilot (D-65).
+Hourly database dumps and daily volume snapshots, monthly long-term copies, restore drills before launch. During an outage of the single server the menu is unavailable; short downtime for deploys, patching and recovery is accepted in phase 1 (D-95, R27, confirmed R28; the 24-hour stale menu of D-46 and the fallback of D-86 no longer apply). Availability target 99.5% monthly during pilot (D-65).
 
 ### 6.6 Privacy **[C]**
 Minimal customer data (D-23); legal review before launch (D-71); no compliance claims based on technical controls alone.

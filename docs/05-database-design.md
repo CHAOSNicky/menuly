@@ -1,6 +1,6 @@
 # 05 — Database Design (PostgreSQL)
 
-**Status:** Part of the documentation approved by the founder in P1 (2026-12-10); the schema itself is a technical recommendation (**[R]**), not a founder decision (doc 12 §1.1). Updated 2026-12-11 after the founder's documentation review (R24) and answers (R25), and for D-95 (R27, Delegated: PostgreSQL on the EC2 instance, no CDN, so `cdn_invalidations` is removed; statuses per `07-decision-register.md`). This is a design, not a migration. DDL below is illustrative and will be split into `goose` migrations during implementation. **(D-xx)** references point to the decision in `07-decision-register.md`; no column depends on an open founder decision. Legal gates (doc 07 §2.2) may still change the allergen vocabulary, retention values and agreement fields.
+**Status:** Part of the documentation approved by the founder in P1 (2026-12-10); the schema itself is a technical recommendation (**[R]**), not a founder decision (doc 12 §1.1). Updated 2026-12-11 after the founder's documentation review (R24) and answers (R25), and for D-95 (R27, confirmed R28: PostgreSQL on the EC2 instance, no CDN, so `cdn_invalidations` is removed; statuses per `07-decision-register.md`). This is a design, not a migration. DDL below is illustrative and will be split into `goose` migrations during implementation. **(D-xx)** references point to the decision in `07-decision-register.md`; no column depends on an open founder decision. Legal gates (doc 07 §2.2) may still change the allergen vocabulary, retention values and agreement fields.
 
 ---
 
