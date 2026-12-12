@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Supply-chain hardening: install scripts of dependencies do not run unless
+# listed here after review.
+onlyBuiltDependencies:
+  - esbuild
+
+# Only resolve versions published at least one day ago (minutes).
+minimumReleaseAge: 1440

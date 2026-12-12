@@ -1,0 +1,15 @@
+schemaVersion: "2.2"
+description: "Menuly: deploy one release on the production instance (doc 10 §4.1). Runs only /usr/local/sbin/menuly-deploy with a full git SHA."
+parameters:
+  ReleaseId:
+    type: String
+    description: Full git SHA of the release package in s3://<bucket>/releases/
+    allowedPattern: "^[0-9a-f]{40}$"
+mainSteps:
+  - action: aws:runShellScript
+    name: deploy
+    inputs:
+      timeoutSeconds: "900"
+      runCommand:
+        - "set -euo pipefail"
+        - "/usr/local/sbin/menuly-deploy '{{ ReleaseId }}'"

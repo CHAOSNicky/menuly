@@ -1,0 +1,86 @@
+# Local entry points. CI runs the same checks (.github/workflows/ci.yml).
+# Requires: Go (version from services/api/go.mod), Node 24 (.nvmrc), pnpm via corepack,
+# Docker for `make dev-up`.
+
+API := services/api
+# Go modules checked by go-lint, go-test and go-vuln (infra/ops: the uptime function, T3).
+GO_MODULES := $(API) infra/ops
+GOLANGCI_LINT_VERSION := v2.16.0
+GOVULNCHECK_VERSION := v1.11.0
+# Build tools with the same Go toolchain as the module (go.mod is the single source).
+export GOTOOLCHAIN := go$(shell sed -n 's/^go //p' $(API)/go.mod)
+
+.PHONY: help dev-init dev-up dev-down check secrets-scan go-check go-lint go-test go-vuln web-check migrate rlscheck infra-check uptime-lambda release
+
+help:
+	@echo "make dev-init   create .env and dev/seaweedfs/s3.json from the examples (never overwrites)"
+	@echo "make dev-up     start local Postgres, object storage and mail capture"
+	@echo "make dev-down   stop local services (data volumes are kept)"
+	@echo "make check      run every CI check that does not need a database"
+	@echo "make secrets-scan  fail if a tracked file contains a private key"
+	@echo "make migrate    apply migrations to DATABASE_URL"
+	@echo "make rlscheck   verify row-level security on DATABASE_URL"
+	@echo "make infra-check   OpenTofu format and validate, shellcheck, user data, SSM document, Caddyfile (needs tofu, shellcheck)"
+	@echo "make uptime-lambda build infra/ops/dist/uptime-lambda.zip (arm64) for the uptime check"
+	@echo "make release       build dist/menuly-<git sha>.tar.zst for the production instance (clean tree)"
+
+dev-init:
+	@test -f .env || (cp .env.example .env && echo "created .env: replace the CHANGE_ME values")
+	@test -f dev/seaweedfs/s3.json || (cp dev/seaweedfs/s3.example.json dev/seaweedfs/s3.json && echo "created dev/seaweedfs/s3.json: replace the CHANGE_ME values")
+
+dev-up:
+	docker compose up -d --wait
+
+dev-down:
+	docker compose down
+
+check: secrets-scan go-check web-check
+
+# Private keys never live in the repository (D-87; TLS keys stay with Caddy on the
+# instance, docs/10-aws-infrastructure-options.md §5). Fails on any tracked file with a PEM private-key header.
+secrets-scan:
+	@if git grep -I -n -E -e '-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----' -- . ; then \
+		echo "secrets-scan: private key found in tracked files (listed above)"; exit 1; \
+	else echo "secrets-scan: no private keys in tracked files"; fi
+
+go-check: go-lint go-test
+
+go-lint:
+	@for m in $(GO_MODULES); do \
+		echo "== $$m"; \
+		(cd $$m && test -z "$$(gofmt -l .)" || (gofmt -l . && exit 1)) || exit 1; \
+		(cd $$m && go vet ./...) || exit 1; \
+		(cd $$m && go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...) || exit 1; \
+	done
+
+go-test:
+	@for m in $(GO_MODULES); do (cd $$m && go test -race ./...) || exit 1; done
+
+go-vuln:
+	@for m in $(GO_MODULES); do (cd $$m && go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...) || exit 1; done
+
+web-check:
+	pnpm install --frozen-lockfile
+	pnpm check
+
+migrate:
+	cd $(API) && go run ./cmd/menuly migrate up
+
+rlscheck:
+	cd $(API) && go run ./cmd/rlscheck
+
+infra-check:
+	@infra/scripts/check.sh
+
+# The uptime check Lambda (infra/ops): one arm64 binary named bootstrap for
+# the provided.al2023 runtime; the production stack deploys this zip
+# (variable uptime_lambda_zip).
+uptime-lambda:
+	@mkdir -p infra/ops/dist
+	@cd infra/ops && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -tags lambda.norpc -ldflags='-s -w' -o dist/bootstrap ./cmd/uptime
+	@cd infra/ops/dist && rm -f uptime-lambda.zip && touch -d 1980-01-01T00:00:00Z bootstrap && zip -q -X uptime-lambda.zip bootstrap && rm bootstrap
+	@echo "infra/ops/dist/uptime-lambda.zip"
+
+# Release package for the production instance (doc 10 §4.1).
+release:
+	@infra/scripts/build-release.sh

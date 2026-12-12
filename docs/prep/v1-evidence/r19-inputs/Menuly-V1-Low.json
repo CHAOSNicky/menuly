@@ -1,0 +1,615 @@
+{
+	"Name": "My Estimate",
+	"Total Cost": {
+		"monthly": "62.66",
+		"upfront": "0.00",
+		"12 months": "751.92"
+	},
+	"Metadata": {
+		"Currency": "USD",
+		"Locale": "en_US",
+		"Created On": "12/11/2026",
+		"Legal Disclaimer": "AWS Pricing Calculator provides only an estimate of your AWS fees and doesn't include any taxes that might apply. Your actual fees depend on a variety of factors, including your actual usage of AWS services.",
+		"Share Url": "https://calculator.aws/#/estimate?id=9d79458399a62b277e9291ab3ab386dc5aad8cab"
+	},
+	"Groups": {
+		"Production": {
+			"Services": [
+				{
+					"Service Name": "Amazon EC2 ",
+					"Description": "P1 Production EC2 t4g.small",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "11.03",
+						"upfront": "0.00",
+						"12 months": "132.30"
+					},
+					"Properties": {
+						"Tenancy": "Shared Instances",
+						"Operating system": "Linux",
+						"Workload": "Consistent, Number of instances: 1",
+						"Advance EC2 instance": "t4g.small",
+						"Pricing strategy": "On-Demand Utilization: 100 %Utilized/Month",
+						"Enable monitoring": "disabled",
+						"EBS Storage amount": "30 GB",
+						"DT Inbound: Not selected": "0 tb_month",
+						"DT Outbound: Internet": "1 gb_month",
+						"DT Intra-Region:": "0 tb_month"
+					}
+				},
+				{
+					"Service Name": "Amazon EC2 ",
+					"Description": "P1b Production temporary replacement EC2",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.01",
+						"upfront": "0.00",
+						"12 months": "0.07"
+					},
+					"Properties": {
+						"Tenancy": "Shared Instances",
+						"Operating system": "Linux",
+						"Workload": "Consistent, Number of instances: 1",
+						"Advance EC2 instance": "t4g.small",
+						"Pricing strategy": "On-Demand Utilization: 0.5 Hours/Month",
+						"Enable monitoring": "disabled",
+						"DT Inbound: Not selected": "0 tb_month",
+						"DT Outbound: Not selected": "0 tb_month",
+						"DT Intra-Region:": "0 tb_month"
+					}
+				},
+				{
+					"Service Name": "Amazon Elastic Block Store (EBS)",
+					"Description": "P1b Production temporary replacement root volume",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.00",
+						"upfront": "0.00",
+						"12 months": "0.00"
+					},
+					"Properties": {
+						"Volume size": "30 GB",
+						"Number of volumes": "1",
+						"Monthly duration": "1 hours per month",
+						"Snapshot Frequency": "No snapshot storage",
+						"Volume type": "General Purpose SSD (gp3)",
+						"Expected utilization (%)": "0.5",
+						"IOPS per volume": "3000",
+						"Throughput": "125 MBps"
+					}
+				},
+				{
+					"Service Name": "VPN Connection",
+					"Description": "P2 Production Elastic IP",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.00",
+						"upfront": "0.00",
+						"12 months": "0.00"
+					},
+					"Properties": {
+						"Working days per month": "22"
+					}
+				},
+				{
+					"Service Name": "Public IPv4 Address",
+					"Description": "P2 Production Elastic IP",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "3.65",
+						"upfront": "0.00",
+						"12 months": "43.80"
+					},
+					"Properties": {
+						"Number of In-use public IPv4 addresses": "1"
+					}
+				},
+				{
+					"Service Name": "Amazon RDS for PostgreSQL",
+					"Description": "P3 Production RDS db.t4g.micro Single-AZ",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "17.95",
+						"upfront": "0.00",
+						"12 months": "215.40"
+					},
+					"Properties": {
+						"Storage amount": "20 GB",
+						"Storage volume": "General Purpose SSD (gp3)",
+						"Nodes": "1",
+						"Instance Type": "db.t4g.micro",
+						"Utilization (On-Demand only)": "100 %Utilized/Month",
+						"Deployment Option": "Single-AZ",
+						"Pricing Model": "OnDemand"
+					}
+				},
+				{
+					"Service Name": "Amazon CloudFront",
+					"Description": "P4 Production CloudFront (India)",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "3.62",
+						"upfront": "0.00",
+						"12 months": "43.44"
+					},
+					"Properties": {
+						"Data transfer out to internet": "20 GB per month",
+						"Number of requests (HTTPS)": "1200000 per month"
+					}
+				},
+				{
+					"Service Name": "S3 Standard",
+					"Description": "P5 Production S3 Standard",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "1.68",
+						"upfront": "0.00",
+						"12 months": "20.16"
+					},
+					"Properties": {
+						"S3 Standard storage": "35 GB per month",
+						"PUT, COPY, POST, LIST requests to S3 Standard": "135000",
+						"GET, SELECT, and all other requests from S3 Standard": "320000"
+					}
+				},
+				{
+					"Service Name": "Data Transfer",
+					"Description": "P5 Production S3 Standard",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.00",
+						"upfront": "0.00",
+						"12 months": "0.00"
+					},
+					"Properties": {}
+				},
+				{
+					"Service Name": "Amazon Route 53",
+					"Description": "P6 Route 53 (shared zone; billable queries only)",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.52",
+						"upfront": "0.00",
+						"12 months": "6.24"
+					},
+					"Properties": {
+						"Hosted Zones": "1"
+					}
+				},
+				{
+					"Service Name": "Amazon Simple Email Service (SES)",
+					"Description": "P7 Production SES",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.30",
+						"upfront": "0.00",
+						"12 months": "3.60"
+					},
+					"Properties": {
+						"Email messages sent": "3000 per month"
+					}
+				},
+				{
+					"Service Name": "AWS Key Management Service",
+					"Description": "P8 Production KMS key",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "1.15",
+						"upfront": "0.00",
+						"12 months": "13.80"
+					},
+					"Properties": {
+						"Number of customer managed Customer Master Keys (CMK)": "1",
+						"Number of symmetric requests": "50000"
+					}
+				},
+				{
+					"Service Name": "Amazon Elastic Container Registry",
+					"Description": "P10 Production ECR",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.30",
+						"upfront": "0.00",
+						"12 months": "3.60"
+					},
+					"Properties": {
+						"Amount of data stored": "3 GB per month"
+					}
+				},
+				{
+					"Service Name": "Amazon CloudWatch",
+					"Description": "P11 Production CloudWatch",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "10.20",
+						"upfront": "0.00",
+						"12 months": "122.45"
+					},
+					"Properties": {
+						"Number of mobile OTEL events and spans or spans per visit": "70",
+						"Mobile sampling rate": "1",
+						"Number of Metrics (includes detailed and custom metrics)": "12",
+						"Standard Logs: Data Ingested": "1 GB",
+						"Number of Standard Resolution Alarm Metrics": "12",
+						"Number of Canary runs": "2880"
+					}
+				},
+				{
+					"Service Name": "AWS CloudTrail",
+					"Description": "P12b Production CloudTrail S3 data events",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.02",
+						"upfront": "0.00",
+						"12 months": "0.24"
+					},
+					"Properties": {
+						"Management events units": "millions",
+						"Management event trails": "1",
+						"Read management trails": "1",
+						"Data events units": "exact number",
+						"S3 trails": "1",
+						"Lambda trails": "1",
+						"Network activity events units": "millions",
+						"Network activity event trails": "1",
+						"Insight events units": "millions",
+						"Number of trails and/or event data stores where Insights events are enabled": "1",
+						"S3 operations": "20000 per month"
+					}
+				},
+				{
+					"Service Name": "Standard topics",
+					"Description": "P13 SNS alarm emails",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.00",
+						"upfront": "0.00",
+						"12 months": "0.00"
+					},
+					"Properties": {
+						"Requests": "500 per month",
+						"EMAIL/EMAIL-JSON Notifications": "500 per month"
+					}
+				},
+				{
+					"Service Name": "Amazon EventBridge",
+					"Description": "P14 EventBridge Scheduler",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.00",
+						"upfront": "0.00",
+						"12 months": "0.00"
+					},
+					"Properties": {
+						"Size of the payload": "1 KB",
+						"Number of invocations": "1000 per month"
+					}
+				},
+				{
+					"Service Name": "AWS Secrets Manager",
+					"Description": "P16 Production Secrets Manager",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.43",
+						"upfront": "0.00",
+						"12 months": "5.16"
+					},
+					"Properties": {
+						"Number of secrets": "1",
+						"Average duration of each secret": "30 days",
+						"Number of API calls": "5000 per month"
+					}
+				},
+				{
+					"Service Name": "AWS Lambda",
+					"Description": "P17 Production certificate renewal Lambda",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.01",
+						"upfront": "0.00",
+						"12 months": "0.12"
+					},
+					"Properties": {
+						"Architecture": "x86",
+						"Amount of ephemeral storage allocated": "512 MB",
+						"Invoke Mode": "Buffered",
+						"Number of requests": "10 per month"
+					}
+				},
+				{
+					"Service Name": "AWS Lambda",
+					"Description": "P17b Production canary runtime Lambda",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "1.44",
+						"upfront": "0.00",
+						"12 months": "17.28"
+					},
+					"Properties": {
+						"Architecture": "x86",
+						"Amount of ephemeral storage allocated": "512 MB",
+						"Invoke Mode": "Buffered",
+						"Number of requests": "2880 per month"
+					}
+				}
+			]
+		},
+		"Staging": {
+			"Services": [
+				{
+					"Service Name": "Amazon EC2 ",
+					"Description": "S1 Staging EC2 t4g.small (instance hours only)",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.67",
+						"upfront": "0.00",
+						"12 months": "8.06"
+					},
+					"Properties": {
+						"Tenancy": "Shared Instances",
+						"Operating system": "Linux",
+						"Workload": "Consistent, Number of instances: 1",
+						"Advance EC2 instance": "t4g.small",
+						"Pricing strategy": "On-Demand Utilization: 60 Hours/Month",
+						"Enable monitoring": "disabled",
+						"DT Inbound: Not selected": "0 tb_month",
+						"DT Outbound: Not selected": "0 tb_month",
+						"DT Intra-Region:": "0 tb_month"
+					}
+				},
+				{
+					"Service Name": "Amazon Elastic Block Store (EBS)",
+					"Description": "S1 Staging root volume 30 GB (billed while stopped)",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "2.74",
+						"upfront": "0.00",
+						"12 months": "32.88"
+					},
+					"Properties": {
+						"Volume size": "30 GB",
+						"Number of volumes": "1",
+						"Monthly duration": "730 hours per month",
+						"Snapshot Frequency": "No snapshot storage",
+						"Volume type": "General Purpose SSD (gp3)",
+						"Expected utilization (%)": "0.5",
+						"IOPS per volume": "3000",
+						"Throughput": "125 MBps"
+					}
+				},
+				{
+					"Service Name": "Amazon EC2 ",
+					"Description": "S1b Staging temporary replacement EC2",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.01",
+						"upfront": "0.00",
+						"12 months": "0.13"
+					},
+					"Properties": {
+						"Tenancy": "Shared Instances",
+						"Operating system": "Linux",
+						"Workload": "Consistent, Number of instances: 1",
+						"Advance EC2 instance": "t4g.small",
+						"Pricing strategy": "On-Demand Utilization: 1 Hours/Month",
+						"Enable monitoring": "disabled",
+						"DT Inbound: Not selected": "0 tb_month",
+						"DT Outbound: Not selected": "0 tb_month",
+						"DT Intra-Region:": "0 tb_month"
+					}
+				},
+				{
+					"Service Name": "Amazon Elastic Block Store (EBS)",
+					"Description": "S1b Staging temporary replacement root volume",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.00",
+						"upfront": "0.00",
+						"12 months": "0.00"
+					},
+					"Properties": {
+						"Volume size": "30 GB",
+						"Number of volumes": "1",
+						"Monthly duration": "1 hours per month",
+						"Snapshot Frequency": "No snapshot storage",
+						"Volume type": "General Purpose SSD (gp3)",
+						"Expected utilization (%)": "0.5",
+						"IOPS per volume": "3000",
+						"Throughput": "125 MBps"
+					}
+				},
+				{
+					"Service Name": "Amazon RDS for PostgreSQL",
+					"Description": "S3 Staging RDS db.t4g.micro",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "3.88",
+						"upfront": "0.00",
+						"12 months": "46.56"
+					},
+					"Properties": {
+						"Storage amount": "20 GB",
+						"Storage volume": "General Purpose SSD (gp3)",
+						"Nodes": "1",
+						"Instance Type": "db.t4g.micro",
+						"Utilization (On-Demand only)": "60 Hours/Month",
+						"Deployment Option": "Single-AZ",
+						"Pricing Model": "OnDemand"
+					}
+				},
+				{
+					"Service Name": "Amazon CloudFront",
+					"Description": "S4 Staging CloudFront (India)",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.17",
+						"upfront": "0.00",
+						"12 months": "2.04"
+					},
+					"Properties": {
+						"Data transfer out to internet": "1 GB per month",
+						"Number of requests (HTTPS)": "50000 per month"
+					}
+				},
+				{
+					"Service Name": "S3 Standard",
+					"Description": "S5 Staging S3 Standard",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.18",
+						"upfront": "0.00",
+						"12 months": "2.16"
+					},
+					"Properties": {
+						"S3 Standard storage": "5 GB per month",
+						"PUT, COPY, POST, LIST requests to S3 Standard": "10000",
+						"GET, SELECT, and all other requests from S3 Standard": "20000"
+					}
+				},
+				{
+					"Service Name": "Data Transfer",
+					"Description": "S5 Staging S3 Standard",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.00",
+						"upfront": "0.00",
+						"12 months": "0.00"
+					},
+					"Properties": {}
+				},
+				{
+					"Service Name": "Amazon CloudWatch",
+					"Description": "S6 Staging CloudWatch",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "1.24",
+						"upfront": "0.00",
+						"12 months": "14.85"
+					},
+					"Properties": {
+						"Number of mobile OTEL events and spans or spans per visit": "70",
+						"Mobile sampling rate": "1",
+						"Number of Metrics (includes detailed and custom metrics)": "1",
+						"Standard Logs: Data Ingested": "0.5 GB",
+						"Number of Standard Resolution Alarm Metrics": "6"
+					}
+				},
+				{
+					"Service Name": "AWS Key Management Service",
+					"Description": "S7 Staging KMS key",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "1.03",
+						"upfront": "0.00",
+						"12 months": "12.36"
+					},
+					"Properties": {
+						"Number of customer managed Customer Master Keys (CMK)": "1",
+						"Number of symmetric requests": "10000"
+					}
+				},
+				{
+					"Service Name": "Amazon Simple Email Service (SES)",
+					"Description": "S8 Staging SES",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.02",
+						"upfront": "0.00",
+						"12 months": "0.24"
+					},
+					"Properties": {
+						"Email messages sent": "200 per month"
+					}
+				},
+				{
+					"Service Name": "AWS Secrets Manager",
+					"Description": "S9 Staging Secrets Manager",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.40",
+						"upfront": "0.00",
+						"12 months": "4.80"
+					},
+					"Properties": {
+						"Number of secrets": "1",
+						"Average duration of each secret": "30 days",
+						"Number of API calls": "0 per month"
+					}
+				},
+				{
+					"Service Name": "AWS Lambda",
+					"Description": "S9 Staging certificate renewal Lambda",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.01",
+						"upfront": "0.00",
+						"12 months": "0.12"
+					},
+					"Properties": {
+						"Architecture": "x86",
+						"Amount of ephemeral storage allocated": "512 MB",
+						"Invoke Mode": "Buffered",
+						"Number of requests": "10 per month"
+					}
+				},
+				{
+					"Service Name": "AWS CloudTrail",
+					"Description": "S10 Staging CloudTrail S3 data events",
+					"Region": "Asia Pacific (Mumbai)",
+					"Status": "",
+					"Service Cost": {
+						"monthly": "0.00",
+						"upfront": "0.00",
+						"12 months": "0.02"
+					},
+					"Properties": {
+						"Management events units": "millions",
+						"Management event trails": "1",
+						"Read management trails": "1",
+						"Data events units": "exact number",
+						"S3 trails": "1",
+						"Lambda trails": "1",
+						"Network activity events units": "millions",
+						"Network activity event trails": "1",
+						"Insight events units": "millions",
+						"Number of trails and/or event data stores where Insights events are enabled": "1",
+						"S3 operations": "2000 per month"
+					}
+				}
+			]
+		}
+	}
+}

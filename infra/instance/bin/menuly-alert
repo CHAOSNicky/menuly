@@ -1,0 +1,15 @@
+#!/bin/bash
+# menuly-alert <check> <message>: e-mail an alert through SNS (D-47), at most
+# once every 6 hours per check. Used by the on-instance timers.
+set -euo pipefail
+# shellcheck source=/dev/null # written by user data
+. /etc/menuly/instance.env
+check=$1 message=$2
+[[ "$check" =~ ^[a-z0-9-]+$ ]] || { echo "bad check name" >&2; exit 64; }
+stamp=/var/lib/menuly/watch/alerted-$check
+if [ -f "$stamp" ] && [ $(($(date +%s) - $(stat -c %Y "$stamp"))) -lt 21600 ]; then
+  exit 0
+fi
+aws sns publish --topic-arn "$MENULY_ALERTS_TOPIC" --subject "Menuly production: $check" \
+  --message "$message (instance $(hostname), $(date -u +%Y-%m-%dT%H:%M:%SZ)). Runbook: infra/README.md." >/dev/null
+touch "$stamp"

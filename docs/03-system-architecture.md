@@ -1,333 +1,307 @@
 # 03 — System Architecture
 
-**Status:** Draft for founder review. Items marked **[R]** are recommendations; **[D-xx]** are open decisions.
+**Last updated:** 2026-12-11, after the founder's R27 instruction (lean phase-1 infrastructure below ₹4,000/month, **D-95, confirmed R28**; statuses per `07-decision-register.md`).
+**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (`07-decision-register.md`; open: the D-33 entity name and the D-93 pilot terms, both inputs).
 
 ---
 
-## 1. Principles (from handover §13.1, confirmed)
+## 1. Principles
 
-Multi-tenant from day one · shared database · design for later isolation of large tenants · tenant-aware data access plus RLS · fast mobile public menu · S3/CloudFront for images · three independently deployable frontends · backend modules separated by domain but one deployable · background processing only where needed · auditable changes · no Redis, queues or microservices without a concrete need.
+**[C]** Go modular monolith (D-57) · React + TypeScript, PostgreSQL, S3 (D-58; CloudFront not used in phase 1, D-95) · AWS `ap-south-1` (D-59) · Redis only on demonstrated need (D-60) · monorepo (D-61) · multi-tenant from day one with a shared database · tenant-aware data access plus RLS · fast mobile public menu · three independently deployable frontends · background processing only where needed · auditable changes.
+
+**Infrastructure (D-95, R27, confirmed R28):** production only, no staging. One EC2 `t4g.small` (single AZ, Elastic IP, no load balancer, no CDN) runs **Caddy** (Let's Encrypt HTTPS, static files, reverse proxy), the Go API and worker as systemd services, and **PostgreSQL 17** on its local Unix socket; one private S3 bucket; SSM Parameter Store for secrets; OpenTofu and GitHub Actions with OIDC. Downtime for deploys and recovery is accepted. Cost verification and technical validation are mandatory gates: V1 **reopened** for D-95, V2–V7 **not completed** (V2–V6 in a pre-launch rehearsal); see [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md). This document describes the application architecture; it does not authorize provisioning.
 
 ## 2. System context
 
 ```mermaid
 flowchart LR
-  Customer((Customer<br/>mobile browser)) -->|QR / URL| CF_PUB[CloudFront<br/>*.menu-domain]
-  Owner((Owner / Staff)) --> CF_APP[CloudFront<br/>app.domain]
-  Team((Internal team)) --> CF_ADM[CloudFront<br/>admin.domain]
+  Customer((Customer<br/>mobile browser)) -->|scan| APEX[Caddy<br/>menuly.co.in]
+  APEX -->|/q/code 302| PUB[Caddy<br/>*.menuly.co.in]
+  Customer --> PUB
+  Owner((Owner / Manager / Staff)) --> APP[Caddy<br/>app.menuly.co.in]
+  Team((Internal team)) --> ADM[Caddy<br/>admin.menuly.co.in]
 
-  CF_PUB -->|static app| S3_WEB[(S3: web bundles)]
-  CF_PUB -->|/img/*| S3_PUB[(S3: public derivatives)]
-  CF_PUB -->|/api/public/*  Host forwarded| ALB
-  CF_APP -->|static| S3_WEB
-  CF_APP -->|/api/*| ALB
-  CF_ADM -->|static| S3_WEB
-  CF_ADM -->|/api/*| ALB
+  PUB -->|static app| WEB[(Instance disk:<br/>web bundles)]
+  PUB -->|/media/*| MED[(Instance disk:<br/>published renditions)]
+  PUB -->|/api/public/*| API
+  APEX -->|/q/*| API
+  APEX -->|/*| WEB
+  APP -->|static| WEB
+  APP -->|/api/*| API
+  ADM -->|static| WEB
+  ADM -->|/api/*| API
 
-  ALB --> API[Go API<br/>ECS Fargate]
-  API --> PG[(RDS PostgreSQL)]
-  WORKER[Go worker<br/>same image] --> PG
-  API -->|presigned URLs| S3_PRIV[(S3: private<br/>originals, sources, evidence)]
-  WORKER --> S3_PRIV
-  WORKER --> S3_PUB
-  WORKER -->|extraction / translation| LLM[[Vision LLM API]]
+  API[Go API<br/>EC2, D-95] --> PG[(PostgreSQL<br/>same instance, D-95)]
+  WORKER[Go worker<br/>same binary] --> PG
+  API -->|presigned uploads| S3V[(S3: private<br/>originals, masters, evidence)]
+  WORKER --> S3V
+  WORKER -->|write at publish| MED
+  WORKER -->|copy at publish| S3V
   API --> SES[[Amazon SES]]
   WORKER --> SES
 ```
+
+All boxes labelled Caddy are one Caddy process on the same EC2 instance (D-95).
 
 ## 3. Deployables
 
 | Deployable | Tech | Hosting | Notes |
 |---|---|---|---|
-| `services/api` (mode `serve`) | Go | ECS Fargate behind ALB **[D-24]** | Stateless HTTP API; all three apps' APIs |
-| `services/api` (mode `worker`) | Go, same image | ECS Fargate (separate service) | Background jobs (River on Postgres) |
-| `apps/public-menu` | React + TS, Vite | S3 + CloudFront | Strict size budget; one template bundle per template, code-split |
-| `apps/restaurant-dashboard` | React + TS, Vite | S3 + CloudFront | Mobile-first for price/availability screens |
-| `apps/admin-dashboard` | React + TS, Vite | S3 + CloudFront | Desktop-first work queues |
+| `services/api` mode `serve` | Go | systemd service `menuly-api` on the EC2 `t4g.small` instance, `127.0.0.1:8080` (D-95; V1 reopened, V2–V7 not completed) | Stateless HTTP API for all apps; `/health/live` and `/health/ready` (**[C]** D-84) |
+| `services/api` mode `worker` | Go, same binary | systemd service `menuly-worker` on the same instance, separate Unix user, memory-capped, low CPU priority (D-95; V3 benchmark not completed) | Background jobs on a Postgres-backed queue |
+| `apps/public-menu` | React + TS, Vite | Files on the instance, served by Caddy | Strict size budget; SPA with pre-rendered fallback page (**[C]** D-32) |
+| `apps/restaurant-dashboard` | React + TS, Vite | Files on the instance, served by Caddy | Mobile-first for price/availability and approvals; English and Kannada UI (**[C]** D-28) |
+| `apps/admin-dashboard` | React + TS, Vite | Files on the instance, served by Caddy | Work queues, publishing, photography; English and Kannada UI (**[C]** D-28) |
+| Main website | Static placeholder page | Files on the instance, served by Caddy | **[C]** D-54 |
+| Static error pages (`static/error-pages/`) | Self-contained HTML, no scripts | Served by Caddy when the API does not answer (502/503/504) | **[C]** D-85 (English wording confirmed, R7; translations to follow); hosting amended by D-95 |
 
-The API and worker are one binary with two entry modes. This keeps the modular monolith while letting heavy jobs (image processing, LLM calls) scale and fail independently of request serving. **[R]**
+The API and worker are one binary with two modes. Every deploy ships one release package (`menuly-<sha>.tar.zst`: the binary, the web apps, the error pages, Caddy and the instance files) through S3 (doc 10 §4.1). There is no public-menu fallback copy: D-86 is superseded by D-95, and while the instance is down the menu is unavailable.
 
-## 4. Domains, hosts and routing **[R]**, final names **[D-01]**
+## 4. Domains, hosts, routing and cookie boundaries **[C]** D-01, D-03
 
-| Host | Purpose | Routing |
+| Host | Purpose | Caddy routing (`infra/instance/Caddyfile`) |
 |---|---|---|
-| `{slug}.{menu-domain}` | Public menu | CloudFront wildcard distribution. `/*` → public-menu `index.html`; `/assets/*` → S3 (immutable); `/img/*` → public derivatives bucket; `/api/public/*` → ALB with `Host` in cache key and forwarded |
-| `{menu-domain}/q/{code}` | Permanent QR entry **[D-03]** | API returns `302` to current `https://{slug}.{menu-domain}/?src=qr` |
-| `app.{domain}` | Restaurant dashboard | `/api/*` → ALB (same origin: no CORS, host-only cookies) |
-| `admin.{domain}` | Admin dashboard | Same pattern; optionally restricted by WAF/IP allow-list |
+| `menuly.co.in` | Main website and permanent QR links | `/q/*` → API (no caching); `/*` → static site |
+| `app.menuly.co.in` | Restaurant dashboard | `/api/*` → API; `/*` → dashboard bundle |
+| `admin.menuly.co.in` | Internal dashboard | `/api/*` → API; `/*` → admin bundle; AWS WAF deferred (D-95) |
+| `{slug}.menuly.co.in` | Public menus | `/api/public/*` → API; `/media/*` → published renditions on the instance disk; `/*` → public-menu bundle after a host check by the API (retired slugs get a `301`, D-02) |
 
-**Security recommendation:** use a **separate registrable domain** for public menus (e.g. `brandmenu.in` for menus vs `brand.com` for dashboards), so tenant subdomains can never share cookies or same-site context with dashboards. If one domain is used, cookies must be host-only and `SameSite=Lax/Strict`, and slugs `app`, `admin`, `api`, `www` etc. are reserved.
+There are no staging hostnames (D-45 superseded by D-95). `staging` stays a reserved slug. On every host, a `502`, `503` or `504` from the API is replaced by the matching static error page (D-85).
 
-Wildcard TLS: ACM certificate `*.{menu-domain}` in `us-east-1` (required for CloudFront); Route 53 wildcard `ALIAS` to the distribution. Unknown subdomains reach the app and receive a "menu not found" response from the API.
+TLS **[R]** (D-95): Caddy obtains Let's Encrypt certificates by the HTTP challenge for `menuly.co.in`, `app.menuly.co.in` and `admin.menuly.co.in`, and **on demand** for each `{slug}.menuly.co.in` on its first visit, only after the API's internal endpoint `/internal/tls/allowed` confirms the slug exists (current or retired). Keys stay on the instance, readable only by the Caddy user (D-87). A CAA record limits issuance to Let's Encrypt and forbids wildcard certificates. Route 53 hosts the zone; `A` records for the apex, `app`, `admin` and `*` point at the Elastic IP. Caddy forwards the original `Host` header to the API; the API listens only on `127.0.0.1`, so no other path can reach it. `/internal/*` is never proxied from outside.
+
+**Same-domain security model.** Public menus and dashboards share the registrable domain `menuly.co.in`, so they are "same-site" in browser terms. Mitigations **[R]** (implementing D-01):
+1. Session cookies use the `__Host-` prefix (`__Host-menuly_app`, `__Host-menuly_admin`): `Secure`, `HttpOnly`, `Path=/`, **no `Domain` attribute**, so they are host-only and cannot be set or overwritten by any other subdomain.
+2. `SameSite` is not relied on for CSRF protection, because restaurant subdomains are same-site. Every state-changing request needs an exact `Origin` match (`https://app.menuly.co.in` or `https://admin.menuly.co.in`) **and** a custom request header.
+3. Admin and restaurant sessions are separate tables/scopes; an admin session is never valid on `app.` and vice versa.
+3a. `SameSite` values are set deliberately; recommendation (not approved): `Strict` for the admin session, `Lax` for the restaurant session (owners arrive from email links), never `None`.
+3b. A request carrying duplicate session-cookie names is treated as unauthenticated; the server reads only the exact `__Host-` names, so cookies tossed from a restaurant subdomain (`Domain=.menuly.co.in` or narrower `Path`) cannot shadow the session.
+3c. Strict CORS: dashboards call the API same-origin, so no `Access-Control-Allow-*` headers are sent by default; any exception is an exact-origin allowlist entry, never a wildcard or a reflected `Origin`.
+3d. Host validation per route group (`admin.` → `/api/admin/*`; `app.` → restaurant APIs; `{slug}.` → `/api/public/*`; apex → `/q/*`), applied to the `Host` header that Caddy forwards; the API listens only on `127.0.0.1`, so it receives traffic only through Caddy.
+4. Public menus never run restaurant-supplied HTML or scripts; all tenant text is escaped; strict CSP on every host.
+5. Slugs are checked against a reserved-word list **[C]** D-02 (`staging` reserved, D-45). Proposed list **[R]**: `www`, `app`, `admin`, `api`, `q`, `static`, `assets`, `cdn`, `img`, `mail`, `email`, `smtp`, `status`, `help`, `support`, `docs`, `blog`, `staging`, `stage`, `dev`, `test`, `demo`, `beta`, `auth`, `login`, `account`, `billing`, `pay`, `menuly`, `security`, `legal`, `privacy`.
 
 ## 5. Backend module structure (Go)
 
 ```text
 services/api/
-├── cmd/menuly/                # main: `serve`, `worker`, `migrate`, `seed`
-├── openapi/                   # OpenAPI 3.1 contract (source of truth for HTTP)
+├── cmd/menuly/                # main: serve, worker, migrate, seed, report, admin (break-glass)
+├── openapi/                   # OpenAPI 3.1 contract
 ├── migrations/                # goose SQL migrations
 ├── internal/
-│   ├── platform/              # config, db pool, tx helper, logging, errors, ids, clock
-│   ├── httpx/                 # router, middleware, problem+json, auth context
-│   ├── identity/              # users, sessions, passwords, invitations, MFA
-│   ├── tenancy/               # restaurants, memberships, roles, permission checks, slug rules
-│   ├── catalog/               # menus, categories, items, live fields, revisions, featured sections
-│   ├── importer/              # menu uploads, extraction runs, staged rows, apply
-│   ├── content/               # review requests, approvals, decisions
+│   ├── platform/              # config, db, tx, logging (slog JSON to journald), errors, ids, clock
+│   ├── httpx/                 # router, middleware, problem+json, auth context, CSRF
+│   ├── authz/                 # capability registry, role→capability mapping, access checks
+│   ├── identity/              # users, sessions, passwords, invitations, TOTP, recovery codes
+│   ├── tenancy/               # restaurants, memberships, internal access, slugs
+│   ├── catalog/               # menus, categories, items, price entries, fast-update fields
+│   ├── content/               # revisions, review requests, approvals (incl. external)
+│   ├── branding/              # branding revisions, templates, font catalog
 │   ├── media/                 # assets, upload validation, derivatives, storage
 │   ├── photography/           # jobs, photo tasks, photo versions
-│   ├── translation/           # translation records, AI drafts, staleness
-│   ├── publishing/            # snapshot builder, publications, preview
-│   ├── publicmenu/            # host resolution, public snapshot read, QR redirect
-│   ├── qr/                    # QR codes, image/PDF rendering
-│   ├── analytics/             # event ingestion, rollups, reports
-│   ├── billing/               # plans, subscriptions, service orders, payments
-│   ├── notify/                # email templates and sending
-│   ├── ai/                    # provider-agnostic LLM client, prompts (versioned)
-│   └── audit/                 # audit writer and queries
-└── test/                      # integration tests (testcontainers Postgres), isolation suite
+│   ├── publishing/            # baselines, public snapshots, fast update, rollback, preview
+│   ├── publicmenu/            # host resolution, public snapshot read
+│   ├── qr/                    # codes, redirect, PNG/SVG rendering
+│   ├── billing/               # plans, trial dates, service records
+│   ├── notify/                # email
+│   ├── audit/                 # event registry, audit writer
+│   ├── opsjobs/               # probes, reconciliation, traffic rollup, reports
+│   ├── importer/              # (later) AI extraction
+│   ├── translation/           # language approvers, translations, outdated marking, English fallback (thin release, D-53)
+│   └── analytics/             # (later) customer-side analytics
+└── test/                      # integration, isolation, permission suites
 ```
 
-Each module owns its tables and exposes a Go interface (service) to others. Rules **[R]**:
-1. A module never queries another module's tables. Cross-module reads go through the owning service.
-2. Dependency direction is enforced in CI (`depguard` or `go-arch-lint`).
-3. Modules communicate synchronously in-process; asynchronous work is a job, not an event bus.
-4. Each module has `service.go` (use cases, authorization checks), `store.go` (sqlc queries), `http.go` (handlers), `jobs.go` (if any).
+Rules **[R]**: a module never queries another module's tables; dependency direction enforced in CI; in-process calls only; async work is a job.
 
-Library choices **[R]**: `net/http` + `chi` (or stdlib routing), `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `oapi-codegen` (server types), `slog`, `govips` (libvips, with libheif), `golang.org/x/crypto/argon2`, a maintained QR library, `testcontainers-go`.
+Libraries **[R]**: `net/http` + `chi`, `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `oapi-codegen`, `slog`, `govips` (libvips with libheif), `golang.org/x/crypto/argon2`, a maintained TOTP library (RFC 6238), a maintained QR library, `testcontainers-go`.
 
-## 6. Request pipeline and tenant isolation
+## 6. Request pipeline, authorization and tenant isolation
 
 ```text
 request
- → request ID, structured logging, panic recovery
- → rate limit (per IP/route; per user for auth endpoints)
- → session authentication (cookie → session row → user)
- → CSRF check for unsafe methods (Origin check + custom header)
- → route-level tenant resolution: /api/restaurants/{rid}/...
-     · load membership(user, rid) or internal access(user, rid)
+ → request ID, structured log context, panic recovery
+ → rate limit (per IP/route; per account on auth endpoints)
+ → session authentication (host-specific cookie → session → user)
+ → internal users: require completed TOTP for the session
+ → Owners with an enrolled TOTP factor: require completed TOTP for the session (D-36, R25)
+ → CSRF: exact Origin match + custom header on unsafe methods
+ → tenant resolution: /api/restaurants/{rid}/...
+     · restaurant user: active membership(user, rid), and the restaurant's dashboard access not closed
+       (recovery period ended or churned → paused notice only, D-04b, D-31)
+     · internal user: internal access policy (currently "all restaurants"; "assigned only" supported)
      · no access → 404
- → permission check (e.g. catalog.price.edit)
- → handler → service (re-checks invariants) → store
-     · store functions require a `TenantScope` value (cannot be constructed from raw input)
-     · transaction begins with SET LOCAL app.restaurant_id = rid
-     · RLS enforces restaurant_id on every tenant table
- → audit write in same transaction
+ → capability check, e.g. catalog.price.update, content.approve, publishing.publish
+ → handler → service (invariants, state machines) → store
+     · stores require a TenantScope value
+     · SET LOCAL app.restaurant_id inside the transaction; RLS enforces it
+ → domain event written in the same transaction (doc 09)
 ```
 
-Isolation is defence in depth **[C]** intent, **[R]** design:
+### 6.1 Capability-based authorization **[C]** D-07, D-08
+- Capabilities are constants in a code registry (`catalog.price.update`, `catalog.availability.update`, `content.draft.edit`, `content.approve`, `content.external_approval.record`, `branding.draft.edit`, `photography.version.upload`, `publishing.publish`, `publishing.rollback`, `members.manage`, …).
+- Roles are rows in `roles` with `role_capabilities`; the predefined Owner/Manager/Staff and internal roles are seeded data. Handlers check capabilities, never role names. Custom roles later = new rows, no code change.
+- Internal access policy is a platform setting (`all_restaurants` now). The `assigned_restaurants` mode uses `internal_restaurant_assignments`, enforced in the same middleware for every endpoint.
+- Capability sets per role: **[C]** D-41 (as amended in R5: Staff update availability and prices) and D-41a (four internal roles: Platform Owner, Menuly Admin, Photographer, Support); see `04-domain-model.md` §6.
 
+### 6.2 Isolation layers
 | Layer | Control |
 |---|---|
-| 1 | Authorization middleware: membership/role from DB, never from client-supplied IDs alone |
-| 2 | Typed `TenantScope` required by every tenant store method |
-| 3 | PostgreSQL RLS with `FORCE ROW LEVEL SECURITY`, keyed on `app.restaurant_id` |
-| 4 | Composite foreign keys `(restaurant_id, id)` so a row cannot reference another tenant's row |
-| 5 | Public API reads only `publications` (snapshots), resolved from the `Host` header |
-| 6 | Automated isolation test suite: for every endpoint, user of restaurant A against IDs of restaurant B |
+| 1 | Access middleware from DB state, never from client-supplied IDs |
+| 2 | Typed `TenantScope` required by tenant stores |
+| 3 | PostgreSQL RLS (`FORCE ROW LEVEL SECURITY`) keyed on `app.restaurant_id` |
+| 4 | Composite foreign keys `(restaurant_id, id)` |
+| 5 | Public API reads only the current public snapshot, QR codes and slug history, through the separate `app_public` role (RLS applies, no BYPASSRLS). The restaurant is resolved from the slug in the path, which must match the viewer host (§7.3) |
+| 6 | Automated isolation and permission suites over every endpoint |
 
-Database roles **[R]**:
-- `app_tenant` — used for all tenant-scoped work; RLS enforced.
-- `app_platform` — `BYPASSRLS`, used only by a small set of platform repositories (restaurant directory, job dispatch, analytics rollups, host resolution). Code review rule: new uses require justification.
-- `app_migrator` — owns schema; used only by migrations.
-- `app_readonly` — reporting/support queries.
+DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: column-restricted `SELECT` plus RLS policies that expose only current snapshots, non-revoked QR codes and slug history; no BYPASSRLS), `app_platform` (BYPASSRLS, narrow internal repositories only), `app_migrator`, `app_readonly`.
 
-## 7. Publishing and the public read path
+## 7. Approval, publishing and fast updates **[C]** D-11, D-13, D-62, D-63
+
+### 7.1 Concepts
+- **Approved revision:** governed content the owner (or the Menuly team, for languages it approves) has approved. Approval never changes the public menu.
+- **Published baseline** (`publications`): created only by an explicit **full publish** by an authorized internal user. It freezes, for every item, which approved revision, photo version and branding revision are published, plus basic fields (D-44). It is internal (never served directly) and immutable.
+- **Public snapshot** (`public_snapshots`): the JSON document customers receive. Always rendered from exactly one baseline plus the current fast-update fields. Immutable and versioned. `restaurants.current_public_snapshot_id` points to the live one.
+
+### 7.2 Flows
 
 ```mermaid
 sequenceDiagram
-  participant O as Owner (dashboard)
-  participant A as API
+  participant O as Owner
+  participant T as Internal publisher
+  participant A as API/Worker
   participant DB as Postgres
-  participant W as Worker
-  participant CDN as CloudFront
-  participant C as Customer
-  O->>A: PATCH item price
-  A->>DB: update live field + audit (tx)
-  A->>DB: enqueue republish(restaurant) [debounced 5s]
-  W->>DB: build snapshot (approved content + live fields)
-  W->>DB: insert publication vN, set current_publication_id
-  C->>CDN: GET /api/public/menu (Host: slug.menu-domain)
-  CDN->>A: (cache miss / expired, s-maxage=30)
-  A->>DB: SELECT snapshot WHERE restaurant = host(slug) AND current
-  A-->>CDN: JSON + ETag
-  CDN-->>C: JSON
+  participant C as Customer (via Caddy)
+  O->>A: Save Changes & Approve (description v3)
+  A->>DB: revision v3 approved (approver, hash) — public unchanged
+  T->>A: Review diff, Publish
+  A->>DB: new baseline B7 (approved revisions, photos, branding) 
+  A->>DB: render public snapshot S21 = B7 + live fields; set current
+  O->>A: Price Half 140 → 150 (fast update)
+  A->>DB: update price entries + enqueue render (debounced 5 s)
+  A->>DB: render S22 = B7 + live fields (no drafts, no newer approvals)
+  C->>A: GET /api/public/menus/{slug} → S22
 ```
 
-- **Snapshot builder** reads approved revisions, approved non-stale translations, approved photo versions' derivative URLs, live fields, featured sections, branding and template config, then writes one JSON document validated against a versioned schema. Field allow-list lives in one file with tests.
-- **Caching** **[R]**: `Cache-Control: public, max-age=0, s-maxage=30, stale-while-revalidate=60` on the snapshot endpoint; `ETag` for revalidation. This gives ≤ ~60 s propagation without CloudFront invalidations (invalidations are path-based and cannot target one host cleanly when Host is in the cache key). Images and JS use content-hashed immutable URLs (`max-age=31536000, immutable`).
-- **Preview**: authenticated dashboard endpoint builds a snapshot in memory in draft mode (including selected drafts) and the dashboard renders it with the same `menu-render` package. Draft snapshots are never stored as publications and never cached by CloudFront.
-- **Rendering approach** **[R]**, decision **[D-32]**: the public menu is a static SPA shell from CloudFront that fetches one snapshot. The shell inlines a tiny loading skeleton and preloads the snapshot request. If measured LCP misses the budget, the fallback plan is pre-rendering HTML per publication and locale in the worker and storing it in S3 (no Node server required at runtime).
+- **Fast update** renders from the **current baseline**. Items absent from the baseline are ignored; their price/availability is stored and appears only after a later full publish. It never reads `approved` revisions that are not in the baseline. This is the guarantee behind D-63.
+- **Full publish** shows the publisher a diff (items added/removed, governed fields changed, photos changed, branding changed) and requires confirmation. Scope: all currently approved content, excluding content awaiting owner or Menuly approval **[C]** D-42.
+- **Rollback** makes an earlier baseline current and renders a new public snapshot from it with current fast-update fields; the historical snapshots stay stored.
+- **First successful full publish** sets `restaurants.first_published_at` (never changed afterwards) and starts the 30-day trial (D-05).
+- The snapshot builder has one allow-list of public fields, validates against a JSON schema and fails closed (current snapshot stays live).
 
-## 8. Media pipeline
+### 7.3 Caching (D-70; D-46 amended by D-95)
+- `GET /api/public/menus/{slug}` **[R]** (the slug in the path must equal the slug of the request host, otherwise 404; checked by the API; no query parameters): `Cache-Control: public, max-age=30` and an `ETag`. There is no CDN and no shared cache: each browser revalidates after 30 s. Propagation target p95 ≤ 60 s (D-65): the worst case is the fast-update debounce (5 s) plus snapshot rendering plus the 30 s browser cache, well under 60 s; the probe (`ops.propagation_probe`) measures it.
+- **Emergency correction (D-46 amended by D-95):** there is no CDN invalidation. A Menuly Admin fixes the content (rollback or fast update); it reaches visitors within about a minute because of the 30 s browser cache. Harmful images: the publication without the image stops referencing it, and the worker removes renditions no published baseline references from the instance disk.
+- **Restaurant emergency path [C] D-94:** publishing stays internal. Out of hours a restaurant hides a wrong or harmful item at once with a fast update (item visibility, Owner and Manager **[R]**; or unavailable with the `hide` display rule, all restaurant roles), which reaches the public menu within the propagation target; Menuly then corrects the content and publishes after Owner approval.
+- **Slug change [C] D-02:** the old host permanently redirects to the new host. Mechanism **[R]** (D-95): before serving the public-menu app, Caddy asks the API's internal `/internal/host-check` (Caddy `forward_auth`); the API answers `200` for a current slug and `301` with the new host for a retired one, which Caddy returns to the visitor. Old slugs are never reused. Verified in V2.
+- `/q/*`: `Cache-Control: no-store`; every open reaches the API and is logged.
+- **Outage behaviour (D-86 superseded by D-95):** while the instance or the API is down, there is no fallback copy. If the API alone is down, Caddy returns the static error page (D-85); if the whole instance is down, the visitor's browser shows a connection error. Accepted by R27.
+- Images and bundles: content-hashed, immutable, one-year browser caching.
+- Draft previews: authenticated, `no-store`, never on a public host.
+
+## 8. Media and photography pipeline **[C]** D-66
 
 ```mermaid
 flowchart LR
   U[Uploader] -->|1. request upload| API
-  API -->|2. presigned POST<br/>size-limited, key in quarantine/| U
+  API -->|2. presigned POST, size-limited, quarantine/| U
   U -->|3. upload| Q[(S3 private: quarantine/)]
-  U -->|4. confirm upload| API
+  U -->|4. confirm| API
   API -->|5. enqueue validate| W[Worker]
-  W -->|6. sniff, decode, pixel limit,<br/>strip metadata, hash| Q
-  W -->|7a. valid: move| O[(S3 private: originals/)]
-  W -->|7b. invalid: delete, mark rejected| Q
-  W -->|8. on approval: derivatives<br/>WebP+JPEG, widths 320/640/1280| P[(S3 public: img/)]
+  W -->|6. sniff, decode, pixel limit, hash| Q
+  W -->|7. valid → originals/ or masters/| P1[(S3 private)]
+  W -->|8. on approval: derivatives → private renditions/| P1
+  W -->|9. on full publish: copy renditions of published versions| PUBIMG[(S3 media/published/ + instance disk copy)]
 ```
 
-- Buckets: `{env}-menuly-private` (block all public access, SSE-S3 or SSE-KMS, versioning on, lifecycle: delete `quarantine/` after 1 day) and `{env}-menuly-public` (only reachable via CloudFront OAC).
-- Keys: `originals/{restaurant_id}/{asset_id}`, `img/{restaurant_id}/{asset_id}/{width}.{fmt}` — derivative keys are new for each approved version, so caching is immutable and no invalidation is needed.
-- Accepted input: JPEG, PNG, WebP, HEIC/HEIF (photos); PDF (menu sources). No SVG in Phase 1. Limits **[R]**: 25 MB per file, 50 megapixels decode limit, 20 PDF pages.
-- Derivatives generated with libvips (via `govips`); AVIF optional **[D-30]**.
-- Edited masters are uploaded by the team as full-resolution files (private); only derivatives are public.
+- Private bucket: `quarantine/` (1-day lifecycle), `originals/`, `masters/` (edited), `renditions/` (derivatives of approved versions), `evidence/` (external-approval evidence). Versioning on.
+- Published renditions (D-95): only renditions of photo versions referenced by a published baseline are copied to `media/published/` in the same private bucket and to `/var/lib/menuly/media/` on the instance, where Caddy serves them at `/media/*`. Keys are content-addressed and immutable. S3 is the source of truth; after a rebuild the disk copy is restored from it. The private-bucket prefixes above are under `media/` in the single bucket (doc 10 §0).
+- On rollback, renditions needed by the restored baseline are copied (idempotent). Unpublished renditions are never copied, so approved-but-unpublished photos cannot be fetched.
+- Accepted input: JPEG, PNG, WebP, HEIC/HEIF; no SVG. Limits **[R]**: 25 MB/file, 50 megapixels. WebP + JPEG renditions at 320/640/1280 px (**[C]** D-30); AVIF only by a later founder decision.
+- Integrity checklist stored on each photo version; publishing a version without a completed checklist is blocked.
 
 ## 9. Background jobs
 
-Postgres-backed queue (River) **[R]**: transactional enqueue (job is created in the same transaction as the change that needs it), retries with backoff, unique jobs (debounced republish), periodic jobs, no extra infrastructure.
+Postgres-backed queue (River) **[R]**: transactional enqueue, retries, unique/debounced jobs, periodic jobs, no extra infrastructure.
 
 | Job | Trigger |
 |---|---|
 | `media.validate` | Upload confirmed |
-| `media.derivatives` | Photo version approved; logo/cover changed |
-| `import.extract` | Import submitted |
-| `translation.draft` | English revision approved / translation requested |
-| `publishing.republish` | Live-field change, approval, branding change (unique per restaurant, 5 s debounce) |
-| `analytics.rollup` | Hourly and nightly (IST) |
-| `analytics.purge` | Nightly retention purge |
-| `billing.trial_check` | Daily (IST): reminders, expiry |
-| `notify.email` | Any notification |
-| `audit.archive` (later) | Monthly |
+| `media.renditions` | Photo version approved; branding image approved |
+| `publishing.full_publish` | Publisher confirms (runs build + copy + render) |
+| `publishing.fast_render` | Price/availability change (unique per restaurant, 5 s debounce) |
+| `notify.email` | Invitations, resets, review requests |
+| `notify.price_digest` | Daily 07:00 IST **[R]**: emails each Owner the previous day's price changes made by Staff and Managers, read from the audit log; nothing sent when there were none (**[C]** D-41, R25) |
+| `ops.propagation_probe` | Hourly |
+| `ops.reconciliation` | Daily 04:00 IST |
+| `ops.traffic_rollup` | Nightly: daily public-menu request counts from the Caddy access logs (replaces the CDN log roll-up, D-95) |
+| `ops.weekly_report` | Monday 06:00 IST |
+| `billing.trial_dates` | On first publish: records trial dates. Daily: sends reminders before the trial ends; **pauses the public menu automatically at day 30** unless a subscription is recorded (no extensions); at the end of the recovery period closes restaurant users' dashboard access (sessions revoked, login shows a paused notice) and keeps the menu paused (Menuly Admin can reactivate, which restores access; D-04b amended R25); starts a 7-day grace period for a lapsed paid subscription (menu live, owner notices) and then pauses (**[C]** D-04). Each pause renders a paused-state snapshot and is audited |
+| `publishing.offer_window` | An offer's `valid_from` or `valid_to` passes: renders a new public snapshot from the current baseline so the offer appears or disappears (**[C]** D-20; mechanism **[R]**) |
 
-Failed jobs are listed in the admin dashboard with retry/discard actions.
+Failed jobs are visible in the admin dashboard with retry/discard actions.
 
 ## 10. Security design
 
 | Area | Design |
 |---|---|
-| Passwords | Argon2id, per-user salt; minimum length 10, breached-password check optional later |
-| Sessions | Random 256-bit token, stored as SHA-256 hash; idle timeout (e.g. 7 days restaurant, 12 h admin) and absolute timeout; revocation on password change |
-| Cookies | `__Host-` prefix, `Secure`, `HttpOnly`, `SameSite=Lax`, host-only |
-| CSRF | Same-origin API + `Origin` header check + required custom header on unsafe methods |
-| MFA | TOTP for internal accounts **[D-09]** |
-| Rate limiting | CloudFront/WAF rate rules on public and auth endpoints **[R]**; in-process token buckets per instance; login failure counters in DB |
-| Uploads | See §8 |
-| Secrets | AWS Secrets Manager / SSM; injected as env at task start; never in repo |
-| IAM | Separate task roles for API and worker; API can only presign to `quarantine/`; worker can read/write private and write public |
-| Transport | HTTPS only, HSTS, TLS 1.2+ at CloudFront and ALB |
-| Headers | CSP (strict on dashboards and public menu), `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors 'none'` on dashboards |
-| Logging | No passwords, tokens, full cookies or reset links in logs; IPs only in security logs with short retention |
-| Admin | Admin host behind WAF; optional IP allow-list during pilot |
-| Audit | Append-only table; app role has no UPDATE/DELETE grants on it |
+| Passwords | Argon2id; minimum length 10 |
+| Internal 2FA **[C]** | TOTP (RFC 6238) mandatory for all internal users; secret encrypted at rest; 10 single-use recovery codes hashed; enrollment forced at first login; recovery by Platform Owner after out-of-band identity check, revoking all sessions; Platform Owner recovery **[C]** D-50 (≥ 2 Platform Owners, offline recovery codes, audited procedure) |
+| Owner 2FA **[C]** D-36 (R25) | Optional TOTP for Owners with the same implementation and 10 recovery codes; once enrolled, required at every Owner login; recovery by a Platform Owner after an out-of-band identity check, revoking all sessions **[R]** |
+| Sessions | Random 256-bit token, SHA-256 stored; idle and absolute timeouts (admin 12 h absolute); revocation on password/2FA change |
+| Cookies **[C]** | `__Host-` prefix, Secure, HttpOnly, host-only, separate per app |
+| CSRF | Per-session CSRF token + exact Origin allow-list + custom header (SameSite not relied on) |
+| Rate limiting **[C]** | In-process token buckets + DB login-failure counters; AWS WAF deferred (D-24, D-95: no CDN to attach it to) |
+| Uploads | §8 |
+| Secrets D-24b, D-87, D-95 | SSM Parameter Store `SecureString` (AWS-managed key); never in the repository (CI `make secrets-scan` rejects private keys). TLS keys: generated and kept by Caddy on the instance, readable only by the Caddy user (D-95; D-24c superseded) |
+| IAM (D-95; D-81 superseded) | One narrow instance role shared by the API and worker (accepted risk, doc 10 §7); separate Unix users and systemd sandboxing; instance metadata hop limit 1; API presigns only to `quarantine/`; worker writes renditions and published images |
+| Transport | HTTPS only, HSTS (`includeSubDomains` once all subdomains are HTTPS) |
+| Headers | Strict CSP; `X-Content-Type-Options`; `Referrer-Policy`; `frame-ancestors 'none'` on dashboards |
+| Logging | No passwords, tokens, cookies, links, request bodies |
+| Audit | Append-only `audit_logs`; CloudTrail; PostgreSQL connection logs in journald; break-glass procedure (doc 09) |
+| AWS account (D-80 amended by D-95) | One account with one production environment; root account with hardware/app MFA, no root access keys; human access via IAM Identity Center with MFA; instance access only through Session Manager (no SSH) |
 
-## 11. AI integration
+## 11. AI integration (later stage)
+Unchanged design: provider-agnostic `Extractor`/`Translator` interfaces, versioned prompts, raw outputs stored, nothing auto-applies or auto-publishes. Not part of the thin release (D-29). The provider is chosen by a bake-off on real menus (**[C]** D-25); until then the team drafts translations.
 
-- `internal/ai` exposes `Extractor` and `Translator` interfaces; one provider implementation chosen in D-25. Requirements on the provider: image and PDF input, JSON-schema-constrained output, data-processing terms acceptable for business documents, and reachable from `ap-south-1`.
-- Prompts are versioned files in the repo; each run stores provider, model id, prompt version, inputs (asset ids), raw output, parsed output, latency and token usage.
-- Extraction output schema keeps verbatim source strings (e.g. `price_raw: "140/240"`) next to parsed values, plus per-field `uncertain` flags.
-- Translation prompts include a glossary (dish-name transliteration policy, D-18) and never translate platform vocabulary codes.
-- Timeouts and retry limits; a failed AI job leaves the draft area untouched and shows an error to the team.
-- Cost guardrails: per-restaurant and daily caps configurable by admin.
+## 12. API conventions **[R]**
+REST + JSON, contract-first OpenAPI 3.1 with generated TS client and Go types; RFC 9457 errors; `version`/`If-Match` optimistic concurrency; cursor pagination; idempotency keys on uploads and publish.
 
-## 12. API design conventions **[R]**
-
-- REST + JSON, contract-first in `services/api/openapi/*.yaml`. Generated TypeScript client (`openapi-typescript` + small fetch wrapper) in `packages/api-client`; generated Go types/interfaces via `oapi-codegen`.
-- Paths: `/api/auth/*`, `/api/me`, `/api/restaurants/{rid}/...` (restaurant dashboard), `/api/admin/...` (internal), `/api/public/...` (public menu), `/q/{code}`.
-- Errors: RFC 9457 `application/problem+json` with stable `type` codes and field errors.
-- Concurrency: resources carry `version`; updates send `If-Match` (or `version` in body); mismatch → `409`.
-- Pagination: cursor-based for lists that grow (audit, events, imports).
-- Idempotency: upload confirmation and import apply accept an `Idempotency-Key`.
-- Public analytics ingestion: `POST /api/public/events` accepting batched events via `navigator.sendBeacon`, rate-limited, always `204`.
-
-Initial API area map (detailed contract is a Stage 0 deliverable after decisions close):
-
-| Area | Example endpoints |
+| Area | Example endpoints (thin release) |
 |---|---|
-| Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/password-reset`, `POST /api/auth/invitations/{token}/accept` |
-| Restaurant | `GET/PATCH /api/restaurants/{rid}`, `GET/PATCH /api/restaurants/{rid}/branding` |
-| Members | `GET/POST /api/restaurants/{rid}/members`, `PATCH/DELETE .../members/{mid}` |
-| Catalog | `GET/POST .../categories`, `GET/POST .../items`, `PATCH .../items/{id}/live`, `POST .../items/{id}/revisions` |
-| Import | `POST .../imports`, `GET .../imports/{id}/rows`, `PATCH .../rows/{rowId}`, `POST .../imports/{id}/apply` |
-| Media | `POST .../uploads` (presign), `POST .../uploads/{id}/complete` |
-| Photography | `POST /api/admin/restaurants/{rid}/photo-jobs`, `POST .../photo-tasks/{id}/versions` |
-| Content | `POST .../review-requests`, `POST .../review-requests/{id}/decisions` |
-| Translation | `POST .../translations/generate`, `PATCH .../translations/{id}` |
-| Publishing | `POST .../publications`, `GET .../publications`, `POST .../preview` |
-| Public | `GET /api/public/menu`, `POST /api/public/events`, `GET /q/{code}` |
-| QR | `GET .../qr?format=png|svg|pdf` |
-| Analytics | `GET .../analytics/summary?range=...` |
-| Billing | `GET .../subscription`, admin: `POST /api/admin/.../service-orders`, `.../payments` |
-| Admin | `/api/admin/restaurants`, `/api/admin/queues/*`, `/api/admin/jobs/*`, `/api/admin/audit` |
+| Auth | `POST /api/auth/login`, `POST /api/auth/totp/verify`, `POST /api/auth/logout`, `POST /api/auth/password-reset`, `POST /api/auth/invitations/{token}/accept` |
+| Restaurant | `GET/PATCH /api/restaurants/{rid}` |
+| Members | `GET/POST /api/restaurants/{rid}/members` |
+| Catalog | `.../categories`, `.../items`, `PUT .../items/{id}/prices`, `PATCH .../items/{id}/availability`, `.../items/{id}/offers` (governed revisions, D-20) |
+| Content | `POST .../items/{id}/revisions` (`action`: `save_draft` or `save_and_approve`), `POST .../review-requests`, `POST .../review-requests/{id}/decisions`, `POST /api/admin/.../external-approvals` |
+| Branding | `POST .../branding/revisions` |
+| Media/photos | `POST .../uploads`, `POST .../uploads/{id}/complete`, `/api/admin/.../photo-jobs`, `.../photo-tasks/{id}/versions` |
+| Publishing (admin) | `GET /api/admin/restaurants/{rid}/publish-preview` (diff), `POST .../publications`, `POST .../publications/{id}/rollback` |
+| Public | `GET /api/public/menus/{slug}` **[R]**, `GET /q/{code}` |
+| Languages | `PUT .../language-approvers` (owner-selected languages, audited; D-51), translation CRUD and approvals |
+| QR | `GET .../qr?format=png` or `?format=svg` |
 
 ## 13. Frontend architecture
+Unchanged: Vite + React + TS apps; shared packages `api-client`, `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for owners; managers see "Submit for approval"; Staff see only availability and price screens (**[C]** D-41). Both dashboards ship English and Kannada UI strings through the `i18n` package, with a language switch per user (**[C]** D-28). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53), an offers section (D-20) and a footer "Powered by Menuly" mark (D-38); indexing follows the per-restaurant setting, and paused or unpublished menus send `noindex` (D-34).
 
-```text
-apps/
-  public-menu/            # Vite + React (or Preact compat if budget requires) — tiny
-  restaurant-dashboard/   # Vite + React + TanStack Query + React Router
-  admin-dashboard/        # same stack
-packages/
-  api-client/             # generated types + fetch client
-  menu-render/            # templates + snapshot types; used by public-menu AND dashboard previews
-  ui/                     # dashboard component library (accessible primitives)
-  i18n/                   # UI strings for public menu in en/kn/hi/ta; platform vocabulary labels
-  validation/             # shared client-side validation (mirrors OpenAPI constraints)
-  config/                 # tsconfig, eslint, prettier presets
-```
-
-- `menu-render` guarantees "what you preview is what you publish": the same template components render the public menu and the dashboard preview.
-- Public menu: no UI framework heavy dependencies; CSS per template; images with `srcset`/`sizes`; fonts loaded per active script; language choice in `localStorage`.
-- Dashboards: TanStack Query for server state; forms with schema validation; optimistic UI only for live toggles (availability).
-
-## 14. Infrastructure **[R]**, final choice **[D-24]**
-
-| Component | Pilot configuration |
-|---|---|
-| Compute | ECS Fargate: `api` service (2 tasks across AZs), `worker` service (1 task) |
-| Load balancer | ALB, HTTPS only, accepts traffic only from CloudFront (prefix list + secret header) |
-| Database | RDS PostgreSQL (current major), automated backups + PITR; single-AZ for pilot, Multi-AZ before scale **[D-27]** |
-| Storage | S3 private + public buckets, versioning on private |
-| CDN | CloudFront: public-menu distribution (wildcard), app distribution, admin distribution |
-| DNS/TLS | Route 53, ACM (`us-east-1` for CloudFront, `ap-south-1` for ALB) |
-| Email | Amazon SES (`ap-south-1`), DKIM/SPF/DMARC |
-| Secrets | Secrets Manager / SSM Parameter Store |
-| Registry | ECR |
-| WAF | AWS WAF on CloudFront: managed common rules + rate-based rules |
-| Logs/metrics | CloudWatch Logs + metrics; error tracking vendor **[D-26]** |
-| IaC | Terraform/OpenTofu **[R]** |
-| CI/CD | GitHub Actions with OIDC to AWS (no long-lived keys) **[R]** |
-
-Environments: `local` (docker compose: Postgres, MinIO, Mailpit), `staging` (same as prod, smaller), `production`. Deploy: build once, promote the same image/bundle from staging to production; migrations run as a one-off task before rollout; migrations must be backward-compatible with the previous app version (expand/contract).
-
-Alternatives considered for compute: EC2 + Docker Compose (cheapest, more ops work, single point of failure); Lightsail containers (simple, limited networking/IAM). ECS Fargate is recommended as the best balance of low ops and production-grade isolation.
+## 14. Infrastructure
+D-95 (R27, confirmed R28) and the AWS operations decisions D-74–D-79 as amended by it are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory validation gates V1–V7 (V1 reopened for D-95; V2–V7 not completed). Environments: `local` (docker compose: Postgres, SeaweedFS as S3-compatible storage for local development and integration tests only, **[C]** D-88; Mailpit) and `production`; no staging (D-95). Recovery: hourly `pg_dump` to S3 kept 14 days and daily EBS snapshots kept 7, RPO ≤ 1 h, RTO ≤ 4 h (D-27 amended). Deployment: a release package with its SHA-256 in S3, run by the SSM document `Menuly-Deploy` after manual production approval; migrations (expand/contract, D-75) run before the switch; readiness is required within 60 s, otherwise the previous release is restored automatically; a few seconds of downtime per deploy is accepted (D-82 superseded). Recovery from instance failure: EC2 automatic recovery, a reboot alarm and a rebuild runbook (`infra/README.md`).
 
 ## 15. Observability and operations
+See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
 
-- `slog` JSON logs with `request_id`, `restaurant_id`, `user_id`, `route`, `status`, `duration`.
-- Metrics: request rate/latency/error by route; job queue depth, failures; publication latency (change → live); snapshot size.
-- Uptime checks: a synthetic restaurant's public menu and `/healthz`.
-- Runbooks (Stage 6): restore from backup, roll back a deploy, roll back a publication, rotate secrets, handle a compromised account, take a menu offline.
-
-## 16. Deliberately not built in Phase 1 (and the trigger to revisit)
+## 16. Deliberately not built (and the trigger to revisit)
 
 | Not built | Revisit when |
 |---|---|
-| Redis | DB CPU from sessions/rate-limit lookups is material, or multi-instance rate limits need shared state beyond WAF |
-| SQS / external queue | Job throughput or isolation exceeds what Postgres jobs handle comfortably |
-| Search engine | Menus exceed ~1,000 items or cross-restaurant search is needed |
-| Microservices | A module needs independent scaling or a separate team owns it |
-| SSR server | Public menu misses the performance budget with SPA + pre-render fallback |
-| Per-tenant database | A large tenant requires contractual isolation |
+| Redis | Demonstrated need (D-60) |
+| External queue | Postgres jobs insufficient |
+| Search engine | Menus > ~1,000 items |
+| Microservices | A module needs independent scaling or ownership |
+| SSR server | Public menu misses the performance budget |
+| Per-tenant database | A tenant requires contractual isolation |
 
-## 17. Proposed Architecture Decision Records (ADRs) for Stage 0
+## 17. Architecture decision records
+**Status:** written (R25) in [`adr/`](adr/README.md). Each ADR records which parts are founder-confirmed and which are technical recommendations (**[R]**).
 
-1. ADR-001 Modular monolith with API/worker modes.
-2. ADR-002 Tenant isolation: scope types + RLS + composite FKs.
-3. ADR-003 Publication snapshots as the only public data source.
-4. ADR-004 Live fields vs governed content and revision model.
-5. ADR-005 Postgres-backed job queue (River).
-6. ADR-006 Server-side sessions over JWT.
-7. ADR-007 Public menu rendering (SPA + snapshot, pre-render fallback).
-8. ADR-008 Media storage, derivatives and upload validation.
-9. ADR-009 QR URL strategy (after D-03).
-10. ADR-010 Analytics identifiers and retention (after D-23).
-11. ADR-011 Contract-first OpenAPI with generated clients.
+[ADR-001](adr/ADR-001-modular-monolith.md) modular monolith (API/worker modes) · [ADR-002](adr/ADR-002-tenant-isolation.md) tenant isolation · [ADR-003](adr/ADR-003-baselines-snapshots-fast-updates.md) baselines, public snapshots and fast updates · [ADR-004](adr/ADR-004-governed-content-approvals.md) governed content and approvals (incl. external) · [ADR-005](adr/ADR-005-postgres-job-queue.md) Postgres job queue · [ADR-006](adr/ADR-006-sessions-cookies-csrf.md) sessions, cookies and CSRF on a shared parent domain · [ADR-007](adr/ADR-007-capability-authorization.md) capability authorization · [ADR-008](adr/ADR-008-media-storage-image-release.md) media storage and publish-time image release · [ADR-009](adr/ADR-009-qr-redirect.md) QR redirect · [ADR-010](adr/ADR-010-infrastructure.md) infrastructure · [ADR-011](adr/ADR-011-openapi-contract-first.md) OpenAPI contract-first.

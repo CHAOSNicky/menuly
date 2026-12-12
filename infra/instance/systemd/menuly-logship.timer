@@ -1,0 +1,10 @@
+[Unit]
+Description=Menuly: daily log upload to S3 (D-49), 02:00 IST
+
+[Timer]
+OnCalendar=*-*-* 20:30:00 UTC
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target

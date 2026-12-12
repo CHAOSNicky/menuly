@@ -1,0 +1,14 @@
+{
+  "identities": [
+    {
+      "name": "menuly-local",
+      "credentials": [
+        {
+          "accessKey": "CHANGE_ME_LOCAL_ACCESS_KEY",
+          "secretKey": "CHANGE_ME_LOCAL_SECRET_KEY"
+        }
+      ],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+#!/bin/bash
+# menuly-watch: on-instance checks every 15 minutes (doc 09 §7.2). Each
+# problem is e-mailed through menuly-alert (at most once every 6 h).
+set -uo pipefail
+# shellcheck source=/dev/null # written by user data
+. /etc/menuly/instance.env
+alert() { /usr/local/sbin/menuly-alert "$1" "$2"; }
+state=/var/lib/menuly/watch
+
+# Root file system above 80 %.
+used=$(df --output=pcent / | tail -1 | tr -dc '0-9')
+[ "$used" -le 80 ] || alert disk "Root file system ${used}% used"
+
+# Available memory below 10 % on two consecutive runs.
+avail=$(awk '/MemAvailable/ { a = $2 } /MemTotal/ { t = $2 } END { printf "%d", a * 100 / t }' /proc/meminfo)
+if [ "$avail" -lt 10 ]; then
+  [ -f "$state/low-memory" ] && alert memory "Available memory ${avail}% for 15 min"
+  touch "$state/low-memory"
+else
+  rm -f "$state/low-memory"
+fi
+
+# A failed Menuly, Caddy or PostgreSQL unit.
+failed=$(systemctl list-units --failed --no-legend --plain 'menuly-*' caddy.service postgresql.service | awk '{ print $1 }' | paste -sd' ')
+[ -z "$failed" ] || alert failed-unit "Failed units: $failed"
+
+# Newest database dump older than 2 hours.
+last=$(cat "$state/last-backup" 2>/dev/null || echo 0)
+[ $(($(date +%s) - last)) -le 7200 ] || alert backup-age "No successful database dump for more than 2 hours"
+
+# API errors: at least 5 responses with status 5xx, and more than 1 %, among
+# the API and QR requests Caddy handled in the last 15 minutes.
+read -r total errors < <(journalctl -u caddy --since -15min -o cat --no-pager 2>/dev/null |
+  jq -rR 'fromjson? | select(.msg == "handled request" and (.request.uri | test("^/(api|q)/"))) | .status' |
+  awk '{ t++ } $1 >= 500 { e++ } END { printf "%d %d\n", t, e }')
+if [ "${errors:-0}" -ge 5 ] && [ $((errors * 100)) -gt "${total:-0}" ]; then
+  alert api-errors "API 5xx: $errors of $total requests in the last 15 min"
+fi
+
+# Application alerts: API and worker log lines with an "alert" field (a
+# lowercase key such as menu-consistency or job-backlog; doc 09 §7.2).
+journalctl -u menuly-api -u menuly-worker --since -15min -o cat --no-pager 2>/dev/null |
+  jq -rR 'fromjson? | select((.alert | type) == "string") | "\(.alert)\t\(.msg)"' |
+  sort -u -t "$(printf '\t')" -k1,1 |
+  while IFS="$(printf '\t')" read -r key msg; do
+    alert "app-$key" "${msg:0:300}"
+  done
+
+# Certificates of the fixed hosts expiring within 14 days.
+for host in "$MENULY_DOMAIN" "app.$MENULY_DOMAIN" "admin.$MENULY_DOMAIN"; do
+  end=$(echo | timeout 10 openssl s_client -connect 127.0.0.1:443 -servername "$host" 2>/dev/null |
+    openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
+  if [ -z "$end" ]; then
+    alert certificate "No certificate served for $host"
+  elif [ $(($(date -d "$end" +%s) - $(date +%s))) -lt 1209600 ]; then
+    alert certificate "Certificate for $host expires $end"
+  fi
+done
+exit 0

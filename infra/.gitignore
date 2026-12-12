@@ -1,0 +1,14 @@
+# OpenTofu working files and state (state lives only in the encrypted S3 backend)
+.terraform/
+.terraform.lock.hcl.bak
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+# Variable files may hold account IDs and e-mail addresses: keep them out of the repository
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+*.whl
+# Built Lambda package (make ops-lambda)
+ops/dist/

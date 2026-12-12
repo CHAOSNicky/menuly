@@ -1,0 +1,88 @@
+openapi: 3.1.0
+info:
+  title: Menuly API
+  version: 0.0.0
+  summary: Contract-first API for the Menuly public menu, restaurant dashboard and admin dashboard.
+  description: |
+    T2 skeleton: only the health endpoints are defined. Endpoints are added with
+    the steps that implement them (doc 03 §12). Errors use RFC 9457 problem
+    details.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: /
+    description: Relative to the host that serves the API (doc 03 §4)
+security: []
+tags:
+  - name: operations
+    description: Health and operational endpoints.
+paths:
+  /health/live:
+    get:
+      operationId: getHealthLive
+      summary: Liveness check
+      description: |
+        Returns 200 while the process is running and serving HTTP. Checks no
+        dependencies, so a database outage never triggers restarts. Checked on
+        the instance only (127.0.0.1); Caddy does not route it.
+      tags: [operations]
+      responses:
+        "200":
+          description: The process is alive.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Liveness"
+        "405":
+          description: Method not allowed.
+  /health/ready:
+    get:
+      operationId: getHealthReady
+      summary: Readiness check
+      description: |
+        Returns 200 only when every critical dependency check passes (currently
+        the database) and the process is not shutting down. Used to gate traffic
+        to a new release (the deploy script requires it within 60 s). Never
+        includes error details. Checked on the instance only (127.0.0.1); Caddy
+        does not route it.
+      tags: [operations]
+      responses:
+        "200":
+          description: Ready to receive requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Readiness"
+        "503":
+          description: Not ready (a dependency check failed, or the process is draining).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Readiness"
+        "405":
+          description: Method not allowed.
+components:
+  schemas:
+    Liveness:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [alive]
+    Readiness:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ready, not_ready, draining]
+        checks:
+          type: object
+          description: Result per critical dependency.
+          additionalProperties:
+            type: string
+            enum: [ok, unavailable]

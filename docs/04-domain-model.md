@@ -1,40 +1,47 @@
 # 04 — Domain Model, State Machines and Permissions
 
-**Status:** Draft for founder review. **[C]** confirmed · **[R]** recommendation · **[D-xx]** open decision.
+**Last updated:** 2026-12-11, after the founder's R27 instruction (D-95, confirmed R28: no CDN in phase 1, so the CDN purge entity is removed; statuses per `07-decision-register.md`).
+**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (none in this document).
 
 ---
 
 ## 1. Modules and entity ownership
 
-| Module | Owns (aggregates) |
+| Module | Owns |
 |---|---|
-| identity | User, Session, PasswordReset, Invitation, MfaFactor |
-| tenancy | Restaurant, RestaurantProfile, Membership, InternalRoleAssignment, InternalRestaurantAssignment, SlugHistory |
-| catalog | Menu, Category, Item (live fields), ItemPriceOption, ItemRevision (governed content), FeaturedSection |
-| importer | MenuImport, ImportSource, ImportRow |
-| content | ReviewRequest, ReviewTarget (decision), ReviewComment |
-| media | MediaAsset, MediaDerivative |
-| photography | PhotographyJob, PhotoTask, PhotoVersion |
-| translation | ItemTranslation, CategoryTranslation, ProfileTranslation; platform vocabulary labels |
-| publishing | Publication |
-| branding (in tenancy or own module) | RestaurantBranding, MenuTemplate |
+| identity | User, Session, AuthToken, TotpFactor, RecoveryCode |
+| authz | Capability (code registry), Role, RoleCapability, InternalAccessPolicy, InternalRestaurantAssignment |
+| tenancy | Restaurant, RestaurantProfile, Membership, InternalRoleAssignment, SlugHistory (old slugs redirect, never reused) |
+| catalog | Menu, Category, Item (structure + fast-update fields), ItemPriceEntry, FeaturedSection (later) |
+| content | ItemRevision, ReviewRequest, ReviewTarget, Approval |
+| branding | BrandingRevision, MenuTemplate |
+| media | MediaAsset, MediaRendition |
+| photography | PhotographyJob, PhotoTask, PhotoVersion, PhotoServiceRecord |
+| publishing | Publication (baseline), PublicationItem, PublicSnapshot |
 | qr | QrCode |
-| analytics | AnalyticsEvent, daily aggregates |
-| billing | Plan, Subscription, PhotographyPackage, ServiceOrder, PaymentRecord |
-| audit | AuditLog |
+| billing | Plan, TrialRecord/Subscription |
+| audit | AuditLog (domain events) |
+| translation | RestaurantLanguageApprover, ItemTranslation, TextTranslation (thin release, D-53) |
+| later | MenuImport, analytics |
 
 ## 2. Glossary
 
-- **Restaurant** — the tenant. One outlet in Phase 1. **[C]**
-- **Membership** — a user's role within one restaurant (Owner, Manager, Staff).
-- **Internal user** — a company team member with platform roles; reaches restaurants through internal access, never through memberships.
-- **Live field** — data the restaurant changes directly and that goes live without approval (price, availability, visibility, branding, contacts). **[C]**
-- **Governed content** — data that needs owner approval before it can be published (descriptions, ingredients, dietary, allergens, portions, photos, translations). **[C]**
-- **Revision** — an immutable-once-submitted version of an item's governed content.
-- **Review request** — a batch of targets sent to the owner for decision.
-- **Publication** — an immutable snapshot of everything the public menu shows, versioned per restaurant.
-- **Provenance** — where a value came from: `ai_extracted`, `team_entered`, `restaurant_provided`.
-- **Verification** — explicit owner confirmation that a sensitive value is correct.
+- **Restaurant** — the tenant; one outlet. **[C]**
+- **Capability** — a single permitted action checked by the backend. **[C]** D-07
+- **Role** — a named set of capabilities: restaurant roles Owner, Manager, Staff; internal roles Platform Owner, Menuly Admin, Photographer, Support. **[C]** D-41, D-41a
+- **Fast-update field** — price entries, availability, unavailable display mode, visibility of baseline items and tax display; public through fast updates. **[C]** D-63, D-44
+- **Offer** — a display-only discount on an item: original price, offer price, optional validity dates; governed content; hidden automatically after it expires. **[C]** D-20. An offer is attached to one price entry by that entry's ID, not by its position **[R]**.
+- **Dietary class and attributes** — veg, non-veg or egg; plus "Jain-friendly" and "Vegan" attributes set only on restaurant confirmation. **[C]** D-16
+- **Governed content** — content needing approval before publication: item name, description, ingredients, dietary/allergen information, portion, photographs, translations, branding. The owner approves; translations in languages the owner did not select are approved by Menuly. **[C]** D-10, D-51
+- **Canonical language** — English; Kannada, Hindi and Tamil are translations of it. **[C]** D-17
+- **Outdated translation** — a translation whose English source changed; it must be re-approved before publication, and English is shown meanwhile. **[C]** D-17, D-18
+- **Platform Owner / Menuly Admin / Photographer / Support** — internal roles (D-41, D-41a, D-50).
+- **Paid-lapse grace** — 7 days after a paid subscription lapses during which the menu stays live and the owner is notified; then the menu pauses. **[C]** D-04
+- **Revision** — an immutable-once-submitted version of governed content, identified by ID and content hash.
+- **Approval** — a recorded decision that a specific revision (by hash) is accepted. Never publishes.
+- **External approval** — an owner approval given outside the app and recorded by an internal employee with evidence. **[C]** D-12
+- **Published baseline** — what an explicit full publish froze. **[C]** D-62
+- **Public snapshot** — the public document rendered from one baseline plus current fast-update fields.
 
 ## 3. Core relationships
 
@@ -42,185 +49,179 @@
 erDiagram
   RESTAURANT ||--o{ MEMBERSHIP : has
   USER ||--o{ MEMBERSHIP : holds
-  RESTAURANT ||--|| RESTAURANT_PROFILE : has
-  RESTAURANT ||--|| RESTAURANT_BRANDING : has
-  MENU_TEMPLATE ||--o{ RESTAURANT_BRANDING : used_by
+  ROLE ||--o{ MEMBERSHIP : grants
+  ROLE ||--o{ ROLE_CAPABILITY : contains
   RESTAURANT ||--o{ MENU : has
   MENU ||--o{ CATEGORY : contains
   CATEGORY ||--o{ ITEM : contains
-  ITEM ||--o{ ITEM_PRICE_OPTION : "has (D-14)"
+  ITEM ||--|{ ITEM_PRICE_ENTRY : "priced by (unless on request)"
   ITEM ||--o{ ITEM_REVISION : versions
-  ITEM ||--o| ITEM_REVISION : "approved_revision"
-  ITEM_REVISION ||--o{ ITEM_TRANSLATION : "translated as"
-  ITEM ||--o| PHOTO_VERSION : "primary_photo"
+  ITEM ||--o| ITEM_REVISION : approved_revision
+  RESTAURANT ||--o{ BRANDING_REVISION : versions
   RESTAURANT ||--o{ PHOTOGRAPHY_JOB : has
   PHOTOGRAPHY_JOB ||--o{ PHOTO_TASK : contains
   PHOTO_TASK }o--|| ITEM : for
   PHOTO_TASK ||--o{ PHOTO_VERSION : iterations
   PHOTO_VERSION }o--|| MEDIA_ASSET : source
-  PHOTO_VERSION }o--o| MEDIA_ASSET : edited
-  MEDIA_ASSET ||--o{ MEDIA_DERIVATIVE : renditions
+  PHOTO_VERSION }o--o| MEDIA_ASSET : edited_master
+  MEDIA_ASSET ||--o{ MEDIA_RENDITION : renditions
   RESTAURANT ||--o{ REVIEW_REQUEST : has
   REVIEW_REQUEST ||--o{ REVIEW_TARGET : includes
-  RESTAURANT ||--o{ PUBLICATION : publishes
+  REVIEW_TARGET ||--o| APPROVAL : decided_by
+  RESTAURANT ||--o{ PUBLICATION : baselines
+  PUBLICATION ||--o{ PUBLICATION_ITEM : freezes
+  PUBLICATION ||--o{ PUBLIC_SNAPSHOT : renders
+  RESTAURANT ||--o| PUBLIC_SNAPSHOT : current
   RESTAURANT ||--|| QR_CODE : has
-  RESTAURANT ||--o{ SUBSCRIPTION : has
-  RESTAURANT ||--o{ SERVICE_ORDER : has
-  SERVICE_ORDER ||--o| PHOTOGRAPHY_JOB : funds
-  RESTAURANT ||--o{ MENU_IMPORT : has
-  MENU_IMPORT ||--o{ IMPORT_ROW : stages
 ```
 
-## 4. Key modelling decisions **[R]**
+## 4. Key modelling decisions
 
-1. **Item = identity + live fields.** `menu_items` holds category, sort order, price(s), availability, visibility, unavailable-display rule, and pointers to the approved revision and primary photo version. Live fields are edited in place (with `version` for optimistic locking and an audit row).
-2. **Governed content in revisions.** `menu_item_revisions` holds English name **[D-10]**, description, ingredients, dietary class, Jain qualifier, allergen status + codes, portion text, taste tags, per-field provenance, verification. Drafts never overwrite the approved revision; approval moves the item's `approved_revision_id`.
-3. **Translations bind to a revision.** `menu_item_translations` rows reference `source_revision_id`. If the item's approved revision changes, existing translations become stale (not published) and a new draft is generated.
-4. **"Published" is derived.** A record is published if the restaurant's current publication snapshot includes it. Content state machines end at `approved`.
-5. **Allergen unknown ≠ none.** `allergen_status ∈ {not_provided, declared}`; codes only meaningful when `declared`.
-6. **Controlled vocabularies are platform data.** Dietary classes, allergens, taste tags, featured-section types, with platform-reviewed translations.
-7. **Photos are tasks with versions.** One `photo_task` per (job, item). Each edit round is a `photo_version`. On approval, the item's `primary_photo_version_id` points to that version.
-8. **Every tenant row carries `restaurant_id`.** Including child rows (e.g. translations, derivatives), to make RLS simple and uniform.
+1. **Item = identity + structure + fast-update fields.** `menu_items` holds category, order, availability, unavailable display rule, visibility, `price_mode` (`listed` | `on_request`), and pointers to the latest **approved** revision. Price entries live in `menu_item_price_entries` (1..N, display-only). **[C]** D-14
+2. **Governed content in revisions.** Each revision has a content hash (SHA-256 of its canonical JSON). Approvals reference revision ID + hash. Editing creates a new revision; approval never carries over. **[C]** D-11
+3. **Approval ≠ publication.** `approved_revision_id` on the item says what is approved. What is public is decided only by the current **baseline** (`publication_items` rows freeze revision, photo version and price-display data). **[C]** D-13, D-62
+4. **Fast updates use the baseline.** A public snapshot = render(current baseline, current fast-update fields of items in that baseline). **[C]** D-63
+5. **Allergen state has three explicit values**: `contains`, `none_confirmed`, `not_provided` (default). Codes only with `contains`. **[C]** D-16
+6. **Branding is revisioned** like item content (`branding_revisions`), approved by the owner and published by the team. **[C]** D-10
+7. **External approvals separate approver from recorder.** `approver_user_id` is always the owner (or, for translations the team approves, an internal approver); `recorded_by_user_id` is the employee; evidence is mandatory. **[C]** D-12
+8. **Photo renditions are released at publish.** Approved renditions stay private until a baseline includes that photo version. **[R]** implementing D-62
+9. **Capabilities, not roles, in code.** **[C]** D-07
+10. **Every tenant row carries `restaurant_id`.**
 
 ## 5. State machines
 
-Transitions not listed are rejected by the service layer (and, where cheap, by DB check constraints). Each transition writes an audit row.
+Transitions not listed are rejected by the service layer. Each transition writes a domain event (doc 09).
 
 ### 5.1 Item revision (governed content)
 
 ```mermaid
 stateDiagram-v2
   [*] --> draft
-  draft --> internal_review: submit (team or staff)
-  draft --> owner_review: submit (internal review skipped per D-11)
-  draft --> approved: owner saves own change (D-11)
+  draft --> internal_review: submit (team, optional)
+  draft --> owner_review: submit (manager/team)
   internal_review --> draft: team returns
   internal_review --> owner_review: team sends to owner
-  owner_review --> approved: owner approves / recorded on behalf (D-12)
-  owner_review --> changes_requested: owner requests changes
-  changes_requested --> draft: preparer edits (creates new draft from it)
-  approved --> superseded: newer revision approved
+  draft --> approved: owner "Save Changes & Approve"
+  owner_review --> approved: owner approves in-app, or external approval recorded with evidence (never for dietary or allergen changes)
+  owner_review --> changes_requested: owner requests changes (comment required)
+  changes_requested --> draft: preparer revises (new revision)
+  approved --> superseded: newer revision of same item approved
   draft --> discarded
   internal_review --> discarded
 ```
 
-| From | To | Actor | Guard |
-|---|---|---|---|
-| draft | internal_review | team, manager, staff | required fields present |
-| internal_review | owner_review | team | in a review request |
-| owner_review | approved | owner, or team with evidence (D-12) | dietary/allergen fields verified if present |
-| owner_review | changes_requested | owner | comment required |
-| approved | superseded | system | another revision for same item approved |
+There is no `published` state: a revision is published when the current baseline references it.
 
-### 5.2 Review request
+### 5.2 Branding revision
+Same states and rules as 5.1 (owner approval; team publish).
 
-`draft → sent_to_owner → (completed | partially_completed) ; draft|sent_to_owner → cancelled`
-`completed` when every target has a decision; `partially_completed` when the owner has closed the session with some targets still pending (pending ones can be moved to a new request).
+### 5.3 Review request
+`draft → sent_to_owner → (completed | partially_completed)`; `draft | sent_to_owner → cancelled`.
 
-### 5.3 Photo task **[C]** (handover §7.4, `published` derived)
+### 5.4 Photography job **[C]** D-66
+`requested → scheduled (on_site) → in_progress → in_review → completed`; non-completed → `cancelled`.
 
-```mermaid
-stateDiagram-v2
-  [*] --> awaiting_source
-  awaiting_source --> received: source uploaded & validated
-  received --> editing: editor starts
-  editing --> preview_ready: edited version uploaded
-  preview_ready --> client_review: added to review request
-  client_review --> approved: owner approves
-  client_review --> changes_requested: owner requests changes
-  changes_requested --> editing: editor starts next version
-  approved --> editing: replacement requested (new version)
-  awaiting_source --> cancelled
-  received --> cancelled
-```
+### 5.5 Photo task
+`awaiting_source → received → editing → preview_ready → client_review → approved | changes_requested (→ editing)`; `approved → editing` for a replacement; `awaiting_source | received → cancelled`.
 
-### 5.4 Photography job
+### 5.6 Publication (baseline) and public snapshot
+- Baseline: `building → active | failed`; an `active` baseline becomes `superseded` when a newer one activates; rollback makes a superseded baseline `active` again (recorded as a new activation event). Rows are never edited.
+- Public snapshot: created `live`; becomes `replaced` when a newer one goes live. Never edited.
 
-`requested → scheduled (on_site only) → in_progress → in_review → completed ; any non-completed → cancelled`
-`in_progress` starts when the first source is received; `completed` when every task is `approved` or `cancelled`.
+### 5.7 Restaurant
+`onboarding → active (first successful full publish) → paused ⇄ active`; `active | paused → churned` (manual, Menuly Admin) `→ active` (reactivation by a Menuly Admin). When paused (e.g. after trial expiry), the QR and subdomain show a neutral paused page, the restaurant dashboard is read-only, and data and photos are kept; reactivation restores the latest public snapshot without rebuilding **[C]** D-04. The pause is automatic (trial end at day 30, or end of the paid-lapse grace); after the recovery period the restaurant stays `paused` and restaurant users lose dashboard access (sessions revoked; login shows a paused notice); a Menuly Admin can reactivate it, which restores access **[C]** D-04b (amended R25). No destructive transition exists in Phase 1 (D-31). `churned` is set only manually by a Menuly Admin, with a reason, when a restaurant leaves; it behaves like `paused` after the recovery period (neutral paused page, no restaurant dashboard access, data kept), and a Menuly Admin can reactivate (`churned → active`) **[C]** D-31 (R25). Pilot terms are recorded as a subscription before the trial ends, so an agreed pilot restaurant does not pause at day 30 **[C]** D-93.
 
-### 5.5 Translation (per item × locale × source revision)
+### 5.8 Trial and subscription **[C]** D-05, D-04
+`not_started → trialing` at first successful full publish (30 days, never restarted, **no extensions**) `→ trial_ended` automatically at day 30 (menu paused, dashboard read-only) `→ active` on a recorded subscription within or after the 30-day recovery period. After the recovery period the state stays `trial_ended` (menu paused, no restaurant dashboard access, D-04b amended R25); a Menuly Admin can reactivate on subscription. Paid subscription: `active → grace` when the paid period lapses (7 days, menu live, owner notices) `→ lapsed` (menu paused, dashboard read-only; same recovery rules) `→ active` on renewal. Payments are recorded manually (D-39). **[C]** D-04
 
-`draft_generated → internal_review → owner_review → approved | changes_requested → internal_review`; any non-approved → `stale` when source revision is superseded; `approved → stale` likewise.
-Human-written translations start at `internal_review` with `origin = human`.
+### 5.9 Translation (thin release, D-53)
+`draft → internal_review → awaiting_approval → approved | changes_requested (→ internal_review)`; `stale` ("potentially outdated") when the English source changes, after which it must be reviewed and approved again **[C]** D-17. Drafts are prepared by the team until an AI provider is chosen (D-25); AI drafts never auto-publish. Approver: the owner for the languages the owner selected; otherwise Menuly **[C]** D-51. An unapproved or outdated translation is never published; the item shows English in that language **[C]** D-18.
 
-### 5.6 Menu import
+## 6. Permission matrix (**[C]** D-41 as amended in R5, D-41a)
 
-`uploaded → extracting → extracted → in_review → applied`; `extracting → failed` (retryable → `extracting`); any before `applied` → `discarded`.
+Capabilities are checked individually; the tables show the predefined sets. Confirmed by D-41 (amended 2026-12-10, R5): Owner has full restaurant access including pricing, users, approvals and publishing approval; Manager manages menu, prices, availability and photos and cannot publish or approve; **Staff update availability (and the unavailable display rule) and prices**, and cannot publish, approve or edit governed content; Menuly Admin publishes **only after Owner approval** and cannot bypass it. Confirmed by D-41a: four internal roles with narrow scopes for Photographer and Support. Cells marked **[R]** are technical recommendations inside that model.
 
-### 5.7 Subscription **[R]** (trigger per D-05, expiry behaviour per D-04)
+### 6.1 Internal roles **[C]** D-41a, D-50
 
-`not_started → trialing → active | expired`; `active → past_due → active | expired`; `trialing|active|past_due → cancelled`; `expired → active` (reactivation).
+| Capability | Platform Owner | Menuly Admin | Photographer | Support |
+|---|:-:|:-:|:-:|:-:|
+| Access all restaurants (D-08) | ✓ | ✓ | assigned jobs only | ✓ (read) |
+| Create restaurants, invite owners | ✓ | ✓ | ✗ | ✗ |
+| Create and change slugs (D-02) | ✓ | ✓ | ✗ | ✗ |
+| Manage internal users, roles, 2FA resets and recovery (D-50) | ✓ | ✗ | ✗ | ✗ |
+| Templates, vocabularies, plans, platform settings | ✓ | [R] | ✗ | ✗ |
+| Edit item drafts, categories, structure | ✓ | ✓ | ✗ | ✗ |
+| Update prices/availability on a restaurant's request (audited) | ✓ | ✓ | ✗ | ✓ |
+| Prepare branding drafts | ✓ | ✓ | ✗ | ✗ |
+| Photography jobs; upload sources and edited versions; integrity checklist | ✓ | ✓ | ✓ (assigned jobs) | ✗ |
+| Review content and translations (D-41) | ✓ | ✓ | ✗ | ✗ |
+| Create/send review requests | ✓ | ✓ | ✗ | ✗ |
+| Record external owner approvals with evidence (D-12) | ✓ | ✓ | ✗ | ✗ |
+| Approve translations in languages the owner did not select (D-51) | ✓ | ✓ | ✗ | ✗ |
+| **Publish / roll back** — only content the Owner approved (D-13, D-41) | ✓ | ✓ | ✗ | ✗ |
+| Reactivate a paused menu after subscription (D-04) | ✓ | ✓ | ✗ | ✗ |
+| Trial dates, service, payment and rights records (D-22, D-39) | ✓ | ✓ | ✗ | read |
+| Record a founder-approved D-22 exception | ✓ (founder approval evidence required) | records only, with founder approval evidence | ✗ | ✗ |
+| View audit log | ✓ | ✓ | ✗ | ✓ |
 
-### 5.8 Restaurant
+The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
 
-`onboarding → active (first publication) → suspended ⇄ active → churned`. Public menu visible only in `active` (and possibly grace states, D-04).
+### 6.2 Restaurant roles
 
-## 6. Permission matrix
-
-Permissions are checked individually in code; roles are named sets. **[C]** role concepts, **[R]** sets, **[D-07]** (fixed vs custom restaurant roles), **[D-08]** (internal access scope).
-
-### 6.1 Internal roles **[R]**
-
-| Permission | Platform admin | Operations | Content editor | Photographer | Support (read-mostly) |
-|---|:-:|:-:|:-:|:-:|:-:|
-| Create/suspend restaurants, change slug | ✓ | ✓ | | | |
-| Manage internal users and roles | ✓ | | | | |
-| Manage templates, vocabularies, font catalog, plans | ✓ | | | | |
-| Edit restaurant profile/branding on behalf | ✓ | ✓ | ✓ | | |
-| Run/review/apply menu imports | ✓ | ✓ | ✓ | | |
-| Create/edit item drafts and categories | ✓ | ✓ | ✓ | | |
-| Edit live fields on behalf (price, availability) | ✓ | ✓ | ✓ | | |
-| Create/manage photography jobs | ✓ | ✓ | | ✓ (assigned) | |
-| Upload sources/edited versions | ✓ | ✓ | ✓ | ✓ | |
-| Review/edit translations | ✓ | ✓ | ✓ | | |
-| Create/send review requests | ✓ | ✓ | ✓ | | |
-| Record owner approval on behalf (with evidence) | ✓ | ✓ | | | |
-| Publish / roll back / unpublish | ✓ | ✓ | (D-13) | | |
-| Service orders, payment records, subscriptions | ✓ | ✓ | | | |
-| View audit logs | ✓ | ✓ | own actions | own actions | ✓ |
-| View any restaurant (read) | ✓ | ✓ | per D-08 | per D-08 | ✓ |
-
-### 6.2 Restaurant roles **[R]**
-
-| Permission | Owner | Manager | Staff |
+| Capability | Owner | Manager | Staff |
 |---|:-:|:-:|:-:|
 | View dashboard, menu, preview | ✓ | ✓ | ✓ |
-| Toggle availability / hide-show | ✓ | ✓ | ✓ |
-| Edit prices | ✓ | ✓ | |
-| Reorder items/categories, featured sections | ✓ | ✓ | |
-| Create items / categories (D-10) | ✓ | ✓ | |
-| Edit governed content as draft and submit | ✓ (self-approves per D-11) | ✓ | |
-| Approve governed content, photos, translations | ✓ | | |
-| Verify dietary/allergen information | ✓ | | |
-| Upload menu sources / restaurant-supplied photos | ✓ | ✓ | |
-| Edit profile, contacts, social links | ✓ | ✓ | |
-| Edit branding and template | ✓ | | |
-| Publish (D-13) | ✓ | | |
+| Update availability | ✓ | ✓ | ✓ |
+| Unavailable display rule (fast update, D-44) | ✓ | ✓ | ✓ |
+| Update price entries and price on request | ✓ | ✓ | ✓ (D-41, R5) |
+| Tax display setting (fast update, D-44) | ✓ | ✓ [R] | ✗ |
+| Hide or show items already in the published baseline (fast update, D-44; emergency path D-94) | ✓ | ✓ [R] | ✗ [R] |
+| Reorder items/categories, manage categories | ✓ | ✓ | ✗ |
+| Create items (structure) | ✓ | ✓ | ✗ |
+| Edit governed content (incl. offers, D-20): "Save as Draft" / submit for approval | ✓ | ✓ | ✗ |
+| "Save Changes & Approve"; approve/request changes on reviews | ✓ | ✗ | ✗ |
+| Select the languages the owner will approve (D-51) | ✓ | ✗ | ✗ |
+| Approve translations in owner-selected languages | ✓ | ✗ | ✗ |
+| Edit branding drafts | ✓ | ✓ [R] | ✗ |
+| Approve branding | ✓ | ✗ | ✗ |
+| Upload restaurant-supplied photos | ✓ | ✓ | ✗ |
+| Confirm usage rights for restaurant-supplied photos, with evidence (D-22) | ✓ | ✗ | ✗ |
+| Set "Jain-friendly" / "Vegan" attributes (approval of governed content, D-16) | ✓ | draft only | ✗ |
+| Choose dashboard UI language (English / Kannada, D-28) | ✓ | ✓ | ✓ |
 | Download QR | ✓ | ✓ | ✓ |
-| View analytics | ✓ | ✓ | |
-| Manage members | ✓ | | |
-| View subscription and service records | ✓ | | |
-| View restaurant audit log | ✓ | | |
+| Manage members (users) | ✓ | ✗ | ✗ |
+| View trial/subscription status | ✓ | ✗ | ✗ |
+| View restaurant audit history | ✓ | ✗ | ✗ |
+| Publish | — | — | — (internal only, D-13) |
 
-Invariants:
-- Exactly one Owner per restaurant in Phase 1 (ownership transfer is an admin action). **[R]**
-- An owner cannot remove their own Owner role.
-- Internal users never appear as members; their actions are audited with `actor_kind = internal`.
+While a restaurant is paused after trial expiry or after a paid lapse's grace, every restaurant role is read-only (D-04). After the recovery period ends, or when the restaurant is `churned`, restaurant users have no dashboard access (D-04b and D-31, R25). The Owner receives a daily email digest of price changes made by Staff and Managers (D-41, R25).
+
+Invariants: exactly one Owner per restaurant; ownership transfer is an internal action; an Owner cannot remove their own role.
 
 ## 7. Domain invariants (tested)
 
-1. Every tenant-owned row's `restaurant_id` equals its parent's `restaurant_id`.
-2. An item's `approved_revision_id` references a revision of the same item in state `approved`.
-3. An item's `primary_photo_version_id` references an approved photo version of a task for the same item.
-4. A publication snapshot contains no revision, translation or photo that is not approved, and no item that is archived or hidden (and no unavailable item whose rule is `hide`).
-5. Dietary class, allergens and ingredients appear in a snapshot only if verified.
-6. A translation appears in a snapshot only if `approved` and `source_revision_id = item.approved_revision_id`.
-7. A restaurant has at most one QR code with `revoked_at IS NULL`.
-8. Plan prices are never read from code constants.
-9. Analytics events contain no IP, user agent string, or personal identifiers.
-10. Audit rows are never updated or deleted by the application.
+1. Every tenant row's `restaurant_id` equals its parent's.
+2. `approved_revision_id` references an `approved` revision of the same item.
+3. A public snapshot contains only content referenced by its baseline; no draft, `owner_review`, `changes_requested`, or approved-but-not-in-baseline revision ever appears.
+4. A fast-update render never changes governed fields relative to its baseline.
+5. Hidden, archived, and `hide`-when-unavailable items are absent from the public snapshot.
+6. `allergen_state = not_provided` is never rendered as "none"; codes exist only with `contains`.
+7. Every approval has an approver; an external approval has evidence and a recorder different from the approver; a revision that sets or changes dietary or allergen data is approved only in-app by the Owner (D-12, amended R25).
+8. Published images are only renditions of photo versions referenced by some baseline.
+9. `first_published_at` is set once and never changes; trial end = `first_published_at + plan.trial_days`.
+10. One QR code per restaurant with `revoked_at IS NULL`; codes are never reassigned.
+11. Audit rows are never updated or deleted by the application.
+12. No capability check is written as a role-name comparison (lint rule).
+13. A slug is unique across current and retired slugs; a retired slug is never assigned again (D-02).
+14. An item has at most six price entries; `price_mode = on_request` has none (D-43).
+15. A photo version is published only if its payment and usage-rights requirements are met, or a founder-approved exception is recorded (D-22).
+16. A public snapshot never contains a translation that is not approved or is outdated (D-17, D-18).
+17. Staff hold only availability, unavailable-display-rule and price-update capabilities among write capabilities; Photographer and Support hold no publish, approve or governed-content capability (D-41, D-41a).
+18. Every governed change in a publication has Owner approval, except translations in languages the owner did not select, which Menuly approves (D-10, D-13, D-51). Fields that need no approval (D-44: category names, order, featured sections, contact details) and fast-update fields (D-63) are published without it.
+19. An offer appears in a public snapshot only if it is in the baseline and the render time is inside its validity window; an offer price is above ₹0 (D-20, D-43) and below the original price **[R]**. An offer references its price entry by ID; a fast update changes entries in place and keeps their IDs, and an offer whose entry was removed or whose price is no longer above the offer price is not rendered and is flagged for review **[R]**.
+20. A paused restaurant's public snapshot is the paused page and carries `noindex`; menus are never paused manually by restaurant roles (D-04, D-34).
+21. No restaurant user holds a dashboard session for a restaurant whose recovery period has ended or that is `churned` (D-04b, D-31).
+22. An Owner with an enrolled TOTP factor has no session with access to restaurant endpoints before the second factor is verified (D-36, R25).
 
-## 8. Audit event catalogue (initial)
-
-`auth.login`, `auth.login_failed`, `auth.password_reset`, `member.invited`, `member.role_changed`, `member.removed`, `restaurant.created`, `restaurant.status_changed`, `restaurant.slug_changed`, `branding.updated`, `template.changed`, `category.*`, `item.created`, `item.archived`, `item.live_updated` (price/availability/visibility, with before/after), `revision.*` (each transition), `review.decision` (with channel, evidence id), `photo_version.*`, `translation.*`, `import.applied`, `publication.created`, `publication.rolled_back`, `menu.unpublished`, `qr.created`, `qr.revoked`, `subscription.*`, `service_order.*`, `payment.recorded`, `internal.access` (internal user opened a restaurant workspace).
+## 8. Domain events
+The authoritative event catalogue is [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §4.

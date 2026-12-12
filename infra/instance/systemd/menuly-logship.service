@@ -1,0 +1,7 @@
+[Unit]
+Description=Menuly: daily log upload to S3 (D-49), 02:00 IST
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/menuly-logship

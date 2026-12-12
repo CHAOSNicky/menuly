@@ -1,0 +1,10 @@
+#!/bin/bash
+# menuly-reboot-window: weekly, reboot only if an installed update needs it
+# (doc 10 §4.5). A short outage is accepted (D-95).
+set -euo pipefail
+if dnf needs-restarting -r >/dev/null 2>&1; then
+  echo "menuly-reboot-window: no reboot needed"
+else
+  echo "menuly-reboot-window: rebooting for updates"
+  systemctl reboot
+fi

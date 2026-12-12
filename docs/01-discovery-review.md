@@ -1,7 +1,24 @@
 # 01 — Discovery Review: Understanding, Risks and Challenges
 
-**Status:** Draft for founder review
-**Source of truth:** [`00-handover.md`](00-handover.md). Nothing in this document overrides a **Confirmed** decision in the handover. Where this document recommends something new, it is marked **Recommendation** and is not adopted until the founder approves it. Open decisions are tracked as `D-xx` in [`07-decision-register.md`](07-decision-register.md).
+**Status:** Historical review (first draft). The founder answered the challenges on 2026-12-10; outcomes are summarised below and tracked in [`07-decision-register.md`](07-decision-register.md). The body of this document is kept as written for traceability; where it conflicts with the register, **the register wins**.
+
+### Outcome of the challenges (2026-12-10)
+
+| Challenge | Outcome |
+|---|---|
+| C1 Scope vs pilot | Thin end-to-end release first; Phase 1 scope kept (D-29, confirmed) |
+| C2 Owner approvals via WhatsApp | External approvals recorded by employees with evidence; owner is the approver (D-12, confirmed). Email/password kept |
+| C3 Translation approval | Owner approves languages they understand; Menuly team approves the rest; per-language status (D-64, confirmed) |
+| C4 Allergens | Central reviewed list with three explicit states (D-16, partly confirmed) |
+| C5 Multiple prices | Price collection with non-selectable labels, price on request, tax display (D-14, confirmed) |
+| C6 QR permanence | `menuly.co.in/q/{code}` redirect (D-03, confirmed); expiry behaviour open (D-04) |
+| C7 Trial timing | **30-day** trial from first successful publication (D-05, confirmed); replaces the 7-day trial stated below |
+| C8 Analytics definitions | First pilot: QR opens and visits only (D-23, confirmed); uniques open |
+| C9 Batched review | Recommended; part of the proposed design |
+| C10 "Published" as state | Approval and publishing separated; immutable snapshots (D-13, D-62, confirmed) |
+| C11 Per-staff permissions | Predefined roles with capability-based authorization (D-07, confirmed) |
+| C12–C16 | Remain recommendations or open items in the register |
+| §4 Separate menu domain | Not adopted: single parent domain `menuly.co.in` (D-01, confirmed) |
 
 ---
 

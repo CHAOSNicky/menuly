@@ -1,0 +1,31 @@
+#!/bin/bash
+# menuly-env: render /etc/menuly/menuly.env (systemd EnvironmentFile of the
+# API and the worker) from SSM Parameter Store. Every parameter under
+# <prefix>/app/ becomes MENULY_<NAME> (upper case, dashes to underscores).
+set -euo pipefail
+# shellcheck source=/dev/null # written by user data
+. /etc/menuly/instance.env
+out=/etc/menuly/menuly.env
+tmp=$(mktemp /etc/menuly/.menuly.env.XXXXXX)
+trap 'rm -f "$tmp"' EXIT
+{
+  echo "# Rendered by menuly-env; do not edit."
+  echo "MENULY_ENV=production"
+  echo "MENULY_HTTP_ADDR=127.0.0.1:8080"
+  echo "DATABASE_URL=postgres:///menuly?host=/run/postgresql"
+  echo "MENULY_DOMAIN=$MENULY_DOMAIN"
+  echo "MENULY_S3_BUCKET=$MENULY_BUCKET"
+  echo "MENULY_MEDIA_DIR=/var/lib/menuly/media"
+  echo "AWS_REGION=$AWS_REGION"
+  aws ssm get-parameters-by-path --path "$MENULY_SSM_PREFIX/app/" --recursive --with-decryption \
+    --query 'Parameters[].[Name,Value]' --output text |
+    while IFS=$'\t' read -r name value; do
+      key=$(basename "$name" | tr 'a-z-' 'A-Z_')
+      [[ "$key" =~ ^[A-Z0-9_]+$ ]] || { echo "bad parameter name $name" >&2; exit 1; }
+      printf 'MENULY_%s=%s\n' "$key" "$value"
+    done
+} >"$tmp"
+chown root:menuly "$tmp"
+chmod 0640 "$tmp"
+mv -f "$tmp" "$out"
+trap - EXIT

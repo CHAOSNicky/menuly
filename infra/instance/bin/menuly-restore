@@ -1,0 +1,28 @@
+#!/bin/bash
+# menuly-restore <dump key | latest>: replace the database with a dump from
+# S3 and re-sync the published photo copy (runbook: infra/README.md).
+# Stops the API and the worker for the duration; downtime is accepted.
+set -euo pipefail
+# shellcheck source=/dev/null # written by user data
+. /etc/menuly/instance.env
+want=${1:-}
+[ -n "$want" ] || { echo "usage: menuly-restore <backups/db/menuly-...dump | latest>" >&2; exit 64; }
+if [ "$want" = latest ]; then
+  want=$(aws s3api list-objects-v2 --bucket "$MENULY_BUCKET" --prefix backups/db/ \
+    --query 'sort_by(Contents, &LastModified)[-1].Key' --output text)
+fi
+[[ "$want" =~ ^backups/db/menuly-[0-9]{8}T[0-9]{4}Z\.dump$ ]] || { echo "not a dump key: $want" >&2; exit 64; }
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+aws s3 cp --only-show-errors "s3://$MENULY_BUCKET/$want" "$tmp/menuly.dump"
+chmod 0644 "$tmp/menuly.dump"
+chmod 0755 "$tmp"
+
+systemctl stop menuly-api menuly-worker
+runuser -u postgres -- dropdb --if-exists menuly
+runuser -u postgres -- createdb -O menuly menuly
+runuser -u postgres -- pg_restore --no-owner --role=menuly --exit-on-error -d menuly "$tmp/menuly.dump"
+aws s3 sync --only-show-errors --delete "s3://$MENULY_BUCKET/media/published/" /var/lib/menuly/media/
+chown -R menuly:menuly /var/lib/menuly/media
+systemctl start menuly-api menuly-worker
+echo "menuly-restore: restored $want; run menuly-deploy for the current release if migrations are newer"

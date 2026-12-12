@@ -1,0 +1,10 @@
+[Unit]
+Description=Menuly: weekly reboot only if updates need it (doc 10 §4.5)
+
+[Timer]
+OnCalendar=Sun *-*-* 03:30:00 Asia/Kolkata
+Persistent=true
+RandomizedDelaySec=0
+
+[Install]
+WantedBy=timers.target

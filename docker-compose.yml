@@ -1,0 +1,49 @@
+# Local development services only (doc 06 T2). Never used in AWS.
+# Credentials come from .env (copy .env.example); every port binds
+# to 127.0.0.1 so nothing is reachable from the network.
+#
+# Images are pinned by tag and digest; Dependabot proposes updates.
+
+name: menuly
+
+services:
+  postgres:
+    # Production uses RDS PostgreSQL; keep the major version equal to the RDS
+    # engine version chosen in T3.
+    image: postgres:17.12-alpine3.25@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-menuly}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # S3-compatible object storage for local uploads and renditions.
+  # SeaweedFS (S3 API, Apache-2.0) for local development and integration tests
+  # only (D-88). Production in AWS uses real Amazon S3.
+  object-storage:
+    image: chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
+    command: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json"]
+    ports:
+      - "127.0.0.1:8333:8333"
+    volumes:
+      - object-storage-data:/data
+      - ./dev/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+
+  # Captures every outgoing email locally; nothing leaves the machine.
+  mail:
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    ports:
+      - "127.0.0.1:1025:1025" # SMTP
+      - "127.0.0.1:8025:8025" # web UI
+
+volumes:
+  postgres-data:
+  object-storage-data:

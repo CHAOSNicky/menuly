@@ -1,0 +1,55 @@
+# Deploy a release to production (doc 10 §4.1; D-75 amended by D-95).
+# Manual dispatch; the protected production environment requires the
+# founder's approval (P9). Rollback = run it with an earlier release ID.
+# A few seconds of downtime per deploy is accepted (D-82 superseded).
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Release ID: the full git SHA of a commit on main whose Release run succeeded"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.release }}
+    if: vars.AWS_ACCOUNT_ID != '' && vars.MENULY_INSTANCE_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/menuly-production-deploy
+          aws-region: ap-south-1
+      - name: Deploy
+        env:
+          INSTANCE: ${{ vars.MENULY_INSTANCE_ID }}
+          BUCKET: menuly-${{ vars.AWS_ACCOUNT_ID }}-production
+          RELEASE: ${{ inputs.release }}
+        run: infra/scripts/deploy.sh "$INSTANCE" "$BUCKET" "$RELEASE"
+      # Smoke test from outside (D-77): the dashboards load over HTTPS.
+      - name: Smoke test
+        env:
+          DOMAIN: ${{ vars.MENULY_DOMAIN || 'menuly.co.in' }}
+        run: |
+          for url in "https://app.$DOMAIN/" "https://admin.$DOMAIN/"; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$url")
+            echo "$url -> $code"
+            [ "$code" = 200 ]
+          done
