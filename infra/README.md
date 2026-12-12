@@ -69,11 +69,14 @@ each step after reviewing `tofu plan`. Commit each stack's provider lock file
 2. **Uptime function package.** `make uptime-lambda`.
 3. **Production.** `stacks/production` with
    `-backend-config="bucket=menuly-tfstate-<account>"` and the variables
-   `account_id`, `alert_emails`, `acme_email`. Confirm the SNS e-mail
-   subscriptions. Request SES production access (out of the sandbox).
+   `account_id`, `alert_emails` (`["alerts@menuly.co.in"]`, D-47) and
+   `acme_email` (`admin@menuly.co.in`); both mailboxes must exist first (P10).
+   Confirm the SNS e-mail subscriptions. Request SES production access (out of the sandbox).
 4. **GitHub.** Repository variables `AWS_ACCOUNT_ID` and `MENULY_INSTANCE_ID`
    (output `instance_id`); optional `MENULY_DOMAIN` (default `menuly.co.in`).
    The `production` environment requires the founder's approval (P9).
+   In Billing, activate the cost-allocation tags `project` and `environment`
+   (they appear up to 24 h after the first tagged resource; D-78, D-98).
 5. **First release.** A push to `main` runs _Release_; then run _Deploy_ with
    that commit's full SHA. Caddy obtains the certificates for the apex,
    `app.` and `admin.` on first start.

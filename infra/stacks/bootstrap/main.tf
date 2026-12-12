@@ -19,10 +19,10 @@ provider "aws" {
   allowed_account_ids = [var.account_id]
   default_tags {
     tags = {
-      app        = "menuly"
-      env        = "shared"
-      component  = "bootstrap"
-      managed-by = "opentofu"
+      project     = "menuly"
+      environment = "shared"
+      component   = "bootstrap"
+      managed-by  = "opentofu"
     }
   }
 }

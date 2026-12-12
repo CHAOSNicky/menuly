@@ -18,7 +18,7 @@ The founder's R27 instruction: the total AWS bill must stay below ₹4,000 a mon
 - **Commitment:** a 1-year EC2 Savings Plan at launch after V3; nothing else.
 
 ## Consequences
-- Estimated bill about 18.5 USD (about ₹2,180 with GST); the `t4g.medium` upgrade stays below the target.
+- Estimated bill about 18.5 USD (about ₹2,180 with GST) for 10 restaurants; about 20.8 USD (about ₹2,450) for the 15 restaurants of R29; the `t4g.medium` upgrade stays below the target.
 - Any instance failure stops menus, QR links and dashboards until recovery; there is no stale menu or fallback (D-86 superseded). Accepted by R27.
 - A change reaches production after local and CI tests only; expand/contract migrations and automatic switch-back limit the risk.
 - The API and worker share one narrow instance role.

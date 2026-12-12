@@ -1,6 +1,6 @@
 # 11 — Proposals for Decisions A–E (all decided 2026-12-10)
 
-**Status:** **All five proposals were decided by the founder on 2026-12-10** (R5, recorded in `07-decision-register.md`); this document is kept as the reasoning behind those decisions. **R27 note:** the infrastructure named here (CloudWatch Logs, CDN and load-balancer logs, RDS point-in-time recovery) is that of the time. Under D-95 (R27, confirmed R28) logs are kept in journald on the instance and as daily archives in S3 for 180 days, traffic comes from the Caddy access log, and the database is backed up by hourly dumps (14 days) and daily snapshots (7 days); "CloudWatch only" in D-26 now means the application logs only. Doc 09 and the register are current. A: D-26 confirmed (free Sentry if verified, else CloudWatch only; verification pending). B: D-23 B confirmed (first-visit flags in later stages, after legal review). C: D-49 confirmed as working values (180 days / ≥ 3 years; final values after counsel). D: D-48 confirmed (cheapest verified plan, 2–3 seats; price to verify). E: D-04 confirmed including the automatic pause, no extensions, post-recovery state and the paid-lapse grace. Each section ends with its decision status. Periods proposed in §C and §E are inputs for counsel, not deletion periods (D-31). Legal points are my understanding, not legal advice; counsel must confirm them (D-71).
+**Status:** **All five proposals were decided by the founder on 2026-12-10** (R5, recorded in `07-decision-register.md`); this document is kept as the reasoning behind those decisions. **R27 note:** the infrastructure named here (CloudWatch Logs, CDN and load-balancer logs, RDS point-in-time recovery) is that of the time. Under D-95 (R27, confirmed R28) logs are kept in journald on the instance and as daily archives in S3 for 180 days, traffic comes from the Caddy access log, and the database is backed up by hourly dumps (14 days) and daily snapshots (7 days); "CloudWatch only" in D-26 now means the application logs only. Doc 09 and the register are current. A: D-26 confirmed (free Sentry if verified, else CloudWatch only; verification pending). B: D-23 B confirmed (first-visit flags in later stages, after legal review). C: D-49 confirmed as working values (180 days / ≥ 3 years; final values after counsel). D: D-48 confirmed (cheapest verified plan, 2–3 seats; price to verify). E: D-04 confirmed including the automatic pause, no extensions, post-recovery state and the paid-lapse grace. Each section ends with its decision status. Periods proposed in §C and §E are inputs for counsel, not deletion periods (D-31). Legal points are my understanding, not legal advice; counsel confirms them before Menuly scales beyond the pilot (D-71 amended by D-96, R29). **R29:** D-26 decided as the application logs only (no Sentry in the pilot).
 
 ---
 
@@ -27,7 +27,7 @@ Normal use fits within 5,000/month. The risk is a burst from the public menu.
 4. CloudWatch remains the primary source for alarms (doc 09). Sentry adds stack traces, grouping and frontend errors.
 5. **If any check fails, or if the quota is exceeded two months running: use CloudWatch only.** Frontend errors then go to a small `/api/client-errors` endpoint that writes structured logs (no new service). No paid plan without founder approval.
 
-**Decision (R5, D-26 confirmed):** free Sentry if the checks pass, otherwise CloudWatch only. The checks themselves are a verification item (doc 07 §2.3), not completed.
+**Decision (R5, D-26 confirmed):** free Sentry if the checks pass, otherwise CloudWatch only. **R29:** the founder chose the application logs only; Sentry is not used in the pilot.
 
 ---
 
@@ -73,10 +73,10 @@ The technical setting is **180 days** for application and operational logs, and 
 | Restaurant menu content and photos | DB, S3 | Contract with the restaurant; restaurant ownership after payment is business intent only, subject to the signed agreement and counsel (D-22) | Life of account; deletion only by explicit, approved process (see E) |
 | Team time logs and support logs | Google Sheets | DPDP purpose limitation (employee/contractor data) | Life of pilot + 3 years, then review |
 | Customer access-log data (IP, user agent) | Logs bucket | CERT-In vs DPDP minimisation | 180 days; aggregates only after that |
-| Backups | RDS PITR, snapshots, monthly exports | Backups contain all of the above; erasure requests interact with backup retention | PITR 14 days; monthly exports 12 months; document how erasure applies to backups |
+| Backups | Hourly database dumps (14 days) and daily EBS snapshots (7 days) since D-95 (written as RDS PITR at the time), monthly exports | Backups contain all of the above; erasure requests interact with backup retention | PITR 14 days; monthly exports 12 months; document how erasure applies to backups |
 | Incident records | GitHub Issues | CERT-In 6-hour reporting; DPDP breach intimation | Permanent (no personal data in issues) |
 
-**Decision (R5, D-49 confirmed as working values):** 180 days for logs and ≥ 3 years for audit and approvals now; counsel confirms each row before launch (legal gate). Until a counsel-approved policy exists, restaurant data is kept and exported on request (D-31, confirmed).
+**Decision (R5, D-49 confirmed as working values):** 180 days for logs and ≥ 3 years for audit and approvals now; counsel confirms each row before Menuly scales beyond the pilot (D-96, R29). Until a counsel-approved policy exists, restaurant data is kept and exported on request (D-31, confirmed).
 
 ---
 

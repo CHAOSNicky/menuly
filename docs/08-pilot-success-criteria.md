@@ -26,7 +26,7 @@
 - **Must-pass launch criteria (M):** hard gates. Each must be met **before the first pilot restaurant's QR is placed in public**, and must keep holding during the pilot. A breach of an M criterion during the pilot triggers the stop rules in §6.
 - **Improvement metrics (I):** measured during the pilot to learn and to decide what to build next. Missing an I target does not stop the pilot; it produces a finding with a cause.
 - **Onboarding vs recurring effort:** initial onboarding effort (ON-4, ON-5, and onboarding-phase photography time PH-5, PH-9) is always reported separately from recurring operational effort after go-live (OP-2, OP-3).
-- **Small-sample rule:** with 5–10 restaurants, report per-restaurant values and medians, not percentages with false precision. Use counts like "4 of 5 owners". One outlier restaurant should not drive a decision; investigate it instead.
+- **Small-sample rule:** with 10–15 restaurants (D-29 amended, R29), report per-restaurant values and medians, not percentages with false precision. Use counts like "4 of 5 owners". One outlier restaurant should not drive a decision; investigate it instead.
 
 ## 3. Measurement setup (no new product features)
 

@@ -3,7 +3,7 @@
 **Status:** Overall approach **accepted by the founder on 2026-12-10** (D-70). The former open parts were decided in the final decision round (R5): error tracking (A / D-26: Sentry free plan only if verified, else CloudWatch only), unique visitors later (B / D-23: device-local first-visit flags after legal review), retention (C / D-49: 180 days / ≥ 3 years as working values, final values after counsel), Workspace (D / D-48: cheapest verified plan, 2–3 seats). Updated for R5 also with offer-window, automatic-pause and paid-lapse events. The implementation checklist (F) is §13. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, external approvals, internal 2FA, `menuly.co.in` hosts). Updated again on 2026-12-10 for the second founder response and corrections: translation, language-approver, emergency-purge, trial-expiry and D-22 events added; compute wording aligned to the D-24 EC2 direction; OpenTofu. Nothing in the checklist (F) is marked complete. **Updated 2026-12-11 for the phase-1 cost reductions (R19, D-91):** uptime canary every 15 minutes instead of 5; about 12 custom metrics (V1 inputs §2d) instead of 38, with the other measurements kept as structured log fields and ops-table rows; 12 alarms (§7.2) instead of 24; no custom CloudWatch dashboard in phase 1 (§6.1). **R20:** logs stay available for **180 days in `ap-south-1`** (§9.3): 30 days in CloudWatch Logs plus a daily export to S3 kept 180 days (§5.2; D-91 item 8). **R22 (D-92, cost target ₹6,000/month):** the Synthetics canary is replaced by a scheduled Lambda uptime check every 5 minutes (§5.5); 9 custom metrics (API p95 latency now from logs); alarms unchanged at 12. **R24 (documentation review):** references and retention corrected. **R25:** D-92 confirmed; alarm emails go to a dedicated alert address with high-priority push on the founder's phone (D-47, §7.2); Owner TOTP events, the daily price digest and the `churned` status added (§4). **R27 (D-95, confirmed R28; total AWS cost below ₹4,000/month):** one EC2 instance with Caddy and PostgreSQL, no CDN, no RDS, no CloudWatch Logs. Logs stay in journald on the instance for 14 days and are uploaded daily to S3 and kept 180 days (§5.2); traffic comes from the Caddy access log (§5.4); alerts are 1 uptime alarm, 2 EC2 status alarms, the on-instance check `menuly-watch` and AWS Budgets (§7.2); backups are hourly database dumps and daily EBS snapshots (§8.2); the S3 menu fallback and the CDN purge are removed. Every earlier statement superseded by D-95 is rewritten below.
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
-**Legal note:** Section 9 summarises Indian requirements as I understand them. It is not legal advice. Counsel must confirm it before launch.
+**Legal note:** Section 9 summarises Indian requirements as I understand them. It is not legal advice. There is no counsel review for the 10–15 restaurant pilot (D-96, R29); counsel confirms it before Menuly scales. The laws apply regardless of size.
 
 ---
 
@@ -26,7 +26,7 @@
 | M4 | Alerts by email through SNS: the uptime alarm, two EC2 status alarms, the on-instance check (`menuly-watch`: disk, memory, failed services, backup age, certificates, API 5xx rate, application alerts) and AWS Budgets; no custom metrics beyond the uptime metric and no dashboard (D-95) | 6.1, 7 |
 | M5 | Uptime check outside the application (scheduled Lambda every 5 min, all pilot restaurants; D-92), hourly propagation probe, daily reconciliation job | 5.5 |
 | M6 | Caddy access logs (in the journal, archived daily to S3 in `ap-south-1`); nightly roll-up into Postgres; `/q/{code}` served uncached so the API logs every QR redirect | 5.4 |
-| M7 | Error tracking for API, worker and dashboards: application logs always; Sentry free plan only if D-26 checks pass | 7.1 |
+| M7 | Error tracking for API, worker and dashboards: application logs only; no Sentry in the pilot (D-26, R29) | 7.1 |
 | M8 | CloudTrail enabled; PostgreSQL connection and DDL logging to the journal; a break-glass procedure for direct database access | 7.4 |
 | M9 | Google Sheets workbook on the company Workspace account (plan per D-48) with roster, time log, support log, QR placements, field tests, usability sessions, interviews; data validation | 5.6 |
 | M10 | GitHub labels and issue templates (bug, incident, engineer intervention, pilot feedback) | 5.7 |
@@ -335,8 +335,8 @@ A **programme summary** row aggregates all restaurants (medians and counts) and 
 ### 7.1 Error tracking (D-26, confirmed in R5 — conditional on verification, doc 11 §A)
 
 - **The application logs** (journald, archived to S3) are always the primary source for backend errors; alerts come from §7.2.
-- **Sentry free Developer plan** is added for stack traces, grouping and frontend errors **only if** its quota, terms and privacy settings are verified (doc 11 §A). No paid plan without founder approval.
-- If Sentry is not used: dashboards and the public menu send errors to a small `/api/client-errors` endpoint that writes structured logs (rate-limited, no identifiers).
+- **No Sentry in the pilot** (D-26, founder's choice in R29): errors are found in the application logs only. Sentry is reconsidered after the pilot.
+- Dashboards and the public menu send errors to a small `/api/client-errors` endpoint that writes structured logs (rate-limited, no identifiers).
 - Public-menu errors never carry user identifiers: only release, route, browser family and error fingerprint.
 
 ### 7.2 Alerts (→ SNS → email to the primary support contact and the founder; D-95)
@@ -426,7 +426,7 @@ All pilot data can be exported without vendor tools:
 
 ## 9. Privacy and legal requirements in India
 
-Counsel must confirm everything in this section before launch. No compliance claims are made until then.
+Counsel confirms everything in this section before Menuly scales beyond the pilot (D-96, R29); there is no counsel review for the pilot. No compliance claims are made.
 
 ### 9.1 Personal data inventory
 
@@ -479,7 +479,7 @@ Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light
 | CloudTrail (management trail; `GetObject` data events on `logs/` only) | Management events: no charge; few data events | ~0.01 |
 | Database dumps (14 days) and EBS snapshots (7) | ~2 GB of dumps; incremental snapshots | ~0.5 (in doc 10 §0) |
 | SNS email | Few hundred messages | ~0 |
-| Sentry Developer plan (if D-26 checks pass) | Expected 200–3,000 errors/month with public-menu sampling | **0** (no paid plan without approval) |
+| Sentry | Not used in the pilot (D-26, R29) | **0** |
 | Google Workspace (D-48) | 2–3 seats on the lowest suitable plan | Reported ₹99–270 per seat per month + GST, to verify (doc 11 §D); outside AWS |
 | GitHub | Existing account | 0 extra |
 | **AWS observability total** | | **about 1 per month** (about 7–10 under D-92 and 24–35 before D-91) |
@@ -513,10 +513,10 @@ Cost risks to avoid: re-adding CloudWatch Logs for the application, a browser-ba
 | First pilot collects only restaurant-level QR opens and menu visits | **Confirmed** (D-23) |
 | Pilot Operations Owner runs weekly reporting and completeness checks | **Confirmed** (D-69) |
 | Company-managed Google account owns the workbook | **Confirmed** (D-72); plan: cheapest verified plan with 2–3 seats, **confirmed** (D-48), price to verify before purchase |
-| Error tracking: Sentry free plan if its terms, quota and data location are verified, else the application logs only | **Confirmed** (D-26, amended by D-95); verification pending |
+| Error tracking: application logs only; no Sentry in the pilot | **Confirmed** (D-26, decided R29) |
 | Unique visitors in later stages: device-local first-visit flags, only after legal review | **Confirmed** (D-23 B); legal review is a gate |
 | Log retention 180 days (14 in journald + daily S3 archives, D-95); audit/approvals ≥ 3 years | **Confirmed as working values** (D-49); final values after counsel |
-| Legal review of §9 | **Launch prerequisite**, arranged by the founder (D-71) |
+| Legal review of §9 | **Before scaling**, not before the pilot launch (D-71 amended by D-96, R29) |
 | Out-of-hours emergency contact for S1 alerts: the founder by phone, tested before launch | **Confirmed** (D-47) |
 | Monitoring and alerting (now the §7.2 set), incident procedures, cost tags, monthly cost review, AWS Budgets | **Confirmed** (D-78, amended by D-95) |
 | Language usage and dish-detail browsing answered through interviews only; no such analytics in the first pilot | **Confirmed** (D-23) |

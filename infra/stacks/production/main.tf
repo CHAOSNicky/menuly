@@ -30,9 +30,9 @@ provider "aws" {
   allowed_account_ids = [var.account_id]
   default_tags {
     tags = {
-      app        = "menuly"
-      env        = "production"
-      managed-by = "opentofu"
+      project     = "menuly"
+      environment = "production"
+      managed-by  = "opentofu"
     }
   }
 }

@@ -135,7 +135,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-4.4 **Price entries** **[C]** D-14, D-43: each item has 1–6 entries, each with a label and an amount in paise, or `price_on_request`. Labels come from the standard list (Half, Full, Regular, Large, Plate, Single, Double) or are restaurant-defined free text, and are shown as chosen. Every entry needs a valid price: an amount above ₹0. A single entry may be unlabelled (a plain price); with 2–6 entries every entry has a label. Entries are display-only and never selectable.
 - FR-4.5 Restaurant tax display setting: `inclusive`, `exclusive`, `not_specified`, shown as a note on the public menu. **[C]** D-14
 - FR-4.6 Dietary classification: veg, non-veg or egg, shown with shape + colour + text. "Jain-friendly" and "Vegan" are extra attributes set only when the restaurant confirms them (owner approval). **[C]** D-16
-- FR-4.7 Allergens from a centrally maintained, reviewed list — the FSSAI labelling groups: cereals containing gluten, crustaceans, milk, eggs, fish, peanuts, tree nuts, soybeans, sulphites (≥ 10 mg/kg); counsel confirms the list against current regulations — with three states **[C]** D-16:
+- FR-4.7 Allergens from a centrally maintained, reviewed list — the FSSAI labelling groups: cereals containing gluten, crustaceans, milk, eggs, fish, peanuts, tree nuts, soybeans, sulphites (≥ 10 mg/kg); counsel's check of the list against current regulations is deferred until Menuly scales beyond the pilot (D-96, R29) — with three states **[C]** D-16:
   - `contains` — one or more tracked allergens selected;
   - `none_confirmed` — restaurant explicitly confirms none of the tracked allergens;
   - `not_provided` — information not provided or not confirmed (the default).
@@ -186,7 +186,7 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 - FR-7.7 One primary photo per item. **[C]**
 - FR-7.8 Image-integrity checklist recorded on every version: actual dish; no added/removed ingredients; no enlarged portions; no material change in appearance; no synthetic imagery. **[C]**
 - FR-7.9 Upload validation: size limit at upload, magic-byte sniff, full decode with pixel limit, metadata stripped on derivatives, HEIC accepted. **[C]**
-- FR-7.10 **[C]** D-22: a photography agreement is signed before a shoot (usage rights, ownership or licensing, editing permissions, permitted publication). Payment status and usage-rights status are recorded separately. Photos may be uploaded and reviewed before payment but are not published until payment and usage-rights requirements are met; any exception needs explicit founder approval and an audit record. Restaurant ownership after payment is **business intent only**, subject to the signed agreement and counsel. Restaurant-supplied photos need the restaurant's recorded rights confirmation with evidence (e.g. accepted onboarding terms); no payment gate unless editing is a paid service. **[C]** D-22
+- FR-7.10 **[C]** D-22 (amended by D-96, R29: **no written photography agreement and no counsel review in the pilot**; both before scaling; how usage rights are recorded for Menuly-shot photos in the pilot is open, doc 07 §2.4): a photography agreement is signed before a shoot (usage rights, ownership or licensing, editing permissions, permitted publication). Payment status and usage-rights status are recorded separately. Photos may be uploaded and reviewed before payment but are not published until payment and usage-rights requirements are met; any exception needs explicit founder approval and an audit record. Restaurant ownership after payment is **business intent only**, subject to the signed agreement and counsel. Restaurant-supplied photos need the restaurant's recorded rights confirmation with evidence (e.g. accepted onboarding terms); no payment gate unless editing is a paid service. **[C]** D-22
 - FR-7.11 Previews in the restaurant dashboard plus expiring signed preview links; approval only in the dashboard or through the D-12 external-approval process. **[C]** D-21
 - FR-7.12 Items may go live without a photo using a neutral graphic placeholder; never a stock or AI image. **[C]** D-52
 - FR-7.13 Derivatives are WebP with JPEG fallback; AVIF only by a later founder decision after benchmarks. **[C]** D-30
@@ -218,7 +218,7 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 - FR-9.8 The first successful full publish records `first_published_at` and starts the 30-day trial. **[C]** D-05
 - FR-9.10 Emergency correction: a Menuly Admin corrects a wrong or harmful menu by fast update or publication rollback; it reaches visitors within about a minute (browser cache ≤ 30 s). There is no CDN and therefore no cache purge in phase 1. **[C]** D-46, amended by D-95 (R27, confirmed R28)
 - FR-9.11 Daily price digest: each morning the Owner receives an email listing the previous day's price changes made by Staff and Managers (item, label, old and new price, who, when); no email on days without such changes. **[C]** D-41 (R25); schedule **[R]**
-- FR-9.12 Restaurant emergency path: Owners and Managers can hide an item already on the public menu instantly with a fast update (item visibility), and every restaurant role can mark it unavailable with the "hide" display rule; Menuly then corrects the content, publishes after Owner approval and purges the cache if needed (FR-9.10). **[C]** D-94; role assignment **[R]**
+- FR-9.12 Restaurant emergency path: Owners and Managers can hide an item already on the public menu instantly with a fast update (item visibility), and every restaurant role can mark it unavailable with the "hide" display rule; Menuly then corrects the content and publishes after Owner approval; no cache purge exists or is needed (browser cache ≤ 30 s, D-46 amended by D-95). **[C]** D-94; role assignment **[R]**
 - *(FR-9.9 is not used; requirement IDs are stable and never renumbered.)*
 
 **AC**
@@ -234,7 +234,7 @@ Requirements unchanged from the original PRD: uploads become draft imports; verb
 - FR-10.4 Price entries shown as labelled amounts or "Price on request", with the tax display note. **[C]**
 - FR-10.5 No cart, add buttons, quantity or selection controls. **[C]**
 - FR-10.6 No stock or AI-generated food images. **[C]** D-66. Items without an approved photo shown with a neutral graphic placeholder. **[C]** D-52
-- FR-10.7 Footer: privacy notice, allergen disclaimer **[C]** (wording after legal review); small "Powered by Menuly" mark linking to `menuly.co.in` **[C]** D-38.
+- FR-10.7 Footer: privacy notice, allergen disclaimer **[C]** (Menuly's own plain wording in the pilot, no compliance claim; counsel review before scaling, D-96, R29); small "Powered by Menuly" mark linking to `menuly.co.in` **[C]** D-38.
 - FR-10.8 Manual language selector (English, Kannada, Hindi, Tamil) and an offers section with display-only offers (FR-4.15) in the thin release **[C]** D-53, D-20. **Later in Phase 1:** search, filters, other featured sections, templates 3–5.
 - FR-10.9 Indexable by default with a per-restaurant setting; paused or unpublished menus are never indexed. **[C]** D-34
 - FR-10.10 A paused restaurant's QR and subdomain show a neutral paused page (no menu, no other restaurant, no error). **[C]** D-04
@@ -292,7 +292,7 @@ Capability-based authorization; tenant isolation; mandatory internal 2FA; option
 Hourly database dumps and daily volume snapshots, monthly long-term copies, restore drills before launch. During an outage of the single server the menu is unavailable; short downtime for deploys, patching and recovery is accepted in phase 1 (D-95, R27, confirmed R28; the 24-hour stale menu of D-46 and the fallback of D-86 no longer apply). Availability target 99.5% monthly during pilot (D-65).
 
 ### 6.6 Privacy **[C]**
-Minimal customer data (D-23); legal review before launch (D-71); no compliance claims based on technical controls alone.
+Minimal customer data (D-23); legal review before Menuly scales beyond the 10–15 restaurant pilot, not before the pilot launch (D-71 amended by D-96, R29); no compliance claims based on technical controls alone.
 
 ### 6.7 Observability **[C]**
 As in doc 09: event IDs, server timestamps, restaurant IDs, actor and role, source app, release version; alerts tested before launch.

@@ -2,6 +2,8 @@
 
 **Status:** Rewritten on 2026-12-11 for the founder's instruction R27: total AWS cost **below ₹4,000 a month**, no staging environment, cut everything a browse-only digital menu does not need in phase 1, downtime and very low latency are not concerns, and Claude decides without asking. The design below is **D-95**, decided under that delegation (first **Delegated**, then **confirmed by the founder in R28**, 2026-12-12). It supersedes the D-24 direction and the decisions that depended on it (staging, RDS, ECS, CloudFront, the origin-resilience designs); the register lists each change. The R26 version of this document is archived as [`archive/10-aws-infrastructure-options-r26.md`](archive/10-aws-infrastructure-options-r26.md).
 
+**R29 (2026-12-12):** the founder set the pilot at **10–15 restaurants** (was 5–10, D-29 amended); the Expected estimate below is recalculated for 15 restaurants. The founder **accepted the QR-6 availability risk** of §7 (one input to V7; V7 itself is not completed).
+
 **Not completed:** cost verification in the AWS Pricing Calculator for this configuration (V1, reopened for R27) and every technical validation gate (V2–V7). **Nothing is provisioned or bought.** Applying the code waits for T1 (P7 AWS account, P8 domain) and P9 (protected GitHub `production` environment).
 
 **Region:** AWS Mumbai `ap-south-1` (D-59). **All figures are estimates** (USD per month, on-demand unless stated, before 18 % GST); unit prices are those already used in the earlier V1 runs where the item existed, otherwise general AWS pricing knowledge marked ≈.
@@ -27,7 +29,7 @@
 | Infrastructure code | OpenTofu: a `bootstrap` stack (state bucket) and one `production` stack. State in S3 with SSE-S3 and versioning; it holds no secret (the database password is generated on the instance) |
 | Commitment | A **1-year EC2 Instance Savings Plan, no upfront**, for the `t4g.small` at pilot launch, after V3 confirms the size (about 62 USD over 12 months). No other commitment |
 
-**Estimate (Expected pilot usage, §1):**
+**Estimate (Expected pilot usage, §1; 15 restaurants since R29):**
 
 | Line item | USD/month |
 |---|---|
@@ -35,36 +37,36 @@
 | gp3 root volume 30 GB | 2.7 |
 | Elastic IP (public IPv4, 730 h) | 3.65 |
 | EBS snapshots, daily, 7 kept (incremental, ≈ 10 GB billed) | ≈ 0.5 |
-| Data transfer out to the internet, 36 GB (D-92 page-weight budget) at ≈ 0.109/GB | ≈ 3.9 |
-| S3 Standard ≈ 35 GB (photos ≈ 25, dumps ≈ 2, logs ≈ 5, releases ≈ 2) + requests | ≈ 1.1 |
+| Data transfer out to the internet, 54 GB (15 restaurants, D-92 page-weight budget) at ≈ 0.109/GB | ≈ 5.9 |
+| S3 Standard ≈ 50 GB (photos ≈ 38, dumps ≈ 2, logs ≈ 7, releases ≈ 2) + requests | ≈ 1.4 |
 | Route 53 hosted zone + queries | ≈ 0.6 |
 | SES | ≈ 0.1 |
 | CloudWatch: 3 alarms, 1 custom metric, uptime function logs (7 days) | ≈ 0.7 |
 | Lambda + EventBridge Scheduler (8,640 checks) | ≈ 0.05 |
 | SNS email, SSM Parameter Store standard, AWS-managed KMS keys, Data Lifecycle Manager, CloudTrail management trail (first copy), Budgets (1) | ≈ 0 |
 | CloudTrail `GetObject` data events on `logs/` | ≈ 0.01 |
-| **Total, Expected** | **≈ 18.5 USD ≈ ₹2,180 with 18 % GST at ₹100/USD** |
+| **Total, Expected** | **≈ 20.8 USD ≈ ₹2,450 with 18 % GST at ₹100/USD** (R27 figure for 10 restaurants: ≈ 18.5 USD ≈ ₹2,180) |
 
 | Case | USD before GST | ₹ with GST |
 |---|---|---|
-| Expected, Savings Plan (above) | ≈ 18.5 | ≈ 2,180 |
-| Expected, On-Demand (before the Savings Plan) | ≈ 21.5 | ≈ 2,540 |
-| High (double traffic and storage), Savings Plan | ≈ 23.5 | ≈ 2,770 |
-| Upgrade to `t4g.medium` (Savings Plan ≈ 0.0142/h), Expected | ≈ 23.7 | ≈ 2,800 |
+| Expected, Savings Plan (above) | ≈ 20.8 | ≈ 2,450 |
+| Expected, On-Demand (before the Savings Plan) | ≈ 23.8 | ≈ 2,810 |
+| High (double traffic and storage), Savings Plan | ≈ 28.0 | ≈ 3,300 |
+| Upgrade to `t4g.medium` (Savings Plan ≈ 0.0142/h), Expected | ≈ 26.0 | ≈ 3,070 |
 | **Target ceiling (D-95)** | **≤ 33.9** | **< 4,000** |
 
 The planning rate stays **₹100/USD** with **18 % GST** (D-92 convention). Free tiers stay outside the baseline (the always-free 100 GB/month of data transfer out would remove the transfer line entirely). The earlier configuration was ≈ 50 USD (₹5,900) including staging; the saving comes from removing RDS (≈ 14.7), staging (≈ 5.5), CloudFront (≈ 7.2, replaced by ≈ 3.9 of direct transfer), the observability stack (≈ 6.4 → ≈ 0.8), Secrets Manager, the KMS keys and ECR.
 
-## 1. Workload assumptions (pilot, 5–10 restaurants)
+## 1. Workload assumptions (pilot, 10–15 restaurants; R29)
 
 | Item | Assumption |
 |---|---|
-| Public menu traffic | ~300 menu visits per restaurant per day; ≤ 400 KB transferred per visit (D-92 item 6), 36 GB/month Expected |
+| Public menu traffic | ~300 menu visits per restaurant per day; ≤ 400 KB transferred per visit (D-92 item 6); 3.6 GB per restaurant a month, 54 GB/month Expected for 15 restaurants |
 | Dashboard traffic | A few hundred API requests per restaurant per day |
 | API | Go binary; ≈ 150–250 MB resident |
 | Worker | Image validation and renditions with libvips (HEIC up to 50 MP), one job at a time, memory-capped by systemd; the largest consumer |
 | Database | < 2 GB data; `shared_buffers` 256 MB; ≤ 20 connections |
-| Storage | ~20–30 GB of photos (originals, masters, renditions) in S3; renditions (≈ 3 GB) also on the instance disk |
+| Storage | ~30–40 GB of photos for 15 restaurants (originals, masters, renditions) in S3; renditions (≈ 4–5 GB) also on the instance disk |
 
 Memory on `t4g.small` (2 GiB plus 2 GiB swap): PostgreSQL ≈ 400 MB, API ≈ 250 MB, Caddy ≈ 50 MB, OS ≈ 300 MB, worker capped at 900 MB. V3 measures it with the D-83 photo batch; if the batch or the API p95 fails, the instance moves to `t4g.medium` (§3, still below the target).
 
@@ -99,7 +101,7 @@ EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─
 
 ## 3. Cost notes
 
-- **Target (D-95):** the whole AWS bill, including GST, stays **below ₹4,000 a month** at Expected usage, at ₹100/USD: **≤ 33.9 USD before GST**. The estimate (≈ 18.5) leaves room for traffic growth and the `t4g.medium` upgrade.
+- **Target (D-95):** the whole AWS bill, including GST, stays **below ₹4,000 a month** at Expected usage, at ₹100/USD: **≤ 33.9 USD before GST**. The estimate (≈ 20.8 for 15 restaurants) leaves room for traffic growth and the `t4g.medium` upgrade.
 - **AWS Budgets:** one monthly cost budget of **33 USD** (pre-tax amounts), alerts at 50 % actual (≈ the Expected bill, early warning), 80 % actual and 100 % forecast, to the alert address (D-47).
 - **Savings Plan:** bought at pilot launch after V3; if V3 moves the instance to `t4g.medium`, the plan is bought for that size instead.
 - **What would raise the bill:** traffic far above the page-weight budget (≈ 0.11 USD per extra GB), photo storage growth (0.025 USD/GB), a second instance, or re-adding a CDN, a managed database or staging. Each is a phase-2 decision (§8).
@@ -153,7 +155,7 @@ EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─
 |---|---|
 | Exposure | Only ports 80 and 443; HTTP redirects to HTTPS; HSTS on all hosts; database not on the network |
 | TLS keys | Generated and kept by Caddy on the instance (`/var/lib/caddy`, mode 0700); never in GitHub, OpenTofu state or S3 (D-87) |
-| On-demand TLS abuse | Caddy asks the API before issuing a certificate; only existing restaurant slugs (and retired slugs that redirect) are allowed; Let's Encrypt rate limits (50 certificates per registered domain per week) cover 5–10 restaurants with wide margin |
+| On-demand TLS abuse | Caddy asks the API before issuing a certificate; only existing restaurant slugs (and retired slugs that redirect) are allowed; Let's Encrypt rate limits (50 certificates per registered domain per week) cover 10–15 restaurants with wide margin |
 | Secrets | SSM `SecureString`; the database password is generated on the instance at first boot and stored there and in SSM, never in OpenTofu state |
 | Tenant isolation | Unchanged (PostgreSQL row-level security, ADR-002) |
 | Identity | IAM Identity Center with MFA for people; GitHub OIDC role limited to the release prefix and the `Menuly-Deploy` document on the production instance (D-74) |
@@ -186,7 +188,7 @@ Executed during the **pre-launch rehearsal** on the production environment with 
 | No staging | A change reaches production after local and CI tests only | Expand/contract migrations, automatic switch-back on a failed readiness check, quick rollback, deploys outside support hours for risky changes; a restored dump can be used locally to rehearse migrations |
 | No CDN | Visitors far from Mumbai see more latency; no edge caching or shielding | Accepted (R27); pilot is in Bengaluru; long-lived caching of static files and renditions; compression |
 | No menu fallback during an outage | A public menu and its QR link fail while the instance is down (D-86 superseded) | Accepted (R27) |
-| Availability target QR-6 (≥ 99.5 % a month, D-65) | About 3.6 h of downtime a month is allowed; one full rebuild (up to 4 h) would miss it | Reboot and automatic recovery take minutes; a miss is recorded and reviewed with the founder (doc 08) |
+| Availability target QR-6 (≥ 99.5 % a month, D-65) | About 3.6 h of downtime a month is allowed; one full rebuild (up to 4 h) would miss it. The 4 h is the RTO ceiling, not the expected work: the technical steps (OpenTofu replace, first-boot installs, deploy, restore of a < 2 GB dump, photo re-sync, certificates) take roughly 30–60 min; the rest is a margin for noticing the alert (for example at night), diagnosing and deciding | **Accepted by the founder (R29).** Reboot and automatic recovery take minutes; a miss is recorded and reviewed with the founder (doc 08) |
 | API and worker share the instance role | A compromised process could use the other's AWS permissions | The role is narrow (one bucket's prefixes, one parameter path, SES, SNS); separate Unix users and systemd sandboxing |
 | On-demand TLS | Certificate issuance depends on Let's Encrypt being reachable on first visit to a new restaurant subdomain | Caddy issues the certificate when the restaurant is created (warm-up request in the onboarding checklist) |
 | Burstable CPU | Credit exhaustion during photo batches slows everything | Worker runs one job at a time at low priority (`Nice=10`); V3 with an empty credit balance |
