@@ -47,7 +47,7 @@ All boxes labelled Caddy are one Caddy process on the same EC2 instance (D-95).
 
 | Deployable | Tech | Hosting | Notes |
 |---|---|---|---|
-| `services/api` mode `serve` | Go | systemd service `menuly-api` on the EC2 `t4g.small` instance, `127.0.0.1:8080` (D-95; V1 reopened, V2–V7 not completed) | Stateless HTTP API for all apps; `/health/live` and `/health/ready` (**[C]** D-84) |
+| `services/api` mode `serve` | Go | systemd service `menuly-api` on the EC2 `t4g.small` instance, `127.0.0.1:8080` (D-95; V1–V7 not completed) | Stateless HTTP API for all apps; `/health/live` and `/health/ready` (**[C]** D-84) |
 | `services/api` mode `worker` | Go, same binary | systemd service `menuly-worker` on the same instance, separate Unix user, memory-capped, low CPU priority (D-95; V3 benchmark not completed) | Background jobs on a Postgres-backed queue |
 | `apps/public-menu` | React + TS, Vite | Files on the instance, served by Caddy | Strict size budget; SPA with pre-rendered fallback page (**[C]** D-32) |
 | `apps/restaurant-dashboard` | React + TS, Vite | Files on the instance, served by Caddy | Mobile-first for price/availability and approvals; English and Kannada UI (**[C]** D-28) |
@@ -159,7 +159,7 @@ DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: colum
 ## 7. Approval, publishing and fast updates **[C]** D-11, D-13, D-62, D-63
 
 ### 7.1 Concepts
-- **Approved revision:** governed content the owner (or the Menuly team, for languages it approves) has approved. Approval never changes the public menu.
+- **Approved revision:** governed content the Owner or a Manager (or the Menuly team, for languages it approves) has approved. Approval never changes the public menu.
 - **Published baseline** (`publications`): created only by an explicit **full publish** by an authorized internal user. It freezes, for every item, which approved revision, photo version and branding revision are published, plus basic fields (D-44). It is internal (never served directly) and immutable.
 - **Public snapshot** (`public_snapshots`): the JSON document customers receive. Always rendered from exactly one baseline plus the current fast-update fields. Immutable and versioned. `restaurants.current_public_snapshot_id` points to the live one.
 
@@ -235,9 +235,9 @@ Postgres-backed queue (River) **[R]**: transactional enqueue, retries, unique/de
 | `notify.price_digest` | Daily 07:00 IST **[R]**: emails each Owner the previous day's price changes made by Staff and Managers, read from the audit log; nothing sent when there were none (**[C]** D-41) |
 | `ops.propagation_probe` | Hourly |
 | `ops.reconciliation` | Daily 04:00 IST |
-| `ops.traffic_rollup` | Nightly: daily public-menu request counts from the Caddy access logs (replaces the CDN log roll-up, D-95) |
+| `ops.traffic_rollup` | Nightly: daily public-menu request counts from the Caddy access logs (D-95) |
 | `ops.weekly_report` | Monday 06:00 IST |
-| `billing.trial_dates` | On first publish: records trial dates. Daily: sends reminders before the trial ends; **pauses the public menu automatically at day 30** unless a subscription is recorded (no extensions); at the end of the recovery period closes restaurant users' dashboard access (sessions revoked, login shows a paused notice) and keeps the menu paused (Menuly Admin can reactivate, which restores access; D-04b amended R25); starts a 7-day grace period for a lapsed paid subscription (menu live, owner notices) and then pauses (**[C]** D-04). Each pause renders a paused-state snapshot and is audited |
+| `billing.trial_dates` | On first publish: records trial dates. Daily: sends reminders before the trial ends; **pauses the public menu automatically at day 30** unless a subscription is recorded (no extensions); at the end of the recovery period closes restaurant users' dashboard access (sessions revoked, login shows a paused notice) and keeps the menu paused (a Menuly Admin can reactivate, which restores access; D-04b); starts a 7-day grace period for a lapsed paid subscription (menu live, owner notices) and then pauses (**[C]** D-04). Each pause renders a paused-state snapshot and is audited |
 | `publishing.offer_window` | An offer's `valid_from` or `valid_to` passes: renders a new public snapshot from the current baseline so the offer appears or disappears (**[C]** D-20; mechanism **[R]**) |
 
 Failed jobs are visible in the admin dashboard with retry/discard actions.
@@ -286,7 +286,7 @@ REST + JSON, contract-first OpenAPI 3.1 with generated TS client and Go types; R
 Vite + React + TS apps; shared packages `api-client`, `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for Owners and Managers; Staff see only availability and price screens (**[C]** D-41). Both dashboards ship English and Kannada UI strings through the `i18n` package, with a language switch per user (**[C]** D-28). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53), an offers section (D-20) and a footer "Powered by Menuly" mark (D-38); indexing follows the per-restaurant setting, and paused or unpublished menus send `noindex` (D-34).
 
 ## 14. Infrastructure
-D-95 and the AWS operations decisions D-74–D-78 are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory validation gates V1–V7 (V1 reopened for D-95; V2–V7 not completed). Environments: `local` (docker compose: Postgres, SeaweedFS as S3-compatible storage for local development and integration tests only, **[C]** D-88; Mailpit) and `production`; no staging (D-95). Recovery: hourly `pg_dump` to S3 kept 14 days and daily EBS snapshots kept 7, RPO ≤ 1 h, RTO ≤ 4 h (D-27). Deployment: a release package with its SHA-256 in S3, run by the SSM document `Menuly-Deploy` after manual production approval; migrations (expand/contract, D-75) run before the switch; readiness is required within 60 s, otherwise the previous release is restored automatically; a few seconds of downtime per deploy is accepted. Recovery from instance failure: EC2 automatic recovery, a reboot alarm and a rebuild runbook (`infra/README.md`).
+D-95 and the AWS operations decisions D-74–D-78 are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory validation gates V1–V7 (not completed). Environments: `local` (docker compose: Postgres, SeaweedFS as S3-compatible storage for local development and integration tests only, **[C]** D-88; Mailpit) and `production`; no staging (D-95). Recovery: hourly `pg_dump` to S3 kept 14 days and daily EBS snapshots kept 7, RPO ≤ 1 h, RTO ≤ 4 h (D-27). Deployment: a release package with its SHA-256 in S3, run by the SSM document `Menuly-Deploy` after manual production approval; migrations (expand/contract, D-75) run before the switch; readiness is required within 60 s, otherwise the previous release is restored automatically; a few seconds of downtime per deploy is accepted. Recovery from instance failure: EC2 automatic recovery, a reboot alarm and a rebuild runbook (`infra/README.md`).
 
 ## 15. Observability and operations
 See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
