@@ -1,6 +1,6 @@
 # Menuly — Project Overview and Handover (Current State)
 
-**Last updated:** 2026-12-13, after the founder's **R30 answers**: pilot restaurants get the standard 30-day trial from their first publication, then the automatic pause unless subscribed (D-93); no usage-rights record for Menuly-shot photos in the pilot (D-22); a personal AWS account named Menuly (D-98); onboarding starts when the application is finished. T1 progress: AWS account created (activation pending), domain registered, ruleset on `main` and the work merged, Workspace addresses created. Open: the region (the founder plans Hyderabad, D-59 says Mumbai, Q-R30-1). Earlier: R29 (D-96 to D-98), D-95 confirmed in R28.
+**Last updated:** 2026-12-13, after the founder's **R31 answers**: Mumbai kept (D-59); `main` is the default branch; the `production` environment and Actions settings done. R30: pilot restaurants get the standard 30-day trial (D-93); no usage-rights record for Menuly-shot photos (D-22); personal AWS account named Menuly (D-98); onboarding after the application is finished. Earlier: R29 (D-96 to D-98), D-95 confirmed in R28.
 **Purpose:** the current project overview and handover for anyone (person or Claude session) joining the project. It replaces the original founder handover as the starting point.
 **Authority:** [`07-decision-register.md`](07-decision-register.md) is the authoritative source for decision status. If this overview and the register ever differ, the register wins and this document must be corrected.
 **History:** the original founder handover ("Menu Content Studio — Product & Engineering Handover") is preserved verbatim in [`archive/00-handover-original.md`](archive/00-handover-original.md). What changed since then is listed in the changelog at the end and in the register §3. [`01-discovery-review.md`](01-discovery-review.md) is kept as a historical review.
@@ -15,30 +15,28 @@
 
 ---
 
-## 0. Start here (state on 2026-12-13, R30)
+## 0. Start here (state on 2026-12-13, R31)
 
 **Where things stand**
-- **Repository:** `CHAOSNicky/menuly` is **public** (D-97): never commit a secret, private key, personal contact detail, `.env` or `dev/seaweedfs/s3.json`. `main` holds all work (PR #1 and #3 merged, R30) and is protected by the ruleset `main` (pull request, the four CI checks, no force push, no deletion). Work continues on `claude/awesome-sagan-zkbsm5` and reaches `main` by pull request. **To do by the founder:** make `main` the default branch (GitHub settings; this session cannot change it).
+- **Repository:** `CHAOSNicky/menuly` is **public** (D-97): never commit a secret, private key, personal contact detail, `.env` or `dev/seaweedfs/s3.json`. `main` holds all work (PR #1 and #3 merged, R30) and is protected by the ruleset `main` (pull request, the four CI checks, no force push, no deletion). Work continues on `claude/awesome-sagan-zkbsm5` and reaches `main` by pull request. `main` is the default branch (R31).
 - **Done:** T0, T2, T3 code (checked without AWS). R29 and R30 answers recorded (register §2.4).
 - **T1 progress (R30, reported by the founder; evidence not yet checked):** AWS account created, activation pending (up to 24 h); `menuly.co.in` registered, not yet in Route 53; Workspace addresses `alerts@`, `admin@`, `nicky@`, `support@` created.
 - **Decided:** every founder decision; D-95 infrastructure (estimate ≈ 20.8 USD ≈ ₹2,450/month for 15 restaurants); pilot of 10–15 restaurants on the standard trial (D-93); legal work before scaling (D-96).
-- **Not done:** the rest of P7 (root MFA, Identity Center, billing settings), P8 (hosted zone and name servers), P9 (`production` environment, default branch), V1, the first `tofu apply`, T4–T15, gates V1–V7 and G1, G3–G8.
+- **P9 (R31):** `production` environment and Actions settings done (reported; screenshot pending).
+- **Not done:** the rest of P7 (root MFA, Identity Center in `ap-south-1`, billing settings; after AWS activates the account), P8 (hosted zone and name servers), V1, the first `tofu apply`, T4–T15, gates V1–V7 and G1, G3–G8.
 
 **Next steps, in order**
-1. Founder answers Q-R30-1 (region).
-2. Founder sets `main` as the default branch and creates the `production` environment (doc 12 P9).
-3. After AWS activation: founder finishes P7 and sends the evidence.
-4. Founder finishes P8: copy the Workspace DNS records into a new Route 53 hosted zone, then switch the name servers; sends the evidence.
-5. V1: the estimate in the AWS Pricing Calculator for the confirmed region, exports in `prep/v1-evidence/r29-inputs/`, accepted by the founder.
-6. New session: first `tofu apply` by the founder (`infra/README.md` "First apply"), then the GitHub variables and the cost-allocation tags.
-7. Founder authorizes T4 onward; build T4 → T13; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
+1. After AWS activation: founder finishes P7 and sends the evidence.
+2. Founder finishes P8: copy the Workspace DNS records into a new Route 53 hosted zone, then switch the name servers; sends the evidence.
+3. V1: the estimate in the AWS Pricing Calculator for Mumbai `ap-south-1`, exports in `prep/v1-evidence/r29-inputs/`, accepted by the founder.
+4. New session: first `tofu apply` by the founder (`infra/README.md` "First apply"), then the GitHub variables and the cost-allocation tags.
+5. Founder authorizes T4 onward; build T4 → T13; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
 
 **Open questions for the founder (register §2.4)**
-1. Q-R30-1: Hyderabad (`ap-south-2`) or Mumbai (`ap-south-1`, D-59)? The code and the estimate use Mumbai.
-2. The subscription price, if a pilot restaurant is to stay live after its day 30.
-3. T4 authorization (recommended after the first apply).
+1. The subscription price, if a pilot restaurant is to stay live after its day 30.
+2. T4 authorization (recommended after the first apply).
 
-**When to start a new session:** start a new session for the first `tofu apply` once P7, P8, P9 and V1 are done and checked; start another for T4 once the founder authorizes it. Each new session starts from this section and the register.
+**When to start a new session:** start one new session when the founder resumes after AWS activation (planned 2026-12-14): it checks the P7, P8, P9 and V1 evidence, records V1 and guides the first `tofu apply`. Start another for T4 once the founder authorizes it. Each new session starts from this section and the register.
 
 ## 1. How to work on this project
 
@@ -229,7 +227,7 @@ AI image enhancement with human approval; automated background replacement withi
 | Frontend | React + TypeScript (Vite) | Confirmed (D-58) |
 | Database | PostgreSQL | Confirmed (D-58) |
 | Storage and delivery | One private S3 bucket; no CDN in phase 1 (Caddy on the instance serves files and photos) | D-58 amended by D-95 (R27, confirmed R28) |
-| Region | AWS Mumbai `ap-south-1`; the founder plans Hyderabad `ap-south-2` (R30, open question Q-R30-1) | Confirmed (D-59); change open |
+| Region | AWS Mumbai `ap-south-1` (kept by the founder in R31 after considering Hyderabad) | Confirmed (D-59, R31) |
 | Cache | Redis only on demonstrated need | Confirmed (D-60) |
 | Repository | Monorepo | Confirmed (D-61) |
 | Local object storage | SeaweedFS for local development and integration tests; production in AWS uses real S3 | Confirmed (D-88) |
@@ -294,7 +292,7 @@ Testing strategy: [`06-implementation-plan.md`](06-implementation-plan.md) §3. 
 ## 22. What remains open (full list in the register §2)
 
 No founder decision is open except the four R29 questions; what remains is those questions, gates and verifications, none completed:
-- **Open questions (R30, register §2.4):** Q-R30-1 region (Hyderabad or Mumbai); the subscription price if a pilot restaurant is to stay live after day 30; the T4 authorization.
+- **Open questions (R31, register §2.4):** the subscription price if a pilot restaurant is to stay live after day 30; the T4 authorization.
 - **Founder actions (T1):** P7 AWS account (created, activation pending, R30), P8 domain (registered, not yet in Route 53), P9 GitHub settings (ruleset active and work merged; default branch and `production` environment to do), P10 Workspace (addresses created, R30).
 - **Validation gates (D-95):** V1 Pricing Calculator for the D-95 configuration (**reopened**; it passed in R20 for the superseded one); V2 technical validation; V3 benchmark with PostgreSQL on the instance; V4 recovery and rebuild; V5 database restore with measured RPO/RTO; V6 deploy and rollback; V7 residual risks (the QR-6 risk accepted in R29; the full sign-off open). V2–V6 run in the pre-launch rehearsal.
 - **Deferred until scaling (D-96, R29):** legal review (D-71); photography agreement and its review (D-22); FSSAI allergen list and disclaimer check (D-16); final retention values (D-49, D-31); legal entity name (D-33); later analytics only after legal review (D-23 B).
@@ -359,6 +357,7 @@ Menuly is a multi-tenant SaaS with a managed content service, launching in Benga
 | 2026-12-12 | Founder confirmed D-95 (R28): status Delegated → Confirmed in the register and all documents; ADR-012 marked founder-confirmed. §0 "Start here" added with the state, next steps and the open questions for the next session. No gate completed; nothing provisioned. |
 | 2026-12-12 | Founder's R29 answers recorded: repository public and `main` created (D-97); pilot of 10–15 restaurants (D-29); pilot terms ₹0 for 30 days (D-93); no legal review, photography agreement or company for the pilot, legal work before scaling (D-96); `alerts@` and `admin@` addresses (D-47); application logs only (D-26); Workspace 2 seats (D-48); second Platform Owner named (D-50); QR-6 risk accepted; tags `project` and `environment` and no DNSSEC (D-98, code updated); estimate ≈ ₹2,450 for 15 restaurants; stale CDN, purge and staging text removed from docs 00, 02, 11 and 12. Open: Q-R29-1 to Q-R29-4. Nothing provisioned. |
 | 2026-12-13 | Founder's R30 answers recorded: the standard trial for pilot restaurants (D-93 amended); no usage-rights record for Menuly-shot photos (D-22); personal AWS account named Menuly (D-98); onboarding after the application is finished; T1 progress (account created, domain registered, ruleset active, work merged, Workspace addresses). Hyderabad region raised as Q-R30-1 (D-59 unchanged). Nothing provisioned. |
+| 2026-12-13 | R31: Mumbai kept (Q-R30-1 closed); `main` default branch; `production` environment and Actions settings done. Remaining T1 steps after AWS activation. Nothing provisioned. |
 
 **Main changes from the original handover** (history kept in the archive and in register §3):
 - Name: "Menu Content Studio" → working name "Menuly"; parent domain `menuly.co.in` decided.
