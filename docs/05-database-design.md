@@ -1,6 +1,6 @@
 # 05 — Database Design (PostgreSQL)
 
-**Status:** Part of the documentation approved by the founder in P1 (2026-12-10); the schema itself is a technical recommendation (**[R]**), not a founder decision (doc 12 §1.1). Updated 2026-12-11 after the founder's documentation review (R24) and answers (R25), and for D-95 (R27, confirmed R28: PostgreSQL on the EC2 instance, no CDN, so `cdn_invalidations` is removed; statuses per `07-decision-register.md`). This is a design, not a migration. DDL below is illustrative and will be split into `goose` migrations during implementation. **(D-xx)** references point to the decision in `07-decision-register.md`; no column depends on an open founder decision. Legal gates (doc 07 §2.2) may still change the allergen vocabulary, retention values and agreement fields.
+**Status:** the schema is a technical recommendation (**[R]**), not a founder decision (doc 12 §1.1). It is a design, not a migration: the DDL is illustrative and is split into `goose` migrations during implementation. **(D-xx)** references point to [`07-decision-register.md`](07-decision-register.md). Last updated 2026-12-13. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 
 ---
 
@@ -28,7 +28,7 @@
 -- app_migrator: owns all tables
 -- app_tenant:   RLS enforced, used for tenant-scoped requests
 -- app_platform: BYPASSRLS, used only by internal platform repositories (never by the public read path)
--- app_public:   public read path only (R24 [R]); no BYPASSRLS; SELECT on the allow-listed columns of
+-- app_public:   public read path only [R]; no BYPASSRLS; SELECT on the allow-listed columns of
 --               restaurants, restaurant_slug_history, qr_codes and public_snapshots, with RLS policies (§3.8)
 -- app_readonly: SELECT for support/reporting
 
@@ -74,7 +74,7 @@ CREATE TABLE sessions (
   token_hash   bytea NOT NULL UNIQUE,            -- sha256 of cookie token
   app          text NOT NULL CHECK (app IN ('admin','restaurant')),   -- separate auth boundaries (D-01)
   mfa_verified_at timestamptz,                   -- required before any admin endpoint (D-09), and before any restaurant
-                                                 -- endpoint for a user with an enrolled factor (Owner TOTP, D-36 R25)
+                                                 -- endpoint for a user with an enrolled factor (Owner TOTP, D-36)
   created_at   timestamptz NOT NULL DEFAULT now(),
   last_seen_at timestamptz NOT NULL DEFAULT now(),
   idle_expires_at     timestamptz NOT NULL,
@@ -101,7 +101,7 @@ CREATE TABLE auth_failures (                     -- throttling without Redis
   PRIMARY KEY (key, window_start)
 );
 
--- TOTP: mandatory for every internal user (D-09); optional for Owners, required at every login once enrolled (D-36, R25)
+-- TOTP: mandatory for every internal user (D-09); optional for Owners, required at every login once enrolled (D-36)
 CREATE TABLE totp_factors (
   user_id          uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   secret_encrypted bytea NOT NULL,               -- envelope-encrypted with a KMS/app key
@@ -153,7 +153,7 @@ CREATE TABLE restaurants (
   display_name    text NOT NULL CHECK (char_length(display_name) <= 120),
   kind            text NOT NULL DEFAULT 'test' CHECK (kind IN ('pilot','test','demo','internal')),  -- metrics filter (D-70)
   status          text NOT NULL DEFAULT 'onboarding'
-                  CHECK (status IN ('onboarding','active','paused','churned')),   -- paused: neutral page via QR, data kept (D-04); churned: manual, Menuly Admin (D-31, R25)
+                  CHECK (status IN ('onboarding','active','paused','churned')),   -- paused: neutral page via QR, data kept (D-04); churned: manual, Menuly Admin (D-31)
   timezone        text NOT NULL DEFAULT 'Asia/Kolkata',
   enabled_locales text[] NOT NULL DEFAULT ARRAY['en'],   -- languages offered on the public menu; kn/hi/ta enabled per restaurant (D-53); a language shows only approved translations (D-51)
   unavailable_default text NOT NULL DEFAULT 'show_as_unavailable'
@@ -163,9 +163,9 @@ CREATE TABLE restaurants (
   search_indexable boolean NOT NULL DEFAULT true,  -- D-34 [C]: per-restaurant setting; paused/unpublished menus are noindex regardless
   dashboard_access text NOT NULL DEFAULT 'full' CHECK (dashboard_access IN ('full','read_only','none')),
                                                  -- D-04: read_only while paused (trial ended, paid lapse);
-                                                 -- none after the recovery period or when churned (D-04b, D-31, R25)
+                                                 -- none after the recovery period or when churned (D-04b, D-31)
   dashboard_access_reason text CHECK (dashboard_access_reason IN ('trial_ended','paid_lapse','recovery_ended','churned')),
-  churned_at      timestamptz,                   -- set only by a Menuly Admin (D-31, R25)
+  churned_at      timestamptz,                   -- set only by a Menuly Admin (D-31)
   churn_reason    text CHECK (char_length(churn_reason) <= 500),
   approved_branding_revision_id uuid,            -- latest approved branding (not necessarily published)
   current_publication_id   uuid,                 -- active published baseline
@@ -325,7 +325,7 @@ CREATE TABLE menu_item_price_entries (
   CHECK (label_code IS NULL OR label_custom IS NULL)
 );
 CREATE INDEX ON menu_item_price_entries (item_id, sort_order);
--- Fast updates [R] (R24): an edit changes amount, label or sort_order in place and keeps the entry id; only an entry
+-- Fast updates [R]: an edit changes amount, label or sort_order in place and keeps the entry id; only an entry
 -- the user removes is deleted, and a new entry gets a new id. Offers depend on stable ids (menu_item_revision_offers).
 -- Service rule + deferred constraint trigger (D-43 [C]): price_mode = 'listed' requires 1..6 entries; 'on_request' requires none.
 -- D-43 [C] label rule (same trigger): a single entry may be unlabelled; with 2–6 entries every entry has
@@ -389,7 +389,7 @@ ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_revision_id)
 
 -- Offers (D-20 [C], thin release): display-only discount; the offer price is governed content, so it lives
 -- in the item revision and is frozen by the baseline. The original price is the current fast-update price entry
--- with the same id (R24 [R]: keyed by entry id, not position, so a reorder or a removed entry can never move an
+-- with the same id ([R]: keyed by entry id, not position, so a reorder or a removed entry can never move an
 -- offer to another price). Rendering [R]: an offer is shown only inside its validity window, only while its entry
 -- exists and only while the offer amount is below the entry's current amount; otherwise it is hidden and flagged
 -- for review (reconciliation check offer_entry_valid). publishing.offer_window re-renders the public snapshot
@@ -533,7 +533,7 @@ CREATE TABLE approvals (
 );
 CREATE INDEX ON approvals (target_type, target_id);
 -- Service rule: approver_capacity = 'restaurant_owner' requires an active owner membership at approved_at.
--- Service rule (D-12, amended R25): an item_revision whose dietary class, attributes, allergen state or allergen codes
+-- Service rule (D-12): an item_revision whose dietary class, attributes, allergen state or allergen codes
 -- differ from the item's approved revision (or that sets them for the first time) accepts only an in_app channel.
 -- Approvals are append-only (no UPDATE/DELETE grants).
 ```
@@ -767,7 +767,7 @@ CREATE TABLE qr_codes (
 CREATE UNIQUE INDEX one_active_qr ON qr_codes (restaurant_id) WHERE revoked_at IS NULL;
 ```
 
-The public read path uses its own role `app_public` **[R]** (R24; before R24 this was `app_platform`, which bypasses RLS) and a read-only repository. It selects only `restaurants (id, slug, status, current_public_snapshot_id)`, `restaurant_slug_history`, `qr_codes` and `public_snapshots.snapshot`, through column-level `SELECT` grants and RLS policies for that role: a `public_snapshots` row is visible only when its `id` equals its restaurant's `current_public_snapshot_id`; `qr_codes` only where `revoked_at IS NULL`; `restaurant_slug_history` for redirects. `app_public` has no grant on revisions, approvals, baselines, users or any other table, so a bug in the public path cannot read them.
+The public read path uses its own role `app_public` **[R]** and a read-only repository. It selects only `restaurants (id, slug, status, current_public_snapshot_id)`, `restaurant_slug_history`, `qr_codes` and `public_snapshots.snapshot`, through column-level `SELECT` grants and RLS policies for that role: a `public_snapshots` row is visible only when its `id` equals its restaurant's `current_public_snapshot_id`; `qr_codes` only where `revoked_at IS NULL`; `restaurant_slug_history` for redirects. `app_public` has no grant on revisions, approvals, baselines, users or any other table, so a bug in the public path cannot read them.
 
 Retention **[R]**: publications and `full_publish`/`rollback` snapshots are kept for the life of the account (rollback history, D-62); `fast_update` and `offer_window` snapshots older than 90 days are pruned except the current one (each is reproducible from its baseline and the audit log).
 
@@ -783,7 +783,7 @@ Later Phase 1 analytics (dish/category/language views, unique visitors) will add
 CREATE TABLE plans (
   id             uuid PRIMARY KEY,
   name           text NOT NULL,
-  kind           text NOT NULL DEFAULT 'standard' CHECK (kind IN ('standard','pilot')),   -- pilot: D-93 (R25); unused since R30 (pilot restaurants use the standard trial)
+  kind           text NOT NULL DEFAULT 'standard' CHECK (kind IN ('standard','pilot')),   -- 'pilot' is unused: pilot restaurants use the standard trial (D-93)
   price_paise    bigint CHECK (price_paise > 0),    -- NULL until decided; never hard-coded
   billing_period text CHECK (billing_period IN ('monthly','quarterly','yearly')),
   trial_days     int NOT NULL DEFAULT 30,        -- D-05 (was 7 in the handover)
@@ -800,9 +800,9 @@ CREATE TABLE subscriptions (
                        ('not_started','trialing','trial_ended','active','grace','lapsed','cancelled')),
                        -- D-04 [C]: trial_ended is set automatically at day 30, always, no extensions => menu paused
                        -- (neutral page), dashboard read-only, data kept; 30-day recovery period. After recovery_ends_at
-                       -- the state stays trial_ended (menu paused) and restaurant users lose dashboard access (D-04b, R25);
+                       -- the state stays trial_ended (menu paused) and restaurant users lose dashboard access (D-04b);
                        -- Menuly Admin can reactivate on subscription.
-                       -- Pilot terms (D-93 amended R30): pilot restaurants use the standard trial; no 'pilot' plan.
+                       -- Pilot terms (D-93): pilot restaurants use the standard trial; no 'pilot' plan.
                        -- Paid lapse: active -> grace (7 days, menu live, notices) -> lapsed (paused, read-only).
                        -- Status is recorded manually by internal users (D-39 [C]); no gateway in the pilot.
   trial_days_snapshot  int,                      -- plan.trial_days copied at trial start
@@ -969,10 +969,10 @@ D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved 
 | Rejected uploads | deleted immediately (metadata 30 days) |
 | Originals and edited masters | life of account; preserved while paused and during the D-04 recovery period; afterwards per the retention and legal policy (D-04, D-22, D-31) |
 | Audit logs and approvals | ≥ 3 years (D-49 working value; final value after counsel) |
-| Billing and payment records | statutory period per counsel (doc 11 §C) |
+| Billing and payment records | statutory period per counsel ([`archive/11-open-decision-proposals.md`](archive/11-open-decision-proposals.md) §C) |
 | Logs, ops tables, pilot exports | See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §8 |
 | Sessions/tokens | purge 30 days after expiry |
 
 ## 7. Backups and restore
 
-PostgreSQL runs on the EC2 instance (D-95). An hourly `pg_dump` (custom format) goes to S3 and is kept 14 days, a dump is taken before every production migration, and a daily EBS snapshot of the volume is kept 7 days: RPO ≤ 1 h and RTO ≤ 4 h (D-27 as amended by D-95; a managed database with point-in-time recovery is the phase-2 option). S3 versioning on the bucket. A restore drill (restore a dump into a scratch database, run integrity checks and the isolation test suite against it) is a launch gate (`12-prerequisites-and-launch-gates.md`) and is repeated quarterly; monthly portable exports are described in doc 09 §8.
+PostgreSQL runs on the EC2 instance (D-95). An hourly `pg_dump` (custom format) goes to S3 and is kept 14 days, a dump is taken before every production migration, and a daily EBS snapshot of the volume is kept 7 days: RPO ≤ 1 h and RTO ≤ 4 h (D-27; a managed database with point-in-time recovery is the phase-2 option). S3 versioning on the bucket. A restore drill (restore a dump into a scratch database, run integrity checks and the isolation test suite against it) is a launch gate (`12-prerequisites-and-launch-gates.md`) and is repeated quarterly; monthly portable exports are described in doc 09 §8.

@@ -1,6 +1,6 @@
 # ADR-011 — OpenAPI contract-first API
 
-**Status:** Accepted (2026-12-11, R25). **Founder-confirmed:** none specific; React + TypeScript frontends and a Go backend (D-57, D-58). **Technical recommendation [R]** in full: an engineering choice that can change through a superseding ADR.
+**Status:** Accepted (2026-12-11). **Founder-confirmed:** none specific; React + TypeScript frontends and a Go backend (D-57, D-58). **Technical recommendation [R]** in full: an engineering choice that can change through a superseding ADR.
 **Detail:** [`../03-system-architecture.md`](../03-system-architecture.md) §12.
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR-002 — Tenant isolation
 
-**Status:** Accepted (2026-12-11, R25). **Founder-confirmed:** multi-tenant from day one with a shared database and tenant-aware data access plus row-level security (doc 03 §1); internal access to all restaurants now, with assigned-restaurant restriction supported later (D-08). **Technical recommendations [R]:** the isolation layers, database roles and the `app_public` role (R24).
+**Status:** Accepted (2026-12-11). **Founder-confirmed:** multi-tenant from day one with a shared database and tenant-aware data access plus row-level security (doc 03 §1); internal access to all restaurants now, with assigned-restaurant restriction supported later (D-08). **Technical recommendations [R]:** the isolation layers, database roles and the `app_public` role.
 **Detail:** [`../03-system-architecture.md`](../03-system-architecture.md) §6; [`../05-database-design.md`](../05-database-design.md) §2, §3.8.
 
 ## Context

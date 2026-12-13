@@ -1,7 +1,7 @@
 # 04 — Domain Model, State Machines and Permissions
 
-**Last updated:** 2026-12-11, after the founder's R27 instruction (D-95, confirmed R28: no CDN in phase 1, so the CDN purge entity is removed; statuses per `07-decision-register.md`).
-**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (none in this document).
+**Last updated:** 2026-12-13. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
+**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision).
 
 ---
 
@@ -129,7 +129,7 @@ Same states and rules as 5.1 (owner approval; team publish).
 - Public snapshot: created `live`; becomes `replaced` when a newer one goes live. Never edited.
 
 ### 5.7 Restaurant
-`onboarding → active (first successful full publish) → paused ⇄ active`; `active | paused → churned` (manual, Menuly Admin) `→ active` (reactivation by a Menuly Admin). When paused (e.g. after trial expiry), the QR and subdomain show a neutral paused page, the restaurant dashboard is read-only, and data and photos are kept; reactivation restores the latest public snapshot without rebuilding **[C]** D-04. The pause is automatic (trial end at day 30, or end of the paid-lapse grace); after the recovery period the restaurant stays `paused` and restaurant users lose dashboard access (sessions revoked; login shows a paused notice); a Menuly Admin can reactivate it, which restores access **[C]** D-04b (amended R25). No destructive transition exists in Phase 1 (D-31). `churned` is set only manually by a Menuly Admin, with a reason, when a restaurant leaves; it behaves like `paused` after the recovery period (neutral paused page, no restaurant dashboard access, data kept), and a Menuly Admin can reactivate (`churned → active`) **[C]** D-31 (R25). Pilot terms are recorded as a subscription before the trial ends, so an agreed pilot restaurant does not pause at day 30 **[C]** D-93.
+`onboarding → active (first successful full publish) → paused ⇄ active`; `active | paused → churned` (manual, Menuly Admin) `→ active` (reactivation by a Menuly Admin). When paused (e.g. after trial expiry), the QR and subdomain show a neutral paused page, the restaurant dashboard is read-only, and data and photos are kept; reactivation restores the latest public snapshot without rebuilding **[C]** D-04. The pause is automatic (trial end at day 30, or end of the paid-lapse grace); after the recovery period the restaurant stays `paused` and restaurant users lose dashboard access (sessions revoked; login shows a paused notice); a Menuly Admin can reactivate it, which restores access **[C]** D-04b. No destructive transition exists in Phase 1 (D-31). `churned` is set only manually by a Menuly Admin, with a reason, when a restaurant leaves; it behaves like `paused` after the recovery period (neutral paused page, no restaurant dashboard access, data kept), and a Menuly Admin can reactivate (`churned → active`) **[C]** D-31. Pilot terms are recorded as a subscription before the trial ends, so an agreed pilot restaurant does not pause at day 30 **[C]** D-93.
 
 ### 5.8 Trial and subscription **[C]** D-05, D-04
 `not_started → trialing` at first successful full publish (30 days, never restarted, **no extensions**) `→ trial_ended` automatically at day 30 (menu paused, dashboard read-only) `→ active` on a recorded subscription within or after the 30-day recovery period. After the recovery period the state stays `trial_ended` (menu paused, no restaurant dashboard access, D-04b amended R25); a Menuly Admin can reactivate on subscription. Paid subscription: `active → grace` when the paid period lapses (7 days, menu live, owner notices) `→ lapsed` (menu paused, dashboard read-only; same recovery rules) `→ active` on renewal. Payments are recorded manually (D-39). **[C]** D-04
@@ -137,9 +137,9 @@ Same states and rules as 5.1 (owner approval; team publish).
 ### 5.9 Translation (thin release, D-53)
 `draft → internal_review → awaiting_approval → approved | changes_requested (→ internal_review)`; `stale` ("potentially outdated") when the English source changes, after which it must be reviewed and approved again **[C]** D-17. Drafts are prepared by the team until an AI provider is chosen (D-25); AI drafts never auto-publish. Approver: the owner for the languages the owner selected; otherwise Menuly **[C]** D-51. An unapproved or outdated translation is never published; the item shows English in that language **[C]** D-18.
 
-## 6. Permission matrix (**[C]** D-41 as amended in R5, D-41a)
+## 6. Permission matrix (**[C]** D-41, D-41a)
 
-Capabilities are checked individually; the tables show the predefined sets. Confirmed by D-41 (amended 2026-12-10, R5): Owner has full restaurant access including pricing, users, approvals and publishing approval; Manager manages menu, prices, availability and photos and cannot publish or approve; **Staff update availability (and the unavailable display rule) and prices**, and cannot publish, approve or edit governed content; Menuly Admin publishes **only after Owner approval** and cannot bypass it. Confirmed by D-41a: four internal roles with narrow scopes for Photographer and Support. Cells marked **[R]** are technical recommendations inside that model.
+Capabilities are checked individually; the tables show the predefined sets. Confirmed by D-41: Owner has full restaurant access including pricing, users, approvals and publishing approval; Manager manages menu, prices, availability and photos and cannot publish or approve; **Staff update availability (and the unavailable display rule) and prices**, and cannot publish, approve or edit governed content; Menuly Admin publishes **only after Owner approval** and cannot bypass it. Confirmed by D-41a: four internal roles with narrow scopes for Photographer and Support. Cells marked **[R]** are technical recommendations inside that model.
 
 ### 6.1 Internal roles **[C]** D-41a, D-50
 
@@ -194,7 +194,7 @@ The automatic pause (D-04) is performed by the worker, not by a role. Photograph
 | View restaurant audit history | ✓ | ✗ | ✗ |
 | Publish | — | — | — (internal only, D-13) |
 
-While a restaurant is paused after trial expiry or after a paid lapse's grace, every restaurant role is read-only (D-04). After the recovery period ends, or when the restaurant is `churned`, restaurant users have no dashboard access (D-04b and D-31, R25). The Owner receives a daily email digest of price changes made by Staff and Managers (D-41, R25).
+While a restaurant is paused after trial expiry or after a paid lapse's grace, every restaurant role is read-only (D-04). After the recovery period ends, or when the restaurant is `churned`, restaurant users have no dashboard access (D-04b and D-31). The Owner receives a daily email digest of price changes made by Staff and Managers (D-41).
 
 Invariants: exactly one Owner per restaurant; ownership transfer is an internal action; an Owner cannot remove their own role.
 
@@ -206,7 +206,7 @@ Invariants: exactly one Owner per restaurant; ownership transfer is an internal 
 4. A fast-update render never changes governed fields relative to its baseline.
 5. Hidden, archived, and `hide`-when-unavailable items are absent from the public snapshot.
 6. `allergen_state = not_provided` is never rendered as "none"; codes exist only with `contains`.
-7. Every approval has an approver; an external approval has evidence and a recorder different from the approver; a revision that sets or changes dietary or allergen data is approved only in-app by the Owner (D-12, amended R25).
+7. Every approval has an approver; an external approval has evidence and a recorder different from the approver; a revision that sets or changes dietary or allergen data is approved only in-app by the Owner (D-12).
 8. Published images are only renditions of photo versions referenced by some baseline.
 9. `first_published_at` is set once and never changes; trial end = `first_published_at + plan.trial_days`.
 10. One QR code per restaurant with `revoked_at IS NULL`; codes are never reassigned.
@@ -221,7 +221,7 @@ Invariants: exactly one Owner per restaurant; ownership transfer is an internal 
 19. An offer appears in a public snapshot only if it is in the baseline and the render time is inside its validity window; an offer price is above ₹0 (D-20, D-43) and below the original price **[R]**. An offer references its price entry by ID; a fast update changes entries in place and keeps their IDs, and an offer whose entry was removed or whose price is no longer above the offer price is not rendered and is flagged for review **[R]**.
 20. A paused restaurant's public snapshot is the paused page and carries `noindex`; menus are never paused manually by restaurant roles (D-04, D-34).
 21. No restaurant user holds a dashboard session for a restaurant whose recovery period has ended or that is `churned` (D-04b, D-31).
-22. An Owner with an enrolled TOTP factor has no session with access to restaurant endpoints before the second factor is verified (D-36, R25).
+22. An Owner with an enrolled TOTP factor has no session with access to restaurant endpoints before the second factor is verified (D-36).
 
 ## 8. Domain events
 The authoritative event catalogue is [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §4.

@@ -1,80 +1,68 @@
 # 12 — Implementation Prerequisites, Stage-Specific Decisions and Launch Gates
 
-**Last updated:** 2026-12-12, after the founder's R29 answers (pilot of 10–15 restaurants; pilot terms ₹0 for 30 days; no legal review or photography agreement in the pilot, D-96; repository public and `main` created, D-97; account, domain and tag details, D-98). Earlier: D-95 confirmed (R28).
-**Status:** The single consolidated list. Every stage-specific founder decision is **Confirmed** (the R24 review questions were answered in R25); D-95 (R27) was **confirmed** by the founder in R28; what remains are actions, validation gates V1–V7 (V1 passed in R20 for the superseded configuration and is **reopened** for D-95), verifications and the open questions of register §2.4 (R29). The pilot terms are set (D-93, R29). There is no legal entity for now and no legal gate before the pilot launch: the legal gates move to before scaling (D-96, R29). Confirming a decision here does **not** authorize implementation; each step waits for the founder's separate go-ahead (T2 authorized 2026-12-10 and completed; **T3 authorized 2026-12-11, R23**, paused for the documentation review in R24, resumed in R26 and rescoped to the single production environment by R27, waiting for the T1 actions P7 and P8).
+**Last updated:** 2026-12-13. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
+**Status:** the single consolidated list of prerequisites and launch gates. Every stage-specific founder decision is confirmed; what remains are the founder's T1 actions, validation gates V1–V7, verifications and the open items of register §2.4. Confirming a decision does **not** authorize implementation: T2 is completed, T3 is authorized and waits for T1, and every later step needs the founder's go-ahead.
 
 ---
 
 ## 1. Implementation prerequisites and stage-specific decisions
 
-Each item blocks **only** the roadmap step named in "Needed before" (`06-implementation-plan.md`). Decisions needed for later steps do not block earlier steps. The step dependencies in doc 06 are unchanged.
+Each item blocks **only** the roadmap step named in "Needed before" (`06-implementation-plan.md`).
 
 ### 1.1 Scope of P1 (document approval)
 
-Approving documents 01–12 (P1) approves **only**:
-- the documented requirements, and
-- the decisions marked **Confirmed** (or the confirmed part of a **Partly confirmed** decision) in `07-decision-register.md`.
+Approving the documents (P1, 2026-12-10) approves **only** the documented requirements and the decisions marked **Confirmed** in `07-decision-register.md`. It does **not** approve any open decision, any recommendation (marked **[R]**, "Recommendation" or "Proposed"), any estimated price or cost (estimates until verified, doc 10), or any proposed implementation detail (schema, technology choice, configuration value, sizing) not itself recorded as Confirmed.
 
-P1 does **not** approve:
-- any decision marked **Open**, or the open part of a partly confirmed decision;
-- any recommendation (marked **[R]**, "Recommendation", "Proposed" or "not approved");
-- any estimated price or cost (all costs remain estimates until verified, doc 10);
-- any proposed implementation detail (schema, technology choice, configuration value, sizing) that is not itself recorded as Confirmed.
+### 1.2 Founder actions before provisioning (T1)
 
-Those items are approved only when the founder confirms them individually and the register is updated. Decisions the founder confirmed after P1 (second response R2, corrections R4 and the final decision round R5, 2026-12-10) are recorded in the register as Confirmed. In R5 the founder confirmed every item that was still open, except the legal entity name (D-33), which is an input still to be supplied. Technical recommendations marked **[R]** in docs 03–05 remain implementation details, not founder decisions.
+| # | Action | Status | Needed before |
+|---|---|---|---|
+| P1 | Approval of the documents, scope §1.1 | **Approved** 2026-12-10 (baseline commit `3b9d9f6e091a0fd4c9fd7ab551f43958c2fd6446`) | Every step |
+| P7 | AWS account (D-98, D-74, D-78): personal Indian account (AISPL, INR, credit card), account name Menuly; root MFA on two devices, no root access keys; alternate contacts; billing access for IAM users; billing preferences; IAM Identity Center in `ap-south-1` with the founder's own user, MFA and `AdministratorAccess`; after the first apply, the cost-allocation tags `project` and `environment` activated. OpenTofu creates the budget, roles, buckets and alarms — not created by hand | Account created; activation pending; the rest to do; evidence not yet checked | First `tofu apply` |
+| P8 | `menuly.co.in` (D-98): registered; a Route 53 public hosted zone; the Google Workspace DNS records copied into it **before** the registrar's name servers are changed to the zone's four servers; registrar lock and registrar-account 2FA; no DNSSEC. OpenTofu adds the web, CAA and SES records | Domain registered; the rest to do | First `tofu apply` |
+| P9 | GitHub (D-97): public repository; `main` default branch; ruleset `main` (pull request, the four CI checks, no force push, no deletion); `production` environment (the founder as required reviewer, deployments from `main` only); Actions settings (approval for external contributors, read-only workflow permissions). After the first apply: repository variables `AWS_ACCOUNT_ID`, `MENULY_INSTANCE_ID`, `MENULY_DOMAIN` | Done (ruleset and default branch verified; environment reported, screenshot pending); variables after the first apply | *Release* and *Deploy* workflows |
+| P10 | Google Workspace (D-48): `menuly.co.in`, 2-step verification enforced, external sharing restricted; `alerts@` and `admin@` accept mail from outside the domain (AWS, Let's Encrypt) | Set up by the founder; evidence not yet checked | First `tofu apply` (SNS e-mail confirmation) |
+| V1 | AWS Pricing Calculator for `ap-south-1` with the doc 10 §0 line items; exports in `prep/v1-d95/`; accepted by the founder | Not started | First `tofu apply` |
 
-### 1.2 Needed before initial development (T0–T2)
+### 1.3 Stage-specific decisions (each blocks only its step)
 
-| # | Prerequisite or decision | Owner | Status | Needed before |
-|---|---|---|---|---|
-| P1 | Founder approval of docs 01–12, with the scope in §1.1 | Founder | **Approved** by the founder on 2026-12-10. Approved documentation baseline: commit `3b9d9f6e091a0fd4c9fd7ab551f43958c2fd6446` on branch `claude/awesome-sagan-zkbsm5` | T0 exit (and so every later step) |
-| P7 | AWS account: Indian account with AISPL, paid by credit card (R29), no GSTIN given; root MFA, no root keys, IAM Identity Center with individual identities and MFA (D-74), cost-allocation tags `project` and `environment` activated after the first apply (D-78, D-98) (action, not a decision). Personal account in the founder's name, account name Menuly (R30); root email a `menuly.co.in` mailbox. **Region: Mumbai `ap-south-1`** (D-59; the founder kept it in R31 after considering Hyderabad). The 33 USD monthly AWS Budgets budget for the ₹4,000 target (D-95, kept R29) is created by T3's OpenTofu | Founder | **Account created (R30), activation pending** (new accounts can take up to 24 h); root MFA, Identity Center, billing settings and evidence still to do; **blocks all T3 provisioning** (T3 authorized R23) | T1 |
-| P8 | `menuly.co.in` registered by the founder (registrar to be chosen, R29), delegated to a Route 53 hosted zone, registrar lock and registrar-account 2FA; no DNSSEC in phase 1, CAA record kept (D-98) (action) | Founder | **Domain registered (R30)**; Route 53 hosted zone, name-server change, lock and 2FA evidence still to do; the Workspace DNS records must be copied into the hosted zone before the name servers change; **blocks all T3 provisioning** (DNS, certificates, SES) | T1 |
-| P9 | GitHub (D-97): repository **public** (R29, so branch protection and environment reviewers work on the free plan); `main` created (R29); branch protection for `main` (pull request, the four CI checks, no force push); protected `production` environment with the founder as the only required reviewer, deployments from `main` only (action). The founder is the only approver of pull requests and deploys (R29). The OIDC provider and roles are created by T3's OpenTofu (`infra/`); the repository variables `AWS_ACCOUNT_ID`, `MENULY_INSTANCE_ID` and `MENULY_DOMAIN` are set after the first apply (`infra/README.md`). No `staging` environment (D-95) | Founder | Repository public; `main` created (R29); **ruleset `main` active (verified through the API, 2026-12-13): pull request with 0 approvals, the four CI checks, no force push, no deletion, no bypass**; PR #1 and #3 merged (R30). **R31:** `main` is the default branch (verified); the `production` environment and the Actions settings are done (reported by the founder; screenshot of the environment requested, the API path is blocked from this session); needed before the *Release* and *Deploy* workflows run | T2 (environment: T3) |
-
-With P1 approved, **T2 (repository and CI skeleton) can start**; it needs no other decision. T1 needs only the actions P7–P8.
-
-### 1.3 Stage-specific decisions (block only their step)
-
-| # | Decision | Owner | Status | Needed before | Does not block |
-|---|---|---|---|---|---|
-| P2 | Infrastructure (D-95, which supersedes the D-24 direction, D-24b, D-24c and the staging part of D-80): production only, no staging; one EC2 `t4g.small` with Elastic IP running Caddy (Let's Encrypt), the API, the worker and PostgreSQL 17; one private S3 bucket; SSM Parameter Store; OpenTofu, GitHub OIDC; WAF deferred; total AWS cost below ₹4,000/month. **Gate V1 reopened for D-95; V2–V7 not completed** (V1 before the first `tofu apply`; V2–V6 in the pre-launch rehearsal; all seven before the pilot launch) | Founder (delegated R27, confirmed R28) | **Confirmed (D-95, R28)**; V1–V7 pending | First `tofu apply` (V1); pilot launch (T15) after all gates | T0–T2 |
-| P5 | Staging hostnames (D-45) | Founder | **Superseded** by D-95 (R27): no staging environment; `staging` stays a reserved slug | — | — |
-| P6 | Backup targets (D-27 as amended by D-95): hourly `pg_dump` to S3 (14 days) and daily EBS snapshots (7), RPO ≤ 1 h, RTO ≤ 4 h, single AZ; a managed database revisited after the pilot | Founder (R27, confirmed R28) | **Confirmed** (D-27), amended by D-95 (confirmed R28) | Restore-drill pass/fail (T14); production configuration (T15) | T0–T13 |
-| P12 | Error tracking (D-26): application logs only; no Sentry in the pilot (R29) | Founder | **Confirmed** (R29) | Error-tracking item F15 (T13) | T4 platform core |
-| P3 | Permission model (D-41 amended in R5: Staff update availability and prices, with a daily digest of their price changes to the Owner, R25; D-41a: four internal roles Platform Owner, Menuly Admin, Photographer, Support) | Founder | **Confirmed** | T5 | T0–T4 |
-| P4 | Platform Owner recovery (D-50) | Founder | **Confirmed** (≥ 2 Platform Owners, MFA, offline recovery codes, audited procedure, no shared credentials); the second Platform Owner was named by the founder in R29 (name kept out of this public repository) | T5 | T0–T4 |
-| P24 | Login method (D-36: email/password; optional Owner TOTP, amended R25) and dashboard languages (D-28: English and Kannada, both dashboards, before the pilot) | Founder | **Confirmed** | T5 | T0–T4 |
-| P13 | Slug rules (D-02): a–z, 0–9, hyphen; 3–40 characters; clean hyphens; reserved list (content is a technical list, doc 03 §4) | Founder | **Confirmed** | T6 | T0–T5 |
-| P14 | Catalog rules: one menu (D-15); price entries 1–6, amount > ₹0, single entry may be unlabelled, 2–6 all labelled (D-43); field classification (D-44); FSSAI allergen list, veg/non-veg/egg plus Jain-friendly and Vegan attributes on restaurant confirmation (D-16); display-only offers in the pilot (D-20) | Founder | **Confirmed**; counsel check of the allergen list deferred until scaling (D-96, R29) | T7 (offers also T8, T11) | T0–T6 |
-| P19 | Review notification channel (D-35: email in the pilot) | Founder | **Confirmed** | T8 | T0–T7 |
-| P16 | Templates (D-37: 3–5 in Phase 1, two before the pilot; the founder supplies screenshots of each design and Claude reproduces them in code, R29; script-paired fonts); photo placeholder (D-52: neutral graphic); previews (D-21: dashboard + signed links); images (D-30: WebP + JPEG); work assignment (D-40: assignee fields) | Founder | **Confirmed**; the two template screenshots are an input from the founder (R29) | T9 (D-21, D-30, D-40), T10 (D-37, D-52) | T0–T8 |
-| P15 | Publish scope (D-42); emergency corrections (D-46 as amended by D-95: no CDN, so no stale window and no purge; corrections by fast update or rollback reach visitors within a minute) | Founder | **Confirmed** (D-46 amended by D-95, confirmed R28) | T11 | T0–T10 |
-| P17 | Photography rights and payment (D-22 amended by D-96, R29): **no written photography agreement and no counsel review in the pilot** (both before scaling); payment and usage-rights status separate; no publication until both are satisfied; founder-approved, audited exceptions; restaurant-supplied photos need a rights confirmation with evidence, no payment gate unless editing is paid | Founder | **Confirmed (amended R29)**; **R30:** no usage-rights record is required for Menuly-shot photos in the pilot; added later if needed | Publishing any pilot photo | Building the photography workflow (T9) |
-| P21 | Rendering (D-32: SPA + pre-render fallback); indexing (D-34: indexable by default, per-restaurant setting); "Powered by Menuly" footer mark (D-38); main website static placeholder (D-54) | Founder | **Confirmed** | T12 | T0–T11 |
-| P10 | Google Workspace account for `menuly.co.in` (D-48: cheapest verified plan, **2 seats**: the founder and the Pilot Operations Owner; free group addresses `alerts@`, `admin@`, `support@`, R29), 2-step verification enforced, external sharing restricted | Founder + Pilot Operations Owner | **Set up (R30)**: addresses `alerts@`, `admin@`, `nicky@`, `support@` created; `alerts@` and `admin@` must accept mail from outside the domain (AWS, Let's Encrypt) | **First `tofu apply`** (the SNS subscriptions to `alerts@menuly.co.in` must be confirmed, R29); pilot workbook in T13 | T0–T2 |
-| P11 | Legal review (DPDP, CERT-In, privacy notices, consent, retention, processors, incident obligations) | Founder | **Deferred until scaling** (D-71 amended by D-96, R29): no counsel for the 10–15 restaurant pilot | Before Menuly scales beyond the pilot | The pilot launch (T15) and all engineering steps |
-| P25 | Legal entity name (D-33); customer-facing brand is Menuly (confirmed) | Founder | **Deferred** (R29): no company is registered for now; the name Menuly is used | Before scaling (with the legal gates, D-96) | The pilot and all engineering steps |
-| P18 | Phase 1 languages (D-53): English, Kannada, Hindi, Tamil, included in the thin release | Founder | **Confirmed** | — | — |
-| P20 | ON-4 scope (D-73): menu entry for menus up to 60 items, excluding photography and translation; both reported separately, plus total | Founder | **Confirmed** | First restaurant onboarding | All engineering steps |
-| P22 | Out-of-hours emergency contact (D-47): the founder by phone; alarm emails to `alerts@menuly.co.in` with high-priority push on the founder's phone (R25, address R29); Let's Encrypt contact `admin@menuly.co.in` (R29) | Founder | **Confirmed**; must be tested before launch (G1) | T15 / launch | All engineering steps |
-| P23 | Trial and subscription (D-04): automatic pause at day 30, always, no extensions; neutral paused page via the same QR; read-only dashboard; data and photos kept; 30-day recovery period; after it the menu stays paused and restaurant users lose dashboard access (D-04b, amended R25), Menuly Admin can reactivate; `churned` only as a manual Menuly Admin status (D-31, R25); paid lapse: 7-day grace with the menu live and notices, then the same pause; payments recorded manually (D-39) | Founder | **Confirmed** | T11 (built before launch) | T0–T10 |
-| P26 | Pilot terms (D-93): **₹0 for 30 days from each restaurant's first publication**, which is the standard trial (R29, R30) | Founder | **Set (R30)**: the standard trial; no separate pilot subscription; at day 30 the menu pauses automatically unless a subscription is recorded (D-04). Open input: the subscription price, if a restaurant is to stay live after day 30 (register §2.4) | Before the first pilot publication (G8) | All engineering steps |
+| # | Decision | Status | Needed before |
+|---|---|---|---|
+| P2 | Infrastructure (D-95): production only; one EC2 `t4g.small` with Caddy, the API, the worker and PostgreSQL 17; one S3 bucket; SSM Parameter Store; OpenTofu and GitHub OIDC; below ₹4,000/month | Confirmed; V1–V7 pending | First `tofu apply` (V1); pilot launch (all gates) |
+| P6 | Backups (D-27): hourly `pg_dump` to S3 (14 days), daily EBS snapshots (7), RPO ≤ 1 h, RTO ≤ 4 h | Confirmed | Restore drill (T14) |
+| P12 | Error tracking (D-26): the application logs only | Confirmed | T13 |
+| P3 | Permission model (D-41, D-41a) | Confirmed | T5 |
+| P4 | Platform Owner recovery (D-50): two Platform Owners (the second named by the founder), MFA, offline recovery codes, audited procedure | Confirmed | T5 |
+| P24 | Login (D-36) and dashboard languages (D-28: English and Kannada) | Confirmed | T5 |
+| P13 | Slug rules (D-02) | Confirmed | T6 |
+| P14 | Catalog rules (D-15, D-43, D-44, D-16, D-20) | Confirmed | T7 |
+| P19 | Review notifications by email (D-35) | Confirmed | T8 |
+| P16 | Templates (D-37: two before the pilot, from the founder's screenshots), placeholder (D-52), previews (D-21), images (D-30), assignment (D-40) | Confirmed; the screenshots are an input from the founder | T9, T10 |
+| P15 | Publish scope (D-42); emergency corrections (D-46) | Confirmed | T11 |
+| P17 | Photography rights and payment (D-22): no written agreement and no usage-rights record for Menuly-shot photos in the pilot; payment gate; rights confirmation for restaurant-supplied photos | Confirmed | Publishing any pilot photo |
+| P23 | Trial and subscription (D-04, D-05, D-31, D-39) | Confirmed | T11 |
+| P26 | Pilot terms (D-93): the standard trial, ₹0 for 30 days | Confirmed. Open input: a subscription price for any pilot restaurant that should stay live after day 30 | The first restaurant's day 30 |
+| P21 | Rendering (D-32), indexing (D-34), footer mark (D-38), main website (D-54) | Confirmed | T12 |
+| P18 | Phase 1 languages (D-53) | Confirmed | — |
+| P20 | ON-4 scope (D-73) | Confirmed | First onboarding |
+| P22 | Out-of-hours contact (D-47): the founder by phone; alarms to `alerts@menuly.co.in` with high-priority push | Confirmed; tested before launch (G1) | T15 |
+| P11 | Legal review (D-71) | Deferred until scaling (D-96) | Scaling |
+| P25 | Legal entity name (D-33) | Deferred until scaling (D-96) | Scaling |
 
 ## 2. Launch gates (before the first pilot restaurant's QR is placed in public)
 
 All gates must be signed off by the founder. Improvement metrics are **not** launch gates (D-65).
 
 ### G1 — Decisions closed for launch
-- [ ] No founder decision is open (register §2.4); the pilot terms (D-93: the standard trial, R30) are communicated; the subscription price is set if any restaurant is to stay live after day 30.
-- [ ] Gates V1–V7 passed with recorded evidence (register §2.1, D-95). V1 passed in R20 for the superseded configuration and is reopened for D-95; V2–V7 open.
+- [ ] No founder decision is open (register §2.4); the subscription price is set if any pilot restaurant should stay live after day 30.
+- [ ] Gates V1–V7 passed with recorded evidence (register §2.1, D-95).
 - [ ] 1-year no-upfront EC2 Instance Savings Plan bought for the instance size confirmed by V3 (D-92 item 5, D-95; no RDS reservation); production uptime check live (D-92 item 2).
 - [ ] Verifications in register §2.3 recorded (Workspace plan, Caddy certificate issuance and renewal, PostgreSQL packaging, `t4g.small` memory).
-- [ ] D-47 (P22): out-of-hours path to the founder by phone tested: a test alarm outside support hours raises an audible high-priority push on the founder's phone (F35b, R25).
+- [ ] D-47 (P22): out-of-hours path to the founder by phone tested: a test alarm outside support hours raises an audible high-priority push on the founder's phone (F35b).
 
-### G2 — Legal (deferred until scaling, D-96, R29)
+### G2 — Legal (deferred until scaling, D-96)
 
-**R29:** the founder runs the pilot with 10–15 restaurants without legal counsel, without a written photography agreement and without a registered company; the items below are **not** pilot launch gates. They must be done **before Menuly scales beyond the pilot**. The laws (DPDP, CERT-In, FSSAI) apply regardless of size; the pilot keeps the technical controls already designed and publishes Menuly's own plain privacy notice and allergen disclaimer. One item stays a pilot launch gate:
+The founder runs the pilot with 10–15 restaurants without legal counsel, without a written photography agreement and without a registered company; the items below are **not** pilot launch gates. They must be done **before Menuly scales beyond the pilot**. The laws (DPDP, CERT-In, FSSAI) apply regardless of size; the pilot keeps the technical controls already designed and publishes Menuly's own plain privacy notice and allergen disclaimer. One item stays a pilot launch gate:
 
 - [ ] No document or page claims legal compliance.
 
@@ -111,7 +99,7 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
 **Other**
 - [ ] Upload test corpus passes (oversize, wrong type, polyglot, decompression bomb, HEIC).
 - [ ] CSP and security headers verified on all hosts; HSTS on.
-- [ ] AWS root MFA, least-privilege roles, CloudTrail on, with `GetObject` data events only on the `logs/` prefix (D-89 amended by D-95); application secrets only in SSM Parameter Store (D-24b); TLS keys only on the instance, readable only by the Caddy user, never in GitHub, state or S3 (D-87, D-95); instance reachable only on ports 80 and 443 and through Session Manager.
+- [ ] AWS root MFA, least-privilege roles, CloudTrail on, with `GetObject` data events only on the `logs/` prefix (D-89); application secrets only in SSM Parameter Store (D-95); TLS keys only on the instance, readable only by the Caddy user, never in GitHub, state or S3 (D-87, D-95); instance reachable only on ports 80 and 443 and through Session Manager.
 - [ ] Dependency scan clean of known critical issues.
 
 ### G4 — Product correctness (must-pass criteria, doc 08)
@@ -131,7 +119,7 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
 - [ ] Slug change: old host redirects permanently; a retired slug cannot be assigned again (D-02).
 - [ ] Languages: only approved translations are published; an English change marks translations outdated; unapproved or outdated translations fall back to English; no automatic transliteration; owner-selected vs Menuly-approved languages routed correctly and changes audited (D-17, D-18, D-51).
 - [ ] Photos: an unpaid or rights-pending photo is never published unless a founder-approved exception is recorded (D-22).
-- [ ] Emergency correction: a wrong price fixed by fast update reaches the public menu within 60 s, with no CDN purge (D-46 amended by D-95).
+- [ ] Emergency correction: a wrong price fixed by fast update reaches the public menu within 60 s, with no CDN purge (D-46).
 
 ### G5 — Observability (doc 09 §13)
 - [ ] Checklist F1–F37 complete with evidence.
@@ -143,11 +131,11 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
 - [ ] Restore drills complete (doc 09 §8.4). Each database restore drill **measures actual RPO and RTO**, not just backup availability:
   - **Measured RPO:** a marker row is written every minute before the simulated failure; RPO = time between the chosen failure point and the newest marker present after restore.
   - **Measured RTO:** time from declaring the incident to the application serving correct data again, verified by the isolation suite and a reconciliation run.
-  - Results are recorded with timestamps and pass only if RPO ≤ 1 h and RTO ≤ 4 h (P6, D-27 as amended by D-95).
+  - Results are recorded with timestamps and pass only if RPO ≤ 1 h and RTO ≤ 4 h (P6, D-27).
 - [ ] Eight failure drills complete (doc 08 §4.8), including the API-down and instance-down drill.
-- [ ] **Static error pages (D-85, served by Caddy under D-95):** with the API stopped, dashboards and public menus show the static page within about 6 s, with no hang; the page loads no external resource (CSP checked). There is no public-menu fallback during an outage (D-86 superseded by D-95).
+- [ ] **Static error pages (D-85, served by Caddy):** with the API stopped, dashboards and public menus show the static page within about 6 s, with no hang; the page loads no external resource (CSP checked). There is no public-menu fallback during an outage (D-95).
 - [ ] **Instance recovery (D-95, V4):** a reboot and a forced instance-status alarm bring the service back by themselves; a full rebuild with OpenTofu and restore from S3 completes within the 4 h RTO.
-- [ ] **Deploy (D-95, V6):** a deploy, a rollback to the previous release and a deliberately failing release that switches back by itself; deploy downtime recorded (no pass limit; D-82 superseded).
+- [ ] **Deploy (D-95, V6):** a deploy, a rollback to the previous release and a deliberately failing release that switches back by itself; deploy downtime recorded (no pass limit).
 - [ ] Rollback to a previous publication ≤ 5 min (rehearsed).
 - [ ] Runbooks: restore, deploy rollback, publication rollback, pause menu, secret rotation, compromised account, instance rebuild (`infra/README.md`), Platform Owner recovery (D-50).
 
@@ -161,8 +149,8 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
 ### G8 — Per-restaurant go-live (for each restaurant)
 - [ ] `kind = pilot`; owner account active; manager/staff invited as needed; owner's language selection recorded (D-51); internal assignee set (D-40).
 - [ ] Menu entered; prices double-checked against the owner-confirmed list (ME-2).
-- [ ] Owner approvals recorded (in-app or external with evidence; dietary and allergen data in-app only, D-12 R25); photos approved with integrity checklist.
-- [ ] The trial terms (D-93, R30: ₹0 for 30 days from the first publication, then an automatic pause unless subscribed) communicated to the owner before the first publication.
+- [ ] Owner approvals recorded (in-app or external with evidence; dietary and allergen data in-app only, D-12); photos approved with integrity checklist.
+- [ ] The trial terms (D-93: ₹0 for 30 days from the first publication, then an automatic pause unless subscribed) communicated to the owner before the first publication.
 - [ ] Internal publish done; host-swap test passed (PB-2); QR printed, placed and scan-tested in venue lighting (QR-2).
 - [ ] Support contacts and hours communicated (BG-4).
 - [ ] First publication timestamp and trial end date shown to the owner.

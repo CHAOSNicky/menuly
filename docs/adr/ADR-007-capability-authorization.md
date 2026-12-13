@@ -1,6 +1,6 @@
 # ADR-007 — Capability-based authorization
 
-**Status:** Accepted (2026-12-11, R25). **Founder-confirmed:** authorization by capabilities, never hard-coded role checks (D-07); internal access to all restaurants now, assignment later without endpoint changes (D-08); role permissions (D-41, amended R5 and R25; D-41a). **Technical recommendations [R]:** capability names, role assignments not fixed by a decision (for example item visibility for Owner and Manager, D-94), and the lint rule.
+**Status:** Accepted (2026-12-11). **Founder-confirmed:** authorization by capabilities, never hard-coded role checks (D-07); internal access to all restaurants now, assignment later without endpoint changes (D-08); role permissions (D-41 and R25; D-41a). **Technical recommendations [R]:** capability names, role assignments not fixed by a decision (for example item visibility for Owner and Manager, D-94), and the lint rule.
 **Detail:** [`../03-system-architecture.md`](../03-system-architecture.md) §6.1; [`../04-domain-model.md`](../04-domain-model.md) §6.
 
 ## Context

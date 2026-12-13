@@ -1,6 +1,6 @@
 # ADR-005 — Postgres-backed job queue
 
-**Status:** Accepted (2026-12-11, R25). **Founder-confirmed:** Redis only on a demonstrated need (D-60); background processing only where needed (doc 03 §1). **Technical recommendations [R]:** the queue library (River) and the job list.
+**Status:** Accepted (2026-12-11). **Founder-confirmed:** Redis only on a demonstrated need (D-60); background processing only where needed (doc 03 §1). **Technical recommendations [R]:** the queue library (River) and the job list.
 **Detail:** [`../03-system-architecture.md`](../03-system-architecture.md) §9.
 
 ## Context
