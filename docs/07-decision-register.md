@@ -1,17 +1,17 @@
 # 07 — Decision Register
 
-**Last updated:** 2026-12-13 (R32: cleaned; history moved to [`archive/07-decision-register-history.md`](archive/07-decision-register-history.md)).
+**Last updated:** 2026-12-13.
 
 **This register is the authoritative source for decision status.** Every other document, including the overview in `00-handover.md`, must match it; where they differ, this register wins.
 
 **Rules**
 - A decision is **Confirmed** only when the founder confirmed it explicitly. A recommendation is never a decision.
 - Confirming a decision does not complete its gates (§2) and does not authorize implementation. Each implementation step needs the founder's separate go-ahead.
-- This register holds only what is in force. Superseded decisions, the round-by-round history (R1–R31) and the superseded-statements table are in the archive file above. Decision IDs are never renumbered or reused, so gaps in the numbering are decisions that were superseded.
+- This register holds only what is in force. Decision IDs are never renumbered or reused, so gaps in the numbering are decisions that no longer apply.
 
 **Status values:** **Confirmed** · **Partly confirmed** (the open part is stated) · **Deferred** (the founder moved it to a later stage) · **Open**.
 
-**Sources:** `R1 #n` is item *n* of the founder's first consolidated response (2026-12-10); `R2`–`R32` are the later founder rounds (2026-12-10 to 2026-12-13), listed in the archive. "Handover" is the original founder handover ([`archive/00-handover-original.md`](archive/00-handover-original.md)).
+**Sources:** `R1 #n` is item *n* of the founder's first consolidated response (2026-12-10); `R2`–`R32` are the later founder rounds (2026-12-10 to 2026-12-13); "Handover" is the original founder handover. Earlier versions are in the git history.
 
 **Approval and authorization**
 - **P1 (documentation approval):** approved by the founder on 2026-12-10 (baseline commit `3b9d9f6e091a0fd4c9fd7ab551f43958c2fd6446`); scope in doc 12 §1.1. Decisions confirmed later are recorded below.

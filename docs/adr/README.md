@@ -6,7 +6,7 @@
 - **Founder-confirmed** parts cite their decision in [`../07-decision-register.md`](../07-decision-register.md), which stays the authoritative source for decision status.
 - **Technical recommendations (`[R]`)** are implementation details chosen by engineering. They are not founder decisions and can change through a new or superseding ADR without a founder round, unless they would change a confirmed decision.
 
-An ADR is never edited to change its decision: a new ADR supersedes it. A fully superseded ADR moves to [`../archive/adr/`](../archive/adr/) (ADR-010).
+An ADR is never edited to change its decision: a new ADR supersedes it.
 
 | ADR | Title | Main decisions |
 |---|---|---|

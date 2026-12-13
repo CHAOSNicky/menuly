@@ -1,9 +1,8 @@
 # Menuly — Project Overview and Handover
 
-**Last updated:** 2026-12-13 (R32: cleaned; history in [`archive/`](archive/)).
+**Last updated:** 2026-12-13.
 **Purpose:** the starting point for anyone (person or Claude session) joining the project.
 **Authority:** [`07-decision-register.md`](07-decision-register.md) is authoritative for decision status. If this overview and the register differ, the register wins and this document is corrected.
-**History:** the original founder handover is kept verbatim in [`archive/00-handover-original.md`](archive/00-handover-original.md); the changelog of this document and every superseded decision are in [`archive/`](archive/).
 
 **Status labels:** **Confirmed** (the founder confirmed it) · **Partly confirmed** · **Deferred** (moved to a later stage) · **Open** · **Recommendation** (a proposal, never a decision).
 

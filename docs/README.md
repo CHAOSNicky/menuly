@@ -17,6 +17,5 @@
 | 12 | [Prerequisites and launch gates](12-prerequisites-and-launch-gates.md) | Founder actions, stage-specific decisions, launch gates G1–G8 |
 | adr | [Architecture decision records](adr/README.md) | ADR-001–ADR-009, ADR-011, ADR-012 |
 | prep | `prep/v1-d95/` | Evidence for gate V1 (AWS Pricing Calculator exports), added when V1 is run |
-| archive | [`archive/`](archive/) | History, kept unchanged: original founder handover, discovery review (01), decision proposals (11), full register history, doc 00 changelog, superseded infrastructure design and its preparation files, ADR-010 |
 
 Legend: **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision).

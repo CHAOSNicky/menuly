@@ -969,7 +969,7 @@ D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved 
 | Rejected uploads | deleted immediately (metadata 30 days) |
 | Originals and edited masters | life of account; preserved while paused and during the D-04 recovery period; afterwards per the retention and legal policy (D-04, D-22, D-31) |
 | Audit logs and approvals | ≥ 3 years (D-49 working value; final value after counsel) |
-| Billing and payment records | statutory period per counsel ([`archive/11-open-decision-proposals.md`](archive/11-open-decision-proposals.md) §C) |
+| Billing and payment records | statutory period per counsel and accountant (CGST Act about 6 years; Companies Act 8 years for books of account) |
 | Logs, ops tables, pilot exports | See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §8 |
 | Sessions/tokens | purge 30 days after expiry |
 

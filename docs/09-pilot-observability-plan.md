@@ -480,7 +480,7 @@ Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light
 | Database dumps (14 days) and EBS snapshots (7) | ~2 GB of dumps; incremental snapshots | ~0.5 (in doc 10 §0) |
 | SNS email | Few hundred messages | ~0 |
 | Sentry | Not used in the pilot (D-26) | **0** |
-| Google Workspace (D-48) | 2 seats on the lowest suitable plan (set up) | Reported ₹99–270 per seat per month + GST, to verify (archive doc 11 §D); outside AWS |
+| Google Workspace (D-48) | 2 seats on the lowest suitable plan (set up) | Reported ₹99–270 per seat per month + GST, to verify; outside AWS |
 | GitHub | Existing account | 0 extra |
 | **AWS observability total** | | **about 1 per month** (about 7–10 under D-92 and 24–35 before D-91) |
 

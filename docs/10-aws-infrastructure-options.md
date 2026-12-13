@@ -209,7 +209,7 @@ Executed during the **pre-launch rehearsal** on the production environment with 
 
 ## Sources
 
-- Unit prices for EC2 `t4g.small`/`t4g.medium`, gp3, public IPv4, S3, Route 53, CloudWatch and Lambda in `ap-south-1`: as used in the earlier calculator runs (`archive/prep/`); data transfer out and EBS snapshot prices from the AWS pricing pages (≈, to be confirmed in V1).
+- Unit prices for EC2 `t4g.small`/`t4g.medium`, gp3, public IPv4, S3, Route 53, CloudWatch and Lambda in `ap-south-1`: from earlier AWS Pricing Calculator runs; data transfer out and EBS snapshot prices from the AWS pricing pages (≈, to be confirmed in V1).
 - Caddy on-demand TLS: Caddy documentation (`on_demand_tls`, `ask`).
 - Let's Encrypt rate limits: letsencrypt.org/docs/rate-limits.
 - EC2 automatic recovery and the `recover`/`reboot` alarm actions: Amazon EC2 user guide.
