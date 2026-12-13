@@ -3,7 +3,7 @@
 **Status:** the approach is accepted by the founder (D-70); the implementation checklist F (§13) is not complete. **Last updated:** 2026-12-13. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
-**Legal note:** Section 9 summarises Indian requirements as I understand them. It is not legal advice. There is no counsel review for the 10–15 restaurant pilot (D-96); counsel confirms it before Menuly scales. The laws apply regardless of size.
+**Legal note:** Section 9 summarises Indian requirements. It is not legal advice. There is no counsel review for the 5–10 restaurant pilot (D-96); counsel confirms it before Menuly scales. The laws apply regardless of size.
 
 ---
 
@@ -168,7 +168,7 @@ Owner reminders sent over WhatsApp or phone are logged in the time log as `revie
 | `menu.paused` / `menu.resumed` | A | `reason` (`trial_expired`, `paid_lapse_grace_ended`, `internal`, `other`), `paused_by` (`system` for the automatic pause) | OP-1, D-04 |
 | `trial.reminder_sent` | A (system) | `days_before_end`, `channel` (`email`) | D-04 |
 | `trial.expired` | A (system) | `trial_ends_at`, `recovery_ends_at`; followed by `menu.paused` (automatic, D-04) | D-04 |
-| `trial.recovery_period_ended` | A (system) | `recovery_ends_at`, `subscription_state`, `sessions_revoked`; restaurant dashboard access closed (D-04b) | D-04 |
+| `trial.recovery_period_ended` | A (system) | `recovery_ends_at`, `subscription_state`, `sessions_revoked`; restaurant dashboard access closed (D-04) | D-04 |
 | `restaurant.churned` / `restaurant.reactivated` | A | `reason` (required for `churned`), `by_user_id` (Menuly Admin) | D-31 |
 | `notify.price_digest_sent` | A (system) | `owner_user_id`, `changes_count`, `period_start`, `period_end` | D-41 |
 | `subscription.recorded` | A | `state` (`active`, `grace`, `lapsed`, `cancelled`), `period_start`, `period_end`, `recorded_by` (manual record, D-39) | D-04, D-39 |
@@ -177,7 +177,7 @@ Owner reminders sent over WhatsApp or phone are logged in the time log as `revie
 | `publication.photo_blocked` | A | `photo_version_id`, `missing` (`payment`, `usage_rights`) | D-22 publish gate |
 | `trial.started` | A | `first_published_at`, `trial_days`, `trial_ends_at` | D-05 |
 | `probe.propagation_measured` | B + `ops_probe_runs` | `changed_at`, `visible_at`, `latency_ms`, `outcome` | PB-6 |
-| `reconciliation.completed` | B + `ops_reconciliation_runs` | `restaurants_checked`, `checks_run`, `mismatch_count`. Checks: `snapshot_matches_baseline_and_live_fields`, `fast_update_matches_baseline`, `governed_fields_approved`, `no_unpublished_content_public`, `published_images_match_baselines` (S3 `media/published/` and the instance disk copy), `photo_assets_retained`, `offer_entry_valid` (every offer in the live snapshot refers to an existing price entry with a higher price; R24 **[R]**) | PB-1, PB-3, PB-9, PB-10, RV-1, PH-1, PH-2 |
+| `reconciliation.completed` | B + `ops_reconciliation_runs` | `restaurants_checked`, `checks_run`, `mismatch_count`. Checks: `snapshot_matches_baseline_and_live_fields`, `fast_update_matches_baseline`, `governed_fields_approved`, `no_unpublished_content_public`, `published_images_match_baselines` (S3 `media/published/` and the instance disk copy), `photo_assets_retained`, `offer_entry_valid` (every offer in the live snapshot refers to an existing price entry with a higher price; **[R]**) | PB-1, PB-3, PB-9, PB-10, RV-1, PH-1, PH-2 |
 | `reconciliation.mismatch_found` | B + `ops_reconciliation_runs` | `restaurant_id`, `check`, `detail` | PB-3 (alert) |
 
 ### 4.8 QR, public traffic and performance
@@ -213,7 +213,7 @@ Photography is in the thin release. Must-have events:
 | `media.renditions_generated` | A | `asset_id`, `formats[]`, `widths[]`, `ms` | performance |
 | `service_record.updated` | A | `kind`, `payment_state`, `usage_rights_status`, `agreement_signed` (bool) | D-22 |
 | `founder_exception.recorded` | A | `exception_id`, `rule` (`photo_payment`, `photo_usage_rights`), `approved_by`, `recorded_by` | D-22 |
-| `restaurant.language_approver_changed` | A | `locale`, `from`, `to` (`owner`, `menuly_team`) | D-51 |
+| `restaurant.language_approver_changed` | A | `locale`, `from`, `to` (`restaurant`, `menuly_team`) | D-51 |
 | `translation.created` / `translation.state_changed` | A | `locale`, `subject_type`, `origin` (`human`; `ai_draft` later), `from`, `to` | D-17, D-51, D-64 |
 | `translation.marked_outdated` | A (system) | `locale`, `subject_type`, `source_revision_id` | D-17 |
 
@@ -307,11 +307,11 @@ Phase 1 has **no custom dashboard** and no log search service (D-95). The views 
 | Database size, connections, backup status | `psql` on the instance; `menuly-watch` alerts on a stale dump |
 | Instance health: status checks, CPU and CPU credit balance | Automatic EC2 metrics in the console (no charge); memory and disk by `menuly-watch` |
 | SES sends, bounces, complaints | SES console (default reputation metrics) |
-| Error-tracking issue count (link) | D-26 tool |
+| Application errors | `journalctl -u menuly-api -u menuly-worker` and `jq`; no error-tracking tool (D-26) |
 
 ### 6.2 Report pack
 
-SQL views in the database, one per scorecard block, each named after the doc 08 metric ID it serves, for example `pilot_v_on3_time_to_first_publication` and `pilot_v_up3_self_updates`. A weekly worker job (Monday 06:00 IST) runs the views for the previous IST week (Monday 00:00 to Sunday 23:59:59 IST) and writes CSV files to `s3://menuly-<account>-production/reports/pilot/{yyyy}-W{ww}/`. The same command can be run on demand: `menuly report pilot --week 2027-W03`. A named team member imports the CSVs into the `scorecard` tab. This takes about 10 minutes and is automated later (L3).
+SQL views in the database, one per scorecard block, each named after the doc 08 metric ID it serves, for example `pilot_v_on3_time_to_first_publication` and `pilot_v_up3_self_updates`. A weekly worker job (Monday 06:00 IST) runs the views for the previous IST week (Monday 00:00 to Sunday 23:59:59 IST) and writes CSV files to `s3://menuly-<account>-production/reports/pilot/{yyyy}-W{ww}/`. The same command can be run on demand: `menuly report pilot --week 2027-W03`. A named team member imports the CSVs into the `scorecard` tab. This takes about 10 minutes and is automated later (L3 in §2).
 
 ### 6.3 Weekly restaurant-level scorecard (one row per pilot restaurant per week)
 
@@ -341,7 +341,7 @@ A **programme summary** row aggregates all restaurants (medians and counts) and 
 
 ### 7.2 Alerts (→ SNS → email to the primary support contact and the founder; D-95)
 
-During support hours (Monday–Saturday, 9 AM–9 PM IST) the primary support contact acknowledges and escalates S1 alerts immediately to the founder (technical escalation owner, D-67). Outside support hours S1 alerts go to the founder by phone (D-47, confirmed); the path is tested before launch. Alerts are sent by email through SNS to a dedicated alert address; the founder's phone gives that address high-priority push notifications that sound out of hours (D-47, R25; no added cost). Email delivery is not guaranteed, so the path is tested before launch (F35b) and after any phone or mail-app change.
+During support hours (Monday–Saturday, 9 AM–9 PM IST) the primary support contact acknowledges and escalates S1 alerts immediately to the founder (technical escalation owner, D-67). Outside support hours S1 alerts go to the founder by phone (D-47, confirmed); the path is tested before launch. Alerts are sent by email through SNS to a dedicated alert address; the founder's phone gives that address high-priority push notifications that sound out of hours (D-47; no added cost). Email delivery is not guaranteed, so the path is tested before launch (F35b) and after any phone or mail-app change.
 
 | # | Alert | Source and condition | Severity |
 |---|---|---|---|
@@ -432,7 +432,7 @@ Counsel confirms everything in this section before Menuly scales beyond the pilo
 
 | Data subject | Data | Where | Purpose |
 |---|---|---|---|
-| Restaurant owners and staff | Name, email, phone (optional), role, login times, device class, IP on auth events, actions in audit log | DB, logs, error tracker | Account, security, accountability, pilot measurement |
+| Restaurant owners and staff | Name, email, phone (optional), role, login times, device class, IP on auth events, actions in audit log | DB, logs | Account, security, accountability, pilot measurement |
 | Restaurant owners | Contact details, support conversations, interview answers, usability observations | Sheets (restricted tabs) | Support and pilot evaluation |
 | Menuly team | Name, role, actions, time log entries | DB, Sheets | Operations and capacity measurement |
 | Menu visitors (customers) | IP address and user agent in the Caddy access log only; no identifiers, no cookies, no localStorage ID in the thin release | Logs bucket (180 days) | Security, reliability, aggregate traffic counts |
@@ -449,7 +449,7 @@ The Act's obligations commence in phases under the Rules. Check which provisions
 6. **Breach notification.** A personal data breach must be reported to the Data Protection Board and to affected individuals as the Rules prescribe (an initial intimation without delay and a detailed report within a set period, reported as 72 hours). The incident template includes this assessment.
 7. **Erasure.** Delete personal data when its purpose ends, per the retention schedule, and handle access/correction/erasure requests from owners and staff (the per-restaurant export script supports access requests).
 8. **Grievance contact.** Publish a contact for privacy requests in the privacy notice.
-9. **Processors and transfers.** AWS (`ap-south-1`, Mumbai), Google Workspace, GitHub and the error-tracking vendor process personal data on our behalf. The Act allows transfers outside India except to countries the government restricts. Keep primary data in India; send vendors only what they need (pseudonymous codes in GitHub and Sheets, scrubbed error events).
+9. **Processors and transfers.** AWS (`ap-south-1`, Mumbai), Google Workspace and GitHub process personal data on our behalf. The Act allows transfers outside India except to countries the government restricts. Keep primary data in India; send vendors only what they need (pseudonymous codes in GitHub and Sheets, scrubbed error events).
 
 ### 9.3 CERT-In Directions (April 2022)
 
@@ -480,9 +480,9 @@ Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light
 | Database dumps (14 days) and EBS snapshots (7) | ~2 GB of dumps; incremental snapshots | ~0.5 (in doc 10 §0) |
 | SNS email | Few hundred messages | ~0 |
 | Sentry | Not used in the pilot (D-26) | **0** |
-| Google Workspace (D-48) | 2 seats on the lowest suitable plan (set up) | Reported ₹99–270 per seat per month + GST, to verify; outside AWS |
+| Google Workspace (D-48) | 2 seats on the lowest suitable plan (set up) | Plan and price verified by the founder (evidence with P10); outside AWS |
 | GitHub | Existing account | 0 extra |
-| **AWS observability total** | | **about 1 per month** (about 7–10 under D-92 and 24–35 before D-91) |
+| **AWS observability total** | | **about 1 per month** |
 
 Cost risks to avoid: re-adding CloudWatch Logs for the application, a browser-based Synthetics canary, custom metrics with high-cardinality dimensions, and logging request bodies.
 
@@ -514,11 +514,11 @@ Cost risks to avoid: re-adding CloudWatch Logs for the application, a browser-ba
 | Pilot Operations Owner runs weekly reporting and completeness checks | **Confirmed** (D-69) |
 | Company-managed Google account owns the workbook | **Confirmed** (D-72); Workspace with 2 seats and group addresses, set up (D-48) |
 | Error tracking: application logs only; no Sentry in the pilot | **Confirmed** (D-26) |
-| Unique visitors in later stages: device-local first-visit flags, only after legal review | **Confirmed** (D-23 B); legal review is a gate |
+| Unique visitors in later stages: device-local first-visit flags, only after legal review | **Confirmed** (D-23); legal review is a gate |
 | Log retention 180 days (14 in journald + daily S3 archives, D-95); audit/approvals ≥ 3 years | **Confirmed as working values** (D-49); counsel before scaling (D-96) |
 | Legal review of §9 | **Before scaling**, not before the pilot launch (D-71) |
 | Out-of-hours emergency contact for S1 alerts: the founder by phone, tested before launch | **Confirmed** (D-47) |
-| Monitoring and alerting (now the §7.2 set), incident procedures, cost tags, monthly cost review, AWS Budgets | **Confirmed** (D-78) |
+| Monitoring and alerting (the §7.2 set), incident procedures, cost tags, monthly cost review, AWS Budgets | **Confirmed** (D-78) |
 | Language usage and dish-detail browsing answered through interviews only; no such analytics in the first pilot | **Confirmed** (D-23) |
 | Emergency corrections by fast update or rollback, reaching visitors within a minute (no CDN) | **Confirmed** (D-46) |
 | Lambda uptime check every 5 min; no custom dashboard | **Confirmed** (D-92, D-91) |
@@ -590,7 +590,7 @@ Every item is **must-have before the first restaurant goes live** unless marked 
 | F32 | Hourly dumps, pre-migration dump, daily EBS snapshots, monthly long-term copy, S3 versioning | Settings checked; first dump, snapshot and monthly copy present |
 | F33 | Restore drills (§8.4) | Drill records with timings in the runbook |
 | F34 | Weekly Sheets export and monthly GitHub export to the archive | First exports present |
-| F35 | Automatic pause at trial end, closing of restaurant dashboard access after the recovery period (D-04b) and paid-lapse grace (D-04) emit their events and alert the team | Test restaurants with back-dated trial and back-dated paid period: menu pauses at day 30; after recovery the menu stays paused and restaurant sessions are revoked and refused; pauses after 7-day grace; a pilot subscription (D-93) prevents the day-30 pause; events present |
+| F35 | Automatic pause at trial end, closing of restaurant dashboard access after the recovery period (D-04) and paid-lapse grace (D-04) emit their events and alert the team | Test restaurants with back-dated trial and back-dated paid period: menu pauses at day 30; after recovery the menu stays paused and restaurant sessions are revoked and refused; pauses after 7-day grace; a pilot subscription (D-93) prevents the day-30 pause; events present |
 | F35a | Offer start/expiry re-render (D-20) | Test offer with a past `valid_to` disappears from the public snapshot within the propagation target; `offer.window_changed` present |
 | F35b | Out-of-hours S1 path to the founder by phone (D-47): alarm email to the dedicated alert address raises a high-priority push on the founder's phone | Test alarm outside support hours received audibly on the phone and recorded |
 | F36 | Emergency correction path (D-46): a wrong price fixed by fast update reaches the public menu within 60 s | Timed on the rehearsal with the `test` restaurant |

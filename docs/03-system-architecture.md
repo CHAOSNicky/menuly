@@ -128,7 +128,7 @@ request
  → CSRF: exact Origin match + custom header on unsafe methods
  → tenant resolution: /api/restaurants/{rid}/...
      · restaurant user: active membership(user, rid), and the restaurant's dashboard access not closed
-       (recovery period ended or churned → paused notice only, D-04b, D-31)
+       (recovery period ended or churned → paused notice only, D-04, D-31)
      · internal user: internal access policy (currently "all restaurants"; "assigned only" supported)
      · no access → 404
  → capability check, e.g. catalog.price.update, content.approve, publishing.publish
@@ -184,12 +184,12 @@ sequenceDiagram
 ```
 
 - **Fast update** renders from the **current baseline**. Items absent from the baseline are ignored; their price/availability is stored and appears only after a later full publish. It never reads `approved` revisions that are not in the baseline. This is the guarantee behind D-63.
-- **Full publish** shows the publisher a diff (items added/removed, governed fields changed, photos changed, branding changed) and requires confirmation. Scope: all currently approved content, excluding content awaiting owner or Menuly approval **[C]** D-42.
+- **Full publish** shows the publisher a diff (items added/removed, governed fields changed, photos changed, branding changed) and requires confirmation. Scope: all currently approved content, excluding content awaiting Owner, Manager or Menuly approval **[C]** D-42.
 - **Rollback** makes an earlier baseline current and renders a new public snapshot from it with current fast-update fields; the historical snapshots stay stored.
 - **First successful full publish** sets `restaurants.first_published_at` (never changed afterwards) and starts the 30-day trial (D-05).
 - The snapshot builder has one allow-list of public fields, validates against a JSON schema and fails closed (current snapshot stays live).
 
-### 7.3 Caching (D-70; D-46)
+### 7.3 Caching (D-95; D-46)
 - `GET /api/public/menus/{slug}` **[R]** (the slug in the path must equal the slug of the request host, otherwise 404; checked by the API; no query parameters): `Cache-Control: public, max-age=30` and an `ETag`. There is no CDN and no shared cache: each browser revalidates after 30 s. Propagation target p95 ≤ 60 s (D-65): the worst case is the fast-update debounce (5 s) plus snapshot rendering plus the 30 s browser cache, well under 60 s; the probe (`ops.propagation_probe`) measures it.
 - **Emergency correction (D-46):** there is no CDN invalidation. A Menuly Admin fixes the content (rollback or fast update); it reaches visitors within about a minute because of the 30 s browser cache. Harmful images: the publication without the image stops referencing it, and the worker removes renditions no published baseline references from the instance disk.
 - **Restaurant emergency path [C] D-94:** publishing stays internal. Out of hours a restaurant hides a wrong or harmful item at once with a fast update (item visibility, Owner and Manager **[R]**; or unavailable with the `hide` display rule, all restaurant roles), which reaches the public menu within the propagation target; Menuly then corrects the content and publishes after Owner or Manager approval.
@@ -232,12 +232,12 @@ Postgres-backed queue (River) **[R]**: transactional enqueue, retries, unique/de
 | `publishing.full_publish` | Publisher confirms (runs build + copy + render) |
 | `publishing.fast_render` | Price/availability change (unique per restaurant, 5 s debounce) |
 | `notify.email` | Invitations, resets, review requests |
-| `notify.price_digest` | Daily 07:00 IST **[R]**: emails each Owner the previous day's price changes made by Staff and Managers, read from the audit log; nothing sent when there were none (**[C]** D-41) |
+| `notify.price_digest` | Daily 07:00 IST **[R]**: emails each Owner the previous day's price changes made by anyone else (Staff, Managers and the Menuly team: Support, Menuly Admin, Platform Owner), read from the audit log; nothing sent when there were none (**[C]** D-41) |
 | `ops.propagation_probe` | Hourly |
 | `ops.reconciliation` | Daily 04:00 IST |
 | `ops.traffic_rollup` | Nightly: daily public-menu request counts from the Caddy access logs (D-95) |
 | `ops.weekly_report` | Monday 06:00 IST |
-| `billing.trial_dates` | On first publish: records trial dates. Daily: sends reminders before the trial ends; **pauses the public menu automatically at day 30** unless a subscription is recorded (no extensions); at the end of the recovery period closes restaurant users' dashboard access (sessions revoked, login shows a paused notice) and keeps the menu paused (a Menuly Admin can reactivate, which restores access; D-04b); starts a 7-day grace period for a lapsed paid subscription (menu live, owner notices) and then pauses (**[C]** D-04). Each pause renders a paused-state snapshot and is audited |
+| `billing.trial_dates` | On first publish: records trial dates. Daily: sends reminders before the trial ends; **pauses the public menu automatically at day 30** unless a subscription is recorded (no extensions); at the end of the recovery period closes restaurant users' dashboard access (sessions revoked, login shows a paused notice) and keeps the menu paused (a Menuly Admin can reactivate, which restores access; D-04); starts a 7-day grace period for a lapsed paid subscription (menu live, owner notices) and then pauses (**[C]** D-04). Each pause renders a paused-state snapshot and is audited |
 | `publishing.offer_window` | An offer's `valid_from` or `valid_to` passes: renders a new public snapshot from the current baseline so the offer appears or disappears (**[C]** D-20; mechanism **[R]**) |
 
 Failed jobs are visible in the admin dashboard with retry/discard actions.

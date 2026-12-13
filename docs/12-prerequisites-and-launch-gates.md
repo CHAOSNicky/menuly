@@ -62,7 +62,7 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
 
 ### G2 — Legal (deferred until scaling, D-96)
 
-The founder runs the pilot with 10–15 restaurants without legal counsel, without a written photography agreement and without a registered company; the items below are **not** pilot launch gates. They must be done **before Menuly scales beyond the pilot**. The laws (DPDP, CERT-In, FSSAI) apply regardless of size; the pilot keeps the technical controls already designed and publishes Menuly's own plain privacy notice and allergen disclaimer. One item stays a pilot launch gate:
+The founder runs the pilot with 5–10 restaurants without legal counsel, without a written photography agreement and without a registered company; the items below are **not** pilot launch gates. They must be done **before Menuly scales beyond the pilot**. The laws (DPDP, CERT-In, FSSAI) apply regardless of size; the pilot keeps the technical controls already designed and publishes Menuly's own plain privacy notice and allergen disclaimer. One item stays a pilot launch gate:
 
 - [ ] No document or page claims legal compliance.
 
@@ -80,6 +80,7 @@ The founder runs the pilot with 10–15 restaurants without legal counsel, witho
 ### G3 — Security
 **Authentication and accounts**
 - [ ] Mandatory TOTP enforced for every internal account; recovery codes issued; recovery and break-glass procedures rehearsed once.
+- [ ] Optional TOTP for restaurant users (D-36): an Owner, a Manager and a Staff user can each enrol it and receive recovery codes; once enrolled, that user reaches no restaurant endpoint until the second factor is verified at every login; a recovery code works once; a user who has not enrolled logs in with email and password.
 - [ ] Session ID rotated at login and at 2FA completion; logout and password/2FA changes revoke sessions.
 
 **Authorization and isolation**
@@ -109,7 +110,7 @@ The founder runs the pilot with 10–15 restaurants without legal counsel, witho
 - [ ] Price entries, "price on request" and tax display render correctly; no selectable price control exists; an amount of ₹0 is rejected; with 2–6 entries every entry is labelled (D-43).
 - [ ] Offers (D-20): original and offer price shown; an offer outside its validity window is not shown; an offer change needs Owner or Manager approval and an internal publish.
 - [ ] Dietary class and attributes: Jain-friendly and Vegan appear only after Owner or Manager approval; FSSAI allergen list in use (D-16).
-- [ ] Trial and subscription (D-04): back-dated test restaurants show the automatic pause at day 30, the post-recovery read-only state with Menuly Admin reactivation, and the 7-day paid-lapse grace followed by the pause.
+- [ ] Trial and subscription (D-04): back-dated test restaurants show the automatic pause at day 30 with a read-only dashboard during the 30-day recovery period; after the recovery period ends, restaurant users have no dashboard access (sessions revoked, login shows the paused notice) until a Menuly Admin reactivates the restaurant, which restores access; and the 7-day paid-lapse grace followed by the pause.
 - [ ] Both dashboards complete in English and Kannada; language switch works per user (D-28).
 - [ ] Two templates render all four scripts with their paired fonts (D-37); items without a photo show the neutral placeholder (D-52); AI-generated images show no label on the public menu, and both dashboards show the source tag, the "AI image" badge and the list of items without an original photo (D-99).
 - [ ] Indexing: per-restaurant setting honoured; paused and unpublished menus send `noindex` (D-34).

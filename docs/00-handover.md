@@ -58,7 +58,7 @@
 |---|---|---|
 | Market and customers | Bengaluru; all restaurant types | handover |
 | Product model | SaaS + optional managed photography and content service; one individually branded menu per restaurant | handover |
-| Pilot | 10–15 restaurants, onboarded by the Menuly team once the application is finished; thin end-to-end release first | D-06, D-29 |
+| Pilot | 5–10 restaurants, onboarded by the Menuly team once the application is finished; thin end-to-end release first | D-06, D-29 |
 | Domains | `menuly.co.in` main site and `/q/{code}`; `app.` restaurant dashboard; `admin.` internal; `{slug}.menuly.co.in` public menus; HTTPS everywhere; host-only cookies; separate auth boundaries | D-01 |
 | Slugs | Set by Menuly Admin; unique; reserved words; a–z, 0–9, hyphen; 3–40 characters; no leading, trailing or double hyphens; old URL redirects permanently; old slugs never reused | D-02 |
 | QR | One permanent QR per restaurant: `menuly.co.in/q/{code}` redirecting to the current menu | D-03 |
@@ -70,8 +70,8 @@
 | Pilot terms | The standard trial (₹0 for 30 days); no separate pilot plan | D-93 |
 | Paid lapse | 7 days' grace with the menu live, then the same pause | D-04 |
 | `churned` | Manual Menuly Admin status with a reason; behaves like paused after recovery | D-31 |
-| Billing | Manual records; gateway after prices and terms; prices never hard-coded; pricing after the pilot | D-39, handover |
-| Content approval | Owner approves governed content ("Save Changes & Approve" / "Save as Draft"); external approvals recorded with evidence by an employee who is never the approver; dietary and allergen data in-app only | D-10, D-11, D-12 |
+| Billing | Manual records; gateway after prices and terms; prices never hard-coded; the subscription price decided by the founder before the pilot (register §2.4), other prices after the pilot | D-39, handover |
+| Content approval | The Owner or a Manager approves governed content ("Save Changes & Approve" / "Save as Draft"); external approvals recorded with evidence by an employee who is never the approver; dietary and allergen data in-app only | D-10, D-11, D-12 |
 | Publishing | Only Menuly internal users publish, only after Owner or Manager approval; all approved content together; immutable versioned snapshots; rollback | D-13, D-41, D-42, D-62 |
 | Fast updates | Prices and availability go live without exposing drafts, within about a minute | D-63, D-46 |
 | Emergency path | A restaurant hides a wrong item instantly; Menuly corrects and publishes | D-94 |
@@ -79,13 +79,13 @@
 | Photography | Restaurant originals, Menuly-shot originals, or an AI-generated image for an item without an original photo; source tag shown in both dashboards, not on the public menu; manual editing; Owner or Manager approval before publication; no written agreement in the pilot | D-66, D-99, D-22 |
 | Analytics (pilot) | QR opens and menu visits per restaurant only | D-23 |
 | Technology | Go modular monolith, React + TypeScript, PostgreSQL, S3, AWS Mumbai, Redis only on need, monorepo | D-57–D-61 |
-| Infrastructure | One EC2 `t4g.small` with Caddy, the API, the worker and PostgreSQL 17; one S3 bucket; no staging, no CDN; below ₹4,000/month (estimate ≈ ₹2,450) | D-95 |
+| Infrastructure | One EC2 `t4g.small` with Caddy, the API, the worker and PostgreSQL 17; one S3 bucket; no staging, no CDN; below ₹4,000/month (estimate ≈ ₹2,170) | D-95 |
 | Legal | No legal review, photography agreement or company for the pilot; all legal work before scaling; no compliance claims | D-96, D-71 |
 
 ## 4. Target customers and pilot
 
 - **Geography:** Bengaluru. **Segments:** all restaurant types.
-- **Pilot:** 10–15 restaurants, accounts created only by the internal team (D-06, D-29). Onboarding starts when the application is finished; the shortlist is being prepared.
+- **Pilot:** 5–10 restaurants, accounts created only by the internal team (D-06, D-29). Onboarding starts when the application is finished; the shortlist is being prepared.
 - **Validation:** must-pass criteria and improvement metrics in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) (D-65); the final review after every restaurant has been live at least four weeks from its own first publication.
 - **Do not assume** pilot success or a conversion rate.
 
@@ -104,7 +104,7 @@ Menuly team: create restaurants and slugs; onboarding; menu entry; translations;
 
 | Role | Permissions |
 |---|---|
-| Owner | Full restaurant access: menu, prices, availability, photos, approval of all governed content (including dietary and allergen data), language selection, publishing approval, members, trial status and audit history; daily digest of Staff and Manager price changes |
+| Owner | Full restaurant access: menu, prices, availability, photos, approval of all governed content (including dietary and allergen data), language selection, publishing approval, members, trial status and audit history; a daily email of price changes made by anyone else (Staff, Managers, Menuly team), sent only on days with changes |
 | Manager | The same full restaurant access as the Owner, including approvals, publishing approval and managing members; cannot remove, demote or replace the Owner (ownership changes only by a Menuly Admin) |
 | Staff | Availability (and the unavailable display rule) and prices; cannot publish, approve or edit governed content |
 | Menuly Admin | Restaurant setup and slugs, review of content and translations, external approvals, publication only after Owner or Manager approval, rollback, pause and reactivation, emergency corrections |
@@ -123,7 +123,7 @@ Each user has an individual account; email and password login, with optional aut
 3. The team collects the menu and enters it by hand (AI-assisted extraction later, provider chosen by a bake-off, D-25).
 4. The team prepares descriptions, dietary and allergen information and translations.
 5. Photography: restaurant-supplied photos and/or an on-site shoot; manual editing; previews (D-66, D-22).
-6. The owner reviews and approves (in the app, or externally with recorded evidence, except dietary and allergen data). Menuly approves the languages the owner did not select.
+6. The Owner or a Manager reviews and approves (in the app, or externally with recorded evidence, except dietary and allergen data). Menuly approves the languages the owner did not select.
 7. A Menuly Admin reviews the diff and publishes all approved content together (D-13, D-42).
 8. The permanent QR is provided and placed.
 9. The first successful publication starts the 30-day trial; the menu pauses automatically at day 30 unless a subscription is recorded (D-05, D-04). The owner is told this at onboarding.
@@ -209,7 +209,7 @@ In-app AI image generation from the dish details; AI image enhancement with huma
 | Environments | Production only, plus local development and CI; a pre-launch rehearsal for V2–V6 | D-95 |
 | Operations | IAM Identity Center with MFA; Session Manager, no SSH; Dependabot, `govulncheck`, `dnf-automatic`; smoke test after each deploy; 3 alarms, on-server checks, AWS Budgets 33 USD | D-74, D-76, D-77, D-78 |
 | Backups | Hourly database dumps (14 days), daily EBS snapshots (7); RPO ≤ 1 h, RTO ≤ 4 h | D-27 |
-| Cost | Below ₹4,000/month including GST; estimate ≈ 20.8 USD ≈ ₹2,450 for 15 restaurants | D-95 |
+| Cost | Below ₹4,000/month including GST; estimate ≈ 18.4 USD ≈ ₹2,170 for 10 restaurants | D-95 |
 
 Details: [`03-system-architecture.md`](03-system-architecture.md), [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md).
 
@@ -229,7 +229,7 @@ Contract-first REST (OpenAPI 3.1, `services/api/openapi/openapi.yaml`). State ma
 - Legal work is done before scaling (D-96); the DPDP Act, CERT-In and FSSAI rules apply regardless of size; no compliance claims.
 
 ## 17. Non-functional requirements
-Public menu: LCP ≤ 2.5 s on a mid-range Android over throttled slow 4G; first-load JS ≤ 120 KB gzip; snapshot ≤ 60 KB gzip for 150 items (a 300-item menu passes with ≤ 120 KB and LCP ≤ 2.5 s); total first-load transfer ≤ 300 KB (D-92); fast-update propagation p95 ≤ 60 s; WCAG 2.1 AA; availability target 99.5 % a month in the pilot (QR-6; one server, risk accepted). Details: [`02-prd.md`](02-prd.md) §6.
+Public menu: LCP ≤ 2.5 s on a mid-range Android over throttled slow 4G; first-load JS ≤ 120 KB gzip; snapshot ≤ 60 KB gzip for 150 items (a 300-item menu passes with ≤ 120 KB, total first-load transfer ≤ 360 KB and LCP ≤ 2.5 s); total first-load transfer ≤ 300 KB for 150 items (D-92); fast-update propagation p95 ≤ 60 s; WCAG 2.1 AA; availability target 99.5 % a month in the pilot (QR-6; one server, risk accepted). Details: [`02-prd.md`](02-prd.md) §6.
 
 ## 18. Analytics definitions
 Pilot: QR opens counted when `menuly.co.in/q/{code}` is opened, and menu visits per restaurant; Asia/Kolkata reporting (Recommendation); nothing more (D-23, D-03).
@@ -283,4 +283,4 @@ Consequences to keep in view: pilot restaurants pause automatically at day 30 un
 
 ## 24. Summary for a new session
 
-Menuly is a multi-tenant SaaS with a managed content service, starting in Bengaluru with a 10–15 restaurant pilot. Each restaurant gets a branded, browse-only menu at `{slug}.menuly.co.in`, reached through one permanent QR (`menuly.co.in/q/{code}`), in English, Kannada, Hindi and Tamil. The Menuly team onboards restaurants, enters menus, prepares translations and photographs (originals, or an approved AI-generated image for an item without an original photo). Owners and Managers approve governed content; only Menuly publishes, after Owner or Manager approval, as immutable versioned snapshots; owners and staff update prices and availability directly through fast updates. The 30-day trial starts at the first publication and the menu pauses automatically at day 30 unless a subscription is recorded. The stack is a Go modular monolith, React + TypeScript, PostgreSQL and S3; the infrastructure is one EC2 `t4g.small` in Mumbai running Caddy, the API, the worker and PostgreSQL, with one S3 bucket and no staging, below ₹4,000 a month. Legal work is deferred until scaling. Start with §0, check the register before acting, and do not start implementation without the founder's go-ahead.
+Menuly is a multi-tenant SaaS with a managed content service, starting in Bengaluru with a 5–10 restaurant pilot. Each restaurant gets a branded, browse-only menu at `{slug}.menuly.co.in`, reached through one permanent QR (`menuly.co.in/q/{code}`), in English, Kannada, Hindi and Tamil. The Menuly team onboards restaurants, enters menus, prepares translations and photographs (originals, or an approved AI-generated image for an item without an original photo). Owners and Managers approve governed content; only Menuly publishes, after Owner or Manager approval, as immutable versioned snapshots; owners and staff update prices and availability directly through fast updates. The 30-day trial starts at the first publication and the menu pauses automatically at day 30 unless a subscription is recorded. The stack is a Go modular monolith, React + TypeScript, PostgreSQL and S3; the infrastructure is one EC2 `t4g.small` in Mumbai running Caddy, the API, the worker and PostgreSQL, with one S3 bucket and no staging, below ₹4,000 a month. Legal work is deferred until scaling. Start with §0, check the register before acting, and do not start implementation without the founder's go-ahead.

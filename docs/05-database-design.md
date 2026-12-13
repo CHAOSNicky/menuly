@@ -101,7 +101,7 @@ CREATE TABLE auth_failures (                     -- throttling without Redis
   PRIMARY KEY (key, window_start)
 );
 
--- TOTP: mandatory for every internal user (D-09); optional for Owners, required at every login once enrolled (D-36)
+-- TOTP: mandatory for every internal user (D-09); optional for every restaurant user (Owner, Manager, Staff), required at every login once enrolled (D-36)
 CREATE TABLE totp_factors (
   user_id          uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   secret_encrypted bytea NOT NULL,               -- envelope-encrypted with a KMS/app key
@@ -163,7 +163,7 @@ CREATE TABLE restaurants (
   search_indexable boolean NOT NULL DEFAULT true,  -- D-34 [C]: per-restaurant setting; paused/unpublished menus are noindex regardless
   dashboard_access text NOT NULL DEFAULT 'full' CHECK (dashboard_access IN ('full','read_only','none')),
                                                  -- D-04: read_only while paused (trial ended, paid lapse);
-                                                 -- none after the recovery period or when churned (D-04b, D-31)
+                                                 -- none after the recovery period or when churned (D-04, D-31)
   dashboard_access_reason text CHECK (dashboard_access_reason IN ('trial_ended','paid_lapse','recovery_ended','churned')),
   churned_at      timestamptz,                   -- set only by a Menuly Admin (D-31)
   churn_reason    text CHECK (char_length(churn_reason) <= 500),
@@ -435,7 +435,7 @@ English is canonical (D-17). The restaurant's language selection is recorded per
 CREATE TABLE restaurant_language_approvers (     -- who approves each language for a restaurant (D-64, D-51)
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
   locale        text NOT NULL CHECK (locale IN ('kn','hi','ta')),
-  approver_kind text NOT NULL CHECK (approver_kind IN ('owner','menuly_team')),
+  approver_kind text NOT NULL CHECK (approver_kind IN ('restaurant','menuly_team')),   -- restaurant = Owner or Manager (D-41, D-51)
   set_by        uuid NOT NULL REFERENCES users(id),
   set_at        timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (restaurant_id, locale)
@@ -518,13 +518,13 @@ CREATE TABLE approvals (
   target_type           text NOT NULL CHECK (target_type IN ('item_revision','photo_version','branding_revision','item_translation','text_translation')),
   target_id             uuid NOT NULL,
   target_content_sha256 bytea NOT NULL,          -- the exact approved version
-  approver_user_id      uuid NOT NULL REFERENCES users(id),   -- owner; or internal approver for team-approved languages
-  approver_capacity     text NOT NULL CHECK (approver_capacity IN ('restaurant_owner','menuly_language_approver')),
+  approver_user_id      uuid NOT NULL REFERENCES users(id),   -- Owner or Manager; or internal approver for team-approved languages
+  approver_capacity     text NOT NULL CHECK (approver_capacity IN ('restaurant_approver','menuly_language_approver')),
   approved_at           timestamptz NOT NULL,    -- when the approver approved (external: time stated in the evidence)
   channel               text NOT NULL CHECK (channel IN ('in_app_save_and_approve','in_app_review','external_recorded')),
   recorded_by_user_id   uuid REFERENCES users(id),       -- employee who recorded an external approval
   recorded_at           timestamptz NOT NULL DEFAULT now(),
-  evidence_asset_id     uuid,                    -- screenshot/export of the owner's message
+  evidence_asset_id     uuid,                    -- screenshot/export of the Owner's or Manager's message
   review_target_id      uuid,
   UNIQUE (restaurant_id, id),
   CHECK (channel <> 'external_recorded' OR (evidence_asset_id IS NOT NULL AND recorded_by_user_id IS NOT NULL)),
@@ -532,7 +532,7 @@ CREATE TABLE approvals (
   CHECK (approver_capacity <> 'menuly_language_approver' OR target_type IN ('item_translation','text_translation'))
 );
 CREATE INDEX ON approvals (target_type, target_id);
--- Service rule: approver_capacity = 'restaurant_owner' requires an active owner membership at approved_at.
+-- Service rule: approver_capacity = 'restaurant_approver' requires an active Owner or Manager membership at approved_at (D-41).
 -- Service rule (D-12): an item_revision whose dietary class, attributes, allergen state or allergen codes
 -- differ from the item's approved revision (or that sets them for the first time) accepts only an in_app channel.
 -- Approvals are append-only (no UPDATE/DELETE grants).
@@ -782,7 +782,7 @@ Retention **[R]**: publications and `full_publish`/`rollback` snapshots are kept
 
 First pilot (D-23, confirmed): only restaurant-level QR opens and menu visits, aggregated from the API log and the Caddy access log into `public_traffic_daily` (§3.11a). **No customer-side event table exists in the thin release.**
 
-Later Phase 1 analytics (dish/category/language views, unique visitors) will add an event table only after legal review. Unique visitors use device-local first-visit flags (D-23 B, confirmed): the browser sends only a boolean "first visit today/this week"; no identifier is stored or sent. The design keeps events per restaurant origin, with no cross-restaurant identifier and no IP or user-agent storage.
+Later Phase 1 analytics (dish/category/language views, unique visitors) will add an event table only after legal review. Unique visitors use device-local first-visit flags (D-23, confirmed): the browser sends only a boolean "first visit today/this week"; no identifier is stored or sent. The design keeps events per restaurant origin, with no cross-restaurant identifier and no IP or user-agent storage.
 
 ### 3.10 Trial, billing and service records
 
@@ -790,13 +790,11 @@ Later Phase 1 analytics (dish/category/language views, unique visitors) will add
 CREATE TABLE plans (
   id             uuid PRIMARY KEY,
   name           text NOT NULL,
-  kind           text NOT NULL DEFAULT 'standard' CHECK (kind IN ('standard','pilot')),   -- 'pilot' is unused: pilot restaurants use the standard trial (D-93)
   price_paise    bigint CHECK (price_paise > 0),    -- NULL until decided; never hard-coded
   billing_period text CHECK (billing_period IN ('monthly','quarterly','yearly')),
-  trial_days     int NOT NULL DEFAULT 30,        -- D-05 (was 7 in the handover)
+  trial_days     int NOT NULL DEFAULT 30,        -- D-05
   active         boolean NOT NULL DEFAULT true,
-  created_at     timestamptz NOT NULL DEFAULT now(),
-  CHECK (price_paise IS NULL OR price_paise > 0 OR kind = 'pilot')
+  created_at     timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE subscriptions (
@@ -807,7 +805,7 @@ CREATE TABLE subscriptions (
                        ('not_started','trialing','trial_ended','active','grace','lapsed','cancelled')),
                        -- D-04 [C]: trial_ended is set automatically at day 30, always, no extensions => menu paused
                        -- (neutral page), dashboard read-only, data kept; 30-day recovery period. After recovery_ends_at
-                       -- the state stays trial_ended (menu paused) and restaurant users lose dashboard access (D-04b);
+                       -- the state stays trial_ended (menu paused) and restaurant users lose dashboard access (D-04);
                        -- Menuly Admin can reactivate on subscription.
                        -- Pilot terms (D-93): pilot restaurants use the standard trial; no 'pilot' plan.
                        -- Paid lapse: active -> grace (7 days, menu live, notices) -> lapsed (paused, read-only).
@@ -959,7 +957,7 @@ River's own tables, created by River's migration tool and tracked alongside goos
 |---|---|---|
 | Items | ~1,500 | trivial |
 | Revisions + translations | ~10,000 rows | trivial |
-| Media originals | ~3,000 files, ~10–20 GB | S3 cost negligible |
+| Media originals | ~3,000 files, ~20–25 GB | S3 cost negligible |
 | Public snapshots | one per publish or fast update; ~100 KB each | retention policy in §3.8 |
 | Domain events (`audit_logs`) | a few thousand/day | trivial |
 | Public traffic aggregates | one row per restaurant per day | trivial |

@@ -9,12 +9,12 @@
 
 | In the thin release | Later in Phase 1 (after pilot validation) |
 |---|---|
-| Internal team creates restaurant, invites owner; the Owner or a Manager invites managers and staff | AI menu extraction |
+| Internal team creates restaurant, invites owner; the Owner or a Manager invites managers and staff | |
 | Manual category/item entry; price entries (Half/Full etc.), price on request, tax display | AI translation drafts and AI menu extraction (D-25) |
 | **Translations: English, Kannada, Hindi, Tamil; restaurant-selected languages approved by the Owner or a Manager, others by Menuly; English fallback** (D-53, D-51, D-18) | |
 | Fast updates of price and availability by Owner, Manager and Staff (D-41) | Customer-side analytics beyond QR opens and visits |
 | Governed content and branding approved by the Owner or a Manager ("Save Changes & Approve" / "Save as Draft"; external approvals recorded with evidence; dietary and allergen data in-app only, D-12) | Restaurant analytics dashboard |
-| **Photography: restaurant-supplied and team-captured photos, editing, previews, Owner or Manager approval** | Payment gateway and recurring billing (D-39) |
+| **Photography: restaurant-supplied and team-captured photos, AI-generated images for items without an original photo (D-99), editing, previews, Owner or Manager approval** | Payment gateway and recurring billing (D-39) |
 | **Explicit publish by an authorized Menuly team member**; immutable snapshots; rollback | Templates 3–5, search, filters, other featured sections |
 | **Two** public templates with a manual language selector, on `{slug}.menuly.co.in` (D-37); display-only offers section (D-20) | Printable QR poster |
 | Permanent QR `menuly.co.in/q/{code}` and PNG/SVG download | |
@@ -26,7 +26,7 @@
 - **Must-pass launch criteria (M):** hard gates. Each must be met **before the first pilot restaurant's QR is placed in public**, and must keep holding during the pilot. A breach of an M criterion during the pilot triggers the stop rules in §6.
 - **Improvement metrics (I):** measured during the pilot to learn and to decide what to build next. Missing an I target does not stop the pilot; it produces a finding with a cause.
 - **Onboarding vs recurring effort:** initial onboarding effort (ON-4, ON-5, and onboarding-phase photography time PH-5, PH-9) is always reported separately from recurring operational effort after go-live (OP-2, OP-3).
-- **Small-sample rule:** with 10–15 restaurants (D-29), report per-restaurant values and medians, not percentages with false precision. Use counts like "4 of 5 owners". One outlier restaurant should not drive a decision; investigate it instead.
+- **Small-sample rule:** with 5–10 restaurants (D-29), report per-restaurant values and medians, not percentages with false precision. Use counts like "4 of 5 owners". One outlier restaurant should not drive a decision; investigate it instead.
 
 ## 3. Measurement setup (no new product features)
 
@@ -95,7 +95,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | PB-3 | M | Current publication matches database state (approved content + live fields) after the debounce window | 0 unexplained mismatches per daily reconciliation run | Reconciliation script compares current snapshot with what the builder would produce now | Detects silent republish failures that tests do not catch |
 | PB-4 | M | Failed publication leaves the previous version live | Proven in launch testing (forced builder failure, forced schema-validation failure) | Failure drill | A broken publish must never blank the menu |
 | PB-5 | M | Rollback to a previous publication | ≤ 5 min from decision to live, rehearsed before launch | Timed drill, recorded in runbook | Fast recovery from a bad publish |
-| PB-6 | M | Change-to-public propagation for price/availability | p95 ≤ 60 s, maximum ≤ 5 min | Synthetic probe: change a price on a test restaurant in production hourly, poll the public endpoint | Stale prices create disputes at the counter (risk R3) |
+| PB-6 | M | Change-to-public propagation for price/availability | p95 ≤ 60 s, maximum ≤ 5 min | Synthetic probe: change a price on a test restaurant in production hourly, poll the public endpoint | Stale prices create disputes at the counter |
 | PB-7 | I | Publication jobs succeeding on first attempt | ≥ 99% (retries recover the rest; 0 permanently failed) | Job metrics | Early warning of fragile jobs |
 | PB-8 | I | Publication history explains every public change | 100% of sampled public changes trace to a public snapshot with trigger, baseline and actor | Weekly sample of 10 changes | Needed to answer "who changed my menu?" support questions |
 | PB-9 | M | A fast update never exposes drafts or approved-but-unpublished content | 0 occurrences: automated tests (approve a newer revision, then fast-update a price; public governed fields unchanged) + daily reconciliation | Test suite + reconciliation check `fast_update_matches_baseline` | Confirmed requirement D-63 |
@@ -108,7 +108,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | QR-1 | M | QR resolves to the correct restaurant across scanners | 100% on the test matrix: ≥ 5 Android phones (including one low-cost model), ≥ 2 iPhones; default camera, Google Lens and at least two UPI-app scanners | Manual test matrix before launch, repeated for each printed format | Customers use whatever scanner they already have; UPI apps are a common scanner in India |
 | QR-2 | M | Printed QR readability in the restaurant | 100% scan success at 30–60 cm in the actual seating light, for every print placement | In-venue check at installation, recorded per placement | A QR that fails in dim lighting is a failed menu |
 | QR-3 | M | QR survives branding, template and slug change | Proven in launch testing | Scripted test | Confirmed requirement: the printed QR never breaks |
-| QR-4 | M | Lab performance on the reference profile (mid-range Android, throttled slow 4G) | LCP ≤ 2.5 s; first-load JS ≤ 120 KB gzip; snapshot ≤ 60 KB gzip for 150 items; **a 300-item test menu also passes with snapshot ≤ 120 KB gzip and LCP ≤ 2.5 s (D-65)**; **total first-load transfer ≤ 300 KB, first-viewport images ≤ 100 KB (WebP with JPEG fallback, D-30), other images lazy-loaded (D-92)** | Lighthouse CI on every build; budget failure blocks deploy | Enforces the budget before real users see regressions |
+| QR-4 | M | Lab performance on the reference profile (mid-range Android, throttled slow 4G) | LCP ≤ 2.5 s; first-load JS ≤ 120 KB gzip; snapshot ≤ 60 KB gzip for 150 items; **a 300-item test menu also passes with snapshot ≤ 120 KB gzip, total first-load transfer ≤ 360 KB and LCP ≤ 2.5 s (D-65)**; **total first-load transfer ≤ 300 KB for the 150-item menu, first-viewport images ≤ 100 KB (WebP with JPEG fallback, D-30), other images lazy-loaded (D-92)** | Lighthouse CI on every build; budget failure blocks deploy | Enforces the budget before real users see regressions |
 | QR-5 | M | Accessibility of the template | 0 serious/critical axe violations; text contrast ≥ 4.5:1; touch targets ≥ 44 px | axe in CI + manual check | Readability on small screens in bright or dim light |
 | QR-6 | M | Public menu availability | ≥ 99.5% per month; monitor in place before launch | Uptime check every 5 min covering every pilot restaurant (doc 09 §5.5, D-92; a failed run counts as 5 min unavailable) | Menu down = restaurant has no menu |
 | QR-7 | I | Field time-to-menu in each restaurant (scan → menu readable) on a low-cost Android phone using the venue's real mobile signal | Median ≤ 4 s, worst ≤ 8 s over 5 scans per restaurant | Team performs scans at installation and in week 3; screen-recorded timing | Lab numbers miss basements, crowded networks and in-app browsers |

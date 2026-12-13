@@ -14,7 +14,7 @@
 |---|---|
 | Environments | **Production only** in AWS. No staging environment. Development and tests run locally (docker compose, SeaweedFS for S3, D-88) and in CI. Before the first restaurant goes live, the production environment is used for a **pre-launch rehearsal** with test data only; the validation gates V2–V6 run there (§6) |
 | Compute | **One EC2 `t4g.small`** (2 vCPU burstable, 2 GiB, Graviton), Amazon Linux 2023 arm64, in a public subnet of one Availability Zone, with one **Elastic IP**. 30 GB gp3 root volume (encrypted) and a 2 GiB swap file. Upgrade path: `t4g.medium` (still below the target, §3) if V3 shows memory or CPU pressure |
-| Processes on the instance | **Caddy** (HTTPS, static files, reverse proxy), the Go **API** and **worker** (one binary, two systemd services, separate Unix users), **PostgreSQL 17** from the Amazon Linux repository (16 if 17 is not packaged; checked in T3), listening only on its local Unix socket. No containers, no ECS, no load balancer |
+| Processes on the instance | **Caddy** (HTTPS, static files, reverse proxy), the Go **API** and **worker** (one binary, two systemd services, separate Unix users), **PostgreSQL 17** from the Amazon Linux repository (16 if 17 is not packaged; verified in V2), listening only on its local Unix socket. No containers, no ECS, no load balancer |
 | HTTPS | **Caddy with Let's Encrypt.** Certificates for `menuly.co.in`, `app.` and `admin.` by the HTTP challenge; restaurant subdomains (`{slug}.menuly.co.in`) by Caddy's on-demand TLS, allowed only for slugs the API confirms (an internal `ask` endpoint). Certificates and keys stay on the instance disk, readable only by the Caddy user; never in GitHub (D-87). No CloudFront, no ACM |
 | Database | PostgreSQL on the instance. **Hourly `pg_dump` to S3 kept 14 days** and a **daily EBS snapshot kept 7 days** (Data Lifecycle Manager). RPO ≤ 1 h, RTO ≤ 4 h (D-27) |
 | Files | **One private S3 bucket** (block public access, versioning, SSE-S3) for photo originals, masters and renditions (`media/`, with unvalidated uploads in `media/quarantine/` for 1 day), database dumps, log archives, release packages, reports and CloudTrail files. Published renditions are also written to the instance disk, where Caddy serves them; S3 is the source of truth and the disk copy is rebuilt from it after a restore. S3 gateway endpoint (no charge) |
@@ -27,7 +27,7 @@
 | Infrastructure code | OpenTofu: a `bootstrap` stack (state bucket) and one `production` stack. State in S3 with SSE-S3 and versioning; it holds no secret (the database password is generated on the instance) |
 | Commitment | A **1-year EC2 Instance Savings Plan, no upfront**, for the `t4g.small` at pilot launch, after V3 confirms the size (about 62 USD over 12 months). No other commitment |
 
-**Estimate (Expected pilot usage for 15 restaurants, §1):**
+**Estimate (Expected pilot usage for 10 restaurants, §1):**
 
 | Line item | USD/month |
 |---|---|
@@ -35,36 +35,36 @@
 | gp3 root volume 30 GB | 2.7 |
 | Elastic IP (public IPv4, 730 h) | 3.65 |
 | EBS snapshots, daily, 7 kept (incremental, ≈ 10 GB billed) | ≈ 0.5 |
-| Data transfer out to the internet, 54 GB (15 restaurants, D-92 page-weight budget) at ≈ 0.109/GB | ≈ 5.9 |
-| S3 Standard ≈ 50 GB (photos ≈ 38, dumps ≈ 2, logs ≈ 7, releases ≈ 2) + requests | ≈ 1.4 |
+| Data transfer out to the internet, 36 GB (10 restaurants, D-92 page-weight budget) at ≈ 0.109/GB | ≈ 3.9 |
+| S3 Standard ≈ 34 GB (photos ≈ 25, dumps ≈ 2, logs ≈ 5, releases ≈ 2) + requests | ≈ 1.0 |
 | Route 53 hosted zone + queries | ≈ 0.6 |
 | SES | ≈ 0.1 |
 | CloudWatch: 3 alarms, 1 custom metric, uptime function logs (7 days) | ≈ 0.7 |
 | Lambda + EventBridge Scheduler (8,640 checks) | ≈ 0.05 |
 | SNS email, SSM Parameter Store standard, AWS-managed KMS keys, Data Lifecycle Manager, CloudTrail management trail (first copy), Budgets (1) | ≈ 0 |
 | CloudTrail `GetObject` data events on `logs/` | ≈ 0.01 |
-| **Total, Expected** | **≈ 20.8 USD ≈ ₹2,450 with 18 % GST at ₹100/USD** |
+| **Total, Expected** | **≈ 18.4 USD ≈ ₹2,170 with 18 % GST at ₹100/USD** |
 
 | Case | USD before GST | ₹ with GST |
 |---|---|---|
-| Expected, Savings Plan (above) | ≈ 20.8 | ≈ 2,450 |
-| Expected, On-Demand (before the Savings Plan) | ≈ 23.8 | ≈ 2,810 |
-| High (double traffic and storage), Savings Plan | ≈ 28.0 | ≈ 3,300 |
-| Upgrade to `t4g.medium` (Savings Plan ≈ 0.0142/h), Expected | ≈ 26.0 | ≈ 3,070 |
+| Expected, Savings Plan (above) | ≈ 18.4 | ≈ 2,170 |
+| Expected, On-Demand (before the Savings Plan) | ≈ 21.4 | ≈ 2,530 |
+| High (double traffic and storage), Savings Plan | ≈ 23.3 | ≈ 2,750 |
+| Upgrade to `t4g.medium` (Savings Plan ≈ 0.0142/h), Expected | ≈ 23.6 | ≈ 2,780 |
 | **Target ceiling (D-95)** | **≤ 33.9** | **< 4,000** |
 
-The planning rate stays **₹100/USD** with **18 % GST** (D-92 convention). Free tiers stay outside the baseline (the always-free 100 GB/month of data transfer out would remove the transfer line entirely).
+The planning rate is **₹100/USD** with **18 % GST** (D-95). Free tiers stay outside the baseline (the always-free 100 GB/month of data transfer out would remove the transfer line entirely).
 
-## 1. Workload assumptions (pilot, 10–15 restaurants)
+## 1. Workload assumptions (pilot, 5–10 restaurants; sized for 10)
 
 | Item | Assumption |
 |---|---|
-| Public menu traffic | ~300 menu visits per restaurant per day; ≤ 400 KB transferred per visit (D-92 item 3); 3.6 GB per restaurant a month, 54 GB/month Expected for 15 restaurants |
+| Public menu traffic | ~300 menu visits per restaurant per day; ≤ 400 KB transferred per visit (D-92 item 3); 3.6 GB per restaurant a month, 36 GB/month Expected for 10 restaurants |
 | Dashboard traffic | A few hundred API requests per restaurant per day |
 | API | Go binary; ≈ 150–250 MB resident |
 | Worker | Image validation and renditions with libvips (HEIC up to 50 MP), one job at a time, memory-capped by systemd; the largest consumer |
 | Database | < 2 GB data; `shared_buffers` 256 MB; ≤ 20 connections |
-| Storage | ~30–40 GB of photos for 15 restaurants (originals, masters, renditions) in S3; renditions (≈ 4–5 GB) also on the instance disk |
+| Storage | ~20–25 GB of photos for 10 restaurants (originals, masters, renditions) in S3; renditions (≈ 3 GB) also on the instance disk |
 
 Memory on `t4g.small` (2 GiB plus 2 GiB swap): PostgreSQL ≈ 400 MB, API ≈ 250 MB, Caddy ≈ 50 MB, OS ≈ 300 MB, worker capped at 900 MB. V3 measures it with the D-83 photo batch; if the batch or the API p95 fails, the instance moves to `t4g.medium` (§3, still below the target).
 
@@ -99,7 +99,7 @@ EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─
 
 ## 3. Cost notes
 
-- **Target (D-95):** the whole AWS bill, including GST, stays **below ₹4,000 a month** at Expected usage, at ₹100/USD: **≤ 33.9 USD before GST**. The estimate (≈ 20.8 for 15 restaurants) leaves room for traffic growth and the `t4g.medium` upgrade.
+- **Target (D-95):** the whole AWS bill, including GST, stays **below ₹4,000 a month** at Expected usage, at ₹100/USD: **≤ 33.9 USD before GST**. The estimate (≈ 18.4 for 10 restaurants) leaves room for traffic growth and the `t4g.medium` upgrade.
 - **AWS Budgets:** one monthly cost budget of **33 USD** (pre-tax amounts), alerts at 50 % actual (≈ the Expected bill, early warning), 80 % actual and 100 % forecast, to the alert address (D-47).
 - **Savings Plan:** bought at pilot launch after V3; if V3 moves the instance to `t4g.medium`, the plan is bought for that size instead.
 - **What would raise the bill:** traffic far above the page-weight budget (≈ 0.11 USD per extra GB), photo storage growth (0.025 USD/GB), a second instance, or re-adding a CDN, a managed database or staging. Each is a phase-2 decision (§8).
@@ -153,7 +153,7 @@ EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─
 |---|---|
 | Exposure | Only ports 80 and 443; HTTP redirects to HTTPS; HSTS on all hosts; database not on the network |
 | TLS keys | Generated and kept by Caddy on the instance (`/var/lib/caddy`, mode 0700); never in GitHub, OpenTofu state or S3 (D-87) |
-| On-demand TLS abuse | Caddy asks the API before issuing a certificate; only existing restaurant slugs (and retired slugs that redirect) are allowed; Let's Encrypt rate limits (50 certificates per registered domain per week) cover 10–15 restaurants with wide margin |
+| On-demand TLS abuse | Caddy asks the API before issuing a certificate; only existing restaurant slugs (and retired slugs that redirect) are allowed; Let's Encrypt rate limits (50 certificates per registered domain per week) cover 5–10 restaurants with wide margin |
 | Secrets | SSM `SecureString`; the database password is generated on the instance at first boot and stored there and in SSM, never in OpenTofu state |
 | Tenant isolation | PostgreSQL row-level security (doc 05) |
 | Identity | IAM Identity Center with MFA for people; GitHub OIDC role limited to the release prefix and the `Menuly-Deploy` document on the production instance (D-74) |
