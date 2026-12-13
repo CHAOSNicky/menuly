@@ -109,7 +109,7 @@
 | D-17 | English is the canonical source language. An English change marks the affected translations as possibly outdated; they must be approved again before publication | Confirmed |
 | D-18 | Without an approved translation the English text is shown. No automatic transliteration; manually reviewed transliteration allowed. An unapproved or outdated translation is excluded from the next publication and the item shows English in that language; publication is not blocked | Confirmed |
 | D-51 | At onboarding the Owner or a Manager selects the languages the restaurant approves itself; Menuly approves the rest. Each language has its own approval status; changes to the selection are audited; only approved languages are published | Confirmed |
-| D-28 | **Dashboard UI language:** both dashboards (restaurant and admin) in English and Kannada before the pilot | Confirmed |
+| D-28 | **Dashboard UI language:** both dashboards (restaurant and admin) in English and Kannada before the pilot. The founder writes and reviews the Kannada strings | Confirmed |
 | D-25 | **AI provider:** chosen by a bake-off on real menus and translations; AI output always reviewed, never auto-published; the team drafts translations until then | Confirmed |
 | D-37 | **Templates:** 3–5 in Phase 1, two built before the pilot. The founder supplies screenshots of each design and Claude reproduces them in code (T10). Each template's fonts are paired with tested Kannada, Devanagari and Tamil fonts | Confirmed |
 | D-32 | **Public menu rendering:** a single-page app reading the published snapshot, with a pre-rendered fallback page | Confirmed |
@@ -121,7 +121,7 @@
 | D-29 | **Pilot of 10–15 restaurants** in Bengaluru, with a thin end-to-end release first: the team creates the restaurant → enters the menu → Owner or Manager approves → Menuly publishes → customer scans the QR and views the menu. The build order does not cancel the rest of Phase 1. Onboarding starts when the application is finished | Confirmed |
 | D-05 | A **30-day free trial** from the restaurant's first successful publication; later publications do not restart it; the first-publication time is recorded | Confirmed |
 | D-04 | **Trial expiry and recovery.** At day 30 the public menu **pauses automatically, always, with no extensions**; the QR keeps working and shows a neutral paused page; the dashboard becomes read-only; data and photos are kept; a 30-day recovery period follows in which the restaurant can subscribe and reactivate without rebuilding. **After the recovery period** without a subscription the menu stays paused, restaurant users lose dashboard access (sessions revoked, login shows a paused notice), data is kept, export is offered on request, and a Menuly Admin can still reactivate. **Lapsed paid subscription:** 7 days' grace with the menu live and notices, then the same pause | Confirmed |
-| D-93 | **Pilot terms:** pilot restaurants get the standard trial — ₹0 for 30 days from their first publication, then the automatic pause unless a subscription is recorded (D-04). There is no separate pilot plan | Confirmed. **Open input:** a subscription price, if a pilot restaurant is to stay live after its day 30 (§2.4) |
+| D-93 | **Pilot terms:** pilot restaurants get the standard trial — ₹0 for 30 days from their first publication, then the automatic pause unless a subscription is recorded (D-04). There is no separate pilot plan | Confirmed. **Open input:** the subscription price, which the founder decides before the pilot (§2.4) |
 | D-39 | **Billing:** payments and subscription status recorded manually; a payment gateway and recurring billing after prices and terms are set. Prices are never hard-coded | Confirmed |
 | D-65 | The pilot success criteria in doc 08 are accepted, including the targets: must-pass criteria separate from improvement metrics (PB-9, PB-10 and PH-1–PH-4 are must-pass; PH-5–PH-10 and RV-8 are improvement metrics); onboarding effort separate from recurring effort; improvement metrics never block launch; counts and medians; QR-4 also passes for a 300-item test menu (snapshot ≤ 120 KB gzip, LCP ≤ 2.5 s); the final review after every restaurant has been live at least 4 weeks from its own first publication | Confirmed |
 | D-73 | **ON-4 scope:** the four-hour target is team menu-entry effort for menus up to 60 items, excluding photography and translation, which are reported separately with the total | Confirmed |
@@ -185,8 +185,7 @@ None of these is a pilot launch gate; each is done before Menuly scales beyond t
 
 | Item | Why it is open | Needed before |
 |---|---|---|
-| A subscription price, if a pilot restaurant is to stay live after its day 30 (D-93, D-39) | Without a recorded subscription the menu pauses at day 30; prices were planned after pilot validation | The first pilot restaurant's day 30 |
-| T4 authorization | Recommended after the first `tofu apply` | T4 |
-| Who writes and reviews the Kannada dashboard strings (D-28) | Both dashboards ship in Kannada before the pilot; no author or reviewer is named yet | T5 (first dashboard screens) |
+| The subscription price (D-93, D-39) | The founder decides it before the pilot; without a recorded subscription a menu pauses at day 30 | The pilot launch (T15) |
+| T4 authorization | The founder gives it after the first `tofu apply` and after setting up the development tooling (skill files, subagents, workflows) | T4 |
 
 No other founder decision is open. New questions found during implementation are added here and brought to the founder.

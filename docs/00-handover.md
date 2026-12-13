@@ -21,14 +21,13 @@
 2. The founder finishes P8: create the Route 53 hosted zone, copy the Google Workspace DNS records into it, **then** switch the registrar's name servers; registrar lock and 2FA; sends the evidence.
 3. V1: the founder enters the doc 10 §0 line items in the AWS Pricing Calculator for `ap-south-1`; exports in `prep/v1-d95/`; the founder accepts the figures.
 4. New session: the first `tofu apply`, run by the founder (`infra/README.md` "First apply"), then the GitHub variables and the cost-allocation tags.
-5. The founder authorizes T4 onward; build T4 → T13; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
+5. The founder sets up the development tooling (skill files, subagents, workflows), then authorizes T4 onward; build T4 → T13; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
 
 **Open items (register §2.4)**
-1. A subscription price, if a pilot restaurant is to stay live after its day 30.
-2. T4 authorization (recommended after the first apply).
-3. Who writes and reviews the Kannada dashboard strings (D-28), needed from T5.
+1. The subscription price: the founder decides it before the pilot.
+2. T4 authorization: after the first apply and after the founder sets up the development tooling (skill files, subagents, workflows).
 
-**When to start a new session:** start one when the founder resumes after AWS activation: it checks the P7–P10 and V1 evidence, records V1 and guides the first `tofu apply`. Start another for T4 once the founder authorizes it. Each new session starts from this section and the register.
+**When to start a new session:** start one when the founder resumes after AWS activation: it checks the P7–P10 and V1 evidence, records V1 and guides the first `tofu apply`. Start another for T4 once the founder has set up the development tooling and authorized it. Each new session starts from this section and the register.
 
 ## 1. How to work on this project
 
@@ -180,7 +179,7 @@ No customization builders (sugar, toppings, sizes, spice levels) in Phase 1.
 
 ## 10. Subscription and commercial model
 
-- Revenue: setup fee, a simple recurring subscription, optional photography packages by item count (handover). Prices are set after the pilot; a subscription price is needed earlier for any pilot restaurant that should stay live after day 30 (register §2.4).
+- Revenue: setup fee, a simple recurring subscription, optional photography packages by item count (handover). The founder decides the subscription price before the pilot (register §2.4); other prices are set after the pilot.
 - Payments recorded manually; a gateway later (D-39).
 
 ## 11. Phase 1 scope and the thin release
@@ -258,7 +257,7 @@ Testing strategy: [`06-implementation-plan.md`](06-implementation-plan.md) §3. 
 
 ## 22. What remains open (full list in the register §2)
 
-- **Open items:** a subscription price for pilot restaurants that should stay live after day 30; the T4 authorization; the author and reviewer of the Kannada dashboard strings.
+- **Open items:** the subscription price (before the pilot); the T4 authorization (after the first apply and the founder's tooling setup).
 - **Founder actions (T1):** finish P7 (AWS) and P8 (Route 53); evidence for P7–P10.
 - **Validation gates (D-95):** V1 Pricing Calculator; V2 technical validation; V3 benchmark; V4 recovery and rebuild; V5 database restore; V6 deploy and rollback; V7 residual risks (the QR-6 risk accepted). V2–V6 run in the pre-launch rehearsal.
 - **Verifications:** Caddy certificate issuance and renewal, PostgreSQL 17 packaging and `t4g.small` memory (V2, V3).
@@ -266,7 +265,7 @@ Testing strategy: [`06-implementation-plan.md`](06-implementation-plan.md) §3. 
 - **Inputs from the founder:** screenshots of the two pre-pilot templates (T10).
 - **Before scaling (D-96):** legal review, photography agreement, allergen check, final retention, entity name.
 
-Consequences to keep in view: pilot restaurants pause automatically at day 30 unless a subscription is recorded; Kannada dashboards add UI-string translation work to every dashboard step (D-28); offers add a scheduled re-render job and an offers section (D-20).
+Consequences to keep in view: pilot restaurants pause automatically at day 30 unless a subscription is recorded; Kannada dashboards add UI-string work to every dashboard step, written and reviewed by the founder (D-28); offers add a scheduled re-render job and an offers section (D-20).
 
 ## 23. Product guardrails
 1. Not an ordering platform: no cart, checkout, food-order payment or POS integration.
