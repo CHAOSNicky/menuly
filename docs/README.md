@@ -15,7 +15,6 @@
 | 09 | [Pilot observability plan](09-pilot-observability-plan.md) | Events, sources, scorecards, alerts, retention, privacy, costs, checklist F |
 | 10 | [AWS infrastructure](10-aws-infrastructure-options.md) | D-95: one EC2 instance with Caddy and PostgreSQL, one S3 bucket, no staging, below ₹4,000/month; estimate, operations, security, validation checklist, residual risks, phase-2 path |
 | 12 | [Prerequisites and launch gates](12-prerequisites-and-launch-gates.md) | Founder actions, stage-specific decisions, launch gates G1–G8 |
-| adr | [Architecture decision records](adr/README.md) | ADR-001–ADR-009, ADR-011, ADR-012 |
 | prep | `prep/v1-d95/` | Evidence for gate V1 (AWS Pricing Calculator exports), added when V1 is run |
 
 Legend: **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision).

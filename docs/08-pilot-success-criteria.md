@@ -9,12 +9,12 @@
 
 | In the thin release | Later in Phase 1 (after pilot validation) |
 |---|---|
-| Internal team creates restaurant, invites owner; owner invites manager/staff | AI menu extraction |
+| Internal team creates restaurant, invites owner; the Owner or a Manager invites managers and staff | AI menu extraction |
 | Manual category/item entry; price entries (Half/Full etc.), price on request, tax display | AI translation drafts and AI menu extraction (D-25) |
-| **Translations: English, Kannada, Hindi, Tamil; owner-selected languages approved by the owner, others by Menuly; English fallback** (D-53, D-51, D-18) | |
+| **Translations: English, Kannada, Hindi, Tamil; restaurant-selected languages approved by the Owner or a Manager, others by Menuly; English fallback** (D-53, D-51, D-18) | |
 | Fast updates of price and availability by Owner, Manager and Staff (D-41) | Customer-side analytics beyond QR opens and visits |
-| Governed content and branding approved by the owner ("Save Changes & Approve" / "Save as Draft"; external approvals recorded with evidence; dietary and allergen data in-app only, D-12) | Restaurant analytics dashboard |
-| **Photography: restaurant-supplied and team-captured photos, editing, previews, owner approval** | Payment gateway and recurring billing (D-39) |
+| Governed content and branding approved by the Owner or a Manager ("Save Changes & Approve" / "Save as Draft"; external approvals recorded with evidence; dietary and allergen data in-app only, D-12) | Restaurant analytics dashboard |
+| **Photography: restaurant-supplied and team-captured photos, editing, previews, Owner or Manager approval** | Payment gateway and recurring billing (D-39) |
 | **Explicit publish by an authorized Menuly team member**; immutable snapshots; rollback | Templates 3–5, search, filters, other featured sections |
 | **Two** public templates with a manual language selector, on `{slug}.menuly.co.in` (D-37); display-only offers section (D-20) | Printable QR poster |
 | Permanent QR `menuly.co.in/q/{code}` and PNG/SVG download | |
@@ -39,7 +39,7 @@ Full event names, fields, sources and retention are specified in [`09-pilot-obse
 | `publications` table | Yes | version history, correctness checks |
 | Structured API/worker logs and job metrics | Yes | job success, errors, latency |
 | QR redirect logs (API, authoritative for QR opens) and the Caddy access log (journald on the instance, daily archives in S3 kept 180 days as the D-49 working value, final value after counsel, restricted access; D-95) | Ops config | QR opens (`menuly.co.in/q/*`), menu loads, error rates. Logs contain IP addresses: aggregate for counting only |
-| Uptime check (scheduled Lambda every 5 min, D-92 item 2, kept by D-95) and propagation probe (`ops.propagation_probe`) | Ops tooling | uptime, propagation probe |
+| Uptime check (scheduled Lambda every 5 min, D-92 item 1, kept by D-95) and propagation probe (`ops.propagation_probe`) | Ops tooling | uptime, propagation probe |
 | Reconciliation script (read-only SQL + snapshot comparison) | Ops tooling | version correctness |
 | Lighthouse CI + manual device test matrix | Ops tooling | performance, accessibility, QR scanning |
 | Team time log (shared spreadsheet: person, restaurant, activity, minutes) | Process | operational effort |
@@ -82,7 +82,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | RV-3 | I | Time from review sent to owner decision | Median ≤ 2 days; no review > 5 days | Workflow timestamps | Approval latency is the most likely bottleneck in the managed service |
 | RV-4 | I | Owner active time per review of ~30 items | Median ≤ 15 min | Observed sessions + self-report | Long reviews lead to rubber-stamping or abandonment |
 | RV-5 | I | Approvals made in-app by the owner vs recorded externally by the team (D-12) | ≥ 60% in-app | `approvals.channel` | Shows how much the team depends on WhatsApp approvals and the evidence workload |
-| RV-8 | I | Time from owner approval to internal publish | Median ≤ 1 working day | Approval timestamps vs baseline `activated_at` | Approval and publishing are separate (D-13); this measures the team's publish turnaround |
+| RV-8 | I | Time from Owner or Manager approval to internal publish | Median ≤ 1 working day | Approval timestamps vs baseline `activated_at` | Approval and publishing are separate (D-13); this measures the team's publish turnaround |
 | RV-6 | I | Reminders needed per review | Median ≤ 1 | Team time log `review_chasing` entries | Measures hidden operational cost of approvals |
 | RV-7 | I | Owner ease rating for reviewing and approving | Median ≥ 4 on a 1–5 scale | One question at exit interview | Simple, comparable signal across restaurants |
 
@@ -136,18 +136,18 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | OP-4 | I | Engineer interventions (anything needing code, scripts or DB access) | ≤ 1 per restaurant over the pilot; each produces an issue | Issue tracker label `engineer-intervention` | Each one is a missing admin capability or a bug |
 | OP-5 | I | Share of team time by activity category | Report only | Team time log | Shows which step to automate first (extraction, review chasing, data collection) |
 
-### 4.7a Photography (confirmed in R5, D-65; photography in the pilot, D-66)
+### 4.7a Photography (D-65; photography in the pilot, D-66, D-99)
 
 | ID | Type | Metric | Target | How to measure | Why it matters |
 |---|---|---|---|---|---|
-| PH-1 | M | Originals and edited masters retained for every published photo | 100%: each published photo version has a valid source asset and edited asset in private storage with matching checksum | Reconciliation check `photo_assets_retained` | Confirmed requirement (D-66); restaurant ownership after payment |
+| PH-1 | M | Originals and edited masters retained for every published photo | 100%: each published photo version has a valid source asset (original or AI-generated file) and, for an edited original, its edited asset in private storage with matching checksum | Reconciliation check `photo_assets_retained` | Confirmed requirement (D-66); restaurant ownership after payment |
 | PH-2 | M | Only approved, published photo versions are publicly reachable | 0 public URLs for originals, masters, or unpublished renditions | Test suite + reconciliation `published_images_match_baselines` | Approved-but-unpublished content never public (D-62) |
-| PH-3 | M | Image-integrity checklist completed for every published photo | 100% | `photo_versions.integrity_checklist` | Food images must show the actual dish (D-66) |
+| PH-3 | M | Image-integrity checklist completed for every published photo | 100% | `photo_versions.integrity_checklist` | Original photos show the actual dish; AI-generated images match the dish description (D-66, D-99) |
 | PH-4 | M | Upload validation | Oversize, wrong type, polyglot, decompression-bomb and HEIC test files all handled correctly | Upload test corpus before launch | Security requirement |
 | PH-5 | I | Team editing time per photo | Median ≤ 20 min | Time log `photo_editing` ÷ photos edited | Input to photography package pricing |
 | PH-6 | I | Revision rounds per approved photo | Median ≤ 1 change request | Photo versions per task | Shows editing quality and owner expectations |
-| PH-7 | I | Source received → owner approval | Median ≤ 5 working days | Photo task timestamps | Photography is likely the longest onboarding step |
-| PH-8 | I | Items live with an approved photo at first publication | Report per restaurant; no target | Baseline contents | Tells us whether restaurants go live before photos are complete (D-52) |
+| PH-7 | I | Source received → Owner or Manager approval | Median ≤ 5 working days | Photo task timestamps | Photography is likely the longest onboarding step |
+| PH-8 | I | Items live with an original photo, an AI-generated image or the placeholder at first publication | Report per restaurant; no target | Baseline contents and `photo_versions.source` | Tells us how many items still lack an original photo (D-52, D-99) |
 | PH-9 | I | On-site shoot time per item photographed | Report only | Time log `photo_shoot` ÷ items | Input to on-site pricing and travel decisions |
 | PH-10 | I | Owner rating of photos | Median ≥ 4 on a 1–5 scale | Exit interview | Value of the photography service |
 
@@ -226,8 +226,6 @@ Exit interview (5 minutes): ease rating (1–5) for updating prices, reviewing c
 
 ## 8. Decisions and prerequisites
 
-Resolved on 2026-12-10: targets accepted; final review after every restaurant has ≥ 4 weeks live; photography included; support hours and roles; issue tracker (GitHub Issues) and time log (Google Sheets, Pilot Operations Owner).
-
-Resolved since: four Phase 1 languages in the pilot (D-53); time-log category `translation` added so translation effort is reported, not hidden (a measurement detail, not a new criterion). Resolved in R5: PH-1…PH-10, RV-8, PB-9, PB-10 and usability tasks T7–T8 confirmed (D-65); out-of-hours contact is the founder by phone (D-47); ON-4 covers menu entry only, excluding photography and translation (D-73).
+The targets, the final review timing (every restaurant live at least 4 weeks), the must-pass and improvement split, photography in the pilot, support hours and roles, the issue tracker (GitHub Issues) and the time log (Google Sheets, Pilot Operations Owner) are confirmed (D-65, D-66, D-67, D-68, D-69). The four Phase 1 languages are in the pilot (D-53), and the time-log category `translation` reports translation effort separately. Out-of-hours contact is the founder by phone (D-47); ON-4 covers menu entry only, excluding photography and translation (D-73).
 
 No founder decision in this document remains open. The exit rule in §5 is still labelled "proposed" as written in the accepted document; it applies at the exit review and is not a launch gate.

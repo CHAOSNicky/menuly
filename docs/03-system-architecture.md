@@ -142,7 +142,7 @@ request
 - Capabilities are constants in a code registry (`catalog.price.update`, `catalog.availability.update`, `content.draft.edit`, `content.approve`, `content.external_approval.record`, `branding.draft.edit`, `photography.version.upload`, `publishing.publish`, `publishing.rollback`, `members.manage`, …).
 - Roles are rows in `roles` with `role_capabilities`; the predefined Owner/Manager/Staff and internal roles are seeded data. Handlers check capabilities, never role names. Custom roles later = new rows, no code change.
 - Internal access policy is a platform setting (`all_restaurants` now). The `assigned_restaurants` mode uses `internal_restaurant_assignments`, enforced in the same middleware for every endpoint.
-- Capability sets per role: **[C]** D-41 (Staff update availability and prices) and D-41a (four internal roles: Platform Owner, Menuly Admin, Photographer, Support); see `04-domain-model.md` §6.
+- Capability sets per role: **[C]** D-41 (Owner and Manager hold the same full restaurant access; Staff update availability and prices) and D-41a (four internal roles: Platform Owner, Menuly Admin, Photographer, Support); see `04-domain-model.md` §6.
 
 ### 6.2 Isolation layers
 | Layer | Control |
@@ -192,14 +192,14 @@ sequenceDiagram
 ### 7.3 Caching (D-70; D-46)
 - `GET /api/public/menus/{slug}` **[R]** (the slug in the path must equal the slug of the request host, otherwise 404; checked by the API; no query parameters): `Cache-Control: public, max-age=30` and an `ETag`. There is no CDN and no shared cache: each browser revalidates after 30 s. Propagation target p95 ≤ 60 s (D-65): the worst case is the fast-update debounce (5 s) plus snapshot rendering plus the 30 s browser cache, well under 60 s; the probe (`ops.propagation_probe`) measures it.
 - **Emergency correction (D-46):** there is no CDN invalidation. A Menuly Admin fixes the content (rollback or fast update); it reaches visitors within about a minute because of the 30 s browser cache. Harmful images: the publication without the image stops referencing it, and the worker removes renditions no published baseline references from the instance disk.
-- **Restaurant emergency path [C] D-94:** publishing stays internal. Out of hours a restaurant hides a wrong or harmful item at once with a fast update (item visibility, Owner and Manager **[R]**; or unavailable with the `hide` display rule, all restaurant roles), which reaches the public menu within the propagation target; Menuly then corrects the content and publishes after Owner approval.
+- **Restaurant emergency path [C] D-94:** publishing stays internal. Out of hours a restaurant hides a wrong or harmful item at once with a fast update (item visibility, Owner and Manager **[R]**; or unavailable with the `hide` display rule, all restaurant roles), which reaches the public menu within the propagation target; Menuly then corrects the content and publishes after Owner or Manager approval.
 - **Slug change [C] D-02:** the old host permanently redirects to the new host. Mechanism **[R]** (D-95): before serving the public-menu app, Caddy asks the API's internal `/internal/host-check` (Caddy `forward_auth`); the API answers `200` for a current slug and `301` with the new host for a retired one, which Caddy returns to the visitor. Old slugs are never reused. Verified in V2.
 - `/q/*`: `Cache-Control: no-store`; every open reaches the API and is logged.
 - **Outage behaviour (D-95):** while the instance or the API is down, there is no fallback copy. If the API alone is down, Caddy returns the static error page (D-85); if the whole instance is down, the visitor's browser shows a connection error. Accepted (D-95).
 - Images and bundles: content-hashed, immutable, one-year browser caching.
 - Draft previews: authenticated, `no-store`, never on a public host.
 
-## 8. Media and photography pipeline **[C]** D-66
+## 8. Media and photography pipeline **[C]** D-66, D-99
 
 ```mermaid
 flowchart LR
@@ -219,6 +219,7 @@ flowchart LR
 - On rollback, renditions needed by the restored baseline are copied (idempotent). Unpublished renditions are never copied, so approved-but-unpublished photos cannot be fetched.
 - Accepted input: JPEG, PNG, WebP, HEIC/HEIF; no SVG. Limits **[R]**: 25 MB/file, 50 megapixels. WebP + JPEG renditions at 320/640/1280 px (**[C]** D-30); AVIF only by a later founder decision.
 - Integrity checklist stored on each photo version; publishing a version without a completed checklist is blocked.
+- AI-generated images (D-99) are created outside Menuly and uploaded through the same pipeline with the source `ai_generated`. Every photo version carries its source; both dashboards show it ("AI image" badge, list of items without an original photo); the published snapshot and renditions never carry it, so the public menu shows no AI label. In-app generation is phase 2.
 
 ## 9. Background jobs
 
@@ -262,7 +263,7 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 | AWS account (D-95, D-98) | One account with one production environment; root account with hardware/app MFA, no root access keys; human access via IAM Identity Center with MFA; instance access only through Session Manager (no SSH) |
 
 ## 11. AI integration (later stage)
-Unchanged design: provider-agnostic `Extractor`/`Translator` interfaces, versioned prompts, raw outputs stored, nothing auto-applies or auto-publishes. Not part of the thin release (D-29). The provider is chosen by a bake-off on real menus (**[C]** D-25); until then the team drafts translations.
+Design: provider-agnostic `Extractor`/`Translator` interfaces, versioned prompts, raw outputs stored, nothing auto-applies or auto-publishes. Not part of the thin release (D-29). The provider is chosen by a bake-off on real menus (**[C]** D-25); until then the team drafts translations.
 
 ## 12. API conventions **[R]**
 REST + JSON, contract-first OpenAPI 3.1 with generated TS client and Go types; RFC 9457 errors; `version`/`If-Match` optimistic concurrency; cursor pagination; idempotency keys on uploads and publish.
@@ -278,11 +279,11 @@ REST + JSON, contract-first OpenAPI 3.1 with generated TS client and Go types; R
 | Media/photos | `POST .../uploads`, `POST .../uploads/{id}/complete`, `/api/admin/.../photo-jobs`, `.../photo-tasks/{id}/versions` |
 | Publishing (admin) | `GET /api/admin/restaurants/{rid}/publish-preview` (diff), `POST .../publications`, `POST .../publications/{id}/rollback` |
 | Public | `GET /api/public/menus/{slug}` **[R]**, `GET /q/{code}` |
-| Languages | `PUT .../language-approvers` (owner-selected languages, audited; D-51), translation CRUD and approvals |
+| Languages | `PUT .../language-approvers` (restaurant-selected languages, audited; D-51), translation CRUD and approvals |
 | QR | `GET .../qr?format=png` or `?format=svg` |
 
 ## 13. Frontend architecture
-Unchanged: Vite + React + TS apps; shared packages `api-client`, `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for owners; managers see "Submit for approval"; Staff see only availability and price screens (**[C]** D-41). Both dashboards ship English and Kannada UI strings through the `i18n` package, with a language switch per user (**[C]** D-28). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53), an offers section (D-20) and a footer "Powered by Menuly" mark (D-38); indexing follows the per-restaurant setting, and paused or unpublished menus send `noindex` (D-34).
+Vite + React + TS apps; shared packages `api-client`, `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for Owners and Managers; Staff see only availability and price screens (**[C]** D-41). Both dashboards ship English and Kannada UI strings through the `i18n` package, with a language switch per user (**[C]** D-28). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53), an offers section (D-20) and a footer "Powered by Menuly" mark (D-38); indexing follows the per-restaurant setting, and paused or unpublished menus send `noindex` (D-34).
 
 ## 14. Infrastructure
 D-95 and the AWS operations decisions D-74–D-78 are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory validation gates V1–V7 (V1 reopened for D-95; V2–V7 not completed). Environments: `local` (docker compose: Postgres, SeaweedFS as S3-compatible storage for local development and integration tests only, **[C]** D-88; Mailpit) and `production`; no staging (D-95). Recovery: hourly `pg_dump` to S3 kept 14 days and daily EBS snapshots kept 7, RPO ≤ 1 h, RTO ≤ 4 h (D-27). Deployment: a release package with its SHA-256 in S3, run by the SSM document `Menuly-Deploy` after manual production approval; migrations (expand/contract, D-75) run before the switch; readiness is required within 60 s, otherwise the previous release is restored automatically; a few seconds of downtime per deploy is accepted. Recovery from instance failure: EC2 automatic recovery, a reboot alarm and a rebuild runbook (`infra/README.md`).
@@ -300,8 +301,3 @@ See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
 | Microservices | A module needs independent scaling or ownership |
 | SSR server | Public menu misses the performance budget |
 | Per-tenant database | A tenant requires contractual isolation |
-
-## 17. Architecture decision records
-**Status:** written in [`adr/`](adr/README.md). Each ADR records which parts are founder-confirmed and which are technical recommendations (**[R]**).
-
-[ADR-001](adr/ADR-001-modular-monolith.md) modular monolith (API/worker modes) · [ADR-002](adr/ADR-002-tenant-isolation.md) tenant isolation · [ADR-003](adr/ADR-003-baselines-snapshots-fast-updates.md) baselines, public snapshots and fast updates · [ADR-004](adr/ADR-004-governed-content-approvals.md) governed content and approvals (incl. external) · [ADR-005](adr/ADR-005-postgres-job-queue.md) Postgres job queue · [ADR-006](adr/ADR-006-sessions-cookies-csrf.md) sessions, cookies and CSRF on a shared parent domain · [ADR-007](adr/ADR-007-capability-authorization.md) capability authorization · [ADR-008](adr/ADR-008-media-storage-image-release.md) media storage and publish-time image release · [ADR-009](adr/ADR-009-qr-redirect.md) QR redirect · [ADR-011](adr/ADR-011-openapi-contract-first.md) OpenAPI contract-first.

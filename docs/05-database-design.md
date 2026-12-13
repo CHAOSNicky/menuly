@@ -228,7 +228,7 @@ CREATE TABLE restaurant_profiles (               -- classification of these fiel
   version       int NOT NULL DEFAULT 1
 );
 -- Restaurant description is held in branding_revisions (governed, D-44 [C]). Contacts, address and social links
--- are basic fields: public at the next internal publish, no owner approval (D-44 [C]).
+-- are basic fields: public at the next internal publish, no Owner or Manager approval (D-44 [C]).
 
 CREATE TABLE menu_templates (                    -- platform data, no RLS; 3–5 in Phase 1, two seeded before the pilot (D-37)
   id            uuid PRIMARY KEY,
@@ -239,7 +239,7 @@ CREATE TABLE menu_templates (                    -- platform data, no RLS; 3–5
   sort_order    int NOT NULL DEFAULT 0
 );
 
--- Branding is governed content (D-10): owner approval + internal publish
+-- Branding is governed content (D-10): Owner or Manager approval + internal publish
 CREATE TABLE branding_revisions (
   id              uuid PRIMARY KEY,
   restaurant_id   uuid NOT NULL REFERENCES restaurants(id),
@@ -358,7 +358,7 @@ CREATE TABLE menu_item_revisions (               -- governed content (D-10)
   description_en   text CHECK (char_length(description_en) <= 500),
   ingredients_en   text[] NOT NULL DEFAULT '{}',
   dietary_class    text CHECK (dietary_class IN ('veg','non_veg','egg')),   -- D-16 [C]
-  jain_friendly    boolean NOT NULL DEFAULT false, -- D-16 [C]: set only when the restaurant confirms (owner approval of this revision)
+  jain_friendly    boolean NOT NULL DEFAULT false, -- D-16 [C]: set only when the restaurant confirms (Owner or Manager approval of this revision)
   vegan            boolean NOT NULL DEFAULT false, -- D-16 [C]: same rule
   allergen_state   text NOT NULL DEFAULT 'not_provided'
                    CHECK (allergen_state IN ('contains','none_confirmed','not_provided')),   -- D-16
@@ -429,7 +429,7 @@ CREATE TABLE featured_section_items (
 
 ### 3.4 Translations (thin release; D-53, D-64, D-17, D-18, D-51 confirmed)
 
-English is canonical (D-17). The owner's language selection is recorded per language and every change is audited (`restaurant.language_approver_changed`, D-51). A translation becomes `stale` ("potentially outdated") when its English source changes; only `approved` translations bound to the published source can be published; otherwise English is shown (D-18). Until an AI provider is chosen (D-25), `origin = 'human'`.
+English is canonical (D-17). The restaurant's language selection is recorded per language and every change is audited (`restaurant.language_approver_changed`, D-51). A translation becomes `stale` ("potentially outdated") when its English source changes; only `approved` translations bound to the published source can be published; otherwise English is shown (D-18). Until an AI provider is chosen (D-25), `origin = 'human'`.
 
 ```sql
 CREATE TABLE restaurant_language_approvers (     -- who approves each language for a restaurant (D-64, D-51)
@@ -580,7 +580,7 @@ CREATE TABLE media_renditions (                  -- generated at approval into p
 CREATE TABLE photography_jobs (
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
-  intake           text NOT NULL CHECK (intake IN ('restaurant_supplied','on_site')),
+  intake           text NOT NULL CHECK (intake IN ('restaurant_supplied','on_site','ai_generated')),  -- D-66, D-99 [C]
   state            text NOT NULL DEFAULT 'requested' CHECK (state IN
                    ('requested','scheduled','in_progress','in_review','completed','cancelled')),
   scheduled_start  timestamptz,
@@ -614,11 +614,15 @@ CREATE TABLE photo_versions (
   restaurant_id    uuid NOT NULL,
   task_id          uuid NOT NULL,
   version_no       int NOT NULL,
-  source_asset_id  uuid NOT NULL,                -- original retained (D-66)
+  source           text NOT NULL CHECK (source IN ('restaurant_original','menuly_original','ai_generated')),
+                                                 -- D-99 [C]: shown in both dashboards as "Original (restaurant)",
+                                                 -- "Original (Menuly photo)" or "AI-generated"; never in the public snapshot
+  source_asset_id  uuid NOT NULL,                -- original or AI-generated file retained (D-66)
   edited_asset_id  uuid,                         -- edited master retained (D-66)
   edit_notes       text,
-  integrity_checklist jsonb,                     -- actual_dish, no_added_or_removed_ingredients, no_portion_change,
-                                                 -- no_material_change, no_synthetic_imagery: all true required to submit
+  integrity_checklist jsonb,                     -- originals: actual_dish, no_added_or_removed_ingredients, no_portion_change,
+                                                 -- no_material_change; ai_generated: matches_description,
+                                                 -- no_absent_ingredients, resembles_actual_dish; all true required to submit
   content_sha256   bytea,                        -- hash of edited master; approvals reference it
   state            text NOT NULL DEFAULT 'editing' CHECK (state IN
                    ('editing','preview_ready','client_review','changes_requested','approved','superseded')),
@@ -633,6 +637,9 @@ CREATE TABLE photo_versions (
 
 ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_photo_version_id)
   REFERENCES photo_versions (restaurant_id, id);
+
+-- D-99 [C]: "items without an original photo" (restaurant and admin dashboards) is a query, not a table:
+-- items whose approved photo version is NULL or has source = 'ai_generated'.
 ```
 
 ### 3.7 Menu import (later stage, D-29)
@@ -831,12 +838,12 @@ CREATE TABLE service_records (
   item_count    int,
   amount_paise  bigint,                          -- agreed amount; NULL while pricing is TBD
   payment_state text NOT NULL DEFAULT 'unpaid' CHECK (payment_state IN ('unpaid','partially_paid','paid','waived','not_applicable')),
-  agreement_ref        text,                    -- signed photography agreement (required before an on-site shoot, D-22)
+  agreement_ref        text,                    -- photography agreement, when one exists (none in the pilot, D-22)
   agreement_signed_at  timestamptz,
   usage_rights_status  text NOT NULL DEFAULT 'pending'
                        CHECK (usage_rights_status IN ('pending','granted','restricted','not_applicable')),
   usage_rights_evidence_key text,               -- private S3 key (agreement, or the restaurant's rights confirmation, e.g. accepted onboarding terms, D-22)
-  ownership_terms      text,                    -- as stated in the signed agreement; intent: restaurant owns after payment (counsel to confirm)
+  ownership_terms      text,                    -- as stated in an agreement; intent: restaurant owns after payment (business intent only, D-22)
   exception_id         uuid,                    -- founder-approved exception (D-22); required for payment_state = 'waived'
   CHECK (payment_state <> 'waived' OR exception_id IS NOT NULL),
   -- Workflow rule (D-22): an on-site photography job cannot move to 'scheduled' until agreement_signed_at is set.

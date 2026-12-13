@@ -38,7 +38,7 @@
 
 | # | Useful later (not before go-live) | Trigger |
 |---|---|---|
-| L1 | Customer-side events (dish, category, language views; unique visitors) and real-user performance (Web Vitals) | **Not collected in the first pilot (confirmed, D-23).** Later Phase 1 only, after legal review; unique visitors via device-local first-visit flags (decision B, doc 11, confirmed) |
+| L1 | Customer-side events (dish, category, language views; unique visitors) and real-user performance (Web Vitals) | **Not collected in the first pilot (confirmed, D-23).** Later Phase 1 only, after legal review; unique visitors via device-local first-visit flags (D-23) |
 | L2 | Per-message email delivery tracking (SES event destination) | If invitation or reset problems appear |
 | L3 | Automated import of the weekly CSVs into Google Sheets (Sheets API) | If the manual import becomes a burden |
 | L4 | Athena tables over the archived access logs for ad-hoc queries | First ad-hoc question the roll-up cannot answer |
@@ -264,7 +264,7 @@ Lighthouse CI and axe results are uploaded as a summary JSON per build to the S3
 
 ### 5.5 Synthetic checks
 
-- **Uptime check (D-92 item 2, kept by D-95):** a small Lambda function (Go, arm64) started by EventBridge Scheduler **every 5 minutes**. Each run requests `/q/{code}` and the menu snapshot for every pilot restaurant directly from the public hosts, checks the redirect target and the expected restaurant name, retries a failed request once, logs one line per restaurant and publishes one custom metric: the number of failing restaurants in the run (`UptimeFailingRestaurants`). Its targets are the SSM parameter `/menuly/production/uptime/targets`. It uses a known user agent excluded from pilot traffic (F9). It runs outside the instance, so it still works when the instance is down. It does not render the page in a browser; Lighthouse CI covers rendering (QR-4). Its own logs stay 7 days in CloudWatch Logs (the only log group, a few MB).
+- **Uptime check (D-92 item 1, kept by D-95):** a small Lambda function (Go, arm64) started by EventBridge Scheduler **every 5 minutes**. Each run requests `/q/{code}` and the menu snapshot for every pilot restaurant directly from the public hosts, checks the redirect target and the expected restaurant name, retries a failed request once, logs one line per restaurant and publishes one custom metric: the number of failing restaurants in the run (`UptimeFailingRestaurants`). Its targets are the SSM parameter `/menuly/production/uptime/targets`. It uses a known user agent excluded from pilot traffic (F9). It runs outside the instance, so it still works when the instance is down. It does not render the page in a browser; Lighthouse CI covers rendering (QR-4). Its own logs stay 7 days in CloudWatch Logs (the only log group, a few MB).
 - **Propagation probe:** worker job, hourly, on the production `test` restaurant. It changes a price, polls the public snapshot through Caddy until the change is visible, records `latency_ms` in `ops_probe_runs`, then restores the price.
 - **Reconciliation:** worker job, daily at 04:00 IST. It rebuilds each pilot restaurant's snapshot in memory and compares it with the current publication. It also checks that every governed field in the snapshot has an approval event, and that no hidden, archived or unapproved record is present.
 
@@ -475,7 +475,7 @@ Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light
 | Logs in journald | On the instance disk (≤ 2 GB) | 0 extra |
 | Daily log archives in S3, 180 days | ~1–3 GB/month compressed, up to ~5 GB stored | ~0.1 (inside the S3 line of doc 10) |
 | CloudWatch: 3 alarms, 1 custom metric, uptime function logs (7 days) | — | ~0.7 |
-| Uptime check (D-92 item 2) | Lambda every 5 min (8,640 runs) and EventBridge Scheduler | ~0.05 |
+| Uptime check (D-92 item 1) | Lambda every 5 min (8,640 runs) and EventBridge Scheduler | ~0.05 |
 | CloudTrail (management trail; `GetObject` data events on `logs/` only) | Management events: no charge; few data events | ~0.01 |
 | Database dumps (14 days) and EBS snapshots (7) | ~2 GB of dumps; incremental snapshots | ~0.5 (in doc 10 §0) |
 | SNS email | Few hundred messages | ~0 |

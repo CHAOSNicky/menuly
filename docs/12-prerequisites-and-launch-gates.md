@@ -56,7 +56,7 @@ All gates must be signed off by the founder. Improvement metrics are **not** lau
 ### G1 — Decisions closed for launch
 - [ ] No founder decision is open (register §2.4); the subscription price is set if any pilot restaurant should stay live after day 30.
 - [ ] Gates V1–V7 passed with recorded evidence (register §2.1, D-95).
-- [ ] 1-year no-upfront EC2 Instance Savings Plan bought for the instance size confirmed by V3 (D-92 item 5, D-95; no RDS reservation); production uptime check live (D-92 item 2).
+- [ ] 1-year no-upfront EC2 Instance Savings Plan bought for the instance size confirmed by V3 (D-92 item 2, D-95; no RDS reservation); production uptime check live (D-92 item 1).
 - [ ] Verifications in register §2.3 recorded (Workspace plan, Caddy certificate issuance and renewal, PostgreSQL packaging, `t4g.small` memory).
 - [ ] D-47 (P22): out-of-hours path to the founder by phone tested: a test alarm outside support hours raises an audible high-priority push on the founder's phone (F35b).
 
@@ -67,9 +67,10 @@ The founder runs the pilot with 10–15 restaurants without legal counsel, witho
 - [ ] No document or page claims legal compliance.
 
 **Before scaling:**
-- [ ] Counsel's written review covering DPDP Act and Rules (as in force on launch date), CERT-In Directions, privacy notices (public menu, dashboards, main website), consent (usability sessions, team time log notice), retention (doc 11 §C), processors and transfers (AWS, Google, GitHub, Sentry if used), incident and breach obligations.
+- [ ] Counsel's written review covering DPDP Act and Rules (as in force on launch date), CERT-In Directions, privacy notices (public menu, dashboards, main website), consent (usability sessions, team time log notice), retention, processors and transfers (AWS, Google, GitHub), incident and breach obligations.
 - [ ] Privacy notice, terms and allergen disclaimer published with counsel-approved wording.
-- [ ] Photography agreement wording (usage rights, ownership or licensing, editing permissions, permitted publication, source files) reviewed by counsel before the first pilot photography publication (D-22); onboarding terms carrying the rights confirmation for restaurant-supplied photos reviewed too.
+- [ ] Photography agreement wording (usage rights, ownership or licensing, editing permissions, permitted publication, source files) reviewed by counsel (D-22); onboarding terms carrying the rights confirmation for restaurant-supplied photos reviewed too.
+- [ ] Showing AI-generated images on the public menu without a label (D-99) reviewed by counsel.
 - [ ] Allergen list (FSSAI groups) and the allergen and dietary disclaimer checked by counsel against current FSSAI regulations (D-16).
 - [ ] Retention working values (D-49) and the keep-until-policy rule (D-31) confirmed or replaced by counsel.
 - [ ] Legal entity name (D-33) used in contracts, privacy notice and terms.
@@ -82,7 +83,7 @@ The founder runs the pilot with 10–15 restaurants without legal counsel, witho
 - [ ] Session ID rotated at login and at 2FA completion; logout and password/2FA changes revoke sessions.
 
 **Authorization and isolation**
-- [ ] Tenant-isolation suite covers 100% of tenant endpoints; permission (capability) suite green, including: Staff can update prices and availability but cannot edit governed content, approve or publish; Manager cannot approve or publish; Menuly Admin cannot publish content without Owner approval (D-41); Photographer reaches only assigned jobs and cannot change prices, approve or publish; Support can read and update prices and availability (audited) but cannot approve, publish or edit governed content (D-41a).
+- [ ] Tenant-isolation suite covers 100% of tenant endpoints; permission (capability) suite green, including: Staff can update prices and availability but cannot edit governed content, approve or publish; Manager holds the Owner's capabilities (approve, select languages, manage members) and cannot publish; Menuly Admin cannot publish content without Owner or Manager approval (D-41); Photographer reaches only assigned jobs and cannot change prices, approve or publish; Support can read and update prices and availability (audited) but cannot approve, publish or edit governed content (D-41a).
 
 **Cookies (shared parent domain `menuly.co.in`)**
 - [ ] Session cookies use the `__Host-` prefix, `Secure`, `HttpOnly`, `Path=/`, no `Domain` attribute; separate names for `app.` and `admin.`; no cookie is ever set with `Domain=.menuly.co.in`.
@@ -104,21 +105,21 @@ The founder runs the pilot with 10–15 restaurants without legal counsel, witho
 
 ### G4 — Product correctness (must-pass criteria, doc 08)
 - [ ] All accepted M criteria in doc 08 met: PB-1…PB-6, QR-1…QR-6, UP-1, UP-2, ME-1, ME-2, ON-1, ON-2, RV-1, RV-2, OP-1, BG-1…BG-4.
-- [ ] M criteria PB-9, PB-10 (fast updates isolated; approval never publishes) and PH-1…PH-4 (photo retention, release only at publish, integrity checklist, upload validation) met (confirmed as launch criteria in R5, D-65).
+- [ ] M criteria PB-9, PB-10 (fast updates isolated; approval never publishes) and PH-1…PH-4 (photo retention, release only at publish, integrity checklist, upload validation) met (launch criteria, D-65).
 - [ ] Price entries, "price on request" and tax display render correctly; no selectable price control exists; an amount of ₹0 is rejected; with 2–6 entries every entry is labelled (D-43).
-- [ ] Offers (D-20): original and offer price shown; an offer outside its validity window is not shown; an offer change needs owner approval and an internal publish.
-- [ ] Dietary class and attributes: Jain-friendly and Vegan appear only after owner approval; FSSAI allergen list in use (D-16).
+- [ ] Offers (D-20): original and offer price shown; an offer outside its validity window is not shown; an offer change needs Owner or Manager approval and an internal publish.
+- [ ] Dietary class and attributes: Jain-friendly and Vegan appear only after Owner or Manager approval; FSSAI allergen list in use (D-16).
 - [ ] Trial and subscription (D-04): back-dated test restaurants show the automatic pause at day 30, the post-recovery read-only state with Menuly Admin reactivation, and the 7-day paid-lapse grace followed by the pause.
 - [ ] Both dashboards complete in English and Kannada; language switch works per user (D-28).
-- [ ] Two templates render all four scripts with their paired fonts (D-37); items without a photo show the neutral placeholder (D-52).
+- [ ] Two templates render all four scripts with their paired fonts (D-37); items without a photo show the neutral placeholder (D-52); AI-generated images show no label on the public menu, and both dashboards show the source tag, the "AI image" badge and the list of items without an original photo (D-99).
 - [ ] Indexing: per-restaurant setting honoured; paused and unpublished menus send `noindex` (D-34).
 - [ ] Allergen states render correctly; `not_provided` never shown as "none".
 - [ ] Trial start recorded at first successful publication (30 days) and never reset by later publications (test).
 - [ ] Paused restaurant: the same QR shows the neutral paused page, the dashboard is read-only, data and photos are intact, reactivation restores the menu without rebuilding (D-04).
 - [ ] Price entries: at most six; standard and custom labels shown as entered (D-43).
 - [ ] Slug change: old host redirects permanently; a retired slug cannot be assigned again (D-02).
-- [ ] Languages: only approved translations are published; an English change marks translations outdated; unapproved or outdated translations fall back to English; no automatic transliteration; owner-selected vs Menuly-approved languages routed correctly and changes audited (D-17, D-18, D-51).
-- [ ] Photos: an unpaid or rights-pending photo is never published unless a founder-approved exception is recorded (D-22).
+- [ ] Languages: only approved translations are published; an English change marks translations outdated; unapproved or outdated translations fall back to English; no automatic transliteration; restaurant-selected vs Menuly-approved languages routed correctly and changes audited (D-17, D-18, D-51).
+- [ ] Photos: an unpaid or rights-pending photo is never published unless a founder-approved exception is recorded (D-22); an AI-generated image is published only with its AI integrity checklist and Owner or Manager approval (D-99).
 - [ ] Emergency correction: a wrong price fixed by fast update reaches the public menu within 60 s, with no CDN purge (D-46).
 
 ### G5 — Observability (doc 09 §13)
@@ -147,9 +148,9 @@ The founder runs the pilot with 10–15 restaurants without legal counsel, witho
 - [ ] Usability session script (T1–T8) and consent form ready.
 
 ### G8 — Per-restaurant go-live (for each restaurant)
-- [ ] `kind = pilot`; owner account active; manager/staff invited as needed; owner's language selection recorded (D-51); internal assignee set (D-40).
+- [ ] `kind = pilot`; owner account active; managers and staff invited as needed; the restaurant's language selection recorded (D-51); internal assignee set (D-40).
 - [ ] Menu entered; prices double-checked against the owner-confirmed list (ME-2).
-- [ ] Owner approvals recorded (in-app or external with evidence; dietary and allergen data in-app only, D-12); photos approved with integrity checklist.
+- [ ] Owner or Manager approvals recorded (in-app or external with evidence; dietary and allergen data in-app only, D-12); photos approved with integrity checklist.
 - [ ] The trial terms (D-93: ₹0 for 30 days from the first publication, then an automatic pause unless subscribed) communicated to the owner before the first publication.
 - [ ] Internal publish done; host-swap test passed (PB-2); QR printed, placed and scan-tested in venue lighting (QR-2).
 - [ ] Support contacts and hours communicated (BG-4).

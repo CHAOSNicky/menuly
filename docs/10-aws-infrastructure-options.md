@@ -4,7 +4,7 @@
 
 **Not completed:** V1 (AWS Pricing Calculator for this configuration) and every technical validation gate (V2–V7). **Nothing is provisioned or bought.** Applying the code waits for T1 (P7, P8, P10) and V1.
 
-**Region:** AWS Mumbai `ap-south-1` (D-59). **All figures are estimates** (USD per month, on-demand unless stated, before 18 % GST); unit prices are those already used in the earlier V1 runs where the item existed, otherwise general AWS pricing knowledge marked ≈.
+**Region:** AWS Mumbai `ap-south-1` (D-59). **All figures are estimates** (USD per month, on-demand unless stated, before 18 % GST); unit prices come from AWS Pricing Calculator runs for `ap-south-1` where available, otherwise from general AWS pricing knowledge, marked ≈.
 
 ## 0. Decision (D-95) and estimate
 
@@ -22,7 +22,7 @@
 | Deploys | GitHub Actions (OIDC, manual approval in the protected `production` environment) builds an arm64 release package, uploads it with its SHA-256 to S3 and runs the SSM document `Menuly-Deploy` on the instance: download, verify, migrate (expand/contract), switch, restart, check `/health/ready`, switch back on failure. **A few seconds of downtime per deploy is accepted.** Rollback = deploy an earlier release (D-75) |
 | Recovery | EC2 automatic recovery on a failed system status check, reboot on a failed instance status check (two CloudWatch alarms). Loss of the instance or its volume: rebuild with OpenTofu, restore the latest dump, re-sync the media copy, deploy the last release (runbook in `infra/README.md`). **Downtime during recovery is accepted** |
 | Patching | `dnf-automatic` installs security updates daily; a weekly window (Sunday 03:30 IST) reboots only when an update needs it |
-| Monitoring | The Lambda uptime check every 5 min (D-92 item 2, kept) with one metric and one alarm; two EC2 status alarms; an on-instance check every 15 min (disk, memory, failed services, backup age, certificate expiry) that emails through SNS; AWS Budgets. **No CloudWatch Logs for the application** (§4.4) |
+| Monitoring | The Lambda uptime check every 5 min (D-92 item 1, kept) with one metric and one alarm; two EC2 status alarms; an on-instance check every 15 min (disk, memory, failed services, backup age, certificate expiry) that emails through SNS; AWS Budgets. **No CloudWatch Logs for the application** (§4.4) |
 | Logs | Application and Caddy access logs in journald and files on the instance (14 days), plus a **daily compressed upload to S3 kept 180 days** in `ap-south-1` (D-49, CERT-In). CloudTrail: one management-events trail and read-only `GetObject` data events on the `logs/` prefix only (D-89) |
 | Infrastructure code | OpenTofu: a `bootstrap` stack (state bucket) and one `production` stack. State in S3 with SSE-S3 and versioning; it holds no secret (the database password is generated on the instance) |
 | Commitment | A **1-year EC2 Instance Savings Plan, no upfront**, for the `t4g.small` at pilot launch, after V3 confirms the size (about 62 USD over 12 months). No other commitment |
@@ -59,7 +59,7 @@ The planning rate stays **₹100/USD** with **18 % GST** (D-92 convention). Free
 
 | Item | Assumption |
 |---|---|
-| Public menu traffic | ~300 menu visits per restaurant per day; ≤ 400 KB transferred per visit (D-92 item 6); 3.6 GB per restaurant a month, 54 GB/month Expected for 15 restaurants |
+| Public menu traffic | ~300 menu visits per restaurant per day; ≤ 400 KB transferred per visit (D-92 item 3); 3.6 GB per restaurant a month, 54 GB/month Expected for 15 restaurants |
 | Dashboard traffic | A few hundred API requests per restaurant per day |
 | API | Go binary; ≈ 150–250 MB resident |
 | Worker | Image validation and renditions with libvips (HEIC up to 50 MP), one job at a time, memory-capped by systemd; the largest consumer |
@@ -95,7 +95,7 @@ EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─
 | Caching | No CDN. Hashed static assets and content-addressed renditions: `Cache-Control: public, max-age=31536000, immutable`. Menu snapshot JSON: `public, max-age=30` with an `ETag`, so a publish or fast update reaches visitors within the 60 s target (doc 08) without any purge. Compression by Caddy (zstd, gzip) |
 | Error page (D-85) | When the API does not answer, Caddy serves the static error pages (`static/error-pages`) for dashboard and menu hosts. When the whole instance is down, visitors see a browser connection error: accepted |
 | Email | SES in `ap-south-1`, domain identity with DKIM, SPF and DMARC in Route 53 |
-| Uptime check | The Lambda function from D-92 item 2 (Go, `provided.al2023`, arm64): every 5 min it requests `/q/{code}` (expects a 302 to the restaurant's host) and the menu snapshot (expects the restaurant name) for every pilot restaurant, retries once, and publishes `UptimeFailingRestaurants`. Alarm: ≥ 1 in 2 of 3 periods, missing data breaching |
+| Uptime check | The Lambda function from D-92 item 1 (Go, `provided.al2023`, arm64): every 5 min it requests `/q/{code}` (expects a 302 to the restaurant's host) and the menu snapshot (expects the restaurant name) for every pilot restaurant, retries once, and publishes `UptimeFailingRestaurants`. Alarm: ≥ 1 in 2 of 3 periods, missing data breaching |
 
 ## 3. Cost notes
 
@@ -155,7 +155,7 @@ EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─
 | TLS keys | Generated and kept by Caddy on the instance (`/var/lib/caddy`, mode 0700); never in GitHub, OpenTofu state or S3 (D-87) |
 | On-demand TLS abuse | Caddy asks the API before issuing a certificate; only existing restaurant slugs (and retired slugs that redirect) are allowed; Let's Encrypt rate limits (50 certificates per registered domain per week) cover 10–15 restaurants with wide margin |
 | Secrets | SSM `SecureString`; the database password is generated on the instance at first boot and stored there and in SSM, never in OpenTofu state |
-| Tenant isolation | Unchanged (PostgreSQL row-level security, ADR-002) |
+| Tenant isolation | PostgreSQL row-level security (doc 05) |
 | Identity | IAM Identity Center with MFA for people; GitHub OIDC role limited to the release prefix and the `Menuly-Deploy` document on the production instance (D-74) |
 | Rate limiting | In the application; WAF deferred (no edge) |
 
@@ -193,7 +193,7 @@ Executed during the **pre-launch rehearsal** on the production environment with 
 | 1-year Savings Plan | Paid for 12 months even if the pilot stops | Small (≈ 62 USD); bought only after V3 |
 | WAF deferred | No managed rules | In-app rate limiting; revisit after the pilot |
 
-## 8. Removed for phase 1, and the phase-2 path
+## 8. Not in phase 1, and the phase-2 path
 
 | Not in phase 1 | Instead | Phase-2 trigger |
 |---|---|---|
@@ -209,7 +209,7 @@ Executed during the **pre-launch rehearsal** on the production environment with 
 
 ## Sources
 
-- Unit prices for EC2 `t4g.small`/`t4g.medium`, gp3, public IPv4, S3, Route 53, CloudWatch and Lambda in `ap-south-1`: from earlier AWS Pricing Calculator runs; data transfer out and EBS snapshot prices from the AWS pricing pages (≈, to be confirmed in V1).
+- Unit prices for EC2 `t4g.small`/`t4g.medium`, gp3, public IPv4, S3, Route 53, CloudWatch and Lambda in `ap-south-1`: from AWS Pricing Calculator runs; data transfer out and EBS snapshot prices from the AWS pricing pages (≈, to be confirmed in V1).
 - Caddy on-demand TLS: Caddy documentation (`on_demand_tls`, `ask`).
 - Let's Encrypt rate limits: letsencrypt.org/docs/rate-limits.
 - EC2 automatic recovery and the `recover`/`reboot` alarm actions: Amazon EC2 user guide.
