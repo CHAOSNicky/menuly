@@ -783,8 +783,8 @@ Later Phase 1 analytics (dish/category/language views, unique visitors) will add
 CREATE TABLE plans (
   id             uuid PRIMARY KEY,
   name           text NOT NULL,
-  kind           text NOT NULL DEFAULT 'standard' CHECK (kind IN ('standard','pilot')),   -- pilot: D-93 (R25)
-  price_paise    bigint CHECK (price_paise >= 0),   -- NULL until decided; never hard-coded; 0 allowed only for a pilot plan
+  kind           text NOT NULL DEFAULT 'standard' CHECK (kind IN ('standard','pilot')),   -- pilot: D-93 (R25); unused since R30 (pilot restaurants use the standard trial)
+  price_paise    bigint CHECK (price_paise > 0),    -- NULL until decided; never hard-coded
   billing_period text CHECK (billing_period IN ('monthly','quarterly','yearly')),
   trial_days     int NOT NULL DEFAULT 30,        -- D-05 (was 7 in the handover)
   active         boolean NOT NULL DEFAULT true,
