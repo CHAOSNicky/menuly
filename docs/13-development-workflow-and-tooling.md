@@ -76,6 +76,7 @@ Menuly settings, written in `CLAUDE.md` (its skills follow the user's stated pre
 | A git worktree per plan | No worktrees; work on the branch the cloud session was given |
 | Finishing offers merge, pull request or keep | Push to the session's branch and stop; never merge; open a pull request only when the founder asks |
 | Execution style chosen per plan | `subagent-driven-development` for T5, T8, T9 and T11 (security and data-integrity critical); `executing-plans` for the other steps |
+| Model selection: the least capable model that fits each task, always passed explicitly | In T5, T8, T9 and T11, implementer subagents use Sonnet 5.5 or better, never Haiku; `security-reviewer` and `spec-reviewer` are started without a model, so they run on the session's model (§6.6) |
 | Telemetry (a logo fetched by an optional feature) | Off: `SUPERPOWERS_DISABLE_TELEMETRY=1` |
 
 **Alternative:** addyosmani/agent-skills (MIT) gives explicit commands with checkpoints (`/spec`, `/plan`, `/build`, `/review`, `/ship`) and built-in security, performance and accessibility skills. It is not in the official marketplace, so cloud sessions would need its files copied into the repository. Install one framework, not both.
@@ -194,7 +195,7 @@ Two read-only reviewers, run in the review phase with their own context:
 | `security-reviewer` | The security items of `REVIEW.md` in depth, plus the infrastructure section of §2.6 when `infra/**` or `.github/**` changed | Read, Grep and Glob only | `inherit`; effort high |
 | `spec-reviewer` | The change against docs 02–05, 08–10 and the register: behaviour, permissions, data model, events, budgets; reports drift between code and documents | Read, Grep and Glob only | `inherit`; effort high |
 
-Neither reviewer has Bash, so neither can change files or run commands: the main session passes the diff and the list of changed files in the prompt. Neither uses the `memory` field, which would add write tools. Both report in the format of §3.3. Lessons reach `REVIEW.md` and the rules through `/handoff` (§8).
+Neither reviewer has Bash, so neither can change files or run commands: the main session passes the diff and the list of changed files in the prompt, and passes no model, so that the reviewers run on the session's model (§6.6). Neither uses the `memory` field, which would add write tools. Both report in the format of §3.3. Lessons reach `REVIEW.md` and the rules through `/handoff` (§8).
 
 The `spec-reviewer` checks Menuly's core invariants by name, with their sources:
 
@@ -208,7 +209,7 @@ The `spec-reviewer` checks Menuly's core invariants by name, with their sources:
 
 Both start only when the founder types them (`disable-model-invocation: true`):
 
-- **`/start <step>`** reads doc 00 §0, the step's row in doc 06 and, once it exists, the step's plan file (its handoff and next open task) and the last commits. It checks the branch, uncommitted changes and the test state (the CI result of the last push). It replies in at most ten lines: what is done, what is not, any blockers and the next task; then it waits for the founder's go. It never discards, resets, overwrites or commits existing changes: uncommitted work is reported, and the founder decides what happens to it.
+- **`/start <step>`** reads doc 00 §0, the step's row in doc 06 and, once it exists, the step's plan file (its handoff and next open task) and the last commits. It checks the branch, uncommitted changes and the test state (the CI result of the last push). It replies in at most ten lines: what is done, what is not, any blockers, the next task, the effort level the phase needs and the model the session is on (§6.6); then it waits for the founder's go. It never discards, resets, overwrites or commits existing changes: uncommitted work is reported, and the founder decides what happens to it.
 - **`/handoff`** rewrites the plan file's "Handoff" section: the goal; the status (done, with commit hashes; the current task and its state); the files changed; the decisions made and the questions for the founder; the commands and tests actually run, with their real results, or "not run"; the review results and open findings; open issues and known limits; traps found; lessons that should become rules or tests; the next action. It updates doc 00 §0 at step boundaries only, then commits and pushes.
 
 The skill is named `/start` because `/resume` is a built-in Claude Code command (alias `/continue`): in a local terminal a project skill with a built-in command's name replaces that command, and cloud sessions do not offer `/resume`.
@@ -301,7 +302,7 @@ A check that was not run is reported as "not run", never as passed.
 | Trigger | Action |
 |---|---|
 | A new step, after the previous step's pull request is merged | A new cloud session for the repository (it starts from `main` and names its own branch), then `/start <step>` |
-| A new phase of the same step (plan → build → review → close) | `/handoff`, `/clear`, `/start <step>` in the same session |
+| A new phase of the same step (plan → build → review → close) | `/handoff`, `/clear`, the phase's effort level where it changes (§6.6), `/start <step>` in the same session |
 | The next task group of a build when `/context` shows the window more than about half used (a working rule, not an official figure) | `/handoff`, `/clear`, `/start <step>` |
 | An automatic compaction in the middle of a task | Finish the task, then `/handoff`, `/clear`, `/start <step>` |
 | The session went down a wrong path | Ask Claude to record in the plan file what failed and why, then `/clear` and `/start <step>`, and re-prompt with what was learned. In a local terminal, `/rewind` (Esc Esc) returns to the last good point instead |
@@ -313,7 +314,7 @@ Anthropic's guidance behind these rules: a new task gets a new session; rewindin
 
 ### 6.2 Start
 
-At the start of each phase, run `/start <step>`, read the summary, correct it if needed, then say go. The SessionStart hook, which also runs after `/clear`, and the plan file make every start the same.
+At the start of each phase, set the effort level of §6.6 where it changes, run `/start <step>`, read the summary, correct it if needed, then say go. The SessionStart hook, which also runs after `/clear`, and the plan file make every start the same.
 
 ### 6.3 During
 
@@ -334,7 +335,27 @@ At the start of each phase, run `/start <step>`, read the summary, correct it if
 
 ### 6.6 Model, effort and usage
 
-Use the default model. Set `/effort high` for the plan and review phases of T5, T8, T9, T11 and T12, and medium otherwise; the founder chooses the highest levels only for a specific hard problem. Subagent-driven builds, multi-agent reviews and claude-security scans use much more of the plan's usage than inline work, which is why §2.1 and §2.2 reserve them for the critical steps.
+The main session uses the default model, Opus 5.5, which Claude Code recommends as the starting point for most coding and multi-step work. The founder sets the effort level:
+
+| Step | Plan | Build | Review | Close |
+|---|---|---|---|---|
+| T5, T8, T9, T11, T12 | high | medium | high | medium |
+| All other steps | medium | medium | medium | medium |
+
+- Claude cannot change the session's model or effort itself. Where the level changes, the founder types `/effort high` or `/effort medium` after `/clear` and before `/start <step>`. In cloud sessions, in the desktop and mobile apps alike, `/model` and `/effort` take their value as typed text. `/start` names the level its phase needs and reports the session's model (§3.5). A new cloud session starts at Opus 5.5's default level, `medium`, so the other steps need nothing typed.
+- Within a level, thinking is adaptive: Claude thinks longer on harder steps by itself.
+- Only for one specific hard problem does the founder choose a higher level (`xhigh`, `max`) or Fable 5.2 (`/model fable`, then `/model opus` afterwards). At API prices Fable 5.2 costs about twice as much per token as Opus 5.5, and it runs longer turns, so it uses the plan's limits faster.
+- `opusplan` is not used: it switches to Sonnet for execution after Claude Code's plan mode, which this workflow does not use for its plan phase, and the critical code stays on Opus 5.5.
+- **Safety-flag switch:** when a message is flagged as cybersecurity content, which security reviews can trigger, Claude Code re-runs it on Opus 4.8 and the session continues on Opus 4.8. The founder then types `/model opus` to return to Opus 5.5; `/start` shows the switch at the next phase at the latest.
+
+Subagents:
+
+- A subagent runs on the session's model unless a model is chosen for it. A model that Claude passes when it starts a subagent overrides the subagent's own setting.
+- Claude starts `security-reviewer` and `spec-reviewer` without passing a model, so they run on Opus 5.5 at the high effort their files set (§3.4).
+- Superpowers' subagent-driven-development tells Claude to pick the least capable model that fits each task. In T5, T8, T9 and T11 its implementer subagents use Sonnet 5.5 or better, never Haiku (§2.1).
+- `/tasks` shows the model and effort of each running subagent.
+
+Subagent-driven builds, multi-agent reviews and claude-security scans use much more of the plan's usage than inline work, which is why §2.1 and §2.2 reserve them for the critical steps.
 
 ### 6.7 The next sessions
 
@@ -425,7 +446,8 @@ Checked on 2026-12-13. Stars and last push from the GitHub API on that day.
 - Cloud sessions and environments: https://code.claude.com/docs/en/claude-code-on-the-web and https://code.claude.com/docs/en/cloud-environments
 - Settings and permissions: https://code.claude.com/docs/en/settings
 - Hooks: https://code.claude.com/docs/en/hooks
-- Subagents: https://code.claude.com/docs/en/sub-agents
+- Subagents, including the subagent model order and built-in subagent models: https://code.claude.com/docs/en/sub-agents
+- Model configuration (aliases, `opusplan`, effort levels and defaults, the safety-flag model switch): https://code.claude.com/docs/en/model-config; API prices per model from the model table in Claude Code's bundled `claude-api` skill (cached 2026-11-03)
 - Skills, including "Run and verify your app" and the commit rule for skills named `verify` or `simplify`: https://code.claude.com/docs/en/skills
 - Plugins: https://code.claude.com/docs/en/discover-plugins
 - Commands (`/clear`, `/resume`, `/goal`, `/code-review`, `/simplify`, `/verify`, `/run`): https://code.claude.com/docs/en/commands
