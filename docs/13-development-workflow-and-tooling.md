@@ -102,7 +102,7 @@ Each security tool has one job, so the reviews do not overlap: security-guidance
 |---|---|
 | `/code-review <level>` (built in) | Correctness bugs and broken `CLAUDE.md` rules in the diff; reads `REVIEW.md` (§3.3); `--fix` applies the findings. Level `high` for T5, T8, T9, T11 and T12, `medium` for the other steps |
 | `/simplify` (built in) | Reuse, simpler code and efficiency in the changed code, applied directly; it does not hunt bugs. Run after each task group: it is the main guard against over-built code |
-| `/verify` (built in) | Builds and runs the app and observes the change, beyond tests and type checks |
+| `/verify` (built in) | Builds and runs the app to confirm that a change does what it should, beyond tests and type checks. On 2026-12-13 the skills Claude could call in a cloud session included `/run` (launches and drives the app), which does nearly the same job, but not `/verify`; the tooling session's audit checks which one is offered. `/verify` can save its build-and-run recipe as `.claude/skills/verify/SKILL.md`. A project skill named `verify` or `simplify` that Claude may invoke makes Claude Code run it right before every commit except documentation and test changes (bundled and plugin skills do not count), so `/verify` would run after every task instead of once per step. To keep it once per step, a saved recipe carries `disable-model-invocation: true` and the founder types `/verify`, or no recipe is kept; the founder decides |
 | `spec-reviewer` subagent (§3.4) | The change against the design documents and the register |
 | knip | Unused TypeScript files, exports and dependencies (golangci-lint's `unused` covers Go) |
 
@@ -426,9 +426,9 @@ Checked on 2026-12-13. Stars and last push from the GitHub API on that day.
 - Settings and permissions: https://code.claude.com/docs/en/settings
 - Hooks: https://code.claude.com/docs/en/hooks
 - Subagents: https://code.claude.com/docs/en/sub-agents
-- Skills: https://code.claude.com/docs/en/skills
+- Skills, including "Run and verify your app" and the commit rule for skills named `verify` or `simplify`: https://code.claude.com/docs/en/skills
 - Plugins: https://code.claude.com/docs/en/discover-plugins
-- Commands (`/clear`, `/resume`, `/goal`, `/code-review`, `/simplify`, `/verify`): https://code.claude.com/docs/en/commands
+- Commands (`/clear`, `/resume`, `/goal`, `/code-review`, `/simplify`, `/verify`, `/run`): https://code.claude.com/docs/en/commands
 - Official marketplace, including the security-guidance, claude-security, gopls-lsp and typescript-lsp plugins: https://github.com/anthropics/claude-plugins-official
 
 **Repositories**
