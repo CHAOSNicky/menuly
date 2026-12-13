@@ -1,7 +1,7 @@
 # 03 — System Architecture
 
 **Last updated:** 2026-12-11, after the founder's R27 instruction (lean phase-1 infrastructure below ₹4,000/month, **D-95, confirmed R28**; statuses per `07-decision-register.md`).
-**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (`07-decision-register.md`; open: the D-33 entity name and the D-93 pilot terms, both inputs).
+**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (`07-decision-register.md`; the D-33 entity name is deferred until scaling, D-96; the D-93 pilot terms are the standard trial, R30).
 
 ---
 

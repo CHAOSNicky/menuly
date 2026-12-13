@@ -1,6 +1,6 @@
 # Menuly — Project Overview and Handover (Current State)
 
-**Last updated:** 2026-12-12, after the founder's **R29 answers** to the open questions: pilot of 10–15 restaurants; pilot terms ₹0 for 30 days from each restaurant's first publication; **no legal review, photography agreement or registered company for the pilot** (legal work before scaling, D-96); repository public and `main` created (D-97); AWS account, domain and tag details (D-98). D-95 (lean infrastructure below ₹4,000 a month) was confirmed in R28. Four questions from R29 remain open (§0); gate V1 is reopened for D-95 and the other validation gates remain (§22).
+**Last updated:** 2026-12-13, after the founder's **R30 answers**: pilot restaurants get the standard 30-day trial from their first publication, then the automatic pause unless subscribed (D-93); no usage-rights record for Menuly-shot photos in the pilot (D-22); a personal AWS account named Menuly (D-98); onboarding starts when the application is finished. T1 progress: AWS account created (activation pending), domain registered, ruleset on `main` and the work merged, Workspace addresses created. Open: the region (the founder plans Hyderabad, D-59 says Mumbai, Q-R30-1). Earlier: R29 (D-96 to D-98), D-95 confirmed in R28.
 **Purpose:** the current project overview and handover for anyone (person or Claude session) joining the project. It replaces the original founder handover as the starting point.
 **Authority:** [`07-decision-register.md`](07-decision-register.md) is the authoritative source for decision status. If this overview and the register ever differ, the register wins and this document must be corrected.
 **History:** the original founder handover ("Menu Content Studio — Product & Engineering Handover") is preserved verbatim in [`archive/00-handover-original.md`](archive/00-handover-original.md). What changed since then is listed in the changelog at the end and in the register §3. [`01-discovery-review.md`](01-discovery-review.md) is kept as a historical review.
@@ -15,30 +15,30 @@
 
 ---
 
-## 0. Start here (state on 2026-12-12, R29)
+## 0. Start here (state on 2026-12-13, R30)
 
 **Where things stand**
-- **Repository:** `CHAOSNicky/menuly` is **public** since R29 (D-97): never commit a secret, private key, personal contact detail, `.env` or `dev/seaweedfs/s3.json`. Work is on `claude/awesome-sagan-zkbsm5`; `main` was created from the root commit in R29 and receives the work through a pull request that the founder merges. The *Release* workflow builds only from `main`.
-- **Done:** T0 (documents, P1 approved), T2 (repository and CI skeleton), T3 code (OpenTofu `bootstrap` and `production` stacks, instance files, *Release* and *Deploy* workflows, runbook [`../infra/README.md`](../infra/README.md)), checked without AWS only. R29 answers recorded (register §2.4).
-- **Decided:** every founder decision, including **D-95 (confirmed R28)**: one EC2 `t4g.small` with Caddy, API, worker and PostgreSQL 17; one S3 bucket; no staging; estimate ≈ 20.8 USD ≈ ₹2,450/month for 15 restaurants (doc 10). **R29:** pilot of 10–15 restaurants; pilot terms ₹0 for 30 days; no legal work before scaling (D-96); application logs only (no Sentry).
-- **Not done:** T1 (founder actions P7 AWS account, P8 domain, P9 GitHub settings, P10 Workspace; step-by-step guides given in the R29 session); gate V1 for D-95 (Pricing Calculator); any `tofu apply`; T4–T15 (application, not authorized yet); gates V2–V7, G1, G3–G8.
+- **Repository:** `CHAOSNicky/menuly` is **public** (D-97): never commit a secret, private key, personal contact detail, `.env` or `dev/seaweedfs/s3.json`. `main` holds all work (PR #1 and #3 merged, R30) and is protected by the ruleset `main` (pull request, the four CI checks, no force push, no deletion). Work continues on `claude/awesome-sagan-zkbsm5` and reaches `main` by pull request. **To do by the founder:** make `main` the default branch (GitHub settings; this session cannot change it).
+- **Done:** T0, T2, T3 code (checked without AWS). R29 and R30 answers recorded (register §2.4).
+- **T1 progress (R30, reported by the founder; evidence not yet checked):** AWS account created, activation pending (up to 24 h); `menuly.co.in` registered, not yet in Route 53; Workspace addresses `alerts@`, `admin@`, `nicky@`, `support@` created.
+- **Decided:** every founder decision; D-95 infrastructure (estimate ≈ 20.8 USD ≈ ₹2,450/month for 15 restaurants); pilot of 10–15 restaurants on the standard trial (D-93); legal work before scaling (D-96).
+- **Not done:** the rest of P7 (root MFA, Identity Center, billing settings), P8 (hosted zone and name servers), P9 (`production` environment, default branch), V1, the first `tofu apply`, T4–T15, gates V1–V7 and G1, G3–G8.
 
 **Next steps, in order**
-1. Founder answers the four open questions below (Q-R29-1 to Q-R29-4).
-2. Founder completes T1: P10 Google Workspace with `alerts@` and `admin@` first (the first apply needs them), P7 AWS account, P8 `menuly.co.in` in Route 53, P9 GitHub settings.
-3. V1: the D-95 estimate entered in the AWS Pricing Calculator for `ap-south-1`, evidence under `prep/`, accepted by the founder.
-4. Merge the branch to `main` (pull request, founder approval); make `main` the default branch.
-5. First apply by an administrator (`infra/README.md` "First apply"); set the GitHub variables `AWS_ACCOUNT_ID`, `MENULY_INSTANCE_ID`, `MENULY_DOMAIN`; activate the cost-allocation tags `project` and `environment`.
-6. Founder authorizes T4 onward; build T4 → T13; then T14 pre-launch rehearsal (V2–V6), T15 launch gates (V7, Savings Plan).
+1. Founder answers Q-R30-1 (region).
+2. Founder sets `main` as the default branch and creates the `production` environment (doc 12 P9).
+3. After AWS activation: founder finishes P7 and sends the evidence.
+4. Founder finishes P8: copy the Workspace DNS records into a new Route 53 hosted zone, then switch the name servers; sends the evidence.
+5. V1: the estimate in the AWS Pricing Calculator for the confirmed region, exports in `prep/v1-evidence/r29-inputs/`, accepted by the founder.
+6. New session: first `tofu apply` by the founder (`infra/README.md` "First apply"), then the GitHub variables and the cost-allocation tags.
+7. Founder authorizes T4 onward; build T4 → T13; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
 
 **Open questions for the founder (register §2.4)**
-1. Q-R29-1: what happens at day 30 of the ₹0 pilot period? Without a paid subscription the menu pauses automatically then (D-04), and prices are not set (D-39).
-2. Q-R29-2: how are usage rights recorded for photos shot by Menuly, now that there is no written agreement (D-22, D-96)?
-3. Q-R29-3: whose name is the AWS account in? The founder chose the company name, but no company is registered.
-4. Q-R29-4: does "start within a week" mean the shortlist work or the pilot itself? The application (T4–T13) is not built yet.
-Also pending: the domain registrar (P8) and the T4 authorization.
+1. Q-R30-1: Hyderabad (`ap-south-2`) or Mumbai (`ap-south-1`, D-59)? The code and the estimate use Mumbai.
+2. The subscription price, if a pilot restaurant is to stay live after its day 30.
+3. T4 authorization (recommended after the first apply).
 
-**When to start a new session:** after T1 and V1 are done (the founder sends back the verification items of the R29 guides), start a new session for the merge and the first `tofu apply`; start another new session for T4 once the founder authorizes it. A fresh session per step keeps the context small; each starts from this section and the register.
+**When to start a new session:** start a new session for the first `tofu apply` once P7, P8, P9 and V1 are done and checked; start another for T4 once the founder authorizes it. Each new session starts from this section and the register.
 
 ## 1. How to work on this project
 
@@ -82,13 +82,13 @@ Also pending: the domain registrar (P8) and the T4 authorization.
 | Pricing | To be decided after pilot validation; never hard-coded | Confirmed | handover |
 | Trial | 30 days from the first successful menu publication; never restarted | Confirmed | D-05 |
 | Trial expiry | Menu paused **automatically at day 30, always, no extensions**; same QR shows a neutral paused page; dashboard read-only; data and photos kept; 30-day recovery period; reactivation without rebuilding; after the recovery period the menu stays paused and restaurant users lose dashboard access (Menuly Admin can reactivate); deletion per separate policy | Confirmed (D-04b amended R25) | D-04 |
-| Pilot terms | ₹0 for 30 days from each restaurant's first publication (R29), recorded per restaurant as a subscription; what happens at day 30 is open (Q-R29-1) | Confirmed; day-30 rule open | D-93 |
+| Pilot terms | The standard trial: ₹0 for 30 days from each restaurant's first publication, then the automatic pause unless a subscription is recorded (R29, R30); no separate pilot subscription | Confirmed (amended R30) | D-93 |
 | `churned` status | Set only manually by a Menuly Admin, with a reason; behaves like paused after recovery; Admin can reactivate | Confirmed (R25) | D-31 |
 | Paid subscription lapse | 7-day grace with the menu live and notices to the owner, then the same pause flow | Confirmed | D-04 |
 | Billing | Payments and subscription status recorded manually; gateway and recurring billing after pricing and terms | Confirmed | D-39 |
 | Subscription | One simple plan initially; setup fee and optional photography packages | Confirmed | handover |
 | Photography | Restaurant-supplied and Menuly-captured; manual editing; real food only; owner approval before publication | Confirmed | handover; D-66 |
-| Photo rights and payment | No written agreement in the pilot (R29); payment and usage-rights status recorded separately; no publication until both satisfied; founder-approved exceptions only; restaurant-supplied photos need a rights confirmation with evidence; agreement and counsel review before scaling | Confirmed (amended by D-96, R29); usage-rights record for Menuly-shot photos open (Q-R29-2) | D-22, D-96 |
+| Photo rights and payment | No written agreement in the pilot (R29); payment and usage-rights status recorded separately; no publication until both satisfied; founder-approved exceptions only; restaurant-supplied photos need a rights confirmation with evidence; agreement and counsel review before scaling | Confirmed (amended by D-96, R29); no usage-rights record for Menuly-shot photos in the pilot (R30) | D-22, D-96 |
 | AI image enhancement | Phase 2 | Confirmed | handover |
 | Branches | Single outlet per account in Phase 1 | Confirmed | handover |
 | Customization builder | Phase 2 | Confirmed | handover |
@@ -229,7 +229,7 @@ AI image enhancement with human approval; automated background replacement withi
 | Frontend | React + TypeScript (Vite) | Confirmed (D-58) |
 | Database | PostgreSQL | Confirmed (D-58) |
 | Storage and delivery | One private S3 bucket; no CDN in phase 1 (Caddy on the instance serves files and photos) | D-58 amended by D-95 (R27, confirmed R28) |
-| Region | AWS Mumbai `ap-south-1` | Confirmed (D-59) |
+| Region | AWS Mumbai `ap-south-1`; the founder plans Hyderabad `ap-south-2` (R30, open question Q-R30-1) | Confirmed (D-59); change open |
 | Cache | Redis only on demonstrated need | Confirmed (D-60) |
 | Repository | Monorepo | Confirmed (D-61) |
 | Local object storage | SeaweedFS for local development and integration tests; production in AWS uses real S3 | Confirmed (D-88) |
@@ -294,15 +294,15 @@ Testing strategy: [`06-implementation-plan.md`](06-implementation-plan.md) §3. 
 ## 22. What remains open (full list in the register §2)
 
 No founder decision is open except the four R29 questions; what remains is those questions, gates and verifications, none completed:
-- **Open questions (R29, register §2.4):** Q-R29-1 day 30 of the ₹0 pilot period; Q-R29-2 usage rights for Menuly-shot photos without an agreement; Q-R29-3 the AWS account holder's name (no company yet); Q-R29-4 "start within a week". Also the domain registrar (P8) and the T4 authorization.
-- **Founder actions (T1):** P7 AWS account, P8 domain, P9 GitHub settings (repository public and `main` created in R29), P10 Workspace with `alerts@` and `admin@` before the first apply.
+- **Open questions (R30, register §2.4):** Q-R30-1 region (Hyderabad or Mumbai); the subscription price if a pilot restaurant is to stay live after day 30; the T4 authorization.
+- **Founder actions (T1):** P7 AWS account (created, activation pending, R30), P8 domain (registered, not yet in Route 53), P9 GitHub settings (ruleset active and work merged; default branch and `production` environment to do), P10 Workspace (addresses created, R30).
 - **Validation gates (D-95):** V1 Pricing Calculator for the D-95 configuration (**reopened**; it passed in R20 for the superseded one); V2 technical validation; V3 benchmark with PostgreSQL on the instance; V4 recovery and rebuild; V5 database restore with measured RPO/RTO; V6 deploy and rollback; V7 residual risks (the QR-6 risk accepted in R29; the full sign-off open). V2–V6 run in the pre-launch rehearsal.
 - **Deferred until scaling (D-96, R29):** legal review (D-71); photography agreement and its review (D-22); FSSAI allergen list and disclaimer check (D-16); final retention values (D-49, D-31); legal entity name (D-33); later analytics only after legal review (D-23 B).
 - **Verifications:** Google Workspace plan and price (D-48); Caddy certificate issuance and renewal, PostgreSQL 17 packaging and `t4g.small` memory (D-95, in V2/V3).
 - **Required T4 change:** the API's graceful-shutdown deadline from 20 s to 10 s (doc 06 T4).
 - **Inputs from the founder:** screenshots of the two pre-pilot template designs (D-37).
 
-Consequences to keep in view: with the R29 terms, a pilot restaurant pauses automatically at day 30 unless a subscription is recorded (Q-R29-1); Kannada dashboards add UI-string translation work to every dashboard step (D-28); offers add a scheduled re-render job and an offers section to the thin release (D-20).
+Consequences to keep in view: a pilot restaurant pauses automatically at day 30 unless a subscription is recorded, so a subscription price is needed before then for any restaurant that should stay live (D-93 amended R30); Kannada dashboards add UI-string translation work to every dashboard step (D-28); offers add a scheduled re-render job and an offers section to the thin release (D-20).
 
 ## 23. Product guardrails
 1. Not an ordering platform: no cart, checkout, food-order payment or POS integration.
@@ -320,7 +320,7 @@ Consequences to keep in view: with the R29 terms, a pilot restaurant pauses auto
 
 ## 24. Summary for a new session
 
-Menuly is a multi-tenant SaaS with a managed content service, launching in Bengaluru with a 10–15 restaurant pilot. Each restaurant gets a branded, browse-only menu at `{slug}.menuly.co.in`, reached through one permanent QR (`menuly.co.in/q/{code}`), in English, Kannada, Hindi and Tamil. The Menuly team onboards restaurants, enters menus, prepares translations and photographs (restaurant-supplied or shot on site, edited manually, real food only). Owners approve governed content; Menuly approves translations in languages the owner did not select; only Menuly publishes, only after Owner approval, as immutable versioned snapshots. Owners, Managers and Staff update prices and availability directly through fast updates; internal Photographer and Support roles have narrow scopes. Display-only offers, two templates and English/Kannada dashboards are in the thin release. The 30-day trial starts at the first successful publication; at day 30 the menu pauses automatically behind a neutral page (no extensions), the dashboard becomes read-only and data is kept; after a 30-day recovery period restaurant users lose dashboard access while data is still kept and a Menuly Admin can reactivate; lapsed paid subscriptions get 7 days' grace. Pilot terms are ₹0 for 30 days from each restaurant's first publication, recorded as subscriptions (D-93, R29). The stack is a Go modular monolith, React + TypeScript, PostgreSQL and S3 in AWS Mumbai; the infrastructure (D-95, confirmed R28) is one EC2 `t4g.small` running Caddy, the API, the worker and PostgreSQL, with one S3 bucket, OpenTofu, SSM Parameter Store and no staging, below ₹4,000 a month; validation gate V1 is reopened for it and V2–V7 are not completed. Start with §0. Legal work is deferred until Menuly scales beyond the pilot (D-96); no compliance claims. Check the decision register before acting on anything, and do not start implementation without the founder's go-ahead.
+Menuly is a multi-tenant SaaS with a managed content service, launching in Bengaluru with a 10–15 restaurant pilot. Each restaurant gets a branded, browse-only menu at `{slug}.menuly.co.in`, reached through one permanent QR (`menuly.co.in/q/{code}`), in English, Kannada, Hindi and Tamil. The Menuly team onboards restaurants, enters menus, prepares translations and photographs (restaurant-supplied or shot on site, edited manually, real food only). Owners approve governed content; Menuly approves translations in languages the owner did not select; only Menuly publishes, only after Owner approval, as immutable versioned snapshots. Owners, Managers and Staff update prices and availability directly through fast updates; internal Photographer and Support roles have narrow scopes. Display-only offers, two templates and English/Kannada dashboards are in the thin release. The 30-day trial starts at the first successful publication; at day 30 the menu pauses automatically behind a neutral page (no extensions), the dashboard becomes read-only and data is kept; after a 30-day recovery period restaurant users lose dashboard access while data is still kept and a Menuly Admin can reactivate; lapsed paid subscriptions get 7 days' grace. Pilot restaurants get the standard trial: ₹0 for 30 days from their first publication, then the automatic pause unless subscribed (D-93, R30). The stack is a Go modular monolith, React + TypeScript, PostgreSQL and S3 in AWS Mumbai; the infrastructure (D-95, confirmed R28) is one EC2 `t4g.small` running Caddy, the API, the worker and PostgreSQL, with one S3 bucket, OpenTofu, SSM Parameter Store and no staging, below ₹4,000 a month; validation gate V1 is reopened for it and V2–V7 are not completed. Start with §0. Legal work is deferred until Menuly scales beyond the pilot (D-96); no compliance claims. Check the decision register before acting on anything, and do not start implementation without the founder's go-ahead.
 
 ---
 
@@ -358,6 +358,7 @@ Menuly is a multi-tenant SaaS with a managed content service, launching in Benga
 | 2026-12-11 | Founder's R27 instruction: total AWS cost below ₹4,000/month, no staging, cut everything not needed, downtime and very low latency not concerns, decide without asking. Recorded as **D-95 (confirmed R28)**: production only; one EC2 `t4g.small` with Caddy, API, worker and PostgreSQL; one S3 bucket; no RDS, ECS, ECR, CloudFront, Secrets Manager or CloudWatch Logs; hourly dumps (RPO ≤ 1 h); estimate ≈ ₹2,180/month. Supersedes or amends D-24 and the decisions built on it (register §1, §3). Doc 10 rewritten (old version archived); the infrastructure code rewritten; V1 reopened; V2–V6 move to a pre-launch rehearsal. Nothing applied or provisioned. |
 | 2026-12-12 | Founder confirmed D-95 (R28): status Delegated → Confirmed in the register and all documents; ADR-012 marked founder-confirmed. §0 "Start here" added with the state, next steps and the open questions for the next session. No gate completed; nothing provisioned. |
 | 2026-12-12 | Founder's R29 answers recorded: repository public and `main` created (D-97); pilot of 10–15 restaurants (D-29); pilot terms ₹0 for 30 days (D-93); no legal review, photography agreement or company for the pilot, legal work before scaling (D-96); `alerts@` and `admin@` addresses (D-47); application logs only (D-26); Workspace 2 seats (D-48); second Platform Owner named (D-50); QR-6 risk accepted; tags `project` and `environment` and no DNSSEC (D-98, code updated); estimate ≈ ₹2,450 for 15 restaurants; stale CDN, purge and staging text removed from docs 00, 02, 11 and 12. Open: Q-R29-1 to Q-R29-4. Nothing provisioned. |
+| 2026-12-13 | Founder's R30 answers recorded: the standard trial for pilot restaurants (D-93 amended); no usage-rights record for Menuly-shot photos (D-22); personal AWS account named Menuly (D-98); onboarding after the application is finished; T1 progress (account created, domain registered, ruleset active, work merged, Workspace addresses). Hyderabad region raised as Q-R30-1 (D-59 unchanged). Nothing provisioned. |
 
 **Main changes from the original handover** (history kept in the archive and in register §3):
 - Name: "Menu Content Studio" → working name "Menuly"; parent domain `menuly.co.in` decided.

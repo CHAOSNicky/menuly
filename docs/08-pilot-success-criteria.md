@@ -18,7 +18,7 @@
 | **Explicit publish by an authorized Menuly team member**; immutable snapshots; rollback | Templates 3–5, search, filters, other featured sections |
 | **Two** public templates with a manual language selector, on `{slug}.menuly.co.in` (D-37); display-only offers section (D-20) | Printable QR poster |
 | Permanent QR `menuly.co.in/q/{code}` and PNG/SVG download | |
-| Trial: automatic pause at day 30 with a neutral paused page, read-only dashboard, no dashboard access after the 30-day recovery period, 7-day grace for lapsed paid subscriptions; pilot terms recorded as subscriptions (D-93); payments recorded manually (D-04, D-39) | |
+| Trial: automatic pause at day 30 with a neutral paused page, read-only dashboard, no dashboard access after the 30-day recovery period, 7-day grace for lapsed paid subscriptions; pilot restaurants on the standard trial, pause at day 30 unless subscribed (D-93, R30); payments recorded manually (D-04, D-39) | |
 | Restaurant and admin dashboards in English and Kannada (D-28) | |
 
 ## 2. How to read the criteria

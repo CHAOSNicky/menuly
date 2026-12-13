@@ -802,8 +802,7 @@ CREATE TABLE subscriptions (
                        -- (neutral page), dashboard read-only, data kept; 30-day recovery period. After recovery_ends_at
                        -- the state stays trial_ended (menu paused) and restaurant users lose dashboard access (D-04b, R25);
                        -- Menuly Admin can reactivate on subscription.
-                       -- Pilot terms (D-93): recorded before the trial ends as an active subscription on a 'pilot' plan with
-                       -- the agreed period (current_period_end) and price (possibly 0).
+                       -- Pilot terms (D-93 amended R30): pilot restaurants use the standard trial; no 'pilot' plan.
                        -- Paid lapse: active -> grace (7 days, menu live, notices) -> lapsed (paused, read-only).
                        -- Status is recorded manually by internal users (D-39 [C]); no gateway in the pilot.
   trial_days_snapshot  int,                      -- plan.trial_days copied at trial start
