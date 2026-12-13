@@ -186,6 +186,6 @@ None of these is a pilot launch gate; each is done before Menuly scales beyond t
 | Item | Why it is open | Needed before |
 |---|---|---|
 | The subscription price (D-93, D-39) | The founder decides it before the pilot; without a recorded subscription a menu pauses at day 30 | The pilot launch (T15) |
-| T4 authorization | The founder gives it after the first `tofu apply` and after setting up the development tooling (skill files, subagents, workflows) | T4 |
+| T4 authorization | The founder gives it after the first `tofu apply` and after setting up the development tooling (skill files, subagents, workflows; recommendation in doc 13) | T4 |
 
 No other founder decision is open. New questions found during implementation are added here and brought to the founder.

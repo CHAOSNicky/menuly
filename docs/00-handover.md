@@ -21,13 +21,13 @@
 2. The founder finishes P8: create the Route 53 hosted zone, copy the Google Workspace DNS records into it, **then** switch the registrar's name servers; registrar lock and 2FA; sends the evidence.
 3. V1: the founder enters the doc 10 §0 line items in the AWS Pricing Calculator for `ap-south-1`; exports in `prep/v1-d95/`; the founder accepts the figures.
 4. New session: the first `tofu apply`, run by the founder (`infra/README.md` "First apply"), then the GitHub variables and the cost-allocation tags.
-5. The founder sets up the development tooling (skill files, subagents, workflows), then authorizes T4 onward; build T4 → T13; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
+5. The founder sets up the development tooling (skill files, subagents, workflows; recommendation in doc 13), then authorizes T4 onward; build T4 → T13; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
 
 **Open items (register §2.4)**
 1. The subscription price: the founder decides it before the pilot.
 2. T4 authorization: after the first apply and after the founder sets up the development tooling (skill files, subagents, workflows).
 
-**When to start a new session:** start one when the founder resumes after AWS activation: it checks the P7–P10 and V1 evidence, records V1 and guides the first `tofu apply`. Start another for T4 once the founder has set up the development tooling and authorized it. Each new session starts from this section and the register.
+**When to start a new session:** start one when the founder resumes after AWS activation: it checks the P7–P10 and V1 evidence, records V1 and guides the first `tofu apply`. Start another for T4 once the founder has set up the development tooling and authorized it. Each new session starts from this section and the register; doc 13 §6 recommends how sessions start and end without losing context.
 
 ## 1. How to work on this project
 
