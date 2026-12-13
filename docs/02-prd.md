@@ -89,19 +89,19 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-1.3 Password reset by emailed single-use link (≤ 60 min expiry). **[R]**
 - FR-1.4 Invitation flow: internal team invites owner; the Owner or a Manager invites Managers and Staff; single-use link (7-day expiry **[R]**) → set password. **[C]** D-06
 - FR-1.5 Login throttling per account and per IP; generic error messages. **[C]**
-- FR-1.6 Authorization by permission capabilities. Roles are named permission sets stored as data; code checks capabilities only. **[C]** D-07, D-41, D-41a. Restaurant roles: Owner and Manager — the same full restaurant access, incl. pricing, members, approval of all governed content (dietary and allergen data included) and publishing approval; Staff — availability (and the unavailable display rule) and prices, cannot publish, approve or edit governed content. Internal roles: Platform Owner; Menuly Admin — restaurant setup, content and translation review, publication only after Owner or Manager approval, pause and reactivation; Photographer — assigned photography jobs and uploads only; Support — read all restaurants, update prices and availability on a restaurant's request.
+- FR-1.6 Authorization by permission capabilities. Roles are named permission sets stored as data; code checks capabilities only. **[C]** D-07, D-41, D-41a. Restaurant roles: Owner and Manager — the same full restaurant access, incl. pricing, members, approval of all governed content (dietary and allergen data included) and publishing approval; a Manager cannot remove, demote or replace the Owner (ownership changes only by a Menuly Admin, with evidence); Staff — availability (and the unavailable display rule) and prices, cannot publish, approve or edit governed content. Internal roles: Platform Owner; Menuly Admin — restaurant setup, content and translation review, publication only after Owner or Manager approval, pause and reactivation; Photographer — assigned photography jobs and uploads only; Support — read all restaurants, update prices and availability on a restaurant's request.
 - FR-1.7 All internal users can access all restaurants; the backend supports restricting internal users to assigned restaurants later without code changes to endpoints. **[C]** D-08
 - FR-1.8 Mandatory TOTP 2FA for all internal users at every login; 10 single-use recovery codes (shown once, stored hashed); recovery by Platform Owner after identity verification, with session revocation and audit. **[C]** D-09. At least two Platform Owners with MFA; offline emergency recovery codes; audited administrative recovery procedure; super-admin credentials never shared. **[C]** D-50
 - FR-1.9 Every protected action authorized server-side. **[C]**
 - FR-1.10 Google login and public self-registration are out of the thin release. **[C]**
 - FR-1.11 Both dashboards (restaurant and admin) are available in English and Kannada before the pilot; the user chooses the UI language. **[C]** D-28
-- FR-1.12 Owners can enrol an optional authenticator-app second factor (TOTP, RFC 6238) with 10 single-use recovery codes, using the same implementation as FR-1.8; once enrolled it is required at every Owner login. Recovery by a Platform Owner after identity verification, with session revocation and audit **[R]**. **[C]** D-36
+- FR-1.12 Every restaurant user (Owner, Manager, Staff) can enrol an optional authenticator-app second factor (TOTP, RFC 6238) with 10 single-use recovery codes, using the same implementation as FR-1.8; once enrolled it is required at every login of that user. Recovery by a Platform Owner after identity verification, with session revocation and audit **[R]**. **[C]** D-36
 
 **AC**
 - A user without access to restaurant X receives 404 for any `/api/restaurants/X/...` endpoint.
 - A Staff user cannot invoke a capability their role lacks, even via direct API calls.
 - An internal user without enrolled TOTP cannot reach any admin endpoint except enrollment.
-- An Owner with an enrolled TOTP factor cannot reach any restaurant endpoint until the second factor is verified in that session.
+- A restaurant user with an enrolled TOTP factor cannot reach any restaurant endpoint until the second factor is verified in that session.
 - A restaurant user of a restaurant whose recovery period has ended, or that is churned, cannot start or keep a dashboard session (D-04b, D-31).
 - An `admin.menuly.co.in` session cookie is never sent to `app.menuly.co.in` or to any restaurant subdomain.
 
@@ -290,7 +290,7 @@ WCAG 2.1 AA for the public menu; touch targets ≥ 44 px; dietary markers use sh
 Chrome Android, Safari iOS, Samsung Internet (last two majors); in-app browsers of common QR scanners and UPI apps; dashboards on current desktop and mobile browsers.
 
 ### 6.4 Security **[C]**
-Capability-based authorization; tenant isolation; mandatory internal 2FA; optional Owner 2FA (D-36); secure uploads; HTTPS/HSTS; rate limiting; host-only cookies; separate admin and app auth boundaries; audit logs; private originals; least-privilege IAM; no secrets in logs.
+Capability-based authorization; tenant isolation; mandatory internal 2FA; optional 2FA for restaurant users (D-36); secure uploads; HTTPS/HSTS; rate limiting; host-only cookies; separate admin and app auth boundaries; audit logs; private originals; least-privilege IAM; no secrets in logs.
 
 ### 6.5 Reliability **[C]**
 Hourly database dumps and daily volume snapshots, monthly long-term copies, restore drills before launch. During an outage of the single server the menu is unavailable; short downtime for deploys, patching and recovery is accepted in phase 1 (D-95). Availability target 99.5% monthly during pilot (D-65).

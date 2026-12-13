@@ -124,7 +124,7 @@ request
  → rate limit (per IP/route; per account on auth endpoints)
  → session authentication (host-specific cookie → session → user)
  → internal users: require completed TOTP for the session
- → Owners with an enrolled TOTP factor: require completed TOTP for the session (D-36)
+ → restaurant users with an enrolled TOTP factor: require completed TOTP for the session (D-36)
  → CSRF: exact Origin match + custom header on unsafe methods
  → tenant resolution: /api/restaurants/{rid}/...
      · restaurant user: active membership(user, rid), and the restaurant's dashboard access not closed
@@ -248,7 +248,7 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 |---|---|
 | Passwords | Argon2id; minimum length 10 |
 | Internal 2FA **[C]** | TOTP (RFC 6238) mandatory for all internal users; secret encrypted at rest; 10 single-use recovery codes hashed; enrollment forced at first login; recovery by Platform Owner after out-of-band identity check, revoking all sessions; Platform Owner recovery **[C]** D-50 (≥ 2 Platform Owners, offline recovery codes, audited procedure) |
-| Owner 2FA **[C]** D-36 | Optional TOTP for Owners with the same implementation and 10 recovery codes; once enrolled, required at every Owner login; recovery by a Platform Owner after an out-of-band identity check, revoking all sessions **[R]** |
+| Restaurant 2FA **[C]** D-36 | Optional TOTP for every restaurant user (Owner, Manager, Staff) with the same implementation and 10 recovery codes; once enrolled, required at every login of that user; recovery by a Platform Owner after an out-of-band identity check, revoking all sessions **[R]** |
 | Sessions | Random 256-bit token, SHA-256 stored; idle and absolute timeouts (admin 12 h absolute); revocation on password/2FA change |
 | Cookies **[C]** | `__Host-` prefix, Secure, HttpOnly, host-only, separate per app |
 | CSRF | Per-session CSRF token + exact Origin allow-list + custom header (SameSite not relied on) |

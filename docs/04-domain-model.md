@@ -191,14 +191,14 @@ The automatic pause (D-04) is performed by the worker, not by a role. Photograph
 | Set "Jain-friendly" / "Vegan" attributes (approval of governed content, D-16) | ✓ | ✓ | ✗ |
 | Choose dashboard UI language (English / Kannada, D-28) | ✓ | ✓ | ✓ |
 | Download QR | ✓ | ✓ | ✓ |
-| Manage members (invite, change roles, remove; the Owner's own membership is open, D-41) | ✓ | ✓ | ✗ |
+| Manage members (invite, change roles, remove; never the Owner, D-41) | ✓ | ✓ | ✗ |
 | View trial/subscription status | ✓ | ✓ | ✗ |
 | View restaurant audit history | ✓ | ✓ | ✗ |
 | Publish | — | — | — (internal only, D-13) |
 
 While a restaurant is paused after trial expiry or after a paid lapse's grace, every restaurant role is read-only (D-04). After the recovery period ends, or when the restaurant is `churned`, restaurant users have no dashboard access (D-04b and D-31). The Owner receives a daily email digest of price changes made by Staff and Managers (D-41).
 
-Invariants: exactly one Owner per restaurant; ownership transfer is an internal action; an Owner cannot remove their own role.
+Invariants: exactly one Owner per restaurant; a Manager cannot remove, demote or replace the Owner; ownership transfer is an internal action by a Menuly Admin, with evidence, audited (D-41); an Owner cannot remove their own role.
 
 ## 7. Domain invariants (tested)
 
@@ -223,7 +223,7 @@ Invariants: exactly one Owner per restaurant; ownership transfer is an internal 
 19. An offer appears in a public snapshot only if it is in the baseline and the render time is inside its validity window; an offer price is above ₹0 (D-20, D-43) and below the original price **[R]**. An offer references its price entry by ID; a fast update changes entries in place and keeps their IDs, and an offer whose entry was removed or whose price is no longer above the offer price is not rendered and is flagged for review **[R]**.
 20. A paused restaurant's public snapshot is the paused page and carries `noindex`; menus are never paused manually by restaurant roles (D-04, D-34).
 21. No restaurant user holds a dashboard session for a restaurant whose recovery period has ended or that is `churned` (D-04b, D-31).
-22. An Owner with an enrolled TOTP factor has no session with access to restaurant endpoints before the second factor is verified (D-36).
+22. A restaurant user with an enrolled TOTP factor has no session with access to restaurant endpoints before the second factor is verified (D-36).
 23. Every photo version has a source (`restaurant_original`, `menuly_original` or `ai_generated`); the public snapshot never carries it, so no AI label appears on the public menu (D-99).
 24. An `ai_generated` photo version is submitted only with its AI integrity checklist complete: matches the dish description, no ingredient the dish does not contain, closely resembles the actual dish (D-99).
 

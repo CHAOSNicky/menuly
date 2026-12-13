@@ -115,7 +115,7 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `auth.password_reset_completed` | A | — | ON-2 |
 | `auth.session_revoked` | A | `reason` | OP-1, BG-2 drill 8 |
 | `internal.restaurant_accessed` | A | `reason` (optional) | audit of team access |
-| `auth.totp_enrolled` | A (platform; tenant for an Owner) | `user_kind` (`internal`, `owner`) | D-09 coverage; Owner adoption of optional TOTP (D-36) |
+| `auth.totp_enrolled` | A (platform; tenant for a restaurant user) | `user_kind` (`internal`, `restaurant`), `role` | D-09 coverage; restaurant-user adoption of optional TOTP (D-36) |
 | `auth.totp_failed` | B | `user_id` | security |
 | `auth.recovery_code_used` | A (platform) | `remaining_codes` | security |
 | `auth.totp_reset` | A (platform) | `reset_by`, `verification_method` | recovery procedure audit |

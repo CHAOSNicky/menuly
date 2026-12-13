@@ -27,8 +27,6 @@
 1. A subscription price, if a pilot restaurant is to stay live after its day 30.
 2. T4 authorization (recommended after the first apply).
 3. Who writes and reviews the Kannada dashboard strings (D-28), needed from T5.
-4. Whether a Manager may remove, demote or replace the Owner (D-41); recommendation: no, an ownership change goes through a Menuly Admin. Needed from T5.
-5. Whether Managers and Staff can also enrol the optional authenticator-app second factor (D-36); recommendation: yes, for every restaurant user. Needed from T5.
 
 **When to start a new session:** start one when the founder resumes after AWS activation: it checks the P7–P10 and V1 evidence, records V1 and guides the first `tofu apply`. Start another for T4 once the founder authorizes it. Each new session starts from this section and the register.
 
@@ -108,7 +106,7 @@ Menuly team: create restaurants and slugs; onboarding; menu entry; translations;
 | Role | Permissions |
 |---|---|
 | Owner | Full restaurant access: menu, prices, availability, photos, approval of all governed content (including dietary and allergen data), language selection, publishing approval, members, trial status and audit history; daily digest of Staff and Manager price changes |
-| Manager | The same full restaurant access as the Owner, including approvals, publishing approval and managing members |
+| Manager | The same full restaurant access as the Owner, including approvals, publishing approval and managing members; cannot remove, demote or replace the Owner (ownership changes only by a Menuly Admin) |
 | Staff | Availability (and the unavailable display rule) and prices; cannot publish, approve or edit governed content |
 | Menuly Admin | Restaurant setup and slugs, review of content and translations, external approvals, publication only after Owner or Manager approval, rollback, pause and reactivation, emergency corrections |
 | Photographer (internal) | Assigned photography jobs only: uploads (original, edited and AI-generated images), integrity checklist |
@@ -116,7 +114,7 @@ Menuly team: create restaurants and slugs; onboarding; menu entry; translations;
 | Platform Owner | Super admin; at least two, MFA mandatory, offline recovery codes, audited recovery, credentials never shared |
 | Customer | Anonymous browsing |
 
-Each user has an individual account; email and password login, with optional authenticator-app TOTP for Owners (D-36) and mandatory TOTP for internal users (D-09). Authorization uses capabilities, not role checks (D-07); the capability matrix is in [`04-domain-model.md`](04-domain-model.md) §6.
+Each user has an individual account; email and password login, with optional authenticator-app TOTP for every restaurant user (D-36) and mandatory TOTP for internal users (D-09). Authorization uses capabilities, not role checks (D-07); the capability matrix is in [`04-domain-model.md`](04-domain-model.md) §6.
 
 ## 6. Onboarding and menu content
 
@@ -204,7 +202,7 @@ In-app AI image generation from the dish details; AI image enhancement with huma
 | Files | One private S3 bucket; published photos also on the server disk, served by Caddy | D-95 |
 | Region | AWS Mumbai `ap-south-1` | D-59 |
 | Local development | docker compose: PostgreSQL, SeaweedFS (S3-compatible), Mailpit | D-88 |
-| Authentication | Email and password; optional TOTP for Owners; mandatory TOTP for internal users | D-36, D-09 |
+| Authentication | Email and password; optional TOTP for restaurant users; mandatory TOTP for internal users | D-36, D-09 |
 | AI | Vision-capable LLM for extraction and translation drafts, chosen by a bake-off; team drafts until then | D-25 |
 | Compute | One EC2 `t4g.small` (Amazon Linux 2023 arm64), one AZ, Elastic IP; Caddy (Let's Encrypt, on-demand TLS for restaurant hosts), API and worker as systemd services; `t4g.medium` upgrade path | D-95 |
 | Secrets | SSM Parameter Store `SecureString`; TLS keys kept by Caddy on the server | D-95, D-87 |

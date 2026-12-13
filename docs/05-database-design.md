@@ -74,7 +74,7 @@ CREATE TABLE sessions (
   token_hash   bytea NOT NULL UNIQUE,            -- sha256 of cookie token
   app          text NOT NULL CHECK (app IN ('admin','restaurant')),   -- separate auth boundaries (D-01)
   mfa_verified_at timestamptz,                   -- required before any admin endpoint (D-09), and before any restaurant
-                                                 -- endpoint for a user with an enrolled factor (Owner TOTP, D-36)
+                                                 -- endpoint for a user with an enrolled factor (restaurant-user TOTP, D-36)
   created_at   timestamptz NOT NULL DEFAULT now(),
   last_seen_at timestamptz NOT NULL DEFAULT now(),
   idle_expires_at     timestamptz NOT NULL,
