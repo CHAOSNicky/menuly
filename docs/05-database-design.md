@@ -254,7 +254,7 @@ CREATE TABLE branding_revisions (
   description_en  text CHECK (char_length(description_en) <= 600),
   content_sha256  bytea NOT NULL,                -- hash of canonical content; approvals reference it
   state           text NOT NULL DEFAULT 'draft' CHECK (state IN
-                  ('draft','internal_review','owner_review','changes_requested','approved','superseded','discarded')),
+                  ('draft','internal_review','awaiting_approval','changes_requested','approved','superseded','discarded')),
   created_by      uuid NOT NULL REFERENCES users(id),
   created_at      timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id),
@@ -371,7 +371,7 @@ CREATE TABLE menu_item_revisions (               -- governed content (D-10)
   provenance       jsonb NOT NULL DEFAULT '{}'::jsonb,   -- per field: team_entered | restaurant_provided | ai_extracted
   content_sha256   bytea NOT NULL,                -- hash of canonical content; approvals reference it (D-11)
   state            text NOT NULL DEFAULT 'draft' CHECK (state IN
-                   ('draft','internal_review','owner_review','changes_requested','approved','superseded','discarded')),
+                   ('draft','internal_review','awaiting_approval','changes_requested','approved','superseded','discarded')),
   created_by       uuid NOT NULL REFERENCES users(id),
   submitted_at     timestamptz,
   created_at       timestamptz NOT NULL DEFAULT now(),
@@ -381,7 +381,7 @@ CREATE TABLE menu_item_revisions (               -- governed content (D-10)
   CHECK ((allergen_state = 'contains') = (cardinality(allergen_codes) > 0))
 );
 CREATE UNIQUE INDEX one_open_draft_per_item ON menu_item_revisions (item_id)
-  WHERE state IN ('draft','internal_review','owner_review','changes_requested');
+  WHERE state IN ('draft','internal_review','awaiting_approval','changes_requested');
 -- Content fields are immutable once state leaves 'draft' (trigger).
 
 ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_revision_id)
@@ -957,7 +957,7 @@ River's own tables, created by River's migration tool and tracked alongside goos
 |---|---|---|
 | Items | ~1,500 | trivial |
 | Revisions + translations | ~10,000 rows | trivial |
-| Media originals | ~3,000 files, ~20–25 GB | S3 cost negligible |
+| Media originals | ~3,000 files, ~12–15 GB | All photo files (originals, edited masters, resized copies) ≈ 20–25 GB, as in doc 10 §1; S3 cost negligible |
 | Public snapshots | one per publish or fast update; ~100 KB each | retention policy in §3.8 |
 | Domain events (`audit_logs`) | a few thousand/day | trivial |
 | Public traffic aggregates | one row per restaurant per day | trivial |

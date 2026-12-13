@@ -83,7 +83,7 @@ erDiagram
 4. **Fast updates use the baseline.** A public snapshot = render(current baseline, current fast-update fields of items in that baseline). **[C]** D-63
 5. **Allergen state has three explicit values**: `contains`, `none_confirmed`, `not_provided` (default). Codes only with `contains`. **[C]** D-16
 6. **Branding is revisioned** like item content (`branding_revisions`), approved by the Owner or a Manager and published by the team. **[C]** D-10
-7. **External approvals separate approver from recorder.** `approver_user_id` is always the owner (or, for translations the team approves, an internal approver); `recorded_by_user_id` is the employee; evidence is mandatory. **[C]** D-12
+7. **External approvals separate approver from recorder.** `approver_user_id` is always the Owner or a Manager (or, for translations the team approves, an internal approver); `recorded_by_user_id` is the employee; evidence is mandatory. **[C]** D-12
 8. **Photo renditions are released at publish.** Approved renditions stay private until a baseline includes that photo version. **[R]** implementing D-62
 9. **Capabilities, not roles, in code.** **[C]** D-07
 10. **Every tenant row carries `restaurant_id`.**
@@ -98,12 +98,12 @@ Transitions not listed are rejected by the service layer. Each transition writes
 stateDiagram-v2
   [*] --> draft
   draft --> internal_review: submit (team, optional)
-  draft --> owner_review: submit (Owner, Manager or team)
+  draft --> awaiting_approval: submit (Owner, Manager or team)
   internal_review --> draft: team returns
-  internal_review --> owner_review: team sends to owner
-  draft --> approved: owner "Save Changes & Approve"
-  owner_review --> approved: Owner or Manager approves in-app, or external approval recorded with evidence (never for dietary or allergen changes)
-  owner_review --> changes_requested: owner requests changes (comment required)
+  internal_review --> awaiting_approval: team sends to Owner or Manager
+  draft --> approved: Owner or Manager "Save Changes & Approve"
+  awaiting_approval --> approved: Owner or Manager approves in-app, or external approval recorded with evidence (never for dietary or allergen changes)
+  awaiting_approval --> changes_requested: Owner or Manager requests changes (comment required)
   changes_requested --> draft: preparer revises (new revision)
   approved --> superseded: newer revision of same item approved
   draft --> discarded
@@ -204,7 +204,7 @@ Invariants: exactly one Owner per restaurant; a Manager cannot remove, demote or
 
 1. Every tenant row's `restaurant_id` equals its parent's.
 2. `approved_revision_id` references an `approved` revision of the same item.
-3. A public snapshot contains only content referenced by its baseline; no draft, `owner_review`, `changes_requested`, or approved-but-not-in-baseline revision ever appears.
+3. A public snapshot contains only content referenced by its baseline; no draft, `awaiting_approval`, `changes_requested`, or approved-but-not-in-baseline revision ever appears.
 4. A fast-update render never changes governed fields relative to its baseline.
 5. Hidden, archived, and `hide`-when-unavailable items are absent from the public snapshot.
 6. `allergen_state = not_provided` is never rendered as "none"; codes exist only with `contains`.

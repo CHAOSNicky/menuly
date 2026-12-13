@@ -88,7 +88,7 @@
 | ID | Decision | Status |
 |---|---|---|
 | D-10 | Content-sensitive changes need Owner or Manager approval: item names, descriptions, ingredients, dietary and allergen information, portion information, photographs, translations, branding and offer prices. Authorized restaurant users update prices and availability directly. Translations in languages the restaurant did not select are approved by Menuly (D-51). Other fields per D-44 | Confirmed |
-| D-11 | Owner edits need explicit approval ("Save Changes & Approve" or "Save as Draft"); approver, timestamp, exact approved version and audit history are recorded | Confirmed |
+| D-11 | Owner or Manager edits need explicit approval ("Save Changes & Approve" or "Save as Draft"); approver, timestamp, exact approved version and audit history are recorded | Confirmed |
 | D-12 | Authorized internal employees record external approvals (including WhatsApp) with evidence: the Owner or Manager as approver, evidence, time, exact version, recording employee; the employee is never the approver. Dietary and allergen data are approved **only in-app by the Owner or a Manager** | Confirmed |
 | D-13 | Approval and publishing are separate; Owner or Manager approval never publishes. A Platform Owner or Menuly Admin publishes explicitly, only after Owner or Manager approval | Confirmed |
 | D-42 | **Publishing scope:** all currently approved content together; content awaiting approval excluded; changes reviewed before publication; the live menu unchanged until the new publication succeeds; versions and audit history recorded | Confirmed |
@@ -97,7 +97,7 @@
 | D-46 | **Emergency corrections:** there is no CDN, stale menu or purge. Snapshot responses are cached by browsers for at most 30 s, so a correction by fast update, rollback or publication reaches visitors within about a minute | Confirmed |
 | D-94 | **Restaurant emergency path:** publishing stays with Menuly. Out of hours a restaurant hides a wrong or harmful item at once with a fast update (item visibility, or unavailable with the "hide" display rule); Menuly then corrects the content and publishes after Owner or Manager approval. Which roles hold item visibility is a technical recommendation (Owner and Manager, doc 04 §6.2) | Confirmed |
 | D-21 | **Previews:** in the restaurant dashboard plus expiring signed links; approval only in the dashboard or through the recorded external-approval process (D-12) | Confirmed |
-| D-35 | **Owner notifications:** email in the pilot; WhatsApp or SMS reconsidered after the pilot | Confirmed |
+| D-35 | **Restaurant notifications:** email in the pilot; review requests are emailed to the Owner and every Manager of the restaurant; WhatsApp or SMS reconsidered after the pilot | Confirmed |
 | D-40 | **Internal work assignment:** simple assignee fields on photography jobs, review requests and restaurants; queues filter by assignee | Confirmed |
 
 ### 1.6 Languages and templates

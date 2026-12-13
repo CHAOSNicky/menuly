@@ -119,11 +119,11 @@ Each user has an individual account; email and password login, with optional aut
 
 ### 6.1 Onboarding flow (thin release)
 1. A Menuly Admin creates the restaurant (name, slug, contact, `kind`) and invites the owner (D-06, D-02).
-2. The owner sets up access and selects the languages they will approve (D-51).
+2. The Owner sets up access (D-06); the Owner or a Manager selects the languages the restaurant will approve (D-51).
 3. The team collects the menu and enters it by hand (AI-assisted extraction later, provider chosen by a bake-off, D-25).
 4. The team prepares descriptions, dietary and allergen information and translations.
 5. Photography: restaurant-supplied photos and/or an on-site shoot; manual editing; previews (D-66, D-22).
-6. The Owner or a Manager reviews and approves (in the app, or externally with recorded evidence, except dietary and allergen data). Menuly approves the languages the owner did not select.
+6. The Owner or a Manager reviews and approves (in the app, or externally with recorded evidence, except dietary and allergen data). Menuly approves the languages the restaurant did not select.
 7. A Menuly Admin reviews the diff and publishes all approved content together (D-13, D-42).
 8. The permanent QR is provided and placed.
 9. The first successful publication starts the 30-day trial; the menu pauses automatically at day 30 unless a subscription is recorded (D-05, D-04). The owner is told this at onboarding.

@@ -71,7 +71,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - The Owner, a Manager or the internal team prepares governed changes as drafts; drafts go to the Owner or a Manager for approval; Staff do not edit governed content (D-41).
 - When an **Owner or Manager** edits governed content, they choose **"Save Changes & Approve"** (approves that exact version) or **"Save as Draft"** (D-11).
 - Each approval records: approver identity, timestamp, the exact approved version (revision ID + content hash), channel, and audit history.
-- **External approvals** (e.g. WhatsApp) may be recorded by authorized internal employees with evidence. The owner is recorded as approver; the employee is recorded as recorder and is never the approver (D-12). **Exception (D-12):** dietary and allergen data are approved only in-app by the Owner.
+- **External approvals** (e.g. WhatsApp) may be recorded by authorized internal employees with evidence. The Owner or Manager who approved is recorded as approver; the employee is recorded as recorder and is never the approver (D-12). **Exception (D-12):** dietary and allergen data are approved only in-app by the Owner or a Manager.
 - Translations: during onboarding the Owner or a Manager selects the languages the restaurant will review and approve; the Menuly team approves the remaining languages; status is per language and changes to the selection are audited (D-51, D-64). English is canonical; an English change marks affected translations outdated until re-approved (D-17).
 
 ### 4.4 Publishing rules **[C]**
@@ -161,13 +161,13 @@ Requirements: uploads become draft imports; verbatim source values kept; human r
 ### E6 — Content workflow (revisions, review requests, approvals) — Thin release: **Yes**
 
 - FR-6.1 Governed item content is stored as revisions; an item points separately to its **approved** revision and its **published** revision. **[R]**
-- FR-6.2 Revision states: `draft` → `internal_review` (optional) → `owner_review` → `approved` | `changes_requested`; plus `superseded`, `discarded`. There is no `published` state; publication is recorded on the publication itself. **[R]**
-- FR-6.3 Owner editing UI offers "Save Changes & Approve" and "Save as Draft". **[C]** D-11
+- FR-6.2 Revision states: `draft` → `internal_review` (optional) → `awaiting_approval` → `approved` | `changes_requested`; plus `superseded`, `discarded`. There is no `published` state; publication is recorded on the publication itself. **[R]**
+- FR-6.3 The Owner and Manager editing UI offers "Save Changes & Approve" and "Save as Draft". **[C]** D-11
 - FR-6.4 Review requests batch targets (item revisions, photo versions, branding revisions) for one Owner or Manager session; the Owner or Manager approves all, approves individually, or requests changes with a comment. **[C]** approval, **[R]** batching
 - FR-6.5 Approval record: approver, recorder (if different), channel (`in_app`, `external_recorded`), evidence (required for external), approval time, recorded time, approved revision ID and content hash. **[C]** D-11, D-12
 - FR-6.6 External approvals are recorded only by Platform Owners and Menuly Admins (D-12, D-41a); the recorder can never be stored as approver.
 - FR-6.7 Changes requested return the target to `draft` with the comment, and notify the preparer.
-- FR-6.8 Owner is notified by email when a review request is waiting; WhatsApp/SMS reconsidered after the pilot. **[C]** D-35
+- FR-6.8 The Owner and every Manager of the restaurant are notified by email when a review request is waiting; WhatsApp/SMS reconsidered after the pilot. **[C]** D-35
 - FR-6.9 Dietary/allergen verification is an **in-app** Owner or Manager approval: a revision that sets or changes the dietary class, the Jain-friendly or Vegan attributes, the allergen state or allergen codes cannot be approved externally. **[C]** D-12, D-16
 
 **AC**

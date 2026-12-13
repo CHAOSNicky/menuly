@@ -142,7 +142,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | `edit.conflict_detected` | B | `target_type`, `target_id`, `expected_version`, `actual_version` | ME-1, UP-2 |
 | `edit.validation_failed` | B | `target_type`, `field_errors[]` (field names and codes only, never the values) | ME-6 |
 
-### 4.6 Owner review and approval
+### 4.6 Owner or Manager review and approval
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
@@ -153,7 +153,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | `approval.recorded` | A | `target_type`, `target_id`, `target_content_sha256`, `approver_user_id`, `approver_capacity`, `channel` (`in_app_save_and_approve`, `in_app_review`, `external_recorded`), `approved_at`, `recorded_by_user_id`, `evidence_asset_id`, `review_request_id`, `seconds_since_sent` | RV-1, RV-3, RV-5, RV-8 |
 | `review_request.closed` | A | `state`, `approved_count`, `changes_requested_count`, `pending_count`, `duration_s` | RV-3, RV-4 |
 
-Owner reminders sent over WhatsApp or phone are logged in the time log as `review_chasing` (RV-6).
+Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in the time log as `review_chasing` (RV-6).
 
 ### 4.7 Publishing and correctness
 

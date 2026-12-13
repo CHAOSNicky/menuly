@@ -45,7 +45,7 @@ Full event names, fields, sources and retention are specified in [`09-pilot-obse
 | Team time log (shared spreadsheet: person, restaurant, activity, minutes) | Process | operational effort |
 | Issue tracker with severity labels (e.g. GitHub Issues) | Process | bugs, failure scenarios |
 | Support log (spreadsheet: channel, restaurant, category, time to resolve) | Process | support load |
-| Observed usability sessions (script in §7) and short owner interviews | Process | review/approval and update experience |
+| Observed usability sessions (script in §7) and short interviews with the Owner or Manager | Process | review/approval and update experience |
 
 Team time log activity categories: `account_setup`, `data_collection`, `data_entry`, `content_writing`, `photo_shoot`, `photo_editing`, `photo_travel`, `translation`, `review_chasing`, `external_approval_recording`, `publishing`, `qr_print_install`, `support`, `bug_workaround`, `other`. Each entry is also tagged `phase = onboarding` (before first publication) or `phase = recurring` (after), so the two kinds of effort are reported separately.
 
@@ -69,22 +69,22 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | ME-1 | M | No lost edits: every save either persists or shows a clear conflict/error | 0 lost edits in launch testing (including session expiry mid-edit, two editors on one item, network drop) | Scripted test cases before launch; issue tracker during pilot | Lost work destroys trust in the dashboard immediately |
 | ME-2 | M | Published prices match the restaurant's confirmed price list | 100% of items checked before go-live (second person compares public menu to the source the owner confirmed) | Pre-launch checklist per restaurant, signed off in the time log | A wrong price causes counter disputes; this is the highest customer-visible risk |
 | ME-3 | I | Team data-entry time per item (name, category, price, short description) | Median ≤ 2 min/item | Team time log `data_entry` ÷ items created | **Baseline for the AI extraction business case**: AI import (later stage L2) is worth building only if it beats this materially |
-| ME-4 | I | Items needing correction after owner review | ≤ 15% of items | Review decisions = `changes_requested` ÷ items reviewed | Measures data-collection quality and how much owner attention entry errors consume |
+| ME-4 | I | Items needing correction after Owner or Manager review | ≤ 15% of items | Review decisions = `changes_requested` ÷ items reviewed | Measures data-collection quality and how much Owner or Manager attention entry errors consume |
 | ME-5 | I | Items published with a description | Report per restaurant; no target | Snapshot inspection | Tells us how much content the team must write vs collect, an input to service pricing |
 | ME-6 | I | Data-entry friction issues logged by team | Trend down week over week | Issue tracker label `entry-ux` | Cheap usability fixes before scaling the team |
 
-### 4.3 Owner review and approval experience
+### 4.3 Owner or Manager review and approval experience
 
 | ID | Type | Metric | Target | How to measure | Why it matters |
 |---|---|---|---|---|---|
 | RV-1 | M | Every governed field on the public menu has a recorded approval (actor, timestamp, channel) | 100%, checked by the reconciliation script before launch and daily during the pilot | Reconciliation script (§3) | Confirmed principle: nothing unapproved is published; also the restaurant's accountability record for allergen/dietary data |
-| RV-2 | M | Owners can complete a review on their own phone | ≥ 4 of the first 5 owners complete the observed review task (§7, task T3) without help | Observed sessions | If owners cannot approve unaided, the whole content workflow depends on the team |
-| RV-3 | I | Time from review sent to owner decision | Median ≤ 2 days; no review > 5 days | Workflow timestamps | Approval latency is the most likely bottleneck in the managed service |
-| RV-4 | I | Owner active time per review of ~30 items | Median ≤ 15 min | Observed sessions + self-report | Long reviews lead to rubber-stamping or abandonment |
-| RV-5 | I | Approvals made in-app by the owner vs recorded externally by the team (D-12) | ≥ 60% in-app | `approvals.channel` | Shows how much the team depends on WhatsApp approvals and the evidence workload |
+| RV-2 | M | Owners or Managers can complete a review on their own phone | In ≥ 4 of the first 5 restaurants, the Owner or Manager completes the observed review task (§7, task T3) without help | Observed sessions | If Owners or Managers cannot approve unaided, the whole content workflow depends on the team |
+| RV-3 | I | Time from review sent to Owner or Manager decision | Median ≤ 2 days; no review > 5 days | Workflow timestamps | Approval latency is the most likely bottleneck in the managed service |
+| RV-4 | I | Owner or Manager active time per review of ~30 items | Median ≤ 15 min | Observed sessions + self-report | Long reviews lead to rubber-stamping or abandonment |
+| RV-5 | I | Approvals made in-app by the Owner or a Manager vs recorded externally by the team (D-12) | ≥ 60% in-app | `approvals.channel` | Shows how much the team depends on WhatsApp approvals and the evidence workload |
 | RV-8 | I | Time from Owner or Manager approval to internal publish | Median ≤ 1 working day | Approval timestamps vs baseline `activated_at` | Approval and publishing are separate (D-13); this measures the team's publish turnaround |
 | RV-6 | I | Reminders needed per review | Median ≤ 1 | Team time log `review_chasing` entries | Measures hidden operational cost of approvals |
-| RV-7 | I | Owner ease rating for reviewing and approving | Median ≥ 4 on a 1–5 scale | One question at exit interview | Simple, comparable signal across restaurants |
+| RV-7 | I | Owner or Manager ease rating for reviewing and approving | Median ≥ 4 on a 1–5 scale | One question at exit interview | Simple, comparable signal across restaurants |
 
 ### 4.4 Publishing reliability and version correctness
 
@@ -203,22 +203,22 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | Wrong prices on a public menu caused by the system | Roll back affected publication; notify owner; root cause before next publish of that restaurant |
 | Public menu availability below 99% in any week | Freeze feature work; fix reliability first |
 | Propagation p95 above 60 s for 2 consecutive days | Investigate before any further deploys |
-| Two or more owners unable to approve without help (RV-2 trend) | Stop adding restaurants; fix the review UX first |
+| Two or more Owners or Managers unable to approve without help (RV-2 trend) | Stop adding restaurants; fix the review UX first |
 
 ## 7. Observed usability session script
 
-Run with each of the first 5 owners and at least one staff member per restaurant, on **their own phone**, in their language of comfort (dashboards are available in English and Kannada, D-28; the facilitator may translate verbally for other languages). Record which UI language each participant used. Record success (unaided / with hint / failed), time, and comments. No coaching unless the participant is stuck for 60 s.
+Run with the Owner or a Manager (whoever approves for the restaurant) in each of the first 5 restaurants and at least one staff member per restaurant, on **their own phone**, in their language of comfort (dashboards are available in English and Kannada, D-28; the facilitator may translate verbally for other languages). Record which UI language each participant used. Record success (unaided / with hint / failed), time, and comments. No coaching unless the participant is stuck for 60 s.
 
 | Task | Participant | Success measure |
 |---|---|---|
-| T1 Accept invitation and log in | Owner | Unaided, ≤ 3 min |
-| T2 Find an item and change its price | Owner | Unaided, ≤ 1 min; change visible on the public menu |
-| T3 Review a prepared batch of ~10 items, approve 8, request a change on 2 with a comment | Owner | Unaided; correct decisions recorded |
+| T1 Accept invitation and log in | Owner or Manager | Unaided, ≤ 3 min |
+| T2 Find an item and change its price | Owner or Manager | Unaided, ≤ 1 min; change visible on the public menu |
+| T3 Review a prepared batch of ~10 items, approve 8, request a change on 2 with a comment | Owner or Manager | Unaided; correct decisions recorded |
 | T4 Mark an item sold out, then available again; change one price | Staff | Unaided, ≤ 30 s each |
-| T5 Preview the public menu and find the QR download | Owner | Unaided, ≤ 2 min |
+| T5 Preview the public menu and find the QR download | Owner or Manager | Unaided, ≤ 2 min |
 | T6 Scan the printed QR at a table and find a named dish | Customer stand-in (staff or friend) | Unaided, ≤ 30 s from scan to dish |
-| T7 Review 5 photo previews: approve 4, request a change on 1 | Owner | Unaided; correct decisions recorded |
-| T8 Edit a description and choose "Save Changes & Approve"; confirm the public menu is unchanged until the team publishes | Owner | Unaided; owner understands that publishing is separate |
+| T7 Review 5 photo previews: approve 4, request a change on 1 | Owner or Manager | Unaided; correct decisions recorded |
+| T8 Edit a description and choose "Save Changes & Approve"; confirm the public menu is unchanged until the team publishes | Owner or Manager | Unaided; the participant understands that publishing is separate |
 
 Exit interview (5 minutes): ease rating (1–5) for updating prices, reviewing content, and the public menu; "What would stop you using this?"; "What did you ask the Menuly team to do for you?"
 
