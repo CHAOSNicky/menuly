@@ -9,12 +9,12 @@
 
 ## 0. Summary
 
-**Principles (§1):** deterministic checks decide and AI review advises; one workflow framework; the repository is the memory; a new phase starts a new session; the reviewer is never the author; least privilege for every agent; every tool earns its place.
+**Principles (§1):** deterministic checks decide and AI review advises; one workflow framework; the repository is the memory; each phase starts from a clean context, one cloud session per step; the reviewer is never the author; least privilege for every agent; every tool earns its place.
 
 | Layer | Recommendation | Where it lives |
 |---|---|---|
 | Workflow | **Superpowers**: design → plan → test-first build with a review of each task → verification | claude.ai account plugin (official marketplace) |
-| Project rules and memory | `CLAUDE.md`, path-scoped `.claude/rules/`, `REVIEW.md`, one plan file per step in `docs/plans/`, the skills `/resume` and `/handoff`, two reviewer subagents, three hooks, permission deny rules | Repository |
+| Project rules and memory | `CLAUDE.md`, path-scoped `.claude/rules/`, `REVIEW.md`, one plan file per step in `docs/plans/`, the skills `/start` and `/handoff`, two reviewer subagents, three hooks, permission deny rules | Repository |
 | Security while coding | **security-guidance** (Anthropic) | Account plugin |
 | Deep security review | Built-in `/security-review` in every step; **claude-security** (Anthropic) scans at the security milestones | Built in; account plugin |
 | Review and simplicity | Built-in `/code-review`, `/simplify` and `/verify`; knip for unused TypeScript | Built in; CI |
@@ -22,7 +22,7 @@
 | Frontend design and UI quality | **Impeccable**; **Chrome DevTools MCP** for screenshots, throttled performance traces and Lighthouse audits | Repository |
 | Infrastructure | No permanent plugin: an infrastructure section in the security reviewer, `make infra-check`, an IaC scan in T14 | Repository |
 | Deterministic gates | Existing CI plus CodeQL, zizmor, gitleaks and knip now; Playwright with axe, Lighthouse CI, k6 and Checkov at the steps that need them (§2.7) | CI and GitHub settings |
-| Sessions | One phase per session; `/resume` at the start; `/handoff` and a push at the end | §6 |
+| Sessions | One cloud session per step; each phase (plan, build, review) begins with `/start` and ends with `/handoff`, a push and `/clear` | §6 |
 
 **Left out on purpose** (each would duplicate something above or add risk):
 
@@ -45,9 +45,9 @@
 
 1. **Deterministic checks decide; AI review advises.** A task or step is done only when its tests and checks pass and the evidence is recorded (doc 00 §1 item 10). An AI reviewer finds problems; it never passes a gate.
 2. **One workflow framework.** Project-specific knowledge lives in repository files, not in a second framework.
-3. **The repository is the memory.** A cloud session's container is discarded when the session ends, and auto memory stays on the machine that wrote it; it is not shared with cloud environments. Whatever a later session needs is committed and pushed: rules in `CLAUDE.md`, decisions in the register, state in doc 00 §0, step progress in the plan file.
-4. **A new phase starts a new session.** Planning, building and reviewing a step run in separate sessions joined by a written handoff (§6).
-5. **The reviewer is never the author.** Reviews run in a fresh session or in a subagent with its own context, before the founder reviews the pull request.
+3. **The repository is the memory.** A cloud session's machine can be reclaimed when the session sits idle, `/clear` empties Claude's context, and auto memory stays on the machine that wrote it; it is not shared with cloud environments. Whatever a later session needs is committed and pushed: rules in `CLAUDE.md`, decisions in the register, state in doc 00 §0, step progress in the plan file.
+4. **Each phase starts from a clean context.** A step gets one cloud session; its plan, build and review phases each start after `/clear`, joined by a written handoff (§6).
+5. **The reviewer is never the author.** Reviews run from a cleared context or in a subagent with its own context, before the founder reviews the pull request.
 6. **Least privilege.** Sessions hold no AWS credentials, never apply infrastructure or deploy, never merge, and open a pull request only when the founder asks (D-97).
 7. **Every tool earns its place.** Each tool below names the defects it catches. Third-party skills, hooks and MCP servers are read before they run and pinned (§9).
 
@@ -70,8 +70,8 @@ Menuly settings, written in `CLAUDE.md` (its skills follow the user's stated pre
 | Superpowers default | Menuly setting |
 |---|---|
 | Plans in `docs/superpowers/plans/`, designs in `docs/superpowers/specs/` | One plan file per step, `docs/plans/T<n>-<name>.md`, holding the step's design notes, tasks, progress and handoff; no separate design files. A change to a decision goes to the founder and then the register |
-| A git worktree per plan | No worktrees; work on the working branch |
-| Finishing offers merge, pull request or keep | Push to the working branch and stop; never merge; open a pull request only when the founder asks |
+| A git worktree per plan | No worktrees; work on the branch the cloud session was given |
+| Finishing offers merge, pull request or keep | Push to the session's branch and stop; never merge; open a pull request only when the founder asks |
 | Execution style chosen per plan | `subagent-driven-development` for T5, T8, T9 and T11 (security and data-integrity critical); `executing-plans` for the other steps |
 | Telemetry (a logo fetched by an optional feature) | Off: `SUPERPOWERS_DISABLE_TELEMETRY=1` |
 
@@ -145,12 +145,12 @@ Everything below is short, written in one tooling session and reviewed by the fo
 ### 3.1 `CLAUDE.md` (target under 150 lines; Anthropic's guidance is under 200)
 
 1. What Menuly is, in two lines. Authority: the register wins; the current state is in doc 00 §0.
-2. Hard rules: the repository is public (no secrets, private keys, personal contact details, `.env` or `dev/seaweedfs/s3.json`); no AWS access, `tofu apply` or deploy; push only to the working branch named in doc 00 §0 or by the founder; no pull request unless the founder asks; never merge; a recommendation is not a decision; ask before resolving an open item; never change a Confirmed decision.
+2. Hard rules: the repository is public (no secrets, private keys, personal contact details, `.env` or `dev/seaweedfs/s3.json`); no AWS access, `tofu apply` or deploy; push only to the branch the cloud session was given, or one the founder names; no pull request unless the founder asks; never merge; a recommendation is not a decision; ask before resolving an open item; never change a Confirmed decision.
 3. Workflow: Superpowers with the Menuly settings of §2.1; test first; evidence before "done".
 4. Commands: the `make` targets and `pnpm` scripts, and which to run for which change.
 5. The Definition of Done (§5), short.
 6. Gotchas: the Go toolchain comes from `services/api/go.mod`; pnpm's release age and install-script allowlist; every new dashboard string in English and Kannada (the founder writes the Kannada, D-28); document style (status labels, current state only, no history wording).
-7. Sessions: `/resume` at the start, `/handoff` and a push at the end (§6).
+7. Sessions: one cloud session per step; `/start <step>` at the start of each phase; `/handoff`, a push and `/clear` at its end (§6).
 
 Architecture descriptions stay in the design documents, not in `CLAUDE.md`.
 
@@ -183,8 +183,10 @@ Neither uses the `memory` field, which would give the reviewer write access. Les
 
 Both start only when the founder types them (`disable-model-invocation: true`):
 
-- **`/resume <step>`** reads doc 00 §0, the step's plan file (its handoff and next open task), the last commits, `git status` and the CI result of the last push; replies with a summary of at most ten lines and the next task; waits for the founder's go.
+- **`/start <step>`** reads doc 00 §0, the step's row in doc 06 and, once it exists, the step's plan file (its handoff and next open task), the last commits, `git status` and the CI result of the last push; replies with a summary of at most ten lines and the next task; waits for the founder's go.
 - **`/handoff`** rewrites the plan file's "Handoff" section (done, with commit hashes; the current task and its state; the next task; questions for the founder; verification evidence; traps found; lessons that should become rules or tests), updates doc 00 §0 at step boundaries only, then commits and pushes.
+
+The skill is named `/start` because `/resume` is a built-in Claude Code command (alias `/continue`): in a local terminal a project skill with a built-in command's name replaces that command, and cloud sessions do not offer `/resume`.
 
 ### 3.6 Hooks and permissions (`.claude/settings.json`)
 
@@ -223,10 +225,10 @@ Plugins enabled only in local user settings do not load in cloud sessions; plugi
 
 | Phase | Session | What happens | Ends with |
 |---|---|---|---|
-| A. Plan | One fresh session | `/resume`; Claude reads the step's row in doc 06 and the documents and decisions it cites; brainstorming asks the founder only what the documents do not answer; writing-plans produces `docs/plans/T<n>-<name>.md` (tasks, tests, verification, exit check); `spec-reviewer` checks the plan against the documents | The founder approves the plan; commit and push |
-| B. Build | One or more fresh sessions, one task group each | `/resume`; tasks in order, test first; `make check` for each task; `/simplify` for each task group; progress and evidence in the plan file | `/handoff`; commit and push |
-| C. Review | One fresh session | `/code-review` (level per §2.3), `/security-review`, both subagents, claude-security "scan changes" where §2.2 lists it, `/verify`; each accepted finding fixed, with a test where behaviour changes; each rejected finding answered in the plan file | All findings closed; CI green; `/handoff` |
-| D. Close | The same or a fresh session | Doc 06 status, doc 00 §0 and the affected documents updated; the plan file's lasting facts moved there (§7); the founder reviews the pull request and merges | The founder's merge |
+| A. Plan | A new cloud session for the step; it starts from `main` after the previous step is merged | `/start <step>`; Claude reads the step's row in doc 06 and the documents and decisions it cites; brainstorming asks the founder only what the documents do not answer; writing-plans produces `docs/plans/T<n>-<name>.md` (tasks, tests, verification, exit check); `spec-reviewer` checks the plan against the documents | The founder approves the plan; `/handoff` (commit and push); `/clear` |
+| B. Build | The same session, one task group per round | `/start <step>`; tasks in order, test first; `make check` for each task; `/simplify` for each task group; progress and evidence in the plan file | `/handoff` (commit and push); `/clear`; then the next round or phase |
+| C. Review | The same session | `/start <step>`; `/code-review` (level per §2.3), `/security-review`, both subagents, claude-security "scan changes" where §2.2 lists it, `/verify`; each accepted finding fixed, with a test where behaviour changes; each rejected finding answered in the plan file | All findings closed; CI green; `/handoff`; `/clear` |
+| D. Close | The same session | `/start <step>`; doc 06 status, doc 00 §0 and the affected documents updated; the plan file's lasting facts moved there (§7); Claude opens the pull request when the founder asks; the founder reviews and merges it | The founder's merge; the session is archived |
 
 Where each step needs the most care:
 
@@ -252,37 +254,41 @@ Where each step needs the most care:
 
 ## 6. Sessions without context loss
 
-### 6.1 When to start a new session
+### 6.1 When to clear and when to start a new session
 
 | Trigger | Action |
 |---|---|
-| A new step, or a new phase of a step (§4) | A new session with `/resume <step>` |
-| The next task group of a build when `/context` shows the window more than about half used (a working rule, not an official figure) | `/handoff`, then a new session |
-| An automatic compaction in the middle of a task | Finish the task, `/handoff`, a new session |
-| The session went down a wrong path | `/rewind` (Esc Esc) to the last good point and re-prompt with what was learned; a new session if it happens again |
-| A side question | `/btw`, or a subagent when only the answer matters |
-| Unrelated work | Always a new session |
+| A new step, after the previous step's pull request is merged | A new cloud session for the repository (it starts from `main` and names its own branch), then `/start <step>` |
+| A new phase of the same step (plan → build → review → close) | `/handoff`, `/clear`, `/start <step>` in the same session |
+| The next task group of a build when `/context` shows the window more than about half used (a working rule, not an official figure) | `/handoff`, `/clear`, `/start <step>` |
+| An automatic compaction in the middle of a task | Finish the task, then `/handoff`, `/clear`, `/start <step>` |
+| The session went down a wrong path | Ask Claude to record in the plan file what failed and why, then `/clear` and `/start <step>`, and re-prompt with what was learned. In a local terminal, `/rewind` (Esc Esc) returns to the last good point instead |
+| A side question | A subagent, so that only the answer enters the context |
+| The session sat idle and its machine was reclaimed | Open the same session and type; a fresh machine starts and pushed work is safe; then `/start <step>` |
+| Unrelated work | A separate cloud session |
 
 Anthropic's guidance behind these rules: a new task gets a new session; rewinding beats correcting in place; `/clear` with a written brief keeps exactly what was chosen as relevant, while a compaction summary can drop details because the model is "at its least intelligent point when compacting"; a subagent suits work whose conclusion is all that matters.
 
 ### 6.2 Start
 
-Open the session, run `/resume <step>`, read the summary, correct it if needed, then say go. The SessionStart hook and the plan file make every start the same.
+At the start of each phase, run `/start <step>`, read the summary, correct it if needed, then say go. The SessionStart hook, which also runs after `/clear`, and the plan file make every start the same.
 
 ### 6.3 During
 
 - Push after every task: a cloud container can disappear, and only pushed commits survive.
 - Use `/compact <focus>` only to stay on the same task, naming what must survive.
-- `/goal <condition>` can keep a build session working until a checkable condition holds, for example "every task of group 2 is checked and `make check` passes".
-- `/rename` the session after the step and phase, for example "T5 build 2".
+- `/goal <condition>`, where the session offers it, can keep a build phase working until a checkable condition holds, for example "every task of group 2 is checked and `make check` passes".
+- `/rename` the session after its step, for example `/rename T5`.
 
 ### 6.4 End
 
-Run `/handoff` and check that the push succeeded. The plan file must be current before the session stops: a session that ends without a handoff loses whatever was not written down.
+**End of a phase:** run `/handoff`, check that the push succeeded, then `/clear`. The plan file must be current before `/clear`: Claude forgets everything that was not written down, and whether the earlier messages stay visible after `/clear` is not documented.
+
+**End of a step:** after the founder merges the pull request, archive the session. Archiving only hides it from the session list, and it can be unarchived; deleting is permanent and not needed.
 
 ### 6.5 Cloud and local sessions
 
-Cloud sessions read the repository's `CLAUDE.md`, `.claude/settings.json`, skills, subagents, hooks and `.mcp.json`, and the claude.ai account plugins. They do not read local user settings, locally installed plugins or auto memory. `claude --teleport` brings a cloud session into a local terminal (the branch must be pushed and the working tree clean); `claude --resume` reopens local sessions only. Cloud and local sessions share only the repository and the account plugins, which is why everything in §3 lives there.
+`/clear` starts a fresh conversation with an empty context in the same cloud session, with the same files and branch. A new cloud session starts from `main` and names its own branch, so a step starts only after the previous step's pull request is merged. Cloud sessions read the repository's `CLAUDE.md`, `.claude/settings.json`, skills, subagents, hooks and `.mcp.json`, and the claude.ai account plugins. They do not read local user settings, locally installed plugins or auto memory. `claude --teleport` brings a cloud session into a local terminal (the branch must be pushed and the working tree clean); `claude --resume` reopens local sessions only. Cloud and local sessions share only the repository and the account plugins, which is why everything in §3 lives there.
 
 ### 6.6 Model, effort and usage
 
@@ -290,9 +296,10 @@ Use the default model. Set `/effort high` for the plan and review phases of T5, 
 
 ### 6.7 The next sessions
 
-1. AWS session (doc 00 §0): the P7–P10 and V1 evidence, then the first `tofu apply` by the founder.
-2. Tooling session: §3, then the dry run of §11.
-3. T4 plan, T4 build sessions, T4 review; then each step in order.
+1. The founder merges the current documentation branch into `main`, so that new sessions see this document.
+2. AWS session (doc 00 §0): the P7–P10 and V1 evidence, then the first `tofu apply` by the founder.
+3. Tooling session: §3 and the dry run of §11; the founder merges its pull request and archives the session.
+4. One session per step: T4, then T5 and so on, each started after the previous step is merged.
 
 ## 7. Memory and documents
 
@@ -304,7 +311,7 @@ Use the default model. Set `/effort high` for the plan and review phases of T5, 
 | Decisions | The register (doc 07) | The founder decides |
 | Product, architecture, data, operations | Docs 02–05 and 08–12 | In the same commit as the code that changes the described behaviour |
 | Current state and next steps | Doc 00 §0 | At step boundaries |
-| Step plan, progress, handoff | `docs/plans/T<n>-<name>.md` | After every task and at every session end |
+| Step plan, progress, handoff | `docs/plans/T<n>-<name>.md` | After every task and at the end of every phase |
 | Bugs, tasks, incidents, pilot feedback | GitHub Issues (D-68) | The founder decides what to open |
 | Personal preferences | `CLAUDE.local.md` (git-ignored) or the claude.ai account | The founder |
 | Auto memory | The machine that wrote it | Automatic; never the only copy of project knowledge |
@@ -341,7 +348,7 @@ A finding that appears twice becomes a deterministic check: a test, a lint rule,
 2. The founder adds the account plugins (§3.8) and disables unrelated ones for development sessions.
 3. Tooling session: Claude writes and tests the setup script (§3.7); the founder approves saving it.
 4. Same session: the repository files (§3.1–3.6), the Impeccable project install after review, `.mcp.json` and the CI changes (§3.10); `make check` and CI green; the founder reviews the pull request.
-5. Dry run: one small T4 task through plan, build, review and handoff, then `/resume` in a fresh session; adjust the rules from what it shows.
+5. Dry run: one small T4 task through plan, build, review and handoff, with `/clear` and `/start` between the phases; adjust the rules from what it shows.
 6. The founder authorizes T4 (register §2.4).
 
 ## 12. Sources
@@ -359,7 +366,7 @@ Checked on 2026-12-13. Stars and last push from the GitHub API on that day.
 - Subagents: https://code.claude.com/docs/en/sub-agents
 - Skills: https://code.claude.com/docs/en/skills
 - Plugins: https://code.claude.com/docs/en/discover-plugins
-- Commands (`/goal`, `/code-review`, `/simplify`, `/verify`): https://code.claude.com/docs/en/commands
+- Commands (`/clear`, `/resume`, `/goal`, `/code-review`, `/simplify`, `/verify`): https://code.claude.com/docs/en/commands
 - Official marketplace, including the security-guidance, claude-security, gopls-lsp and typescript-lsp plugins: https://github.com/anthropics/claude-plugins-official
 
 **Repositories**
