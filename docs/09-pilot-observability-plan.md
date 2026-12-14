@@ -1,9 +1,9 @@
 # 09 — Pilot Observability & Data Collection Plan (Thin End-to-End Release)
 
-**Status:** Overall approach **accepted by the founder on 2026-12-10** (D-70). The former open parts were decided in the final decision round (R5): error tracking (A / D-26: Sentry free plan only if verified, else CloudWatch only), unique visitors later (B / D-23: device-local first-visit flags after legal review), retention (C / D-49: 180 days / ≥ 3 years as working values, final values after counsel), Workspace (D / D-48: cheapest verified plan, 2–3 seats). Updated for R5 also with offer-window, automatic-pause and paid-lapse events. The implementation checklist (F) is §13. Updated the same day for the confirmed decisions (photography in the pilot, approval separate from publishing, fast updates, external approvals, internal 2FA, `menuly.co.in` hosts). Updated again on 2026-12-10 for the second founder response and corrections: translation, language-approver, emergency-purge, trial-expiry and D-22 events added; compute wording aligned to the D-24 EC2 direction; OpenTofu. Nothing in the checklist (F) is marked complete. **Updated 2026-12-11 for the phase-1 cost reductions (R19, D-91):** uptime canary every 15 minutes instead of 5; about 12 custom metrics (V1 inputs §2d) instead of 38, with the other measurements kept as structured log fields and ops-table rows; 12 alarms (§7.2) instead of 24; no custom CloudWatch dashboard in phase 1 (§6.1). **R20:** logs stay available for **180 days in `ap-south-1`** (§9.3): 30 days in CloudWatch Logs plus a daily export to S3 kept 180 days (§5.2; D-91 item 8). **R22 (D-92, cost target ₹6,000/month):** the Synthetics canary is replaced by a scheduled Lambda uptime check every 5 minutes (§5.5); 9 custom metrics (API p95 latency now from logs); alarms unchanged at 12. **R24 (documentation review):** references and retention corrected. **R25:** D-92 confirmed; alarm emails go to a dedicated alert address with high-priority push on the founder's phone (D-47, §7.2); Owner TOTP events, the daily price digest and the `churned` status added (§4). **R27 (D-95, confirmed R28; total AWS cost below ₹4,000/month):** one EC2 instance with Caddy and PostgreSQL, no CDN, no RDS, no CloudWatch Logs. Logs stay in journald on the instance for 14 days and are uploaded daily to S3 and kept 180 days (§5.2); traffic comes from the Caddy access log (§5.4); alerts are 1 uptime alarm, 2 EC2 status alarms, the on-instance check `menuly-watch` and AWS Budgets (§7.2); backups are hourly database dumps and daily EBS snapshots (§8.2); the S3 menu fallback and the CDN purge are removed. Every earlier statement superseded by D-95 is rewritten below.
+**Status:** the approach is accepted by the founder (D-70); the implementation checklist F (§13) is not complete. **Last updated:** 2026-12-13. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
-**Legal note:** Section 9 summarises Indian requirements as I understand them. It is not legal advice. There is no counsel review for the 10–15 restaurant pilot (D-96, R29); counsel confirms it before Menuly scales. The laws apply regardless of size.
+**Legal note:** Section 9 summarises Indian requirements. It is not legal advice. There is no counsel review for the 5–10 restaurant pilot (D-96); counsel confirms it before Menuly scales. The laws apply regardless of size.
 
 ---
 
@@ -26,7 +26,7 @@
 | M4 | Alerts by email through SNS: the uptime alarm, two EC2 status alarms, the on-instance check (`menuly-watch`: disk, memory, failed services, backup age, certificates, API 5xx rate, application alerts) and AWS Budgets; no custom metrics beyond the uptime metric and no dashboard (D-95) | 6.1, 7 |
 | M5 | Uptime check outside the application (scheduled Lambda every 5 min, all pilot restaurants; D-92), hourly propagation probe, daily reconciliation job | 5.5 |
 | M6 | Caddy access logs (in the journal, archived daily to S3 in `ap-south-1`); nightly roll-up into Postgres; `/q/{code}` served uncached so the API logs every QR redirect | 5.4 |
-| M7 | Error tracking for API, worker and dashboards: application logs only; no Sentry in the pilot (D-26, R29) | 7.1 |
+| M7 | Error tracking for API, worker and dashboards: application logs only; no Sentry in the pilot (D-26) | 7.1 |
 | M8 | CloudTrail enabled; PostgreSQL connection and DDL logging to the journal; a break-glass procedure for direct database access | 7.4 |
 | M9 | Google Sheets workbook on the company Workspace account (plan per D-48) with roster, time log, support log, QR placements, field tests, usability sessions, interviews; data validation | 5.6 |
 | M10 | GitHub labels and issue templates (bug, incident, engineer intervention, pilot feedback) | 5.7 |
@@ -38,7 +38,7 @@
 
 | # | Useful later (not before go-live) | Trigger |
 |---|---|---|
-| L1 | Customer-side events (dish, category, language views; unique visitors) and real-user performance (Web Vitals) | **Not collected in the first pilot (confirmed, D-23).** Later Phase 1 only, after legal review; unique visitors via device-local first-visit flags (decision B, doc 11, confirmed) |
+| L1 | Customer-side events (dish, category, language views; unique visitors) and real-user performance (Web Vitals) | **Not collected in the first pilot (confirmed, D-23).** Later Phase 1 only, after legal review; unique visitors via device-local first-visit flags (D-23) |
 | L2 | Per-message email delivery tracking (SES event destination) | If invitation or reset problems appear |
 | L3 | Automated import of the weekly CSVs into Google Sheets (Sheets API) | If the manual import becomes a burden |
 | L4 | Athena tables over the archived access logs for ad-hoc queries | First ad-hoc question the roll-up cannot answer |
@@ -115,7 +115,7 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `auth.password_reset_completed` | A | — | ON-2 |
 | `auth.session_revoked` | A | `reason` | OP-1, BG-2 drill 8 |
 | `internal.restaurant_accessed` | A | `reason` (optional) | audit of team access |
-| `auth.totp_enrolled` | A (platform; tenant for an Owner) | `user_kind` (`internal`, `owner`) | D-09 coverage; Owner adoption of optional TOTP (D-36, R25) |
+| `auth.totp_enrolled` | A (platform; tenant for a restaurant user) | `user_kind` (`internal`, `restaurant`), `role` | D-09 coverage; restaurant-user adoption of optional TOTP (D-36) |
 | `auth.totp_failed` | B | `user_id` | security |
 | `auth.recovery_code_used` | A (platform) | `remaining_codes` | security |
 | `auth.totp_reset` | A (platform) | `reset_by`, `verification_method` | recovery procedure audit |
@@ -142,7 +142,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | `edit.conflict_detected` | B | `target_type`, `target_id`, `expected_version`, `actual_version` | ME-1, UP-2 |
 | `edit.validation_failed` | B | `target_type`, `field_errors[]` (field names and codes only, never the values) | ME-6 |
 
-### 4.6 Owner review and approval
+### 4.6 Owner or Manager review and approval
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
@@ -153,7 +153,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | `approval.recorded` | A | `target_type`, `target_id`, `target_content_sha256`, `approver_user_id`, `approver_capacity`, `channel` (`in_app_save_and_approve`, `in_app_review`, `external_recorded`), `approved_at`, `recorded_by_user_id`, `evidence_asset_id`, `review_request_id`, `seconds_since_sent` | RV-1, RV-3, RV-5, RV-8 |
 | `review_request.closed` | A | `state`, `approved_count`, `changes_requested_count`, `pending_count`, `duration_s` | RV-3, RV-4 |
 
-Owner reminders sent over WhatsApp or phone are logged in the time log as `review_chasing` (RV-6).
+Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in the time log as `review_chasing` (RV-6).
 
 ### 4.7 Publishing and correctness
 
@@ -168,16 +168,16 @@ Owner reminders sent over WhatsApp or phone are logged in the time log as `revie
 | `menu.paused` / `menu.resumed` | A | `reason` (`trial_expired`, `paid_lapse_grace_ended`, `internal`, `other`), `paused_by` (`system` for the automatic pause) | OP-1, D-04 |
 | `trial.reminder_sent` | A (system) | `days_before_end`, `channel` (`email`) | D-04 |
 | `trial.expired` | A (system) | `trial_ends_at`, `recovery_ends_at`; followed by `menu.paused` (automatic, D-04) | D-04 |
-| `trial.recovery_period_ended` | A (system) | `recovery_ends_at`, `subscription_state`, `sessions_revoked`; restaurant dashboard access closed (D-04b, R25) | D-04 |
-| `restaurant.churned` / `restaurant.reactivated` | A | `reason` (required for `churned`), `by_user_id` (Menuly Admin) | D-31 (R25) |
-| `notify.price_digest_sent` | A (system) | `owner_user_id`, `changes_count`, `period_start`, `period_end` | D-41 (R25) |
+| `trial.recovery_period_ended` | A (system) | `recovery_ends_at`, `subscription_state`, `sessions_revoked`; restaurant dashboard access closed (D-04) | D-04 |
+| `restaurant.churned` / `restaurant.reactivated` | A | `reason` (required for `churned`), `by_user_id` (Menuly Admin) | D-31 |
+| `notify.price_digest_sent` | A (system) | `owner_user_id`, `changes_count`, `period_start`, `period_end` | D-41 |
 | `subscription.recorded` | A | `state` (`active`, `grace`, `lapsed`, `cancelled`), `period_start`, `period_end`, `recorded_by` (manual record, D-39) | D-04, D-39 |
 | `subscription.grace_started` / `subscription.grace_ended` | A (system) | `grace_ends_at`; `grace_ended` is followed by `menu.paused` | D-04 |
 | `offer.window_changed` | A (system) | `item_id`, `change` (`started`, `expired`), `publication_id`; followed by `public_snapshot.rendered` (trigger `offer_window`) | D-20 |
 | `publication.photo_blocked` | A | `photo_version_id`, `missing` (`payment`, `usage_rights`) | D-22 publish gate |
 | `trial.started` | A | `first_published_at`, `trial_days`, `trial_ends_at` | D-05 |
 | `probe.propagation_measured` | B + `ops_probe_runs` | `changed_at`, `visible_at`, `latency_ms`, `outcome` | PB-6 |
-| `reconciliation.completed` | B + `ops_reconciliation_runs` | `restaurants_checked`, `checks_run`, `mismatch_count`. Checks: `snapshot_matches_baseline_and_live_fields`, `fast_update_matches_baseline`, `governed_fields_approved`, `no_unpublished_content_public`, `published_images_match_baselines` (S3 `media/published/` and the instance disk copy), `photo_assets_retained`, `offer_entry_valid` (every offer in the live snapshot refers to an existing price entry with a higher price; R24 **[R]**) | PB-1, PB-3, PB-9, PB-10, RV-1, PH-1, PH-2 |
+| `reconciliation.completed` | B + `ops_reconciliation_runs` | `restaurants_checked`, `checks_run`, `mismatch_count`. Checks: `snapshot_matches_baseline_and_live_fields`, `fast_update_matches_baseline`, `governed_fields_approved`, `no_unpublished_content_public`, `published_images_match_baselines` (S3 `media/published/` and the instance disk copy), `photo_assets_retained`, `offer_entry_valid` (every offer in the live snapshot refers to an existing price entry with a higher price; **[R]**) | PB-1, PB-3, PB-9, PB-10, RV-1, PH-1, PH-2 |
 | `reconciliation.mismatch_found` | B + `ops_reconciliation_runs` | `restaurant_id`, `check`, `detail` | PB-3 (alert) |
 
 ### 4.8 QR, public traffic and performance
@@ -213,7 +213,7 @@ Photography is in the thin release. Must-have events:
 | `media.renditions_generated` | A | `asset_id`, `formats[]`, `widths[]`, `ms` | performance |
 | `service_record.updated` | A | `kind`, `payment_state`, `usage_rights_status`, `agreement_signed` (bool) | D-22 |
 | `founder_exception.recorded` | A | `exception_id`, `rule` (`photo_payment`, `photo_usage_rights`), `approved_by`, `recorded_by` | D-22 |
-| `restaurant.language_approver_changed` | A | `locale`, `from`, `to` (`owner`, `menuly_team`) | D-51 |
+| `restaurant.language_approver_changed` | A | `locale`, `from`, `to` (`restaurant`, `menuly_team`) | D-51 |
 | `translation.created` / `translation.state_changed` | A | `locale`, `subject_type`, `origin` (`human`; `ai_draft` later), `from`, `to` | D-17, D-51, D-64 |
 | `translation.marked_outdated` | A (system) | `locale`, `subject_type`, `source_revision_id` | D-17 |
 
@@ -258,13 +258,13 @@ Lighthouse CI and axe results are uploaded as a summary JSON per build to the S3
 
 ### 5.4 Public traffic logs (Caddy access log, D-95)
 
-- There is no CDN and no load balancer. Caddy's JSON access log (host, path, status, duration, bytes, remote IP, user agent) goes to the journal and from there to the daily archive under `logs/` (180 days). Access to `logs/` is limited to the instance role (write only) and the platform-admin role. Every `GetObject` on `logs/` is recorded by CloudTrail, because these files contain visitor IP addresses (D-89 amended).
+- There is no CDN and no load balancer. Caddy's JSON access log (host, path, status, duration, bytes, remote IP, user agent) goes to the journal and from there to the daily archive under `logs/` (180 days). Access to `logs/` is limited to the instance role (write only) and the platform-admin role. Every `GetObject` on `logs/` is recorded by CloudTrail, because these files contain visitor IP addresses (D-89).
 - The `/q/{code}` response carries `Cache-Control: no-store`, so every scan reaches the API and is logged (`public.qr_redirected`). This is the authoritative QR count; the access log is the cross-check.
 - A nightly worker job (`ops.traffic_rollup`, existing job framework) reads the previous IST day's Caddy access lines from the journal and writes `public_traffic_daily` (aggregates only). It recomputes the last 3 days each run. Known bot user agents are counted separately and excluded.
 
 ### 5.5 Synthetic checks
 
-- **Uptime check (D-92 item 2, kept by D-95):** a small Lambda function (Go, arm64) started by EventBridge Scheduler **every 5 minutes**. Each run requests `/q/{code}` and the menu snapshot for every pilot restaurant directly from the public hosts, checks the redirect target and the expected restaurant name, retries a failed request once, logs one line per restaurant and publishes one custom metric: the number of failing restaurants in the run (`UptimeFailingRestaurants`). Its targets are the SSM parameter `/menuly/production/uptime/targets`. It uses a known user agent excluded from pilot traffic (F9). It runs outside the instance, so it still works when the instance is down. It does not render the page in a browser; Lighthouse CI covers rendering (QR-4). Its own logs stay 7 days in CloudWatch Logs (the only log group, a few MB).
+- **Uptime check (D-92 item 1, kept by D-95):** a small Lambda function (Go, arm64) started by EventBridge Scheduler **every 5 minutes**. Each run requests `/q/{code}` and the menu snapshot for every pilot restaurant directly from the public hosts, checks the redirect target and the expected restaurant name, retries a failed request once, logs one line per restaurant and publishes one custom metric: the number of failing restaurants in the run (`UptimeFailingRestaurants`). Its targets are the SSM parameter `/menuly/production/uptime/targets`. It uses a known user agent excluded from pilot traffic (F9). It runs outside the instance, so it still works when the instance is down. It does not render the page in a browser; Lighthouse CI covers rendering (QR-4). Its own logs stay 7 days in CloudWatch Logs (the only log group, a few MB).
 - **Propagation probe:** worker job, hourly, on the production `test` restaurant. It changes a price, polls the public snapshot through Caddy until the change is visible, records `latency_ms` in `ops_probe_runs`, then restores the price.
 - **Reconciliation:** worker job, daily at 04:00 IST. It rebuilds each pilot restaurant's snapshot in memory and compares it with the current publication. It also checks that every governed field in the snapshot has an approval event, and that no hidden, archived or unapproved record is present.
 
@@ -307,11 +307,11 @@ Phase 1 has **no custom dashboard** and no log search service (D-95). The views 
 | Database size, connections, backup status | `psql` on the instance; `menuly-watch` alerts on a stale dump |
 | Instance health: status checks, CPU and CPU credit balance | Automatic EC2 metrics in the console (no charge); memory and disk by `menuly-watch` |
 | SES sends, bounces, complaints | SES console (default reputation metrics) |
-| Error-tracking issue count (link) | D-26 tool |
+| Application errors | `journalctl -u menuly-api -u menuly-worker` and `jq`; no error-tracking tool (D-26) |
 
 ### 6.2 Report pack
 
-SQL views in the database, one per scorecard block, each named after the doc 08 metric ID it serves, for example `pilot_v_on3_time_to_first_publication` and `pilot_v_up3_self_updates`. A weekly worker job (Monday 06:00 IST) runs the views for the previous IST week (Monday 00:00 to Sunday 23:59:59 IST) and writes CSV files to `s3://menuly-<account>-production/reports/pilot/{yyyy}-W{ww}/`. The same command can be run on demand: `menuly report pilot --week 2027-W03`. A named team member imports the CSVs into the `scorecard` tab. This takes about 10 minutes and is automated later (L3).
+SQL views in the database, one per scorecard block, each named after the doc 08 metric ID it serves, for example `pilot_v_on3_time_to_first_publication` and `pilot_v_up3_self_updates`. A weekly worker job (Monday 06:00 IST) runs the views for the previous IST week (Monday 00:00 to Sunday 23:59:59 IST) and writes CSV files to `s3://menuly-<account>-production/reports/pilot/{yyyy}-W{ww}/`. The same command can be run on demand: `menuly report pilot --week 2027-W03`. A named team member imports the CSVs into the `scorecard` tab. This takes about 10 minutes and is automated later (L3 in §2).
 
 ### 6.3 Weekly restaurant-level scorecard (one row per pilot restaurant per week)
 
@@ -332,16 +332,16 @@ A **programme summary** row aggregates all restaurants (medians and counts) and 
 
 ## 7. Error tracking, alerts, incident history and audit trails
 
-### 7.1 Error tracking (D-26, confirmed in R5 — conditional on verification, doc 11 §A)
+### 7.1 Error tracking (D-26)
 
 - **The application logs** (journald, archived to S3) are always the primary source for backend errors; alerts come from §7.2.
-- **No Sentry in the pilot** (D-26, founder's choice in R29): errors are found in the application logs only. Sentry is reconsidered after the pilot.
+- **No Sentry in the pilot** (D-26, founder's choice): errors are found in the application logs only. Sentry is reconsidered after the pilot.
 - Dashboards and the public menu send errors to a small `/api/client-errors` endpoint that writes structured logs (rate-limited, no identifiers).
 - Public-menu errors never carry user identifiers: only release, route, browser family and error fingerprint.
 
 ### 7.2 Alerts (→ SNS → email to the primary support contact and the founder; D-95)
 
-During support hours (Monday–Saturday, 9 AM–9 PM IST) the primary support contact acknowledges and escalates S1 alerts immediately to the founder (technical escalation owner, D-67). Outside support hours S1 alerts go to the founder by phone (D-47, confirmed); the path is tested before launch. Alerts are sent by email through SNS to a dedicated alert address; the founder's phone gives that address high-priority push notifications that sound out of hours (D-47, R25; no added cost). Email delivery is not guaranteed, so the path is tested before launch (F35b) and after any phone or mail-app change.
+During support hours (Monday–Saturday, 9 AM–9 PM IST) the primary support contact acknowledges and escalates S1 alerts immediately to the founder (technical escalation owner, D-67). Outside support hours S1 alerts go to the founder by phone (D-47, confirmed); the path is tested before launch. Alerts are sent by email through SNS to a dedicated alert address; the founder's phone gives that address high-priority push notifications that sound out of hours (D-47; no added cost). Email delivery is not guaranteed, so the path is tested before launch (F35b) and after any phone or mail-app change.
 
 | # | Alert | Source and condition | Severity |
 |---|---|---|---|
@@ -366,7 +366,7 @@ Every S1/S2 event and every triggered S1/S2 alarm gets a GitHub `type/incident` 
 | Trail | What it records | Integrity |
 |---|---|---|
 | `audit_logs` | All Class A domain events | Application roles have no `UPDATE`/`DELETE`; only the migrator owns the table |
-| AWS CloudTrail | All AWS management actions (IAM, S3 policy, EC2, SSM). S3 data events: read-only `GetObject` on the `logs/` prefix only (D-89 amended by D-95), so log uploads, the trail's own files and every other prefix create no data events | Trail to the bucket under `cloudtrail/` (kept 1 year), log file validation on |
+| AWS CloudTrail | All AWS management actions (IAM, S3 policy, EC2, SSM). S3 data events: read-only `GetObject` on the `logs/` prefix only (D-89), so log uploads, the trail's own files and every other prefix create no data events | Trail to the bucket under `cloudtrail/` (kept 1 year), log file validation on |
 | PostgreSQL logs | `log_connections`, `log_disconnections`, DDL statements (`log_statement = 'ddl'`) to the journal | 180 days (14 in journald, then the daily S3 archive, §5.2) |
 | Break-glass access | Any human database session requires a `type/engineer-intervention` issue opened before access, read-only role by default, write role only with founder approval recorded in the issue | Reviewed weekly against the PostgreSQL connection log |
 | GitHub | Code, deploys (`release.deployed`), issue history | GitHub's own history |
@@ -392,7 +392,7 @@ Every S1/S2 event and every triggered S1/S2 alarm gets a GitHub `type/incident` 
 
 If counsel confirms that the DPDP Rules require some logs to be kept for at least one year (§9.2), the 180-day values above are raised to one year for those logs only.
 
-### 8.2 Backups (D-27 amended by D-95)
+### 8.2 Backups (D-27)
 
 | What | How | Retention |
 |---|---|---|
@@ -418,7 +418,7 @@ All pilot data can be exported without vendor tools:
 
 | Drill | Before go-live | Repeat |
 |---|---|---|
-| Restore the newest hourly dump into a scratch database (`menuly-restore`, or locally); **measure actual RPO** (newest marker row recovered vs the chosen failure point) and **actual RTO** (incident declared → application serving verified data); verify `audit_logs` continuity and run the isolation suite. Targets per D-27 as amended by D-95: RPO ≤ 1 h, RTO ≤ 4 h | Yes (doc 08 BG-2) | Quarterly |
+| Restore the newest hourly dump into a scratch database (`menuly-restore`, or locally); **measure actual RPO** (newest marker row recovered vs the chosen failure point) and **actual RTO** (incident declared → application serving verified data); verify `audit_logs` continuity and run the isolation suite. Targets per D-27: RPO ≤ 1 h, RTO ≤ 4 h | Yes (doc 08 BG-2) | Quarterly |
 | Restore one Sheets tab from version history and from the S3 export | Yes | Once |
 | Restore a deleted S3 object from a noncurrent version | Yes | Once |
 | Rebuild the instance from OpenTofu and restore from S3 (doc 10 §4.3) | Yes (V4) | After major changes |
@@ -426,13 +426,13 @@ All pilot data can be exported without vendor tools:
 
 ## 9. Privacy and legal requirements in India
 
-Counsel confirms everything in this section before Menuly scales beyond the pilot (D-96, R29); there is no counsel review for the pilot. No compliance claims are made.
+Counsel confirms everything in this section before Menuly scales beyond the pilot (D-96); there is no counsel review for the pilot. No compliance claims are made.
 
 ### 9.1 Personal data inventory
 
 | Data subject | Data | Where | Purpose |
 |---|---|---|---|
-| Restaurant owners and staff | Name, email, phone (optional), role, login times, device class, IP on auth events, actions in audit log | DB, logs, error tracker | Account, security, accountability, pilot measurement |
+| Restaurant owners and staff | Name, email, phone (optional), role, login times, device class, IP on auth events, actions in audit log | DB, logs | Account, security, accountability, pilot measurement |
 | Restaurant owners | Contact details, support conversations, interview answers, usability observations | Sheets (restricted tabs) | Support and pilot evaluation |
 | Menuly team | Name, role, actions, time log entries | DB, Sheets | Operations and capacity measurement |
 | Menu visitors (customers) | IP address and user agent in the Caddy access log only; no identifiers, no cookies, no localStorage ID in the thin release | Logs bucket (180 days) | Security, reliability, aggregate traffic counts |
@@ -449,7 +449,7 @@ The Act's obligations commence in phases under the Rules. Check which provisions
 6. **Breach notification.** A personal data breach must be reported to the Data Protection Board and to affected individuals as the Rules prescribe (an initial intimation without delay and a detailed report within a set period, reported as 72 hours). The incident template includes this assessment.
 7. **Erasure.** Delete personal data when its purpose ends, per the retention schedule, and handle access/correction/erasure requests from owners and staff (the per-restaurant export script supports access requests).
 8. **Grievance contact.** Publish a contact for privacy requests in the privacy notice.
-9. **Processors and transfers.** AWS (`ap-south-1`, Mumbai), Google Workspace, GitHub and the error-tracking vendor process personal data on our behalf. The Act allows transfers outside India except to countries the government restricts. Keep primary data in India; send vendors only what they need (pseudonymous codes in GitHub and Sheets, scrubbed error events).
+9. **Processors and transfers.** AWS (`ap-south-1`, Mumbai), Google Workspace and GitHub process personal data on our behalf. The Act allows transfers outside India except to countries the government restricts. Keep primary data in India; send vendors only what they need (pseudonymous codes in GitHub and Sheets, scrubbed error events).
 
 ### 9.3 CERT-In Directions (April 2022)
 
@@ -468,21 +468,21 @@ Until the DPDP provisions fully replace them, the SPDI Rules treat passwords as 
 
 ## 10. Observability cost estimate (expected pilot usage)
 
-Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light dashboard use, `ap-south-1`. Figures are estimates; **verify in the AWS Pricing Calculator (V1, reopened for D-95).** The whole bill is in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md) §0.
+Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light dashboard use, `ap-south-1`. Figures are estimates; **verify in the AWS Pricing Calculator (V1).** The whole bill is in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md) §0.
 
 | Item | Volume assumption | Approx. monthly (USD) |
 |---|---|---|
 | Logs in journald | On the instance disk (≤ 2 GB) | 0 extra |
 | Daily log archives in S3, 180 days | ~1–3 GB/month compressed, up to ~5 GB stored | ~0.1 (inside the S3 line of doc 10) |
 | CloudWatch: 3 alarms, 1 custom metric, uptime function logs (7 days) | — | ~0.7 |
-| Uptime check (D-92 item 2) | Lambda every 5 min (8,640 runs) and EventBridge Scheduler | ~0.05 |
+| Uptime check (D-92 item 1) | Lambda every 5 min (8,640 runs) and EventBridge Scheduler | ~0.05 |
 | CloudTrail (management trail; `GetObject` data events on `logs/` only) | Management events: no charge; few data events | ~0.01 |
 | Database dumps (14 days) and EBS snapshots (7) | ~2 GB of dumps; incremental snapshots | ~0.5 (in doc 10 §0) |
 | SNS email | Few hundred messages | ~0 |
-| Sentry | Not used in the pilot (D-26, R29) | **0** |
-| Google Workspace (D-48) | 2–3 seats on the lowest suitable plan | Reported ₹99–270 per seat per month + GST, to verify (doc 11 §D); outside AWS |
+| Sentry | Not used in the pilot (D-26) | **0** |
+| Google Workspace (D-48) | 2 seats on the lowest suitable plan (set up) | Plan and price verified by the founder (evidence with P10); outside AWS |
 | GitHub | Existing account | 0 extra |
-| **AWS observability total** | | **about 1 per month** (about 7–10 under D-92 and 24–35 before D-91) |
+| **AWS observability total** | | **about 1 per month** |
 
 Cost risks to avoid: re-adding CloudWatch Logs for the application, a browser-based Synthetics canary, custom metrics with high-cardinality dimensions, and logging request bodies.
 
@@ -509,21 +509,21 @@ Cost risks to avoid: re-adding CloudWatch Logs for the application, a browser-ba
 
 | Item | Status |
 |---|---|
-| Overall approach, sources of truth, envelope fields, data separation, dashboard + scorecards, alert testing, incident records, audit trails, controlled DB access, backups and drills, reproducible reports | **Confirmed** (D-70); infrastructure parts amended by D-95 |
+| Overall approach, sources of truth, envelope fields, data separation, dashboard + scorecards, alert testing, incident records, audit trails, controlled DB access, backups and drills, reproducible reports | **Confirmed** (D-70, D-95) |
 | First pilot collects only restaurant-level QR opens and menu visits | **Confirmed** (D-23) |
 | Pilot Operations Owner runs weekly reporting and completeness checks | **Confirmed** (D-69) |
-| Company-managed Google account owns the workbook | **Confirmed** (D-72); plan: cheapest verified plan with 2–3 seats, **confirmed** (D-48), price to verify before purchase |
-| Error tracking: application logs only; no Sentry in the pilot | **Confirmed** (D-26, decided R29) |
-| Unique visitors in later stages: device-local first-visit flags, only after legal review | **Confirmed** (D-23 B); legal review is a gate |
-| Log retention 180 days (14 in journald + daily S3 archives, D-95); audit/approvals ≥ 3 years | **Confirmed as working values** (D-49); final values after counsel |
-| Legal review of §9 | **Before scaling**, not before the pilot launch (D-71 amended by D-96, R29) |
+| Company-managed Google account owns the workbook | **Confirmed** (D-72); Workspace with 2 seats and group addresses, set up (D-48) |
+| Error tracking: application logs only; no Sentry in the pilot | **Confirmed** (D-26) |
+| Unique visitors in later stages: device-local first-visit flags, only after legal review | **Confirmed** (D-23); legal review is a gate |
+| Log retention 180 days (14 in journald + daily S3 archives, D-95); audit/approvals ≥ 3 years | **Confirmed as working values** (D-49); counsel before scaling (D-96) |
+| Legal review of §9 | **Before scaling**, not before the pilot launch (D-71) |
 | Out-of-hours emergency contact for S1 alerts: the founder by phone, tested before launch | **Confirmed** (D-47) |
-| Monitoring and alerting (now the §7.2 set), incident procedures, cost tags, monthly cost review, AWS Budgets | **Confirmed** (D-78, amended by D-95) |
+| Monitoring and alerting (the §7.2 set), incident procedures, cost tags, monthly cost review, AWS Budgets | **Confirmed** (D-78) |
 | Language usage and dish-detail browsing answered through interviews only; no such analytics in the first pilot | **Confirmed** (D-23) |
-| Targeted emergency purge and 24 h stale window | **Superseded** by D-95 (no CDN; D-46 amended): corrections by fast update or rollback reach visitors within a minute |
-| Phase-1 cost reductions of D-91 (12 alarms, no custom dashboard) and D-92 (Lambda uptime check, 9 custom metrics, ₹6,000 target) | **Superseded** by D-95, except the uptime check and no custom dashboard |
-| Cost target below ₹4,000/month in total; observability as in §5–§7 | **Confirmed** (D-95, R27; R28) |
-| Logs: 14 days in journald plus daily S3 archives kept 180 days | **Confirmed** (D-95, R27, R28; D-49 working value kept) |
+| Emergency corrections by fast update or rollback, reaching visitors within a minute (no CDN) | **Confirmed** (D-46) |
+| Lambda uptime check every 5 min; no custom dashboard | **Confirmed** (D-92, D-91) |
+| Cost target below ₹4,000/month in total; observability as in §5–§7 | **Confirmed** (D-95) |
+| Logs: 14 days in journald plus daily S3 archives kept 180 days | **Confirmed** (D-95, D-49) |
 
 ## 13. Implementation checklist (F)
 
@@ -560,7 +560,7 @@ Every item is **must-have before the first restaurant goes live** unless marked 
 | # | Task | Verify |
 |---|---|---|
 | F16 | `menuly.co.in/q/{code}` returns 302 with `no-store`; each open logged | Ten test scans → ten `public.qr_redirected` log lines |
-| F17 | Caddy access log in the journal and in the daily archive; 180-day lifecycle on `logs/`, 1 year on `cloudtrail/`; access to `logs/` restricted | Bucket policy and lifecycle reviewed; a test `GetObject` on `logs/` appears in CloudTrail and one on another prefix does not (D-89 amended) |
+| F17 | Caddy access log in the journal and in the daily archive; 180-day lifecycle on `logs/`, 1 year on `cloudtrail/`; access to `logs/` restricted | Bucket policy and lifecycle reviewed; a test `GetObject` on `logs/` appears in CloudTrail and one on another prefix does not (D-89) |
 | F18 | Nightly `ops.traffic_rollup` (recomputes last 3 days) | Rebuild of a past day from the archive matches stored values (report-accuracy check) |
 | F19 | API vs access-log QR-count cross-check | Weekly check runs; difference reported |
 
@@ -570,7 +570,7 @@ Every item is **must-have before the first restaurant goes live** unless marked 
 | F20 | 5-minute Lambda uptime check across all pilot restaurants (D-92) | Check green; failure alarm, a wrong restaurant name and the missing-data case tested |
 | F21 | Hourly propagation probe on the `test` restaurant | `ops_probe_runs` shows p95 ≤ 60 s for 7 days before launch |
 | F22 | Daily reconciliation with all checks in §4.7 | Seeded mismatch (test restaurant) raises the alarm |
-| F23 | Outage behaviour (D-86 superseded by D-95): API stopped → Caddy serves the static error pages; instance stopped → uptime alarm fires | Both cases run once on the rehearsal; screenshots and the alarm email recorded |
+| F23 | Outage behaviour (D-95): API stopped → Caddy serves the static error pages; instance stopped → uptime alarm fires | Both cases run once on the rehearsal; screenshots and the alarm email recorded |
 
 ### 13.6 Reports and scorecards
 | # | Task | Verify |
@@ -590,10 +590,10 @@ Every item is **must-have before the first restaurant goes live** unless marked 
 | F32 | Hourly dumps, pre-migration dump, daily EBS snapshots, monthly long-term copy, S3 versioning | Settings checked; first dump, snapshot and monthly copy present |
 | F33 | Restore drills (§8.4) | Drill records with timings in the runbook |
 | F34 | Weekly Sheets export and monthly GitHub export to the archive | First exports present |
-| F35 | Automatic pause at trial end, closing of restaurant dashboard access after the recovery period (D-04b, R25) and paid-lapse grace (D-04) emit their events and alert the team | Test restaurants with back-dated trial and back-dated paid period: menu pauses at day 30; after recovery the menu stays paused and restaurant sessions are revoked and refused; pauses after 7-day grace; a pilot subscription (D-93) prevents the day-30 pause; events present |
+| F35 | Automatic pause at trial end, closing of restaurant dashboard access after the recovery period (D-04) and paid-lapse grace (D-04) emit their events and alert the team | Test restaurants with back-dated trial and back-dated paid period: menu pauses at day 30; after recovery the menu stays paused and restaurant sessions are revoked and refused; pauses after 7-day grace; a pilot subscription (D-93) prevents the day-30 pause; events present |
 | F35a | Offer start/expiry re-render (D-20) | Test offer with a past `valid_to` disappears from the public snapshot within the propagation target; `offer.window_changed` present |
-| F35b | Out-of-hours S1 path to the founder by phone (D-47, R25): alarm email to the dedicated alert address raises a high-priority push on the founder's phone | Test alarm outside support hours received audibly on the phone and recorded |
-| F36 | Emergency correction path (D-46 amended by D-95): a wrong price fixed by fast update reaches the public menu within 60 s | Timed on the rehearsal with the `test` restaurant |
+| F35b | Out-of-hours S1 path to the founder by phone (D-47): alarm email to the dedicated alert address raises a high-priority push on the founder's phone | Test alarm outside support hours received audibly on the phone and recorded |
+| F36 | Emergency correction path (D-46): a wrong price fixed by fast update reaches the public menu within 60 s | Timed on the rehearsal with the `test` restaurant |
 | F37 | AWS Budgets alert and cost-allocation tags active (D-78) | Test budget threshold notification received |
 
 ### 13.8 Later (not before go-live)

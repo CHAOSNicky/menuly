@@ -2,7 +2,7 @@
 
 Infrastructure code, instance files and runbooks for the phase-1 design in
 [`docs/10-aws-infrastructure-options.md`](../docs/10-aws-infrastructure-options.md)
-(D-95, R27): **one production environment, one EC2 instance, one S3 bucket**,
+(D-95): **one production environment, one EC2 instance, one S3 bucket**,
 total AWS cost below ₹4,000 a month. There is no staging environment.
 
 **Status.** Written and checked without AWS. **Nothing has been applied or

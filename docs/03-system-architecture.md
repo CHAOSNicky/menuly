@@ -1,7 +1,7 @@
 # 03 — System Architecture
 
-**Last updated:** 2026-12-11, after the founder's R27 instruction (lean phase-1 infrastructure below ₹4,000/month, **D-95, confirmed R28**; statuses per `07-decision-register.md`).
-**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision) · **[D-xx]** open decision (`07-decision-register.md`; open: the D-33 entity name and the D-93 pilot terms, both inputs).
+**Last updated:** 2026-12-13. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
+**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision).
 
 ---
 
@@ -9,7 +9,7 @@
 
 **[C]** Go modular monolith (D-57) · React + TypeScript, PostgreSQL, S3 (D-58; CloudFront not used in phase 1, D-95) · AWS `ap-south-1` (D-59) · Redis only on demonstrated need (D-60) · monorepo (D-61) · multi-tenant from day one with a shared database · tenant-aware data access plus RLS · fast mobile public menu · three independently deployable frontends · background processing only where needed · auditable changes.
 
-**Infrastructure (D-95, R27, confirmed R28):** production only, no staging. One EC2 `t4g.small` (single AZ, Elastic IP, no load balancer, no CDN) runs **Caddy** (Let's Encrypt HTTPS, static files, reverse proxy), the Go API and worker as systemd services, and **PostgreSQL 17** on its local Unix socket; one private S3 bucket; SSM Parameter Store for secrets; OpenTofu and GitHub Actions with OIDC. Downtime for deploys and recovery is accepted. Cost verification and technical validation are mandatory gates: V1 **reopened** for D-95, V2–V7 **not completed** (V2–V6 in a pre-launch rehearsal); see [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md). This document describes the application architecture; it does not authorize provisioning.
+**Infrastructure (D-95):** production only, no staging. One EC2 `t4g.small` (single AZ, Elastic IP, no load balancer, no CDN) runs **Caddy** (Let's Encrypt HTTPS, static files, reverse proxy), the Go API and worker as systemd services, and **PostgreSQL 17** on its local Unix socket; one private S3 bucket; SSM Parameter Store for secrets; OpenTofu and GitHub Actions with OIDC. Downtime for deploys and recovery is accepted. Cost verification and technical validation are mandatory gates: V1–V7 **not completed** (V2–V6 in a pre-launch rehearsal); see [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md). This document describes the application architecture; it does not authorize provisioning.
 
 ## 2. System context
 
@@ -47,15 +47,15 @@ All boxes labelled Caddy are one Caddy process on the same EC2 instance (D-95).
 
 | Deployable | Tech | Hosting | Notes |
 |---|---|---|---|
-| `services/api` mode `serve` | Go | systemd service `menuly-api` on the EC2 `t4g.small` instance, `127.0.0.1:8080` (D-95; V1 reopened, V2–V7 not completed) | Stateless HTTP API for all apps; `/health/live` and `/health/ready` (**[C]** D-84) |
+| `services/api` mode `serve` | Go | systemd service `menuly-api` on the EC2 `t4g.small` instance, `127.0.0.1:8080` (D-95; V1–V7 not completed) | Stateless HTTP API for all apps; `/health/live` and `/health/ready` (**[C]** D-84) |
 | `services/api` mode `worker` | Go, same binary | systemd service `menuly-worker` on the same instance, separate Unix user, memory-capped, low CPU priority (D-95; V3 benchmark not completed) | Background jobs on a Postgres-backed queue |
 | `apps/public-menu` | React + TS, Vite | Files on the instance, served by Caddy | Strict size budget; SPA with pre-rendered fallback page (**[C]** D-32) |
 | `apps/restaurant-dashboard` | React + TS, Vite | Files on the instance, served by Caddy | Mobile-first for price/availability and approvals; English and Kannada UI (**[C]** D-28) |
 | `apps/admin-dashboard` | React + TS, Vite | Files on the instance, served by Caddy | Work queues, publishing, photography; English and Kannada UI (**[C]** D-28) |
 | Main website | Static placeholder page | Files on the instance, served by Caddy | **[C]** D-54 |
-| Static error pages (`static/error-pages/`) | Self-contained HTML, no scripts | Served by Caddy when the API does not answer (502/503/504) | **[C]** D-85 (English wording confirmed, R7; translations to follow); hosting amended by D-95 |
+| Static error pages (`static/error-pages/`) | Self-contained HTML, no scripts | Served by Caddy when the API does not answer (502/503/504) | **[C]** D-85 (English wording confirmed; translations reviewed before the pilot) |
 
-The API and worker are one binary with two modes. Every deploy ships one release package (`menuly-<sha>.tar.zst`: the binary, the web apps, the error pages, Caddy and the instance files) through S3 (doc 10 §4.1). There is no public-menu fallback copy: D-86 is superseded by D-95, and while the instance is down the menu is unavailable.
+The API and worker are one binary with two modes. Every deploy ships one release package (`menuly-<sha>.tar.zst`: the binary, the web apps, the error pages, Caddy and the instance files) through S3 (doc 10 §4.1). There is no public-menu fallback copy: while the instance is down the menu is unavailable (D-95).
 
 ## 4. Domains, hosts, routing and cookie boundaries **[C]** D-01, D-03
 
@@ -66,7 +66,7 @@ The API and worker are one binary with two modes. Every deploy ships one release
 | `admin.menuly.co.in` | Internal dashboard | `/api/*` → API; `/*` → admin bundle; AWS WAF deferred (D-95) |
 | `{slug}.menuly.co.in` | Public menus | `/api/public/*` → API; `/media/*` → published renditions on the instance disk; `/*` → public-menu bundle after a host check by the API (retired slugs get a `301`, D-02) |
 
-There are no staging hostnames (D-45 superseded by D-95). `staging` stays a reserved slug. On every host, a `502`, `503` or `504` from the API is replaced by the matching static error page (D-85).
+There are no staging hostnames; `staging` stays a reserved slug. On every host, a `502`, `503` or `504` from the API is replaced by the matching static error page (D-85).
 
 TLS **[R]** (D-95): Caddy obtains Let's Encrypt certificates by the HTTP challenge for `menuly.co.in`, `app.menuly.co.in` and `admin.menuly.co.in`, and **on demand** for each `{slug}.menuly.co.in` on its first visit, only after the API's internal endpoint `/internal/tls/allowed` confirms the slug exists (current or retired). Keys stay on the instance, readable only by the Caddy user (D-87). A CAA record limits issuance to Let's Encrypt and forbids wildcard certificates. Route 53 hosts the zone; `A` records for the apex, `app`, `admin` and `*` point at the Elastic IP. Caddy forwards the original `Host` header to the API; the API listens only on `127.0.0.1`, so no other path can reach it. `/internal/*` is never proxied from outside.
 
@@ -74,12 +74,12 @@ TLS **[R]** (D-95): Caddy obtains Let's Encrypt certificates by the HTTP challen
 1. Session cookies use the `__Host-` prefix (`__Host-menuly_app`, `__Host-menuly_admin`): `Secure`, `HttpOnly`, `Path=/`, **no `Domain` attribute**, so they are host-only and cannot be set or overwritten by any other subdomain.
 2. `SameSite` is not relied on for CSRF protection, because restaurant subdomains are same-site. Every state-changing request needs an exact `Origin` match (`https://app.menuly.co.in` or `https://admin.menuly.co.in`) **and** a custom request header.
 3. Admin and restaurant sessions are separate tables/scopes; an admin session is never valid on `app.` and vice versa.
-3a. `SameSite` values are set deliberately; recommendation (not approved): `Strict` for the admin session, `Lax` for the restaurant session (owners arrive from email links), never `None`.
+3a. `SameSite` values are set deliberately; recommendation (not approved): `Strict` for the admin session, `Lax` for the restaurant session (Owners and Managers arrive from email links), never `None`.
 3b. A request carrying duplicate session-cookie names is treated as unauthenticated; the server reads only the exact `__Host-` names, so cookies tossed from a restaurant subdomain (`Domain=.menuly.co.in` or narrower `Path`) cannot shadow the session.
 3c. Strict CORS: dashboards call the API same-origin, so no `Access-Control-Allow-*` headers are sent by default; any exception is an exact-origin allowlist entry, never a wildcard or a reflected `Origin`.
 3d. Host validation per route group (`admin.` → `/api/admin/*`; `app.` → restaurant APIs; `{slug}.` → `/api/public/*`; apex → `/q/*`), applied to the `Host` header that Caddy forwards; the API listens only on `127.0.0.1`, so it receives traffic only through Caddy.
 4. Public menus never run restaurant-supplied HTML or scripts; all tenant text is escaped; strict CSP on every host.
-5. Slugs are checked against a reserved-word list **[C]** D-02 (`staging` reserved, D-45). Proposed list **[R]**: `www`, `app`, `admin`, `api`, `q`, `static`, `assets`, `cdn`, `img`, `mail`, `email`, `smtp`, `status`, `help`, `support`, `docs`, `blog`, `staging`, `stage`, `dev`, `test`, `demo`, `beta`, `auth`, `login`, `account`, `billing`, `pay`, `menuly`, `security`, `legal`, `privacy`.
+5. Slugs are checked against a reserved-word list **[C]** D-02 (`staging` reserved). Proposed list **[R]**: `www`, `app`, `admin`, `api`, `q`, `static`, `assets`, `cdn`, `img`, `mail`, `email`, `smtp`, `status`, `help`, `support`, `docs`, `blog`, `staging`, `stage`, `dev`, `test`, `demo`, `beta`, `auth`, `login`, `account`, `billing`, `pay`, `menuly`, `security`, `legal`, `privacy`.
 
 ## 5. Backend module structure (Go)
 
@@ -124,11 +124,11 @@ request
  → rate limit (per IP/route; per account on auth endpoints)
  → session authentication (host-specific cookie → session → user)
  → internal users: require completed TOTP for the session
- → Owners with an enrolled TOTP factor: require completed TOTP for the session (D-36, R25)
+ → restaurant users with an enrolled TOTP factor: require completed TOTP for the session (D-36)
  → CSRF: exact Origin match + custom header on unsafe methods
  → tenant resolution: /api/restaurants/{rid}/...
      · restaurant user: active membership(user, rid), and the restaurant's dashboard access not closed
-       (recovery period ended or churned → paused notice only, D-04b, D-31)
+       (recovery period ended or churned → paused notice only, D-04, D-31)
      · internal user: internal access policy (currently "all restaurants"; "assigned only" supported)
      · no access → 404
  → capability check, e.g. catalog.price.update, content.approve, publishing.publish
@@ -142,7 +142,7 @@ request
 - Capabilities are constants in a code registry (`catalog.price.update`, `catalog.availability.update`, `content.draft.edit`, `content.approve`, `content.external_approval.record`, `branding.draft.edit`, `photography.version.upload`, `publishing.publish`, `publishing.rollback`, `members.manage`, …).
 - Roles are rows in `roles` with `role_capabilities`; the predefined Owner/Manager/Staff and internal roles are seeded data. Handlers check capabilities, never role names. Custom roles later = new rows, no code change.
 - Internal access policy is a platform setting (`all_restaurants` now). The `assigned_restaurants` mode uses `internal_restaurant_assignments`, enforced in the same middleware for every endpoint.
-- Capability sets per role: **[C]** D-41 (as amended in R5: Staff update availability and prices) and D-41a (four internal roles: Platform Owner, Menuly Admin, Photographer, Support); see `04-domain-model.md` §6.
+- Capability sets per role: **[C]** D-41 (Owner and Manager hold the same full restaurant access; Staff update availability and prices) and D-41a (four internal roles: Platform Owner, Menuly Admin, Photographer, Support); see `04-domain-model.md` §6.
 
 ### 6.2 Isolation layers
 | Layer | Control |
@@ -159,7 +159,7 @@ DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: colum
 ## 7. Approval, publishing and fast updates **[C]** D-11, D-13, D-62, D-63
 
 ### 7.1 Concepts
-- **Approved revision:** governed content the owner (or the Menuly team, for languages it approves) has approved. Approval never changes the public menu.
+- **Approved revision:** governed content the Owner or a Manager (or the Menuly team, for languages it approves) has approved. Approval never changes the public menu.
 - **Published baseline** (`publications`): created only by an explicit **full publish** by an authorized internal user. It freezes, for every item, which approved revision, photo version and branding revision are published, plus basic fields (D-44). It is internal (never served directly) and immutable.
 - **Public snapshot** (`public_snapshots`): the JSON document customers receive. Always rendered from exactly one baseline plus the current fast-update fields. Immutable and versioned. `restaurants.current_public_snapshot_id` points to the live one.
 
@@ -184,22 +184,22 @@ sequenceDiagram
 ```
 
 - **Fast update** renders from the **current baseline**. Items absent from the baseline are ignored; their price/availability is stored and appears only after a later full publish. It never reads `approved` revisions that are not in the baseline. This is the guarantee behind D-63.
-- **Full publish** shows the publisher a diff (items added/removed, governed fields changed, photos changed, branding changed) and requires confirmation. Scope: all currently approved content, excluding content awaiting owner or Menuly approval **[C]** D-42.
+- **Full publish** shows the publisher a diff (items added/removed, governed fields changed, photos changed, branding changed) and requires confirmation. Scope: all currently approved content, excluding content awaiting Owner, Manager or Menuly approval **[C]** D-42.
 - **Rollback** makes an earlier baseline current and renders a new public snapshot from it with current fast-update fields; the historical snapshots stay stored.
 - **First successful full publish** sets `restaurants.first_published_at` (never changed afterwards) and starts the 30-day trial (D-05).
 - The snapshot builder has one allow-list of public fields, validates against a JSON schema and fails closed (current snapshot stays live).
 
-### 7.3 Caching (D-70; D-46 amended by D-95)
+### 7.3 Caching (D-95; D-46)
 - `GET /api/public/menus/{slug}` **[R]** (the slug in the path must equal the slug of the request host, otherwise 404; checked by the API; no query parameters): `Cache-Control: public, max-age=30` and an `ETag`. There is no CDN and no shared cache: each browser revalidates after 30 s. Propagation target p95 ≤ 60 s (D-65): the worst case is the fast-update debounce (5 s) plus snapshot rendering plus the 30 s browser cache, well under 60 s; the probe (`ops.propagation_probe`) measures it.
-- **Emergency correction (D-46 amended by D-95):** there is no CDN invalidation. A Menuly Admin fixes the content (rollback or fast update); it reaches visitors within about a minute because of the 30 s browser cache. Harmful images: the publication without the image stops referencing it, and the worker removes renditions no published baseline references from the instance disk.
-- **Restaurant emergency path [C] D-94:** publishing stays internal. Out of hours a restaurant hides a wrong or harmful item at once with a fast update (item visibility, Owner and Manager **[R]**; or unavailable with the `hide` display rule, all restaurant roles), which reaches the public menu within the propagation target; Menuly then corrects the content and publishes after Owner approval.
+- **Emergency correction (D-46):** there is no CDN invalidation. A Menuly Admin fixes the content (rollback or fast update); it reaches visitors within about a minute because of the 30 s browser cache. Harmful images: the publication without the image stops referencing it, and the worker removes renditions no published baseline references from the instance disk.
+- **Restaurant emergency path [C] D-94:** publishing stays internal. Out of hours a restaurant hides a wrong or harmful item at once with a fast update (item visibility, Owner and Manager **[R]**; or unavailable with the `hide` display rule, all restaurant roles), which reaches the public menu within the propagation target; Menuly then corrects the content and publishes after Owner or Manager approval.
 - **Slug change [C] D-02:** the old host permanently redirects to the new host. Mechanism **[R]** (D-95): before serving the public-menu app, Caddy asks the API's internal `/internal/host-check` (Caddy `forward_auth`); the API answers `200` for a current slug and `301` with the new host for a retired one, which Caddy returns to the visitor. Old slugs are never reused. Verified in V2.
 - `/q/*`: `Cache-Control: no-store`; every open reaches the API and is logged.
-- **Outage behaviour (D-86 superseded by D-95):** while the instance or the API is down, there is no fallback copy. If the API alone is down, Caddy returns the static error page (D-85); if the whole instance is down, the visitor's browser shows a connection error. Accepted by R27.
+- **Outage behaviour (D-95):** while the instance or the API is down, there is no fallback copy. If the API alone is down, Caddy returns the static error page (D-85); if the whole instance is down, the visitor's browser shows a connection error. Accepted (D-95).
 - Images and bundles: content-hashed, immutable, one-year browser caching.
 - Draft previews: authenticated, `no-store`, never on a public host.
 
-## 8. Media and photography pipeline **[C]** D-66
+## 8. Media and photography pipeline **[C]** D-66, D-99
 
 ```mermaid
 flowchart LR
@@ -219,6 +219,7 @@ flowchart LR
 - On rollback, renditions needed by the restored baseline are copied (idempotent). Unpublished renditions are never copied, so approved-but-unpublished photos cannot be fetched.
 - Accepted input: JPEG, PNG, WebP, HEIC/HEIF; no SVG. Limits **[R]**: 25 MB/file, 50 megapixels. WebP + JPEG renditions at 320/640/1280 px (**[C]** D-30); AVIF only by a later founder decision.
 - Integrity checklist stored on each photo version; publishing a version without a completed checklist is blocked.
+- AI-generated images (D-99) are created outside Menuly and uploaded through the same pipeline with the source `ai_generated`. Every photo version carries its source; both dashboards show it ("AI image" badge, list of items without an original photo); the published snapshot and renditions never carry it, so the public menu shows no AI label. In-app generation is phase 2.
 
 ## 9. Background jobs
 
@@ -231,12 +232,12 @@ Postgres-backed queue (River) **[R]**: transactional enqueue, retries, unique/de
 | `publishing.full_publish` | Publisher confirms (runs build + copy + render) |
 | `publishing.fast_render` | Price/availability change (unique per restaurant, 5 s debounce) |
 | `notify.email` | Invitations, resets, review requests |
-| `notify.price_digest` | Daily 07:00 IST **[R]**: emails each Owner the previous day's price changes made by Staff and Managers, read from the audit log; nothing sent when there were none (**[C]** D-41, R25) |
+| `notify.price_digest` | Daily 07:00 IST **[R]**: emails each Owner the previous day's price changes made by anyone else (Staff, Managers and the Menuly team: Support, Menuly Admin, Platform Owner), read from the audit log; nothing sent when there were none (**[C]** D-41) |
 | `ops.propagation_probe` | Hourly |
 | `ops.reconciliation` | Daily 04:00 IST |
-| `ops.traffic_rollup` | Nightly: daily public-menu request counts from the Caddy access logs (replaces the CDN log roll-up, D-95) |
+| `ops.traffic_rollup` | Nightly: daily public-menu request counts from the Caddy access logs (D-95) |
 | `ops.weekly_report` | Monday 06:00 IST |
-| `billing.trial_dates` | On first publish: records trial dates. Daily: sends reminders before the trial ends; **pauses the public menu automatically at day 30** unless a subscription is recorded (no extensions); at the end of the recovery period closes restaurant users' dashboard access (sessions revoked, login shows a paused notice) and keeps the menu paused (Menuly Admin can reactivate, which restores access; D-04b amended R25); starts a 7-day grace period for a lapsed paid subscription (menu live, owner notices) and then pauses (**[C]** D-04). Each pause renders a paused-state snapshot and is audited |
+| `billing.trial_dates` | On first publish: records trial dates. Daily: sends reminders before the trial ends; **pauses the public menu automatically at day 30** unless a subscription is recorded (no extensions); at the end of the recovery period closes restaurant users' dashboard access (sessions revoked, login shows a paused notice) and keeps the menu paused (a Menuly Admin can reactivate, which restores access; D-04); starts a 7-day grace period for a lapsed paid subscription (menu live, owner notices) and then pauses (**[C]** D-04). Each pause renders a paused-state snapshot and is audited |
 | `publishing.offer_window` | An offer's `valid_from` or `valid_to` passes: renders a new public snapshot from the current baseline so the offer appears or disappears (**[C]** D-20; mechanism **[R]**) |
 
 Failed jobs are visible in the admin dashboard with retry/discard actions.
@@ -247,22 +248,22 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 |---|---|
 | Passwords | Argon2id; minimum length 10 |
 | Internal 2FA **[C]** | TOTP (RFC 6238) mandatory for all internal users; secret encrypted at rest; 10 single-use recovery codes hashed; enrollment forced at first login; recovery by Platform Owner after out-of-band identity check, revoking all sessions; Platform Owner recovery **[C]** D-50 (≥ 2 Platform Owners, offline recovery codes, audited procedure) |
-| Owner 2FA **[C]** D-36 (R25) | Optional TOTP for Owners with the same implementation and 10 recovery codes; once enrolled, required at every Owner login; recovery by a Platform Owner after an out-of-band identity check, revoking all sessions **[R]** |
+| Restaurant 2FA **[C]** D-36 | Optional TOTP for every restaurant user (Owner, Manager, Staff) with the same implementation and 10 recovery codes; once enrolled, required at every login of that user; recovery by a Platform Owner after an out-of-band identity check, revoking all sessions **[R]** |
 | Sessions | Random 256-bit token, SHA-256 stored; idle and absolute timeouts (admin 12 h absolute); revocation on password/2FA change |
 | Cookies **[C]** | `__Host-` prefix, Secure, HttpOnly, host-only, separate per app |
 | CSRF | Per-session CSRF token + exact Origin allow-list + custom header (SameSite not relied on) |
-| Rate limiting **[C]** | In-process token buckets + DB login-failure counters; AWS WAF deferred (D-24, D-95: no CDN to attach it to) |
+| Rate limiting **[C]** | In-process token buckets + DB login-failure counters; AWS WAF deferred (D-95: no CDN to attach it to) |
 | Uploads | §8 |
-| Secrets D-24b, D-87, D-95 | SSM Parameter Store `SecureString` (AWS-managed key); never in the repository (CI `make secrets-scan` rejects private keys). TLS keys: generated and kept by Caddy on the instance, readable only by the Caddy user (D-95; D-24c superseded) |
-| IAM (D-95; D-81 superseded) | One narrow instance role shared by the API and worker (accepted risk, doc 10 §7); separate Unix users and systemd sandboxing; instance metadata hop limit 1; API presigns only to `quarantine/`; worker writes renditions and published images |
+| Secrets D-87, D-95 | SSM Parameter Store `SecureString` (AWS-managed key); never in the repository (CI `make secrets-scan` rejects private keys). TLS keys: generated and kept by Caddy on the instance, readable only by the Caddy user (D-95) |
+| IAM (D-95) | One narrow instance role shared by the API and worker (accepted risk, doc 10 §7); separate Unix users and systemd sandboxing; instance metadata hop limit 1; API presigns only to `quarantine/`; worker writes renditions and published images |
 | Transport | HTTPS only, HSTS (`includeSubDomains` once all subdomains are HTTPS) |
 | Headers | Strict CSP; `X-Content-Type-Options`; `Referrer-Policy`; `frame-ancestors 'none'` on dashboards |
 | Logging | No passwords, tokens, cookies, links, request bodies |
 | Audit | Append-only `audit_logs`; CloudTrail; PostgreSQL connection logs in journald; break-glass procedure (doc 09) |
-| AWS account (D-80 amended by D-95) | One account with one production environment; root account with hardware/app MFA, no root access keys; human access via IAM Identity Center with MFA; instance access only through Session Manager (no SSH) |
+| AWS account (D-95, D-98) | One account with one production environment; root account with hardware/app MFA, no root access keys; human access via IAM Identity Center with MFA; instance access only through Session Manager (no SSH) |
 
 ## 11. AI integration (later stage)
-Unchanged design: provider-agnostic `Extractor`/`Translator` interfaces, versioned prompts, raw outputs stored, nothing auto-applies or auto-publishes. Not part of the thin release (D-29). The provider is chosen by a bake-off on real menus (**[C]** D-25); until then the team drafts translations.
+Design: provider-agnostic `Extractor`/`Translator` interfaces, versioned prompts, raw outputs stored, nothing auto-applies or auto-publishes. Not part of the thin release (D-29). The provider is chosen by a bake-off on real menus (**[C]** D-25); until then the team drafts translations.
 
 ## 12. API conventions **[R]**
 REST + JSON, contract-first OpenAPI 3.1 with generated TS client and Go types; RFC 9457 errors; `version`/`If-Match` optimistic concurrency; cursor pagination; idempotency keys on uploads and publish.
@@ -278,14 +279,14 @@ REST + JSON, contract-first OpenAPI 3.1 with generated TS client and Go types; R
 | Media/photos | `POST .../uploads`, `POST .../uploads/{id}/complete`, `/api/admin/.../photo-jobs`, `.../photo-tasks/{id}/versions` |
 | Publishing (admin) | `GET /api/admin/restaurants/{rid}/publish-preview` (diff), `POST .../publications`, `POST .../publications/{id}/rollback` |
 | Public | `GET /api/public/menus/{slug}` **[R]**, `GET /q/{code}` |
-| Languages | `PUT .../language-approvers` (owner-selected languages, audited; D-51), translation CRUD and approvals |
+| Languages | `PUT .../language-approvers` (restaurant-selected languages, audited; D-51), translation CRUD and approvals |
 | QR | `GET .../qr?format=png` or `?format=svg` |
 
 ## 13. Frontend architecture
-Unchanged: Vite + React + TS apps; shared packages `api-client`, `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for owners; managers see "Submit for approval"; Staff see only availability and price screens (**[C]** D-41). Both dashboards ship English and Kannada UI strings through the `i18n` package, with a language switch per user (**[C]** D-28). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53), an offers section (D-20) and a footer "Powered by Menuly" mark (D-38); indexing follows the per-restaurant setting, and paused or unpublished menus send `noindex` (D-34).
+Vite + React + TS apps; shared packages `api-client`, `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for Owners and Managers; Staff see only availability and price screens (**[C]** D-41). Both dashboards ship English and Kannada UI strings through the `i18n` package, with a language switch per user (**[C]** D-28). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53), an offers section (D-20) and a footer "Powered by Menuly" mark (D-38); indexing follows the per-restaurant setting, and paused or unpublished menus send `noindex` (D-34).
 
 ## 14. Infrastructure
-D-95 (R27, confirmed R28) and the AWS operations decisions D-74–D-79 as amended by it are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory validation gates V1–V7 (V1 reopened for D-95; V2–V7 not completed). Environments: `local` (docker compose: Postgres, SeaweedFS as S3-compatible storage for local development and integration tests only, **[C]** D-88; Mailpit) and `production`; no staging (D-95). Recovery: hourly `pg_dump` to S3 kept 14 days and daily EBS snapshots kept 7, RPO ≤ 1 h, RTO ≤ 4 h (D-27 amended). Deployment: a release package with its SHA-256 in S3, run by the SSM document `Menuly-Deploy` after manual production approval; migrations (expand/contract, D-75) run before the switch; readiness is required within 60 s, otherwise the previous release is restored automatically; a few seconds of downtime per deploy is accepted (D-82 superseded). Recovery from instance failure: EC2 automatic recovery, a reboot alarm and a rebuild runbook (`infra/README.md`).
+D-95 and the AWS operations decisions D-74–D-78 are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory validation gates V1–V7 (not completed). Environments: `local` (docker compose: Postgres, SeaweedFS as S3-compatible storage for local development and integration tests only, **[C]** D-88; Mailpit) and `production`; no staging (D-95). Recovery: hourly `pg_dump` to S3 kept 14 days and daily EBS snapshots kept 7, RPO ≤ 1 h, RTO ≤ 4 h (D-27). Deployment: a release package with its SHA-256 in S3, run by the SSM document `Menuly-Deploy` after manual production approval; migrations (expand/contract, D-75) run before the switch; readiness is required within 60 s, otherwise the previous release is restored automatically; a few seconds of downtime per deploy is accepted. Recovery from instance failure: EC2 automatic recovery, a reboot alarm and a rebuild runbook (`infra/README.md`).
 
 ## 15. Observability and operations
 See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
@@ -300,8 +301,3 @@ See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
 | Microservices | A module needs independent scaling or ownership |
 | SSR server | Public menu misses the performance budget |
 | Per-tenant database | A tenant requires contractual isolation |
-
-## 17. Architecture decision records
-**Status:** written (R25) in [`adr/`](adr/README.md). Each ADR records which parts are founder-confirmed and which are technical recommendations (**[R]**).
-
-[ADR-001](adr/ADR-001-modular-monolith.md) modular monolith (API/worker modes) · [ADR-002](adr/ADR-002-tenant-isolation.md) tenant isolation · [ADR-003](adr/ADR-003-baselines-snapshots-fast-updates.md) baselines, public snapshots and fast updates · [ADR-004](adr/ADR-004-governed-content-approvals.md) governed content and approvals (incl. external) · [ADR-005](adr/ADR-005-postgres-job-queue.md) Postgres job queue · [ADR-006](adr/ADR-006-sessions-cookies-csrf.md) sessions, cookies and CSRF on a shared parent domain · [ADR-007](adr/ADR-007-capability-authorization.md) capability authorization · [ADR-008](adr/ADR-008-media-storage-image-release.md) media storage and publish-time image release · [ADR-009](adr/ADR-009-qr-redirect.md) QR redirect · [ADR-010](adr/ADR-010-infrastructure.md) infrastructure · [ADR-011](adr/ADR-011-openapi-contract-first.md) OpenAPI contract-first.
