@@ -343,7 +343,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 ## Handoff
 
 - **Goal:** T4 platform core (doc 06 row T4).
-- **Status:** build and review phases complete. Build: Tasks 0–10 (see Progress). Review: `security-reviewer` (no critical or high finding; fixes in `4ed2c5c`), `/code-review low` (1 finding, fixed in `8f13161`: the worker stops when River or its health server ends early), `spec-reviewer` (no blocker; fixes in `3c50266`, `f705ddf`, `bd8662f`). Final full run: `make check` passes; `go test -race ./...` with `MENULY_TEST_DATABASE_URL` passes with no test skipped; `menuly db roles`, `migrate up` and `rlscheck` pass on a fresh local database.
+- **Status:** build, review and close phases complete. Build: Tasks 0–10 (see Progress). Review: `security-reviewer` (no critical or high finding; fixes in `4ed2c5c`), `/code-review low` (1 finding, fixed in `8f13161`: the worker stops when River or its health server ends early), `spec-reviewer` (no blocker; fixes in `3c50266`, `f705ddf`, `bd8662f`). Final full run: `make check` passes; `go test -race ./...` with `MENULY_TEST_DATABASE_URL` passes with no test skipped; `menuly db roles`, `migrate up` and `rlscheck` pass on a fresh local database.
 - **Founder decisions in the review:**
   1. Every tenant table has a `migrator_all` policy for `app_migrator` (FORCE subjects the owner to RLS; without it a backfill changed no row). Migration `00003_migrator_policies.sql`; `rlscheck` requires the policy; doc 05 §2 updated.
   2. `migration.applied` is built in T13 (doc 06 row T13, doc 09 §4.10).
@@ -365,4 +365,4 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
   8. The graceful-shutdown test checks `Ready` through the health object after cancel, because the listener closes at once.
 - **First deploy:** run _Deploy_ **twice** for the first T4 release (the instance's bootstrap `menuly-deploy` predates `menuly-db-setup`; the first run stops at the migration, switches nothing; documented in `infra/README.md`).
 - **Founder:** open a pull request when ready so CI runs. Kannada strings: none (no dashboard screens in T4).
-- **Next action:** close phase on Opus at `medium` (doc 13 §6.6): `/clear`, `/start T4`; then update doc 00 §0 and doc 06 (T4 done, with the exit-check evidence), push.
+- **Next action:** T4 is closed (doc 00 §0 and doc 06 updated). The founder opens the pull request so CI runs; T5 starts with `/start T5` after the founder's go-ahead.
