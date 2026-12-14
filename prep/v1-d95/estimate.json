@@ -1,0 +1,133 @@
+{
+  "Name": "My Estimate",
+  "Total Cost": {
+    "monthly": "20.10",
+    "upfront": "0.00",
+    "12 months": "241.20"
+  },
+  "Metadata": {
+    "Currency": "USD",
+    "Locale": "en_US",
+    "Created On": "12/14/2026",
+    "Legal Disclaimer": "AWS Pricing Calculator provides only an estimate of your AWS fees and doesn't include any taxes that might apply. Your actual fees depend on a variety of factors, including your actual usage of AWS services.",
+    "Share Url": "https://calculator.aws/#/estimate?id=1a261765ba31973228f758c7c1618e8739abe298"
+  },
+  "Groups": {
+    "Services": [
+      {
+        "Service Name": "Amazon EC2 ",
+        "Description": "Menuly t4g.small with 1-year EC2 Instance Savings Plan",
+        "Region": "Asia Pacific (Mumbai)",
+        "Status": "",
+        "Service Cost": {
+          "monthly": "14.11",
+          "upfront": "0.00",
+          "12 months": "169.29"
+        },
+        "Properties": {
+          "Tenancy": "Shared Instances",
+          "Operating system": "Linux",
+          "Workload": "Consistent, Number of instances: 1",
+          "Advance EC2 instance": "t4g.small",
+          "Pricing strategy": "EC2 Instance Savings Plans 1yr  No Upfront",
+          "Enable monitoring": "disabled",
+          "EBS Storage amount": "30 GB",
+          "DT Inbound: Not selected": "0 tb_month",
+          "DT Outbound: Internet": "36 gb_month",
+          "DT Intra-Region:": "0 tb_month"
+        }
+      },
+      {
+        "Service Name": "Public IPv4 Address",
+        "Description": "Elastic IP of the instance (public IPv4, 730 h)",
+        "Region": "Asia Pacific (Mumbai)",
+        "Status": "",
+        "Service Cost": {
+          "monthly": "3.65",
+          "upfront": "0.00",
+          "12 months": "43.80"
+        },
+        "Properties": {
+          "Number of In-use public IPv4 addresses": "1"
+        }
+      },
+      {
+        "Service Name": "S3 Standard",
+        "Description": "One bucket: photos, dumps, logs, releases (34 GB)",
+        "Region": "Asia Pacific (Mumbai)",
+        "Status": "",
+        "Service Cost": {
+          "monthly": "1.08",
+          "upfront": "0.00",
+          "12 months": "12.96"
+        },
+        "Properties": {
+          "S3 Standard storage": "34 GB per month",
+          "PUT, COPY, POST, LIST requests to S3 Standard": "30000",
+          "GET, SELECT, and all other requests from S3 Standard": "200000"
+        }
+      },
+      {
+        "Service Name": "Data Transfer",
+        "Description": "One bucket: photos, dumps, logs, releases (34 GB)",
+        "Region": "Asia Pacific (Mumbai)",
+        "Status": "",
+        "Service Cost": {
+          "monthly": "0.00",
+          "upfront": "0.00",
+          "12 months": "0.00"
+        },
+        "Properties": {}
+      },
+      {
+        "Service Name": "Amazon Route 53",
+        "Description": "Hosted zone menuly.co.in and queries",
+        "Region": "Asia Pacific (Mumbai)",
+        "Status": "",
+        "Service Cost": {
+          "monthly": "0.60",
+          "upfront": "0.00",
+          "12 months": "7.20"
+        },
+        "Properties": {
+          "Hosted Zones": "1"
+        }
+      },
+      {
+        "Service Name": "Amazon CloudWatch",
+        "Description": "1 custom metric, 3 alarms, uptime function logs",
+        "Region": "Asia Pacific (Mumbai)",
+        "Status": "",
+        "Service Cost": {
+          "monthly": "0.67",
+          "upfront": "0.00",
+          "12 months": "8.01"
+        },
+        "Properties": {
+          "Number of mobile OTEL events and spans or spans per visit": "70",
+          "Mobile sampling rate": "1",
+          "Number of Metrics (includes detailed and custom metrics)": "1",
+          "Number of Standard Resolution Alarm Metrics": "3",
+          "Standard Logs: Data Ingested": "0.1 GB"
+        }
+      },
+      {
+        "Service Name": "AWS Lambda",
+        "Description": "Uptime check every 5 min (8,640 invocations)",
+        "Region": "Asia Pacific (Mumbai)",
+        "Status": "",
+        "Service Cost": {
+          "monthly": "0.00",
+          "upfront": "0.00",
+          "12 months": "0.00"
+        },
+        "Properties": {
+          "Architecture": "x86",
+          "Invoke Mode": "Buffered",
+          "Amount of ephemeral storage allocated": "512 MB",
+          "Number of requests": "8640 per month"
+        }
+      }
+    ]
+  }
+}

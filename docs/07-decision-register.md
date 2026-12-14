@@ -155,7 +155,7 @@
 
 | Gate | Validation | When | Status |
 |---|---|---|---|
-| V1 | The D-95 estimate entered in the AWS Pricing Calculator for `ap-south-1` and accepted by the founder (below ₹4,000 a month including GST; evidence in `prep/v1-d95/`) | Before the first `tofu apply` | Not completed |
+| V1 | The D-95 estimate entered in the AWS Pricing Calculator for `ap-south-1` and accepted by the founder (below ₹4,000 a month including GST; evidence in `prep/v1-d95/`) | Before the first `tofu apply` | **Passed** 2026-12-14: ≈ ₹2,380 a month with GST, accepted by the founder |
 | V2 | Technical validation (doc 10 §6) | Pre-launch rehearsal, after the first apply | Not completed |
 | V3 | Benchmark on `t4g.small` with PostgreSQL on the instance: D-83 targets, QR-4 page budget, memory | Pre-launch rehearsal | Not completed |
 | V4 | Recovery: reboot, EC2 automatic recovery, full rebuild with OpenTofu and restore within the 4 h RTO, Caddy certificate issuance (doc 10 §4.3) | Pre-launch rehearsal (T14) | Not completed |

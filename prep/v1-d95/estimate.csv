@@ -1,0 +1,20 @@
+﻿Estimate summary
+Upfront cost,Monthly cost,Total 12 months cost,Currency
+0,20.1,241.20,USD
+,,* Includes upfront cost
+
+
+Detailed Estimate
+Group hierarchy,Region,Description,Service,Upfront,Monthly,First 12 months total,Currency,Status,Configuration summary
+My Estimate,Asia Pacific (Mumbai),Menuly t4g.small with 1-year EC2 Instance Savings Plan,Amazon EC2 ,0,14.107800000000001,169.29,USD,,"Tenancy (Shared Instances), Operating system (Linux), Workload (Consistent, Number of instances: 1), Advance EC2 instance (t4g.small), Pricing strategy (EC2 Instance Savings Plans 1yr  No Upfront), Enable monitoring (disabled), EBS Storage amount (30 GB), DT Inbound: Not selected (0 tb_month), DT Outbound: Internet (36 gb_month), DT Intra-Region: (0 tb_month)"
+My Estimate,Asia Pacific (Mumbai),"Elastic IP of the instance (public IPv4, 730 h)",Public IPv4 Address,0,3.65,43.80,USD,,Number of In-use public IPv4 addresses (1)
+My Estimate,Asia Pacific (Mumbai),"One bucket: photos, dumps, logs, releases (34 GB)",S3 Standard,0,1.08,12.96,USD,,"S3 Standard storage (34 GB per month), PUT, COPY, POST, LIST requests to S3 Standard (30000), GET, SELECT, and all other requests from S3 Standard (200000)"
+My Estimate,Asia Pacific (Mumbai),"One bucket: photos, dumps, logs, releases (34 GB)",Data Transfer,0,0,0.00,USD,,
+My Estimate,Asia Pacific (Mumbai),Hosted zone menuly.co.in and queries,Amazon Route 53,0,0.6,7.20,USD,,Hosted Zones (1)
+My Estimate,Asia Pacific (Mumbai),"1 custom metric, 3 alarms, uptime function logs",Amazon CloudWatch,0,0.66745,8.01,USD,,"Number of mobile OTEL events and spans or spans per visit (70), Mobile sampling rate (1), Number of Metrics (includes detailed and custom metrics) (1), Number of Standard Resolution Alarm Metrics (3), Standard Logs: Data Ingested (0.1 GB)"
+My Estimate,Asia Pacific (Mumbai),"Uptime check every 5 min (8,640 invocations)",AWS Lambda,0,0,0.00,USD,,"Architecture (Arm), Architecture (x86), Invoke Mode (Buffered), Amount of ephemeral storage allocated (512 MB), Number of requests (8640 per month)"
+
+
+
+Acknowledgement
+"* AWS Pricing Calculator provides only an estimate of your AWS fees and doesn't include any taxes that might apply. Your actual fees depend on a variety of factors, including your actual usage of AWS services."
