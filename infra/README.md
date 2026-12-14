@@ -5,11 +5,10 @@ Infrastructure code, instance files and runbooks for the phase-1 design in
 (D-95): **one production environment, one EC2 instance, one S3 bucket**,
 total AWS cost below ₹4,000 a month. There is no staging environment.
 
-**Status.** Written and checked without AWS. **Nothing has been applied or
-provisioned.** Applying waits for T1 (P7 AWS account, P8 domain) and P9 (the
-protected GitHub `production` environment). The AWS workflows stay inactive
-until the repository variable `AWS_ACCOUNT_ID` is set. No validation gate
-(V1–V7) is passed by this code.
+**Status.** Both stacks are applied (2026-12-14); each stack's state lives in
+the state bucket. The repository variables `AWS_ACCOUNT_ID` and
+`MENULY_INSTANCE_ID` are set, so _Release_ runs on every push to `main`. No
+release is deployed yet. Of the validation gates only V1 is passed.
 
 ## Layout
 
@@ -63,9 +62,12 @@ An administrator signed in through IAM Identity Center with MFA (D-74) runs
 each step after reviewing `tofu plan`. Commit each stack's provider lock file
 (`.terraform.lock.hcl`) with its first apply.
 
-1. **Bootstrap.** `stacks/bootstrap` with local state, then add an `s3`
-   backend block and run `tofu init -migrate-state`. Delete the local state
-   file afterwards; it never goes into the repository.
+1. **Bootstrap.** `stacks/bootstrap`. Its state lives in the bucket it
+   creates, under `bootstrap/terraform.tfstate`
+   (`tofu init -backend-config="bucket=menuly-tfstate-<account>"`). In a new
+   account, remove the `s3` backend block for the first apply, then restore
+   it and run `tofu init -migrate-state` with the same `-backend-config`.
+   Delete the local state file afterwards; it never goes into the repository.
 2. **Uptime function package.** `make uptime-lambda`.
 3. **Production.** `stacks/production` with
    `-backend-config="bucket=menuly-tfstate-<account>"` and the variables
@@ -109,7 +111,9 @@ branch only, upload to `releases/`); _Deploy_ assumes
 ## Runbooks
 
 All instance work happens through **SSM Session Manager** (`aws ssm
-start-session --target <instance id>`); port 22 is closed.
+start-session --target <instance id>`); port 22 is closed. The AWS CLI needs
+the Session Manager plugin for this (`session-manager-plugin`, installed
+separately from the AWS documentation).
 
 ### Deploy and rollback
 
