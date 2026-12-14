@@ -81,6 +81,10 @@ Technical choices **[R]** (recommendations, not founder decisions):
 | `cmd/menuly/main.go` | modes; shutdown constant 10 s |
 | `infra/instance/bin/menuly-db-setup` | pg_hba, pg_ident, reload, `menuly db roles` |
 | `infra/instance/bin/menuly-deploy`, `menuly-restore`, `stacks/production/user-data.sh.tftpl`, `infra/README.md` | call `menuly-db-setup`; record `release.deployed`; restore as `app_migrator` |
+| `services/api/tools/go.mod`, `sqlc.yaml` | sqlc as a tool, outside the application's `go.mod` |
+| `infra/instance/systemd/menuly-worker.service` | `User=menuly-worker`, `Group=menuly` |
+| `infra/scripts/test-db-setup.sh` | shell test of `menuly-db-setup`, run by `check.sh` |
+| `docs/03`, `05`, `06`, `10` | updated in the same commit as the code (design notes) |
 | `.github/workflows/ci.yml`, `Makefile` | `db roles` before migrations; integration tests over all packages; `sqlc diff` |
 
 ---
@@ -339,6 +343,6 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 ## Handoff
 
 - **Goal:** T4 platform core (doc 06 row T4).
-- **Status:** plan phase. `spec-reviewer` ran on 2026-12-14: 2 High, 5 Medium and 15 Low findings, all folded into this plan (River job RLS policy, separate Unix users and mappings, per-route loopback guard, `migration.applied` left out of T4, goose table ownership, documents to update, kin-openapi 3.1 check first, and the Low items). The plan awaits the founder's approval. Task 0 (release build fix) is done in `0964a96`.
+- **Status:** plan phase. `spec-reviewer` ran on 2026-12-14: 2 High, 5 Medium and 15 Low findings, all folded into this plan (River job RLS policy, separate Unix users and mappings, per-route loopback guard, `migration.applied` left out of T4, goose table ownership, documents to update, kin-openapi 3.1 check first, and the Low items). The founder approved the plan on 2026-12-14, after checking that every review finding is in it. Task 0 (release build fix) is done in `0964a96`.
 - **Decisions made:** design notes 1–4, by the founder on 2026-12-14.
-- **Next action:** the founder approves the plan; then `/handoff`, `/clear`, `/model sonnet`, `/effort high`, `/start T4` for the build.
+- **Next action:** build phase, Task 1: `/clear`, `/model sonnet`, `/effort high`, `/start T4`.
