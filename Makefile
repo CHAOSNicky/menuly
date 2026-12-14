@@ -57,7 +57,7 @@ secrets-scan:
 security-check:
 	zizmor --offline --persona regular .github/
 	pnpm audit --audit-level low
-	checkov --quiet --compact --framework terraform --directory infra/
+	checkov --quiet --compact --skip-download --framework terraform --directory infra/
 
 go-check: go-lint go-test
 

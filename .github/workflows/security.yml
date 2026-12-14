@@ -1,0 +1,70 @@
+# Security scans (doc 13 §3.10): workflow audit, npm advisories, IaC scan.
+#
+# Runs on every pull request, every push to main and weekly, because new
+# advisories appear without any code change. No path filters: a required
+# check skipped by a path filter stays pending and blocks the merge.
+# Tools are pinned and run with pipx (preinstalled on ubuntu-24.04), so no
+# new third-party action is needed; Makefile `security-check` runs the same.
+name: Security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * 1" # Mondays 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZIZMOR_VERSION: "1.33.1"
+  CHECKOV_VERSION: "3.4.15"
+
+jobs:
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Audit GitHub Actions workflows
+        env:
+          # Read-only token for online audits (impostor commits, known-vulnerable actions).
+          GH_TOKEN: ${{ github.token }}
+        run: pipx run "zizmor==${ZIZMOR_VERSION}" --persona regular --format github .github/
+
+  pnpm-audit:
+    name: pnpm audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Known vulnerabilities in npm dependencies (pnpm-lock.yaml)
+        run: pnpm audit --audit-level low
+
+  checkov:
+    name: Checkov
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan the OpenTofu code in infra/ (no AWS access)
+        run: >-
+          pipx run --spec "checkov==${CHECKOV_VERSION}" checkov
+          --quiet --compact --skip-download --framework terraform --directory infra/
