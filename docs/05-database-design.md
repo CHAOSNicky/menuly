@@ -183,6 +183,8 @@ CREATE TABLE restaurants (
   CHECK (status <> 'churned' OR dashboard_access = 'none')
 );
 -- Tenant root: RLS policy uses id = app_current_restaurant(). A trigger rejects changing first_published_at once set.
+-- T4 creates the columns id, slug, display_name, kind, status, created_at, updated_at and version, with the checks above;
+-- the other columns and the triggers are added by expand migrations in T5 and T6.
 
 CREATE TABLE reserved_slugs (slug text PRIMARY KEY, reason text);   -- seeded from doc 03 §4
 
@@ -905,6 +907,8 @@ CREATE INDEX ON audit_logs (event_name, occurred_at DESC);
 CREATE INDEX ON audit_logs (target_type, target_id);
 REVOKE UPDATE, DELETE ON audit_logs FROM app_tenant, app_platform;
 ```
+
+Row-level security is enabled and forced on `audit_logs`. `app_tenant` has `INSERT` only, under the policy `restaurant_id = app_current_restaurant()` (a tenant transaction can write its own restaurant's events, never a platform event). `app_platform` has `SELECT, INSERT` (BYPASSRLS, no policy). `app_readonly` has `SELECT` with a policy `USING (true)`. `app_public` has no access.
 
 ### 3.11a Pilot operations tables (internal, no personal data)
 
