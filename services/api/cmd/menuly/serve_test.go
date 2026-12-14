@@ -24,7 +24,7 @@ func TestShutdownTimeoutIs10s(t *testing.T) {
 // the cancel function and the channel that receives serveUntil's result.
 func startServer(t *testing.T, handler http.Handler, h *health.Health, timeout time.Duration) (string, context.CancelFunc, <-chan error) {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,6 +35,14 @@ func startServer(t *testing.T, handler http.Handler, h *health.Health, timeout t
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	go func() { done <- serveUntil(ctx, srv, ln, h, timeout, logger) }()
 	return ln.Addr().String(), cancel, done
+}
+
+func get(ctx context.Context, url string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	return http.DefaultClient.Do(req)
 }
 
 func testHandler(h *health.Health, delay time.Duration) http.Handler {
@@ -55,7 +63,7 @@ func TestServeUntilStopsAtDeadline(t *testing.T) {
 	addr, cancel, done := startServer(t, testHandler(h, 5*time.Second), h, 200*time.Millisecond)
 
 	go func() {
-		resp, err := http.Get("http://" + addr + "/slow") //nolint:noctx // test request
+		resp, err := get(context.Background(), "http://"+addr+"/slow")
 		if err == nil {
 			_ = resp.Body.Close()
 		}
@@ -68,7 +76,7 @@ func TestServeUntilStopsAtDeadline(t *testing.T) {
 	deadline := time.Now().Add(time.Second)
 	for {
 		rec := httptest.NewRecorder()
-		h.Ready(rec, httptest.NewRequest(http.MethodGet, "/health/ready", nil))
+		h.Ready(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/health/ready", nil))
 		if rec.Code == http.StatusServiceUnavailable {
 			break
 		}
@@ -97,7 +105,7 @@ func TestServeUntilDrainsQuickRequests(t *testing.T) {
 
 	status := make(chan int, 1)
 	go func() {
-		resp, err := http.Get("http://" + addr + "/slow") //nolint:noctx // test request
+		resp, err := get(context.Background(), "http://"+addr+"/slow")
 		if err != nil {
 			status <- 0
 			return

@@ -108,7 +108,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 
 	h := health.New(logger, readinessTimeout, checks...)
 	srv := httpserver.New(cfg.HTTPAddr, logger, h)
-	ln, err := net.Listen("tcp", cfg.HTTPAddr)
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.HTTPAddr)
 	if err != nil {
 		return err
 	}
