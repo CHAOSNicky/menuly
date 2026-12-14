@@ -1,0 +1,6 @@
+# zizmor configuration (security.yml). The Dependabot cooldown of 3 days is
+# decided (D-76; doc 13 §2.2), so the audit checks for at least 3, not 7.
+rules:
+  dependabot-cooldown:
+    config:
+      days: 3

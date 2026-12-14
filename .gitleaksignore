@@ -1,0 +1,3 @@
+# False positives in deleted files: key algorithm names, not secrets (EC256, EC_prime256v1).
+6e5b485b7b10254429b4a0e4a03e0aa3da49a6ef:infra/ops/internal/origincert/acme.go:generic-api-key:44
+d58cbd17e1c839f515e3614e055efee27b5384bc:infra/modules/environment/certificates.tf:generic-api-key:9
