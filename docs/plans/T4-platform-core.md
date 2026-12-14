@@ -338,7 +338,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | 7 River and worker | done (7 jobs tests; worker health 200, SIGTERM stop ~5 ms idle; lint) | see git log |
 | 8 TLS ask endpoint | done (tenancy + httpserver tests, fuzz 30 s clean, `make sqlc-check`, lint, `pnpm openapi:lint`) | see git log |
 | 9 Release events | done (3 cmd tests, exit 64 checked by hand, lint) | see git log |
-| 10 Instance wiring | open | |
+| 10 Instance wiring | done (`make infra-check` passes incl. test-db-setup.sh; local end to end: db roles, migrate up, event release-deployed) | see git log |
 
 ## Handoff
 

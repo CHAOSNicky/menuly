@@ -18,10 +18,17 @@ aws s3 cp --only-show-errors "s3://$MENULY_BUCKET/$want" "$tmp/menuly.dump"
 chmod 0644 "$tmp/menuly.dump"
 chmod 0755 "$tmp"
 
+# The roles and the peer mappings come first: the new database is owned by
+# app_migrator and the dump's grants name the application roles.
+bin=/opt/menuly/current/bin/menuly
+[ -x "$bin" ] || { echo "no release is deployed ($bin); run menuly-deploy first" >&2; exit 1; }
+/usr/local/sbin/menuly-db-setup "$bin"
+
 systemctl stop menuly-api menuly-worker
 runuser -u postgres -- dropdb --if-exists menuly
-runuser -u postgres -- createdb -O menuly menuly
-runuser -u postgres -- pg_restore --no-owner --role=menuly --exit-on-error -d menuly "$tmp/menuly.dump"
+runuser -u postgres -- createdb -O app_migrator menuly
+runuser -u postgres -- pg_restore --no-owner --role=app_migrator --exit-on-error -d menuly "$tmp/menuly.dump"
+/usr/local/sbin/menuly-db-setup "$bin"
 aws s3 sync --only-show-errors --delete "s3://$MENULY_BUCKET/media/published/" /var/lib/menuly/media/
 chown -R menuly:menuly /var/lib/menuly/media
 systemctl start menuly-api menuly-worker

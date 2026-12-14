@@ -3,7 +3,7 @@
 # `make infra-check`. Needs no AWS credentials and touches no AWS resources.
 #   1. OpenTofu format and validate of every stack (no backend).
 #   2. shellcheck of the scripts, of the instance scripts and of the rendered
-#      user data.
+#      user data; the shell test of menuly-db-setup.
 #   3. SSM documents: schema 2.2, an allowedPattern on every parameter, only
 #      parameter references in braces.
 #   4. The Caddyfile, if a caddy binary is on PATH (CI builds one).
@@ -35,6 +35,9 @@ done
 
 echo "== shellcheck"
 shellcheck scripts/*.sh instance/bin/*
+
+echo "== menuly-db-setup"
+scripts/test-db-setup.sh
 
 # EC2 refuses security group and rule descriptions with other characters
 # (InvalidParameterValue at apply time; tofu validate does not catch it).

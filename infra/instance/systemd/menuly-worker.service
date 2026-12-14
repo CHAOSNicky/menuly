@@ -6,7 +6,8 @@ Requires=postgresql.service
 
 [Service]
 Type=simple
-User=menuly
+# Its own user, mapped to app_platform only (menuly-db-setup, D-95).
+User=menuly-worker
 Group=menuly
 EnvironmentFile=/etc/menuly/menuly.env
 # Its own health listener; the API uses 127.0.0.1:8080.

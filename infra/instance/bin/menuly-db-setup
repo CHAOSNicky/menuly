@@ -1,0 +1,68 @@
+#!/bin/bash
+# menuly-db-setup <path to the menuly binary>: database roles and the peer
+# mappings that let the operating-system users connect as them (D-95).
+# Run as root by menuly-deploy (before the migrations) and by menuly-restore.
+# Safe to run any number of times: files are written, and PostgreSQL is
+# reloaded, only when their content changes.
+#
+#   OS user         database role(s)
+#   menuly          app_tenant, app_platform, app_public   (the API)
+#   menuly-worker   app_platform                           (the worker)
+#   menuly-migrate  app_migrator                           (menuly migrate up)
+#   postgres        postgres                               (menuly db roles, backups)
+#
+# The old database role "menuly" gets no line: `menuly db roles` makes
+# app_migrator the owner of the database, so "menuly" owns nothing.
+set -euo pipefail
+
+bin=${1:-}
+{ [ -n "$bin" ] && [ -x "$bin" ]; } || { echo "usage: menuly-db-setup <path to the menuly binary>" >&2; exit 64; }
+
+# PGDATA and MENULY_INSTANCE_ENV are overridden only by the shell test.
+pgdata=${PGDATA:-/var/lib/pgsql/data}
+instance_env=${MENULY_INSTANCE_ENV:-/etc/menuly/instance.env}
+if [ -f "$instance_env" ]; then
+  # shellcheck source=/dev/null # written by user data
+  . "$instance_env"
+fi
+
+# The worker and the migration run as their own users, in the group menuly so
+# they can read /etc/menuly/menuly.env.
+for u in menuly-worker menuly-migrate; do
+  id "$u" >/dev/null 2>&1 ||
+    useradd --system --gid menuly --no-create-home --home-dir /nonexistent --shell /sbin/nologin "$u"
+done
+
+hba='# Managed by menuly-db-setup; do not edit.
+# Unix socket, peer authentication only (no passwords, no network).
+local   all       postgres                                          peer
+local   menuly    app_migrator,app_tenant,app_platform,app_public   peer map=menuly'
+ident='# Managed by menuly-db-setup; do not edit.
+# MAPNAME   OS user         database role
+menuly      menuly          app_tenant
+menuly      menuly          app_platform
+menuly      menuly          app_public
+menuly      menuly-worker   app_platform
+menuly      menuly-migrate  app_migrator'
+
+# write_if_changed <file> <content>: succeeds only if it wrote. It writes into
+# the existing file, which keeps its owner and mode.
+write_if_changed() {
+  if [ -f "$1" ] && [ "$(cat "$1")" = "$2" ]; then
+    return 1
+  fi
+  printf '%s\n' "$2" >"$1"
+}
+
+changed=0
+if write_if_changed "$pgdata/pg_hba.conf" "$hba"; then changed=1; fi
+if write_if_changed "$pgdata/pg_ident.conf" "$ident"; then changed=1; fi
+if [ "$changed" = 1 ]; then
+  systemctl reload postgresql
+fi
+
+# The roles themselves, as the postgres user over the socket.
+runuser -u postgres -- env \
+  DATABASE_URL='postgres:///menuly?host=/run/postgresql' \
+  MENULY_ENV=production MENULY_DOMAIN="${MENULY_DOMAIN:-menuly.co.in}" \
+  "$bin" db roles
