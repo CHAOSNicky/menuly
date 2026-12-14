@@ -19,7 +19,7 @@
 - **Not done:** the first release and deploy, CI on the T4 pull request, the application from T5 (T5–T13), the rehearsal and launch (T14–T15), gates V1–V7 and G1–G8.
 
 **Next steps, in order**
-1. The founder opens the pull request for T4 so CI runs, and gives the go-ahead for T5; then T5 → T13, each step with the founder's go-ahead (the T5 plan starts from the items carried in doc 06 row T5 and the T4 handoff); T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
+1. CI runs on the T4 pull request ([CHAOSNicky/menuly#10](https://github.com/CHAOSNicky/menuly/pull/10)); the founder merges it. T5 is authorized by the founder; then T6 → T13, each step with the founder's go-ahead (the T5 plan starts from the items carried in doc 06 row T5 and the T4 handoff); T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
 2. **At the start of T10:** remind the founder to set up Impeccable (doc 13 §2.5). Its skills download from `impeccable.style`, which the cloud environment `menuly` does not allow yet: the founder approves adding that host, then Claude reads the skills before installing them at project scope, with telemetry off.
 
 **Open items (register §2.4)**
