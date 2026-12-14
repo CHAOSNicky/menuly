@@ -35,6 +35,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/buildinfo"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/logging"
 	"github.com/chaosnicky/menuly/services/api/migrations"
 )
 
@@ -44,21 +45,25 @@ const usage = "usage: menuly <serve | healthcheck live|ready | migrate up|status
 const readinessTimeout = 2 * time.Second
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("release", buildinfo.Version)
+	cfg, err := config.FromEnv()
+	if err != nil {
+		// The configured logger needs the environment name, so a configuration
+		// error goes to a minimal logger.
+		minimal := logging.New(os.Stdout, "unknown", buildinfo.Version)
+		minimal.Error("exit", "error", err.Error())
+		os.Exit(1)
+	}
+	logger := logging.New(os.Stdout, cfg.Env, buildinfo.Version)
 
-	if err := run(os.Args[1:], logger); err != nil {
+	if err := run(os.Args[1:], cfg, logger); err != nil {
 		logger.Error("exit", "error", err.Error())
 		os.Exit(1)
 	}
 }
 
-func run(args []string, logger *slog.Logger) error {
+func run(args []string, cfg config.Config, logger *slog.Logger) error {
 	if len(args) == 0 {
 		return errors.New(usage)
-	}
-	cfg, err := config.FromEnv()
-	if err != nil {
-		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

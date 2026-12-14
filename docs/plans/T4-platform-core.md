@@ -329,7 +329,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | Task | State | Commit |
 |---|---|---|
 | 0 Release build fix (`build-release.sh` read `GOMODCACHE` under the temporary `GOPATH`) | done | `0964a96` |
-| 1 Config and logging | open | |
+| 1 Config and logging | done (`go test -race` config + logging, `make go-lint`, `make go-test` pass) | see git log |
 | 2 Shutdown 10 s | open | |
 | 3 Roles and pools | open | |
 | 4 Migration and isolation | open | |
