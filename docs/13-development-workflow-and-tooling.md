@@ -213,7 +213,7 @@ The `spec-reviewer` checks Menuly's core invariants by name, with their sources:
 
 Both start only when the founder types them (`disable-model-invocation: true`):
 
-- **`/start <step>`** reads doc 00 §0, the step's row in doc 06 and, once it exists, the step's plan file (its handoff and next open task) and the last commits. It checks the branch, uncommitted changes and the test state (the CI result of the last push). It replies in at most ten lines: what is done, what is not, any blockers, the next task, the effort level the phase needs and the model the session is on (§6.6); then it waits for the founder's go. It never discards, resets, overwrites or commits existing changes: uncommitted work is reported, and the founder decides what happens to it.
+- **`/start <step>`** reads doc 00 §0, the step's row in doc 06 and, once it exists, the step's plan file (its handoff and next open task) and the last commits. It checks the branch, uncommitted changes and the test state (the CI result of the last push). It replies in at most ten lines: what is done, what is not, any blockers, the next task, the model and effort level the phase needs and the model the session is on, with a warning when they differ (§6.6); then it waits for the founder's go. It never discards, resets, overwrites or commits existing changes: uncommitted work is reported, and the founder decides what happens to it.
 - **`/handoff`** rewrites the plan file's "Handoff" section: the goal; the status (done, with commit hashes; the current task and its state); the files changed; the decisions made and the questions for the founder; the commands and tests actually run, with their real results, or "not run"; the review results and open findings; open issues and known limits; traps found; lessons that should become rules or tests; the next action. It updates doc 00 §0 at step boundaries only, then commits and pushes.
 
 The skill is named `/start` because `/resume` is a built-in Claude Code command (alias `/continue`): in a local terminal a project skill with a built-in command's name replaces that command, and cloud sessions do not offer `/resume`.
@@ -306,7 +306,7 @@ A check that was not run is reported as "not run", never as passed.
 | Trigger | Action |
 |---|---|
 | A new step, after the previous step's pull request is merged | A new cloud session for the repository (it starts from `main` and names its own branch), then `/start <step>` |
-| A new phase of the same step (plan → build → review → close) | `/handoff`, `/clear`, the phase's effort level where it changes (§6.6), `/start <step>` in the same session |
+| A new phase of the same step (plan → build → review → close) | `/handoff`, `/clear`, the phase's model and effort where they change (§6.6), `/start <step>` in the same session |
 | The next task group of a build when `/context` shows the window more than about half used (a working rule, not an official figure) | `/handoff`, `/clear`, `/start <step>` |
 | An automatic compaction in the middle of a task | Finish the task, then `/handoff`, `/clear`, `/start <step>` |
 | The session went down a wrong path | Ask Claude to record in the plan file what failed and why, then `/clear` and `/start <step>`, and re-prompt with what was learned. In a local terminal, `/rewind` (Esc Esc) returns to the last good point instead |
@@ -318,7 +318,7 @@ Anthropic's guidance behind these rules: a new task gets a new session; rewindin
 
 ### 6.2 Start
 
-At the start of each phase, set the effort level of §6.6 where it changes, run `/start <step>`, read the summary, correct it if needed, then say go. The SessionStart hook, which also runs after `/clear`, and the plan file make every start the same.
+At the start of each phase, set the model and effort of §6.6 where they change, run `/start <step>`, read the summary, correct it if needed, then say go. The SessionStart hook, which also runs after `/clear`, and the plan file make every start the same.
 
 ### 6.3 During
 
@@ -339,17 +339,19 @@ At the start of each phase, set the effort level of §6.6 where it changes, run 
 
 ### 6.6 Model, effort and usage
 
-The main session uses the default model, Opus 5.5, which Claude Code recommends as the starting point for most coding and multi-step work. The founder sets the effort level:
+The plan carries the decisions, so the build of most steps runs on Sonnet 5.5 at `high`, which costs half as much per token as Opus 5.5 (API prices, 2026-11). Plan, review and close stay on Opus 5.5, so a stronger model reviews the code it did not write. The founder sets model and effort per phase:
 
 | Step | Plan | Build | Review | Close |
 |---|---|---|---|---|
-| T5, T8, T9, T11, T12 | high | medium | high | medium |
-| All other steps | medium | medium | medium | medium |
+| T5, T8, T9, T11 | Opus, high | Opus, medium (implementer subagents on Sonnet 5.5, §2.1) | Opus, high | Opus, medium |
+| T12 | Opus, high | Sonnet, high | Opus, high | Opus, medium |
+| All other steps | Opus, medium | Sonnet, high | Opus, medium | Opus, medium |
 
-- Claude cannot change the session's model or effort itself. Where the level changes, the founder types `/effort high` or `/effort medium` after `/clear` and before `/start <step>`. In cloud sessions, in the desktop and mobile apps alike, `/model` and `/effort` take their value as typed text. `/start` names the level its phase needs and reports the session's model (§3.5). A new cloud session starts at Opus 5.5's default level, `medium`, so the other steps need nothing typed.
+- T5, T8, T9 and T11 keep the build session on Opus: their implementer subagents already write the code on Sonnet 5.5, and the Opus session reviews each task before the next.
+- Claude cannot change the session's model or effort itself. After `/clear` and before `/start <step>`, the founder types the phase's model and effort where they change: `/model sonnet` and `/effort high` before a Sonnet build; `/model opus` and the review level (`/effort high` or `/effort medium`) before the review. In cloud sessions, in the desktop and mobile apps alike, `/model` and `/effort` take their value as typed text. `/start` names the model and effort its phase needs, reports the session's model and warns when they differ (§3.5). A new cloud session starts on Opus 5.5 at its default level, `medium`.
 - Within a level, thinking is adaptive: Claude thinks longer on harder steps by itself.
 - Only for one specific hard problem does the founder choose a higher level (`xhigh`, `max`) or Fable 5.2 (`/model fable`, then `/model opus` afterwards). At API prices Fable 5.2 costs about twice as much per token as Opus 5.5, and it runs longer turns, so it uses the plan's limits faster.
-- `opusplan` is not used: it switches to Sonnet for execution after Claude Code's plan mode, which this workflow does not use for its plan phase, and the critical code stays on Opus 5.5.
+- `opusplan` is not used: it switches to Sonnet for execution after Claude Code's plan mode, which this workflow does not use for its plan phase. The founder switches the build's model by hand instead, so the critical steps keep their Opus session.
 - **Safety-flag switch:** when a message is flagged as cybersecurity content, which security reviews can trigger, Claude Code re-runs it on Opus 4.8 and the session continues on Opus 4.8. The founder then types `/model opus` to return to Opus 5.5; `/start` shows the switch at the next phase at the latest.
 
 Subagents:

@@ -15,5 +15,5 @@ Resume step `$ARGUMENTS` from the written state. Read only; change nothing.
    - blockers and open questions for the founder;
    - the next task;
    - uncommitted changes, branch, CI state;
-   - the effort level this phase needs (doc 13 §6.6: high for plan and review of T5, T8, T9, T11, T12; medium otherwise) and the model the session runs on.
+   - the model and effort this phase needs (doc 13 §6.6): build on Sonnet at `high`, except T5, T8, T9, T11, which build on Opus at `medium` with Sonnet implementer subagents; plan and review on Opus at `high` for T5, T8, T9, T11, T12 and `medium` otherwise; close on Opus at `medium`. Then the model the session runs on (from `get_session`: `session_context.model`). If it differs from what the phase needs, start the reply with a warning naming the commands to type: `/clear`, `/model <model>`, `/effort <level>`, `/start <step>`.
 5. Then wait for the founder's go.
