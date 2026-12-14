@@ -16,3 +16,17 @@ Design: [doc 03](../../docs/03-system-architecture.md) §13, [doc 02](../../docs
 - **Templates (D-37):** the founder's screenshots are the specification. Build, screenshot at the reference mobile viewport, compare, fix, repeat.
 - **Dashboards:** "Save Changes & Approve" and "Save as Draft" follow the user's capabilities from the API; the UI hides what the API would refuse, the API still checks.
 - Long Indic strings: allow wrapping; never fixed widths for text.
+
+## Dashboard design (restaurant and admin dashboards only; templates follow D-37 above)
+
+- One design system: colours, typography, spacing, radius, shadows, breakpoints and transitions are tokens in one place (from T10, Impeccable's `DESIGN.md`). Reuse them; never start a second set. Components come in variants, not one-off styles.
+- A clear visual hierarchy, consistent controls and forms, and a professional look. The frontend-design skill may set the direction for the dashboards; never apply it to a public menu template.
+- No generic AI look: no purple gradients, repeated three-card layouts, glassmorphism, cards nested in cards or decoration-only animation.
+- Every data view has a loading, an empty and an error state; every action shows its success or failure.
+- Motion has a purpose (feedback, a change of state), uses CSS `transform` and `opacity`, and respects `prefers-reduced-motion`. The public menu has no page transitions or scroll animations (QR-4).
+
+## Done means seen, and speed means measured
+
+- A UI task is not done because it compiles: open the rendered page (`/run` or Chrome DevTools MCP) at 360 px, tablet and desktop widths, in English and Kannada, and fix spacing, alignment, overflow and console errors. From T5 axe checks accessibility; from T10 Impeccable `critique` and `audit` review the design; from T12 Lighthouse CI checks the budgets.
+- Fix a re-render, add `memo`/`useMemo` or split a bundle only after measuring the problem (React Profiler, Chrome DevTools performance trace); record the before and after in the plan file.
+- Fetch only what the screen shows; no request waterfalls where requests can run in parallel.

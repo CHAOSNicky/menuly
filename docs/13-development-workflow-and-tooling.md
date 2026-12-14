@@ -19,7 +19,7 @@
 | Deep security review | The `security-reviewer` subagent in every step; **claude-security** (Anthropic) scans at the security milestones; built-in `/security-review` for small changes | Repository; account plugin; built in |
 | Review and simplicity | Built-in `/code-review`, `/simplify` and `/run` (or `/verify` locally); knip for unused TypeScript | Built in; CI |
 | Code intelligence | **gopls-lsp** and **typescript-lsp** (Anthropic) | Account plugins; language servers from the setup script |
-| Frontend design and UI quality | **Impeccable** for design quality; **Chrome DevTools MCP** for live debugging and speed checks; Playwright (D-77) for repeatable tests in CI | Repository; CI |
+| Frontend design and UI quality | **Impeccable** for design quality; Anthropic's **frontend-design** skill for the dashboards' visual direction; **Chrome DevTools MCP** for live debugging and speed checks; Playwright (D-77) for repeatable tests in CI | Repository; CI |
 | Infrastructure | No permanent plugin: an infrastructure section in the security reviewer, `make infra-check`, and Checkov before the first `tofu apply` and on every pull request | Repository; CI |
 | Deterministic gates | Existing CI plus CodeQL, gitleaks, knip, zizmor, `pnpm audit` and Checkov now; OpenAPI response checks and a permission-matrix completeness test as the endpoints appear; Playwright with axe, Lighthouse CI and k6 at the steps that need them (§2.7) | CI and GitHub settings |
 | Sessions | One cloud session per step; each phase (plan, build, review) begins with `/start` and ends with `/handoff`, a push and `/clear` | §6 |
@@ -35,7 +35,7 @@
 | claude-mem and other memory services | A background service and database outside the repository. Project memory belongs in reviewed, committed files that cloud sessions can read |
 | Large subagent collections (VoltAgent, wshobson/agents) | Generic agents add noise; two project-specific reviewers cover Menuly's risks |
 | Serena, Context7 | The LSP plugins cover code navigation. Library documentation is read locally for the exact pinned version (`go doc`, type definitions in `node_modules`) |
-| UI/UX Pro Max, Anthropic's frontend-design skill | A broad style database, or a push towards a new aesthetic; Menuly's templates come from the founder's designs (D-37). Impeccable covers critique and audit |
+| UI/UX Pro Max | A broad style database; Menuly's templates come from the founder's designs (D-37), and Impeccable covers critique and audit |
 | samber/cc-skills-golang | More than 30 interlinked Go skills, including library-specific ones; its README warns that a subset gives an inconsistent view. Menuly's Go conventions belong in `.claude/rules/backend.md` |
 | anthropics/claude-code-security-review (GitHub Action) | Last updated 2026-02-11; research in 2026 showed prompt injection through pull-request text in AI review workflows. `/security-review` and claude-security run in the session instead |
 | Review plugins (code-review, pr-review-toolkit, code-simplifier) | The built-in `/code-review` and `/simplify` cover them |
@@ -107,6 +107,8 @@ Each security tool has one job, so the reviews do not overlap: security-guidance
 | `spec-reviewer` subagent (§3.4) | The change against the design documents and the register |
 | knip | Unused TypeScript files, exports and dependencies (golangci-lint's `unused` covers Go) |
 
+**Performance is measured, not assumed** (`.claude/rules/backend.md`, `.claude/rules/frontend.md`): find the bottleneck and a baseline first (`EXPLAIN (ANALYZE, BUFFERS)`, `go test -bench`, `pprof`, the React Profiler, a Chrome DevTools trace), change one thing, measure again, and record problem, change, before and after, and trade-offs in the plan file. k6 stays in the T14 rehearsal (D-95). `REVIEW.md` flags an optimization claim without a measurement.
+
 If the founder's Claude plan includes the managed Code Review app for GitHub (Team and Enterprise plans), it reads the same `REVIEW.md`; it is optional.
 
 ### 2.4 Code intelligence
@@ -120,6 +122,8 @@ Three tools, three jobs: Impeccable judges design quality, Chrome DevTools MCP d
 - **Impeccable** (pbakaus/impeccable, Apache-2.0): `init` writes `PRODUCT.md` (kept short, pointing to doc 02), `document` writes `DESIGN.md` with the design tokens, `critique` scores usability, `audit` checks accessibility, performance, theming and responsiveness, `harden` covers errors, internationalisation and text overflow (Kannada, Hindi and Tamil strings run longer than English), `adapt` covers screen sizes and `polish` is the final pass. It also has a deterministic detector (63 rules, SARIF output) and an edit hook that runs the detector on changed UI files. It is installed at project scope so cloud sessions get it; the hook is reviewed before use, and telemetry is off (`"telemetry": false` in `.impeccable/config.json`).
 - **Template fidelity (D-37, T10):** the founder's screenshots are the specification. Build, take a screenshot at the reference mobile viewport, compare it with the founder's screenshot, fix, repeat; then lock each template and language with Playwright screenshot tests (`toHaveScreenshot`).
 - **Chrome DevTools MCP** (Google, in the official marketplace): screenshots, console messages with source-mapped stack traces, network requests, performance traces, Lighthouse audits and emulation of CPU throttling and slow 4G, which matches the QR-4 reference profile. Declared in `.mcp.json`, which starts `scripts/chrome-devtools-mcp.sh`. The script pins the version, passes the flags `--no-usage-statistics` and `--no-performance-crux`. In cloud sessions it passes the path of the pre-installed Chromium, which is not on the path there; elsewhere it uses the local Chrome.
+- **frontend-design** (Anthropic, official marketplace): sets the visual direction of the restaurant and admin dashboards (typography, palette, spacing, components) and steers away from a generic look. Never used for a public menu template, which follows the founder's screenshot (D-37). The dashboard rules are in `.claude/rules/frontend.md`: one set of design tokens (Impeccable's `DESIGN.md` from T10), loading, empty and error states, purposeful motion that respects `prefers-reduced-motion`, and no page transitions or scroll animations in the public menu (QR-4).
+- **A UI task is done when it is seen:** the rendered page is checked at 360 px, tablet and desktop widths, in English and Kannada, before the task closes.
 - The decided gates stay the authority: axe (QR-5), Lighthouse CI budgets (QR-4) and Playwright critical journeys (D-77).
 
 ### 2.6 Infrastructure (OpenTofu and AWS)
@@ -209,7 +213,7 @@ The `spec-reviewer` checks Menuly's core invariants by name, with their sources:
 
 Both start only when the founder types them (`disable-model-invocation: true`):
 
-- **`/start <step>`** reads doc 00 §0, the step's row in doc 06 and, once it exists, the step's plan file (its handoff and next open task) and the last commits. It checks the branch, uncommitted changes and the test state (the CI result of the last push). It replies in at most ten lines: what is done, what is not, any blockers, the next task, the effort level the phase needs and the model the session is on (§6.6); then it waits for the founder's go. It never discards, resets, overwrites or commits existing changes: uncommitted work is reported, and the founder decides what happens to it.
+- **`/start <step>`** reads doc 00 §0, the step's row in doc 06 and, once it exists, the step's plan file (its handoff and next open task) and the last commits. It checks the branch, uncommitted changes and the test state (the CI result of the last push). It replies in at most ten lines: what is done, what is not, any blockers, the next task, the model and effort level the phase needs and the model the session is on, with a warning when they differ (§6.6); then it waits for the founder's go. It never discards, resets, overwrites or commits existing changes: uncommitted work is reported, and the founder decides what happens to it.
 - **`/handoff`** rewrites the plan file's "Handoff" section: the goal; the status (done, with commit hashes; the current task and its state); the files changed; the decisions made and the questions for the founder; the commands and tests actually run, with their real results, or "not run"; the review results and open findings; open issues and known limits; traps found; lessons that should become rules or tests; the next action. It updates doc 00 §0 at step boundaries only, then commits and pushes.
 
 The skill is named `/start` because `/resume` is a built-in Claude Code command (alias `/continue`): in a local terminal a project skill with a built-in command's name replaces that command, and cloud sessions do not offer `/resume`.
@@ -232,7 +236,7 @@ The cloud container has Go, Node 22, pnpm, Docker, golangci-lint and Chromium. T
 
 ### 3.8 claude.ai account plugins
 
-Plugins enabled only in local user settings do not load in cloud sessions; plugins added to the claude.ai account (claude.ai/customize/plugins) do. Add from the official marketplace: superpowers, security-guidance, claude-security, gopls-lsp and typescript-lsp; a plugin not offered there is copied into the repository after review instead. Account plugins load in every session, Menuly or not, and each adds its skill descriptions to the context, so only those that Menuly development uses stay enabled. Locally, the same plugins install with `/plugin install <name>@claude-plugins-official`.
+Plugins enabled only in local user settings do not load in cloud sessions; plugins added to the claude.ai account (claude.ai/customize/plugins) do. Add from the official marketplace: superpowers, security-guidance, claude-security, gopls-lsp, typescript-lsp and frontend-design (needed from the first dashboard screen, T5); a plugin not offered there is copied into the repository after review instead. Account plugins load in every session, Menuly or not, and each adds its skill descriptions to the context, so only those that Menuly development uses stay enabled. Locally, the same plugins install with `/plugin install <name>@claude-plugins-official`.
 
 ### 3.9 GitHub settings (the founder)
 
@@ -302,7 +306,7 @@ A check that was not run is reported as "not run", never as passed.
 | Trigger | Action |
 |---|---|
 | A new step, after the previous step's pull request is merged | A new cloud session for the repository (it starts from `main` and names its own branch), then `/start <step>` |
-| A new phase of the same step (plan → build → review → close) | `/handoff`, `/clear`, the phase's effort level where it changes (§6.6), `/start <step>` in the same session |
+| A new phase of the same step (plan → build → review → close) | `/handoff`, `/clear`, the phase's model and effort where they change (§6.6), `/start <step>` in the same session |
 | The next task group of a build when `/context` shows the window more than about half used (a working rule, not an official figure) | `/handoff`, `/clear`, `/start <step>` |
 | An automatic compaction in the middle of a task | Finish the task, then `/handoff`, `/clear`, `/start <step>` |
 | The session went down a wrong path | Ask Claude to record in the plan file what failed and why, then `/clear` and `/start <step>`, and re-prompt with what was learned. In a local terminal, `/rewind` (Esc Esc) returns to the last good point instead |
@@ -314,7 +318,7 @@ Anthropic's guidance behind these rules: a new task gets a new session; rewindin
 
 ### 6.2 Start
 
-At the start of each phase, set the effort level of §6.6 where it changes, run `/start <step>`, read the summary, correct it if needed, then say go. The SessionStart hook, which also runs after `/clear`, and the plan file make every start the same.
+At the start of each phase, set the model and effort of §6.6 where they change, run `/start <step>`, read the summary, correct it if needed, then say go. The SessionStart hook, which also runs after `/clear`, and the plan file make every start the same.
 
 ### 6.3 During
 
@@ -335,17 +339,19 @@ At the start of each phase, set the effort level of §6.6 where it changes, run 
 
 ### 6.6 Model, effort and usage
 
-The main session uses the default model, Opus 5.5, which Claude Code recommends as the starting point for most coding and multi-step work. The founder sets the effort level:
+The plan carries the decisions, so the build of most steps runs on Sonnet 5.5 at `high`, which costs half as much per token as Opus 5.5 (API prices, 2026-11). Plan, review and close stay on Opus 5.5, so a stronger model reviews the code it did not write. The founder sets model and effort per phase:
 
 | Step | Plan | Build | Review | Close |
 |---|---|---|---|---|
-| T5, T8, T9, T11, T12 | high | medium | high | medium |
-| All other steps | medium | medium | medium | medium |
+| T5, T8, T9, T11 | Opus, high | Opus, medium (implementer subagents on Sonnet 5.5, §2.1) | Opus, high | Opus, medium |
+| T12 | Opus, high | Sonnet, high | Opus, high | Opus, medium |
+| All other steps | Opus, medium | Sonnet, high | Opus, medium | Opus, medium |
 
-- Claude cannot change the session's model or effort itself. Where the level changes, the founder types `/effort high` or `/effort medium` after `/clear` and before `/start <step>`. In cloud sessions, in the desktop and mobile apps alike, `/model` and `/effort` take their value as typed text. `/start` names the level its phase needs and reports the session's model (§3.5). A new cloud session starts at Opus 5.5's default level, `medium`, so the other steps need nothing typed.
+- T5, T8, T9 and T11 keep the build session on Opus: their implementer subagents already write the code on Sonnet 5.5, and the Opus session reviews each task before the next.
+- Claude cannot change the session's model or effort itself. After `/clear` and before `/start <step>`, the founder types the phase's model and effort where they change: `/model sonnet` and `/effort high` before a Sonnet build; `/model opus` and the review level (`/effort high` or `/effort medium`) before the review. In cloud sessions, in the desktop and mobile apps alike, `/model` and `/effort` take their value as typed text. `/start` names the model and effort its phase needs, reports the session's model and warns when they differ (§3.5). A new cloud session starts on Opus 5.5 at its default level, `medium`.
 - Within a level, thinking is adaptive: Claude thinks longer on harder steps by itself.
 - Only for one specific hard problem does the founder choose a higher level (`xhigh`, `max`) or Fable 5.2 (`/model fable`, then `/model opus` afterwards). At API prices Fable 5.2 costs about twice as much per token as Opus 5.5, and it runs longer turns, so it uses the plan's limits faster.
-- `opusplan` is not used: it switches to Sonnet for execution after Claude Code's plan mode, which this workflow does not use for its plan phase, and the critical code stays on Opus 5.5.
+- `opusplan` is not used: it switches to Sonnet for execution after Claude Code's plan mode, which this workflow does not use for its plan phase. The founder switches the build's model by hand instead, so the critical steps keep their Opus session.
 - **Safety-flag switch:** when a message is flagged as cybersecurity content, which security reviews can trigger, Claude Code re-runs it on Opus 4.8 and the session continues on Opus 4.8. The founder then types `/model opus` to return to Opus 5.5; `/start` shows the switch at the next phase at the latest.
 
 Subagents:
