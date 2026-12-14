@@ -180,23 +180,35 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 
 	workers := river.NewWorkers()
 	registered := jobs.Register(workers)
-	errc := make(chan error, 2)
-	go func() { errc <- serveUntil(ctx, srv, ln, h, shutdownTimeout, logger) }()
-	go func() {
-		if registered == 0 {
-			// River refuses to start without a worker; idle until stopped.
-			logger.Info("no job kinds registered: the worker idles")
-			<-ctx.Done()
-			errc <- nil
-			return
-		}
-		errc <- jobs.Run(audit.WithSource(ctx, "worker"), pools.Platform, workers, logger, workerSoftStop)
-	}()
-	// Both end when ctx is cancelled; one ending early stops neither, so wait
-	// for both and report the first error.
-	first := <-errc
-	second := <-errc
+	err = runTogether(ctx,
+		func(ctx context.Context) error { return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger) },
+		func(ctx context.Context) error {
+			if registered == 0 {
+				// River refuses to start without a worker; idle until stopped.
+				logger.Info("no job kinds registered: the worker idles")
+				<-ctx.Done()
+				return nil
+			}
+			return jobs.Run(audit.WithSource(ctx, "worker"), pools.Platform, workers, logger, workerSoftStop)
+		},
+	)
 	logger.Info("stopped")
+	return err
+}
+
+// runTogether runs a and b until ctx is cancelled. When either ends, for any
+// reason, the other is stopped too, so the worker never stays up half-working
+// (a health endpoint answering 200 while River has failed). It returns both
+// results joined.
+func runTogether(ctx context.Context, a, b func(context.Context) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errc := make(chan error, 2)
+	go func() { errc <- a(ctx) }()
+	go func() { errc <- b(ctx) }()
+	first := <-errc
+	cancel()
+	second := <-errc
 	return errors.Join(first, second)
 }
 
