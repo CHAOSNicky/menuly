@@ -79,7 +79,7 @@ flowchart TD
 |---|---|---|
 | Unit (Go) | `go test` | State machines (incl. automatic pause at day 30, paid-lapse grace, post-recovery state), approval rules (recorder ≠ approver), snapshot allow-list, fast-update isolation from drafts, price entries, offer windows, allergen states, capability checks |
 | Integration (Go) | PostgreSQL from the local stack or the CI service (`MENULY_TEST_DATABASE_URL`, one fresh database per test), SeaweedFS (D-88); S3 behaviour SeaweedFS may not match (presigned upload limits, conditional writes, versioning) is tested against real S3 in the pre-launch rehearsal (D-95) | RLS, transactions + events, jobs, rendition release at publish, isolation suite |
-| Contract | OpenAPI lint, generated types | API drift |
+| Contract | OpenAPI lint, generated types, response validation in handler tests (`openapitest`) | API drift |
 | Frontend | Vitest + Testing Library | Forms ("Save Changes & Approve" vs "Save as Draft"), templates, English/Kannada UI string completeness |
 | End-to-end | Playwright critical journeys (D-77), mobile viewports | Create restaurant → enter menu → translations → photo review → Owner or Manager approval → internal publish → QR → public menu (each language) → Staff price/availability update → offer appears and expires → automatic pause page |
 | Load | k6 (D-77) | Public menu API and dashboards on the production environment during the pre-launch rehearsal only (D-95) |

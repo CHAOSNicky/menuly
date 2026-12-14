@@ -64,15 +64,15 @@ func ParseRestaurantHost(host, base string) (slug string, ok bool) {
 }
 
 // NewTLSAllowed returns the handler of GET /internal/tls/allowed?domain=<host>.
-// It answers 200 for the host of a current or retired restaurant slug and 404
-// for everything else; a database error is a 503 problem, which Caddy treats
-// as "no". It must be mounted behind httpx.LoopbackOnly.
+// It answers 200 for the host of a current or retired restaurant slug and a
+// 404 problem (the same as an unknown path) for everything else; a database
+// error is a 503 problem, which Caddy treats as "no". It must be mounted behind httpx.LoopbackOnly.
 func NewTLSAllowed(base string, store Store, logger *slog.Logger) http.Handler {
 	cache := newSlugCache()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		slug, ok := ParseRestaurantHost(r.URL.Query().Get("domain"), base)
 		if !ok {
-			w.WriteHeader(http.StatusNotFound)
+			httpx.WriteStatus(w, r, http.StatusNotFound, "not_found")
 			return
 		}
 		known, err := cache.lookup(r.Context(), store, slug)
@@ -82,7 +82,7 @@ func NewTLSAllowed(base string, store Store, logger *slog.Logger) http.Handler {
 			return
 		}
 		if !known {
-			w.WriteHeader(http.StatusNotFound)
+			httpx.WriteStatus(w, r, http.StatusNotFound, "not_found")
 			return
 		}
 		w.WriteHeader(http.StatusOK)

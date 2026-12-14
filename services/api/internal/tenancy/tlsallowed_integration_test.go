@@ -51,7 +51,7 @@ func TestTLSAllowed(t *testing.T) {
 		{"newcafe.menuly.co.in", 200},  // current slug
 		{"oldcafe.menuly.co.in", 200},  // retired slug
 		{"nothere.menuly.co.in", 404},  // unknown
-		{"www.menuly.co.in", 404},      // reserved word, never a restaurant
+		{"www.menuly.co.in", 404},      // unknown (reserved words are blocked at slug creation, T6)
 		{"app.menuly.co.in", 404},      // an infrastructure host
 		{"NEWCAFE.menuly.co.in.", 200}, // normalised
 		{"newcafe.menuly.co.in:443", 404},

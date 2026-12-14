@@ -1,6 +1,6 @@
 // Package httpserver builds the HTTP server for the API "serve" mode.
 //
-// Only the health endpoints exist so far. Authentication, CSRF, Host
+// The health endpoints and Caddy's on-demand TLS check exist so far. Authentication, CSRF, Host
 // validation, rate limiting and the API routes arrive with T5 and later steps
 // (doc 03 §6).
 // The health paths are outside /api/*, so Caddy never routes public traffic

@@ -2,7 +2,7 @@
 //
 // Modes:
 //
-//	menuly serve               HTTP API (health endpoints only)
+//	menuly serve               HTTP API (health endpoints and /internal/tls/allowed)
 //	menuly healthcheck live    exit 0 if GET /health/live on this host returns 200
 //	menuly healthcheck ready   exit 0 if GET /health/ready on this host returns 200
 //	menuly event release-deployed --deployed-by <label>
@@ -14,8 +14,8 @@
 //	menuly version             print the release identifier
 //
 // `healthcheck` lets the instance scripts probe the local server
-// without extra tools. The worker, seed, report and admin modes arrive
-// with the steps that need them.
+// without extra tools. The seed, report and admin modes arrive with the
+// steps that need them.
 package main
 
 import (

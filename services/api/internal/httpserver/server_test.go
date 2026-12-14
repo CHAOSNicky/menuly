@@ -136,3 +136,23 @@ func TestTLSAllowedRequiresLoopbackHost(t *testing.T) {
 		}
 	}
 }
+
+// Both 404s of the ask route, the loopback guard's and the handler's, are the
+// same problem response as an unknown path, and match the contract.
+func TestTLSAllowedNotFoundIsAProblem(t *testing.T) {
+	h := Handler(discard, health.New(discard, time.Second),
+		Routes{TLSAllowed: tenancy.NewTLSAllowed("menuly.co.in", &fakeStore{}, discard)})
+	for name, c := range map[string]struct{ host, domain string }{
+		"public Host":    {"cafe.menuly.co.in", "cafe.menuly.co.in"},
+		"invalid domain": {"127.0.0.1:8080", "menuly.co.in"},
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/internal/tls/allowed?domain="+c.domain, nil)
+		req.Host = c.host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound || rec.Header().Get("Content-Type") != "application/problem+json" {
+			t.Errorf("%s: status %d, content type %q; want 404 application/problem+json", name, rec.Code, rec.Header().Get("Content-Type"))
+		}
+		openapitest.Check(t, req, rec)
+	}
+}

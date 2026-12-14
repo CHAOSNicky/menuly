@@ -4,8 +4,8 @@ info:
   version: 0.0.0
   summary: Contract-first API for the Menuly public menu, restaurant dashboard and admin dashboard.
   description: |
-    T2 skeleton: only the health endpoints are defined. Endpoints are added with
-    the steps that implement them (doc 03 §12). Errors use RFC 9457 problem
+    The health endpoints and Caddy's on-demand TLS check are defined. Endpoints
+    are added with the steps that implement them (doc 03 §12). Errors use RFC 9457 problem
     details.
   license:
     name: Proprietary
@@ -96,6 +96,10 @@ paths:
           description: The host belongs to a restaurant; a certificate may be issued.
         "404":
           description: The host is not a restaurant host.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
         "503":
           description: The lookup failed.
           content:
