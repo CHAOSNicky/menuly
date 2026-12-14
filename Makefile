@@ -103,7 +103,7 @@ infra-check:
 # (variable uptime_lambda_zip).
 uptime-lambda:
 	@mkdir -p infra/ops/dist
-	@cd infra/ops && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -tags lambda.norpc -ldflags='-s -w' -o dist/bootstrap ./cmd/uptime
+	@cd infra/ops && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -buildvcs=false -tags lambda.norpc -ldflags='-s -w' -o dist/bootstrap ./cmd/uptime
 	@cd infra/ops/dist && rm -f uptime-lambda.zip && touch -d 1980-01-01T00:00:00Z bootstrap && zip -q -X uptime-lambda.zip bootstrap && rm bootstrap
 	@echo "infra/ops/dist/uptime-lambda.zip"
 
