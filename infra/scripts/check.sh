@@ -6,7 +6,8 @@
 #      user data; the shell test of menuly-db-setup.
 #   3. SSM documents: schema 2.2, an allowedPattern on every parameter, only
 #      parameter references in braces.
-#   4. The Caddyfile, if a caddy binary is on PATH (CI builds one).
+#   4. The Caddyfile, if a caddy binary is on PATH (CI builds one): valid,
+#      and app. and admin. get their certificates at startup.
 # TOFU may name another compatible binary for local runs.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -92,6 +93,14 @@ if command -v caddy >/dev/null; then
   sed 's/__DOMAIN__/menuly.co.in/g; s/__ACME_EMAIL__/ops@menuly.co.in/' instance/Caddyfile >"$work/Caddyfile"
   caddy validate --config "$work/Caddyfile" --adapter caddyfile >/dev/null 2>&1 ||
     caddy validate --config "$work/Caddyfile" --adapter caddyfile
+  # The on-demand wildcard *.DOMAIN covers app. and admin.: without
+  # force_automate Caddy skips their certificates at startup, and the ask
+  # endpoint refuses them (they are not restaurants), so TLS fails.
+  caddy adapt --config "$work/Caddyfile" --adapter caddyfile 2>/dev/null >"$work/caddy.json"
+  for host in app.menuly.co.in admin.menuly.co.in; do
+    jq -e --arg h "$host" '.apps.tls.certificates.automate // [] | index($h) != null' "$work/caddy.json" >/dev/null ||
+      { echo "Caddyfile: $host is not force-automated (tls force_automate)" >&2; exit 1; }
+  done
 fi
 
 echo "infra checks passed"
