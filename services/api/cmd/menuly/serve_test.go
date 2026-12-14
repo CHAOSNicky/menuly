@@ -1,0 +1,122 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/chaosnicky/menuly/services/api/internal/health"
+)
+
+func TestShutdownTimeoutIs10s(t *testing.T) {
+	if shutdownTimeout != 10*time.Second {
+		t.Fatalf("shutdownTimeout = %v, want 10s (doc 06 T4)", shutdownTimeout)
+	}
+}
+
+// startServer runs serveUntil on a loopback listener and returns its address,
+// the cancel function and the channel that receives serveUntil's result.
+func startServer(t *testing.T, handler http.Handler, h *health.Health, timeout time.Duration) (string, context.CancelFunc, <-chan error) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: time.Second}
+	done := make(chan error, 1)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	go func() { done <- serveUntil(ctx, srv, ln, h, timeout, logger) }()
+	return ln.Addr().String(), cancel, done
+}
+
+func testHandler(h *health.Health, delay time.Duration) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health/ready", h.Ready)
+	mux.HandleFunc("GET /slow", func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(delay):
+			w.WriteHeader(http.StatusOK)
+		case <-r.Context().Done():
+		}
+	})
+	return mux
+}
+
+func TestServeUntilStopsAtDeadline(t *testing.T) {
+	h := health.New(slog.New(slog.NewTextHandler(io.Discard, nil)), time.Second)
+	addr, cancel, done := startServer(t, testHandler(h, 5*time.Second), h, 200*time.Millisecond)
+
+	go func() {
+		resp, err := http.Get("http://" + addr + "/slow") //nolint:noctx // test request
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
+	time.Sleep(100 * time.Millisecond) // let the request start
+	start := time.Now()
+	cancel()
+
+	// Readiness reports draining while the request is still running.
+	deadline := time.Now().Add(time.Second)
+	for {
+		rec := httptest.NewRecorder()
+		h.Ready(rec, httptest.NewRequest(http.MethodGet, "/health/ready", nil))
+		if rec.Code == http.StatusServiceUnavailable {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("readiness did not report draining after cancel")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("err = %v, want context.DeadlineExceeded", err)
+		}
+		if time.Since(start) > time.Second {
+			t.Fatalf("returned after %v, want < 1s", time.Since(start))
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("serveUntil did not return at the deadline")
+	}
+}
+
+func TestServeUntilDrainsQuickRequests(t *testing.T) {
+	h := health.New(slog.New(slog.NewTextHandler(io.Discard, nil)), time.Second)
+	addr, cancel, done := startServer(t, testHandler(h, 50*time.Millisecond), h, 5*time.Second)
+
+	status := make(chan int, 1)
+	go func() {
+		resp, err := http.Get("http://" + addr + "/slow") //nolint:noctx // test request
+		if err != nil {
+			status <- 0
+			return
+		}
+		_ = resp.Body.Close()
+		status <- resp.StatusCode
+	}()
+	time.Sleep(20 * time.Millisecond)
+	cancel()
+
+	if code := <-status; code != http.StatusOK {
+		t.Fatalf("in-flight request status = %d, want 200", code)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("serveUntil returned %v, want nil", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("serveUntil did not return")
+	}
+}

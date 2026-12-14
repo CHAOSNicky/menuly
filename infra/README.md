@@ -220,8 +220,8 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   `Location: https://<new-slug>.<domain><X-Menuly-Original-URI>` for a retired
   slug (D-02), `404` otherwise. Until it exists, restaurant hosts return the
   `forward_auth` error.
-- The API's graceful-shutdown deadline goes from 20 s to 10 s in T4, below
-  the unit's `TimeoutStopSec=30`, so a deploy restart stays short.
+- The API's graceful-shutdown deadline is 10 s, below the unit's
+  `TimeoutStopSec=30`, so a deploy restart stays short.
 - Database access is peer authentication over the Unix socket as OS user
   `menuly` (`DATABASE_URL=postgres:///menuly?host=/run/postgresql`). T4's
   narrower database roles (`app_public` and others) need `pg_ident.conf`

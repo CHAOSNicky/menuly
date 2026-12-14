@@ -41,6 +41,10 @@ import (
 
 const usage = "usage: menuly <serve | healthcheck live|ready | migrate up|status | version>"
 
+// shutdownTimeout is the API's graceful-shutdown deadline (doc 06 T4). It stays
+// below the unit's TimeoutStopSec so a deploy restart is short.
+const shutdownTimeout = 10 * time.Second
+
 // readinessTimeout bounds all readiness checks of one /health/ready request.
 const readinessTimeout = 2 * time.Second
 
@@ -104,11 +108,20 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 
 	h := health.New(logger, readinessTimeout, checks...)
 	srv := httpserver.New(cfg.HTTPAddr, logger, h)
+	ln, err := net.Listen("tcp", cfg.HTTPAddr)
+	if err != nil {
+		return err
+	}
+	logger.Info("listening", "addr", ln.Addr().String(), "env", cfg.Env)
+	return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger)
+}
+
+// serveUntil serves on ln until ctx is cancelled. Then readiness reports
+// "draining" and in-flight requests get timeout to finish. If they do not,
+// the remaining connections are closed and the deadline error is returned.
+func serveUntil(ctx context.Context, srv *http.Server, ln net.Listener, h *health.Health, timeout time.Duration, logger *slog.Logger) error {
 	errc := make(chan error, 1)
-	go func() {
-		logger.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env)
-		errc <- srv.ListenAndServe()
-	}()
+	go func() { errc <- srv.Serve(ln) }()
 
 	select {
 	case err := <-errc:
@@ -116,9 +129,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	case <-ctx.Done():
 	}
 	h.StartDraining()
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
+		_ = srv.Close()
 		return err
 	}
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
