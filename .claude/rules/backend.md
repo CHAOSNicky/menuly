@@ -33,7 +33,7 @@ Design: [doc 03](../../docs/03-system-architecture.md) §5–§9 and §12, [doc 
 ## Migrations (goose, `services/api/migrations/`)
 
 - One numbered SQL file per change with `-- +goose Up` and `-- +goose Down`.
-- Every table with a `restaurant_id`: `ENABLE` and `FORCE ROW LEVEL SECURITY` plus a `tenant_isolation` policy on `app_current_restaurant()`. `make rlscheck` and CI check it.
+- Every table with a `restaurant_id`: `ENABLE` and `FORCE ROW LEVEL SECURITY` plus a `tenant_isolation` policy on `app_current_restaurant()` and a `migrator_all` policy for `app_migrator` (doc 05 §2). `make rlscheck` and CI check it.
 - Composite foreign keys `(restaurant_id, id)` between tenant tables (doc 03 §6.2 layer 4).
 - An index for every new query path that filters or joins on a non-key column.
 - Expand and contract: add, backfill, switch, then remove in a later release. No destructive change (drop, rename, type change) without a written plan in the step's plan file (D-75).

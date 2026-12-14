@@ -12,7 +12,7 @@ EnvironmentFile=/etc/menuly/menuly.env
 ExecStart=/opt/menuly/current/bin/menuly serve
 Restart=on-failure
 RestartSec=2
-# Graceful shutdown deadline is 10 s in the application (T4); this is the kill ceiling.
+# Graceful shutdown deadline is 10 s in the application; this is the kill ceiling.
 TimeoutStopSec=30
 MemoryMax=512M
 NoNewPrivileges=yes

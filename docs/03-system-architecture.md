@@ -85,12 +85,17 @@ TLS **[R]** (D-95): Caddy obtains Let's Encrypt certificates by the HTTP challen
 
 ```text
 services/api/
-├── cmd/menuly/                # main: serve, worker, migrate, seed, report, admin (break-glass)
+├── cmd/menuly/                # main: serve, worker, migrate, db roles, event, healthcheck; later seed, report, admin (break-glass)
+├── cmd/rlscheck/              # RLS-coverage check run in CI
 ├── openapi/                   # OpenAPI 3.1 contract
 ├── migrations/                # goose SQL migrations
 ├── internal/
-│   ├── platform/              # config, db, tx, logging (slog JSON to journald), errors, ids, clock
-│   ├── httpx/                 # router, middleware, problem+json, auth context, CSRF
+│   ├── platform/              # config, db (roles, pools, tx), dbtest, logging (slog JSON to journald), apperr, ids, buildinfo
+│   ├── httpx/                 # router, middleware, problem+json, openapitest; later auth context, CSRF
+│   ├── httpserver/            # the HTTP server, its timeouts and routes
+│   ├── health/                # liveness and readiness
+│   ├── jobs/                  # River setup, worker loop, job failure events
+│   ├── dbcheck/               # RLS-coverage rules
 │   ├── authz/                 # capability registry, role→capability mapping, access checks
 │   ├── identity/              # users, sessions, passwords, invitations, TOTP, recovery codes
 │   ├── tenancy/               # restaurants, memberships, internal access, slugs
@@ -109,12 +114,12 @@ services/api/
 │   ├── importer/              # (later) AI extraction
 │   ├── translation/           # language approvers, translations, outdated marking, English fallback (thin release, D-53)
 │   └── analytics/             # (later) customer-side analytics
-└── test/                      # integration, isolation, permission suites
+└── (tests)                    # integration, isolation and permission tests live in each package, on internal/platform/dbtest
 ```
 
 Rules **[R]**: a module never queries another module's tables; dependency direction enforced in CI; in-process calls only; async work is a job.
 
-Libraries **[R]**: `net/http` + `chi`, `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `oapi-codegen`, `slog`, `govips` (libvips with libheif), `golang.org/x/crypto/argon2`, a maintained TOTP library (RFC 6238), a maintained QR library, `testcontainers-go`.
+Libraries **[R]**: `net/http` + `chi`, `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `kin-openapi` (tests only), `slog`, `govips` (libvips with libheif), `golang.org/x/crypto/argon2`, a maintained TOTP library (RFC 6238), a maintained QR library. Go integration tests use the local stack or the CI service database named by `MENULY_TEST_DATABASE_URL`, with one fresh database per test (`internal/platform/dbtest`).
 
 ## 6. Request pipeline, authorization and tenant isolation
 
@@ -266,7 +271,7 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 Design: provider-agnostic `Extractor`/`Translator` interfaces, versioned prompts, raw outputs stored, nothing auto-applies or auto-publishes. Not part of the thin release (D-29). The provider is chosen by a bake-off on real menus (**[C]** D-25); until then the team drafts translations.
 
 ## 12. API conventions **[R]**
-REST + JSON, contract-first OpenAPI 3.1 with generated TS client and Go types; RFC 9457 errors; `version`/`If-Match` optimistic concurrency; cursor pagination; idempotency keys on uploads and publish.
+REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers are written by hand and every handler test validates its responses against the contract (`internal/httpx/openapitest`); RFC 9457 errors; `version`/`If-Match` optimistic concurrency; cursor pagination; idempotency keys on uploads and publish.
 
 | Area | Example endpoints (thin release) |
 |---|---|

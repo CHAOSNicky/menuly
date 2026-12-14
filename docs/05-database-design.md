@@ -24,13 +24,15 @@
 ## 2. Tenant isolation in the database
 
 ```sql
--- Roles (created once by infrastructure)
--- app_migrator: owns all tables
+-- Roles: created and kept current by `menuly db roles` (idempotent; run on each deploy, D-95)
+-- Login roles have no password in production: peer authentication maps the operating-system
+-- users to them (pg_ident.conf). Locally and in CI they get the password of DATABASE_URL.
+-- app_migrator: owns all objects; used only by `menuly migrate up`
 -- app_tenant:   RLS enforced, used for tenant-scoped requests
 -- app_platform: BYPASSRLS, used only by internal platform repositories (never by the public read path)
 -- app_public:   public read path only [R]; no BYPASSRLS; SELECT on the allow-listed columns of
 --               restaurants, restaurant_slug_history, qr_codes and public_snapshots, with RLS policies (§3.8)
--- app_readonly: SELECT for support/reporting
+-- app_readonly: SELECT for support/reporting; NOLOGIN until a reporting login is mapped
 
 -- Helper used by all policies
 CREATE FUNCTION app_current_restaurant() RETURNS uuid
@@ -44,9 +46,12 @@ ALTER TABLE menu_items FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON menu_items
   USING (restaurant_id = app_current_restaurant())
   WITH CHECK (restaurant_id = app_current_restaurant());
+-- FORCE applies the policies to the owner too: app_migrator gets its own, so a
+-- backfill in an expand migration (D-75) reaches every row
+CREATE POLICY migrator_all ON menu_items TO app_migrator USING (true) WITH CHECK (true);
 ```
 
-The API opens a transaction per request and runs `SET LOCAL app.restaurant_id = '<uuid>'` after authorization. With no setting, `app_current_restaurant()` is NULL and every tenant query returns zero rows (fail closed). A CI check asserts every table with a `restaurant_id` column has RLS enabled and forced.
+The API opens a transaction per request and runs `SET LOCAL app.restaurant_id = '<uuid>'` after authorization. With no setting, `app_current_restaurant()` is NULL and every tenant query returns zero rows (fail closed). A CI check (`rlscheck`) asserts every table with a `restaurant_id` column, and `restaurants`, has RLS enabled and forced, a policy, and the `migrator_all` policy.
 
 ## 3. Schema
 
@@ -181,6 +186,8 @@ CREATE TABLE restaurants (
   CHECK (status <> 'churned' OR dashboard_access = 'none')
 );
 -- Tenant root: RLS policy uses id = app_current_restaurant(). A trigger rejects changing first_published_at once set.
+-- T4 creates the columns id, slug, display_name, kind, status, created_at, updated_at and version, with the checks above;
+-- the other columns and the triggers are added by expand migrations in T5 and T6.
 
 CREATE TABLE reserved_slugs (slug text PRIMARY KEY, reason text);   -- seeded from doc 03 §4
 
@@ -790,7 +797,7 @@ Later Phase 1 analytics (dish/category/language views, unique visitors) will add
 CREATE TABLE plans (
   id             uuid PRIMARY KEY,
   name           text NOT NULL,
-  price_paise    bigint CHECK (price_paise > 0),    -- NULL until decided; never hard-coded
+  price_paise    bigint CHECK (price_paise > 0),    -- set by the founder, editable by a Menuly Admin; never hard-coded (subscription price ₹1,000 per month = 100000 paise, no GST in Phase 1, D-93)
   billing_period text CHECK (billing_period IN ('monthly','quarterly','yearly')),
   trial_days     int NOT NULL DEFAULT 30,        -- D-05
   active         boolean NOT NULL DEFAULT true,
@@ -904,6 +911,8 @@ CREATE INDEX ON audit_logs (target_type, target_id);
 REVOKE UPDATE, DELETE ON audit_logs FROM app_tenant, app_platform;
 ```
 
+Row-level security is enabled and forced on `audit_logs`. `app_tenant` has `INSERT` only, under the policy `restaurant_id = app_current_restaurant()` (a tenant transaction can write its own restaurant's events, never a platform event). `app_platform` has `SELECT, INSERT` (BYPASSRLS, no policy). `app_readonly` has `SELECT` with a policy `USING (true)`. `app_public` has no access.
+
 ### 3.11a Pilot operations tables (internal, no personal data)
 
 ```sql
@@ -942,7 +951,12 @@ CREATE TABLE public_traffic_daily (               -- rolled up nightly from the 
 ```
 
 ### 3.12 Jobs
-River's own tables, created by River's migration tool and tracked alongside goose migrations.
+River's own tables live in the schema `river`, created by River's migration tool inside `menuly migrate up` (after the goose migrations, as `app_migrator`). Access:
+
+- `app_platform` (the worker) has full DML on the schema.
+- `app_tenant` has `USAGE` on the schema and `SELECT, INSERT, UPDATE` on `river.river_job`, so a job is enqueued in the tenant's own transaction. `river_job` has row-level security enabled and forced with the policy `tenant_isolation TO app_tenant`: `river.job_restaurant(args) = app_current_restaurant()`, for reading and writing; the function returns the args' `restaurant_id` as a UUID, or NULL when it is not one, so a malformed row cannot make tenant queries fail. Every job enqueued in a tenant transaction therefore carries `restaurant_id` in its args, and a tenant transaction can neither read nor change another restaurant's jobs. Job args hold identifiers only.
+- `app_migrator` owns the tables and has its own policy on `river_job`, because `FORCE` applies the policies to the owner.
+- Default privileges give `app_platform` access to tables a later River version adds. A River upgrade is an expand change (D-75).
 
 ## 4. Indexing notes
 

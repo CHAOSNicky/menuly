@@ -4,8 +4,8 @@ info:
   version: 0.0.0
   summary: Contract-first API for the Menuly public menu, restaurant dashboard and admin dashboard.
   description: |
-    T2 skeleton: only the health endpoints are defined. Endpoints are added with
-    the steps that implement them (doc 03 §12). Errors use RFC 9457 problem
+    The health endpoints and Caddy's on-demand TLS check are defined. Endpoints
+    are added with the steps that implement them (doc 03 §12). Errors use RFC 9457 problem
     details.
   license:
     name: Proprietary
@@ -36,6 +36,10 @@ paths:
                 $ref: "#/components/schemas/Liveness"
         "405":
           description: Method not allowed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /health/ready:
     get:
       operationId: getHealthReady
@@ -62,8 +66,77 @@ paths:
                 $ref: "#/components/schemas/Readiness"
         "405":
           description: Method not allowed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /internal/tls/allowed:
+    get:
+      operationId: getInternalTlsAllowed
+      summary: Caddy's on-demand TLS check
+      description: |
+        Caddy asks this before it obtains a certificate for a host (D-95). 200
+        only for `<slug>.<domain>` where the slug is, or once was, a
+        restaurant's slug; 404 for every other value (the bare domain, `app`,
+        `admin`, nested labels, ports, unknown slugs). A database error is a
+        503, which Caddy treats as "no". Answered only when the request's Host
+        is a loopback address (Caddy's ask request carries `127.0.0.1:8080`);
+        any other Host gets 404, so the path is never reachable through Caddy.
+      tags: [operations]
+      parameters:
+        - name: domain
+          in: query
+          required: true
+          description: The host Caddy wants a certificate for.
+          schema:
+            type: string
+            maxLength: 300
+      responses:
+        "200":
+          description: The host belongs to a restaurant; a certificate may be issued.
+        "404":
+          description: The host is not a restaurant host.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: The lookup failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 components:
   schemas:
+    Problem:
+      type: object
+      description: |
+        Error response (RFC 9457 problem details, application/problem+json).
+        Never holds internal detail.
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          enum: [about:blank]
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+          description: Stable machine-readable error code.
+        detail:
+          type: string
+          description: A message safe to show to the user.
+        request_id:
+          type: string
+          description: The X-Request-Id of the request, for support.
+        errors:
+          type: object
+          description: Field name to error code, for validation errors.
+          additionalProperties:
+            type: string
     Liveness:
       type: object
       additionalProperties: false

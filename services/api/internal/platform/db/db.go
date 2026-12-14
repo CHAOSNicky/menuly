@@ -1,0 +1,122 @@
+package db
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
+)
+
+// Sizes are the maximum connections per pool. A zero size leaves the pool
+// unopened (nil): the worker needs only Platform.
+type Sizes struct{ Tenant, Platform, Public int }
+
+// Pools holds one pool per database role (doc 05 §2).
+type Pools struct {
+	Tenant   *pgxpool.Pool // app_tenant: subject to RLS
+	Platform *pgxpool.Pool // app_platform: BYPASSRLS; internal repositories only
+	Public   *pgxpool.Pool // app_public: column-level SELECT
+}
+
+// Open creates the pools. It does not connect: readiness checks report an
+// unreachable database.
+func Open(ctx context.Context, cfg config.Config, sizes Sizes) (*Pools, error) {
+	p := &Pools{}
+	var err error
+	open := func(role config.Role, size int) (*pgxpool.Pool, error) {
+		if size <= 0 {
+			return nil, nil
+		}
+		url, err := cfg.DatabaseURLFor(role)
+		if err != nil {
+			return nil, err
+		}
+		pc, err := pgxpool.ParseConfig(url)
+		if err != nil {
+			// The pgx error can echo the URL; never wrap it.
+			return nil, fmt.Errorf("database URL for %s is invalid", role)
+		}
+		pc.MaxConns = int32(size) //nolint:gosec // G115: pool sizes are small constants.
+		pc.ConnConfig.RuntimeParams["application_name"] = "menuly-" + string(role)
+		return pgxpool.NewWithConfig(ctx, pc)
+	}
+	if p.Tenant, err = open(config.RoleTenant, sizes.Tenant); err != nil {
+		return nil, err
+	}
+	if p.Platform, err = open(config.RolePlatform, sizes.Platform); err != nil {
+		p.Close()
+		return nil, err
+	}
+	if p.Public, err = open(config.RolePublic, sizes.Public); err != nil {
+		p.Close()
+		return nil, err
+	}
+	return p, nil
+}
+
+// Close closes every open pool.
+func (p *Pools) Close() {
+	for _, pool := range []*pgxpool.Pool{p.Tenant, p.Platform, p.Public} {
+		if pool != nil {
+			pool.Close()
+		}
+	}
+}
+
+// TenantScope names the restaurant a transaction acts for.
+type TenantScope struct{ RestaurantID uuid.UUID }
+
+// ErrNoRestaurant is returned when a tenant transaction has no restaurant.
+var ErrNoRestaurant = errors.New("db: tenant transaction needs a restaurant ID")
+
+// Beginner is the part of a pool that InTx needs.
+type Beginner interface {
+	BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error)
+}
+
+// InTx runs fn in a transaction: commit when fn returns nil, otherwise
+// rollback. A panic in fn also rolls back.
+func InTx(ctx context.Context, pool Beginner, fn func(pgx.Tx) error) error {
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }() // no-op after Commit
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// InTenantTx is InTx with app.restaurant_id set for the transaction only
+// (set_config(…, true) is SET LOCAL), so a pooled connection never carries a
+// restaurant into its next transaction. It rejects the nil UUID.
+func InTenantTx(ctx context.Context, pool Beginner, scope TenantScope, fn func(pgx.Tx) error) error {
+	if scope.RestaurantID == uuid.Nil {
+		return ErrNoRestaurant
+	}
+	return InTx(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.restaurant_id', $1, true)`, scope.RestaurantID.String()); err != nil {
+			return fmt.Errorf("set app.restaurant_id: %w", err)
+		}
+		return fn(tx)
+	})
+}
+
+// Ping checks every open pool.
+func (p *Pools) Ping(ctx context.Context) error {
+	for name, pool := range map[string]*pgxpool.Pool{"tenant": p.Tenant, "platform": p.Platform, "public": p.Public} {
+		if pool == nil {
+			continue
+		}
+		if err := pool.Ping(ctx); err != nil {
+			return fmt.Errorf("%s pool: %w", name, err)
+		}
+	}
+	return nil
+}

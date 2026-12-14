@@ -12,15 +12,15 @@ release is deployed yet. Of the validation gates only V1 is passed.
 
 ## Layout
 
-| Path                                   | What                                                                                                                                                                       |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stacks/bootstrap`                     | The OpenTofu state bucket. Local state first, then moved into the bucket                                                                                                   |
-| `stacks/production`                    | Everything else: VPC, instance, Elastic IP, bucket, DNS, SES, alarms, uptime function, CloudTrail, budget, GitHub OIDC roles, parameters, the `Menuly-Deploy` SSM document |
-| `stacks/production/user-data.sh.tftpl` | First boot: packages, swap, users, PostgreSQL (socket only, peer authentication), automatic security updates, bootstrap copies of `menuly-deploy` and `menuly-env`         |
-| `instance/`                            | Shipped inside every release package and installed by `menuly-deploy`: `Caddyfile`, systemd units, scripts in `bin/`                                                       |
-| `ssm-documents/deploy.yaml`            | `Menuly-Deploy`: runs only `menuly-deploy <git sha>`                                                                                                                       |
-| `scripts/`                             | `build-release.sh` (release package), `deploy.sh` (used by the deploy workflow), `check.sh` (static checks)                                                                |
-| `ops/`                                 | Go module of the uptime check Lambda (`cmd/uptime`)                                                                                                                        |
+| Path                                   | What                                                                                                                                                                                                              |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stacks/bootstrap`                     | The OpenTofu state bucket. Local state first, then moved into the bucket                                                                                                                                          |
+| `stacks/production`                    | Everything else: VPC, instance, Elastic IP, bucket, DNS, SES, alarms, uptime function, CloudTrail, budget, GitHub OIDC roles, parameters, the `Menuly-Deploy` SSM document                                        |
+| `stacks/production/user-data.sh.tftpl` | First boot: packages, swap, users, PostgreSQL (socket only, peer authentication; the role mappings come from `menuly-db-setup`), automatic security updates, bootstrap copies of `menuly-deploy` and `menuly-env` |
+| `instance/`                            | Shipped inside every release package and installed by `menuly-deploy`: `Caddyfile`, systemd units, scripts in `bin/`                                                                                              |
+| `ssm-documents/deploy.yaml`            | `Menuly-Deploy`: runs only `menuly-deploy <git sha>`                                                                                                                                                              |
+| `scripts/`                             | `build-release.sh` (release package), `deploy.sh` (used by the deploy workflow), `check.sh` (static checks)                                                                                                       |
+| `ops/`                                 | Go module of the uptime check Lambda (`cmd/uptime`)                                                                                                                                                               |
 
 ### On the instance
 
@@ -81,7 +81,12 @@ each step after reviewing `tofu plan`. Commit each stack's provider lock file
    (they appear up to 24 h after the first tagged resource; D-78, D-98).
 5. **First release.** A push to `main` runs _Release_; then run _Deploy_ with
    that commit's full SHA. Caddy obtains the certificates for the apex,
-   `app.` and `admin.` on first start.
+   `app.` and `admin.` on first start. **Run _Deploy_ twice for the first
+   T4 release:** the instance still has the bootstrap `menuly-deploy` from
+   its first boot. That copy installs the new scripts (including
+   `menuly-db-setup`) and then stops at the migration, because it does not set
+   up the database roles. The second run uses the new `menuly-deploy`. Nothing
+   is switched on the first run.
 6. **Pre-launch rehearsal.** Run the doc 10 §6 checklist (V2–V6) with test
    data before the first restaurant goes live.
 
@@ -214,18 +219,49 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   worker runs `menuly worker` with `MENULY_HTTP_ADDR=127.0.0.1:8081`.
 - T4 adds `GET /internal/tls/allowed?domain=<host>` (Caddy's on-demand TLS
   `ask`): 200 only for an existing or retired restaurant slug under the
-  domain. Caddy never proxies `/internal/*` from outside.
+  domain. It answers only when the request's `Host` is a loopback address
+  (Caddy's `ask` request carries `127.0.0.1:8080`), and Caddy never proxies
+  `/internal/*` from outside.
 - T12 adds `GET /internal/host-check` (Caddy `forward_auth` before the
   public-menu app on `{slug}.` hosts): `200` for a current slug, `301` with
   `Location: https://<new-slug>.<domain><X-Menuly-Original-URI>` for a retired
   slug (D-02), `404` otherwise. Until it exists, restaurant hosts return the
   `forward_auth` error.
-- The API's graceful-shutdown deadline goes from 20 s to 10 s in T4, below
-  the unit's `TimeoutStopSec=30`, so a deploy restart stays short.
-- Database access is peer authentication over the Unix socket as OS user
-  `menuly` (`DATABASE_URL=postgres:///menuly?host=/run/postgresql`). T4's
-  narrower database roles (`app_public` and others) need `pg_ident.conf`
-  mappings added to the user data and to the pre-launch checklist.
+- The API's graceful-shutdown deadline is 10 s, below the unit's
+  `TimeoutStopSec=30`, so a deploy restart stays short.
+- **Database roles and peer authentication (D-95).** The database accepts
+  Unix-socket connections with peer authentication only. `menuly-db-setup`
+  (run by `menuly-deploy` before the migrations, and by `menuly-restore`)
+  writes `pg_hba.conf` and `pg_ident.conf`, reloads PostgreSQL only when they
+  change, and runs `menuly db roles` as the `postgres` user. Three Unix users
+  connect, each only as the roles it needs:
+
+  | Unix user        | Runs                         | Database roles                             |
+  | ---------------- | ---------------------------- | ------------------------------------------ |
+  | `menuly`         | the API, `release.deployed`  | `app_tenant`, `app_platform`, `app_public` |
+  | `menuly-worker`  | the worker                   | `app_platform`                             |
+  | `menuly-migrate` | `menuly migrate up` (deploy) | `app_migrator`                             |
+
+  `menuly-worker` and `menuly-migrate` are system users in the group `menuly`
+  (they read `/etc/menuly/menuly.env`; the media directory is group-writable).
+  `DATABASE_URL=postgres:///menuly?host=/run/postgresql` names no user: the
+  application replaces the user per role. The old database role `menuly` has
+  no `pg_hba` line and owns nothing after the first deploy, so a release from
+  before T4 cannot connect: switching back to one is impossible (no release
+  has been deployed yet). `app_readonly` has no login mapping; support and
+  break-glass access come with T13.
+
+- **`release.deployed`.** After `/health/ready` succeeds, `menuly-deploy` runs
+  `menuly event release-deployed --deployed-by deploy-workflow` (or
+  `instance-rebuild` from the first boot of a rebuilt instance) and prints the
+  event line into the deploy log. If recording fails, the deploy log says so
+  and `menuly-alert` mails the alert; the release stays live. `deployed_by` is
+  a source label: GitHub's deployment history records who approved.
+- **Pre-launch checklist (V6, rehearsal):** with the roles in place, check
+  that `sudo -u menuly-worker psql -d menuly -U app_tenant` is refused, that
+  the API, worker and a deploy migration connect, that Caddy's `ask` request
+  gets 200 for a restaurant host and 404 for an unknown one, and that the
+  deploy log shows the `release.deployed` line.
 - Application keys live under `/menuly/production/app/` in SSM; each becomes
   `MENULY_<NAME>` in `/etc/menuly/menuly.env`. OpenTofu creates `session-key`
   and `totp-key` write-only.

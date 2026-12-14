@@ -1,6 +1,9 @@
 package audit
 
-import "testing"
+import (
+	"sort"
+	"testing"
+)
 
 // TestRegistryIsValid is the CI event-registry check.
 func TestRegistryIsValid(t *testing.T) {
@@ -9,10 +12,58 @@ func TestRegistryIsValid(t *testing.T) {
 	}
 }
 
+// TestRegisteredEvents lists every registered event with its class (F1).
+func TestRegisteredEvents(t *testing.T) {
+	want := map[string]Class{
+		"release.deployed": ClassAudit,
+		"job.failed":       ClassLog,
+		"job.discarded":    ClassLog,
+	}
+	got := map[string]Class{}
+	var names []string
+	for _, d := range Definitions() {
+		got[d.Name] = d.Class
+		names = append(names, d.Name)
+		if d.Version < 1 || d.Schema == "" {
+			t.Errorf("%s: version %d, schema empty = %v", d.Name, d.Version, d.Schema == "")
+		}
+	}
+	sort.Strings(names)
+	t.Logf("registered: %v", names)
+	if len(got) != len(want) {
+		t.Fatalf("registered %v, want %v", got, want)
+	}
+	for n, c := range want {
+		if got[n] != c {
+			t.Errorf("%s: class %q, want %q", n, got[n], c)
+		}
+	}
+	for _, d := range Definitions() {
+		if d.Name == "release.deployed" && !d.Platform {
+			t.Error("release.deployed must be a platform event")
+		}
+	}
+}
+
+func TestValidateRejectsBadSchema(t *testing.T) {
+	cases := map[string]Definition{
+		"draft 2020-12 compile error": {Name: "a.b", Class: ClassAudit, Version: 1,
+			Schema: `{"type":"object","additionalProperties":false,"properties":{"x":{"type":"nonsense"}}}`},
+		"version 0": {Name: "a.b", Class: ClassAudit, Version: 0, Schema: closedSchema},
+	}
+	for name, d := range cases {
+		t.Run(name, func(t *testing.T) {
+			if Validate([]Definition{d}) == nil {
+				t.Fatal("expected an error")
+			}
+		})
+	}
+}
+
 const closedSchema = `{"type":"object","additionalProperties":false,"properties":{"x":{"type":"string"}}}`
 
 func TestValidateAcceptsWellFormedEvent(t *testing.T) {
-	err := Validate([]Definition{{Name: "publication.activated", Class: ClassAudit, Schema: closedSchema}})
+	err := Validate([]Definition{{Name: "publication.activated", Class: ClassAudit, Version: 1, Schema: closedSchema}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -20,15 +71,15 @@ func TestValidateAcceptsWellFormedEvent(t *testing.T) {
 
 func TestValidateRejects(t *testing.T) {
 	cases := map[string][]Definition{
-		"bad name":        {{Name: "PublicationActivated", Class: ClassAudit, Schema: closedSchema}},
-		"single segment":  {{Name: "publication", Class: ClassAudit, Schema: closedSchema}},
-		"duplicate":       {{Name: "a.b", Class: ClassAudit, Schema: closedSchema}, {Name: "a.b", Class: ClassLog, Schema: closedSchema}},
-		"bad class":       {{Name: "a.b", Class: "C", Schema: closedSchema}},
-		"invalid json":    {{Name: "a.b", Class: ClassAudit, Schema: `{`}},
-		"not object":      {{Name: "a.b", Class: ClassAudit, Schema: `{"type":"string"}`}},
-		"open schema":     {{Name: "a.b", Class: ClassAudit, Schema: `{"type":"object","properties":{}}`}},
-		"no properties":   {{Name: "a.b", Class: ClassAudit, Schema: `{"type":"object","additionalProperties":false}`}},
-		"explicitly open": {{Name: "a.b", Class: ClassAudit, Schema: `{"type":"object","additionalProperties":true,"properties":{}}`}},
+		"bad name":        {{Name: "PublicationActivated", Class: ClassAudit, Version: 1, Schema: closedSchema}},
+		"single segment":  {{Name: "publication", Class: ClassAudit, Version: 1, Schema: closedSchema}},
+		"duplicate":       {{Name: "a.b", Class: ClassAudit, Version: 1, Schema: closedSchema}, {Name: "a.b", Class: ClassLog, Version: 1, Schema: closedSchema}},
+		"bad class":       {{Name: "a.b", Class: "C", Version: 1, Schema: closedSchema}},
+		"invalid json":    {{Name: "a.b", Class: ClassAudit, Version: 1, Schema: `{`}},
+		"not object":      {{Name: "a.b", Class: ClassAudit, Version: 1, Schema: `{"type":"string"}`}},
+		"open schema":     {{Name: "a.b", Class: ClassAudit, Version: 1, Schema: `{"type":"object","properties":{}}`}},
+		"no properties":   {{Name: "a.b", Class: ClassAudit, Version: 1, Schema: `{"type":"object","additionalProperties":false}`}},
+		"explicitly open": {{Name: "a.b", Class: ClassAudit, Version: 1, Schema: `{"type":"object","additionalProperties":true,"properties":{}}`}},
 	}
 	for name, defs := range cases {
 		t.Run(name, func(t *testing.T) {

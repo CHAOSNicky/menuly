@@ -13,19 +13,19 @@
 **Where things stand**
 - **Repository:** `CHAOSNicky/menuly` is **public** (D-97): never commit a secret, private key, personal contact detail, `.env` or `dev/seaweedfs/s3.json`. `main` is the default branch, protected by the ruleset `main` (pull request, the four CI checks of D-97, no force push, no deletion); the founder has also added the `security.yml` checks `zizmor`, `pnpm audit` and `Checkov` (doc 13 §3.9 item 6), and Actions requires every action to be pinned to a full-length commit SHA (doc 13 §3.9 item 5). Each cloud session works on the branch it is given; work reaches `main` by a pull request the founder merges.
 - **Done:** T0 (documents, P1 approved), T2 (repository and CI skeleton), T3 (OpenTofu stacks, instance files, *Release* and *Deploy* workflows, runbook [`../infra/README.md`](../infra/README.md)), provisioned on 2026-12-14 by the founder: both stacks match the code (`tofu plan` shows no changes); the instance's first boot completed (PostgreSQL 17, swap, automatic updates); DNS, the SES identity, alarms, the budget and the uptime check are in place; the SNS subscription is confirmed; the GitHub variables `AWS_ACCOUNT_ID` and `MENULY_INSTANCE_ID` are set. Development tooling (doc 13 §3): [`../CLAUDE.md`](../CLAUDE.md), [`../REVIEW.md`](../REVIEW.md), `.claude/` (rules, subagents `security-reviewer` and `spec-reviewer`, skills `/start` and `/handoff`, hooks and permissions), `.mcp.json` (Chrome DevTools MCP), gitleaks and knip in CI, `security.yml`, and the setup script of the cloud environment `menuly`.
+- **T4 completed in code** (platform core: config, JSON logging with redaction, error handling, River jobs and `menuly worker`, the `audit_logs` event registry, database roles, RLS helpers and `pg_ident.conf` mappings, `restaurants.kind`, `release.deployed`, `GET /internal/tls/allowed`, 10 s graceful shutdown). Plan, exit-check evidence and handoff: [`plans/T4-platform-core.md`](plans/T4-platform-core.md). `make check` and the database tests pass locally on PostgreSQL 16; CI runs on the pull request the founder opens. Not run until the T14 rehearsal: PostgreSQL 17, the peer mappings on the instance, Caddy's `ask` call and the deploy-log line of `release.deployed`. The first T4 release needs _Deploy_ run **twice** ([`../infra/README.md`](../infra/README.md)).
 - **T1 in progress (founder):** standalone AWS account billed by AWS India in INR, root, billing and IAM Identity Center done (P7); `menuly.co.in` served by the Route 53 hosted zone with the Google Workspace records, mail tested both ways, registrar lock on (P8, P10); GitHub ruleset, default branch, `production` environment and Actions settings done (P9). **V1 passed:** ≈ ₹2,380 a month with GST, accepted by the founder ([`../prep/v1-d95/`](../prep/v1-d95/README.md)).
 - **T3 follow-ups (founder):** activate the cost-allocation tags `project` and `environment` once Billing lists them; SES production access is requested and awaits AWS's answer. The founder reports both when done.
-- **Not done:** the first release and deploy (they need the application), the application (T4–T13), the rehearsal and launch (T14–T15), gates V1–V7 and G1–G8.
+- **Not done:** the first release and deploy, CI on the T4 pull request, the application from T5 (T5–T13), the rehearsal and launch (T14–T15), gates V1–V7 and G1–G8.
 
 **Next steps, in order**
-1. The founder authorizes T4 onward (the tooling is set up); build T4 → T13; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
+1. CI runs on the T4 pull request ([CHAOSNicky/menuly#10](https://github.com/CHAOSNicky/menuly/pull/10)); the founder merges it. T5 is authorized by the founder; then T6 → T13, each step with the founder's go-ahead (the T5 plan starts from the items carried in doc 06 row T5 and the T4 handoff); T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
 2. **At the start of T10:** remind the founder to set up Impeccable (doc 13 §2.5). Its skills download from `impeccable.style`, which the cloud environment `menuly` does not allow yet: the founder approves adding that host, then Claude reads the skills before installing them at project scope, with telemetry off.
 
 **Open items (register §2.4)**
-1. The subscription price: the founder decides it before the pilot.
-2. T4 authorization: the first apply is done and the development tooling is set up.
+None. The subscription price is ₹1,000 per month with no GST in Phase 1, editable by a Menuly Admin (D-93). The build runs step by step, each step with the founder's go-ahead.
 
-**When to start a new session:** start one for T4 once the founder has authorized it. Its first check: the setup script ran in the fresh container (Node 24, `tofu`, `gopls` on the path; no setup-failure notice). Each new session starts from this section and the register; doc 13 §6 recommends how sessions start and end without losing context.
+**When to start a new session:** start one for T5 once the founder has given the go-ahead, with `/start T5` (plan phase on Opus at `high`, doc 13 §6.6). Its first check: the setup script ran in the fresh container (Node 24, `tofu`, `gopls` on the path; no setup-failure notice). Each new session starts from this section and the register; doc 13 §6 recommends how sessions start and end without losing context.
 
 ## 1. How to work on this project
 
@@ -68,7 +68,7 @@
 | Pilot terms | The standard trial (₹0 for 30 days); no separate pilot plan | D-93 |
 | Paid lapse | 7 days' grace with the menu live, then the same pause | D-04 |
 | `churned` | Manual Menuly Admin status with a reason; behaves like paused after recovery | D-31 |
-| Billing | Manual records; gateway after prices and terms; prices never hard-coded; the subscription price decided by the founder before the pilot (register §2.4), other prices after the pilot | D-39, handover |
+| Billing | Manual records; gateway after prices and terms; prices never hard-coded; the subscription price ₹1,000 per month, no GST in Phase 1, editable (D-93), other prices after the pilot | D-39, handover |
 | Content approval | The Owner or a Manager approves governed content ("Save Changes & Approve" / "Save as Draft"); external approvals recorded with evidence by an employee who is never the approver; dietary and allergen data in-app only | D-10, D-11, D-12 |
 | Publishing | Only Menuly internal users publish, only after Owner or Manager approval; all approved content together; immutable versioned snapshots; rollback | D-13, D-41, D-42, D-62 |
 | Fast updates | Prices and availability go live without exposing drafts, within about a minute | D-63, D-46 |
@@ -177,7 +177,7 @@ No customization builders (sugar, toppings, sizes, spice levels) in Phase 1.
 
 ## 10. Subscription and commercial model
 
-- Revenue: setup fee, a simple recurring subscription, optional photography packages by item count (handover). The founder decides the subscription price before the pilot (register §2.4); other prices are set after the pilot.
+- Revenue: setup fee, a simple recurring subscription, optional photography packages by item count (handover). The subscription price is ₹1,000 per month with no GST in Phase 1, editable (D-93); other prices are set after the pilot.
 - Payments recorded manually; a gateway later (D-39).
 
 ## 11. Phase 1 scope and the thin release
@@ -255,7 +255,7 @@ Testing strategy: [`06-implementation-plan.md`](06-implementation-plan.md) §3. 
 
 ## 22. What remains open (full list in the register §2)
 
-- **Open items:** the subscription price (before the pilot); the T4 authorization.
+- **Open items:** none.
 - **Founder actions (T1):** finish P7 (AWS) and P8 (Route 53); evidence for P7–P10.
 - **Validation gates (D-95):** V1 Pricing Calculator; V2 technical validation; V3 benchmark; V4 recovery and rebuild; V5 database restore; V6 deploy and rollback; V7 residual risks (the QR-6 risk accepted). V2–V6 run in the pre-launch rehearsal.
 - **Verifications:** Caddy certificate issuance and renewal, PostgreSQL 17 packaging and `t4g.small` memory (V2, V3).

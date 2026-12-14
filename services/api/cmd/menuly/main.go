@@ -1,17 +1,21 @@
 // Command menuly is the API service binary (doc 03 §5).
 //
-// Modes available in the T2 skeleton:
+// Modes:
 //
-//	menuly serve               HTTP API (health endpoints only)
+//	menuly serve               HTTP API (health endpoints and /internal/tls/allowed)
 //	menuly healthcheck live    exit 0 if GET /health/live on this host returns 200
 //	menuly healthcheck ready   exit 0 if GET /health/ready on this host returns 200
-//	menuly migrate up          apply pending database migrations
+//	menuly event release-deployed --deployed-by <label>
+//	                           record the release.deployed event
+//	menuly db roles            create or update the database roles (run as a superuser)
+//	menuly worker              background jobs (River) and a health endpoint
+//	menuly migrate up          apply pending database migrations, then River's (as app_migrator)
 //	menuly migrate status      list migrations and their state
 //	menuly version             print the release identifier
 //
 // `healthcheck` lets the instance scripts probe the local server
-// without extra tools. The worker, seed, report and admin modes arrive
-// with the steps that need them.
+// without extra tools. The seed, report and admin modes arrive with the
+// steps that need them.
 package main
 
 import (
@@ -28,37 +32,72 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+	"github.com/riverqueue/river"
 
+	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
+	"github.com/chaosnicky/menuly/services/api/internal/jobs"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/buildinfo"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/logging"
+	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
+	"github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
 	"github.com/chaosnicky/menuly/services/api/migrations"
 )
 
-const usage = "usage: menuly <serve | healthcheck live|ready | migrate up|status | version>"
+const usage = "usage: menuly <serve | worker | healthcheck live|ready | migrate up|status | db roles | event release-deployed | version>"
+
+// workerPoolSizes: the worker's pool (River's listener included). See serverPoolSizes.
+var workerPoolSizes = db.Sizes{Platform: 6}
+
+// workerSoftStop is how long running jobs may finish after SIGTERM, before
+// their contexts are cancelled. It stays below the worker unit's
+// TimeoutStopSec=120.
+const workerSoftStop = 90 * time.Second
+
+// shutdownTimeout is the API's graceful-shutdown deadline (doc 06 T4). It stays
+// below the unit's TimeoutStopSec so a deploy restart is short.
+const shutdownTimeout = 10 * time.Second
+
+// serverPoolSizes are the API's pool sizes. PostgreSQL allows 40 connections
+// (3 reserved); the API, the worker and a deploy's migration together peak at 26
+// (T4 plan, design notes).
+var serverPoolSizes = db.Sizes{Tenant: 8, Platform: 4, Public: 6}
 
 // readinessTimeout bounds all readiness checks of one /health/ready request.
 const readinessTimeout = 2 * time.Second
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("release", buildinfo.Version)
+	cfg, err := config.FromEnv()
+	if err != nil {
+		// The configured logger needs the environment name, so a configuration
+		// error goes to a minimal logger.
+		minimal := logging.New(os.Stdout, "unknown", buildinfo.Version)
+		minimal.Error("exit", "error", err.Error())
+		os.Exit(1)
+	}
+	logger := logging.New(os.Stdout, cfg.Env, buildinfo.Version)
 
-	if err := run(os.Args[1:], logger); err != nil {
+	if err := run(os.Args[1:], cfg, logger); err != nil {
 		logger.Error("exit", "error", err.Error())
+		var ue usageError
+		if errors.As(err, &ue) {
+			os.Exit(64) // EX_USAGE
+		}
 		os.Exit(1)
 	}
 }
 
-func run(args []string, logger *slog.Logger) error {
+func run(args []string, cfg config.Config, logger *slog.Logger) error {
 	if len(args) == 0 {
 		return errors.New(usage)
-	}
-	cfg, err := config.FromEnv()
-	if err != nil {
-		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -66,10 +105,16 @@ func run(args []string, logger *slog.Logger) error {
 	switch {
 	case args[0] == "serve" && len(args) == 1:
 		return serve(ctx, cfg, logger)
+	case args[0] == "worker" && len(args) == 1:
+		return worker(ctx, cfg, logger)
 	case args[0] == "healthcheck" && len(args) == 2 && (args[1] == "live" || args[1] == "ready"):
 		return healthcheck(ctx, cfg, args[1])
 	case args[0] == "migrate" && len(args) == 2:
 		return migrate(ctx, cfg, logger, args[1])
+	case args[0] == "event":
+		return event(ctx, cfg, args[1:], os.Stdout)
+	case args[0] == "db" && len(args) == 2 && args[1] == "roles":
+		return dbRoles(ctx, cfg, logger)
 	case args[0] == "version" && len(args) == 1:
 		fmt.Println(buildinfo.Version)
 		return nil
@@ -79,17 +124,19 @@ func run(args []string, logger *slog.Logger) error {
 }
 
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
-	var checks []health.Check
+	var (
+		checks []health.Check
+		pools  *db.Pools
+	)
 	switch {
 	case cfg.DatabaseURL != "":
-		db, err := sql.Open("pgx", cfg.DatabaseURL)
+		var err error
+		pools, err = db.Open(ctx, cfg, serverPoolSizes)
 		if err != nil {
 			return err
 		}
-		defer func() { _ = db.Close() }()
-		db.SetMaxOpenConns(10)
-		db.SetConnMaxIdleTime(5 * time.Minute)
-		checks = append(checks, health.Check{Name: "database", Run: db.PingContext})
+		defer pools.Close()
+		checks = append(checks, health.Check{Name: "database", Run: pools.Ping})
 	case cfg.Env == config.EnvProduction:
 		// Readiness must cover the database outside local development.
 		return config.ErrMissingDatabaseURL
@@ -98,12 +145,79 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 
 	h := health.New(logger, readinessTimeout, checks...)
-	srv := httpserver.New(cfg.HTTPAddr, logger, h)
+	var routes httpserver.Routes
+	if pools != nil {
+		routes.TLSAllowed = tenancy.NewTLSAllowed(cfg.Domain, store.New(pools.Public), logger)
+	}
+	srv := httpserver.New(cfg.HTTPAddr, logger, h, routes)
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.HTTPAddr)
+	if err != nil {
+		return err
+	}
+	logger.Info("listening", "addr", ln.Addr().String())
+	return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger)
+}
+
+// worker runs the background jobs on the app_platform pool, with a health
+// endpoint on MENULY_HTTP_ADDR (the unit sets 127.0.0.1:8081).
+func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	if err := cfg.RequireDatabase(); err != nil {
+		return err
+	}
+	pools, err := db.Open(ctx, cfg, workerPoolSizes)
+	if err != nil {
+		return err
+	}
+	defer pools.Close()
+
+	h := health.New(logger, readinessTimeout, health.Check{Name: "database", Run: pools.Ping})
+	srv := httpserver.New(cfg.HTTPAddr, logger, h, httpserver.Routes{})
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.HTTPAddr)
+	if err != nil {
+		return err
+	}
+	logger.Info("worker listening", "addr", ln.Addr().String())
+
+	workers := river.NewWorkers()
+	registered := jobs.Register(workers)
+	err = runTogether(ctx,
+		func(ctx context.Context) error { return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger) },
+		func(ctx context.Context) error {
+			if registered == 0 {
+				// River refuses to start without a worker; idle until stopped.
+				logger.Info("no job kinds registered: the worker idles")
+				<-ctx.Done()
+				return nil
+			}
+			return jobs.Run(audit.WithSource(ctx, "worker"), pools.Platform, workers, logger, workerSoftStop)
+		},
+	)
+	logger.Info("stopped")
+	return err
+}
+
+// runTogether runs a and b until ctx is cancelled. When either ends, for any
+// reason, the other is stopped too, so the worker never stays up half-working
+// (a health endpoint answering 200 while River has failed). It returns both
+// results joined.
+func runTogether(ctx context.Context, a, b func(context.Context) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errc := make(chan error, 2)
+	go func() { errc <- a(ctx) }()
+	go func() { errc <- b(ctx) }()
+	first := <-errc
+	cancel()
+	second := <-errc
+	return errors.Join(first, second)
+}
+
+// serveUntil serves on ln until ctx is cancelled. Then readiness reports
+// "draining" and in-flight requests get timeout to finish. If they do not,
+// the remaining connections are closed and the deadline error is returned.
+func serveUntil(ctx context.Context, srv *http.Server, ln net.Listener, h *health.Health, timeout time.Duration, logger *slog.Logger) error {
 	errc := make(chan error, 1)
-	go func() {
-		logger.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env)
-		errc <- srv.ListenAndServe()
-	}()
+	go func() { errc <- srv.Serve(ln) }()
 
 	select {
 	case err := <-errc:
@@ -111,9 +225,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	case <-ctx.Done():
 	}
 	h.StartDraining()
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
+		_ = srv.Close()
 		return err
 	}
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
@@ -163,13 +278,17 @@ func migrate(ctx context.Context, cfg config.Config, logger *slog.Logger, action
 	if err := cfg.RequireDatabase(); err != nil {
 		return err
 	}
-	db, err := sql.Open("pgx", cfg.DatabaseURL)
+	url, err := cfg.DatabaseURLFor(config.RoleMigrator)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = db.Close() }()
+	sqlDB, err := sql.Open("pgx", url)
+	if err != nil {
+		return errors.New("database URL is invalid")
+	}
+	defer func() { _ = sqlDB.Close() }()
 
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	if err != nil {
 		return err
 	}
@@ -179,7 +298,20 @@ func migrate(ctx context.Context, cfg config.Config, logger *slog.Logger, action
 		for _, r := range results {
 			logger.Info("migration applied", "version", r.Source.Version, "path", r.Source.Path, "duration_ms", r.Duration.Milliseconds())
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		// River's access rules use app_current_restaurant(), so they follow goose.
+		pool, err := pgxpool.New(ctx, url)
+		if err != nil {
+			return errors.New("database URL is invalid")
+		}
+		defer pool.Close()
+		if err := migrations.RiverUp(ctx, pool); err != nil {
+			return err
+		}
+		logger.Info("river migrations applied", "schema", migrations.RiverSchema)
+		return nil
 	case "status":
 		statuses, err := provider.Status(ctx)
 		if err != nil {
@@ -192,4 +324,37 @@ func migrate(ctx context.Context, cfg config.Config, logger *slog.Logger, action
 	default:
 		return errors.New(usage)
 	}
+}
+
+// dbRoles creates or updates the database roles. DATABASE_URL must name a
+// superuser: locally and in CI the compose or service user, on the instance
+// the postgres operating-system user. A password in the URL becomes the
+// password of the login roles; without one (production) peer authentication
+// is used and no password is set (D-95).
+func dbRoles(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	if err := cfg.RequireDatabase(); err != nil {
+		return err
+	}
+	conn, err := pgx.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return errors.New("connect to DATABASE_URL failed: " + redactedConnectError(err))
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+
+	cc := conn.Config()
+	if err := db.EnsureRoles(ctx, conn, cc.Database, cc.Password); err != nil {
+		return err
+	}
+	logger.Info("database roles ensured", "database", cc.Database)
+	return nil
+}
+
+// redactedConnectError keeps the error's text without a URL password (the
+// logger scrubs it too; this keeps the returned error itself safe).
+func redactedConnectError(err error) string {
+	var connErr *pgconn.ConnectError
+	if errors.As(err, &connErr) {
+		return connErr.Unwrap().Error()
+	}
+	return err.Error()
 }

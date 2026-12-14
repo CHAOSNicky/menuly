@@ -1,0 +1,12 @@
+# sqlc generates the typed queries (doc 03 §5). Run: make sqlc; CI runs make sqlc-check.
+# The schema is read from the goose migrations; sqlc ignores their Down sections.
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: internal/tenancy/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/tenancy/store
+        sql_package: pgx/v5

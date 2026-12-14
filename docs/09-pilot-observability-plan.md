@@ -226,7 +226,7 @@ Later stages add: `import.created`, `import.extraction_completed` / `import.extr
 | Event | Class | Key fields | Why |
 |---|---|---|---|
 | `release.deployed` | A (platform) | `git_sha`, `environment`, `migration_version`, `deployed_by` | Correlate metric changes and incidents with releases |
-| `migration.applied` | A (platform) | `version`, `duration_ms` | |
+| `migration.applied` | A (platform) | `version`, `duration_ms` | Built in T13 (doc 06) |
 | `job.failed` / `job.discarded` | B + metric | `kind`, `attempt`, `error_code`, `restaurant_id` | BG-3, PB-7 |
 | `job.queue_depth` | B metric | `queue`, `depth`, `oldest_age_s` | worker stalls (BG-2 drill 4) |
 | `data.exported` | A | `scope`, `requested_by` | export and DPDP requests |

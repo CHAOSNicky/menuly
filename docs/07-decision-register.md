@@ -121,7 +121,7 @@
 | D-29 | **Pilot of 5–10 restaurants** in Bengaluru, with a thin end-to-end release first: the team creates the restaurant → enters the menu → Owner or Manager approves → Menuly publishes → customer scans the QR and views the menu. The build order does not cancel the rest of Phase 1. Onboarding starts when the application is finished | Confirmed |
 | D-05 | A **30-day free trial** from the restaurant's first successful publication; later publications do not restart it; the first-publication time is recorded | Confirmed |
 | D-04 | **Trial expiry and recovery.** At day 30 the public menu **pauses automatically, always, with no extensions**; the QR keeps working and shows a neutral paused page; the dashboard becomes read-only; data and photos are kept; a 30-day recovery period follows in which the restaurant can subscribe and reactivate without rebuilding. **After the recovery period** without a subscription the menu stays paused, restaurant users lose dashboard access (sessions revoked, login shows a paused notice), data is kept, export is offered on request, and a Menuly Admin can still reactivate. **Lapsed paid subscription:** 7 days' grace with the menu live and notices, then the same pause | Confirmed |
-| D-93 | **Pilot terms:** pilot restaurants get the standard trial — ₹0 for 30 days from their first publication, then the automatic pause unless a subscription is recorded (D-04). There is no separate pilot plan | Confirmed. **Open input:** the subscription price, which the founder decides before the pilot (§2.4) |
+| D-93 | **Pilot terms:** pilot restaurants get the standard trial — ₹0 for 30 days from their first publication, then the automatic pause unless a subscription is recorded (D-04). There is no separate pilot plan | Confirmed. **Subscription price:** ₹1,000 per month, with no GST charged in Phase 1 because no company is registered (D-96); the founder may change it. It is data that a Menuly Admin edits, never hard-coded (D-39) |
 | D-39 | **Billing:** payments and subscription status recorded manually; a payment gateway and recurring billing after prices and terms are set. Prices are never hard-coded | Confirmed |
 | D-65 | The pilot success criteria in doc 08 are accepted, including the targets: must-pass criteria separate from improvement metrics (PB-9, PB-10 and PH-1–PH-4 are must-pass; PH-5–PH-10 and RV-8 are improvement metrics); onboarding effort separate from recurring effort; improvement metrics never block launch; counts and medians; QR-4 also passes for a 300-item test menu (snapshot ≤ 120 KB gzip, total first-load transfer ≤ 360 KB, LCP ≤ 2.5 s); the final review after every restaurant has been live at least 4 weeks from its own first publication | Confirmed |
 | D-73 | **ON-4 scope:** the four-hour target is team menu-entry effort for menus up to 60 items, excluding photography and translation, which are reported separately with the total | Confirmed |
@@ -183,9 +183,6 @@ None of these is a pilot launch gate; each is done before Menuly scales beyond t
 
 ### 2.4 Open items
 
-| Item | Why it is open | Needed before |
-|---|---|---|
-| The subscription price (D-93, D-39) | The founder decides it before the pilot; without a recorded subscription a menu pauses at day 30 | The pilot launch (T15) |
-| T4 authorization | The founder gives it after the first `tofu apply` and after setting up the development tooling (skill files, subagents, workflows; recommendation in doc 13) | T4 |
+None. The subscription price is decided (D-93) and T4 is authorized.
 
 No other founder decision is open. New questions found during implementation are added here and brought to the founder.

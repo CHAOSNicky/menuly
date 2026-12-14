@@ -41,7 +41,7 @@ Approving the documents (P1, 2026-12-10) approves **only** the documented requir
 | P15 | Publish scope (D-42); emergency corrections (D-46) | Confirmed | T11 |
 | P17 | Photography rights and payment (D-22): no written agreement and no usage-rights record for Menuly-shot photos in the pilot; payment gate; rights confirmation for restaurant-supplied photos | Confirmed | Publishing any pilot photo |
 | P23 | Trial and subscription (D-04, D-05, D-31, D-39) | Confirmed | T11 |
-| P26 | Pilot terms (D-93): the standard trial, ₹0 for 30 days | Confirmed. Open input: the subscription price, decided by the founder before the pilot | Pilot launch (T15) |
+| P26 | Pilot terms (D-93): the standard trial, ₹0 for 30 days | Confirmed. The subscription price is ₹1,000 per month with no GST in Phase 1, editable (D-93) | Pilot launch (T15) |
 | P21 | Rendering (D-32), indexing (D-34), footer mark (D-38), main website (D-54) | Confirmed | T12 |
 | P18 | Phase 1 languages (D-53) | Confirmed | — |
 | P20 | ON-4 scope (D-73) | Confirmed | First onboarding |
@@ -54,7 +54,7 @@ Approving the documents (P1, 2026-12-10) approves **only** the documented requir
 All gates must be signed off by the founder. Improvement metrics are **not** launch gates (D-65).
 
 ### G1 — Decisions closed for launch
-- [ ] No founder decision is open (register §2.4); the subscription price is set (D-93).
+- [ ] No founder decision is open (register §2.4); the subscription price (₹1,000 per month, D-93) is entered in the plan record.
 - [ ] Gates V1–V7 passed with recorded evidence (register §2.1, D-95).
 - [ ] 1-year no-upfront EC2 Instance Savings Plan bought for the instance size confirmed by V3 (D-92 item 2, D-95; no RDS reservation); production uptime check live (D-92 item 1).
 - [ ] Verifications in register §2.3 recorded (Workspace plan, Caddy certificate issuance and renewal, PostgreSQL packaging, `t4g.small` memory).

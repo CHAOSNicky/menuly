@@ -24,8 +24,11 @@ echo "$sha" >"$stage/VERSION"
 (cd services/api && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath \
   -ldflags "-s -w -X github.com/chaosnicky/menuly/services/api/internal/platform/buildinfo.Version=$sha" \
   -o "$stage/bin/menuly" ./cmd/menuly)
+# Read the module cache before the GOPATH override below, which would
+# otherwise apply to this lookup and put the read-only cache in $gobin.
+modcache=$(go env GOMODCACHE)
 gobin=$(mktemp -d)
-GOBIN="" GOPATH="$gobin" GOMODCACHE="$(go env GOMODCACHE)" CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+GOBIN="" GOPATH="$gobin" GOMODCACHE="$modcache" CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
   go install -trimpath -ldflags "-s -w" "github.com/caddyserver/caddy/v2/cmd/caddy@$CADDY_VERSION"
 cp "$gobin/bin/linux_arm64/caddy" "$stage/bin/caddy"
 rm -rf "$gobin"

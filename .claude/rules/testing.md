@@ -13,7 +13,7 @@ Strategy: [doc 06](../../docs/06-implementation-plan.md) §3. Verification level
 
 - **Test first:** write the failing test, see it fail for the right reason, then write the code.
 - **Go:** table-driven tests with named cases; `t.Parallel()` where safe; tests run with `-race`. Fuzz targets (`FuzzXxx`) for every parser and validator, with seed corpus cases for known bad inputs.
-- **Integration:** against the local stack or `testcontainers-go` Postgres and SeaweedFS; never a mock of the database for RLS, transactions, events or jobs.
+- **Integration:** against the local stack or CI's database (`MENULY_TEST_DATABASE_URL`, one fresh database per test via `internal/platform/dbtest`); never a mock of the database for RLS, transactions, events or jobs.
 - **Every new endpoint:** an isolation test (restaurant A cannot see or change restaurant B; unknown tenant → 404) and a permission test per role that must be refused (Staff, Photographer, Support; doc 04 §6).
 - **Responses:** handler tests validate responses against `services/api/openapi/openapi.yaml`.
 - **Front end:** Vitest + Testing Library; query by role and label, not by test IDs or CSS classes. Check English and Kannada string completeness.

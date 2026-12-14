@@ -1,21 +1,29 @@
 #!/bin/bash
-# menuly-deploy <release id>: install and start one release (doc 10 §4.1).
-# Run as root by the Menuly-Deploy SSM document, and at first boot of a
-# rebuilt instance. A release ID is the full git SHA of the build.
+# menuly-deploy <release id> [deploy-workflow|instance-rebuild]: install and
+# start one release (doc 10 §4.1). Run as root by the Menuly-Deploy SSM
+# document (the default source label), and at first boot of a rebuilt
+# instance (instance-rebuild). A release ID is the full git SHA of the build.
 #   1. Download releases/menuly-<id>.tar.zst and its .sha256 from S3; verify.
 #   2. Unpack to /opt/menuly/releases/<id>; install the instance files it
 #      carries (scripts, systemd units, Caddyfile, Caddy binary).
 #   3. Render /etc/menuly/menuly.env from SSM (menuly-env).
-#   4. Migrate (expand/contract, D-75) with the new binary.
+#   4. Back up, then database roles and peer mappings (menuly-db-setup), then
+#      migrate (expand/contract, D-75) with the new binary as menuly-migrate.
 #   5. Switch /opt/menuly/current, restart the API and the worker, reload Caddy.
 #   6. Require /health/ready within 60 s; otherwise switch back and fail.
-#   7. Record the release in SSM and keep the newest 5 releases on disk.
+#   7. Record the release.deployed event (a failure is logged and alerted, not
+#      fatal: the release is live), record the release in SSM and keep the
+#      newest 5 releases on disk.
 set -euo pipefail
 # shellcheck source=/dev/null # written by user data
 . /etc/menuly/instance.env
 
 id=${1:-}
-[[ "$id" =~ ^[0-9a-f]{40}$ ]] || { echo "usage: menuly-deploy <40-hex release id>" >&2; exit 64; }
+by=${2:-deploy-workflow}
+if ! [[ "$id" =~ ^[0-9a-f]{40}$ && "$by" =~ ^(deploy-workflow|instance-rebuild)$ ]]; then
+  echo "usage: menuly-deploy <40-hex release id> [deploy-workflow|instance-rebuild]" >&2
+  exit 64
+fi
 releases=/opt/menuly/releases
 dir=$releases/$id
 log() { echo "menuly-deploy: $*"; }
@@ -49,7 +57,12 @@ systemctl daemon-reload
 # 4. A database dump first (doc 09 §8.2), then the migrations, before the
 # switch; the running release works with them.
 systemctl start menuly-backup.service
-systemd-run --wait --pipe --quiet --collect --uid=menuly --gid=menuly \
+# The worker writes the media directory as another user of the group menuly.
+install -d -m 0775 -o menuly -g menuly /var/lib/menuly/media
+/usr/local/sbin/menuly-db-setup "$dir/bin/menuly"
+# menuly-migrate is mapped to app_migrator only, so no long-running process
+# can connect as the owner of the tables.
+systemd-run --wait --pipe --quiet --collect --uid=menuly-migrate --gid=menuly \
   -p EnvironmentFile=/etc/menuly/menuly.env "$dir/bin/menuly" migrate up
 
 # 5. Switch.
@@ -81,7 +94,17 @@ if ! ready; then
   exit 1
 fi
 
-# 7. Record and tidy up.
+# 7. Record and tidy up. The event is recorded after readiness, so a release
+# that was switched back is never recorded. If recording fails the release is
+# still live: log it and alert.
+if event=$(systemd-run --wait --pipe --quiet --collect --uid=menuly --gid=menuly \
+  -p EnvironmentFile=/etc/menuly/menuly.env "$dir/bin/menuly" event release-deployed --deployed-by "$by" 2>&1); then
+  log "$event"
+else
+  log "release.deployed not recorded: $event"
+  /usr/local/sbin/menuly-alert deploy "release.deployed was not recorded for release $id" ||
+    log "menuly-alert failed"
+fi
 systemctl enable --now menuly-api menuly-worker menuly-backup.timer menuly-watch.timer menuly-logship.timer menuly-reboot-window.timer
 aws ssm put-parameter --name "$MENULY_SSM_PREFIX/release/current" --type String --overwrite --value "$id" >/dev/null
 current=$(readlink -f /opt/menuly/current)
