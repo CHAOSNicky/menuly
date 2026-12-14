@@ -44,12 +44,19 @@ jobs:
           RELEASE: ${{ inputs.release }}
         run: infra/scripts/deploy.sh "$INSTANCE" "$BUCKET" "$RELEASE"
       # Smoke test from outside (D-77): the dashboards load over HTTPS.
+      # Retries for about two minutes: after a reload Caddy may still be
+      # obtaining a certificate (TLS fails, curl exit 35) or the API starting.
       - name: Smoke test
         env:
           DOMAIN: ${{ vars.MENULY_DOMAIN || 'menuly.co.in' }}
         run: |
           for url in "https://app.$DOMAIN/" "https://admin.$DOMAIN/"; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$url")
-            echo "$url -> $code"
+            code=000
+            for attempt in $(seq 1 12); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$url") || true
+              echo "$url -> $code (attempt $attempt)"
+              [ "$code" = 200 ] && break
+              sleep 10
+            done
             [ "$code" = 200 ]
           done
