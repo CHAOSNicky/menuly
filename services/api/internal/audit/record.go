@@ -103,19 +103,9 @@ func (r *Registry) Record(ctx context.Context, tx pgx.Tx, e Event) (uuid.UUID, e
 		return uuid.Nil, fmt.Errorf("audit: event %q needs a restaurant ID", e.Name)
 	}
 
-	raw, err := json.Marshal(e.Payload)
+	raw, err := r.validatePayload(e.Name, e.Payload)
 	if err != nil {
-		return uuid.Nil, fmt.Errorf("audit: event %q payload: %w", e.Name, err)
-	}
-	if e.Payload == nil {
-		raw = []byte("{}")
-	}
-	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
-	if err != nil {
-		return uuid.Nil, fmt.Errorf("audit: event %q payload: %w", e.Name, err)
-	}
-	if err := r.compiled[e.Name].Validate(doc); err != nil {
-		return uuid.Nil, fmt.Errorf("audit: event %q payload does not match its schema: %w", e.Name, err)
+		return uuid.Nil, err
 	}
 
 	actor, _ := ctx.Value(keyActor).(Actor)
@@ -143,18 +133,48 @@ func (r *Registry) Record(ctx context.Context, tx pgx.Tx, e Event) (uuid.UUID, e
 	return id, nil
 }
 
+// validatePayload marshals payload (nil is {}) and checks it against the
+// schema of the registered event name. It returns the JSON.
+func (r *Registry) validatePayload(name string, payload any) ([]byte, error) {
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("audit: event %q payload: %w", name, err)
+	}
+	if payload == nil {
+		raw = []byte("{}")
+	}
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if err != nil {
+		return nil, fmt.Errorf("audit: event %q payload: %w", name, err)
+	}
+	if err := r.compiled[name].Validate(doc); err != nil {
+		return nil, fmt.Errorf("audit: event %q payload does not match its schema: %w", name, err)
+	}
+	return raw, nil
+}
+
 // Record records e in the default registry.
 func Record(ctx context.Context, tx pgx.Tx, e Event) (uuid.UUID, error) {
 	return Default.Record(ctx, tx, e)
 }
 
 // LogEvent writes a class B event as a structured log line with event=<name>.
-// Under `go test` it panics for an unregistered or class A name, so a typo
-// fails a test instead of producing a log line nobody finds.
+// Under `go test` it panics for an unregistered or class A name, and for
+// attributes that do not match the event's schema, so a typo fails a test
+// instead of producing a log line nobody finds.
 func LogEvent(ctx context.Context, logger *slog.Logger, name string, attrs ...slog.Attr) {
-	def, ok := Default.defs[name]
-	if (!ok || def.Class != ClassLog) && testing.Testing() {
-		panic(fmt.Sprintf("audit.LogEvent: %q is not a registered class B event", name))
+	if testing.Testing() {
+		def, ok := Default.defs[name]
+		if !ok || def.Class != ClassLog {
+			panic(fmt.Sprintf("audit.LogEvent: %q is not a registered class B event", name))
+		}
+		payload := make(map[string]any, len(attrs))
+		for _, a := range attrs {
+			payload[a.Key] = a.Value.Resolve().Any()
+		}
+		if _, err := Default.validatePayload(name, payload); err != nil {
+			panic("audit.LogEvent: " + err.Error())
+		}
 	}
 	args := make([]any, 0, len(attrs)+1)
 	args = append(args, slog.String("event", name))
