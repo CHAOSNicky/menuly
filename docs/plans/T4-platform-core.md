@@ -344,9 +344,9 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 
 - **Goal:** T4 platform core (doc 06 row T4).
 - **Status:** build phase complete: Tasks 0–10 done and pushed; build-phase end checks done (see above). `security-reviewer` ran over Tasks 3, 4, 7, 8, 10 and the audit and logging code: no critical or high finding. Fixed with tests first: non-ASCII host folding in `ParseRestaurantHost`; a query timeout and a bounded cache on `/internal/tls/allowed`; a safe UUID cast in the `river_job` policy (`river.job_restaurant`); log scrubbing of messages, struct values and more keys; River's `err` key; `menuly-restore` temp files readable by `postgres` only; worker and unique-job rules written into `internal/jobs/jobs.go`.
-- **Not done (carried, none blocks the review phase). The first three are written into doc 06 (rows T5, T13, T12) as required work:**
+- **Not done (carried, none blocks the review phase). The first three are written into doc 06 (rows T5 and T12) as required work:**
   - Caddy's access log still writes the query string and client IP (`infra/instance/Caddyfile`). Add a `format filter` that drops the query before T5 puts reset or invitation tokens in URLs (T5 plan; never put a token in a query string).
-  - `menuly.env` is readable by the group `menuly`, so the worker and the migration step see every SSM secret. Consider a smaller file for them (T13 or the first step that adds secrets).
+  - `menuly.env` is readable by the group `menuly`, so the worker and the migration step see every SSM secret. The smaller file is required in T5, where the API's session and TOTP keys start to matter.
   - The API process can use `app_platform` (one OS user maps to three roles; peer authentication cannot split pools inside a process). It holds at code level only.
   - T12: `/internal/host-check` must not sit behind `LoopbackOnly` (`forward_auth` sends the visitor's Host).
   - Docs 00 §0 and 06 are updated at the close of the step, not yet.
