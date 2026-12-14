@@ -183,15 +183,29 @@ Installs Node 24.24.0, gopls, typescript-language-server, OpenTofu 1.11.14, Shel
 
 | # | Task | State |
 |---|---|---|
-| 1 | Plan file | done |
-| 2 | Setup script | open |
-| 3 | `CLAUDE.md`, `REVIEW.md`, rules | open |
-| 4 | Subagents, skills | open |
-| 5 | Hooks, `settings.json` | open |
-| 6 | gitleaks, knip, `security.yml`, Checkov | open |
-| 7 | `.mcp.json`, Impeccable | open |
-| 8 | Validation, dry run, handoff | open |
+| 1 | Plan file | done `b2c9a00` |
+| 2 | Setup script | saved to environment `menuly` (tested here: 1 min 50 s); hosts `registry.opentofu.org` and `vuln.go.dev` added. Unproven until a fresh container runs it |
+| 3 | `CLAUDE.md`, `REVIEW.md`, rules | done `b1a0695` |
+| 4 | Subagents, skills | done `87b3900` |
+| 5 | Hooks, `settings.json` | done `68f8bbf` |
+| 6 | gitleaks, knip, `security.yml`, Checkov | done `36b3ad1`, `71f69f7`, `90021b9` |
+| 7 | `.mcp.json` | done `18d149e`. Impeccable **not installed**: its skills download from `impeccable.style`, which the network does not allow; the founder decides |
+| 8 | Validation, dry run, handoff | in progress |
 
 ## D. Handoff
 
-(written by `/handoff`)
+- **Goal:** set up the development tooling of doc 13 §3 before T4.
+- **Decisions:** Checkov: 2 fixes (default security group with no rules; `ebs_optimized`) and 28 findings skipped in the code with reasons (founder approved 2026-12-14). zizmor's Dependabot cooldown audit set to the decided 3 days (D-76). Two gitleaks false positives in deleted files listed in `.gitleaksignore`.
+- **Evidence (run in this session):**
+  - `make check`, `make infra-check` and `pnpm knip` pass; `make go-vuln`: no vulnerabilities; `make security-check`: zizmor no findings, `pnpm audit` none, Checkov 251 passed, 0 failed, 29 skipped (the port note covers 80 and 443).
+  - Guard hook, 31 sample commands: blocks OpenTofu apply and state changes, AWS CLI calls, Release and Deploy dispatch, force pushes, `git reset --hard`, `git clean -f`, `git checkout -- .`, `git checkout .`, `git restore .`, `git stash drop`, recursive deletion of top-level folders; allows `tofu plan`, a normal push, `git reset --soft`, `rm -rf node_modules`. Live in this session: an AWS CLI call was blocked.
+  - Commit guard: a fake GitHub token, untracked (`git add -A && git commit`) and staged, blocked both times; the file was deleted and never committed.
+  - Stop hook: an unformatted Go file and an unformatted TypeScript file each blocked once with the diff; a second run with `stop_hook_active` let the stop through; a clean tree passed in 1.4 s.
+  - Rules: reading `services/api/internal/health/health.go` loaded `backend.md` and `security.md`; editing this file loaded `docs.md`.
+  - Subagents `security-reviewer` and `spec-reviewer` are listed as agent types.
+  - Chrome DevTools MCP started through `scripts/chrome-devtools-mcp.sh` and opened a page in the pre-installed Chromium.
+- **Not run:** the `security.yml` jobs and the changed `ci.yml` jobs (CI runs only on pull requests and pushes to `main`); the setup script in a fresh container; the plan, build, review and handoff dry run with `/clear` and `/start tooling` (needs the founder to type `/clear`); `/start` and `/handoff` (founder-typed only).
+- **Open for the founder:** Impeccable (allow `impeccable.style`, or defer to T10); confirm §3.9 item 5 and Dependabot alerts; disable caveman, exa, firecrawl and remotion; after the merge, add `zizmor`, `pnpm audit` and `Checkov` to the ruleset.
+- **Traps found:** the guard reads the whole command line, so a heredoc whose text contains a blocked command in backticks is blocked too; write such text with the Edit tool.
+- **Known limits:** the guard and deny rules are pattern matches, not isolation. `make go-vuln` and `make infra-check` need the two added hosts.
+- **Next action:** a pull request when the founder asks; check the new CI jobs; then the dry run and the final handoff (doc 13 corrections, doc 00 §0, this file deleted).
