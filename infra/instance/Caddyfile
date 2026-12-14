@@ -59,6 +59,8 @@ __DOMAIN__ {
 
 # Restaurant dashboard.
 app.__DOMAIN__ {
+	# Obtained at startup although *.__DOMAIN__ (on demand) covers it.
+	tls force_automate
 	import common
 	handle /api/* {
 		reverse_proxy 127.0.0.1:8080
@@ -78,6 +80,8 @@ app.__DOMAIN__ {
 
 # Internal dashboard.
 admin.__DOMAIN__ {
+	# Obtained at startup although *.__DOMAIN__ (on demand) covers it.
+	tls force_automate
 	import common
 	handle /api/* {
 		reverse_proxy 127.0.0.1:8080
