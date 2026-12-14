@@ -5,11 +5,10 @@ Infrastructure code, instance files and runbooks for the phase-1 design in
 (D-95): **one production environment, one EC2 instance, one S3 bucket**,
 total AWS cost below ₹4,000 a month. There is no staging environment.
 
-**Status.** Written and checked without AWS. **Nothing has been applied or
-provisioned.** Applying waits for T1 (P7 AWS account, P8 domain) and P9 (the
-protected GitHub `production` environment). The AWS workflows stay inactive
-until the repository variable `AWS_ACCOUNT_ID` is set. No validation gate
-(V1–V7) is passed by this code.
+**Status.** Both stacks are applied (2026-12-14); each stack's state lives in
+the state bucket. The repository variables `AWS_ACCOUNT_ID` and
+`MENULY_INSTANCE_ID` are set, so _Release_ runs on every push to `main`. No
+release is deployed yet. Of the validation gates only V1 is passed.
 
 ## Layout
 
@@ -112,7 +111,9 @@ branch only, upload to `releases/`); _Deploy_ assumes
 ## Runbooks
 
 All instance work happens through **SSM Session Manager** (`aws ssm
-start-session --target <instance id>`); port 22 is closed.
+start-session --target <instance id>`); port 22 is closed. The AWS CLI needs
+the Session Manager plugin for this (`session-manager-plugin`, installed
+separately from the AWS documentation).
 
 ### Deploy and rollback
 

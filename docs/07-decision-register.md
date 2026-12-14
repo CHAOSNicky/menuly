@@ -13,7 +13,7 @@
 
 **Approval and authorization**
 - **P1 (documentation approval):** approved by the founder on 2026-12-10 (baseline commit `3b9d9f6e091a0fd4c9fd7ab551f43958c2fd6446`); scope in doc 12 §1.1. Decisions confirmed later are recorded below.
-- **Authorized steps:** T2 (repository and CI skeleton), completed; T3 (infrastructure baseline), code written and checked without AWS, provisioning waits for T1. Nothing else is authorized.
+- **Authorized steps:** T2 (repository and CI skeleton), completed; T3 (infrastructure baseline), completed and provisioned. Nothing else is authorized.
 
 ---
 
