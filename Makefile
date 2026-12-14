@@ -14,7 +14,7 @@ GITLEAKS := go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION)
 # Build tools with the same Go toolchain as the module (go.mod is the single source).
 export GOTOOLCHAIN := go$(shell sed -n 's/^go //p' $(API)/go.mod)
 
-.PHONY: help dev-init dev-up dev-down check secrets-scan security-check go-check go-lint go-test go-vuln web-check migrate rlscheck infra-check uptime-lambda release
+.PHONY: help dev-init dev-up dev-down check secrets-scan security-check go-check go-lint go-test go-vuln sqlc sqlc-check web-check migrate rlscheck infra-check uptime-lambda release
 
 help:
 	@echo "make dev-init   create .env and dev/seaweedfs/s3.json from the examples (never overwrites)"
@@ -23,7 +23,7 @@ help:
 	@echo "make check      run every CI check that does not need a database"
 	@echo "make secrets-scan  fail on a private key in tracked files, or a secret in history or staged changes (gitleaks)"
 	@echo "make security-check  zizmor, pnpm audit and Checkov, as security.yml (needs zizmor, checkov)"
-	@echo "make migrate    apply migrations to DATABASE_URL"
+	@echo "make migrate    create the database roles, then apply migrations to DATABASE_URL"
 	@echo "make rlscheck   verify row-level security on DATABASE_URL"
 	@echo "make infra-check   OpenTofu format and validate, shellcheck, user data, SSM document, Caddyfile (needs tofu, shellcheck)"
 	@echo "make uptime-lambda build infra/ops/dist/uptime-lambda.zip (arm64) for the uptime check"
@@ -59,7 +59,7 @@ security-check:
 	pnpm audit --audit-level low
 	checkov --quiet --compact --skip-download --framework terraform --directory infra/
 
-go-check: go-lint go-test
+go-check: go-lint go-test sqlc-check
 
 go-lint:
 	@for m in $(GO_MODULES); do \
@@ -71,6 +71,14 @@ go-lint:
 
 go-test:
 	@for m in $(GO_MODULES); do (cd $$m && go test -race ./...) || exit 1; done
+
+# sqlc runs as a Go tool from services/api/tools (its own module, so its
+# dependencies stay out of the application's go.mod). Generated code is committed.
+sqlc:
+	cd $(API) && go tool -modfile=tools/go.mod sqlc generate
+
+sqlc-check:
+	cd $(API) && go tool -modfile=tools/go.mod sqlc diff
 
 go-vuln:
 	@for m in $(GO_MODULES); do (cd $$m && go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...) || exit 1; done

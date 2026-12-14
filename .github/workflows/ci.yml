@@ -44,6 +44,8 @@ jobs:
         run: make go-lint
       - name: Unit tests (race detector)
         run: make go-test
+      - name: Generated queries are current (sqlc)
+        run: make sqlc-check
       - name: Event-registry check
         working-directory: services/api
         run: go test -count=1 -run TestRegistryIsValid ./internal/audit/

@@ -45,6 +45,8 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/logging"
+	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
+	"github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
 	"github.com/chaosnicky/menuly/services/api/migrations"
 )
 
@@ -114,10 +116,14 @@ func run(args []string, cfg config.Config, logger *slog.Logger) error {
 }
 
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
-	var checks []health.Check
+	var (
+		checks []health.Check
+		pools  *db.Pools
+	)
 	switch {
 	case cfg.DatabaseURL != "":
-		pools, err := db.Open(ctx, cfg, serverPoolSizes)
+		var err error
+		pools, err = db.Open(ctx, cfg, serverPoolSizes)
 		if err != nil {
 			return err
 		}
@@ -131,7 +137,11 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 
 	h := health.New(logger, readinessTimeout, checks...)
-	srv := httpserver.New(cfg.HTTPAddr, logger, h)
+	var routes httpserver.Routes
+	if pools != nil {
+		routes.TLSAllowed = tenancy.NewTLSAllowed(cfg.Domain, store.New(pools.Public), logger)
+	}
+	srv := httpserver.New(cfg.HTTPAddr, logger, h, routes)
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.HTTPAddr)
 	if err != nil {
 		return err
@@ -153,7 +163,7 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	defer pools.Close()
 
 	h := health.New(logger, readinessTimeout, health.Check{Name: "database", Run: pools.Ping})
-	srv := httpserver.New(cfg.HTTPAddr, logger, h)
+	srv := httpserver.New(cfg.HTTPAddr, logger, h, httpserver.Routes{})
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.HTTPAddr)
 	if err != nil {
 		return err

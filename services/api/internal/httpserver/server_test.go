@@ -12,6 +12,7 @@ import (
 
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx/openapitest"
+	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 )
 
 var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -19,7 +20,7 @@ var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
 func serve(t *testing.T, h *health.Health, method, path string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	Handler(discard, h).ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), method, path, nil))
+	Handler(discard, h, Routes{}).ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), method, path, nil))
 	return rec
 }
 
@@ -62,7 +63,7 @@ func TestSecurityHeaders(t *testing.T) {
 }
 
 func TestServerTimeoutsSet(t *testing.T) {
-	srv := New("127.0.0.1:0", discard, health.New(discard, time.Second))
+	srv := New("127.0.0.1:0", discard, health.New(discard, time.Second), Routes{})
 	if srv.ReadHeaderTimeout == 0 || srv.ReadTimeout == 0 || srv.WriteTimeout == 0 || srv.IdleTimeout == 0 {
 		t.Fatal("all server timeouts must be set")
 	}
@@ -89,11 +90,44 @@ func TestHealthResponsesMatchContract(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, c.path, nil)
 			rec := httptest.NewRecorder()
-			Handler(discard, c.h).ServeHTTP(rec, req)
+			Handler(discard, c.h, Routes{}).ServeHTTP(rec, req)
 			if rec.Code != c.status {
 				t.Fatalf("status = %d, want %d", rec.Code, c.status)
 			}
 			openapitest.Check(t, req, rec)
 		})
+	}
+}
+
+type fakeStore struct{ called int }
+
+func (f *fakeStore) SlugKnown(context.Context, string) (bool, error) { f.called++; return true, nil }
+
+// The ask endpoint answers only requests whose Host is a loopback address,
+// so a Caddyfile that proxies it by mistake exposes nothing (T4 Review Focus 2).
+func TestTLSAllowedRequiresLoopbackHost(t *testing.T) {
+	store := &fakeStore{}
+	h := Handler(discard, health.New(discard, time.Second),
+		Routes{TLSAllowed: tenancy.NewTLSAllowed("menuly.co.in", store, discard)})
+	for _, c := range []struct {
+		host   string
+		status int
+		called int
+	}{
+		{"cafe.menuly.co.in", http.StatusNotFound, 0},
+		{"menuly.co.in", http.StatusNotFound, 0},
+		{"localhost", http.StatusNotFound, 0},
+		{"127.0.0.1.evil.example", http.StatusNotFound, 0},
+		{"127.0.0.1:8080", http.StatusOK, 1},
+		{"127.0.0.1", http.StatusOK, 2},
+		{"[::1]:8080", http.StatusOK, 3},
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/internal/tls/allowed?domain=cafe.menuly.co.in", nil)
+		req.Host = c.host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != c.status || store.called != c.called {
+			t.Errorf("Host %q: status %d (want %d), store calls %d (want %d)", c.host, rec.Code, c.status, store.called, c.called)
+		}
 	}
 }

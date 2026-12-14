@@ -27,10 +27,10 @@ const (
 )
 
 // New returns an *http.Server listening on addr.
-func New(addr string, logger *slog.Logger, h *health.Health) *http.Server {
+func New(addr string, logger *slog.Logger, h *health.Health, routes Routes) *http.Server {
 	return &http.Server{
 		Addr:              addr,
-		Handler:           Handler(logger, h),
+		Handler:           Handler(logger, h, routes),
 		ReadHeaderTimeout: readHeaderTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,
@@ -40,11 +40,22 @@ func New(addr string, logger *slog.Logger, h *health.Health) *http.Server {
 	}
 }
 
+// Routes are the handlers a mode adds to the health endpoints. A nil handler
+// leaves its route unmounted (the worker serves health only).
+type Routes struct {
+	// TLSAllowed is Caddy's on-demand TLS check. It is mounted on its own
+	// route behind httpx.LoopbackOnly, not on all of /internal.
+	TLSAllowed http.Handler
+}
+
 // Handler returns the root handler with baseline security headers applied.
-func Handler(logger *slog.Logger, h *health.Health) http.Handler {
+func Handler(logger *slog.Logger, h *health.Health, routes Routes) http.Handler {
 	r := httpx.NewRouter(logger)
 	r.Get("/health/live", h.Live)
 	r.Get("/health/ready", h.Ready)
+	if routes.TLSAllowed != nil {
+		r.Method(http.MethodGet, "/internal/tls/allowed", httpx.LoopbackOnly(routes.TLSAllowed))
+	}
 	return securityHeaders(r)
 }
 
