@@ -20,7 +20,7 @@
 | 3   | Bootstrap: `tofu apply` with local state, creating the state bucket                                                   | Founder  | Done        |
 | 4   | Add the `s3` backend block to `stacks/bootstrap`; founder runs `tofu init -migrate-state`, deletes local state       | Both     | Done        |
 | 5   | `make uptime-lambda`                                                                                                  | Founder  | Done        |
-| 6   | Production: `tofu init` with the state bucket, `tofu plan` reviewed, `tofu apply`                                     | Founder  | Open        |
+| 6   | Production: `tofu init` with the state bucket, `tofu plan` reviewed, `tofu apply`                                     | Founder  | Done        |
 | 7   | Confirm the SNS e-mail subscriptions; request SES production access                                                   | Founder  | Open        |
 | 8   | GitHub repository variables `AWS_ACCOUNT_ID`, `MENULY_INSTANCE_ID` (optional `MENULY_DOMAIN`)                         | Founder  | Open        |
 | 9   | Activate the cost-allocation tags `project` and `environment` (up to 24 h after the apply)                           | Founder  | Open        |
@@ -48,10 +48,11 @@ Recorded without account IDs, addresses or IP addresses:
 - Task 3: the bootstrap plan showed 7 to add, 0 to change, 0 to destroy; the founder ran it (7 added). `aws s3 ls` on the state bucket returned no error: empty bucket, access kept.
 - Task 4: `s3` backend block added to `stacks/bootstrap` (key `bootstrap/terraform.tfstate`, bucket passed with `-backend-config`); runbook step 1 updated. The founder moved the local state into the bucket; `tofu plan` showed "No changes"; `bootstrap/terraform.tfstate` is in the bucket (9.8 KB); local state files deleted.
 - Task 5: `make uptime-lambda` built `infra/ops/dist/uptime-lambda.zip` (3.8 MB) on the founder's computer.
-- Task 6: the production plan showed 66 to add, 0 to change, 0 to destroy; its resource list matched the 59 resource blocks of the code (with `for_each` and `count`). The run stopped at `aws_vpc_security_group_egress_rule.all`: EC2 refused the apostrophe in its description (`InvalidParameterValue`); the other resources it reached were created. Fix: description without the apostrophe, and a new `make infra-check` step that rejects security group descriptions with characters EC2 refuses (seen failing on the old description, passing after the fix). The founder pulls, plans again and runs the new plan.
+- Task 6: the production plan showed 66 to add, 0 to change, 0 to destroy; its resource list matched the 59 resource blocks of the code (with `for_each` and `count`). The run stopped at `aws_vpc_security_group_egress_rule.all`: EC2 refused the apostrophe in its description (`InvalidParameterValue`); the other resources it reached were created. Fix: description without the apostrophe, and a new `make infra-check` step that rejects security group descriptions with characters EC2 refuses (seen failing on the old description, passing after the fix). The second plan showed 1 to add (the egress rule), 0 to change, 0 to destroy; the founder ran it (1 added). All 66 resources exist.
+- First boot: `cloud-init status` is `done`; the user data ended with "menuly bootstrap done" (PostgreSQL 17 installed and initialised, 2 GiB swap, `dnf-automatic.timer` on). The packages came through the S3 gateway endpoint, before the egress rule existed. `sysctl --system` printed "Invalid argument" for three `net.ipv4.conf.all.*` keys from the distribution's files; harmless. Possible clean-up for future instances: `sysctl -p /etc/sysctl.d/90-menuly.conf` instead (user data is ignored on the running instance). Session Manager connects (the founder installed the plugin).
 
 ## Handoff
 
 - **Goal:** the first apply of both stacks and the GitHub and billing settings that follow it.
-- **Status:** tasks 1–5 done; task 6 in progress: partly created, stopped on the egress rule description (fixed).
-- **Next action:** the founder pulls, runs `tofu plan -out` again in `stacks/production` (only the remaining resources to add, 0 to change, 0 to destroy), sends the summary, then runs it.
+- **Status:** tasks 1–6 done; task 7 next.
+- **Next action:** the founder checks the instance services, confirms the SNS subscription e-mail and requests SES production access (task 7), then sets the GitHub variables (task 8).
