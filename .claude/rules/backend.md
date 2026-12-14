@@ -20,6 +20,16 @@ Design: [doc 03](../../docs/03-system-architecture.md) §5–§9 and §12, [doc 
 - Background jobs are idempotent: safe to run twice and safe to run concurrently.
 - Keep it simple: no interface with one implementation unless a test needs it; no new dependency without a reason in the commit message.
 
+- Release every resource: `defer rows.Close()` and check `rows.Err()`, close response bodies, stop tickers and timers; every goroutine has a way to end (its context).
+- No N+1: load a list with one query or a batch, not one query per row.
+
+## Performance: measure, then optimize
+
+- Do not optimize blindly. First find the bottleneck and a baseline: `EXPLAIN (ANALYZE, BUFFERS)` for a query (on realistic data, for example the 300-item test menu of QR-4), `go test -bench` with `-benchmem` for code, `pprof` for CPU and memory. k6 runs only in the T14 rehearsal (D-95, doc 06).
+- Change one thing, measure again, keep the change only if it helps. Record in the plan file: problem, bottleneck, change, measured before and after, trade-offs.
+- Caching follows doc 03's design (the public snapshot and its cache headers). Add another cache only with a measured benefit and a stated way to keep it correct.
+- Never trade correctness, security or readability for a gain too small to measure. Passing tests do not show that code is fast.
+
 ## Migrations (goose, `services/api/migrations/`)
 
 - One numbered SQL file per change with `-- +goose Up` and `-- +goose Down`.

@@ -19,7 +19,7 @@
 | Deep security review | The `security-reviewer` subagent in every step; **claude-security** (Anthropic) scans at the security milestones; built-in `/security-review` for small changes | Repository; account plugin; built in |
 | Review and simplicity | Built-in `/code-review`, `/simplify` and `/run` (or `/verify` locally); knip for unused TypeScript | Built in; CI |
 | Code intelligence | **gopls-lsp** and **typescript-lsp** (Anthropic) | Account plugins; language servers from the setup script |
-| Frontend design and UI quality | **Impeccable** for design quality; **Chrome DevTools MCP** for live debugging and speed checks; Playwright (D-77) for repeatable tests in CI | Repository; CI |
+| Frontend design and UI quality | **Impeccable** for design quality; Anthropic's **frontend-design** skill for the dashboards' visual direction; **Chrome DevTools MCP** for live debugging and speed checks; Playwright (D-77) for repeatable tests in CI | Repository; CI |
 | Infrastructure | No permanent plugin: an infrastructure section in the security reviewer, `make infra-check`, and Checkov before the first `tofu apply` and on every pull request | Repository; CI |
 | Deterministic gates | Existing CI plus CodeQL, gitleaks, knip, zizmor, `pnpm audit` and Checkov now; OpenAPI response checks and a permission-matrix completeness test as the endpoints appear; Playwright with axe, Lighthouse CI and k6 at the steps that need them (§2.7) | CI and GitHub settings |
 | Sessions | One cloud session per step; each phase (plan, build, review) begins with `/start` and ends with `/handoff`, a push and `/clear` | §6 |
@@ -35,7 +35,7 @@
 | claude-mem and other memory services | A background service and database outside the repository. Project memory belongs in reviewed, committed files that cloud sessions can read |
 | Large subagent collections (VoltAgent, wshobson/agents) | Generic agents add noise; two project-specific reviewers cover Menuly's risks |
 | Serena, Context7 | The LSP plugins cover code navigation. Library documentation is read locally for the exact pinned version (`go doc`, type definitions in `node_modules`) |
-| UI/UX Pro Max, Anthropic's frontend-design skill | A broad style database, or a push towards a new aesthetic; Menuly's templates come from the founder's designs (D-37). Impeccable covers critique and audit |
+| UI/UX Pro Max | A broad style database; Menuly's templates come from the founder's designs (D-37), and Impeccable covers critique and audit |
 | samber/cc-skills-golang | More than 30 interlinked Go skills, including library-specific ones; its README warns that a subset gives an inconsistent view. Menuly's Go conventions belong in `.claude/rules/backend.md` |
 | anthropics/claude-code-security-review (GitHub Action) | Last updated 2026-02-11; research in 2026 showed prompt injection through pull-request text in AI review workflows. `/security-review` and claude-security run in the session instead |
 | Review plugins (code-review, pr-review-toolkit, code-simplifier) | The built-in `/code-review` and `/simplify` cover them |
@@ -107,6 +107,8 @@ Each security tool has one job, so the reviews do not overlap: security-guidance
 | `spec-reviewer` subagent (§3.4) | The change against the design documents and the register |
 | knip | Unused TypeScript files, exports and dependencies (golangci-lint's `unused` covers Go) |
 
+**Performance is measured, not assumed** (`.claude/rules/backend.md`, `.claude/rules/frontend.md`): find the bottleneck and a baseline first (`EXPLAIN (ANALYZE, BUFFERS)`, `go test -bench`, `pprof`, the React Profiler, a Chrome DevTools trace), change one thing, measure again, and record problem, change, before and after, and trade-offs in the plan file. k6 stays in the T14 rehearsal (D-95). `REVIEW.md` flags an optimization claim without a measurement.
+
 If the founder's Claude plan includes the managed Code Review app for GitHub (Team and Enterprise plans), it reads the same `REVIEW.md`; it is optional.
 
 ### 2.4 Code intelligence
@@ -120,6 +122,8 @@ Three tools, three jobs: Impeccable judges design quality, Chrome DevTools MCP d
 - **Impeccable** (pbakaus/impeccable, Apache-2.0): `init` writes `PRODUCT.md` (kept short, pointing to doc 02), `document` writes `DESIGN.md` with the design tokens, `critique` scores usability, `audit` checks accessibility, performance, theming and responsiveness, `harden` covers errors, internationalisation and text overflow (Kannada, Hindi and Tamil strings run longer than English), `adapt` covers screen sizes and `polish` is the final pass. It also has a deterministic detector (63 rules, SARIF output) and an edit hook that runs the detector on changed UI files. It is installed at project scope so cloud sessions get it; the hook is reviewed before use, and telemetry is off (`"telemetry": false` in `.impeccable/config.json`).
 - **Template fidelity (D-37, T10):** the founder's screenshots are the specification. Build, take a screenshot at the reference mobile viewport, compare it with the founder's screenshot, fix, repeat; then lock each template and language with Playwright screenshot tests (`toHaveScreenshot`).
 - **Chrome DevTools MCP** (Google, in the official marketplace): screenshots, console messages with source-mapped stack traces, network requests, performance traces, Lighthouse audits and emulation of CPU throttling and slow 4G, which matches the QR-4 reference profile. Declared in `.mcp.json`, which starts `scripts/chrome-devtools-mcp.sh`. The script pins the version, passes the flags `--no-usage-statistics` and `--no-performance-crux`. In cloud sessions it passes the path of the pre-installed Chromium, which is not on the path there; elsewhere it uses the local Chrome.
+- **frontend-design** (Anthropic, official marketplace): sets the visual direction of the restaurant and admin dashboards (typography, palette, spacing, components) and steers away from a generic look. Never used for a public menu template, which follows the founder's screenshot (D-37). The dashboard rules are in `.claude/rules/frontend.md`: one set of design tokens (Impeccable's `DESIGN.md` from T10), loading, empty and error states, purposeful motion that respects `prefers-reduced-motion`, and no page transitions or scroll animations in the public menu (QR-4).
+- **A UI task is done when it is seen:** the rendered page is checked at 360 px, tablet and desktop widths, in English and Kannada, before the task closes.
 - The decided gates stay the authority: axe (QR-5), Lighthouse CI budgets (QR-4) and Playwright critical journeys (D-77).
 
 ### 2.6 Infrastructure (OpenTofu and AWS)
@@ -232,7 +236,7 @@ The cloud container has Go, Node 22, pnpm, Docker, golangci-lint and Chromium. T
 
 ### 3.8 claude.ai account plugins
 
-Plugins enabled only in local user settings do not load in cloud sessions; plugins added to the claude.ai account (claude.ai/customize/plugins) do. Add from the official marketplace: superpowers, security-guidance, claude-security, gopls-lsp and typescript-lsp; a plugin not offered there is copied into the repository after review instead. Account plugins load in every session, Menuly or not, and each adds its skill descriptions to the context, so only those that Menuly development uses stay enabled. Locally, the same plugins install with `/plugin install <name>@claude-plugins-official`.
+Plugins enabled only in local user settings do not load in cloud sessions; plugins added to the claude.ai account (claude.ai/customize/plugins) do. Add from the official marketplace: superpowers, security-guidance, claude-security, gopls-lsp, typescript-lsp and frontend-design (needed from the first dashboard screen, T5); a plugin not offered there is copied into the repository after review instead. Account plugins load in every session, Menuly or not, and each adds its skill descriptions to the context, so only those that Menuly development uses stay enabled. Locally, the same plugins install with `/plugin install <name>@claude-plugins-official`.
 
 ### 3.9 GitHub settings (the founder)
 

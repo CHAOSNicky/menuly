@@ -10,9 +10,9 @@ Read by `/code-review`, the `security-reviewer` and `spec-reviewer` subagents, a
 4. **Input and upload validation:** unbounded sizes, unchecked types, uploads outside `quarantine/` (doc 03 §8).
 5. **Approval, revision and publishing invariants:** approval never publishes; only approved content in the active baseline reaches the public snapshot; recorder ≠ approver (doc 04 §7).
 6. **Job idempotency and concurrency:** jobs that are not safe to run twice, races between workers.
-7. **Performance:** query counts (N+1), payload sizes against the QR-4 budgets.
+7. **Performance:** query counts (N+1), payload sizes against the QR-4 budgets, unclosed rows, bodies or goroutines, and any claim that code is faster or optimized without a measured before and after.
 8. **Missing tests** for new behaviour, including isolation and permission tests for every new endpoint.
-9. **English and Kannada string completeness** for dashboard text (D-28).
+9. **English and Kannada string completeness** for dashboard text (D-28); a dashboard view without a loading, empty or error state; a style that bypasses the design tokens; a public menu template that departs from the founder's screenshot (D-37).
 10. **Personal data** in logs (passwords, tokens, cookies, links, request bodies).
 
 ## Skip
