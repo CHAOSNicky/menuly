@@ -24,7 +24,7 @@
 | 7   | Confirm the SNS e-mail subscriptions; request SES production access                                                   | Founder  | Done        |
 | 8   | GitHub repository variables `AWS_ACCOUNT_ID`, `MENULY_INSTANCE_ID` (optional `MENULY_DOMAIN`)                         | Founder  | Done        |
 | 9   | Activate the cost-allocation tags `project` and `environment` (up to 24 h after the apply)                           | Founder  | Open        |
-| 10  | Checks after apply (below); evidence recorded here                                                                    | Both     | Open        |
+| 10  | Checks after apply (below); evidence recorded here                                                                    | Both     | Done        |
 | 11  | Close: doc 06 T3 status, doc 00 §0, `infra/README.md` status; lasting facts moved out of this file, file deleted     | Claude   | Open        |
 
 The first release and deploy (runbook steps 5–6) need the application from T4 onward and are not part of this plan.
@@ -33,13 +33,15 @@ The first release and deploy (runbook steps 5–6) need the application from T4 
 
 Recorded without account IDs, addresses or IP addresses:
 
-- [ ] `tofu plan` on both stacks shows no changes after the apply.
-- [ ] The state is in the bucket (`production/terraform.tfstate` and the bootstrap state); no local state file remains.
-- [ ] The instance is running with both EC2 status checks passing; SSM Session Manager connects.
-- [ ] The apex, `app.` and `admin.` A records resolve to the Elastic IP; the CAA record is present; the Google Workspace records are unchanged (mail still works both ways).
-- [ ] SES domain identity verified (DKIM); production access requested or granted.
-- [ ] SNS subscriptions confirmed; the AWS Budget exists at 33 USD.
-- [ ] The uptime Lambda runs on its schedule. Its alarm is expected to fire until the first deploy; note that state here.
+Run by the founder on their computer on 2026-12-14 and reported in the session:
+
+- [x] `tofu plan` on both stacks: "No changes".
+- [x] The state is in the bucket (`production/terraform.tfstate` and `bootstrap/terraform.tfstate`); the local bootstrap state files are deleted.
+- [x] EC2 system and instance status checks `ok ok`; Session Manager connects.
+- [x] The apex, `app.`, `admin.` and a wildcard name resolve to the same address (the Elastic IP). CAA: `0 issue "letsencrypt.org"` and `0 issuewild ";"`, as in `dns.tf` (no wildcard certificates; Caddy issues one per host). The apex MX still lists the Google servers. `_dmarc` holds `v=DMARC1`.
+- [x] SES domain identity verified; production access requested (answer pending).
+- [x] SNS subscription confirmed (an ARN, not `PendingConfirmation`); budget `menuly-monthly-target` at 33.0 USD.
+- [x] The three alarms exist (`system-status`, `instance-status`, `public-menu-down`), and the uptime function's log shows runs on its schedule. There are no uptime targets until the first restaurant exists.
 
 ## Progress
 
@@ -56,5 +58,7 @@ Recorded without account IDs, addresses or IP addresses:
 ## Handoff
 
 - **Goal:** the first apply of both stacks and the GitHub and billing settings that follow it.
-- **Status:** tasks 1–8 done; task 9 waits up to 24 h; task 10 next.
-- **Next action:** the founder runs the checks of task 10 on their computer (this container has no DNS lookup) and reports the results; activates the cost-allocation tags (task 9) once Billing lists them; reports the SES production access answer.
+- **Status:** tasks 1–8 and 10 done. Task 9 (cost-allocation tags) waits until Billing lists the tags, up to 24 h after the apply. The SES production access answer is pending.
+- **CI:** `ci.yml` runs on pull requests and on `main` only, so the branch pushes have no CI run yet. `make infra-check` and `make secrets-scan` passed locally after each infra change; `make check` not run.
+- **Open for the founder:** the full-length SHA pinning setting for Actions (doc 00 §0) is still to confirm. T4 waits for the founder's authorization.
+- **Next action:** task 11 (close): doc 06 T3 status, doc 00 §0, the `infra/README.md` status paragraph, then delete this file, once the founder says to close (with or without tasks 9 and the SES answer done).
