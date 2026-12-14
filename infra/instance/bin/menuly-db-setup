@@ -1,6 +1,7 @@
 #!/bin/bash
 # menuly-db-setup <path to the menuly binary>: database roles and the peer
 # mappings that let the operating-system users connect as them (D-95).
+# Also installs the PostgreSQL contrib package (citext) when it is missing.
 # Run as root by menuly-deploy (before the migrations) and by menuly-restore.
 # Safe to run any number of times: files are written, and PostgreSQL is
 # reloaded, only when their content changes.
@@ -25,6 +26,14 @@ if [ -f "$instance_env" ]; then
   # shellcheck source=/dev/null # written by user data
   . "$instance_env"
 fi
+
+# The contrib package of the installed PostgreSQL server holds the citext
+# extension that migration 1 creates. Instances built before user data
+# installed it get it here, before the first migration.
+server=$(rpm -qa --qf '%{NAME}\n' 'postgresql*-server' | head -n 1)
+[ -n "$server" ] || { echo "menuly-db-setup: no PostgreSQL server package installed" >&2; exit 1; }
+contrib=${server%-server}-contrib
+rpm -q "$contrib" >/dev/null 2>&1 || dnf install -y "$contrib"
 
 # The worker and the migration run as their own users, in the group menuly so
 # they can read /etc/menuly/menuly.env.

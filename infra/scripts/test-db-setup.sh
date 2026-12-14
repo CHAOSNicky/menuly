@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Test of instance/bin/menuly-db-setup, run by check.sh. It runs the script
 # against a temporary PGDATA with systemctl, runuser, id, useradd and the menuly
-# binary replaced by stubs, and checks that:
-#   - the first run writes pg_hba.conf and pg_ident.conf, creates the two OS
-#     users, reloads PostgreSQL once and runs `db roles`;
-#   - the second run writes nothing, creates nothing and does not reload.
+# binary replaced by stubs (rpm and dnf too), and checks that:
+#   - the first run installs the contrib package of the installed PostgreSQL
+#     (citext, migration 1), writes pg_hba.conf and pg_ident.conf, creates the
+#     two OS users, reloads PostgreSQL once and runs `db roles`;
+#   - the second run installs nothing, writes nothing, creates nothing and
+#     does not reload.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 script=$root/infra/instance/bin/menuly-db-setup
@@ -13,7 +15,7 @@ script=$root/infra/instance/bin/menuly-db-setup
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 stubs=$work/stubs calls=$work/calls.log pgdata=$work/pgdata
-mkdir -p "$stubs" "$pgdata" "$work/users"
+mkdir -p "$stubs" "$pgdata" "$work/users" "$work/pkgs"
 : >"$calls"
 
 # Stubs record every call. `id` knows the user menuly and users made by useradd.
@@ -29,6 +31,17 @@ STUB
 cat >"$stubs/id" <<STUB
 #!/bin/bash
 [ "\$1" = menuly ] || [ -e "$work/users/\$1" ]
+STUB
+# rpm knows the installed PostgreSQL 17 server and whatever dnf installed.
+cat >"$stubs/rpm" <<STUB
+#!/bin/bash
+if [ "\$1" = -qa ]; then echo postgresql17-server; exit 0; fi
+[ "\$1" = -q ] && [ -e "$work/pkgs/\$2" ]
+STUB
+cat >"$stubs/dnf" <<STUB
+#!/bin/bash
+echo "dnf \$*" >>"$calls"
+touch "$work/pkgs/\${!#}"
 STUB
 # runuser -u <user> -- <command...>: record, then run the command.
 cat >"$stubs/runuser" <<STUB
@@ -56,6 +69,8 @@ fail() {
 }
 
 run
+[ "$(count '^dnf install -y postgresql17-contrib$')" = 1 ] || fail "first run: want postgresql17-contrib installed once"
+[ "$(count '^dnf ')" = 1 ] || fail "first run: want exactly one dnf call"
 [ "$(count '^useradd ')" = 2 ] || fail "first run: want 2 useradd calls"
 grep -q 'useradd .*menuly-worker' "$calls" || fail "menuly-worker not created"
 grep -q 'useradd .*menuly-migrate' "$calls" || fail "menuly-migrate not created"
@@ -83,6 +98,7 @@ sum1=$(cat "$hba" "$ident" | sha256sum)
 run
 sum2=$(cat "$hba" "$ident" | sha256sum)
 [ "$sum1" = "$sum2" ] || fail "second run changed the files"
+[ "$(count '^dnf ')" = 1 ] || fail "second run installed packages again"
 [ "$(count '^useradd ')" = 2 ] || fail "second run created users again"
 [ "$(count '^systemctl reload postgresql')" = 1 ] || fail "second run reloaded PostgreSQL"
 [ "$(count '^menuly db roles')" = 2 ] || fail "second run must still run db roles (idempotent)"

@@ -14,7 +14,7 @@ exec > >(tee -a /var/log/menuly-bootstrap.log) 2>&1
 # ---------------------------------------------------------------- packages
 dnf install -y jq zstd dnf-automatic dnf-plugins-core
 if dnf list --available postgresql17-server >/dev/null 2>&1; then PG=17; else PG=16; fi
-dnf install -y "postgresql$PG-server" "postgresql$PG"
+dnf install -y "postgresql$PG-server" "postgresql$PG" "postgresql$PG-contrib"
 
 # ------------------------------------------------------------------- swap
 if [ ! -f /swapfile ]; then
