@@ -8,6 +8,9 @@ resource "aws_iam_openid_connect_provider" "github" {
   client_id_list = ["sts.amazonaws.com"]
 }
 
+# The subject claim names the owner and repository with their immutable IDs
+# (repo:owner@id/name@id:...), so a renamed or re-created repository with
+# the same name cannot assume these roles.
 data "aws_iam_policy_document" "github_trust" {
   for_each = {
     release = "repo:${var.github_repository}:ref:refs/heads/main"

@@ -14,9 +14,13 @@ variable "root_domain" {
 }
 
 variable "github_repository" {
-  description = "owner/name of the repository whose workflows may release and deploy."
+  description = "owner@owner_id/name@repository_id of the repository whose workflows may release and deploy: the immutable form GitHub puts in the OIDC subject claim (the IDs are public, from the GitHub API)."
   type        = string
-  default     = "CHAOSNicky/menuly"
+  default     = "CHAOSNicky@141477215/menuly@1491207846"
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+@[0-9]+/[A-Za-z0-9._-]+@[0-9]+$", var.github_repository))
+    error_message = "Use owner@owner_id/name@repository_id, as in the OIDC subject claim GitHub sends."
+  }
 }
 
 variable "alert_emails" {
