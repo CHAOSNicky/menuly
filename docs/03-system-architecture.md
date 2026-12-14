@@ -114,7 +114,7 @@ services/api/
 
 Rules **[R]**: a module never queries another module's tables; dependency direction enforced in CI; in-process calls only; async work is a job.
 
-Libraries **[R]**: `net/http` + `chi`, `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `oapi-codegen`, `slog`, `govips` (libvips with libheif), `golang.org/x/crypto/argon2`, a maintained TOTP library (RFC 6238), a maintained QR library. Go integration tests use the local stack or the CI service database named by `MENULY_TEST_DATABASE_URL`, with one fresh database per test (`internal/platform/dbtest`).
+Libraries **[R]**: `net/http` + `chi`, `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `kin-openapi` (tests only), `slog`, `govips` (libvips with libheif), `golang.org/x/crypto/argon2`, a maintained TOTP library (RFC 6238), a maintained QR library. Go integration tests use the local stack or the CI service database named by `MENULY_TEST_DATABASE_URL`, with one fresh database per test (`internal/platform/dbtest`).
 
 ## 6. Request pipeline, authorization and tenant isolation
 
@@ -266,7 +266,7 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 Design: provider-agnostic `Extractor`/`Translator` interfaces, versioned prompts, raw outputs stored, nothing auto-applies or auto-publishes. Not part of the thin release (D-29). The provider is chosen by a bake-off on real menus (**[C]** D-25); until then the team drafts translations.
 
 ## 12. API conventions **[R]**
-REST + JSON, contract-first OpenAPI 3.1 with generated TS client and Go types; RFC 9457 errors; `version`/`If-Match` optimistic concurrency; cursor pagination; idempotency keys on uploads and publish.
+REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers are written by hand and every handler test validates its responses against the contract (`internal/httpx/openapitest`); RFC 9457 errors; `version`/`If-Match` optimistic concurrency; cursor pagination; idempotency keys on uploads and publish.
 
 | Area | Example endpoints (thin release) |
 |---|---|

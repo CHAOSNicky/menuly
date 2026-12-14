@@ -36,6 +36,10 @@ paths:
                 $ref: "#/components/schemas/Liveness"
         "405":
           description: Method not allowed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /health/ready:
     get:
       operationId: getHealthReady
@@ -62,8 +66,41 @@ paths:
                 $ref: "#/components/schemas/Readiness"
         "405":
           description: Method not allowed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 components:
   schemas:
+    Problem:
+      type: object
+      description: |
+        Error response (RFC 9457 problem details, application/problem+json).
+        Never holds internal detail.
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          enum: [about:blank]
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+          description: Stable machine-readable error code.
+        detail:
+          type: string
+          description: A message safe to show to the user.
+        request_id:
+          type: string
+          description: The X-Request-Id of the request, for support.
+        errors:
+          type: object
+          description: Field name to error code, for validation errors.
+          additionalProperties:
+            type: string
     Liveness:
       type: object
       additionalProperties: false

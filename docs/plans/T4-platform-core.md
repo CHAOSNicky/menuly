@@ -334,7 +334,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | 3 Roles and pools | done (`go test -race ./...` with a local PostgreSQL 16 cluster; `make migrate`, `make rlscheck` OK; CI to confirm) | see git log |
 | 4 Migration and isolation | done (9 isolation tests + down/up; `make migrate`, `make rlscheck` OK) | see git log |
 | 5 Audit writer | done (audit + ids tests incl. integration; lint clean) | see git log |
-| 6 HTTP foundation | open | |
+| 6 HTTP foundation | done (httpx, apperr, openapitest, httpserver tests; kin-openapi 3.1 check passed; lint, `pnpm openapi:lint`) | see git log |
 | 7 River and worker | open | |
 | 8 TLS ask endpoint | open | |
 | 9 Release events | open | |
