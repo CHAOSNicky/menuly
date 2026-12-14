@@ -1,6 +1,6 @@
 # V1 — AWS Pricing Calculator estimate for D-95
 
-**Status:** estimate entered on 2026-12-14; **awaiting the founder's acceptance** (register V1, doc 12 §1.2).
+**Status:** **passed**: estimate entered and accepted by the founder on 2026-12-14 (register V1, doc 12 §1.2).
 
 The doc 10 §0 line items, entered in the AWS Pricing Calculator for **Asia Pacific (Mumbai) `ap-south-1`**, Expected pilot usage for 10 restaurants (doc 10 §1). Exports: [`estimate.csv`](estimate.csv), [`estimate.json`](estimate.json), [`estimate.pdf`](estimate.pdf). Online copy (read-only, no personal data): https://calculator.aws/#/estimate?id=1a261765ba31973228f758c7c1618e8739abe298
 

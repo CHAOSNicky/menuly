@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-13. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative). This document describes **D-95**: total AWS cost below ₹4,000 a month, production only, everything a browse-only digital menu does not need in phase 1 left out; downtime and very low latency are accepted. The founder accepted the QR-6 availability risk of §7.
 
-**Not completed:** V1 (AWS Pricing Calculator for this configuration) and every technical validation gate (V2–V7). **Nothing is provisioned or bought.** Applying the code waits for T1 (P7, P8, P10) and V1.
+**V1 passed** (AWS Pricing Calculator for this configuration: ≈ ₹2,380 a month with GST, [`../prep/v1-d95/`](../prep/v1-d95/README.md)). **Not completed:** every technical validation gate (V2–V7). **Nothing is provisioned or bought yet;** T1 (P7, P8, P10) is done, so the first apply can run.
 
 **Region:** AWS Mumbai `ap-south-1` (D-59). **All figures are estimates** (USD per month, on-demand unless stated, before 18 % GST); unit prices come from AWS Pricing Calculator runs for `ap-south-1` where available, otherwise from general AWS pricing knowledge, marked ≈.
 

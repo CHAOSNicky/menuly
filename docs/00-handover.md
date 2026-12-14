@@ -13,20 +13,19 @@
 **Where things stand**
 - **Repository:** `CHAOSNicky/menuly` is **public** (D-97): never commit a secret, private key, personal contact detail, `.env` or `dev/seaweedfs/s3.json`. `main` is the default branch, protected by the ruleset `main` (pull request, the four CI checks of D-97, no force push, no deletion); the founder has also added the `security.yml` checks `zizmor`, `pnpm audit` and `Checkov` (doc 13 §3.9 item 6). Each cloud session works on the branch it is given; work reaches `main` by a pull request the founder merges.
 - **Done:** T0 (documents, P1 approved), T2 (repository and CI skeleton), T3 code (OpenTofu stacks, instance files, *Release* and *Deploy* workflows, runbook [`../infra/README.md`](../infra/README.md)), checked without AWS only. Development tooling (doc 13 §3): [`../CLAUDE.md`](../CLAUDE.md), [`../REVIEW.md`](../REVIEW.md), `.claude/` (rules, subagents `security-reviewer` and `spec-reviewer`, skills `/start` and `/handoff`, hooks and permissions), `.mcp.json` (Chrome DevTools MCP), gitleaks and knip in CI, `security.yml`, and the setup script of the cloud environment `menuly`.
-- **T1 in progress (founder):** standalone AWS account billed by AWS India in INR, root and billing settings done (P7); `menuly.co.in` served by the Route 53 hosted zone with the Google Workspace records, mail tested both ways (P8, P10); GitHub ruleset, default branch, `production` environment and Actions settings done (P9). V1 estimate entered in [`../prep/v1-d95/`](../prep/v1-d95/README.md) (≈ ₹2,380 a month with GST).
-- **Not done:** confirming the IAM Identity Center sign-in (P7), the registrar lock (P8), the founder's acceptance of V1, the first `tofu apply`, the application (T4–T13), the rehearsal and launch (T14–T15), gates V1–V7 and G1–G8.
+- **T1 in progress (founder):** standalone AWS account billed by AWS India in INR, root, billing and IAM Identity Center done (P7); `menuly.co.in` served by the Route 53 hosted zone with the Google Workspace records, mail tested both ways, registrar lock on (P8, P10); GitHub ruleset, default branch, `production` environment and Actions settings done (P9). **V1 passed:** ≈ ₹2,380 a month with GST, accepted by the founder ([`../prep/v1-d95/`](../prep/v1-d95/README.md)).
+- **Not done:** the first `tofu apply` (T3 provisioning), the application (T4–T13), the rehearsal and launch (T14–T15), gates V1–V7 and G1–G8.
 
 **Next steps, in order**
-1. The founder confirms the IAM Identity Center sign-in (P7), turns on the registrar lock (P8) and accepts the V1 figures.
-2. New session: the first `tofu apply`, run by the founder (`infra/README.md` "First apply"), then the GitHub variables and the cost-allocation tags.
-3. The founder authorizes T4 onward (the tooling is set up); build T4 → T13; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
-4. **At the start of T10:** remind the founder to set up Impeccable (doc 13 §2.5). Its skills download from `impeccable.style`, which the cloud environment `menuly` does not allow yet: the founder approves adding that host, then Claude reads the skills before installing them at project scope, with telemetry off.
+1. New session, started with `/start T3`: the first `tofu apply`, run by the founder (`infra/README.md` "First apply"), then the GitHub variables and the cost-allocation tags.
+2. The founder authorizes T4 onward (the tooling is set up); build T4 → T13; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
+3. **At the start of T10:** remind the founder to set up Impeccable (doc 13 §2.5). Its skills download from `impeccable.style`, which the cloud environment `menuly` does not allow yet: the founder approves adding that host, then Claude reads the skills before installing them at project scope, with telemetry off.
 
 **Open items (register §2.4)**
 1. The subscription price: the founder decides it before the pilot.
 2. T4 authorization: after the first apply (the development tooling is set up).
 
-**When to start a new session:** start one for the first `tofu apply` once step 1 is done; it guides the apply from `infra/README.md` "First apply". Start another for T4 once the founder has authorized it. Its first check: the setup script ran in the fresh container (Node 24, `tofu`, `gopls` on the path; no setup-failure notice). Still to confirm by the founder: Actions requires full-length SHA pinning (doc 13 §3.9 item 5). Each new session starts from this section and the register; doc 13 §6 recommends how sessions start and end without losing context.
+**When to start a new session:** start one for the first `tofu apply` with `/start T3`; it guides the apply from `infra/README.md` "First apply". Start another for T4 once the founder has authorized it. Its first check: the setup script ran in the fresh container (Node 24, `tofu`, `gopls` on the path; no setup-failure notice). Still to confirm by the founder: Actions requires full-length SHA pinning (doc 13 §3.9 item 5). Each new session starts from this section and the register; doc 13 §6 recommends how sessions start and end without losing context.
 
 ## 1. How to work on this project
 
