@@ -1,0 +1,52 @@
+# T3 — Infrastructure baseline: first apply
+
+**Step:** T3 in [doc 06](../06-implementation-plan.md) (D-95). **Runbook:** [`infra/README.md`](../../infra/README.md) "First apply".
+**Phase:** provisioning. The code is written and checked without AWS; this plan covers the first `tofu apply`, run by the founder, and the settings that follow it. Claude has no AWS access and runs no `tofu apply`, `aws` command or deploy.
+
+## Design notes
+
+- **Who runs what.** The founder runs every AWS command on their own computer, signed in through IAM Identity Center with MFA (D-74), after reviewing each `tofu plan`. Claude prepares commits (lock files, the bootstrap backend block) and records progress here.
+- **Nothing private in the repository** (D-97). The account ID and e-mail addresses go in `terraform.tfvars` files, which `infra/.gitignore` keeps out. This file uses `<account>` placeholders. State files and plans never enter the repository either.
+- **Provider lock files.** Both stacks have a committed `.terraform.lock.hcl` (AWS provider 6.75.0, random 3.9.1), with hashes for Linux, macOS (Intel and Apple silicon) and Windows. `make infra-check` uses a committed lock file read-only instead of deleting it.
+- **Lock-out risk in the bootstrap stack.** The state bucket policy denies every principal whose ARN does not match `admin_role_arn_patterns`. Only the root user can remove a wrong policy. The pattern must be the real ARN of the Identity Center administrator role. The region in its path is the Identity Center home region, which may not be `ap-south-1`.
+- **Prerequisites on the founder's computer:** a clone of this branch, OpenTofu 1.11 or later, AWS CLI v2 with an SSO profile for the Menuly account, Go (for `make uptime-lambda`), `make` and `zip`.
+
+## Tasks
+
+| #   | Task                                                                                                                  | Who      | Status      |
+| --- | --------------------------------------------------------------------------------------------------------------------- | -------- | ----------- |
+| 1   | Commit the provider lock files; keep committed lock files in `make infra-check`                                       | Claude   | Done        |
+| 2   | Prerequisites and sign-in check (`aws sts get-caller-identity`), administrator role ARN                               | Founder  | Open        |
+| 3   | Bootstrap: `tofu apply` with local state, creating the state bucket                                                   | Founder  | Open        |
+| 4   | Add the `s3` backend block to `stacks/bootstrap`; founder runs `tofu init -migrate-state`, deletes local state       | Both     | Open        |
+| 5   | `make uptime-lambda`                                                                                                  | Founder  | Open        |
+| 6   | Production: `tofu init` with the state bucket, `tofu plan` reviewed, `tofu apply`                                     | Founder  | Open        |
+| 7   | Confirm the SNS e-mail subscriptions; request SES production access                                                   | Founder  | Open        |
+| 8   | GitHub repository variables `AWS_ACCOUNT_ID`, `MENULY_INSTANCE_ID` (optional `MENULY_DOMAIN`)                         | Founder  | Open        |
+| 9   | Activate the cost-allocation tags `project` and `environment` (up to 24 h after the apply)                           | Founder  | Open        |
+| 10  | Checks after apply (below); evidence recorded here                                                                    | Both     | Open        |
+| 11  | Close: doc 06 T3 status, doc 00 §0, `infra/README.md` status; lasting facts moved out of this file, file deleted     | Claude   | Open        |
+
+The first release and deploy (runbook steps 5–6) need the application from T4 onward and are not part of this plan.
+
+## Checks after apply (exit evidence)
+
+Recorded without account IDs, addresses or IP addresses:
+
+- [ ] `tofu plan` on both stacks shows no changes after the apply.
+- [ ] The state is in the bucket (`production/terraform.tfstate` and the bootstrap state); no local state file remains.
+- [ ] The instance is running with both EC2 status checks passing; SSM Session Manager connects.
+- [ ] The apex, `app.` and `admin.` A records resolve to the Elastic IP; the CAA record is present; the Google Workspace records are unchanged (mail still works both ways).
+- [ ] SES domain identity verified (DKIM); production access requested or granted.
+- [ ] SNS subscriptions confirmed; the AWS Budget exists at 33 USD.
+- [ ] The uptime Lambda runs on its schedule. Its alarm is expected to fire until the first deploy; note that state here.
+
+## Progress
+
+- Task 1: lock files generated with `tofu providers lock` for five platforms. `infra/scripts/check.sh` runs `tofu init -lockfile=readonly` on a stack with a committed lock file and deletes only a temporary one. Run: `shellcheck infra/scripts/check.sh` passed; `make infra-check` passed and left both lock files in place. `/security-review` not run (self-review of the six-line change only).
+
+## Handoff
+
+- **Goal:** the first apply of both stacks and the GitHub and billing settings that follow it.
+- **Status:** task 1 done; task 2 is next (founder).
+- **Next action:** the founder completes task 2 and reports the administrator role ARN pattern (without the account ID if preferred), then runs task 3.

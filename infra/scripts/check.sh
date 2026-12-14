@@ -21,10 +21,16 @@ echo "== format"
 for stack in stacks/*/; do
   echo "== validate $stack"
   data="$work/data-$(basename "$stack")"
-  TF_DATA_DIR="$data" "$tofu" -chdir="$stack" init -backend=false -input=false -no-color >"$work/init.log" 2>&1 ||
+  # A committed lock file is read only (the providers must match it); a stack
+  # without one gets a temporary lock file, removed after validation.
+  lock_mode=update
+  if [ -f "$stack/.terraform.lock.hcl" ]; then lock_mode="readonly"; fi
+  init=(init -backend=false -input=false -no-color)
+  if [ "$lock_mode" = readonly ]; then init+=(-lockfile=readonly); fi
+  TF_DATA_DIR="$data" "$tofu" -chdir="$stack" "${init[@]}" >"$work/init.log" 2>&1 ||
     { cat "$work/init.log"; exit 1; }
   TF_DATA_DIR="$data" "$tofu" -chdir="$stack" validate -no-color
-  rm -f "$stack/.terraform.lock.hcl"
+  [ "$lock_mode" = readonly ] || rm -f "$stack/.terraform.lock.hcl"
 done
 
 echo "== shellcheck"
