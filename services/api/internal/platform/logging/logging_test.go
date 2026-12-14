@@ -98,3 +98,27 @@ func TestRedactsNestedAndDSN(t *testing.T) {
 		t.Fatalf("string value leaked: %s", buf.String())
 	}
 }
+
+func TestRedactsMessageAnyValuesAndMoreKeys(t *testing.T) {
+	var buf bytes.Buffer
+	l := newLogger(&buf)
+	l.Info("failed for postgres://u:" + "CHANGE_ME" + "@h/db")
+	if strings.Contains(buf.String(), "CHANGE_ME") {
+		t.Fatalf("message leaked: %s", buf.String())
+	}
+
+	buf.Reset()
+	type wrapper struct{ DSN string }
+	l.Info("x", "panic", wrapper{DSN: "postgres://u:" + "CHANGE_ME" + "@h/db"})
+	if strings.Contains(buf.String(), "CHANGE_ME") {
+		t.Fatalf("struct value leaked: %s", buf.String())
+	}
+
+	for _, k := range []string{"otp", "totp_code", "csrf", "dsn", "uri", "query", "phone", "address", "ip", "jwt", "bearer"} {
+		buf.Reset()
+		l.Info("x", k, "sensitive-value")
+		if strings.Contains(buf.String(), "sensitive-value") {
+			t.Errorf("key %q leaked: %s", k, buf.String())
+		}
+	}
+}

@@ -951,7 +951,7 @@ CREATE TABLE public_traffic_daily (               -- rolled up nightly from the 
 River's own tables live in the schema `river`, created by River's migration tool inside `menuly migrate up` (after the goose migrations, as `app_migrator`). Access:
 
 - `app_platform` (the worker) has full DML on the schema.
-- `app_tenant` has `USAGE` on the schema and `SELECT, INSERT, UPDATE` on `river.river_job`, so a job is enqueued in the tenant's own transaction. `river_job` has row-level security enabled and forced with the policy `tenant_isolation TO app_tenant`: `(args->>'restaurant_id')::uuid = app_current_restaurant()`, for reading and writing. Every job enqueued in a tenant transaction therefore carries `restaurant_id` in its args, and a tenant transaction can neither read nor change another restaurant's jobs. Job args hold identifiers only.
+- `app_tenant` has `USAGE` on the schema and `SELECT, INSERT, UPDATE` on `river.river_job`, so a job is enqueued in the tenant's own transaction. `river_job` has row-level security enabled and forced with the policy `tenant_isolation TO app_tenant`: `river.job_restaurant(args) = app_current_restaurant()`, for reading and writing; the function returns the args' `restaurant_id` as a UUID, or NULL when it is not one, so a malformed row cannot make tenant queries fail. Every job enqueued in a tenant transaction therefore carries `restaurant_id` in its args, and a tenant transaction can neither read nor change another restaurant's jobs. Job args hold identifiers only.
 - `app_migrator` owns the tables and has its own policy on `river_job`, because `FORCE` applies the policies to the owner.
 - Default privileges give `app_platform` access to tables a later River version adds. A River upgrade is an expand change (D-75).
 

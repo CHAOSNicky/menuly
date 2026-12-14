@@ -9,6 +9,14 @@
 //     (river.InsertOpts.UniqueOpts) where doc 03 §9 says "unique", and writes
 //     nothing outside the database before its transaction commits.
 //   - Job args hold identifiers only, never names, emails or text.
+//   - A worker treats its args as untrusted input, even for a tenant job:
+//     app_tenant can insert river_job rows with any args, kind and state, and
+//     the worker (app_platform, BYPASSRLS) runs them. It validates every field
+//     and re-derives its state from the database.
+//   - River's unique-job index is global. A tenant job with unique options
+//     includes restaurant_id in its unique key (UniqueOpts.ByArgs with the
+//     restaurant_id field), or it could collide with, and so reveal, another
+//     restaurant's job.
 //   - A job enqueued in a tenant transaction carries restaurant_id in its
 //     args (the TenantArgs interface). Row-level security on river.river_job
 //     enforces it.

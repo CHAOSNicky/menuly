@@ -8,6 +8,7 @@ package logging
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"regexp"
@@ -51,11 +52,19 @@ func RequestID(ctx context.Context) string {
 // (case-insensitive), so reset_link and session_token match too.
 var sensitive = []string{
 	"password", "passwd", "token", "session", "cookie", "authorization",
-	"secret", "link", "body", "user_agent", "email",
+	"secret", "link", "body", "user_agent", "email", "otp", "totp", "csrf",
+	"query", "phone", "address", "bearer",
 }
+
+// sensitiveExact lists short keys that are matched whole, because as
+// fragments they would hit harmless keys ("ip" in "description").
+var sensitiveExact = map[string]bool{"ip": true, "dsn": true, "uri": true, "jwt": true}
 
 func isSensitive(key string) bool {
 	k := strings.ToLower(key)
+	if sensitiveExact[k] {
+		return true
+	}
 	for _, s := range sensitive {
 		if strings.Contains(k, s) {
 			return true
@@ -88,9 +97,9 @@ func replaceAttr(groups []string, a slog.Attr) slog.Attr {
 	case slog.KindString:
 		a.Value = slog.StringValue(scrub(a.Value.String()))
 	case slog.KindAny:
-		if err, ok := a.Value.Any().(error); ok {
-			a.Value = slog.StringValue(scrub(err.Error()))
-		}
+		// Errors and any other value (a struct, a map, a panic value) are
+		// logged as scrubbed text.
+		a.Value = slog.StringValue(scrub(fmt.Sprint(a.Value.Any())))
 	default:
 	}
 	return a
@@ -106,6 +115,7 @@ func New(w io.Writer, env, version string) *slog.Logger {
 type contextHandler struct{ slog.Handler }
 
 func (h *contextHandler) Handle(ctx context.Context, r slog.Record) error {
+	r.Message = scrub(r.Message)
 	for _, f := range []struct {
 		key  ctxKey
 		name string

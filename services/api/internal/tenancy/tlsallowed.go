@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 )
@@ -40,6 +42,13 @@ func ParseRestaurantHost(host, base string) (slug string, ok bool) {
 	if host == "" || len(host) > maxHostLen {
 		return "", false
 	}
+	// ASCII only, before lower-casing: strings.ToLower folds some non-ASCII
+	// characters into ASCII ones (the Kelvin sign into "k").
+	for i := 0; i < len(host); i++ {
+		if host[i] >= 0x80 {
+			return "", false
+		}
+	}
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	label, found := strings.CutSuffix(host, "."+base)
 	if !found || label == "" || strings.Contains(label, ".") {
@@ -59,13 +68,14 @@ func ParseRestaurantHost(host, base string) (slug string, ok bool) {
 // for everything else; a database error is a 503 problem, which Caddy treats
 // as "no". It must be mounted behind httpx.LoopbackOnly.
 func NewTLSAllowed(base string, store Store, logger *slog.Logger) http.Handler {
+	cache := newSlugCache()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		slug, ok := ParseRestaurantHost(r.URL.Query().Get("domain"), base)
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		known, err := store.SlugKnown(r.Context(), slug)
+		known, err := cache.lookup(r.Context(), store, slug)
 		if err != nil {
 			logger.ErrorContext(r.Context(), "tls ask: slug lookup failed", "error", err)
 			httpx.WriteStatus(w, r, http.StatusServiceUnavailable, "unavailable")
@@ -77,4 +87,63 @@ func NewTLSAllowed(base string, store Store, logger *slog.Logger) http.Handler {
 		}
 		w.WriteHeader(http.StatusOK)
 	})
+}
+
+// Lookups are bounded because any client can start a TLS handshake for any
+// name under the domain, and each one reaches this handler: a query timeout,
+// and a small cache. A slug that is known stays known (slugs are never
+// reused, D-02), so a positive answer is kept; a negative one for a short
+// time, so a restaurant created just now waits at most that long.
+const (
+	queryTimeout = 2 * time.Second
+	negativeTTL  = 30 * time.Second
+	cacheLimit   = 1024
+)
+
+type slugCache struct {
+	mu      sync.Mutex
+	known   map[string]struct{}
+	unknown map[string]time.Time // slug -> when the "no" expires
+	now     func() time.Time
+	timeout time.Duration
+}
+
+func newSlugCache() *slugCache {
+	return &slugCache{known: map[string]struct{}{}, unknown: map[string]time.Time{}, now: time.Now, timeout: queryTimeout}
+}
+
+func (c *slugCache) lookup(ctx context.Context, store Store, slug string) (bool, error) {
+	c.mu.Lock()
+	if _, ok := c.known[slug]; ok {
+		c.mu.Unlock()
+		return true, nil
+	}
+	if exp, ok := c.unknown[slug]; ok && c.now().Before(exp) {
+		c.mu.Unlock()
+		return false, nil
+	}
+	c.mu.Unlock()
+
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	known, err := store.SlugKnown(ctx, slug)
+	if err != nil {
+		return false, err
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if known {
+		if len(c.known) >= cacheLimit {
+			clear(c.known)
+		}
+		c.known[slug] = struct{}{}
+		delete(c.unknown, slug)
+		return true, nil
+	}
+	if len(c.unknown) >= cacheLimit {
+		clear(c.unknown)
+	}
+	c.unknown[slug] = c.now().Add(negativeTTL)
+	return false, nil
 }

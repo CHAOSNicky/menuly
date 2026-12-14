@@ -15,8 +15,10 @@ fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 aws s3 cp --only-show-errors "s3://$MENULY_BUCKET/$want" "$tmp/menuly.dump"
-chmod 0644 "$tmp/menuly.dump"
-chmod 0755 "$tmp"
+# The dump holds all personal data: only the postgres user may read it.
+chown postgres:postgres "$tmp" "$tmp/menuly.dump"
+chmod 0700 "$tmp"
+chmod 0600 "$tmp/menuly.dump"
 
 # The roles and the peer mappings come first: the new database is owned by
 # app_migrator and the dump's grants name the application roles.

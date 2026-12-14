@@ -343,6 +343,23 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 ## Handoff
 
 - **Goal:** T4 platform core (doc 06 row T4).
-- **Status:** plan phase. `spec-reviewer` ran on 2026-12-14: 2 High, 5 Medium and 15 Low findings, all folded into this plan (River job RLS policy, separate Unix users and mappings, per-route loopback guard, `migration.applied` left out of T4, goose table ownership, documents to update, kin-openapi 3.1 check first, and the Low items). The founder approved the plan on 2026-12-14, after checking that every review finding is in it. Task 0 (release build fix) is done in `0964a96`.
-- **Decisions made:** design notes 1–4, by the founder on 2026-12-14.
-- **Next action:** build phase, Task 1: `/clear`, `/model sonnet`, `/effort high`, `/start T4`.
+- **Status:** build phase complete: Tasks 0–10 done and pushed; build-phase end checks done (see above). `security-reviewer` ran over Tasks 3, 4, 7, 8, 10 and the audit and logging code: no critical or high finding. Fixed with tests first: non-ASCII host folding in `ParseRestaurantHost`; a query timeout and a bounded cache on `/internal/tls/allowed`; a safe UUID cast in the `river_job` policy (`river.job_restaurant`); log scrubbing of messages, struct values and more keys; River's `err` key; `menuly-restore` temp files readable by `postgres` only; worker and unique-job rules written into `internal/jobs/jobs.go`.
+- **Not done (carried, none blocks the review phase):**
+  - Caddy's access log still writes the query string and client IP (`infra/instance/Caddyfile`). Add a `format filter` that drops the query before T5 puts reset or invitation tokens in URLs (T5 plan; never put a token in a query string).
+  - `menuly.env` is readable by the group `menuly`, so the worker and the migration step see every SSM secret. Consider a smaller file for them (T13 or the first step that adds secrets).
+  - The API process can use `app_platform` (one OS user maps to three roles; peer authentication cannot split pools inside a process). It holds at code level only.
+  - T12: `/internal/host-check` must not sit behind `LoopbackOnly` (`forward_auth` sends the visitor's Host).
+  - Docs 00 §0 and 06 are updated at the close of the step, not yet.
+- **Not run (report as such):** CI (no pull request; `ci.yml` does not run on branch pushes); PostgreSQL 17 (tests ran on a local 16.15 cluster, there is no Docker here); the peer mappings on the real instance, Caddy's `ask` call and the deploy-log line of `release.deployed` (T14 rehearsal); `make dev-up`.
+- **Rulings made during the build:**
+  1. River's migration and access rules run **after** goose in `menuly migrate up` (the policy uses `app_current_restaurant()`); the plan said before.
+  2. Recovery middleware is innermost (request ID, access log, recovery), so the access log records a panic's 500.
+  3. `jobs.Register` returns the number of workers registered; with zero, `menuly worker` idles because River refuses to start without a worker.
+  4. `app_migrator` has its own policy on `river.river_job` (FORCE would otherwise hide every row from it); no such policy on `public` tables.
+  5. `TestTLSAllowedRequiresLoopbackHost` lives in `internal/httpserver` with a fake store; `/internal/tls/allowed` is mounted through `httpserver.Routes`.
+  6. `ParseRestaurantHost` rejects non-ASCII input and uses `slugPattern` plus a length check instead of doc 05's lookahead.
+  7. `Down` of migration 2 uses `DROP FUNCTION ... CASCADE` (it removes the River policy that uses it).
+  8. The graceful-shutdown test checks `Ready` through the health object after cancel, because the listener closes at once.
+- **First deploy:** run _Deploy_ **twice** for the first T4 release (the instance's bootstrap `menuly-deploy` predates `menuly-db-setup`; the first run stops at the migration, switches nothing; documented in `infra/README.md`).
+- **Founder:** none needed now. Kannada strings: none (no dashboard screens in T4).
+- **Next action:** review phase (Opus at `high` per doc 13 §6.6 only for T5, T8, T9, T11, T12; T4 reviews on Opus at `medium`): `/clear`, `/model opus`, `/effort medium`, `/start T4`; then `/code-review low` and `spec-reviewer` on the diff, one final full run, close (doc 00 §0 and doc 06 updated).

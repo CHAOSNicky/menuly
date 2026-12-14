@@ -25,6 +25,15 @@ const RiverSchema = "river"
 //     has its own policy (a River upgrade may rewrite rows).
 //   - Default privileges cover tables a later River version adds.
 const riverAccess = `
+-- NULL for a restaurant_id that is not a UUID, so one malformed row (written by
+-- the platform, which the policy does not check) cannot make every tenant
+-- query on river_job fail with a cast error.
+CREATE OR REPLACE FUNCTION river.job_restaurant(args jsonb) RETURNS uuid
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+  SELECT CASE WHEN args->>'restaurant_id' ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+              THEN (args->>'restaurant_id')::uuid END
+$$;
+GRANT EXECUTE ON FUNCTION river.job_restaurant(jsonb) TO app_tenant, app_platform;
 GRANT USAGE ON SCHEMA river TO app_tenant, app_platform;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA river TO app_platform;
 GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA river TO app_platform;
@@ -37,8 +46,8 @@ ALTER TABLE river.river_job ENABLE ROW LEVEL SECURITY;
 ALTER TABLE river.river_job FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON river.river_job;
 CREATE POLICY tenant_isolation ON river.river_job TO app_tenant
-  USING ((args->>'restaurant_id')::uuid = app_current_restaurant())
-  WITH CHECK ((args->>'restaurant_id')::uuid = app_current_restaurant());
+  USING (river.job_restaurant(args) = app_current_restaurant())
+  WITH CHECK (river.job_restaurant(args) = app_current_restaurant());
 DROP POLICY IF EXISTS migrator_all ON river.river_job;
 CREATE POLICY migrator_all ON river.river_job TO app_migrator USING (true) WITH CHECK (true);
 `

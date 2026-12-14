@@ -378,3 +378,20 @@ func TestTenantJobRequiresRestaurantID(t *testing.T) {
 		t.Fatal("a tenant job without restaurant_id was accepted")
 	}
 }
+
+// A job row whose restaurant_id is not a UUID (written by the platform, which
+// the policy does not check) must not make every tenant query on river_job fail.
+func TestMalformedRestaurantIDDoesNotBreakTenantQueries(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+	if _, err := d.Pools.Platform.Exec(ctx, `INSERT INTO river.river_job (kind, args) VALUES ('test_x', '{"restaurant_id": "not-a-uuid"}'::jsonb)`); err != nil {
+		t.Fatal(err)
+	}
+	err := db.InTenantTx(ctx, d.Pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+		var n int
+		return tx.QueryRow(ctx, `SELECT count(*) FROM river.river_job`).Scan(&n)
+	})
+	if err != nil {
+		t.Fatalf("tenant query failed on a malformed row: %v", err)
+	}
+}

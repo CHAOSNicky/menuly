@@ -96,7 +96,7 @@ func (h *jobLogHandler) Handle(ctx context.Context, r slog.Record) error {
 	clean := slog.NewRecord(r.Time, r.Level, r.Message, r.PC)
 	r.Attrs(func(a slog.Attr) bool {
 		switch a.Key {
-		case "error", "panic_val", "trace":
+		case "error", "err", "panic_val", "trace":
 			a = slog.String(a.Key, "[redacted]")
 		}
 		clean.AddAttrs(a)

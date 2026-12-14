@@ -76,7 +76,7 @@ func TestTLSAllowed(t *testing.T) {
 
 	// Database closed: 503 problem, which Caddy treats as "no".
 	d.Pools.Public.Close()
-	req2, rec2 := ask("newcafe.menuly.co.in")
+	req2, rec2 := ask("uncached.menuly.co.in")
 	if rec2.Code != 503 || rec2.Header().Get("Content-Type") != "application/problem+json" {
 		t.Fatalf("closed database: status %d, content type %q", rec2.Code, rec2.Header().Get("Content-Type"))
 	}

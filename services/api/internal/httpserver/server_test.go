@@ -3,6 +3,7 @@ package httpserver
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -103,13 +104,15 @@ type fakeStore struct{ called int }
 
 func (f *fakeStore) SlugKnown(context.Context, string) (bool, error) { f.called++; return true, nil }
 
+var _ = (*fakeStore)(nil)
+
 // The ask endpoint answers only requests whose Host is a loopback address,
 // so a Caddyfile that proxies it by mistake exposes nothing (T4 Review Focus 2).
 func TestTLSAllowedRequiresLoopbackHost(t *testing.T) {
 	store := &fakeStore{}
 	h := Handler(discard, health.New(discard, time.Second),
 		Routes{TLSAllowed: tenancy.NewTLSAllowed("menuly.co.in", store, discard)})
-	for _, c := range []struct {
+	for i, c := range []struct {
 		host   string
 		status int
 		called int
@@ -122,7 +125,9 @@ func TestTLSAllowedRequiresLoopbackHost(t *testing.T) {
 		{"127.0.0.1", http.StatusOK, 2},
 		{"[::1]:8080", http.StatusOK, 3},
 	} {
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/internal/tls/allowed?domain=cafe.menuly.co.in", nil)
+		// A different slug each time, so the handler's cache never answers.
+		domain := fmt.Sprintf("cafe%d.menuly.co.in", i)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/internal/tls/allowed?domain="+domain, nil)
 		req.Host = c.host
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
