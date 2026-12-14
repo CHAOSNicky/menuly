@@ -6,15 +6,17 @@
 // personal data by accident, reaches the audit log. CI runs Validate on the
 // registry (the "event-registry check").
 //
-// T2 ships the registry and its check with no events; events are added from T4
-// onward together with the code that writes them.
+// Events are added together with the code that writes them (events.go).
 package audit
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // Class says where an event is recorded (doc 09 §3).
@@ -29,12 +31,12 @@ const (
 
 // Definition is one registered event.
 type Definition struct {
-	Name   string // e.g. "publication.activated"
-	Class  Class
-	Schema string // JSON Schema (draft 2020-12) for the payload
+	Name     string // e.g. "publication.activated"
+	Class    Class
+	Platform bool   // a platform event has no restaurant (restaurant_id stays NULL)
+	Version  int    // payload shape version, at least 1; bumped when the shape changes
+	Schema   string // JSON Schema (draft 2020-12) for the payload
 }
-
-var definitions = []Definition{}
 
 // Definitions returns the registered events.
 func Definitions() []Definition {
@@ -45,9 +47,17 @@ func Definitions() []Definition {
 
 var namePattern = regexp.MustCompile(`^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$`)
 
-// Validate checks names, classes and schemas of the given definitions.
+// Validate checks names, classes, versions and schemas of the given
+// definitions, and compiles each schema.
 func Validate(defs []Definition) error {
+	_, err := compile(defs)
+	return err
+}
+
+// compile validates defs and returns the compiled schema of each event.
+func compile(defs []Definition) (map[string]*jsonschema.Schema, error) {
 	var errs []error
+	compiled := make(map[string]*jsonschema.Schema, len(defs))
 	seen := make(map[string]bool, len(defs))
 	for _, d := range defs {
 		if !namePattern.MatchString(d.Name) {
@@ -60,11 +70,44 @@ func Validate(defs []Definition) error {
 		if d.Class != ClassAudit && d.Class != ClassLog {
 			errs = append(errs, fmt.Errorf("%q: class must be A or B", d.Name))
 		}
+		if d.Version < 1 {
+			errs = append(errs, fmt.Errorf("%q: version must be at least 1", d.Name))
+		}
 		if err := validateSchema(d.Schema); err != nil {
 			errs = append(errs, fmt.Errorf("%q: %w", d.Name, err))
+			continue
 		}
+		sch, err := compileSchema(d.Name, d.Schema)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%q: %w", d.Name, err))
+			continue
+		}
+		compiled[d.Name] = sch
 	}
-	return errors.Join(errs...)
+	if err := errors.Join(errs...); err != nil {
+		return nil, err
+	}
+	return compiled, nil
+}
+
+// compileSchema compiles a JSON Schema document as draft 2020-12.
+func compileSchema(name, schema string) (*jsonschema.Schema, error) {
+	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader([]byte(schema)))
+	if err != nil {
+		return nil, fmt.Errorf("schema is not valid JSON: %w", err)
+	}
+	c := jsonschema.NewCompiler()
+	c.DefaultDraft(jsonschema.Draft2020)
+	c.AssertFormat()
+	url := "menuly://events/" + name + ".json"
+	if err := c.AddResource(url, doc); err != nil {
+		return nil, fmt.Errorf("schema: %w", err)
+	}
+	sch, err := c.Compile(url)
+	if err != nil {
+		return nil, fmt.Errorf("schema does not compile: %w", err)
+	}
+	return sch, nil
 }
 
 func validateSchema(schema string) error {
