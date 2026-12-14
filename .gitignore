@@ -20,3 +20,7 @@ coverage/
 
 # Logs
 *.log
+
+# Claude Code personal files
+CLAUDE.local.md
+.claude/settings.local.json
