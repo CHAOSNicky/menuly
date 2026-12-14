@@ -31,13 +31,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # gitleaks scans the whole history
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: services/api/go.mod
           cache-dependency-path: |
             services/api/go.sum
             infra/ops/go.sum
-      - name: No private keys in the repository
+      - name: No private keys or secrets in the repository (gitleaks)
         run: make secrets-scan
       - name: Format, vet and lint
         run: make go-lint
@@ -112,6 +113,8 @@ jobs:
         run: pnpm lint
       - name: Typecheck
         run: pnpm typecheck
+      - name: Unused files, exports and dependencies (knip)
+        run: pnpm knip
       - name: Unit tests
         run: pnpm test
       - name: OpenAPI lint

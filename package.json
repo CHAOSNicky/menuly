@@ -15,8 +15,9 @@
     "test": "pnpm -r run test",
     "build": "pnpm -r run build",
     "openapi:lint": "REDOCLY_TELEMETRY=off redocly lint services/api/openapi/openapi.yaml",
-    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm openapi:lint && pnpm error-pages:check && pnpm build",
-    "error-pages:check": "node scripts/check-error-pages.mjs"
+    "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm knip && pnpm test && pnpm openapi:lint && pnpm error-pages:check && pnpm build",
+    "error-pages:check": "node scripts/check-error-pages.mjs",
+    "knip": "knip"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -29,6 +30,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
     "jsdom": "^31.0.1",
+    "knip": "6.55.0",
     "prettier": "^3.10.2",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.75.0",

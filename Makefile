@@ -7,17 +7,22 @@ API := services/api
 GO_MODULES := $(API) infra/ops
 GOLANGCI_LINT_VERSION := v2.16.0
 GOVULNCHECK_VERSION := v1.11.0
+GITLEAKS_VERSION := v8.30.1
+ZIZMOR_VERSION := 1.33.1
+CHECKOV_VERSION := 3.4.15
+GITLEAKS := go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION)
 # Build tools with the same Go toolchain as the module (go.mod is the single source).
 export GOTOOLCHAIN := go$(shell sed -n 's/^go //p' $(API)/go.mod)
 
-.PHONY: help dev-init dev-up dev-down check secrets-scan go-check go-lint go-test go-vuln web-check migrate rlscheck infra-check uptime-lambda release
+.PHONY: help dev-init dev-up dev-down check secrets-scan security-check go-check go-lint go-test go-vuln web-check migrate rlscheck infra-check uptime-lambda release
 
 help:
 	@echo "make dev-init   create .env and dev/seaweedfs/s3.json from the examples (never overwrites)"
 	@echo "make dev-up     start local Postgres, object storage and mail capture"
 	@echo "make dev-down   stop local services (data volumes are kept)"
 	@echo "make check      run every CI check that does not need a database"
-	@echo "make secrets-scan  fail if a tracked file contains a private key"
+	@echo "make secrets-scan  fail on a private key in tracked files, or a secret in history or staged changes (gitleaks)"
+	@echo "make security-check  zizmor, pnpm audit and Checkov, as security.yml (needs zizmor, checkov)"
 	@echo "make migrate    apply migrations to DATABASE_URL"
 	@echo "make rlscheck   verify row-level security on DATABASE_URL"
 	@echo "make infra-check   OpenTofu format and validate, shellcheck, user data, SSM document, Caddyfile (needs tofu, shellcheck)"
@@ -37,11 +42,22 @@ dev-down:
 check: secrets-scan go-check web-check
 
 # Private keys never live in the repository (D-87; TLS keys stay with Caddy on the
-# instance, docs/10-aws-infrastructure-options.md §5). Fails on any tracked file with a PEM private-key header.
+# instance, docs/10-aws-infrastructure-options.md §5). Fails on any tracked file with a PEM private-key header,
+# then runs gitleaks over the git history and the staged changes (.gitleaksignore lists reviewed false positives).
 secrets-scan:
 	@if git grep -I -n -E -e '-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY-----' -- . ; then \
 		echo "secrets-scan: private key found in tracked files (listed above)"; exit 1; \
 	else echo "secrets-scan: no private keys in tracked files"; fi
+	@$(GITLEAKS) git --redact --no-banner --log-level warn .
+	@$(GITLEAKS) git --pre-commit --staged --redact --no-banner --log-level warn .
+	@echo "secrets-scan: gitleaks found no secrets in history or staged changes"
+
+# The checks of .github/workflows/security.yml. Locally the tools come from the
+# cloud setup script; CI runs the same pinned versions with pipx.
+security-check:
+	zizmor --offline --persona regular .github/
+	pnpm audit --audit-level low
+	checkov --quiet --compact --skip-download --framework terraform --directory infra/
 
 go-check: go-lint go-test
 

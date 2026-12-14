@@ -4,6 +4,9 @@
 # logged for other prefixes.
 
 resource "aws_cloudtrail" "this" {
+  # checkov:skip=CKV_AWS_35: log files use S3 encryption with the AWS-managed key, no customer-managed KMS key (D-95; doc 10 deliberately not built)
+  # checkov:skip=CKV_AWS_252: no per-delivery SNS notifications; nobody consumes them (D-95)
+  # checkov:skip=CKV2_AWS_10: no CloudWatch Logs; the trail stays in S3 (doc 10 §8, D-95 cost)
   name                          = local.name
   s3_bucket_name                = aws_s3_bucket.data.bucket
   s3_key_prefix                 = "cloudtrail"

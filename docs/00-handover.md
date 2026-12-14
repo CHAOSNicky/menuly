@@ -22,6 +22,7 @@
 3. V1: the founder enters the doc 10 §0 line items in the AWS Pricing Calculator for `ap-south-1`; exports in `prep/v1-d95/`; the founder accepts the figures.
 4. New session: the first `tofu apply`, run by the founder (`infra/README.md` "First apply"), then the GitHub variables and the cost-allocation tags.
 5. The founder sets up the development tooling (skill files, subagents, workflows; recommendation in doc 13), then authorizes T4 onward; build T4 → T13; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
+6. **At the start of T10:** remind the founder to set up Impeccable (doc 13 §2.5). Its skills download from `impeccable.style`, which the cloud environment `menuly` does not allow yet: the founder approves adding that host, then Claude reads the skills before installing them at project scope, with telemetry off.
 
 **Open items (register §2.4)**
 1. The subscription price: the founder decides it before the pilot.

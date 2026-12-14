@@ -2,11 +2,20 @@
 # no private subnets, no interface endpoints; S3 through a gateway endpoint.
 
 resource "aws_vpc" "this" {
+  # checkov:skip=CKV2_AWS_11: no VPC flow logs; Caddy access logs cover web traffic and flow logs cost extra (D-95)
   cidr_block           = "10.20.0.0/16"
   enable_dns_support   = true
   enable_dns_hostnames = true
   tags = {
     Name = local.name
+  }
+}
+
+# The VPC's default security group is unused; with no rules it allows nothing.
+resource "aws_default_security_group" "this" {
+  vpc_id = aws_vpc.this.id
+  tags = {
+    Name = "${local.name}-default-unused"
   }
 }
 
@@ -64,6 +73,7 @@ resource "aws_security_group" "instance" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "web" {
+  # checkov:skip=CKV_AWS_260: port 80 serves the ACME HTTP challenge and redirects to HTTPS (doc 10: inbound 80 and 443 only)
   for_each          = toset(["80", "443"])
   security_group_id = aws_security_group.instance.id
   cidr_ipv4         = "0.0.0.0/0"
