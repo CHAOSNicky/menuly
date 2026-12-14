@@ -16,9 +16,9 @@
 | #   | Task                                                                                                                  | Who      | Status      |
 | --- | --------------------------------------------------------------------------------------------------------------------- | -------- | ----------- |
 | 1   | Commit the provider lock files; keep committed lock files in `make infra-check`                                       | Claude   | Done        |
-| 2   | Prerequisites and sign-in check (`aws sts get-caller-identity`), administrator role ARN                               | Founder  | Open        |
-| 3   | Bootstrap: `tofu apply` with local state, creating the state bucket                                                   | Founder  | Open        |
-| 4   | Add the `s3` backend block to `stacks/bootstrap`; founder runs `tofu init -migrate-state`, deletes local state       | Both     | Open        |
+| 2   | Prerequisites and sign-in check (`aws sts get-caller-identity`), administrator role ARN                               | Founder  | Done        |
+| 3   | Bootstrap: `tofu apply` with local state, creating the state bucket                                                   | Founder  | Done        |
+| 4   | Add the `s3` backend block to `stacks/bootstrap`; founder runs `tofu init -migrate-state`, deletes local state       | Both     | In progress |
 | 5   | `make uptime-lambda`                                                                                                  | Founder  | Open        |
 | 6   | Production: `tofu init` with the state bucket, `tofu plan` reviewed, `tofu apply`                                     | Founder  | Open        |
 | 7   | Confirm the SNS e-mail subscriptions; request SES production access                                                   | Founder  | Open        |
@@ -44,9 +44,12 @@ Recorded without account IDs, addresses or IP addresses:
 ## Progress
 
 - Task 1: lock files generated with `tofu providers lock` for five platforms. `infra/scripts/check.sh` runs `tofu init -lockfile=readonly` on a stack with a committed lock file and deletes only a temporary one. Run: `shellcheck infra/scripts/check.sh` passed; `make infra-check` passed and left both lock files in place. `/security-review` not run (self-review of the six-line change only).
+- Task 2: the administrator role pattern is the IAM Identity Center `AdministratorAccess` role, home region `ap-south-1`.
+- Task 3: the bootstrap plan showed 7 to add, 0 to change, 0 to destroy; the founder ran it (7 added). `aws s3 ls` on the state bucket returned no error: empty bucket, access kept.
+- Task 4: `s3` backend block added to `stacks/bootstrap` (key `bootstrap/terraform.tfstate`, bucket passed with `-backend-config`); runbook step 1 updated.
 
 ## Handoff
 
 - **Goal:** the first apply of both stacks and the GitHub and billing settings that follow it.
-- **Status:** task 1 done; task 2 is next (founder).
-- **Next action:** the founder completes task 2 and reports the administrator role ARN pattern (without the account ID if preferred), then runs task 3.
+- **Status:** tasks 1–3 done; task 4 in progress: the backend block is committed, and the founder moves the local state into the bucket.
+- **Next action:** the founder pulls, runs `tofu init -migrate-state` in `stacks/bootstrap`, checks that `tofu plan` shows no changes, deletes the local state files, then runs task 5.

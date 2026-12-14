@@ -1,8 +1,8 @@
 # Bootstrap (T3, D-95): the OpenTofu state bucket only.
 #
-# Applied once by an administrator signed in through IAM Identity Center
-# (D-74), with local state first; the state is then moved into the bucket it
-# creates (infra/README.md, "First apply"). Nothing here runs in CI.
+# Applied by an administrator signed in through IAM Identity Center (D-74).
+# Its state lives in the bucket it creates (infra/README.md, "First apply").
+# Nothing here runs in CI.
 
 terraform {
   required_version = ">= 1.11.0"
@@ -11,6 +11,15 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 6.0"
     }
+  }
+  # In a new account the bucket does not exist yet: remove this block for the
+  # first apply, then restore it and run `tofu init -migrate-state`.
+  backend "s3" {
+    region       = "ap-south-1"
+    key          = "bootstrap/terraform.tfstate"
+    use_lockfile = true
+    encrypt      = true
+    # bucket: -backend-config="bucket=menuly-tfstate-<account>"
   }
 }
 

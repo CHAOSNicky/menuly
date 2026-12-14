@@ -63,9 +63,12 @@ An administrator signed in through IAM Identity Center with MFA (D-74) runs
 each step after reviewing `tofu plan`. Commit each stack's provider lock file
 (`.terraform.lock.hcl`) with its first apply.
 
-1. **Bootstrap.** `stacks/bootstrap` with local state, then add an `s3`
-   backend block and run `tofu init -migrate-state`. Delete the local state
-   file afterwards; it never goes into the repository.
+1. **Bootstrap.** `stacks/bootstrap`. Its state lives in the bucket it
+   creates, under `bootstrap/terraform.tfstate`
+   (`tofu init -backend-config="bucket=menuly-tfstate-<account>"`). In a new
+   account, remove the `s3` backend block for the first apply, then restore
+   it and run `tofu init -migrate-state` with the same `-backend-config`.
+   Delete the local state file afterwards; it never goes into the repository.
 2. **Uptime function package.** `make uptime-lambda`.
 3. **Production.** `stacks/production` with
    `-backend-config="bucket=menuly-tfstate-<account>"` and the variables
