@@ -21,8 +21,8 @@
 | 4   | Add the `s3` backend block to `stacks/bootstrap`; founder runs `tofu init -migrate-state`, deletes local state       | Both     | Done        |
 | 5   | `make uptime-lambda`                                                                                                  | Founder  | Done        |
 | 6   | Production: `tofu init` with the state bucket, `tofu plan` reviewed, `tofu apply`                                     | Founder  | Done        |
-| 7   | Confirm the SNS e-mail subscriptions; request SES production access                                                   | Founder  | Open        |
-| 8   | GitHub repository variables `AWS_ACCOUNT_ID`, `MENULY_INSTANCE_ID` (optional `MENULY_DOMAIN`)                         | Founder  | Open        |
+| 7   | Confirm the SNS e-mail subscriptions; request SES production access                                                   | Founder  | Done        |
+| 8   | GitHub repository variables `AWS_ACCOUNT_ID`, `MENULY_INSTANCE_ID` (optional `MENULY_DOMAIN`)                         | Founder  | Done        |
 | 9   | Activate the cost-allocation tags `project` and `environment` (up to 24 h after the apply)                           | Founder  | Open        |
 | 10  | Checks after apply (below); evidence recorded here                                                                    | Both     | Open        |
 | 11  | Close: doc 06 T3 status, doc 00 §0, `infra/README.md` status; lasting facts moved out of this file, file deleted     | Claude   | Open        |
@@ -50,9 +50,11 @@ Recorded without account IDs, addresses or IP addresses:
 - Task 5: `make uptime-lambda` built `infra/ops/dist/uptime-lambda.zip` (3.8 MB) on the founder's computer.
 - Task 6: the production plan showed 66 to add, 0 to change, 0 to destroy; its resource list matched the 59 resource blocks of the code (with `for_each` and `count`). The run stopped at `aws_vpc_security_group_egress_rule.all`: EC2 refused the apostrophe in its description (`InvalidParameterValue`); the other resources it reached were created. Fix: description without the apostrophe, and a new `make infra-check` step that rejects security group descriptions with characters EC2 refuses (seen failing on the old description, passing after the fix). The second plan showed 1 to add (the egress rule), 0 to change, 0 to destroy; the founder ran it (1 added). All 66 resources exist.
 - First boot: `cloud-init status` is `done`; the user data ended with "menuly bootstrap done" (PostgreSQL 17 installed and initialised, 2 GiB swap, `dnf-automatic.timer` on). The packages came through the S3 gateway endpoint, before the egress rule existed. `sysctl --system` printed "Invalid argument" for three `net.ipv4.conf.all.*` keys from the distribution's files; harmless. Possible clean-up for future instances: `sysctl -p /etc/sysctl.d/90-menuly.conf` instead (user data is ignored on the running instance). Session Manager connects (the founder installed the plugin).
+- Task 7: on the instance `postgresql` is active, a 2 GiB swap file is on and `vm.swappiness` is 10. The founder confirmed the SNS subscription e-mail and requested SES production access (answer pending); the SES domain identity is verified.
+- Task 8: the founder set `AWS_ACCOUNT_ID` and `MENULY_INSTANCE_ID` (not readable from the cloud session: the proxy refuses the Actions variables path).
 
 ## Handoff
 
 - **Goal:** the first apply of both stacks and the GitHub and billing settings that follow it.
-- **Status:** tasks 1–6 done; task 7 next.
-- **Next action:** the founder checks the instance services, confirms the SNS subscription e-mail and requests SES production access (task 7), then sets the GitHub variables (task 8).
+- **Status:** tasks 1–8 done; task 9 waits up to 24 h; task 10 next.
+- **Next action:** the founder runs the checks of task 10 on their computer (this container has no DNS lookup) and reports the results; activates the cost-allocation tags (task 9) once Billing lists them; reports the SES production access answer.
