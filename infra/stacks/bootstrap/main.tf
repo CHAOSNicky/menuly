@@ -52,6 +52,10 @@ locals {
 # ---------------------------------------------------------------- state bucket
 
 resource "aws_s3_bucket" "state" {
+  # checkov:skip=CKV2_AWS_62: no consumer for S3 event notifications
+  # checkov:skip=CKV_AWS_18: no S3 server access logs; CloudTrail records management events and access logs cost extra (D-95)
+  # checkov:skip=CKV_AWS_144: single region ap-south-1 (D-59, D-49); a second-region copy doubles storage cost (D-95)
+  # checkov:skip=CKV_AWS_145: SSE-S3 encryption; no customer-managed KMS key (D-95; doc 10 deliberately not built)
   bucket = local.state_bucket
   lifecycle {
     prevent_destroy = true

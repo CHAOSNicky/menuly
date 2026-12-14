@@ -4,6 +4,7 @@
 # the same topic (menuly-watch).
 
 resource "aws_sns_topic" "alerts" {
+  # checkov:skip=CKV_AWS_26: CloudWatch alarms cannot publish to a topic encrypted with alias/aws/sns and a CMK is not built (D-95); alert text holds no personal data
   name = "${local.name}-alerts"
 }
 
@@ -54,6 +55,8 @@ resource "aws_iam_role" "uptime" {
 }
 
 resource "aws_cloudwatch_log_group" "uptime" {
+  # checkov:skip=CKV_AWS_158: CloudWatch Logs default encryption; AWS-managed key, no customer-managed KMS key (D-95; doc 10 deliberately not built)
+  # checkov:skip=CKV_AWS_338: 7 days is enough for the uptime check's own logs; the 180-day logs (D-49) are archived to S3
   name              = "/aws/lambda/${local.name}-uptime"
   retention_in_days = 7
 }
@@ -85,6 +88,12 @@ resource "aws_iam_role_policy" "uptime" {
 }
 
 resource "aws_lambda_function" "uptime" {
+  # checkov:skip=CKV_AWS_116: scheduled every 5 minutes; a failed run shows in the uptime alarm, a DLQ adds nothing
+  # checkov:skip=CKV_AWS_117: a VPC Lambda would need a NAT gateway to reach the public menu, about 30 USD a month (D-95)
+  # checkov:skip=CKV_AWS_115: reserved concurrency can fail on new accounts with a low limit; one run every 5 minutes
+  # checkov:skip=CKV_AWS_272: the zip is built by CI from this repository (make uptime-lambda); no code-signing profile
+  # checkov:skip=CKV_AWS_173: environment variables hold no secrets; Lambda default encryption with the AWS-managed key (D-95)
+  # checkov:skip=CKV_AWS_50: no tracing in phase 1 (doc 09 L5)
   function_name    = "${local.name}-uptime"
   description      = "Menuly production: 5-minute uptime check (doc 09 §5.5)"
   role             = aws_iam_role.uptime.arn
@@ -135,6 +144,7 @@ resource "aws_iam_role_policy" "scheduler" {
 }
 
 resource "aws_scheduler_schedule" "uptime" {
+  # checkov:skip=CKV_AWS_297: schedule holds no secrets; AWS-managed key, no customer-managed KMS key (D-95; doc 10 deliberately not built)
   name                = "${local.name}-uptime"
   schedule_expression = "rate(5 minutes)"
   flexible_time_window {

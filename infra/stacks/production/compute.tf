@@ -7,12 +7,14 @@ data "aws_ssm_parameter" "al2023_arm64" {
 }
 
 resource "aws_instance" "this" {
+  # checkov:skip=CKV_AWS_126: basic 5-minute metrics are enough; detailed monitoring costs extra (D-95)
   ami                     = nonsensitive(data.aws_ssm_parameter.al2023_arm64.value)
   instance_type           = var.instance_type
   subnet_id               = aws_subnet.public.id
   vpc_security_group_ids  = [aws_security_group.instance.id]
   iam_instance_profile    = aws_iam_instance_profile.instance.name
   disable_api_termination = true
+  ebs_optimized           = true  # t4g is EBS-optimized by default; stated for Checkov
   monitoring              = false # basic 5-minute metrics are enough (no charge)
 
   metadata_options {
