@@ -293,3 +293,37 @@ func TestPlatformCoreMigrationDownAndUp(t *testing.T) {
 		t.Fatalf("up again: %v", err)
 	}
 }
+
+// Migrations run as app_migrator, which owns the tables; FORCE applies RLS to
+// it, so every tenant table has a migrator_all policy. Without it a backfill
+// in an expand migration (D-75) changes no row and a seed INSERT fails.
+func TestMigratorCanBackfillTenantTables(t *testing.T) {
+	d := dbtest.New(t)
+	seed(t, d)
+	ctx := context.Background()
+	url, err := d.Config.DatabaseURLFor(config.RoleMigrator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	tag, err := conn.Exec(ctx, `UPDATE restaurants SET display_name = display_name || ' (backfilled)'`)
+	if err != nil || tag.RowsAffected() != 2 {
+		t.Fatalf("UPDATE restaurants as app_migrator: %d rows, err %v; want 2 rows", tag.RowsAffected(), err)
+	}
+	if _, err := conn.Exec(ctx, `INSERT INTO restaurant_slug_history (restaurant_id, slug) VALUES ($1, 'old-alpha')`, restA); err != nil {
+		t.Fatalf("INSERT restaurant_slug_history as app_migrator: %v", err)
+	}
+	if _, err := conn.Exec(ctx, `INSERT INTO audit_logs (event_id, event_name, restaurant_id, actor_kind, source_app, app_version)
+		VALUES ($1, 'test.event', $2, 'system', 'cli', 'dev')`, uuid.New(), restA); err != nil {
+		t.Fatalf("INSERT audit_logs as app_migrator: %v", err)
+	}
+	var n int
+	if err := conn.QueryRow(ctx, `SELECT count(*) FROM restaurant_slug_history`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("SELECT restaurant_slug_history as app_migrator: %d rows, err %v; want 1", n, err)
+	}
+}

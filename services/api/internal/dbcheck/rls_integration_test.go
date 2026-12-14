@@ -12,7 +12,8 @@ import (
 )
 
 // TestCheckRLS needs a disposable PostgreSQL database. It runs when
-// MENULY_TEST_DATABASE_URL is set (CI sets it) and is skipped otherwise.
+// MENULY_TEST_DATABASE_URL is set (CI sets it) and is skipped otherwise. The
+// role app_migrator must exist (`menuly db roles`; dbtest.New creates it).
 func TestCheckRLS(t *testing.T) {
 	url := os.Getenv("MENULY_TEST_DATABASE_URL")
 	if url == "" {
@@ -64,6 +65,20 @@ func TestCheckRLS(t *testing.T) {
 	exec("ALTER TABLE " + schema + ".restaurants ENABLE ROW LEVEL SECURITY")
 	exec("ALTER TABLE " + schema + ".restaurants FORCE ROW LEVEL SECURITY")
 	exec("CREATE POLICY tenant ON " + schema + ".restaurants USING (id = current_setting('app.restaurant_id', true)::uuid)")
+	assertViolations(t, db, schema, map[string]string{
+		"items":       "no app_migrator policy",
+		"restaurants": "no app_migrator policy",
+	})
+
+	// A policy that does not cover every command and every row is not enough.
+	exec("CREATE POLICY migrator_all ON " + schema + ".items FOR SELECT TO app_migrator USING (true)")
+	exec("CREATE POLICY migrator_all ON " + schema + ".restaurants TO app_migrator USING (true) WITH CHECK (true)")
+	assertViolations(t, db, schema, map[string]string{
+		"items": "no app_migrator policy",
+	})
+
+	exec("DROP POLICY migrator_all ON " + schema + ".items")
+	exec("CREATE POLICY migrator_all ON " + schema + ".items TO app_migrator USING (true) WITH CHECK (true)")
 	assertViolations(t, db, schema, map[string]string{})
 }
 

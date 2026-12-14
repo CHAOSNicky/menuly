@@ -23,7 +23,14 @@ const rlsQuery = `
 SELECT c.relname,
        c.relrowsecurity,
        c.relforcerowsecurity,
-       EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid) AS has_policy
+       EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid) AS has_policy,
+       EXISTS (SELECT 1 FROM pg_policy p
+               WHERE p.polrelid = c.oid
+                 AND p.polpermissive
+                 AND p.polcmd = '*'
+                 AND p.polroles @> ARRAY[(SELECT oid FROM pg_roles WHERE rolname = 'app_migrator')]
+                 AND pg_get_expr(p.polqual, p.polrelid) = 'true'
+                 AND pg_get_expr(p.polwithcheck, p.polrelid) = 'true') AS has_migrator_policy
 FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = $1
@@ -39,8 +46,10 @@ WHERE n.nspname = $1
 ORDER BY c.relname`
 
 // CheckRLS reports every tenant table in schema that does not have row-level
-// security enabled, forced, and at least one policy. A tenant table is any
-// table with a restaurant_id column, plus the tenant root tables.
+// security enabled, forced, at least one policy, and a policy that lets
+// app_migrator (the owner, which FORCE subjects to RLS) read and write every
+// row, so migrations can backfill (D-75). A tenant table is any table with a
+// restaurant_id column, plus the tenant root tables.
 func CheckRLS(ctx context.Context, db *sql.DB, schema string) ([]Violation, error) {
 	rows, err := db.QueryContext(ctx, rlsQuery, schema, TenantRootTables)
 	if err != nil {
@@ -51,10 +60,10 @@ func CheckRLS(ctx context.Context, db *sql.DB, schema string) ([]Violation, erro
 	var out []Violation
 	for rows.Next() {
 		var (
-			table                        string
-			enabled, forced, hasPolicies bool
+			table                                           string
+			enabled, forced, hasPolicies, hasMigratorPolicy bool
 		)
-		if err := rows.Scan(&table, &enabled, &forced, &hasPolicies); err != nil {
+		if err := rows.Scan(&table, &enabled, &forced, &hasPolicies, &hasMigratorPolicy); err != nil {
 			return nil, fmt.Errorf("scan catalog row: %w", err)
 		}
 		switch {
@@ -64,6 +73,8 @@ func CheckRLS(ctx context.Context, db *sql.DB, schema string) ([]Violation, erro
 			out = append(out, Violation{table, "row level security is not forced"})
 		case !hasPolicies:
 			out = append(out, Violation{table, "no row level security policy"})
+		case !hasMigratorPolicy:
+			out = append(out, Violation{table, "no app_migrator policy"})
 		}
 	}
 	return out, rows.Err()

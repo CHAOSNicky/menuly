@@ -46,9 +46,12 @@ ALTER TABLE menu_items FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON menu_items
   USING (restaurant_id = app_current_restaurant())
   WITH CHECK (restaurant_id = app_current_restaurant());
+-- FORCE applies the policies to the owner too: app_migrator gets its own, so a
+-- backfill in an expand migration (D-75) reaches every row
+CREATE POLICY migrator_all ON menu_items TO app_migrator USING (true) WITH CHECK (true);
 ```
 
-The API opens a transaction per request and runs `SET LOCAL app.restaurant_id = '<uuid>'` after authorization. With no setting, `app_current_restaurant()` is NULL and every tenant query returns zero rows (fail closed). A CI check asserts every table with a `restaurant_id` column has RLS enabled and forced.
+The API opens a transaction per request and runs `SET LOCAL app.restaurant_id = '<uuid>'` after authorization. With no setting, `app_current_restaurant()` is NULL and every tenant query returns zero rows (fail closed). A CI check (`rlscheck`) asserts every table with a `restaurant_id` column, and `restaurants`, has RLS enabled and forced, a policy, and the `migrator_all` policy.
 
 ## 3. Schema
 
