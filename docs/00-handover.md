@@ -1,6 +1,6 @@
 # Menuly — Project Overview and Handover
 
-**Last updated:** 2026-12-13.
+**Last updated:** 2026-12-14.
 **Purpose:** the starting point for anyone (person or Claude session) joining the project.
 **Authority:** [`07-decision-register.md`](07-decision-register.md) is authoritative for decision status. If this overview and the register differ, the register wins and this document is corrected.
 
@@ -8,11 +8,11 @@
 
 ---
 
-## 0. Start here (state on 2026-12-13)
+## 0. Start here (state on 2026-12-14)
 
 **Where things stand**
-- **Repository:** `CHAOSNicky/menuly` is **public** (D-97): never commit a secret, private key, personal contact detail, `.env` or `dev/seaweedfs/s3.json`. `main` is the default branch, protected by the ruleset `main` (pull request, the four CI checks, no force push, no deletion). Work happens on `claude/awesome-sagan-zkbsm5` and reaches `main` by a pull request the founder merges.
-- **Done:** T0 (documents, P1 approved), T2 (repository and CI skeleton), T3 code (OpenTofu stacks, instance files, *Release* and *Deploy* workflows, runbook [`../infra/README.md`](../infra/README.md)), checked without AWS only.
+- **Repository:** `CHAOSNicky/menuly` is **public** (D-97): never commit a secret, private key, personal contact detail, `.env` or `dev/seaweedfs/s3.json`. `main` is the default branch, protected by the ruleset `main` (pull request, the four CI checks of D-97, no force push, no deletion); the founder has also added the `security.yml` checks `zizmor`, `pnpm audit` and `Checkov` (doc 13 §3.9 item 6). Each cloud session works on the branch it is given; work reaches `main` by a pull request the founder merges.
+- **Done:** T0 (documents, P1 approved), T2 (repository and CI skeleton), T3 code (OpenTofu stacks, instance files, *Release* and *Deploy* workflows, runbook [`../infra/README.md`](../infra/README.md)), checked without AWS only. Development tooling (doc 13 §3): [`../CLAUDE.md`](../CLAUDE.md), [`../REVIEW.md`](../REVIEW.md), `.claude/` (rules, subagents `security-reviewer` and `spec-reviewer`, skills `/start` and `/handoff`, hooks and permissions), `.mcp.json` (Chrome DevTools MCP), gitleaks and knip in CI, `security.yml`, and the setup script of the cloud environment `menuly`.
 - **T1 in progress (founder):** AWS account created, activation pending; `menuly.co.in` registered, not yet in Route 53; Google Workspace set up (`alerts@`, `admin@`, `support@` and the founder's mailbox); GitHub ruleset, default branch, `production` environment and Actions settings done. The evidence for P7–P10 is still to be checked.
 - **Not done:** the rest of P7 (root MFA, IAM Identity Center in `ap-south-1`, billing settings), P8 (hosted zone and name servers), V1, the first `tofu apply`, the application (T4–T13), the rehearsal and launch (T14–T15), gates V1–V7 and G1–G8.
 
@@ -21,14 +21,14 @@
 2. The founder finishes P8: create the Route 53 hosted zone, copy the Google Workspace DNS records into it, **then** switch the registrar's name servers; registrar lock and 2FA; sends the evidence.
 3. V1: the founder enters the doc 10 §0 line items in the AWS Pricing Calculator for `ap-south-1`; exports in `prep/v1-d95/`; the founder accepts the figures.
 4. New session: the first `tofu apply`, run by the founder (`infra/README.md` "First apply"), then the GitHub variables and the cost-allocation tags.
-5. The founder sets up the development tooling (skill files, subagents, workflows; recommendation in doc 13), then authorizes T4 onward; build T4 → T13; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
+5. The founder authorizes T4 onward (the tooling is set up); build T4 → T13; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
 6. **At the start of T10:** remind the founder to set up Impeccable (doc 13 §2.5). Its skills download from `impeccable.style`, which the cloud environment `menuly` does not allow yet: the founder approves adding that host, then Claude reads the skills before installing them at project scope, with telemetry off.
 
 **Open items (register §2.4)**
 1. The subscription price: the founder decides it before the pilot.
-2. T4 authorization: after the first apply and after the founder sets up the development tooling (skill files, subagents, workflows).
+2. T4 authorization: after the first apply (the development tooling is set up).
 
-**When to start a new session:** start one when the founder resumes after AWS activation: it checks the P7–P10 and V1 evidence, records V1 and guides the first `tofu apply`. Start another for T4 once the founder has set up the development tooling and authorized it. Each new session starts from this section and the register; doc 13 §6 recommends how sessions start and end without losing context.
+**When to start a new session:** start one when the founder resumes after AWS activation: it checks the P7–P10 and V1 evidence, records V1 and guides the first `tofu apply`. Start another for T4 once the founder has authorized it. Its first check: the setup script ran in the fresh container (Node 24, `tofu`, `gopls` on the path; no setup-failure notice). Still to confirm by the founder: Actions requires full-length SHA pinning (doc 13 §3.9 item 5). Each new session starts from this section and the register; doc 13 §6 recommends how sessions start and end without losing context.
 
 ## 1. How to work on this project
 
@@ -258,7 +258,7 @@ Testing strategy: [`06-implementation-plan.md`](06-implementation-plan.md) §3. 
 
 ## 22. What remains open (full list in the register §2)
 
-- **Open items:** the subscription price (before the pilot); the T4 authorization (after the first apply and the founder's tooling setup).
+- **Open items:** the subscription price (before the pilot); the T4 authorization (after the first apply).
 - **Founder actions (T1):** finish P7 (AWS) and P8 (Route 53); evidence for P7–P10.
 - **Validation gates (D-95):** V1 Pricing Calculator; V2 technical validation; V3 benchmark; V4 recovery and rebuild; V5 database restore; V6 deploy and rollback; V7 residual risks (the QR-6 risk accepted). V2–V6 run in the pre-launch rehearsal.
 - **Verifications:** Caddy certificate issuance and renewal, PostgreSQL 17 packaging and `t4g.small` memory (V2, V3).

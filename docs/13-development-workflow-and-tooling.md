@@ -1,7 +1,7 @@
 # 13 — Development Workflow and Tooling
 
-**Last updated:** 2026-12-13. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
-**Status:** **Recommendation** (a proposal, never a decision). It prepares the open item "T4 authorization" (register §2.4): before T4 the founder sets up the development tooling. The founder chooses what to adopt; nothing in this document is installed, enabled or changed yet.
+**Last updated:** 2026-12-14. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
+**Status:** **Recommendation** (a proposal, never a decision). It prepares the open item "T4 authorization" (register §2.4): before T4 the founder sets up the development tooling. The founder chooses what to adopt. §3 is set up (doc 00 §0); the rest of this document stays a recommendation.
 **Purpose:** how Claude builds T4–T15 and maintains Menuly afterwards with the fewest tools that still stop security issues, bugs and performance regressions early, keep the code simple and readable, and carry context from one session to the next without loss.
 **Basis:** tools, versions and documentation checked on 2026-12-13 against Claude Code 2.1.346; star counts and last-push dates from the GitHub API on that day. Sources in §12.
 
@@ -17,7 +17,7 @@
 | Project rules and memory | `CLAUDE.md`, six topic rules in `.claude/rules/`, `REVIEW.md`, one plan file per step in `docs/plans/`, the skills `/start` and `/handoff`, two read-only reviewer subagents, three hooks, permission deny and ask rules | Repository |
 | Security while coding | **security-guidance** (Anthropic) | Account plugin |
 | Deep security review | The `security-reviewer` subagent in every step; **claude-security** (Anthropic) scans at the security milestones; built-in `/security-review` for small changes | Repository; account plugin; built in |
-| Review and simplicity | Built-in `/code-review`, `/simplify` and `/verify`; knip for unused TypeScript | Built in; CI |
+| Review and simplicity | Built-in `/code-review`, `/simplify` and `/run` (or `/verify` locally); knip for unused TypeScript | Built in; CI |
 | Code intelligence | **gopls-lsp** and **typescript-lsp** (Anthropic) | Account plugins; language servers from the setup script |
 | Frontend design and UI quality | **Impeccable** for design quality; **Chrome DevTools MCP** for live debugging and speed checks; Playwright (D-77) for repeatable tests in CI | Repository; CI |
 | Infrastructure | No permanent plugin: an infrastructure section in the security reviewer, `make infra-check`, and Checkov before the first `tofu apply` and on every pull request | Repository; CI |
@@ -103,7 +103,7 @@ Each security tool has one job, so the reviews do not overlap: security-guidance
 |---|---|
 | `/code-review <level>` (built in) | Correctness bugs and broken `CLAUDE.md` rules in the diff; reads `REVIEW.md` (§3.3); `--fix` applies the findings. Level `high` for T5, T8, T9, T11 and T12, `medium` for the other steps |
 | `/simplify` (built in) | Reuse, simpler code and efficiency in the changed code, applied directly; it does not hunt bugs. Run after each task group: it is the main guard against over-built code |
-| `/verify` (built in) | Builds and runs the app to confirm that a change does what it should, beyond tests and type checks. On 2026-12-13 the skills Claude could call in a cloud session included `/run` (launches and drives the app), which does nearly the same job, but not `/verify`; the tooling session's audit checks which one is offered. `/verify` can save its build-and-run recipe as `.claude/skills/verify/SKILL.md`. A project skill named `verify` or `simplify` that Claude may invoke makes Claude Code run it right before every commit except documentation and test changes (bundled and plugin skills do not count), so `/verify` would run after every task instead of once per step. To keep it once per step, a saved recipe carries `disable-model-invocation: true` and the founder types `/verify`, or no recipe is kept; the founder decides |
+| `/run` and `/verify` (built in) | Build and run the app to confirm that a change does what it should, beyond tests and type checks. Cloud sessions offer `/run` (launches and drives the app), not `/verify`, so the review phase uses `/run` and no `verify` recipe is saved; local sessions may use either. `/verify` can save its build-and-run recipe as `.claude/skills/verify/SKILL.md`. A project skill named `verify` or `simplify` that Claude may invoke makes Claude Code run it right before every commit except documentation and test changes (bundled and plugin skills do not count), so `/verify` would run after every task instead of once per step. A recipe saved locally therefore carries `disable-model-invocation: true`, and the founder types `/verify`, so it stays once per step |
 | `spec-reviewer` subagent (§3.4) | The change against the design documents and the register |
 | knip | Unused TypeScript files, exports and dependencies (golangci-lint's `unused` covers Go) |
 
@@ -119,7 +119,7 @@ Three tools, three jobs: Impeccable judges design quality, Chrome DevTools MCP d
 
 - **Impeccable** (pbakaus/impeccable, Apache-2.0): `init` writes `PRODUCT.md` (kept short, pointing to doc 02), `document` writes `DESIGN.md` with the design tokens, `critique` scores usability, `audit` checks accessibility, performance, theming and responsiveness, `harden` covers errors, internationalisation and text overflow (Kannada, Hindi and Tamil strings run longer than English), `adapt` covers screen sizes and `polish` is the final pass. It also has a deterministic detector (63 rules, SARIF output) and an edit hook that runs the detector on changed UI files. It is installed at project scope so cloud sessions get it; the hook is reviewed before use, and telemetry is off (`"telemetry": false` in `.impeccable/config.json`).
 - **Template fidelity (D-37, T10):** the founder's screenshots are the specification. Build, take a screenshot at the reference mobile viewport, compare it with the founder's screenshot, fix, repeat; then lock each template and language with Playwright screenshot tests (`toHaveScreenshot`).
-- **Chrome DevTools MCP** (Google, in the official marketplace): screenshots, console messages with source-mapped stack traces, network requests, performance traces, Lighthouse audits and emulation of CPU throttling and slow 4G, which matches the QR-4 reference profile. Declared in `.mcp.json` with a pinned version and the flags `--no-usage-statistics` and `--no-performance-crux`; in cloud sessions it uses the pre-installed Chromium.
+- **Chrome DevTools MCP** (Google, in the official marketplace): screenshots, console messages with source-mapped stack traces, network requests, performance traces, Lighthouse audits and emulation of CPU throttling and slow 4G, which matches the QR-4 reference profile. Declared in `.mcp.json`, which starts `scripts/chrome-devtools-mcp.sh`. The script pins the version, passes the flags `--no-usage-statistics` and `--no-performance-crux`. In cloud sessions it passes the path of the pre-installed Chromium, which is not on the path there; elsewhere it uses the local Chrome.
 - The decided gates stay the authority: axe (QR-5), Lighthouse CI budgets (QR-4) and Playwright critical journeys (D-77).
 
 ### 2.6 Infrastructure (OpenTofu and AWS)
@@ -128,7 +128,7 @@ The infrastructure code exists (T3) and will change rarely, so no infrastructure
 
 - The `security-reviewer` subagent has an infrastructure section drawn from doc 10: IMDSv2 with hop limit 1, least-privilege IAM, GitHub OIDC trust bound to this repository and the `production` environment, S3 public-access block and encryption, inbound ports 80 and 443 only, actions pinned to commit SHAs.
 - `make infra-check` (exists) runs the OpenTofu format and validate checks, ShellCheck and the user-data, SSM-document and Caddyfile checks.
-- Checkov scans `infra/` before the first `tofu apply`: in CI (`security.yml`, §3.10) if the tooling session comes first, otherwise once in the AWS session. It reads only the code and needs no AWS access. After that it runs on every pull request, so every infrastructure change is scanned. A finding is fixed, or skipped with its reason written next to the skip in the code.
+- Checkov scans `infra/` before the first `tofu apply`: in CI (`security.yml`, §3.10). It reads only the code and needs no AWS access. After that it runs on every pull request, so every infrastructure change is scanned. A finding is fixed, or skipped with its reason written next to the skip in the code.
 - Optional, for a session that changes the infrastructure substantially: antonbabenko/terraform-skill (Apache-2.0, supports OpenTofu 1.6+), copied into the repository after review if it is used in cloud sessions.
 
 ### 2.7 Testing: when each decided tool is wired
@@ -219,7 +219,7 @@ The skill is named `/start` because `/resume` is a built-in Claude Code command 
 Three hooks, each fast:
 
 1. **SessionStart** (startup, resume, clear, compact): prints the branch, the last commit, uncommitted files and a pointer to doc 00 §0 and the active plan file. Its output enters Claude's context, so it also restores the essentials after a compaction.
-2. **PreToolUse guard on shell commands:** blocks `tofu apply`, `tofu destroy`, `tofu import` and commands that change OpenTofu state; every `aws` command; starting the *Release* or *Deploy* workflows; force pushes; commands that discard uncommitted work (`git reset --hard`, `git clean`, `git checkout -- .`, `git restore .`); mass deletions such as `rm -rf` of a top-level folder. On `git commit` it runs `make -s secrets-scan` (PEM keys and gitleaks) and blocks the commit if it fails, so the founder's standing rule runs automatically.
+2. **PreToolUse guard on shell commands:** blocks `tofu apply`, `tofu destroy`, `tofu import` and commands that change OpenTofu state; every `aws` command; starting the *Release* or *Deploy* workflows; force pushes; commands that discard uncommitted work (`git reset --hard`, `git clean`, `git checkout -- .`, `git restore .`); mass deletions such as `rm -rf` of a top-level folder. On `git commit` it runs `make -s secrets-scan` (PEM keys, and gitleaks over the history and the staged changes) and `.claude/hooks/scan-worktree.sh` (gitleaks over uncommitted files, because a command such as `git add -A && git commit` stages them after the hook runs), and blocks the commit if either fails, so the founder's standing rule runs automatically.
 3. **Stop:** when Claude ends a turn, it checks only the changed files, in seconds: formatting (for Go the formatters golangci-lint is configured with, `gofmt` and `goimports`; Prettier for TypeScript, CSS and JSON) and secrets. It never runs the full tests. A failed check blocks the stop once, so Claude fixes the problem; when the hook runs again after such a block (`stop_hook_active`), it lets the stop through, so it cannot loop. A check that could not run is reported as "not run", never as passed.
 
 The full checks do not run on every stop: they are too slow, and §5 says when they run.
@@ -228,7 +228,7 @@ Permission deny rules: reading or editing `.env` and `dev/seaweedfs/s3.json`; re
 
 ### 3.7 Cloud environment setup script
 
-The cloud container has Go, Node 22, pnpm, Docker, golangci-lint and Chromium, but not `gopls`, `typescript-language-server`, OpenTofu, ShellCheck or Node 24 (checked on 2026-12-13). A setup script installs them and warms the Go module and pnpm caches. It is cached only if it finishes in about five minutes. Claude tests each command in the tooling session; the founder approves saving the script to the environment.
+The cloud container has Go, Node 22, pnpm, Docker, golangci-lint and Chromium. The setup script saved to the environment `menuly` adds, at pinned versions and with checksums where the project publishes them: Node 24, OpenTofu, ShellCheck, `gopls`, `typescript-language-server`, Caddy (for `make infra-check`), zizmor and Checkov (for `make security-check`). It warms the Go module cache, the `go run` builds of gitleaks, golangci-lint and govulncheck, and the pnpm store. It is cached only if it finishes in about five minutes. Claude tests each command in a session before changing the script; the founder approves each change. The environment allows `registry.opentofu.org` and `vuln.go.dev`, which `make infra-check` and `make go-vuln` need.
 
 ### 3.8 claude.ai account plugins
 
@@ -237,7 +237,7 @@ Plugins enabled only in local user settings do not load in cloud sessions; plugi
 ### 3.9 GitHub settings (the founder)
 
 1. Code security: CodeQL default setup on (Go, JavaScript/TypeScript, and GitHub Actions workflows where offered).
-2. Secret scanning and push protection: check that both are on (they are on by default for new public repositories of personal accounts).
+2. Secret scanning and push protection: turn both on (a new public repository does not always have them on).
 3. Dependabot alerts and security updates on (version updates already come from `dependabot.yml`).
 4. Private vulnerability reporting on.
 5. Actions, General: "Require actions to be pinned to a full-length commit SHA" on (every action already is).
@@ -248,7 +248,7 @@ Plugins enabled only in local user settings do not load in cloud sessions; plugi
 - **`ci.yml` keeps the fast checks** that run on every push and pull request: `make secrets-scan` gains gitleaks at a pinned version, and knip joins `pnpm check`.
 - **A new `security.yml`** runs zizmor on `.github/`, `pnpm audit` on the lockfile and Checkov on `infra/`. It runs on every pull request and every push to `main`, and weekly, because new advisories appear without any code change. It has no path filters: GitHub leaves a required check pending, and blocks the merge, when a path filter skips its workflow.
 - **The browser-test workflow** (Playwright with axe) is added in T5, when the first journey exists.
-- Every new tool has a pinned version and every new action is pinned to a commit SHA. The founder adds the new checks to the ruleset (§3.9). Later wiring follows §2.7.
+- Every new tool has a pinned version and every new action is pinned to a commit SHA. A pinned npm version is at least one day old, or pnpm refuses it (`minimumReleaseAge`). Check names stay short: the ruleset shows long names cut off. The founder adds the new checks to the ruleset (§3.9). Later wiring follows §2.7.
 
 ## 4. Workflow for each step (T4–T13)
 
@@ -256,7 +256,7 @@ Plugins enabled only in local user settings do not load in cloud sessions; plugi
 |---|---|---|---|
 | A. Plan | A new cloud session for the step; it starts from `main` after the previous step is merged | `/start <step>`; Claude reads the step's row in doc 06 and the documents and decisions it cites; brainstorming asks the founder only what the documents do not answer; writing-plans produces `docs/plans/T<n>-<name>.md` (tasks, tests, verification, exit check); `spec-reviewer` checks the plan against the documents | The founder approves the plan; `/handoff` (commit and push); `/clear` |
 | B. Build | The same session, one task group per round | `/start <step>`; tasks in order, test first; the end-of-task checks of §5 for each task, then a commit and a push, on which CI runs the full suite; `/simplify` for each task group; progress and evidence in the plan file; the last round ends with the build-phase checks of §5 | `/handoff` (commit and push); `/clear`; then the next round or phase |
-| C. Review | The same session | `/start <step>`; `/code-review` (level per §2.3), both subagents, claude-security "scan changes" where §2.2 lists it, `/verify`; each accepted finding fixed, with a test where behaviour changes; each rejected finding answered in the plan file; then one final full run (§5) | All findings closed; the final run passes and CI is green; `/handoff`; `/clear` |
+| C. Review | The same session | `/start <step>`; `/code-review` (level per §2.3), both subagents, claude-security "scan changes" where §2.2 lists it, `/run`; each accepted finding fixed, with a test where behaviour changes; each rejected finding answered in the plan file; then one final full run (§5) | All findings closed; the final run passes and CI is green; `/handoff`; `/clear` |
 | D. Close | The same session | `/start <step>`; doc 06 status, doc 00 §0 and the affected documents updated; the plan file's lasting facts moved there (§7); Claude opens the pull request when the founder asks; the founder reviews and merges it | The founder's merge; the session is archived |
 
 **Small changes** (a typo, a documentation fix, a one-line fix, a version bump) take a short path: no brainstorming and no plan file. A code change still starts with a failing test where behaviour changes, passes the end-of-task checks (§5) and gets one light review: `/code-review low`, or `/security-review` when it touches authentication, permissions, input or upload handling, workflows or infrastructure. Inside a step it is one more task of that step; on its own it gets a short cloud session and a pull request when the founder asks. Anything larger, or anything that changes a documented behaviour or a decision, takes the full workflow.
@@ -361,10 +361,9 @@ Subagent-driven builds, multi-agent reviews and claude-security scans use much m
 
 1. The founder merges the current documentation branch into `main`, so that new sessions see this document.
 2. AWS session (doc 00 §0): the P7–P10 and V1 evidence, then the first `tofu apply` by the founder.
-3. Tooling session: §3, in the phases of §11; the founder merges its pull request and archives the session.
-4. One session per step: T4, then T5 and so on, each started after the previous step is merged.
+3. One session per step: T4, then T5 and so on, each started after the previous step is merged.
 
-Doc 00 §0 sets this order. The tooling session needs no AWS access, so the founder may run it before the AWS session, for example while AWS activation is pending; doc 00 §0 is then updated. Either way, Checkov scans `infra/` before the first apply (§2.6).
+Doc 00 §0 sets this order. Checkov scans `infra/` in CI before the first apply (§2.6).
 
 ### 6.8 Efficiency
 
@@ -398,7 +397,7 @@ A finding that appears twice becomes a deterministic check: a test, a lint rule,
 1. Prefer Anthropic's official marketplace: it pins third-party plugins to a specific commit.
 2. Before installing anything else, read every `SKILL.md`, hook, script and MCP configuration; check the licence and recent activity; pin a version or commit. For cloud sessions, copy reviewed files into the repository, so that later changes arrive as diffs the founder reviews.
 3. Hooks run without model approval: review each one and keep the total small.
-4. Pin MCP server versions in `.mcp.json`; never `@latest`.
+4. Pin MCP server versions (in `.mcp.json` or the script it starts); never `@latest`.
 5. Turn off telemetry and usage statistics where a tool offers it.
 6. Pin every GitHub Action to a full commit SHA and turn on the repository setting that enforces it. In March 2026 attackers force-pushed the version tags of a widely used security scanner's actions (Trivy) to credential-stealing code; a commit pin is not affected by a moved tag.
 7. No AI agent with secrets runs on pull requests from forks. If an AI reviewer in GitHub Actions is added later (claude-code-action), keep its defaults (only users with write access trigger it; pull requests from forks are skipped), give it minimal permissions, and keep the Actions setting that requires approval for external contributors (P9).
@@ -421,7 +420,7 @@ A finding that appears twice becomes a deterministic check: a test, a lint rule,
 4. Tooling session: a new cloud session on the repository, given the one-line prompt below. Claude works in phases and changes nothing before the founder approves:
    1. **Audit, read only:** the repository, CI, the cloud environment and the installed tools, against §3: what exists, what is missing, and anything in this document that turns out to be wrong or out of date.
    2. **Proposal:** the exact files, settings, versions and CI jobs to add.
-   3. **Approval:** the founder approves, changes or removes items. The approved proposal becomes the session's plan file, `docs/plans/tooling.md`, so that `/clear` loses nothing.
+   3. **Approval:** the founder approves, changes or removes items. The approved proposal becomes the session's plan file in `docs/plans/`, so that `/clear` loses nothing.
    4. **Build:** the setup script (§3.7), tested command by command and saved to the environment after the founder approves it; the repository files (§3.1–3.6); the Impeccable project install after review; `.mcp.json`; the CI changes (§3.10). Each task is committed and pushed.
    5. **Validation with evidence:** each hook triggered once with its result shown (a blocked dangerous command; a commit blocked by the secrets scan, tested with a dummy key that is never committed; a Stop check); the skills and subagents listed; one rule shown loading for its path; each new CI job run on the pull request; one of the session's own tasks taken through plan, build, review and handoff, with `/clear` and `/start` between the phases, as a dry run of the workflow; `make check` and CI green. Whatever cannot be checked in this session is listed as "not run" and checked at the start of the next one.
    6. **Handoff:** what was set up, the evidence and what is left for the founder; doc 00 §0 updated, the plan file's lasting facts moved there and the file deleted (§7). The founder reviews and merges the pull request and archives the session.
