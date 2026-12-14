@@ -22,8 +22,7 @@
 2. **At the start of T10:** remind the founder to set up Impeccable (doc 13 §2.5). Its skills download from `impeccable.style`, which the cloud environment `menuly` does not allow yet: the founder approves adding that host, then Claude reads the skills before installing them at project scope, with telemetry off.
 
 **Open items (register §2.4)**
-1. The subscription price is a working ₹1,000, editable by a Menuly Admin (D-93). Open: whether it is per month or per year and whether GST is included; the founder states this before the pilot.
-2. T4 authorization: the first apply is done and the development tooling is set up.
+None. The subscription price is ₹1,000 per month with no GST in Phase 1, editable by a Menuly Admin (D-93). T4 is authorized; the build runs step by step, each step with the founder's go-ahead.
 
 **When to start a new session:** start one for T4 once the founder has authorized it. Its first check: the setup script ran in the fresh container (Node 24, `tofu`, `gopls` on the path; no setup-failure notice). Each new session starts from this section and the register; doc 13 §6 recommends how sessions start and end without losing context.
 
@@ -68,7 +67,7 @@
 | Pilot terms | The standard trial (₹0 for 30 days); no separate pilot plan | D-93 |
 | Paid lapse | 7 days' grace with the menu live, then the same pause | D-04 |
 | `churned` | Manual Menuly Admin status with a reason; behaves like paused after recovery | D-31 |
-| Billing | Manual records; gateway after prices and terms; prices never hard-coded; the subscription price a working ₹1,000 set by the founder and editable (register §2.4), other prices after the pilot | D-39, handover |
+| Billing | Manual records; gateway after prices and terms; prices never hard-coded; the subscription price ₹1,000 per month, no GST in Phase 1, editable (D-93), other prices after the pilot | D-39, handover |
 | Content approval | The Owner or a Manager approves governed content ("Save Changes & Approve" / "Save as Draft"); external approvals recorded with evidence by an employee who is never the approver; dietary and allergen data in-app only | D-10, D-11, D-12 |
 | Publishing | Only Menuly internal users publish, only after Owner or Manager approval; all approved content together; immutable versioned snapshots; rollback | D-13, D-41, D-42, D-62 |
 | Fast updates | Prices and availability go live without exposing drafts, within about a minute | D-63, D-46 |
@@ -177,7 +176,7 @@ No customization builders (sugar, toppings, sizes, spice levels) in Phase 1.
 
 ## 10. Subscription and commercial model
 
-- Revenue: setup fee, a simple recurring subscription, optional photography packages by item count (handover). The subscription price is a working ₹1,000 set by the founder and editable (register §2.4); other prices are set after the pilot.
+- Revenue: setup fee, a simple recurring subscription, optional photography packages by item count (handover). The subscription price is ₹1,000 per month with no GST in Phase 1, editable (D-93); other prices are set after the pilot.
 - Payments recorded manually; a gateway later (D-39).
 
 ## 11. Phase 1 scope and the thin release
@@ -255,7 +254,7 @@ Testing strategy: [`06-implementation-plan.md`](06-implementation-plan.md) §3. 
 
 ## 22. What remains open (full list in the register §2)
 
-- **Open items:** the billing period and tax treatment of the subscription price (before the pilot); the T4 authorization.
+- **Open items:** none.
 - **Founder actions (T1):** finish P7 (AWS) and P8 (Route 53); evidence for P7–P10.
 - **Validation gates (D-95):** V1 Pricing Calculator; V2 technical validation; V3 benchmark; V4 recovery and rebuild; V5 database restore; V6 deploy and rollback; V7 residual risks (the QR-6 risk accepted). V2–V6 run in the pre-launch rehearsal.
 - **Verifications:** Caddy certificate issuance and renewal, PostgreSQL 17 packaging and `t4g.small` memory (V2, V3).
