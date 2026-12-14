@@ -1,6 +1,6 @@
 # Menuly — Project Overview and Handover
 
-**Last updated:** 2026-12-13.
+**Last updated:** 2026-12-14.
 **Purpose:** the starting point for anyone (person or Claude session) joining the project.
 **Authority:** [`07-decision-register.md`](07-decision-register.md) is authoritative for decision status. If this overview and the register differ, the register wins and this document is corrected.
 
@@ -11,7 +11,7 @@
 ## 0. Start here (state on 2026-12-14)
 
 **Where things stand**
-- **Repository:** `CHAOSNicky/menuly` is **public** (D-97): never commit a secret, private key, personal contact detail, `.env` or `dev/seaweedfs/s3.json`. `main` is the default branch, protected by the ruleset `main` (pull request, the four CI checks and the `security.yml` checks `zizmor`, `pnpm audit` and `Checkov`, no force push, no deletion). Each cloud session works on the branch it is given; work reaches `main` by a pull request the founder merges.
+- **Repository:** `CHAOSNicky/menuly` is **public** (D-97): never commit a secret, private key, personal contact detail, `.env` or `dev/seaweedfs/s3.json`. `main` is the default branch, protected by the ruleset `main` (pull request, the four CI checks of D-97, no force push, no deletion); the founder has also added the `security.yml` checks `zizmor`, `pnpm audit` and `Checkov` (doc 13 §3.9 item 6). Each cloud session works on the branch it is given; work reaches `main` by a pull request the founder merges.
 - **Done:** T0 (documents, P1 approved), T2 (repository and CI skeleton), T3 code (OpenTofu stacks, instance files, *Release* and *Deploy* workflows, runbook [`../infra/README.md`](../infra/README.md)), checked without AWS only. Development tooling (doc 13 §3): [`../CLAUDE.md`](../CLAUDE.md), [`../REVIEW.md`](../REVIEW.md), `.claude/` (rules, subagents `security-reviewer` and `spec-reviewer`, skills `/start` and `/handoff`, hooks and permissions), `.mcp.json` (Chrome DevTools MCP), gitleaks and knip in CI, `security.yml`, and the setup script of the cloud environment `menuly`.
 - **T1 in progress (founder):** AWS account created, activation pending; `menuly.co.in` registered, not yet in Route 53; Google Workspace set up (`alerts@`, `admin@`, `support@` and the founder's mailbox); GitHub ruleset, default branch, `production` environment and Actions settings done. The evidence for P7–P10 is still to be checked.
 - **Not done:** the rest of P7 (root MFA, IAM Identity Center in `ap-south-1`, billing settings), P8 (hosted zone and name servers), V1, the first `tofu apply`, the application (T4–T13), the rehearsal and launch (T14–T15), gates V1–V7 and G1–G8.

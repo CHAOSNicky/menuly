@@ -3,8 +3,9 @@
 
 Blocks commands that change infrastructure or AWS, start the Release or
 Deploy workflows, force-push, discard uncommitted work or delete a
-top-level folder. On `git commit` it runs the secrets scan and blocks the
-commit if it fails. A guardrail, not isolation: a disguised command can
+top-level folder. On `git commit` it runs the secrets scan (history and
+staged changes) and scan-worktree.sh (uncommitted files), and blocks the
+commit if either fails. A guardrail, not isolation: a disguised command can
 slip past a pattern; the real controls are that no secrets or AWS
 credentials exist here and the founder approves every merge and deploy.
 """
