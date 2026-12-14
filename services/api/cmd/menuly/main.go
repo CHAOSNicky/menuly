@@ -6,7 +6,8 @@
 //	menuly healthcheck live    exit 0 if GET /health/live on this host returns 200
 //	menuly healthcheck ready   exit 0 if GET /health/ready on this host returns 200
 //	menuly db roles            create or update the database roles (run as a superuser)
-//	menuly migrate up          apply pending database migrations (as app_migrator)
+//	menuly worker              background jobs (River) and a health endpoint
+//	menuly migrate up          apply pending database migrations, then River's (as app_migrator)
 //	menuly migrate status      list migrations and their state
 //	menuly version             print the release identifier
 //
@@ -31,11 +32,15 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+	"github.com/riverqueue/river"
 
+	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
+	"github.com/chaosnicky/menuly/services/api/internal/jobs"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/buildinfo"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
@@ -43,7 +48,15 @@ import (
 	"github.com/chaosnicky/menuly/services/api/migrations"
 )
 
-const usage = "usage: menuly <serve | healthcheck live|ready | migrate up|status | db roles | version>"
+const usage = "usage: menuly <serve | worker | healthcheck live|ready | migrate up|status | db roles | version>"
+
+// workerPoolSizes: the worker's pool (River's listener included). See serverPoolSizes.
+var workerPoolSizes = db.Sizes{Platform: 6}
+
+// workerSoftStop is how long running jobs may finish after SIGTERM, before
+// their contexts are cancelled. It stays below the worker unit's
+// TimeoutStopSec=120.
+const workerSoftStop = 90 * time.Second
 
 // shutdownTimeout is the API's graceful-shutdown deadline (doc 06 T4). It stays
 // below the unit's TimeoutStopSec so a deploy restart is short.
@@ -84,6 +97,8 @@ func run(args []string, cfg config.Config, logger *slog.Logger) error {
 	switch {
 	case args[0] == "serve" && len(args) == 1:
 		return serve(ctx, cfg, logger)
+	case args[0] == "worker" && len(args) == 1:
+		return worker(ctx, cfg, logger)
 	case args[0] == "healthcheck" && len(args) == 2 && (args[1] == "live" || args[1] == "ready"):
 		return healthcheck(ctx, cfg, args[1])
 	case args[0] == "migrate" && len(args) == 2:
@@ -123,6 +138,48 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	logger.Info("listening", "addr", ln.Addr().String())
 	return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger)
+}
+
+// worker runs the background jobs on the app_platform pool, with a health
+// endpoint on MENULY_HTTP_ADDR (the unit sets 127.0.0.1:8081).
+func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	if err := cfg.RequireDatabase(); err != nil {
+		return err
+	}
+	pools, err := db.Open(ctx, cfg, workerPoolSizes)
+	if err != nil {
+		return err
+	}
+	defer pools.Close()
+
+	h := health.New(logger, readinessTimeout, health.Check{Name: "database", Run: pools.Ping})
+	srv := httpserver.New(cfg.HTTPAddr, logger, h)
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.HTTPAddr)
+	if err != nil {
+		return err
+	}
+	logger.Info("worker listening", "addr", ln.Addr().String())
+
+	workers := river.NewWorkers()
+	registered := jobs.Register(workers)
+	errc := make(chan error, 2)
+	go func() { errc <- serveUntil(ctx, srv, ln, h, shutdownTimeout, logger) }()
+	go func() {
+		if registered == 0 {
+			// River refuses to start without a worker; idle until stopped.
+			logger.Info("no job kinds registered: the worker idles")
+			<-ctx.Done()
+			errc <- nil
+			return
+		}
+		errc <- jobs.Run(audit.WithSource(ctx, "worker"), pools.Platform, workers, logger, workerSoftStop)
+	}()
+	// Both end when ctx is cancelled; one ending early stops neither, so wait
+	// for both and report the first error.
+	first := <-errc
+	second := <-errc
+	logger.Info("stopped")
+	return errors.Join(first, second)
 }
 
 // serveUntil serves on ln until ctx is cancelled. Then readiness reports
@@ -211,7 +268,20 @@ func migrate(ctx context.Context, cfg config.Config, logger *slog.Logger, action
 		for _, r := range results {
 			logger.Info("migration applied", "version", r.Source.Version, "path", r.Source.Path, "duration_ms", r.Duration.Milliseconds())
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		// River's access rules use app_current_restaurant(), so they follow goose.
+		pool, err := pgxpool.New(ctx, url)
+		if err != nil {
+			return errors.New("database URL is invalid")
+		}
+		defer pool.Close()
+		if err := migrations.RiverUp(ctx, pool); err != nil {
+			return err
+		}
+		logger.Info("river migrations applied", "schema", migrations.RiverSchema)
+		return nil
 	case "status":
 		statuses, err := provider.Status(ctx)
 		if err != nil {

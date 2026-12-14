@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib" // registers the "pgx" database/sql driver for goose
 	"github.com/pressly/goose/v3"
 
@@ -144,6 +145,23 @@ func (d *DB) MigrateErr(upTo int64) error {
 		_, err = provider.UpTo(ctx, upTo)
 		return err
 	}
-	_, err = provider.Up(ctx)
-	return err
+	if _, err = provider.Up(ctx); err != nil {
+		return err
+	}
+	// River's access rules use app_current_restaurant(), so they follow goose.
+	return d.RiverUp(ctx)
+}
+
+// RiverUp applies River's migrations and access rules as app_migrator.
+func (d *DB) RiverUp(ctx context.Context) error {
+	migratorURL, err := d.Config.DatabaseURLFor(config.RoleMigrator)
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.New(ctx, migratorURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	return migrations.RiverUp(ctx, pool)
 }

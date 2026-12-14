@@ -335,7 +335,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | 4 Migration and isolation | done (9 isolation tests + down/up; `make migrate`, `make rlscheck` OK) | see git log |
 | 5 Audit writer | done (audit + ids tests incl. integration; lint clean) | see git log |
 | 6 HTTP foundation | done (httpx, apperr, openapitest, httpserver tests; kin-openapi 3.1 check passed; lint, `pnpm openapi:lint`) | see git log |
-| 7 River and worker | open | |
+| 7 River and worker | done (7 jobs tests; worker health 200, SIGTERM stop ~5 ms idle; lint) | see git log |
 | 8 TLS ask endpoint | open | |
 | 9 Release events | open | |
 | 10 Instance wiring | open | |

@@ -101,4 +101,5 @@ REVOKE UPDATE, DELETE ON audit_logs FROM app_tenant, app_platform;
 DROP TABLE audit_logs;
 DROP TABLE restaurant_slug_history;
 DROP TABLE restaurants;
-DROP FUNCTION app_current_restaurant();
+-- CASCADE also drops the river_job policy that uses the function (migrations.RiverUp).
+DROP FUNCTION app_current_restaurant() CASCADE;
