@@ -1,7 +1,7 @@
 # 06 — Implementation Roadmap (Thin Release First)
 
 **Last updated:** 2026-12-13. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
-**Status:** planning document. **T2 is completed** (commits `66edcfa`, `590490d`). **T3 is completed**: its code is in `infra/`, and the founder provisioned both stacks on 2026-12-14; of the validation gates only V1 is passed. **T4 is completed** in code (build and review phases; exit-check evidence in [`plans/T4-platform-core.md`](plans/T4-platform-core.md)); CI runs on its pull request, and the checks that need the instance run in the T14 rehearsal. Every other step needs the founder's separate go-ahead. No calendar dates are committed.
+**Status:** planning document. **T2 is completed** (commits `66edcfa`, `590490d`). **T3 is completed**: its code is in `infra/`, and the founder provisioned both stacks on 2026-12-14; of the validation gates only V1 is passed. **T4 is completed** in code (build and review phases; exit-check evidence in [`plans/T4-platform-core.md`](plans/T4-platform-core.md)); its release runs in production (doc 00 §0); the on-demand certificate for a restaurant host is checked in the T14 rehearsal. Every other step needs the founder's separate go-ahead. No calendar dates are committed.
 
 **Build order (D-29, confirmed):** the thin end-to-end release comes first: internal team creates the restaurant → team enters the menu → Owner or Manager reviews and approves → Menuly team publishes → customer scans the QR and views the menu. Photography (D-66) and the four Phase 1 languages (D-53) are included. After the pilot validates the workflow, the remaining Phase 1 features follow. Nothing is removed from Phase 1.
 
