@@ -36,6 +36,27 @@ done
 echo "== shellcheck"
 shellcheck scripts/*.sh instance/bin/*
 
+# EC2 refuses security group and rule descriptions with other characters
+# (InvalidParameterValue at apply time; tofu validate does not catch it).
+echo "== security group descriptions"
+python3 - stacks/*/*.tf <<'PY'
+import re, sys
+
+allowed = re.compile(r"[a-zA-Z0-9. _\-:/()#,@\[\]+=&;{}!$*]{0,255}")
+block = re.compile(r'^resource "(aws_security_group|aws_default_security_group|aws_vpc_security_group_(?:ingress|egress)_rule)"')
+bad = 0
+for path in sys.argv[1:]:
+    inside = False
+    for n, line in enumerate(open(path, encoding="utf-8"), 1):
+        if line.startswith("resource "):
+            inside = bool(block.match(line))
+        m = re.match(r'\s*description\s*=\s*"(.*)"\s*$', line)
+        if inside and m and not allowed.fullmatch(m.group(1)):
+            print(f"{path}:{n}: description has characters EC2 refuses: {m.group(1)}")
+            bad += 1
+sys.exit(1 if bad else 0)
+PY
+
 echo "== user data"
 expr='base64encode(templatefile("stacks/production/user-data.sh.tftpl", {
   domain = "menuly.co.in", bucket = "menuly-123456789012-production",

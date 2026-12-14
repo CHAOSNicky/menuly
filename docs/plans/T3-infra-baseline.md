@@ -48,9 +48,10 @@ Recorded without account IDs, addresses or IP addresses:
 - Task 3: the bootstrap plan showed 7 to add, 0 to change, 0 to destroy; the founder ran it (7 added). `aws s3 ls` on the state bucket returned no error: empty bucket, access kept.
 - Task 4: `s3` backend block added to `stacks/bootstrap` (key `bootstrap/terraform.tfstate`, bucket passed with `-backend-config`); runbook step 1 updated. The founder moved the local state into the bucket; `tofu plan` showed "No changes"; `bootstrap/terraform.tfstate` is in the bucket (9.8 KB); local state files deleted.
 - Task 5: `make uptime-lambda` built `infra/ops/dist/uptime-lambda.zip` (3.8 MB) on the founder's computer.
+- Task 6: the production plan showed 66 to add, 0 to change, 0 to destroy; its resource list matched the 59 resource blocks of the code (with `for_each` and `count`). The run stopped at `aws_vpc_security_group_egress_rule.all`: EC2 refused the apostrophe in its description (`InvalidParameterValue`); the other resources it reached were created. Fix: description without the apostrophe, and a new `make infra-check` step that rejects security group descriptions with characters EC2 refuses (seen failing on the old description, passing after the fix). The founder pulls, plans again and runs the new plan.
 
 ## Handoff
 
 - **Goal:** the first apply of both stacks and the GitHub and billing settings that follow it.
-- **Status:** tasks 1–5 done; task 6 next.
-- **Next action:** the founder creates `stacks/production/terraform.tfvars`, runs `tofu init` with the state bucket and `tofu plan -out`, and sends the plan summary for review before running it.
+- **Status:** tasks 1–5 done; task 6 in progress: partly created, stopped on the egress rule description (fixed).
+- **Next action:** the founder pulls, runs `tofu plan -out` again in `stacks/production` (only the remaining resources to add, 0 to change, 0 to destroy), sends the summary, then runs it.
