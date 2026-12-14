@@ -83,6 +83,8 @@ jobs:
         with:
           go-version-file: services/api/go.mod
           cache-dependency-path: services/api/go.sum
+      - name: Database roles
+        run: go run ./cmd/menuly db roles
       - name: Apply migrations
         run: go run ./cmd/menuly migrate up
       - name: Migration status
@@ -90,7 +92,7 @@ jobs:
       - name: RLS-coverage check
         run: go run ./cmd/rlscheck
       - name: Database integration tests
-        run: go test -count=1 ./internal/dbcheck/
+        run: go test -count=1 ./...
 
   web:
     name: Front end — format, lint, typecheck, test, OpenAPI, error pages, build

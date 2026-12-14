@@ -79,8 +79,10 @@ web-check:
 	pnpm install --frozen-lockfile
 	pnpm check
 
+# `db roles` needs a superuser DATABASE_URL (the local stack's user); `migrate up`
+# then connects as app_migrator.
 migrate:
-	cd $(API) && go run ./cmd/menuly migrate up
+	cd $(API) && go run ./cmd/menuly db roles && go run ./cmd/menuly migrate up
 
 rlscheck:
 	cd $(API) && go run ./cmd/rlscheck

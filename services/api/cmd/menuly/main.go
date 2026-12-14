@@ -1,11 +1,12 @@
 // Command menuly is the API service binary (doc 03 §5).
 //
-// Modes available in the T2 skeleton:
+// Modes:
 //
 //	menuly serve               HTTP API (health endpoints only)
 //	menuly healthcheck live    exit 0 if GET /health/live on this host returns 200
 //	menuly healthcheck ready   exit 0 if GET /health/ready on this host returns 200
-//	menuly migrate up          apply pending database migrations
+//	menuly db roles            create or update the database roles (run as a superuser)
+//	menuly migrate up          apply pending database migrations (as app_migrator)
 //	menuly migrate status      list migrations and their state
 //	menuly version             print the release identifier
 //
@@ -28,6 +29,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
@@ -35,15 +38,21 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/buildinfo"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/logging"
 	"github.com/chaosnicky/menuly/services/api/migrations"
 )
 
-const usage = "usage: menuly <serve | healthcheck live|ready | migrate up|status | version>"
+const usage = "usage: menuly <serve | healthcheck live|ready | migrate up|status | db roles | version>"
 
 // shutdownTimeout is the API's graceful-shutdown deadline (doc 06 T4). It stays
 // below the unit's TimeoutStopSec so a deploy restart is short.
 const shutdownTimeout = 10 * time.Second
+
+// serverPoolSizes are the API's pool sizes. PostgreSQL allows 40 connections
+// (3 reserved); the API, the worker and a deploy's migration together peak at 26
+// (T4 plan, design notes).
+var serverPoolSizes = db.Sizes{Tenant: 8, Platform: 4, Public: 6}
 
 // readinessTimeout bounds all readiness checks of one /health/ready request.
 const readinessTimeout = 2 * time.Second
@@ -79,6 +88,8 @@ func run(args []string, cfg config.Config, logger *slog.Logger) error {
 		return healthcheck(ctx, cfg, args[1])
 	case args[0] == "migrate" && len(args) == 2:
 		return migrate(ctx, cfg, logger, args[1])
+	case args[0] == "db" && len(args) == 2 && args[1] == "roles":
+		return dbRoles(ctx, cfg, logger)
 	case args[0] == "version" && len(args) == 1:
 		fmt.Println(buildinfo.Version)
 		return nil
@@ -91,14 +102,12 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	var checks []health.Check
 	switch {
 	case cfg.DatabaseURL != "":
-		db, err := sql.Open("pgx", cfg.DatabaseURL)
+		pools, err := db.Open(ctx, cfg, serverPoolSizes)
 		if err != nil {
 			return err
 		}
-		defer func() { _ = db.Close() }()
-		db.SetMaxOpenConns(10)
-		db.SetConnMaxIdleTime(5 * time.Minute)
-		checks = append(checks, health.Check{Name: "database", Run: db.PingContext})
+		defer pools.Close()
+		checks = append(checks, health.Check{Name: "database", Run: pools.Ping})
 	case cfg.Env == config.EnvProduction:
 		// Readiness must cover the database outside local development.
 		return config.ErrMissingDatabaseURL
@@ -112,7 +121,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	logger.Info("listening", "addr", ln.Addr().String(), "env", cfg.Env)
+	logger.Info("listening", "addr", ln.Addr().String())
 	return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger)
 }
 
@@ -182,13 +191,17 @@ func migrate(ctx context.Context, cfg config.Config, logger *slog.Logger, action
 	if err := cfg.RequireDatabase(); err != nil {
 		return err
 	}
-	db, err := sql.Open("pgx", cfg.DatabaseURL)
+	url, err := cfg.DatabaseURLFor(config.RoleMigrator)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = db.Close() }()
+	sqlDB, err := sql.Open("pgx", url)
+	if err != nil {
+		return errors.New("database URL is invalid")
+	}
+	defer func() { _ = sqlDB.Close() }()
 
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	if err != nil {
 		return err
 	}
@@ -211,4 +224,37 @@ func migrate(ctx context.Context, cfg config.Config, logger *slog.Logger, action
 	default:
 		return errors.New(usage)
 	}
+}
+
+// dbRoles creates or updates the database roles. DATABASE_URL must name a
+// superuser: locally and in CI the compose or service user, on the instance
+// the postgres operating-system user. A password in the URL becomes the
+// password of the login roles; without one (production) peer authentication
+// is used and no password is set (D-95).
+func dbRoles(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	if err := cfg.RequireDatabase(); err != nil {
+		return err
+	}
+	conn, err := pgx.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return errors.New("connect to DATABASE_URL failed: " + redactedConnectError(err))
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+
+	cc := conn.Config()
+	if err := db.EnsureRoles(ctx, conn, cc.Database, cc.Password); err != nil {
+		return err
+	}
+	logger.Info("database roles ensured", "database", cc.Database)
+	return nil
+}
+
+// redactedConnectError keeps the error's text without a URL password (the
+// logger scrubs it too; this keeps the returned error itself safe).
+func redactedConnectError(err error) string {
+	var connErr *pgconn.ConnectError
+	if errors.As(err, &connErr) {
+		return connErr.Unwrap().Error()
+	}
+	return err.Error()
 }

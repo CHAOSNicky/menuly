@@ -114,7 +114,7 @@ services/api/
 
 Rules **[R]**: a module never queries another module's tables; dependency direction enforced in CI; in-process calls only; async work is a job.
 
-Libraries **[R]**: `net/http` + `chi`, `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `oapi-codegen`, `slog`, `govips` (libvips with libheif), `golang.org/x/crypto/argon2`, a maintained TOTP library (RFC 6238), a maintained QR library, `testcontainers-go`.
+Libraries **[R]**: `net/http` + `chi`, `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `oapi-codegen`, `slog`, `govips` (libvips with libheif), `golang.org/x/crypto/argon2`, a maintained TOTP library (RFC 6238), a maintained QR library. Go integration tests use the local stack or the CI service database named by `MENULY_TEST_DATABASE_URL`, with one fresh database per test (`internal/platform/dbtest`).
 
 ## 6. Request pipeline, authorization and tenant isolation
 

@@ -8,8 +8,7 @@ name: menuly
 
 services:
   postgres:
-    # Production uses RDS PostgreSQL; keep the major version equal to the RDS
-    # engine version chosen in T3.
+    # PostgreSQL 17 on the instance (D-95): keep the major version equal to it.
     image: postgres:17.12-alpine3.25@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set in .env}

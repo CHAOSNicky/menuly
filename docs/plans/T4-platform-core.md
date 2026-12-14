@@ -331,7 +331,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | 0 Release build fix (`build-release.sh` read `GOMODCACHE` under the temporary `GOPATH`) | done | `0964a96` |
 | 1 Config and logging | done (`go test -race` config + logging, `make go-lint`, `make go-test` pass) | see git log |
 | 2 Shutdown 10 s | done (`go test -race ./cmd/menuly/`, lint) | see git log |
-| 3 Roles and pools | open | |
+| 3 Roles and pools | done (`go test -race ./...` with a local PostgreSQL 16 cluster; `make migrate`, `make rlscheck` OK; CI to confirm) | see git log |
 | 4 Migration and isolation | open | |
 | 5 Audit writer | open | |
 | 6 HTTP foundation | open | |

@@ -24,13 +24,15 @@
 ## 2. Tenant isolation in the database
 
 ```sql
--- Roles (created once by infrastructure)
--- app_migrator: owns all tables
+-- Roles: created and kept current by `menuly db roles` (idempotent; run on each deploy, D-95)
+-- Login roles have no password in production: peer authentication maps the operating-system
+-- users to them (pg_ident.conf). Locally and in CI they get the password of DATABASE_URL.
+-- app_migrator: owns all objects; used only by `menuly migrate up`
 -- app_tenant:   RLS enforced, used for tenant-scoped requests
 -- app_platform: BYPASSRLS, used only by internal platform repositories (never by the public read path)
 -- app_public:   public read path only [R]; no BYPASSRLS; SELECT on the allow-listed columns of
 --               restaurants, restaurant_slug_history, qr_codes and public_snapshots, with RLS policies (§3.8)
--- app_readonly: SELECT for support/reporting
+-- app_readonly: SELECT for support/reporting; NOLOGIN until a reporting login is mapped
 
 -- Helper used by all policies
 CREATE FUNCTION app_current_restaurant() RETURNS uuid
