@@ -343,23 +343,27 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 ## Handoff
 
 - **Goal:** T4 platform core (doc 06 row T4).
-- **Status:** build phase complete: Tasks 0–10 done and pushed; build-phase end checks done (see above). `security-reviewer` ran over Tasks 3, 4, 7, 8, 10 and the audit and logging code: no critical or high finding. Fixed with tests first: non-ASCII host folding in `ParseRestaurantHost`; a query timeout and a bounded cache on `/internal/tls/allowed`; a safe UUID cast in the `river_job` policy (`river.job_restaurant`); log scrubbing of messages, struct values and more keys; River's `err` key; `menuly-restore` temp files readable by `postgres` only; worker and unique-job rules written into `internal/jobs/jobs.go`.
-- **Not done (carried, none blocks the review phase). The first three are written into doc 06 (rows T5 and T12) as required work:**
-  - Caddy's access log still writes the query string and client IP (`infra/instance/Caddyfile`). Add a `format filter` that drops the query before T5 puts reset or invitation tokens in URLs (T5 plan; never put a token in a query string).
-  - `menuly.env` is readable by the group `menuly`, so the worker and the migration step see every SSM secret. The smaller file is required in T5, where the API's session and TOTP keys start to matter.
-  - The API process can use `app_platform` (one OS user maps to three roles; peer authentication cannot split pools inside a process). It holds at code level only.
-  - T12: `/internal/host-check` must not sit behind `LoopbackOnly` (`forward_auth` sends the visitor's Host).
-  - Docs 00 §0 and 06 are updated at the close of the step, not yet.
-- **Not run (report as such):** CI (no pull request; `ci.yml` does not run on branch pushes); PostgreSQL 17 (tests ran on a local 16.15 cluster, there is no Docker here); the peer mappings on the real instance, Caddy's `ask` call and the deploy-log line of `release.deployed` (T14 rehearsal); `make dev-up`.
+- **Status:** build and review phases complete. Build: Tasks 0–10 (see Progress). Review: `security-reviewer` (no critical or high finding; fixes in `4ed2c5c`), `/code-review low` (1 finding, fixed in `8f13161`: the worker stops when River or its health server ends early), `spec-reviewer` (no blocker; fixes in `3c50266`, `f705ddf`, `bd8662f`). Final full run: `make check` passes; `go test -race ./...` with `MENULY_TEST_DATABASE_URL` passes with no test skipped; `menuly db roles`, `migrate up` and `rlscheck` pass on a fresh local database.
+- **Founder decisions in the review:**
+  1. Every tenant table has a `migrator_all` policy for `app_migrator` (FORCE subjects the owner to RLS; without it a backfill changed no row). Migration `00003_migrator_policies.sql`; `rlscheck` requires the policy; doc 05 §2 updated.
+  2. `migration.applied` is built in T13 (doc 06 row T13, doc 09 §4.10).
+  3. The required items the T4 security review added to doc 06 rows T5 and T12 are confirmed.
+- **Other review fixes:** every 404 of `/internal/tls/allowed` is a problem response, as declared in the contract; class B event attributes are checked against their schema under test; doc 10 §4.1 deploy sequence, doc 03 §5 module tree, doc 06 Contract row, stale comments, and this plan's River order and `apperr` kind.
+- **For the T5 plan (from the spec review):**
+  - The log redaction keys `email` (fragment) and `ip` (exact) would hide `email_hash` (doc 09 §4.4) and the IP logged on authentication routes (doc 09 §5.2): allow-list hashed fields and give the auth IP an explicit key.
+  - `.claude/rules/testing.md` still offers `testcontainers-go`, which doc 03 §5 replaced with the local stack and `MENULY_TEST_DATABASE_URL`; `.claude/rules/backend.md` does not yet name the `migrator_all` policy. Both are project rules for the founder to edit.
+  - The step that upgrades River tests a deploy of the previous release ID against the upgraded River schema (unconfirmed whether an older `rivermigrate` refuses a newer schema).
+- **Carried (written into doc 06 rows T5 and T12 as required work):** the Caddy access-log filter, the smaller env file for the worker and the migration step, the API holding `app_platform` (T5 plan puts it to the founder), and `/internal/host-check` outside `LoopbackOnly` (T12).
+- **Not run (report as such):** CI (`ci.yml` does not run on branch pushes; it runs on the pull request); PostgreSQL 17 (tests ran on a local 16 cluster, no Docker here); `make infra-check` after the review (no infrastructure file changed in the review; it passed in the build); the peer mappings on the real instance, Caddy's `ask` call and the deploy-log line of `release.deployed` (T14 rehearsal); `make dev-up`.
 - **Rulings made during the build:**
-  1. River's migration and access rules run **after** goose in `menuly migrate up` (the policy uses `app_current_restaurant()`); the plan said before.
+  1. River's migration and access rules run **after** goose in `menuly migrate up` (the policy uses `app_current_restaurant()`).
   2. Recovery middleware is innermost (request ID, access log, recovery), so the access log records a panic's 500.
   3. `jobs.Register` returns the number of workers registered; with zero, `menuly worker` idles because River refuses to start without a worker.
-  4. `app_migrator` has its own policy on `river.river_job` (FORCE would otherwise hide every row from it); no such policy on `public` tables.
+  4. `app_migrator` has its own policy on `river.river_job` and, by the founder's decision in the review, on every `public` tenant table.
   5. `TestTLSAllowedRequiresLoopbackHost` lives in `internal/httpserver` with a fake store; `/internal/tls/allowed` is mounted through `httpserver.Routes`.
   6. `ParseRestaurantHost` rejects non-ASCII input and uses `slugPattern` plus a length check instead of doc 05's lookahead.
   7. `Down` of migration 2 uses `DROP FUNCTION ... CASCADE` (it removes the River policy that uses it).
   8. The graceful-shutdown test checks `Ready` through the health object after cancel, because the listener closes at once.
 - **First deploy:** run _Deploy_ **twice** for the first T4 release (the instance's bootstrap `menuly-deploy` predates `menuly-db-setup`; the first run stops at the migration, switches nothing; documented in `infra/README.md`).
-- **Founder:** none needed now. Kannada strings: none (no dashboard screens in T4).
-- **Next action:** review phase (Opus at `high` per doc 13 §6.6 only for T5, T8, T9, T11, T12; T4 reviews on Opus at `medium`): `/clear`, `/model opus`, `/effort medium`, `/start T4`; then `/code-review low` and `spec-reviewer` on the diff, one final full run, close (doc 00 §0 and doc 06 updated).
+- **Founder:** open a pull request when ready so CI runs; edit `.claude/rules/testing.md` and `backend.md` (above) if wanted. Kannada strings: none (no dashboard screens in T4).
+- **Next action:** close phase on Opus at `medium` (doc 13 §6.6): `/clear`, `/start T4`; then update doc 00 §0 and doc 06 (T4 done, with the exit-check evidence), push.
