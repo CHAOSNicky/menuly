@@ -205,7 +205,7 @@ Installs Node 24.24.0, gopls, typescript-language-server, OpenTofu 1.11.14, Shel
   - Subagents `security-reviewer` and `spec-reviewer` are listed as agent types.
   - Chrome DevTools MCP started through `scripts/chrome-devtools-mcp.sh` and opened a page in the pre-installed Chromium.
 - **Not run:** the `security.yml` jobs and the changed `ci.yml` jobs (CI runs only on pull requests and pushes to `main`); the setup script in a fresh container; the plan, build, review and handoff dry run with `/clear` and `/start tooling` (needs the founder to type `/clear`); `/start` and `/handoff` (founder-typed only).
-- **Open for the founder:** Impeccable (allow `impeccable.style`, or defer to T10); confirm §3.9 item 5 and Dependabot alerts; disable caveman, exa, firecrawl and remotion; after the merge, add `zizmor`, `pnpm audit` and `Checkov` to the ruleset.
+- **Open for the founder:** Impeccable deferred to T10 by the founder (reminder in doc 00 §0, next step 6); confirm §3.9 item 5 and Dependabot alerts; disable caveman, exa, firecrawl and remotion; after the merge, add `zizmor`, `pnpm audit` and `Checkov` to the ruleset.
 - **Traps found:** the guard reads the whole command line, so a heredoc whose text contains a blocked command in backticks is blocked too; write such text with the Edit tool.
 - **Known limits:** the guard and deny rules are pattern matches, not isolation. `make go-vuln` and `make infra-check` need the two added hosts.
 - **Next action:** a pull request when the founder asks; check the new CI jobs; then the dry run and the final handoff (doc 13 corrections, doc 00 §0, this file deleted).
