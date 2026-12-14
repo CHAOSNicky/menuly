@@ -301,26 +301,26 @@ Technical choices **[R]** (recommendations, not founder decisions):
 
 ### Build-phase end checks
 
-- [ ] `make check` passes.
-- [ ] On the local stack: `make dev-up`, `make migrate`, `make rlscheck`; `MENULY_TEST_DATABASE_URL=… go test -count=1 ./...` in `services/api`.
-- [ ] `make release` builds; `tar -tf` shows `bin/menuly` and `instance/bin/menuly-db-setup`.
-- [ ] CI green on the last push.
+- [x] `make check` passes (exit 0, includes `sqlc diff`, gitleaks, Go lint and tests, `pnpm check`).
+- [x] Database checks on a local PostgreSQL **16.15** cluster (the cloud session has no Docker; CI and the instance use 17): `make migrate`, `make rlscheck` (`schema "public" OK`), `go test -race -count=1 ./...` in `services/api` with `MENULY_TEST_DATABASE_URL`: all packages `ok`. Not run on PostgreSQL 17.
+- [x] `make release` builds; `tar -tf` shows `./bin/menuly`, `./instance/bin/menuly-db-setup` and the worker unit.
+- [ ] CI green on the last push: **not run**. `ci.yml` runs on pull requests and on `main`, not on pushes to this branch, and no pull request exists (opened only when the founder asks).
 
 ## Exit check (doc 06 T4) and evidence
 
 | Item | Evidence (filled in during the build) |
 |---|---|
-| Config | Task 1 tests |
-| Structured JSON logging to journald (stdout), redaction | Task 1 tests |
-| Error handling | Task 6 tests |
-| River jobs | Task 7 tests |
-| `audit_logs` event registry with schema validation | Task 5 tests (F1, F3) |
-| DB roles + RLS helpers, `pg_ident.conf` mappings (D-95) | Tasks 3, 4, 10 |
-| `restaurants.kind` | `TestKindDefaultsToTest` (Task 4); F7's permission test and `restaurant.kind_changed` come with T6 |
-| `release.deployed` | Task 9; F4 "deploy log shows the event" is verified at the first deploy (T14 rehearsal) |
-| `GET /internal/tls/allowed` | Task 8 tests |
-| Shutdown deadline 10 s with a test | Task 2 |
-| OpenAPI response checks from the first endpoint (doc 13 §2.7) | Task 6, Task 8 |
+| Config | `TestDomainRequiredInProduction`, `TestDatabaseURLFor` (`internal/platform/config`) |
+| Structured JSON logging to journald (stdout), redaction | `TestLogLineFields`, `TestRedactsSensitiveKeys`, `TestRedactsNestedAndDSN` (`internal/platform/logging`); River's job error text scrubbed: `TestFailingJobLogsJobFailed` |
+| Error handling | `TestPanicBecomesProblem`, `TestWriteErrorMapsKinds`, `TestNotFoundAndMethodNotAllowedAreProblems`, `TestRequestIDIgnoresClientValue`, `TestAccessLogHasNoQueryString` (`internal/httpx`) |
+| River jobs | `TestEnqueueInTenantTxRunsOnce`, `TestEnqueueRolledBackRunsNothing`, `TestFailingJobLogsJobFailed`, `TestWorkerStopDoesNotLoseRunningJob`, `TestRiverUpIsIdempotent`, `TestTenantCannotTouchOtherRestaurantsJobs`, `TestTenantJobRequiresRestaurantID` (`internal/jobs`); `menuly worker` health 200 and stop in about 5 ms when idle |
+| `audit_logs` event registry with schema validation | `TestRegistryIsValid`, `TestRegisteredEvents` (F1), `TestValidateRejectsBadSchema`; `TestRecordWritesEnvelope` (F3), `TestRecordNoEventOnRollback`, `TestRecordExactlyOnce`, `TestRecordRejects`, `TestRecordTenantEvents` (`internal/audit`) |
+| DB roles + RLS helpers, `pg_ident.conf` mappings (D-95) | `TestEnsureRolesIsIdempotent`, `TestRolesConnect`, `TestEnsureRolesTakesOverGooseTable`, `TestTenantSeesOnlyOwnRestaurant`, `TestNoTenantSettingReturnsNothing`, `TestTenantSettingDoesNotLeakAcrossTransactions`, `TestTenantCannotWriteOtherRestaurantsEvents`, `TestPublicRoleColumns`, `TestAuditLogAppendOnly` (`internal/platform/db`); mappings: `infra/scripts/test-db-setup.sh` (run by `make infra-check`) |
+| `restaurants.kind` | `TestKindDefaultsToTest`, `TestSlugRule`; F7's permission test and `restaurant.kind_changed` come with T6 |
+| `release.deployed` | `TestReleaseDeployedRecorded`, `TestReleaseDeployedRejectsLabel`, `TestReleaseDeployedDevVersion` (`cmd/menuly`); F4 "deploy log shows the event" is verified at the first deploy (T14 rehearsal) |
+| `GET /internal/tls/allowed` | `TestParseRestaurantHost`, `FuzzParseRestaurantHost` (30 s, nothing found), `TestTLSAllowedRequiresLoopbackHost`, `TestTLSAllowed` |
+| Shutdown deadline 10 s with a test | `TestShutdownTimeoutIs10s`, `TestServeUntilStopsAtDeadline`, `TestServeUntilDrainsQuickRequests` |
+| OpenAPI response checks from the first endpoint (doc 13 §2.7) | `TestHealthResponsesMatchContract`, `TestTLSAllowed` (`openapitest.Check`); `openapitest_test.go` shows `Check` rejects bad responses |
 
 Not verifiable without the instance (reported as "not run" until the T14 rehearsal): the peer mappings on the real PostgreSQL 17, Caddy's on-demand issuance through `ask`, and the deploy log line of `release.deployed`.
 
