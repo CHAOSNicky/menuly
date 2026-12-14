@@ -794,7 +794,7 @@ Later Phase 1 analytics (dish/category/language views, unique visitors) will add
 CREATE TABLE plans (
   id             uuid PRIMARY KEY,
   name           text NOT NULL,
-  price_paise    bigint CHECK (price_paise > 0),    -- NULL until decided; never hard-coded
+  price_paise    bigint CHECK (price_paise > 0),    -- set by the founder, editable by a Menuly Admin; never hard-coded (working subscription price ₹1,000 = 100000 paise, D-93)
   billing_period text CHECK (billing_period IN ('monthly','quarterly','yearly')),
   trial_days     int NOT NULL DEFAULT 30,        -- D-05
   active         boolean NOT NULL DEFAULT true,
