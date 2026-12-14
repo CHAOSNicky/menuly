@@ -351,7 +351,6 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 - **Other review fixes:** every 404 of `/internal/tls/allowed` is a problem response, as declared in the contract; class B event attributes are checked against their schema under test; doc 10 §4.1 deploy sequence, doc 03 §5 module tree, doc 06 Contract row, stale comments, and this plan's River order and `apperr` kind.
 - **For the T5 plan (from the spec review):**
   - The log redaction keys `email` (fragment) and `ip` (exact) would hide `email_hash` (doc 09 §4.4) and the IP logged on authentication routes (doc 09 §5.2): allow-list hashed fields and give the auth IP an explicit key.
-  - `.claude/rules/testing.md` still offers `testcontainers-go`, which doc 03 §5 replaced with the local stack and `MENULY_TEST_DATABASE_URL`; `.claude/rules/backend.md` does not yet name the `migrator_all` policy. Both are project rules for the founder to edit.
   - The step that upgrades River tests a deploy of the previous release ID against the upgraded River schema (unconfirmed whether an older `rivermigrate` refuses a newer schema).
 - **Carried (written into doc 06 rows T5 and T12 as required work):** the Caddy access-log filter, the smaller env file for the worker and the migration step, the API holding `app_platform` (T5 plan puts it to the founder), and `/internal/host-check` outside `LoopbackOnly` (T12).
 - **Not run (report as such):** CI (`ci.yml` does not run on branch pushes; it runs on the pull request); PostgreSQL 17 (tests ran on a local 16 cluster, no Docker here); `make infra-check` after the review (no infrastructure file changed in the review; it passed in the build); the peer mappings on the real instance, Caddy's `ask` call and the deploy-log line of `release.deployed` (T14 rehearsal); `make dev-up`.
@@ -365,5 +364,5 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
   7. `Down` of migration 2 uses `DROP FUNCTION ... CASCADE` (it removes the River policy that uses it).
   8. The graceful-shutdown test checks `Ready` through the health object after cancel, because the listener closes at once.
 - **First deploy:** run _Deploy_ **twice** for the first T4 release (the instance's bootstrap `menuly-deploy` predates `menuly-db-setup`; the first run stops at the migration, switches nothing; documented in `infra/README.md`).
-- **Founder:** open a pull request when ready so CI runs; edit `.claude/rules/testing.md` and `backend.md` (above) if wanted. Kannada strings: none (no dashboard screens in T4).
+- **Founder:** open a pull request when ready so CI runs. Kannada strings: none (no dashboard screens in T4).
 - **Next action:** close phase on Opus at `medium` (doc 13 §6.6): `/clear`, `/start T4`; then update doc 00 §0 and doc 06 (T4 done, with the exit-check evidence), push.
