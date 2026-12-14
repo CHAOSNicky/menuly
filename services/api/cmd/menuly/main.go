@@ -5,6 +5,8 @@
 //	menuly serve               HTTP API (health endpoints only)
 //	menuly healthcheck live    exit 0 if GET /health/live on this host returns 200
 //	menuly healthcheck ready   exit 0 if GET /health/ready on this host returns 200
+//	menuly event release-deployed --deployed-by <label>
+//	                           record the release.deployed event
 //	menuly db roles            create or update the database roles (run as a superuser)
 //	menuly worker              background jobs (River) and a health endpoint
 //	menuly migrate up          apply pending database migrations, then River's (as app_migrator)
@@ -50,7 +52,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/migrations"
 )
 
-const usage = "usage: menuly <serve | worker | healthcheck live|ready | migrate up|status | db roles | version>"
+const usage = "usage: menuly <serve | worker | healthcheck live|ready | migrate up|status | db roles | event release-deployed | version>"
 
 // workerPoolSizes: the worker's pool (River's listener included). See serverPoolSizes.
 var workerPoolSizes = db.Sizes{Platform: 6}
@@ -85,6 +87,10 @@ func main() {
 
 	if err := run(os.Args[1:], cfg, logger); err != nil {
 		logger.Error("exit", "error", err.Error())
+		var ue usageError
+		if errors.As(err, &ue) {
+			os.Exit(64) // EX_USAGE
+		}
 		os.Exit(1)
 	}
 }
@@ -105,6 +111,8 @@ func run(args []string, cfg config.Config, logger *slog.Logger) error {
 		return healthcheck(ctx, cfg, args[1])
 	case args[0] == "migrate" && len(args) == 2:
 		return migrate(ctx, cfg, logger, args[1])
+	case args[0] == "event":
+		return event(ctx, cfg, args[1:], os.Stdout)
 	case args[0] == "db" && len(args) == 2 && args[1] == "roles":
 		return dbRoles(ctx, cfg, logger)
 	case args[0] == "version" && len(args) == 1:

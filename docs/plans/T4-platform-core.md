@@ -337,7 +337,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | 6 HTTP foundation | done (httpx, apperr, openapitest, httpserver tests; kin-openapi 3.1 check passed; lint, `pnpm openapi:lint`) | see git log |
 | 7 River and worker | done (7 jobs tests; worker health 200, SIGTERM stop ~5 ms idle; lint) | see git log |
 | 8 TLS ask endpoint | done (tenancy + httpserver tests, fuzz 30 s clean, `make sqlc-check`, lint, `pnpm openapi:lint`) | see git log |
-| 9 Release events | open | |
+| 9 Release events | done (3 cmd tests, exit 64 checked by hand, lint) | see git log |
 | 10 Instance wiring | open | |
 
 ## Handoff
