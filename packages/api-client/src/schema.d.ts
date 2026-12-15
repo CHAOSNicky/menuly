@@ -377,8 +377,10 @@ export interface paths {
          *     who is already invited or was removed sends a new link and ends the
          *     earlier one. An email that belongs to an internal or a disabled user is
          *     answered exactly like a successful invitation (201, fresh random IDs,
-         *     the usual `expires_at`), but nothing is created, queued or recorded,
-         *     so the answer does not reveal such accounts. The list shows the
+         *     the usual `expires_at`), but nothing is created or queued, so the
+         *     response itself does not reveal such accounts. The outcome is not
+         *     fully hidden: the member list never shows the invitee and the returned
+         *     membership ID answers 404 on the member endpoints. The list shows the
          *     `full_name` typed here until the person accepts. Needs
          *     `members.manage`.
          */

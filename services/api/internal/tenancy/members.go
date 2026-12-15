@@ -139,8 +139,10 @@ type Invitation struct {
 // new link and ends the earlier one. An active member is a conflict. An email
 // that belongs to an internal or a disabled user answers as a successful
 // invitation (fresh random IDs, the usual expiry) but writes, enqueues and
-// records nothing, so the answer does not tell a Manager which emails are
-// Menuly's team or disabled accounts; Suppressed is set. The member list shows
+// records nothing, so the response does not tell a Manager which emails are
+// Menuly's team or disabled accounts; Suppressed is set. The outcome is not
+// fully hidden (accepted, F1): the member list never shows the invitee and
+// the returned membership ID answers 404 on the member endpoints. The member list shows
 // the name the inviter typed (invited_name) until the invitation is accepted.
 func (m *Members) Invite(ctx context.Context, rid, actor uuid.UUID, in InviteInput) (Invitation, error) {
 	if !AssignableRole(in.Role) {

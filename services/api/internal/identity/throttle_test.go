@@ -196,29 +196,64 @@ func TestBucketMiddlewareOnAuthPathsOnly(t *testing.T) {
 	b := identity.NewBucket(1, 1)
 	b.Now = func() time.Time { return t0 }
 	h := b.Middleware("/api/auth/")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
-	send := func(path, peer string) int {
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+	send := func(method, path, peer string) int {
+		req := httptest.NewRequestWithContext(t.Context(), method, path, nil)
 		req.RemoteAddr = peer
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		return rec.Code
 	}
-	if c := send("/api/auth/session", "192.0.2.1:1"); c != http.StatusNoContent {
+	post := func(path, peer string) int { return send(http.MethodPost, path, peer) }
+	if c := post("/api/auth/login", "192.0.2.1:1"); c != http.StatusNoContent {
 		t.Fatalf("first: %d", c)
 	}
-	if c := send("/api/auth/session", "192.0.2.1:2"); c != http.StatusTooManyRequests {
+	if c := post("/api/auth/login", "192.0.2.1:2"); c != http.StatusTooManyRequests {
 		t.Fatalf("second from the same IP: %d", c)
 	}
-	if c := send("/api/auth/session", "192.0.2.2:1"); c != http.StatusNoContent {
+	if c := post("/api/auth/login", "192.0.2.2:1"); c != http.StatusNoContent {
 		t.Fatalf("another IP: %d", c)
 	}
-	if c := send("/api/auth/session", "[2001:db8:1:2::1]:1"); c != http.StatusNoContent {
+	if c := post("/api/auth/login", "[2001:db8:1:2::1]:1"); c != http.StatusNoContent {
 		t.Fatalf("IPv6 first: %d", c)
 	}
-	if c := send("/api/auth/session", "[2001:db8:1:2::ffff]:1"); c != http.StatusTooManyRequests {
+	if c := post("/api/auth/login", "[2001:db8:1:2::ffff]:1"); c != http.StatusTooManyRequests {
 		t.Fatalf("same IPv6 /64: %d", c)
 	}
-	if c := send("/api/restaurants", "192.0.2.1:3"); c != http.StatusNoContent {
+	if c := post("/api/restaurants", "192.0.2.1:3"); c != http.StatusNoContent {
 		t.Fatalf("outside /api/auth/: %d", c)
+	}
+}
+
+// R26: safe methods take no token, so a dashboard page load (GET
+// /api/auth/session) is never refused because the burst is spent; each unsafe
+// method takes one.
+func TestBucketMiddlewareCountsUnsafeMethodsOnly(t *testing.T) {
+	b := identity.NewBucket(1, 1)
+	b.Now = func() time.Time { return t0 }
+	h := b.Middleware("/api/auth/")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	send := func(method string) int {
+		req := httptest.NewRequestWithContext(t.Context(), method, "/api/auth/session", nil)
+		req.RemoteAddr = "192.0.2.1:1"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for _, m := range []string{http.MethodGet, http.MethodHead, http.MethodOptions, http.MethodGet} {
+		if c := send(m); c != http.StatusNoContent {
+			t.Fatalf("%s before the burst is spent: %d", m, c)
+		}
+	}
+	if c := send(http.MethodPost); c != http.StatusNoContent {
+		t.Fatalf("first POST: %d", c)
+	}
+	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		if c := send(m); c != http.StatusTooManyRequests {
+			t.Fatalf("%s after the burst is spent: %d", m, c)
+		}
+	}
+	for _, m := range []string{http.MethodGet, http.MethodHead} {
+		if c := send(m); c != http.StatusNoContent {
+			t.Fatalf("%s after the burst is spent: %d", m, c)
+		}
 	}
 }

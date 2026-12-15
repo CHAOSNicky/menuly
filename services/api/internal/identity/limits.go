@@ -58,8 +58,10 @@ const (
 	RecoveryCodeCount = 10
 )
 
-// The in-process request limit per client IP on /api/auth/* (doc 03 §10 **[R]**):
-// AuthRequestRate requests a second with a burst of AuthRequestBurst.
+// The in-process request limit per client IP on the unsafe methods (POST, PUT,
+// PATCH, DELETE) of /api/auth/* (doc 03 §10 **[R]**; safe methods take no
+// token, R26): AuthRequestRate requests a second with a burst of
+// AuthRequestBurst.
 const (
 	AuthRequestRate  = 1.0
 	AuthRequestBurst = 10

@@ -214,14 +214,17 @@ func (b *Bucket) refill(t *tokens, now time.Time) float64 {
 	return math.Min(b.burst, t.n+elapsed*b.rate)
 }
 
-// Middleware limits the requests whose path starts with prefix, per client
-// client (httpx.ClientIP: the IPv4 address or the IPv6 /64, as IPPrefixHash);
-// a refused request gets 429 throttled with Retry-After.
+// Middleware limits the unsafe requests (POST, PUT, PATCH, DELETE) whose path
+// starts with prefix, per client (httpx.ClientIP: the IPv4 address or the IPv6
+// /64, as IPPrefixHash); a refused request gets 429 throttled with
+// Retry-After. Safe methods pass without a token (R26): every dashboard page
+// load reads GET /api/auth/session, and people behind one shared address
+// would otherwise be refused in normal use.
 func (b *Bucket) Middleware(prefix string) func(http.Handler) http.Handler {
 	retry := strconv.Itoa(int(math.Ceil(1 / b.rate)))
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, prefix) {
+			if strings.HasPrefix(r.URL.Path, prefix) && unsafeMethod(r.Method) {
 				p, err := ipPrefix(httpx.ClientIP(r))
 				if err != nil {
 					httpx.WriteError(w, r, err)
@@ -236,6 +239,14 @@ func (b *Bucket) Middleware(prefix string) func(http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+func unsafeMethod(m string) bool {
+	switch m {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		return true
+	}
+	return false
 }
 
 // ipPrefix is the IPv4 address, or the IPv6 /64 (one subscriber's network).
