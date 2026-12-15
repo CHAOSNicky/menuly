@@ -59,6 +59,7 @@ var menulyAdmin = []Capability{
 	RestaurantsLanguagesSelect,
 	RestaurantsPhotosUpload,
 	RestaurantsPhotosRightsRecord,
+	RestaurantsMembersManage,
 	PhotographyJobWork,
 	PhotographyVersionUpload,
 	ContentReview,

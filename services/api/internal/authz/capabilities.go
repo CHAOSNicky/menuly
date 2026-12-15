@@ -78,6 +78,7 @@ const (
 	RestaurantsLanguagesSelect       Capability = "restaurants.languages.select"
 	RestaurantsPhotosUpload          Capability = "restaurants.photos.upload"
 	RestaurantsPhotosRightsRecord    Capability = "restaurants.photos.rights_record"
+	RestaurantsMembersManage         Capability = "restaurants.members.manage"
 	MenuPause                        Capability = "menu.pause"
 	TenancySlugChange                Capability = "tenancy.slug.change"
 	InternalUsersManage              Capability = "internal.users.manage"
@@ -144,6 +145,7 @@ var registry = []CapabilityInfo{
 	{RestaurantsUnavailableRuleUpdate, ScopeInternal, "Fast updates on a restaurant: unavailable display rule (including hide), item visibility, tax display (D-44, D-101)"},
 	{RestaurantsVisibilityUpdate, ScopeInternal, "Fast updates on a restaurant: unavailable display rule (including hide), item visibility, tax display (D-44, D-101)"},
 	{RestaurantsTaxDisplayUpdate, ScopeInternal, "Fast updates on a restaurant: unavailable display rule (including hide), item visibility, tax display (D-44, D-101)"},
+	{RestaurantsMembersManage, ScopeInternal, "Manage a restaurant's members (invite, change roles, remove; never the Owner, D-41, D-101)"},
 	{RestaurantsLanguagesSelect, ScopeInternal, "Select the languages the restaurant will approve, on its behalf (D-51, D-101)"},
 	{RestaurantsPhotosUpload, ScopeInternal, "Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101)"},
 	{RestaurantsPhotosRightsRecord, ScopeInternal, "Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101)"},

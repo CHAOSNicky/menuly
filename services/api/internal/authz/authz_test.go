@@ -111,7 +111,7 @@ func TestMenulyAdminFastUpdatesAndNoApproval(t *testing.T) {
 		authz.RestaurantsPriceUpdate, authz.RestaurantsAvailabilityUpdate, authz.RestaurantsUnavailableRuleUpdate,
 		authz.RestaurantsVisibilityUpdate, authz.RestaurantsTaxDisplayUpdate, authz.RestaurantsDraftEdit,
 		authz.RestaurantsBrandingPrepare, authz.RestaurantsLanguagesSelect, authz.RestaurantsPhotosUpload,
-		authz.RestaurantsPhotosRightsRecord, authz.MenuPause, authz.MenuReactivate,
+		authz.RestaurantsPhotosRightsRecord, authz.RestaurantsMembersManage, authz.MenuPause, authz.MenuReactivate,
 	} {
 		if !slices.Contains(admin, c) {
 			t.Errorf("menuly_admin lacks %s", c)
