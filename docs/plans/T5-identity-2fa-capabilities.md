@@ -534,6 +534,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | Founder follow-ups | `app_readonly` without `password_hash`; D-16, PRD and D-101 items g, h; review clean; `make check` passed on `d3b22d0` | `3fbe22d`, `33e0c3b`, `44ff49f`, `d3b22d0`, `582588d` |
 | 5 Passwords, tokens, TOTP and keys | done; TOTP per RFC 6238 without a library; recovery codes Argon2id; task review clean after 1 fix round (6 minor, for the final review); `make check` and a 30 s fuzz passed | `8003d2d`, `9058f6a` |
 | 6 Sessions and cookies | done; `Lookup` bound to the app, `Rotate` only on a live session; the revoke reason goes in `auth.session_revoked`, not a column; task review clean after 1 fix round (4 minor, for the final review); `make check` passed | `7cbc3df`, `ab9f7e0` |
+| 7 Host groups, client IP, CSRF and access middleware | done; `db.Scope` replaces `TenantScope`; `dashboard_access = 'none'` refuses, `read_only` passes; permission and isolation suites run over the route table plus test-only probe routes; task review clean after 1 fix round (8 minor, for the final review); `make check` passed | `82fe852`, `6cc99f7` |
 
 ## Handoff
 
