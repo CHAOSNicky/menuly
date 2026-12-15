@@ -178,13 +178,16 @@ func TestTenantCannotWriteOtherRestaurantsEvents(t *testing.T) {
 	})
 	wantState(t, err, "42501") // no UPDATE grant
 
-	// A tenant transaction cannot write a platform event (NULL restaurant).
+	// A tenant transaction may write a platform event (NULL restaurant, policy
+	// platform_insert), never another restaurant's (TestTenantInsertsPlatformEvent).
 	err = db.InTenantTx(ctx, d.Pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO audit_logs (event_id, event_name, actor_kind, source_app, app_version)
 			VALUES ($1, 'test.event', 'system', 'cli', 'dev')`, uuid.New())
 		return err
 	})
-	wantState(t, err, "42501")
+	if err != nil {
+		t.Fatalf("platform event: %v", err)
+	}
 }
 
 func TestPublicRoleColumns(t *testing.T) {
