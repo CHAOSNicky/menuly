@@ -88,7 +88,11 @@ func recordScoped(ctx context.Context, tx pgx.Tx, sc scope, e audit.Event, paylo
 		if err := setRestaurant(ctx, tx, m.RestaurantID.String()); err != nil {
 			return err
 		}
-		actor.Role = m.Role
+		if actor.Kind != "internal" {
+			// A restaurant user acts in their role there; a Menuly-team
+			// actor (a Platform Owner resetting a factor) keeps their own.
+			actor.Role = m.Role
+		}
 		ev := e
 		ev.RestaurantID = m.RestaurantID
 		if payload != nil {

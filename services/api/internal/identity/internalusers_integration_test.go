@@ -50,7 +50,8 @@ func TestMinimumRefusesWithoutOwnerCapability(t *testing.T) {
 func TestResetTOTPRecordsSessionRevokedInTheUsersScope(t *testing.T) {
 	e := newAuthEnv(t)
 	actor := e.internalUser("owner1@example.test", "platform_owner")
-	ctx := audit.WithSource(context.Background(), "admin")
+	ctx := audit.WithActor(audit.WithSource(context.Background(), "admin"),
+		audit.Actor{Kind: "internal", UserID: actor, Role: "platform_owner"})
 	svc := e.internalUsers(ownerCapability)
 
 	// A restaurant user in two restaurants: one tenant event each, no platform one.
@@ -65,6 +66,12 @@ func TestResetTOTPRecordsSessionRevokedInTheUsersScope(t *testing.T) {
 		if n := e.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'auth.session_revoked' AND restaurant_id = $1 AND target_id = $2
 			AND payload = '{"reason":"totp_reset"}'`, rest, cook); n != 1 {
 			t.Errorf("restaurant %s: %d auth.session_revoked events, want 1", rest, n)
+		}
+		// The Platform Owner acted: the event keeps their role, never the
+		// target's role in that restaurant.
+		if n := e.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'auth.session_revoked' AND restaurant_id = $1
+			AND actor_user_id = $2 AND actor_kind = 'internal' AND actor_role = 'platform_owner'`, rest, actor); n != 1 {
+			t.Errorf("restaurant %s: the event does not name the Platform Owner as the actor", rest)
 		}
 	}
 	if n := e.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'auth.session_revoked' AND restaurant_id IS NULL AND target_id = $1`, cook); n != 0 {
