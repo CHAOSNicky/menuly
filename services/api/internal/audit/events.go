@@ -66,7 +66,7 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["reason"],
   "properties": {
-    "reason": {"enum": ["logout"]}
+    "reason": {"enum": ["logout", "user_disabled", "totp_reset"]}
   }
 }`,
 	},
@@ -165,10 +165,11 @@ var definitions = []Definition{
 }`,
 	},
 	{
-		// doc 09 §4.4: a Manager or Owner invited a member (D-41). invited_role
-		// is the role key, expires_at the end of the link, invitation_id the
-		// auth_tokens row of the invitation. A restaurant event.
-		Name: "user.invited", Class: ClassAudit, Version: 1,
+		// doc 09 §4.4: a Manager or Owner invited a member (D-41), a restaurant
+		// event; a Platform Owner invited an internal user, a platform event.
+		// invited_role is the role key, expires_at the end of the link,
+		// invitation_id the auth_tokens row of the invitation.
+		Name: "user.invited", Class: ClassAudit, EitherScope: true, Version: 1,
 		Schema: `{
   "type": "object",
   "additionalProperties": false,
@@ -182,8 +183,9 @@ var definitions = []Definition{
 	},
 	{
 		// doc 09 §4.4: the invitee opened the link; one event per restaurant
-		// whose invited membership became active.
-		Name: "user.invitation_accepted", Class: ClassAudit, Version: 1,
+		// whose invited membership became active, one platform event for an
+		// internal user.
+		Name: "user.invitation_accepted", Class: ClassAudit, EitherScope: true, Version: 1,
 		Schema: `{
   "type": "object",
   "additionalProperties": false,
@@ -233,6 +235,62 @@ var definitions = []Definition{
     "from_user_id": {"type": "string", "format": "uuid"},
     "to_user_id": {"type": "string", "format": "uuid"},
     "evidence": {"type": "string", "minLength": 1, "maxLength": 2000}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a Platform Owner changed an internal user's roles; from
+		// and to are role keys. A platform event.
+		Name: "user.internal_roles_changed", Class: ClassAudit, Platform: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 100}},
+    "to": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 100}}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a Platform Owner disabled an internal user; every
+		// session of the user is revoked. A platform event.
+		Name: "user.disabled", Class: ClassAudit, Platform: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {}
+}`,
+	},
+	{
+		// doc 09 §4.4: a user's second factor and recovery codes were removed
+		// after an out-of-band identity check; every session of the user is
+		// revoked and the next login enrols a new factor. reset_by is the
+		// Platform Owner's user ID, or break_glass for the command of the
+		// recovery procedure (D-50). A platform event.
+		Name: "auth.totp_reset", Class: ClassAudit, Platform: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reset_by", "verification_method"],
+  "properties": {
+    "reset_by": {"type": "string", "pattern": "^(break_glass|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"},
+    "verification_method": {"type": "string", "minLength": 1, "maxLength": 200}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: the break-glass procedure was used (D-50); the same
+		// operation also has a GitHub issue. operator is the issue label
+		// issue-<n>, never a name. A platform event.
+		Name: "auth.break_glass_used", Class: ClassAudit, Platform: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["operator", "reason"],
+  "properties": {
+    "operator": {"type": "string", "pattern": "^issue-[1-9][0-9]{0,8}$"},
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500}
   }
 }`,
 	},

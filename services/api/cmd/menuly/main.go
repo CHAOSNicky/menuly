@@ -7,6 +7,10 @@
 //	menuly healthcheck ready   exit 0 if GET /health/ready on this host returns 200
 //	menuly event release-deployed --deployed-by <label>
 //	                           record the release.deployed event
+//	menuly admin invite-platform-owner --email <email> --name <name>
+//	                           invite a Platform Owner (D-50, as app_platform)
+//	menuly admin break-glass totp-reset --email <email> --issue <n> --reason <text>
+//	                           reset a second factor through the break-glass procedure (D-50)
 //	menuly db roles            create or update the database roles (run as a superuser)
 //	menuly worker              background jobs (River) and a health endpoint
 //	menuly migrate up          apply pending database migrations, then River's, then sync the system roles (as app_migrator)
@@ -14,7 +18,7 @@
 //	menuly version             print the release identifier
 //
 // `healthcheck` lets the instance scripts probe the local server
-// without extra tools. The seed, report and admin modes arrive with the
+// without extra tools. The seed and report modes arrive with the
 // steps that need them.
 package main
 
@@ -53,7 +57,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/migrations"
 )
 
-const usage = "usage: menuly <serve | worker | healthcheck live|ready | migrate up|status | db roles | event release-deployed | version>"
+const usage = "usage: menuly <serve | worker | healthcheck live|ready | migrate up|status | db roles | event release-deployed | admin invite-platform-owner|break-glass totp-reset | version>"
 
 // workerPoolSizes: the worker's pool (River's listener included). See serverPoolSizes.
 var workerPoolSizes = db.Sizes{Platform: 6}
@@ -112,6 +116,8 @@ func run(args []string, cfg config.Config, logger *slog.Logger) error {
 		return healthcheck(ctx, cfg, args[1])
 	case args[0] == "migrate" && len(args) == 2:
 		return migrate(ctx, cfg, logger, args[1])
+	case args[0] == "admin":
+		return admin(ctx, cfg, args[1:], os.Stdout)
 	case args[0] == "event":
 		return event(ctx, cfg, args[1:], os.Stdout)
 	case args[0] == "db" && len(args) == 2 && args[1] == "roles":

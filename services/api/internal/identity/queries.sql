@@ -231,3 +231,75 @@ UPDATE users
 SET password_hash = @password_hash, full_name = coalesce(sqlc.narg('full_name')::text, full_name),
     status = 'active', email_verified_at = @now, updated_at = @now
 WHERE id = @id AND status = 'invited';
+
+-- name: LockInternalOwners :exec
+-- Serializes every change that can lower the number of users who hold the
+-- internal-users capability (D-50), until the transaction ends.
+SELECT pg_advisory_xact_lock(hashtextextended('internal_users.platform_owners', 0));
+
+-- name: ListInternalUsers :many
+SELECT u.id, u.email, u.full_name, u.status, u.last_login_at, u.created_at,
+       EXISTS (SELECT 1 FROM totp_factors f WHERE f.user_id = u.id AND f.enrolled_at IS NOT NULL) AS totp_enrolled,
+       coalesce(array_agg(ro.key ORDER BY ro.key) FILTER (WHERE ro.key IS NOT NULL), '{}')::text[] AS roles
+FROM users u
+LEFT JOIN internal_role_assignments a ON a.user_id = u.id
+LEFT JOIN roles ro ON ro.id = a.role_id AND ro.scope = 'internal'
+WHERE u.kind = 'internal'
+GROUP BY u.id
+ORDER BY u.created_at, u.id;
+
+-- name: InternalRolesByKey :many
+-- The internal roles among the keys.
+SELECT id, key FROM roles WHERE scope = 'internal' AND key = ANY (@keys::text[]) ORDER BY key;
+
+-- name: InternalUserRoleKeys :many
+SELECT ro.key
+FROM internal_role_assignments a
+JOIN roles ro ON ro.id = a.role_id AND ro.scope = 'internal'
+WHERE a.user_id = @user_id
+ORDER BY ro.key;
+
+-- name: InternalUserForUpdate :one
+-- The internal user, locked until the transaction ends.
+SELECT id, email, status FROM users WHERE id = @id AND kind = 'internal' FOR UPDATE;
+
+-- name: UserForUpdate :one
+SELECT id, kind, status FROM users WHERE id = @id FOR UPDATE;
+
+-- name: InsertInvitedInternalUser :exec
+INSERT INTO users (id, email, full_name, kind, status, created_at, updated_at)
+VALUES (@id, @email, @full_name, 'internal', 'invited', @now, @now);
+
+-- name: ReinviteInternalUser :exec
+UPDATE users SET full_name = @full_name, updated_at = @now WHERE id = @id AND kind = 'internal' AND status = 'invited';
+
+-- name: DeleteInternalRoleAssignments :exec
+DELETE FROM internal_role_assignments WHERE user_id = @user_id;
+
+-- name: InsertInternalRoleAssignment :exec
+INSERT INTO internal_role_assignments (user_id, role_id, granted_by, granted_at)
+VALUES (@user_id, @role_id, sqlc.narg('granted_by'), @now);
+
+-- name: RolesHoldCapability :one
+SELECT EXISTS (SELECT 1 FROM role_capabilities WHERE role_id = ANY (@role_ids::uuid[]) AND capability = @capability::text);
+
+-- name: UserHoldsCapability :one
+SELECT EXISTS (
+  SELECT 1 FROM internal_role_assignments a
+  JOIN role_capabilities rc ON rc.role_id = a.role_id
+  WHERE a.user_id = @user_id AND rc.capability = @capability::text);
+
+-- name: CountActiveCapabilityHolders :one
+-- The active internal users who hold the capability through a role.
+SELECT count(DISTINCT u.id)::int
+FROM users u
+JOIN internal_role_assignments a ON a.user_id = u.id
+JOIN role_capabilities rc ON rc.role_id = a.role_id
+WHERE u.kind = 'internal' AND u.status = 'active' AND rc.capability = @capability::text;
+
+-- name: DisableUser :exec
+UPDATE users SET status = 'disabled', updated_at = @now WHERE id = @id;
+
+-- name: DeleteTOTPFactor :exec
+DELETE FROM totp_factors WHERE user_id = @user_id;
+

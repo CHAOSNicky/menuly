@@ -37,6 +37,11 @@ func TestRegisteredEvents(t *testing.T) {
 		"membership.role_changed":          ClassAudit,
 		"membership.removed":               ClassAudit,
 		"membership.ownership_transferred": ClassAudit,
+		// T5 Task 13 (doc 09 §4.4)
+		"user.internal_roles_changed": ClassAudit,
+		"user.disabled":               ClassAudit,
+		"auth.totp_reset":             ClassAudit,
+		"auth.break_glass_used":       ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

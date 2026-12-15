@@ -79,7 +79,7 @@ The founder runs the pilot with 5–10 restaurants without legal counsel, withou
 
 ### G3 — Security
 **Authentication and accounts**
-- [ ] Mandatory TOTP enforced for every internal account; recovery codes issued; recovery and break-glass procedures rehearsed once.
+- [ ] Mandatory TOTP enforced for every internal account; recovery codes issued; recovery and break-glass procedures rehearsed once. Evidence pointers: the procedure is in `infra/README.md` (Platform Owner recovery and break-glass); tests `TestCannotLeaveFewerThanTwoPlatformOwners`, `TestPlatformOwnerMinimumHoldsUnderConcurrency`, `TestTOTPResetRevokesSessionsAndForcesEnrolment`, `TestInviteInternalUserAcceptsAtAdmin` (`services/api/internal/identity`), `TestInvitePlatformOwnerCommand`, `TestBreakGlassRecordsEvents` (`services/api/cmd/menuly`); events `auth.totp_reset`, `auth.break_glass_used`, `user.disabled`, `user.internal_roles_changed` in doc 09 §4.4.
 - [ ] Optional TOTP for restaurant users (D-36): an Owner, a Manager and a Staff user can each enrol it and receive recovery codes; once enrolled, that user reaches no restaurant endpoint until the second factor is verified at every login; a recovery code works once; a user who has not enrolled logs in with email and password.
 - [ ] Session ID rotated at login and at 2FA completion; logout and password/2FA changes revoke sessions.
 

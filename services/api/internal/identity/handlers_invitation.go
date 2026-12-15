@@ -25,7 +25,9 @@ const maxFullName = 120
 // password and may correct their name; a user who already has an account
 // keeps it, and a password in the request is ignored. The token works once,
 // within 7 days (D-100), and its memberships must still be invited (a removed
-// member's link is dead). The user then logs in.
+// member's link is dead). An internal invitation is accepted at admin. only,
+// a restaurant invitation at app. only; an internal user then logs in and
+// enrols the mandatory second factor (D-09). The user then logs in.
 //
 // The attempt is reserved before the token is checked and released only when
 // the token was right.
@@ -102,12 +104,24 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 		if n != 1 {
 			return errInvalidToken
 		}
-		ms, err := q.InvitedMemberships(ctx, store.InvitedMembershipsParams{Ids: t.MembershipIds, UserID: t.UserID})
-		if err != nil {
-			return fmt.Errorf("load invited memberships: %w", err)
-		}
-		if len(ms) == 0 {
-			return errInvalidToken // every membership was removed or is already active
+		// An internal user's invitation carries the roles given at the invitation
+		// (D-09); a restaurant user's carries invited memberships.
+		var ms []store.InvitedMembershipsRow
+		var roles []store.InternalRolesRow
+		if t.Kind == "internal" {
+			if roles, err = q.InternalRoles(ctx, t.UserID); err != nil {
+				return fmt.Errorf("load internal roles: %w", err)
+			}
+			if len(roles) == 0 {
+				return errInvalidToken // the roles were removed
+			}
+		} else {
+			if ms, err = q.InvitedMemberships(ctx, store.InvitedMembershipsParams{Ids: t.MembershipIds, UserID: t.UserID}); err != nil {
+				return fmt.Errorf("load invited memberships: %w", err)
+			}
+			if len(ms) == 0 {
+				return errInvalidToken // every membership was removed or is already active
+			}
 		}
 		if in.UILocale != nil {
 			if err := q.SetUILocale(ctx, store.SetUILocaleParams{UiLocale: *in.UILocale, Now: ts(now), ID: t.UserID}); err != nil {
@@ -125,6 +139,14 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 		}
 		actor := audit.Actor{Kind: t.Kind, UserID: t.UserID, DeviceClass: DeviceClass(r.UserAgent())}
 		since := int64(now.Sub(t.CreatedAt.Time).Seconds())
+		if len(roles) > 0 {
+			actor.Role = roles[0].Key
+			actx := audit.WithSource(audit.WithActor(ctx, actor), string(h.App))
+			if _, err := audit.Record(actx, tx, audit.Event{Name: "user.invitation_accepted", TargetType: "user", TargetID: t.UserID,
+				Payload: map[string]any{"invitation_id": t.ID.String(), "seconds_since_invite": max(since, 0)}}); err != nil {
+				return err
+			}
+		}
 		for _, m := range ms {
 			// Each membership is changed, and its event recorded, in its own
 			// restaurant's scope.

@@ -103,8 +103,10 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `restaurant.slug_changed` | A | `from`, `to` | QR-3 |
 | `profile.updated` | A | `fields_changed[]` | onboarding progress |
 | `branding_revision.created` / `branding_revision.state_changed` | A | `revision_no`, `from`, `to`, `fields_changed[]` | governed branding (D-10) |
-| `user.invited` | A | `invited_role`, `expires_at`, `invitation_id` | ON-1 |
-| `user.invitation_accepted` | A | `invitation_id`, `seconds_since_invite` | ON-1, RV-2 |
+| `user.invited` | A (a restaurant event; a platform event for an internal user) | `invited_role`, `expires_at`, `invitation_id` | ON-1 |
+| `user.invitation_accepted` | A (scoped like `user.invited`) | `invitation_id`, `seconds_since_invite` | ON-1, RV-2 |
+| `user.internal_roles_changed` | A (platform) | `from`, `to` (role keys) | permissions |
+| `user.disabled` | A (platform) | — (every session of the user is revoked) | security |
 | `user.invitation_expired` | A (system) | `invitation_id` | ON-1 friction |
 | `membership.role_changed` | A | `from`, `to` | permissions |
 | `membership.removed` | A | `membership_id` | OP-1 |
@@ -114,14 +116,14 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `auth.login_failed` | B (with `client_ip`) | `reason` (`bad_password`, `unknown_user`, `throttled`, `disabled`, `wrong_app`, `access_closed`), `email_hash` | security, ON-1 friction |
 | `auth.password_reset_requested` | A for an active user of the dashboard (scoped like `auth.login_succeeded`); otherwise B (with `client_ip`) | `email_hash`; on B also `reason` (`unknown_user`, `wrong_app`, `disabled`, `invited`, `reset_limited`: the account had 3 reset emails in the last hour, D-102) | ON-2 |
 | `auth.password_reset_completed` | A (scoped like `auth.login_succeeded`) | — (every session of the user is revoked) | ON-2 |
-| `auth.session_revoked` | A (scoped like `auth.login_succeeded`) | `reason` (`logout`) | OP-1, BG-2 drill 8 |
+| `auth.session_revoked` | A (scoped like `auth.login_succeeded`) | `reason` (`logout`, `user_disabled`, `totp_reset`) | OP-1, BG-2 drill 8 |
 | `auth.password_changed` | A (scoped like `auth.login_succeeded`) | — (every other session of the user is revoked) | security |
 | `internal.restaurant_accessed` | A | `reason` (optional) | audit of team access |
 | `auth.totp_enrolled` | A (scoped like `auth.login_succeeded`) | `user_kind` (`internal`, `restaurant`), `role` (the internal user's first role, or the membership's role of each tenant event; null without an active membership); every other session of the user is revoked | D-09 coverage; restaurant-user adoption of optional TOTP (D-36) |
 | `auth.totp_failed` | B (with `client_ip`) | `user_id`, `reason` (`bad_code`, `bad_recovery_code`, `throttled`); counts towards the account limit of D-100 | security |
 | `auth.recovery_code_used` | A (platform) | `remaining_codes` | security |
-| `auth.totp_reset` | A (platform) | `reset_by`, `verification_method` | recovery procedure audit |
-| `auth.break_glass_used` | A (platform) + GitHub issue | `operator`, `reason` | D-50 |
+| `auth.totp_reset` | A (platform) | `reset_by` (a user ID, or `break_glass`), `verification_method` (how the person was verified out of band, at most 200 characters; `break_glass` for the command); the factor and recovery codes are removed and every session of the user is revoked | recovery procedure audit |
+| `auth.break_glass_used` | A (platform) + GitHub issue | `operator` (the issue label `issue-<n>`, never a name), `reason` (at most 500 characters) | D-50 |
 
 Offline onboarding milestones (first contact, menu source received, missing info received, QR printed, QR installed) go in the roster sheet with dates, because they do not happen in the system.
 

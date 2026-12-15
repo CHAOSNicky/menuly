@@ -202,6 +202,22 @@ func (q *Queries) ConfirmEnrolment(ctx context.Context, arg ConfirmEnrolmentPara
 	return result.RowsAffected(), nil
 }
 
+const countActiveCapabilityHolders = `-- name: CountActiveCapabilityHolders :one
+SELECT count(DISTINCT u.id)::int
+FROM users u
+JOIN internal_role_assignments a ON a.user_id = u.id
+JOIN role_capabilities rc ON rc.role_id = a.role_id
+WHERE u.kind = 'internal' AND u.status = 'active' AND rc.capability = $1::text
+`
+
+// The active internal users who hold the capability through a role.
+func (q *Queries) CountActiveCapabilityHolders(ctx context.Context, capability string) (int32, error) {
+	row := q.db.QueryRow(ctx, countActiveCapabilityHolders, capability)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countFailures = `-- name: CountFailures :one
 SELECT coalesce(sum(count), 0)::int FROM auth_failures WHERE key = $1 AND window_start > $2
 `
@@ -258,12 +274,44 @@ func (q *Queries) DeleteEmptyFailures(ctx context.Context, key string) error {
 	return err
 }
 
+const deleteInternalRoleAssignments = `-- name: DeleteInternalRoleAssignments :exec
+DELETE FROM internal_role_assignments WHERE user_id = $1
+`
+
+func (q *Queries) DeleteInternalRoleAssignments(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteInternalRoleAssignments, userID)
+	return err
+}
+
 const deleteRecoveryCodes = `-- name: DeleteRecoveryCodes :exec
 DELETE FROM recovery_codes WHERE user_id = $1
 `
 
 func (q *Queries) DeleteRecoveryCodes(ctx context.Context, userID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteRecoveryCodes, userID)
+	return err
+}
+
+const deleteTOTPFactor = `-- name: DeleteTOTPFactor :exec
+DELETE FROM totp_factors WHERE user_id = $1
+`
+
+func (q *Queries) DeleteTOTPFactor(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteTOTPFactor, userID)
+	return err
+}
+
+const disableUser = `-- name: DisableUser :exec
+UPDATE users SET status = 'disabled', updated_at = $1 WHERE id = $2
+`
+
+type DisableUserParams struct {
+	Now pgtype.Timestamptz
+	ID  uuid.UUID
+}
+
+func (q *Queries) DisableUser(ctx context.Context, arg DisableUserParams) error {
+	_, err := q.db.Exec(ctx, disableUser, arg.Now, arg.ID)
 	return err
 }
 
@@ -317,6 +365,50 @@ func (q *Queries) InsertAuthToken(ctx context.Context, arg InsertAuthTokenParams
 		arg.Purpose,
 		arg.MembershipIds,
 		arg.ExpiresAt,
+		arg.Now,
+	)
+	return err
+}
+
+const insertInternalRoleAssignment = `-- name: InsertInternalRoleAssignment :exec
+INSERT INTO internal_role_assignments (user_id, role_id, granted_by, granted_at)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertInternalRoleAssignmentParams struct {
+	UserID    uuid.UUID
+	RoleID    uuid.UUID
+	GrantedBy uuid.NullUUID
+	Now       pgtype.Timestamptz
+}
+
+func (q *Queries) InsertInternalRoleAssignment(ctx context.Context, arg InsertInternalRoleAssignmentParams) error {
+	_, err := q.db.Exec(ctx, insertInternalRoleAssignment,
+		arg.UserID,
+		arg.RoleID,
+		arg.GrantedBy,
+		arg.Now,
+	)
+	return err
+}
+
+const insertInvitedInternalUser = `-- name: InsertInvitedInternalUser :exec
+INSERT INTO users (id, email, full_name, kind, status, created_at, updated_at)
+VALUES ($1, $2, $3, 'internal', 'invited', $4, $4)
+`
+
+type InsertInvitedInternalUserParams struct {
+	ID       uuid.UUID
+	Email    string
+	FullName string
+	Now      pgtype.Timestamptz
+}
+
+func (q *Queries) InsertInvitedInternalUser(ctx context.Context, arg InsertInvitedInternalUserParams) error {
+	_, err := q.db.Exec(ctx, insertInvitedInternalUser,
+		arg.ID,
+		arg.Email,
+		arg.FullName,
 		arg.Now,
 	)
 	return err
@@ -413,6 +505,82 @@ func (q *Queries) InternalRoles(ctx context.Context, userID uuid.UUID) ([]Intern
 	return items, nil
 }
 
+const internalRolesByKey = `-- name: InternalRolesByKey :many
+SELECT id, key FROM roles WHERE scope = 'internal' AND key = ANY ($1::text[]) ORDER BY key
+`
+
+type InternalRolesByKeyRow struct {
+	ID  uuid.UUID
+	Key string
+}
+
+// The internal roles among the keys.
+func (q *Queries) InternalRolesByKey(ctx context.Context, keys []string) ([]InternalRolesByKeyRow, error) {
+	rows, err := q.db.Query(ctx, internalRolesByKey, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InternalRolesByKeyRow
+	for rows.Next() {
+		var i InternalRolesByKeyRow
+		if err := rows.Scan(&i.ID, &i.Key); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const internalUserForUpdate = `-- name: InternalUserForUpdate :one
+SELECT id, email, status FROM users WHERE id = $1 AND kind = 'internal' FOR UPDATE
+`
+
+type InternalUserForUpdateRow struct {
+	ID     uuid.UUID
+	Email  string
+	Status string
+}
+
+// The internal user, locked until the transaction ends.
+func (q *Queries) InternalUserForUpdate(ctx context.Context, id uuid.UUID) (InternalUserForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, internalUserForUpdate, id)
+	var i InternalUserForUpdateRow
+	err := row.Scan(&i.ID, &i.Email, &i.Status)
+	return i, err
+}
+
+const internalUserRoleKeys = `-- name: InternalUserRoleKeys :many
+SELECT ro.key
+FROM internal_role_assignments a
+JOIN roles ro ON ro.id = a.role_id AND ro.scope = 'internal'
+WHERE a.user_id = $1
+ORDER BY ro.key
+`
+
+func (q *Queries) InternalUserRoleKeys(ctx context.Context, userID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, internalUserRoleKeys, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		items = append(items, key)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const invitationToken = `-- name: InvitationToken :one
 SELECT t.id, t.user_id, t.membership_ids, t.created_at, u.kind, u.status
 FROM auth_tokens t
@@ -491,6 +659,69 @@ func (q *Queries) InvitedMemberships(ctx context.Context, arg InvitedMemberships
 	return items, nil
 }
 
+const listInternalUsers = `-- name: ListInternalUsers :many
+SELECT u.id, u.email, u.full_name, u.status, u.last_login_at, u.created_at,
+       EXISTS (SELECT 1 FROM totp_factors f WHERE f.user_id = u.id AND f.enrolled_at IS NOT NULL) AS totp_enrolled,
+       coalesce(array_agg(ro.key ORDER BY ro.key) FILTER (WHERE ro.key IS NOT NULL), '{}')::text[] AS roles
+FROM users u
+LEFT JOIN internal_role_assignments a ON a.user_id = u.id
+LEFT JOIN roles ro ON ro.id = a.role_id AND ro.scope = 'internal'
+WHERE u.kind = 'internal'
+GROUP BY u.id
+ORDER BY u.created_at, u.id
+`
+
+type ListInternalUsersRow struct {
+	ID           uuid.UUID
+	Email        string
+	FullName     string
+	Status       string
+	LastLoginAt  pgtype.Timestamptz
+	CreatedAt    pgtype.Timestamptz
+	TotpEnrolled bool
+	Roles        []string
+}
+
+func (q *Queries) ListInternalUsers(ctx context.Context) ([]ListInternalUsersRow, error) {
+	rows, err := q.db.Query(ctx, listInternalUsers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInternalUsersRow
+	for rows.Next() {
+		var i ListInternalUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.FullName,
+			&i.Status,
+			&i.LastLoginAt,
+			&i.CreatedAt,
+			&i.TotpEnrolled,
+			&i.Roles,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockInternalOwners = `-- name: LockInternalOwners :exec
+SELECT pg_advisory_xact_lock(hashtextextended('internal_users.platform_owners', 0))
+`
+
+// Serializes every change that can lower the number of users who hold the
+// internal-users capability (D-50), until the transaction ends.
+func (q *Queries) LockInternalOwners(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockInternalOwners)
+	return err
+}
+
 const lockThrottleKey = `-- name: LockThrottleKey :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
@@ -510,6 +741,21 @@ func (q *Queries) PasswordHashByID(ctx context.Context, id uuid.UUID) (pgtype.Te
 	var password_hash pgtype.Text
 	err := row.Scan(&password_hash)
 	return password_hash, err
+}
+
+const reinviteInternalUser = `-- name: ReinviteInternalUser :exec
+UPDATE users SET full_name = $1, updated_at = $2 WHERE id = $3 AND kind = 'internal' AND status = 'invited'
+`
+
+type ReinviteInternalUserParams struct {
+	FullName string
+	Now      pgtype.Timestamptz
+	ID       uuid.UUID
+}
+
+func (q *Queries) ReinviteInternalUser(ctx context.Context, arg ReinviteInternalUserParams) error {
+	_, err := q.db.Exec(ctx, reinviteInternalUser, arg.FullName, arg.Now, arg.ID)
+	return err
 }
 
 const removeFailure = `-- name: RemoveFailure :exec
@@ -617,6 +863,22 @@ type RevokeUserSessionsParams struct {
 func (q *Queries) RevokeUserSessions(ctx context.Context, arg RevokeUserSessionsParams) error {
 	_, err := q.db.Exec(ctx, revokeUserSessions, arg.Now, arg.UserID, arg.ExceptID)
 	return err
+}
+
+const rolesHoldCapability = `-- name: RolesHoldCapability :one
+SELECT EXISTS (SELECT 1 FROM role_capabilities WHERE role_id = ANY ($1::uuid[]) AND capability = $2::text)
+`
+
+type RolesHoldCapabilityParams struct {
+	RoleIds    []uuid.UUID
+	Capability string
+}
+
+func (q *Queries) RolesHoldCapability(ctx context.Context, arg RolesHoldCapabilityParams) (bool, error) {
+	row := q.db.QueryRow(ctx, rolesHoldCapability, arg.RoleIds, arg.Capability)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const sessionByTokenHash = `-- name: SessionByTokenHash :one
@@ -954,4 +1216,40 @@ func (q *Queries) UserByID(ctx context.Context, id uuid.UUID) (UserByIDRow, erro
 		&i.FactorEnrolled,
 	)
 	return i, err
+}
+
+const userForUpdate = `-- name: UserForUpdate :one
+SELECT id, kind, status FROM users WHERE id = $1 FOR UPDATE
+`
+
+type UserForUpdateRow struct {
+	ID     uuid.UUID
+	Kind   string
+	Status string
+}
+
+func (q *Queries) UserForUpdate(ctx context.Context, id uuid.UUID) (UserForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, userForUpdate, id)
+	var i UserForUpdateRow
+	err := row.Scan(&i.ID, &i.Kind, &i.Status)
+	return i, err
+}
+
+const userHoldsCapability = `-- name: UserHoldsCapability :one
+SELECT EXISTS (
+  SELECT 1 FROM internal_role_assignments a
+  JOIN role_capabilities rc ON rc.role_id = a.role_id
+  WHERE a.user_id = $1 AND rc.capability = $2::text)
+`
+
+type UserHoldsCapabilityParams struct {
+	UserID     uuid.UUID
+	Capability string
+}
+
+func (q *Queries) UserHoldsCapability(ctx context.Context, arg UserHoldsCapabilityParams) (bool, error) {
+	row := q.db.QueryRow(ctx, userHoldsCapability, arg.UserID, arg.Capability)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

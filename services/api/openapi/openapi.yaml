@@ -29,6 +29,11 @@ tags:
       A restaurant's members, their invitations and the ownership transfer
       (D-41). A restaurant has exactly one Owner; a Manager can neither change
       nor remove the Owner.
+  - name: internal-users
+    description: |
+      The Menuly team's accounts: invitations, roles, disabling and second-factor
+      resets. Held by the Platform Owner only; at least two active Platform
+      Owners always remain (D-50).
 paths:
   /health/live:
     get:
@@ -580,7 +585,8 @@ paths:
           description: |
             `invalid_request`: the body is not valid JSON of the expected shape
             (a new user without a password included); `invalid_token`: the token
-            is unknown, used, expired, withdrawn, or not of this dashboard.
+            is unknown, used, expired, withdrawn, or not of this dashboard (an internal
+            invitation is accepted at `admin.`, a restaurant invitation at `app.`).
           content:
             application/problem+json:
               schema:
@@ -815,6 +821,192 @@ paths:
                   - properties:
                       code:
                         enum: [version_conflict, not_active_member, already_owner]
+  /api/admin/internal-users:
+    get:
+      operationId: getAdminInternalUsers
+      summary: List the internal users
+      description: Every internal user with status, roles and whether a second factor is enrolled. Needs `internal.users.manage`.
+      tags: [internal-users]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The internal users, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [users]
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/InternalUser"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: postAdminInternalUsers
+      summary: Invite an internal user
+      description: |
+        Creates the invited user with one internal role and emails a link valid
+        for 7 days (D-100), English then Kannada, with the token in the
+        fragment of `https://admin.<domain>/invite`. The invitee sets a
+        password at `admin.` and then enrols the mandatory second factor
+        (D-09). Inviting a user who is still invited sends a new link and ends
+        the earlier one. Needs `internal.users.manage`.
+      tags: [internal-users]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InternalUserInviteRequest"
+      responses:
+        "201":
+          description: The invitation is created and its email queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InternalInvitation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`email_unavailable`: the email belongs to a user who is not still invited."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [email_unavailable]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/internal-users/{id}/roles:
+    parameters:
+      - $ref: "#/components/parameters/UserID"
+    put:
+      operationId: putAdminInternalUserRoles
+      summary: Replace an internal user's roles
+      description: |
+        Sets the user's internal roles to exactly `roles` (internal role keys, at
+        least one). The same roles change nothing and record nothing. A change
+        that would leave fewer than two active Platform Owners is refused with
+        409 `platform_owner_minimum` (D-50). Records `user.internal_roles_changed`.
+        Needs `internal.users.manage`.
+      tags: [internal-users]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InternalUserRolesRequest"
+      responses:
+        "204":
+          description: The roles are set.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InternalUserConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/internal-users/{id}/disable:
+    parameters:
+      - $ref: "#/components/parameters/UserID"
+    post:
+      operationId: postAdminInternalUserDisable
+      summary: Disable an internal user
+      description: |
+        Disables the user and revokes every session of the user. A disable that
+        would leave fewer than two active Platform Owners is refused with 409
+        `platform_owner_minimum` (D-50). Records `user.disabled`. Needs
+        `internal.users.manage`.
+      tags: [internal-users]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: The user is disabled and every session revoked.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InternalUserConflict"
+  /api/admin/users/{id}/totp-reset:
+    parameters:
+      - $ref: "#/components/parameters/UserID"
+    post:
+      operationId: postAdminUserTotpReset
+      summary: Reset a user's second factor
+      description: |
+        Removes the user's TOTP factor and recovery codes and revokes every
+        session of the user; the next login enrols a new factor. The caller
+        states how the person was verified out of band (`verification_method`,
+        at most 200 characters). A user cannot reset their own factor (403
+        `own_factor`). Applies to internal and restaurant users. Records
+        `auth.totp_reset`. Needs `auth.totp.reset`.
+      tags: [internal-users]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TotpResetRequest"
+      responses:
+        "204":
+          description: The factor is removed and every session revoked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: |
+            `own_factor`: the target is the caller; the other codes are those of
+            `Forbidden`.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [own_factor, csrf, forbidden_capability, restaurant_access_closed]
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     appSession:
@@ -833,6 +1025,14 @@ components:
       in: path
       required: true
       description: The restaurant ID.
+      schema:
+        type: string
+        format: uuid
+    UserID:
+      name: id
+      in: path
+      required: true
+      description: The user ID.
       schema:
         type: string
         format: uuid
@@ -935,6 +1135,18 @@ components:
               - properties:
                   code:
                     enum: [owner_protected, csrf, forbidden_capability, restaurant_access_closed]
+    InternalUserConflict:
+      description: |
+        `platform_owner_minimum`: the change would leave fewer than two active
+        Platform Owners (D-50); `already_disabled`: the user is disabled.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [platform_owner_minimum, already_disabled]
     VersionConflict:
       description: "`version_conflict`: the member changed since it was read."
       content:
@@ -1082,6 +1294,83 @@ components:
         created_at:
           type: string
           format: date-time
+    InternalUser:
+      type: object
+      additionalProperties: false
+      required: [id, email, full_name, status, roles, totp_enrolled, last_login_at, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        full_name:
+          type: string
+        status:
+          type: string
+          enum: [invited, active, disabled]
+        roles:
+          type: array
+          items:
+            type: string
+        totp_enrolled:
+          type: boolean
+        last_login_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    InternalUserInviteRequest:
+      type: object
+      additionalProperties: false
+      required: [email, full_name, role]
+      properties:
+        email:
+          type: string
+          maxLength: 320
+        full_name:
+          type: string
+          maxLength: 120
+        role:
+          type: string
+          maxLength: 100
+          description: An internal role key.
+    InternalInvitation:
+      type: object
+      additionalProperties: false
+      required: [user_id, invitation_id, expires_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        invitation_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+    InternalUserRolesRequest:
+      type: object
+      additionalProperties: false
+      required: [roles]
+      properties:
+        roles:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 100
+    TotpResetRequest:
+      type: object
+      additionalProperties: false
+      required: [verification_method]
+      properties:
+        verification_method:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: How the person was verified out of band.
     MemberInviteRequest:
       type: object
       additionalProperties: false

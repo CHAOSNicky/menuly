@@ -120,6 +120,8 @@ func APIRoutes(d Deps) (Routes, error) {
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
 	ownershipRoutes(routes.Admin, members)
+	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
+		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
 	if d.Pools != nil && d.Pools.Public != nil {
 		routes.TLSAllowed = tenancy.NewTLSAllowed(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
 	}
@@ -141,6 +143,18 @@ func memberRoutes(rs *authz.Routes, h *tenancy.MemberHandlers) {
 func ownershipRoutes(rs *authz.Routes, h *tenancy.MemberHandlers) {
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/ownership-transfer",
 		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.MembersOwnershipTransfer}, http.HandlerFunc(h.TransferOwnership))
+}
+
+// internalRoutes declares the internal-user endpoints of the admin dashboard,
+// held by the Platform Owner only (doc 04 §6.1, D-50).
+func internalRoutes(rs *authz.Routes, h *identity.InternalHandlers) {
+	manage := authz.Rule{Access: authz.Internal, Capability: authz.InternalUsersManage}
+	rs.Handle(http.MethodGet, "/api/admin/internal-users", manage, http.HandlerFunc(h.List))
+	rs.Handle(http.MethodPost, "/api/admin/internal-users", manage, http.HandlerFunc(h.Invite))
+	rs.Handle(http.MethodPut, "/api/admin/internal-users/{id}/roles", manage, http.HandlerFunc(h.SetRoles))
+	rs.Handle(http.MethodPost, "/api/admin/internal-users/{id}/disable", manage, http.HandlerFunc(h.Disable))
+	rs.Handle(http.MethodPost, "/api/admin/users/{id}/totp-reset",
+		authz.Rule{Access: authz.Internal, Capability: authz.AuthTOTPReset}, http.HandlerFunc(h.ResetTOTP))
 }
 
 // authRoutes declares the /api/auth/* endpoints of one group.

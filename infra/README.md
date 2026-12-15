@@ -133,6 +133,57 @@ restart (seconds), accepted. **Rollback:** _Deploy_ with an earlier release ID.
 Migrations are expand/contract, so the earlier release works with the newer
 schema; the database is never rolled back.
 
+### Platform Owner recovery and break-glass (D-50)
+
+At least two Platform Owners are active at all times; the API refuses a
+demotion or a disable that would leave fewer (`platform_owner_minimum`).
+Each Platform Owner has a second factor and recovery codes stored offline.
+Super-admin credentials are never shared.
+
+**A Platform Owner lost a device or the recovery codes, and another Platform
+Owner can sign in.** After an out-of-band identity check of the person (a
+video call with photo identification, or another check the founder names),
+the other Platform Owner opens the admin dashboard and resets the factor
+(`POST /api/admin/users/{id}/totp-reset`, `verification_method` states the
+check). Every session of the user is revoked, `auth.totp_reset` is recorded
+with the resetting user's ID, and the user enrols a new factor and receives
+new recovery codes at the next login. Nobody resets their own factor.
+
+**No Platform Owner can sign in (the break-glass procedure).**
+
+1. Open a GitHub issue with the label `engineer-intervention` stating who is
+   locked out, why no Platform Owner can reset the factor and how the
+   person's identity was checked out of band. The issue number authorises the
+   operation.
+2. Start an SSM session and run the command as the worker's Unix user, which
+   is the one that maps to `app_platform`:
+
+   ```bash
+   sudo systemd-run --wait --pipe --quiet --collect --uid=menuly-worker --gid=menuly \
+     -p EnvironmentFile=/etc/menuly/worker.env \
+     /opt/menuly/current/bin/menuly admin break-glass totp-reset \
+     --email <the user's email> --issue <issue number> --reason "<short reason>"
+   ```
+
+   It removes the user's factor and recovery codes, revokes every session and
+   records `auth.break_glass_used` (operator `issue-<n>`, the reason) and
+   `auth.totp_reset` (`reset_by` is `break_glass`) in one transaction. The
+   command prints the user ID and `issue-<n>`, never the email.
+
+3. The user signs in with the password and enrols a new factor; the new
+   recovery codes are stored offline. Close the issue with the audit event
+   IDs (`audit_logs`, `event_name` `auth.break_glass_used`).
+
+**A Platform Owner is lost for good, or the first Platform Owner is needed.**
+Invite the replacement with the same unit options and
+`menuly admin invite-platform-owner --email <email> --name "<full name>"`;
+the worker emails the invitation (valid 7 days), the invitee sets a password
+at `admin.` and enrols the factor. `user.invited` is recorded with source
+`cli`. Then disable the lost account from the dashboard once two other active
+Platform Owners exist.
+
+Both commands refuse `MENULY_ENV=local` unless `--force-local` is given.
+
 ### Restore the database
 
 ```bash
@@ -257,8 +308,8 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   application replaces the user per role. The old database role `menuly` has
   no `pg_hba` line and owns nothing after the first deploy, so a release from
   before T4 cannot connect: switching back to one is impossible (no release
-  has been deployed yet). `app_readonly` has no login mapping; support and
-  break-glass access come with T13.
+  has been deployed yet). `app_readonly` has no login mapping; the break-glass
+  procedure for the second factor is under Runbooks.
 
 - **`release.deployed`.** After `/health/ready` succeeds, `menuly-deploy` runs
   `menuly event release-deployed --deployed-by deploy-workflow` with
