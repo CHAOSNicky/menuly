@@ -554,11 +554,11 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 
 ## Review phase
 
-Reviews run on `66d9dc1` against `main` (merge base `2e5c94e`): `/code-review high`, `security-reviewer`, `spec-reviewer`, and a check of every Minor finding left by the build's task reviews (109 items: 73 present, 24 already fixed, 12 process notes). No Critical or High finding. Still to run: claude-security "scan changes" and `/run`, after the fixes.
+Reviews run on `66d9dc1` against `main` (merge base `2e5c94e`): `/code-review high`, `security-reviewer`, `spec-reviewer`, and a check of every Minor finding left by the build's task reviews (109 items: 73 present, 24 already fixed, 12 process notes). No Critical or High finding. After the fixes: claude-security "scan changes" (medium, on `2eb411b`: 1 finding, Medium, verified 3 of 3; F1) and `/run` (the real stack in Chromium; R26–R28). The scan's report folder is git-ignored and stays on the machine; F1 is recorded below.
 
-**Founder decisions (2026-12-15):** R1: at most 4 Argon2id computations at once in the API, a request waits up to 5 s, then 503 `busy` with `Retry-After`, and `GOMEMLIMIT` in the API unit. R4: the reset request does the same database work for every email. R6: an invitation to a Menuly team member's or a disabled user's email answers like any other and does nothing; an invited member is listed with the name the inviter typed until they accept; no invitation limit. Documents (left to Claude): the register cells state the current rule with a reference to D-101; the D-89 wording stays; `REVIEW.md`, the reviewer agents and `.claude/rules/backend.md` are updated.
+**Founder decisions (2026-12-15):** R1: at most 4 Argon2id computations at once in the API, a request waits up to 5 s, then 503 `busy` with `Retry-After`, and `GOMEMLIMIT` in the API unit. R4: the reset request does the same database work for every email. R6: an invitation to a Menuly team member's or a disabled user's email answers like any other and does nothing; an invited member is listed with the name the inviter typed until they accept; no invitation limit. R26: the per-IP auth bucket counts only unsafe methods. F1: accepted and recorded in doc 03 §12. Workflows turned on in `.claude/settings.json` for the scan. Documents (left to Claude): the register cells state the current rule with a reference to D-101; the D-89 wording stays; `REVIEW.md`, the reviewer agents and `.claude/rules/backend.md` are updated.
 
-Disposition: **fix** (with a test where behaviour changes), **carry** (step named, recorded at close in doc 06), **accept** (reason given). Batches: A1, A2 identity; B tenancy and authz; C front end and journeys; D infrastructure and documents.
+Disposition: **fix** (with a test where behaviour changes), **carry** (step named, recorded at close in doc 06), **accept** (reason given). Batches: A1, A2 identity; B tenancy and authz; C front end and journeys; D infrastructure and documents; E the findings of the scan and `/run`. Commits: A1 `9c2c575`, `b0eba28`, `e93032e`, `e0ba6f2`; A2 `be1fdef`, `9bec130`, `1963cec`, `c175512`; B `e80a93e`, `9c66852`, `e944686`, `8b29e51`; C `16a6ca2`, `0525443`; D `ead5439`, `84628d1`, `24220e5`, `14b945f`; E `2bc71f7`, `bda0273`. Controller fixes: `4604604` (axe waits for transitions; a flaky `color-contrast` on `/totp`), `67eb9e2` (a Menuly-team actor keeps its role on tenant events; found reviewing A2's R12), `61884c8` (doc 09 lists the filtered headers), `2eb411b` (workflows), `01d6d9a` (report folders ignored).
 
 ### Whole-branch findings
 
@@ -589,6 +589,10 @@ Disposition: **fix** (with a test where behaviour changes), **carry** (step name
 | R23 | Low | PRD FR-1.6 and doc 12 G3 do not reflect D-101 (g, f, h) (spec) | fix D |
 | R24 | Low | A `Session` route rule needs no recorded reason, against design note 6 and doc 13 §2.7 (spec) | fix B: `Session` rules need a reason |
 | R25 | Low | Doc 12 G3 items without evidence pointers (spec) | fix D |
+| R26 | Medium | The per-IP bucket on `/api/auth/*` counted every request, the session read of each page load included: people behind one shared address got 429 in normal use (`/run`) | fixed E (founder): unsafe methods only |
+| R27 | Low | A link opened in a tab that already shows `/reset` or `/invite` changes only the hash: the token was not read and stayed in the address (`/run`; a round D minor) | fixed E |
+| R28 | Medium | A signed-in browser sent the session's CSRF token to the pre-session routes, which want `1`: a signed-in user could not accept an invitation to a second restaurant (`/run`) | fixed E: the client sends `1` on those four routes; journey |
+| F1 | Medium | The suppressed invitation (R6) still shows in the member list (absent) and on remove or change-role (404), so a Manager can learn that an email is a team or disabled account (claude-security) | accept (founder): only an Owner or Manager can try, each try is logged, an internal account also needs its second factor; doc 03 §12 |
 
 ### Build minors still present
 
@@ -615,6 +619,14 @@ Disposition: **fix** (with a test where behaviour changes), **carry** (step name
 | t16-g "never in a URL" test uses parameter-less URLs | accept: the generated types allow no token parameter |
 | t17-3 the language switch reads "Kannada" in Latin script | carry T10 (product choice, in the handoff) |
 | t18-7 Caddy built on every browser run | accept: CI time only |
+
+### Final run (after the review fixes, on `01d6d9a`)
+
+- `make check` passed (Go tests with `MENULY_TEST_DATABASE_URL`, `pnpm check`).
+- `make migrate` (migrations 1–7) and `make rlscheck` (`schema "public" OK`) on the local PostgreSQL 16; `make infra-check` passed.
+- `make e2e` Chromium desktop and mobile: 16 of 16 (8 journeys); Firefox and WebKit run in CI only.
+- `/run`: login and logout, admin first login with TOTP enrolment and recovery codes, reset by email link and a dead link, an invitation listed under the typed name, a suppressed invitation, accept and first login, admin second login with a recovery code. Not run: the 503 `busy` path (needs more concurrent password checks than a browser sends; covered by handler tests).
+- CI on the last push: see the Handoff.
 
 ## Handoff
 
