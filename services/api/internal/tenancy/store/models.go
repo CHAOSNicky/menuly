@@ -29,19 +29,128 @@ type AuditLog struct {
 	Payload       []byte
 }
 
+type AuthFailure struct {
+	Key         string
+	WindowStart pgtype.Timestamptz
+	Count       int32
+}
+
+type AuthToken struct {
+	ID            pgtype.UUID
+	UserID        pgtype.UUID
+	Purpose       string
+	TokenHash     []byte
+	MembershipIds []pgtype.UUID
+	ExpiresAt     pgtype.Timestamptz
+	UsedAt        pgtype.Timestamptz
+	SentAt        pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+}
+
+type InternalRestaurantAssignment struct {
+	UserID       pgtype.UUID
+	RestaurantID pgtype.UUID
+}
+
+type InternalRoleAssignment struct {
+	UserID    pgtype.UUID
+	RoleID    pgtype.UUID
+	GrantedBy pgtype.UUID
+	GrantedAt pgtype.Timestamptz
+}
+
+type PlatformSetting struct {
+	ID                 bool
+	InternalAccessMode string
+}
+
+type RecoveryCode struct {
+	ID        pgtype.UUID
+	UserID    pgtype.UUID
+	CodeHash  string
+	UsedAt    pgtype.Timestamptz
+	CreatedAt pgtype.Timestamptz
+}
+
 type Restaurant struct {
-	ID          pgtype.UUID
-	Slug        string
-	DisplayName string
-	Kind        string
-	Status      string
-	CreatedAt   pgtype.Timestamptz
-	UpdatedAt   pgtype.Timestamptz
-	Version     int32
+	ID                    pgtype.UUID
+	Slug                  string
+	DisplayName           string
+	Kind                  string
+	Status                string
+	CreatedAt             pgtype.Timestamptz
+	UpdatedAt             pgtype.Timestamptz
+	Version               int32
+	DashboardAccess       string
+	DashboardAccessReason pgtype.Text
+	ChurnedAt             pgtype.Timestamptz
+	ChurnReason           pgtype.Text
+}
+
+type RestaurantMembership struct {
+	ID           pgtype.UUID
+	RestaurantID pgtype.UUID
+	UserID       pgtype.UUID
+	RoleID       pgtype.UUID
+	IsOwner      bool
+	Status       string
+	InvitedBy    pgtype.UUID
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	Version      int32
 }
 
 type RestaurantSlugHistory struct {
 	RestaurantID pgtype.UUID
 	Slug         string
 	RetiredAt    pgtype.Timestamptz
+}
+
+type Role struct {
+	ID       pgtype.UUID
+	Key      string
+	Scope    string
+	IsSystem bool
+	Name     string
+}
+
+type RoleCapability struct {
+	RoleID     pgtype.UUID
+	Capability string
+}
+
+type Session struct {
+	ID                pgtype.UUID
+	UserID            pgtype.UUID
+	TokenHash         []byte
+	App               string
+	MfaVerifiedAt     pgtype.Timestamptz
+	CreatedAt         pgtype.Timestamptz
+	LastSeenAt        pgtype.Timestamptz
+	IdleExpiresAt     pgtype.Timestamptz
+	AbsoluteExpiresAt pgtype.Timestamptz
+	RevokedAt         pgtype.Timestamptz
+	DeviceClass       pgtype.Text
+}
+
+type TotpFactor struct {
+	UserID          pgtype.UUID
+	SecretEncrypted []byte
+	EnrolledAt      pgtype.Timestamptz
+	LastUsedStep    pgtype.Int8
+}
+
+type User struct {
+	ID              pgtype.UUID
+	Email           string
+	EmailVerifiedAt pgtype.Timestamptz
+	PasswordHash    pgtype.Text
+	FullName        string
+	Phone           pgtype.Text
+	Kind            string
+	Status          string
+	UiLocale        string
+	LastLoginAt     pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
 }
