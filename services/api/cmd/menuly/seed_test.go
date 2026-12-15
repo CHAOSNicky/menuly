@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -10,16 +11,20 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 )
 
-func TestSeedRefusedInProduction(t *testing.T) {
-	// The refusal comes before any connection: the URL points nowhere.
-	cfg := config.Config{Env: config.EnvProduction, DatabaseURL: "postgres://nobody@127.0.0.1:1/none?sslmode=disable"}
-	var out bytes.Buffer
-	err := seed(context.Background(), cfg, []string{"e2e"}, &out)
-	if err == nil || !strings.Contains(err.Error(), "refused") {
-		t.Fatalf("want a refusal, got %v", err)
-	}
-	if out.Len() != 0 {
-		t.Errorf("printed %q", out.String())
+func TestSeedRefusedOutsideLocalAndTest(t *testing.T) {
+	for _, env := range []string{config.EnvProduction, "", "staging"} {
+		t.Run("env "+env, func(t *testing.T) {
+			// The refusal comes before any connection: the URL points nowhere.
+			cfg := config.Config{Env: env, DatabaseURL: "postgres://nobody@127.0.0.1:1/none?sslmode=disable"}
+			var out bytes.Buffer
+			err := seed(context.Background(), cfg, []string{"e2e"}, &out)
+			if !errors.Is(err, errSeedRefused) {
+				t.Fatalf("want errSeedRefused, got %v", err)
+			}
+			if out.Len() != 0 {
+				t.Errorf("printed %q", out.String())
+			}
+		})
 	}
 }
 
@@ -108,5 +113,32 @@ func TestSeedIdempotent(t *testing.T) {
 		if ok, err := identity.VerifyPassword(context.Background(), h, seedPassword); err != nil || !ok {
 			t.Errorf("a seeded password does not verify: %v", err)
 		}
+	}
+}
+
+// A seeded row that exists in another shape is a clear failure, not a silent
+// fixture that makes the journeys fail later.
+func TestSeedFailsOnConflictingExistingRows(t *testing.T) {
+	for _, tc := range []struct {
+		name, sql string
+		want      string
+	}{
+		{"disabled user", `INSERT INTO users (id, email, full_name, kind, status, password_hash) VALUES (gen_random_uuid(), 'owner@example.test', 'X', 'restaurant', 'disabled', 'x')`, "owner@example.test"},
+		{"user without a password", `INSERT INTO users (id, email, full_name, kind, status) VALUES (gen_random_uuid(), 'owner@example.test', 'X', 'restaurant', 'invited')`, "owner@example.test"},
+		{"restaurant of another kind", `INSERT INTO restaurants (id, slug, display_name, kind, status) VALUES (gen_random_uuid(), 'e2e-cafe', 'X', 'pilot', 'active')`, "e2e-cafe"},
+		{"user with another role", `WITH u AS (INSERT INTO users (id, email, full_name, kind, status, password_hash) VALUES (gen_random_uuid(), 'staff@example.test', 'X', 'restaurant', 'active', 'x') RETURNING id),
+			r AS (INSERT INTO restaurants (id, slug, display_name, kind, status) VALUES (gen_random_uuid(), 'e2e-cafe', 'E2E Cafe', 'test', 'active') RETURNING id)
+			INSERT INTO restaurant_memberships (id, restaurant_id, user_id, role_id, status)
+			SELECT gen_random_uuid(), r.id, u.id, (SELECT id FROM roles WHERE key = 'manager'), 'active' FROM u, r`, "staff"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newAdminEnv(t)
+			e.exec(tc.sql)
+			var out bytes.Buffer
+			err := seed(context.Background(), e.cfg, []string{"e2e"}, &out)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want a failure naming %q", err, tc.want)
+			}
+		})
 	}
 }

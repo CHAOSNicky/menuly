@@ -115,8 +115,12 @@ func seed(ctx context.Context, cfg config.Config, args []string, out io.Writer) 
 // returns its ID.
 func seedRestaurantRow(ctx context.Context, tx pgx.Tx, r seedRestaurant) (uuid.UUID, error) {
 	var id uuid.UUID
-	err := tx.QueryRow(ctx, `SELECT id FROM restaurants WHERE slug = $1`, r.slug).Scan(&id)
+	var kind string
+	err := tx.QueryRow(ctx, `SELECT id, kind FROM restaurants WHERE slug = $1`, r.slug).Scan(&id, &kind)
 	if err == nil {
+		if kind != "test" {
+			return uuid.Nil, fmt.Errorf("seed restaurant %s exists with kind %q, want \"test\": remove it or use another database", r.slug, kind)
+		}
 		return id, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
@@ -139,8 +143,13 @@ func seedUserRow(ctx context.Context, tx pgx.Tx, u seedUser, rid uuid.UUID) erro
 		kind = "restaurant"
 	}
 	var uid uuid.UUID
-	err := tx.QueryRow(ctx, `SELECT id FROM users WHERE email = $1`, u.email).Scan(&uid)
+	var status, existingKind string
+	var hasPassword bool
+	err := tx.QueryRow(ctx, `SELECT id, status, kind, password_hash IS NOT NULL FROM users WHERE email = $1`, u.email).Scan(&uid, &status, &existingKind, &hasPassword)
 	switch {
+	case err == nil && (status != "active" || !hasPassword || existingKind != kind):
+		return fmt.Errorf("seed user %s exists as a %s user with status %q (password set: %t), want an active %s user with a password: remove it or use another database",
+			u.email, existingKind, status, hasPassword, kind)
 	case errors.Is(err, pgx.ErrNoRows):
 		hash, err := identity.HashPassword(ctx, seedPassword)
 		if err != nil {
@@ -170,15 +179,16 @@ func seedUserRow(ctx context.Context, tx pgx.Tx, u seedUser, rid uuid.UUID) erro
 	return assertSeeded(ctx, tx, `SELECT count(*) FROM restaurant_memberships m JOIN roles r ON r.id = m.role_id WHERE m.user_id = $1 AND r.key = $2`, uid, u.role)
 }
 
-// assertSeeded fails when the system roles are missing (menuly migrate up
-// syncs them), which would otherwise leave a user without a role.
+// assertSeeded fails when the user does not hold exactly the seeded role: the
+// system roles are missing (menuly migrate up syncs them), or an existing user
+// holds another role.
 func assertSeeded(ctx context.Context, tx pgx.Tx, sql string, uid uuid.UUID, role string) error {
 	var n int
 	if err := tx.QueryRow(ctx, sql, uid, role).Scan(&n); err != nil {
 		return err
 	}
 	if n != 1 {
-		return fmt.Errorf("role %q is not assigned: run `menuly migrate up` first to sync the system roles", role)
+		return fmt.Errorf("role %q is not assigned to the seed user: run `menuly migrate up` first to sync the system roles, or remove the existing user's other role", role)
 	}
 	return nil
 }
