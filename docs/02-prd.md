@@ -173,7 +173,7 @@ Requirements: uploads become draft imports; verbatim source values kept; human r
 **AC**
 - Approving a revision changes nothing on the public menu until an internal user publishes.
 - An external approval without evidence, or with the recorder as approver, is rejected.
-- An external approval of a revision that sets or changes dietary or allergen data is rejected.
+- An approval on behalf of the restaurant, by the Platform Owner or a Menuly Admin, of a revision that sets or changes dietary or allergen data is refused without evidence of the restaurant's agreement. **[C]** D-101
 - Editing an approved revision creates a new draft; the approval does not carry over.
 
 ### E7 — Photography and media operations — Thin release: **Yes** **[C]** D-66

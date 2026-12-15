@@ -31,7 +31,7 @@
 - **Role** — a named set of capabilities: restaurant roles Owner, Manager, Staff; internal roles Platform Owner, Menuly Admin, Photographer, Support. **[C]** D-41, D-41a
 - **Fast-update field** — price entries, availability, unavailable display mode, visibility of baseline items and tax display; public through fast updates. **[C]** D-63, D-44
 - **Offer** — a display-only discount on an item: original price, offer price, optional validity dates; governed content; hidden automatically after it expires. **[C]** D-20. An offer is attached to one price entry by that entry's ID, not by its position **[R]**.
-- **Dietary class and attributes** — veg, non-veg or egg; plus "Jain-friendly" and "Vegan" attributes set only on restaurant confirmation. **[C]** D-16
+- **Dietary class and attributes** — veg, non-veg or egg; plus "Jain-friendly" and "Vegan" attributes set only on restaurant confirmation, recorded by the restaurant's approval or by an internal approval on its behalf with evidence. **[C]** D-16, D-101
 - **Governed content** — content needing approval before publication: item name, description, ingredients, dietary/allergen information, portion, photographs, translations, branding. The Owner or a Manager approves, or the Platform Owner or a Menuly Admin on their behalf with evidence of the restaurant's agreement; translations in languages the restaurant did not select are approved by Menuly. **[C]** D-10, D-51, D-101
 - **Canonical language** — English; Kannada, Hindi and Tamil are translations of it. **[C]** D-17
 - **Outdated translation** — a translation whose English source changed; it must be re-approved before publication, and English is shown meanwhile. **[C]** D-17, D-18
@@ -198,7 +198,7 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Approve photos, including AI-generated images (D-99) | ✓ | ✓ | ✗ |
 | See photo source tags, the "AI image" badge and the list of items without an original photo (D-99) | ✓ | ✓ | ✓ |
 | Confirm usage rights for restaurant-supplied photos, with evidence (D-22) | ✓ | ✓ | ✗ |
-| Set "Jain-friendly" / "Vegan" attributes (approval of governed content, D-16) | ✓ | ✓ | ✗ |
+| Set "Jain-friendly" / "Vegan" attributes (approval of governed content, D-16, D-101) | ✓ | ✓ | ✗ |
 | Choose dashboard UI language (English / Kannada, D-28): a per-user setting of every signed-in user, internal users included, not a capability (D-101) | ✓ | ✓ | ✓ |
 | Download QR | ✓ | ✓ | ✓ |
 | Manage members (invite, change roles, remove; never the Owner, D-41) | ✓ | ✓ | ✗ |
