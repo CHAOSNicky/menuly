@@ -857,7 +857,10 @@ export interface components {
          * @description `csrf`: an unsafe request without the exact `Origin` or the right
          *     `X-Menuly-CSRF`; `forbidden_capability`: the user's role lacks the
          *     route's capability; `restaurant_access_closed`: the restaurant's
-         *     dashboard access is closed (D-04, D-31).
+         *     dashboard access is closed (D-04, D-31); `restaurant_read_only`: the
+         *     restaurant's dashboard access is read-only and the request is an
+         *     unsafe method (D-04); it is answered after the 404 check and before
+         *     the capability check.
          */
         Forbidden: {
             headers: {
@@ -866,7 +869,7 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
-                    code?: "csrf" | "forbidden_capability" | "restaurant_access_closed";
+                    code?: "csrf" | "forbidden_capability" | "restaurant_access_closed" | "restaurant_read_only";
                 };
             };
         };
@@ -882,7 +885,7 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
-                    code?: "owner_protected" | "csrf" | "forbidden_capability" | "restaurant_access_closed";
+                    code?: "owner_protected" | "csrf" | "forbidden_capability" | "restaurant_access_closed" | "restaurant_read_only";
                 };
             };
         };

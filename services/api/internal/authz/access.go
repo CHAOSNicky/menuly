@@ -103,6 +103,7 @@ var (
 	errCSRF            = refusal{http.StatusForbidden, "csrf"}
 	errNotFound        = refusal{http.StatusNotFound, "not_found"}
 	errAccessClosed    = refusal{http.StatusForbidden, "restaurant_access_closed"}
+	errReadOnly        = refusal{http.StatusForbidden, "restaurant_read_only"}
 	errForbiddenCap    = refusal{http.StatusForbidden, "forbidden_capability"}
 )
 
@@ -272,7 +273,11 @@ func restaurantID(r *http.Request) (uuid.UUID, error) {
 
 // restaurantAccess resolves {rid} for a restaurant user: an active membership
 // (read through restaurant_memberships.self_read), the restaurant's dashboard
-// access not 'none', then the capability from the membership's role.
+// access not 'none', a read-only restaurant refusing unsafe methods (D-04:
+// every restaurant role is read-only then), then the capability from the
+// membership's role. The read-only check comes after the 404 check, so
+// another restaurant's ID is never told apart, and before the capability
+// check.
 func (m *Middleware) restaurantAccess(ctx context.Context, r *http.Request, p *Principal, c Capability) error {
 	rid, err := restaurantID(r)
 	if err != nil {
@@ -299,6 +304,9 @@ GROUP BY r.dashboard_access, ro.key`, p.UserID, rid).Scan(&access, &role, &caps)
 	}
 	if access == "none" {
 		return errAccessClosed
+	}
+	if access == "read_only" && unsafeMethod(r.Method) {
+		return errReadOnly
 	}
 	p.RestaurantID = rid
 	p.RoleKeys = []string{role}

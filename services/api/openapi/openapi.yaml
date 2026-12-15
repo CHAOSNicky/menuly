@@ -1129,7 +1129,10 @@ components:
         `csrf`: an unsafe request without the exact `Origin` or the right
         `X-Menuly-CSRF`; `forbidden_capability`: the user's role lacks the
         route's capability; `restaurant_access_closed`: the restaurant's
-        dashboard access is closed (D-04, D-31).
+        dashboard access is closed (D-04, D-31); `restaurant_read_only`: the
+        restaurant's dashboard access is read-only and the request is an
+        unsafe method (D-04); it is answered after the 404 check and before
+        the capability check.
       content:
         application/problem+json:
           schema:
@@ -1137,7 +1140,7 @@ components:
               - $ref: "#/components/schemas/Problem"
               - properties:
                   code:
-                    enum: [csrf, forbidden_capability, restaurant_access_closed]
+                    enum: [csrf, forbidden_capability, restaurant_access_closed, restaurant_read_only]
     MemberForbidden:
       description: |
         `owner_protected`: the Owner's membership is never changed or removed
@@ -1150,7 +1153,7 @@ components:
               - $ref: "#/components/schemas/Problem"
               - properties:
                   code:
-                    enum: [owner_protected, csrf, forbidden_capability, restaurant_access_closed]
+                    enum: [owner_protected, csrf, forbidden_capability, restaurant_access_closed, restaurant_read_only]
     InternalUserConflict:
       description: |
         `platform_owner_minimum`: the change would leave fewer than two active

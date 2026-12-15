@@ -390,6 +390,15 @@ func TestRestaurantAccess(t *testing.T) {
 	want(t, "closed dashboard access", get(owner, restC.String()), http.StatusForbidden, "restaurant_access_closed")
 	want(t, "member without the capability", get(staff, restA.String()), http.StatusForbidden, "forbidden_capability")
 	want(t, "read-only access passes the middleware", get(owner, restD.String()), http.StatusOK, "")
+	post := func(u uuid.UUID, rid string) *httptest.ResponseRecorder {
+		return e.send(e.session(u, identity.AppRestaurant, false), http.MethodPost, strings.Replace(probeRestaurant, "{rid}", rid, 1), nil)
+	}
+	// A read-only restaurant refuses every unsafe method (D-04), after the
+	// 404 check and before the capability check.
+	want(t, "unsafe method on a read-only restaurant", post(owner, restD.String()), http.StatusForbidden, "restaurant_read_only")
+	want(t, "unsafe method on a full restaurant", post(owner, restA.String()), http.StatusOK, "")
+	want(t, "unsafe method on a closed restaurant", post(owner, restC.String()), http.StatusForbidden, "restaurant_access_closed")
+	want(t, "unsafe method without membership", post(nobody, restD.String()), http.StatusNotFound, "not_found")
 
 	rec := get(owner, restA.String())
 	want(t, "owner", rec, http.StatusOK, "")

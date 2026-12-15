@@ -134,6 +134,8 @@ request
  → tenant resolution: /api/restaurants/{rid}/...
      · restaurant user: active membership(user, rid), and the restaurant's dashboard access not closed
        (recovery period ended or churned → paused notice only, D-04, D-31)
+     · restaurant user, dashboard access read-only: unsafe methods answer 403 `restaurant_read_only`
+       (every restaurant role is read-only, D-04), after the 404 check and before the capability check
      · internal user: internal access policy (currently "all restaurants"; "assigned only" supported)
      · no access → 404
  → capability check, e.g. catalog.price.update, content.approve, publishing.publish

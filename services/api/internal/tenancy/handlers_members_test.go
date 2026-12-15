@@ -521,3 +521,31 @@ func testLogSink() io.Writer {
 	}
 	return io.Discard
 }
+
+// A paused restaurant (dashboard_access read_only, D-04) lets every role read
+// and none change: each unsafe member route answers 403 restaurant_read_only,
+// and nothing is written. Reading still works.
+func TestReadOnlyRestaurantRefusesEveryUnsafeMemberRoute(t *testing.T) {
+	e := newMemberEnv(t)
+	_, _, mgr := e.restaurantUser(restA, "manager")
+	_, staffM, _ := e.restaurantUser(restA, "staff")
+	e.exec(`UPDATE restaurants SET dashboard_access = 'read_only', dashboard_access_reason = 'paid_lapse' WHERE id = $1`, restA)
+
+	expect(t, "list", e.send(mgr, http.MethodGet, membersPath(restA), nil), http.StatusOK, "")
+	expect(t, "invite", e.send(mgr, http.MethodPost, membersPath(restA),
+		map[string]any{"email": "new@example.test", "full_name": "New Person", "role": "staff"}), http.StatusForbidden, "restaurant_read_only")
+	expect(t, "change role", e.send(mgr, http.MethodPatch, memberPath(restA, staffM),
+		map[string]any{"role": "manager", "version": 1}), http.StatusForbidden, "restaurant_read_only")
+	expect(t, "remove", e.send(mgr, http.MethodDelete, memberPath(restA, staffM), nil), http.StatusForbidden, "restaurant_read_only")
+	if role, _, status, version := e.membership(staffM); role != "staff" || status != "active" || version != 1 {
+		t.Errorf("a refused change touched the membership: %s %s v%d", role, status, version)
+	}
+	if n := e.count(`SELECT count(*) FROM users WHERE email = 'new@example.test'`); n != 0 {
+		t.Errorf("a refused invitation created %d users", n)
+	}
+	// An unknown member still answers 404 before the read-only check: the 404
+	// check comes first, so another restaurant's ID is not told apart.
+	_, _, otherC := e.restaurantUser(restB, "manager")
+	expect(t, "another restaurant", e.send(otherC, http.MethodPost, membersPath(restA),
+		map[string]any{"email": "new@example.test", "full_name": "New Person", "role": "staff"}), http.StatusNotFound, "not_found")
+}
