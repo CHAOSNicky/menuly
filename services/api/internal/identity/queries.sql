@@ -195,3 +195,39 @@ WHERE token_hash = @token_hash AND user_id = @user_id AND purpose = 'password_re
 -- Ends every other live reset token of the user.
 UPDATE auth_tokens SET used_at = @now
 WHERE user_id = @user_id AND purpose = 'password_reset' AND used_at IS NULL;
+
+-- name: InvitationToken :one
+-- The live invitation token with its user.
+SELECT t.id, t.user_id, t.membership_ids, t.created_at, u.kind, u.status
+FROM auth_tokens t
+JOIN users u ON u.id = t.user_id
+WHERE t.token_hash = @token_hash AND t.purpose = 'invitation'
+  AND t.used_at IS NULL AND t.expires_at > @now;
+
+-- name: UseInvitationToken :execrows
+-- An invitation token works once: of two uses, only one updates the row.
+UPDATE auth_tokens SET used_at = @now
+WHERE id = @id AND purpose = 'invitation' AND used_at IS NULL AND expires_at > @now;
+
+-- name: InvitedMemberships :many
+-- The still invited memberships of a token, read through
+-- restaurant_memberships.self_read (app.user_id set).
+SELECT m.id, m.restaurant_id, ro.key AS role
+FROM restaurant_memberships m
+JOIN roles ro ON ro.id = m.role_id
+WHERE m.id = ANY (@ids::uuid[]) AND m.user_id = @user_id AND m.status = 'invited'
+ORDER BY m.restaurant_id, m.id;
+
+-- name: ActivateMembership :execrows
+-- Needs app.restaurant_id set to the membership's restaurant.
+UPDATE restaurant_memberships
+SET status = 'active', version = version + 1, updated_at = @now
+WHERE id = @id AND restaurant_id = @restaurant_id AND user_id = @user_id AND status = 'invited';
+
+-- name: ActivateInvitedUser :exec
+-- The invitation link proves the email: the user becomes active with the
+-- password they chose, and the name they gave if any.
+UPDATE users
+SET password_hash = @password_hash, full_name = coalesce(sqlc.narg('full_name')::text, full_name),
+    status = 'active', email_verified_at = @now, updated_at = @now
+WHERE id = @id AND status = 'invited';

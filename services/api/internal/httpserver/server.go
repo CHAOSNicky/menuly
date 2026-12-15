@@ -114,13 +114,33 @@ func APIRoutes(d Deps) (Routes, error) {
 	cfg.App = identity.AppRestaurant
 	routes.App = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.App, cfg, enqueue)
+	members := &tenancy.MemberHandlers{Members: &tenancy.Members{Pool: cfg.Pool, EnqueueAuthEmail: enqueue}}
+	memberRoutes(routes.App, members)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
+	ownershipRoutes(routes.Admin, members)
 	if d.Pools != nil && d.Pools.Public != nil {
 		routes.TLSAllowed = tenancy.NewTLSAllowed(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
 	}
 	return routes, nil
+}
+
+// memberRoutes declares the member endpoints of the restaurant dashboard.
+func memberRoutes(rs *authz.Routes, h *tenancy.MemberHandlers) {
+	manage := authz.Rule{Access: authz.Restaurant, Capability: authz.MembersManage}
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/members", manage, http.HandlerFunc(h.List))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/members", manage, http.HandlerFunc(h.Invite))
+	rs.Handle(http.MethodPatch, "/api/restaurants/{rid}/members/{mid}", manage, http.HandlerFunc(h.ChangeRole))
+	rs.Handle(http.MethodDelete, "/api/restaurants/{rid}/members/{mid}", manage, http.HandlerFunc(h.Remove))
+}
+
+// ownershipRoutes declares the ownership transfer of the admin dashboard: an
+// internal user who reaches the restaurant (D-08) and holds
+// members.ownership_transfer.
+func ownershipRoutes(rs *authz.Routes, h *tenancy.MemberHandlers) {
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/ownership-transfer",
+		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.MembersOwnershipTransfer}, http.HandlerFunc(h.TransferOwnership))
 }
 
 // authRoutes declares the /api/auth/* endpoints of one group.
@@ -136,6 +156,8 @@ func authRoutes(rs *authz.Routes, cfg authz.Config, enqueue identity.EnqueueAuth
 	rs.Handle(http.MethodPost, "/api/auth/password", authz.Rule{Access: authz.Session}, http.HandlerFunc(a.ChangePassword))
 	rs.Handle(http.MethodPost, "/api/auth/password-reset", authz.Rule{Access: authz.Public,
 		Reason: "password reset request: the user cannot log in"}, http.HandlerFunc(a.RequestPasswordReset))
+	rs.Handle(http.MethodPost, "/api/auth/invitations/accept", authz.Rule{Access: authz.Public,
+		Reason: "invitation: the emailed token, not a session, authorises it"}, http.HandlerFunc(a.AcceptInvitation))
 	rs.Handle(http.MethodPost, "/api/auth/password-reset/complete", authz.Rule{Access: authz.Public,
 		Reason: "password reset: the emailed token, not a session, authorises it"}, http.HandlerFunc(a.CompletePasswordReset))
 	rs.Handle(http.MethodPut, "/api/auth/me/ui-locale", authz.Rule{Access: authz.Session}, http.HandlerFunc(a.SetUILocale))

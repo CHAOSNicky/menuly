@@ -1,0 +1,158 @@
+package identity
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/httpx"
+	"github.com/chaosnicky/menuly/services/api/internal/identity/store"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+)
+
+// maxFullName is the longest full name in characters (users.full_name).
+const maxFullName = 120
+
+// InviteKey is the throttle key of the invitation attempts of one client IP
+// (IPPrefixHash). The token is the only secret of the request and the account
+// is not known before it is checked, so failed attempts count per IP.
+func InviteKey(ipHash string) string { return "invite:" + ipHash }
+
+// AcceptInvitation activates the memberships of an invitation (POST
+// /api/auth/invitations/accept). The invitee opens the emailed link, whose
+// fragment holds the token, and the page posts it here. A new user chooses a
+// password and may correct their name; a user who already has an account
+// keeps it, and a password in the request is ignored. The token works once,
+// within 7 days (D-100), and its memberships must still be invited (a removed
+// member's link is dead). The user then logs in.
+//
+// The attempt is reserved before the token is checked and released only when
+// the token was right.
+func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var in struct {
+		Token    *string `json:"token"`
+		Password *string `json:"password"`
+		FullName *string `json:"full_name"`
+	}
+	if err := decode(w, r, &in); err != nil || in.Token == nil ||
+		tooLong(*in.Token, maxTokenInput) || (in.Password != nil && tooLong(*in.Password, maxPasswordInput)) ||
+		(in.FullName != nil && (strings.TrimSpace(*in.FullName) == "" || tooLong(*in.FullName, maxFullName))) {
+		badRequest(w, r)
+		return
+	}
+	now := h.Sessions.now()
+	att, err := h.Throttle.Reserve(ctx, h.Pool, InviteKey(IPPrefixHash(h.Keys, httpx.ClientIP(r))), IPKey(IPPrefixHash(h.Keys, httpx.ClientIP(r))), now)
+	if err != nil {
+		if errors.Is(err, ErrThrottled) {
+			httpx.WriteStatus(w, r, http.StatusTooManyRequests, "throttled")
+			return
+		}
+		httpx.WriteError(w, r, err)
+		return
+	}
+
+	tokenHash := HashToken(*in.Token)
+	t, err := store.New(h.Pool).InvitationToken(ctx, store.InvitationTokenParams{TokenHash: tokenHash, Now: ts(now)})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows), err == nil && (t.Kind != h.userKind() || t.Status == "disabled"):
+		h.invalidInvitation(w, r)
+		return
+	case err != nil:
+		httpx.WriteError(w, r, fmt.Errorf("load invitation: %w", err))
+		return
+	}
+	// A user without a password chooses one; an existing account keeps its own.
+	existing := t.Status == "active"
+	var newHash string
+	if !existing {
+		if in.Password == nil {
+			badRequest(w, r)
+			return
+		}
+		if err := ValidatePassword(*in.Password); err != nil {
+			httpx.WriteError(w, r, apperr.Invalid("validation", map[string]string{"password": "length"}))
+			return
+		}
+		if newHash, err = hashPassword(*in.Password); err != nil {
+			httpx.WriteError(w, r, fmt.Errorf("hash password: %w", err))
+			return
+		}
+	}
+
+	err = db.InTenantTx(ctx, h.Pool, db.Scope{UserID: t.UserID}, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		// Of two uses of one token, only one updates the row.
+		n, err := q.UseInvitationToken(ctx, store.UseInvitationTokenParams{Now: ts(now), ID: t.ID})
+		if err != nil {
+			return fmt.Errorf("use invitation token: %w", err)
+		}
+		if n != 1 {
+			return errInvalidToken
+		}
+		ms, err := q.InvitedMemberships(ctx, store.InvitedMembershipsParams{Ids: t.MembershipIds, UserID: t.UserID})
+		if err != nil {
+			return fmt.Errorf("load invited memberships: %w", err)
+		}
+		if len(ms) == 0 {
+			return errInvalidToken // every membership was removed or is already active
+		}
+		if !existing {
+			var name pgtype.Text
+			if in.FullName != nil {
+				name = textOf(strings.TrimSpace(*in.FullName))
+			}
+			if err := q.ActivateInvitedUser(ctx, store.ActivateInvitedUserParams{PasswordHash: textOf(newHash), FullName: name, Now: ts(now), ID: t.UserID}); err != nil {
+				return fmt.Errorf("activate user: %w", err)
+			}
+		}
+		actor := audit.Actor{Kind: t.Kind, UserID: t.UserID, DeviceClass: DeviceClass(r.UserAgent())}
+		since := int64(now.Sub(t.CreatedAt.Time).Seconds())
+		for _, m := range ms {
+			// Each membership is changed, and its event recorded, in its own
+			// restaurant's scope.
+			if err := setRestaurant(ctx, tx, m.RestaurantID.String()); err != nil {
+				return err
+			}
+			n, err := q.ActivateMembership(ctx, store.ActivateMembershipParams{Now: ts(now), ID: m.ID, RestaurantID: m.RestaurantID, UserID: t.UserID})
+			if err != nil {
+				return fmt.Errorf("activate membership: %w", err)
+			}
+			if n != 1 {
+				return fmt.Errorf("activate membership: %d rows", n)
+			}
+			actor.Role = m.Role
+			actx := audit.WithSource(audit.WithActor(ctx, actor), string(h.App))
+			if _, err := audit.Record(actx, tx, audit.Event{Name: "user.invitation_accepted", RestaurantID: m.RestaurantID,
+				TargetType: "user", TargetID: t.UserID,
+				Payload: map[string]any{"invitation_id": t.ID.String(), "seconds_since_invite": max(since, 0)}}); err != nil {
+				return err
+			}
+		}
+		if err := setRestaurant(ctx, tx, ""); err != nil {
+			return err
+		}
+		return att.Release(ctx, tx)
+	})
+	if errors.Is(err, errInvalidToken) {
+		h.invalidInvitation(w, r)
+		return
+	}
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	h.authLogger(r).InfoContext(ctx, "invitation accepted", "user_id", t.UserID.String(), "auth_id", t.ID.String())
+	writeJSON(w, http.StatusOK, map[string]any{"existing_account": existing})
+}
+
+func (h *AuthHandlers) invalidInvitation(w http.ResponseWriter, r *http.Request) {
+	h.authLogger(r).InfoContext(r.Context(), "invitation refused: invalid token")
+	httpx.WriteStatus(w, r, http.StatusBadRequest, "invalid_token")
+}

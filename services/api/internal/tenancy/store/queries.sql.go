@@ -7,7 +7,389 @@ package store
 
 import (
 	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const currentOwner = `-- name: CurrentOwner :one
+SELECT id, user_id, version FROM restaurant_memberships
+WHERE restaurant_id = $1 AND is_owner AND status = 'active'
+`
+
+type CurrentOwnerRow struct {
+	ID      uuid.UUID
+	UserID  uuid.UUID
+	Version int32
+}
+
+func (q *Queries) CurrentOwner(ctx context.Context, restaurantID uuid.UUID) (CurrentOwnerRow, error) {
+	row := q.db.QueryRow(ctx, currentOwner, restaurantID)
+	var i CurrentOwnerRow
+	err := row.Scan(&i.ID, &i.UserID, &i.Version)
+	return i, err
+}
+
+const demoteOwner = `-- name: DemoteOwner :execrows
+UPDATE restaurant_memberships
+SET is_owner = false, role_id = $1, version = version + 1, updated_at = $2
+WHERE id = $3 AND restaurant_id = $4 AND is_owner AND status = 'active' AND version = $5
+`
+
+type DemoteOwnerParams struct {
+	RoleID       uuid.UUID
+	Now          pgtype.Timestamptz
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	Version      int32
+}
+
+// The current Owner becomes the given role (a Manager), if the caller saw
+// the current version.
+func (q *Queries) DemoteOwner(ctx context.Context, arg DemoteOwnerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, demoteOwner,
+		arg.RoleID,
+		arg.Now,
+		arg.ID,
+		arg.RestaurantID,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const expireMembershipInvitations = `-- name: ExpireMembershipInvitations :exec
+UPDATE auth_tokens SET expires_at = $1
+WHERE purpose = 'invitation' AND used_at IS NULL AND expires_at > $1 AND $2::uuid = ANY (membership_ids)
+`
+
+type ExpireMembershipInvitationsParams struct {
+	Now          pgtype.Timestamptz
+	MembershipID uuid.UUID
+}
+
+// Ends the live invitation links of a membership, so only the newest works.
+func (q *Queries) ExpireMembershipInvitations(ctx context.Context, arg ExpireMembershipInvitationsParams) error {
+	_, err := q.db.Exec(ctx, expireMembershipInvitations, arg.Now, arg.MembershipID)
+	return err
+}
+
+const insertInvitationToken = `-- name: InsertInvitationToken :exec
+INSERT INTO auth_tokens (id, user_id, purpose, membership_ids, expires_at, created_at)
+VALUES ($1, $2, 'invitation', $3::uuid[], $4, $5)
+`
+
+type InsertInvitationTokenParams struct {
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	MembershipIds []uuid.UUID
+	ExpiresAt     pgtype.Timestamptz
+	Now           pgtype.Timestamptz
+}
+
+// An invitation token without its hash: the notify.auth_email job mints it.
+func (q *Queries) InsertInvitationToken(ctx context.Context, arg InsertInvitationTokenParams) error {
+	_, err := q.db.Exec(ctx, insertInvitationToken,
+		arg.ID,
+		arg.UserID,
+		arg.MembershipIds,
+		arg.ExpiresAt,
+		arg.Now,
+	)
+	return err
+}
+
+const insertInvitedMembership = `-- name: InsertInvitedMembership :exec
+INSERT INTO restaurant_memberships (id, restaurant_id, user_id, role_id, is_owner, status, invited_by, created_at, updated_at)
+VALUES ($1, $2, $3, $4, false, 'invited', $5, $6, $6)
+`
+
+type InsertInvitedMembershipParams struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	UserID       uuid.UUID
+	RoleID       uuid.UUID
+	InvitedBy    uuid.NullUUID
+	Now          pgtype.Timestamptz
+}
+
+func (q *Queries) InsertInvitedMembership(ctx context.Context, arg InsertInvitedMembershipParams) error {
+	_, err := q.db.Exec(ctx, insertInvitedMembership,
+		arg.ID,
+		arg.RestaurantID,
+		arg.UserID,
+		arg.RoleID,
+		arg.InvitedBy,
+		arg.Now,
+	)
+	return err
+}
+
+const insertInvitedUser = `-- name: InsertInvitedUser :exec
+INSERT INTO users (id, email, full_name, kind, status, created_at, updated_at)
+VALUES ($1, $2::text, $3, 'restaurant', 'invited', $4, $4)
+`
+
+type InsertInvitedUserParams struct {
+	ID       uuid.UUID
+	Email    string
+	FullName string
+	Now      pgtype.Timestamptz
+}
+
+// A user who has not accepted yet: no password, status 'invited'.
+func (q *Queries) InsertInvitedUser(ctx context.Context, arg InsertInvitedUserParams) error {
+	_, err := q.db.Exec(ctx, insertInvitedUser,
+		arg.ID,
+		arg.Email,
+		arg.FullName,
+		arg.Now,
+	)
+	return err
+}
+
+const listMembers = `-- name: ListMembers :many
+SELECT m.id, m.user_id, u.email, u.full_name, ro.key AS role, m.is_owner, m.status, m.version, m.created_at
+FROM restaurant_memberships m
+JOIN users u ON u.id = m.user_id
+JOIN roles ro ON ro.id = m.role_id
+WHERE m.restaurant_id = $1 AND m.status <> 'removed'
+ORDER BY m.is_owner DESC, u.full_name, m.id
+`
+
+type ListMembersRow struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	Email     string
+	FullName  string
+	Role      string
+	IsOwner   bool
+	Status    string
+	Version   int32
+	CreatedAt pgtype.Timestamptz
+}
+
+// The members of a restaurant that are active or invited.
+func (q *Queries) ListMembers(ctx context.Context, restaurantID uuid.UUID) ([]ListMembersRow, error) {
+	rows, err := q.db.Query(ctx, listMembers, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMembersRow
+	for rows.Next() {
+		var i ListMembersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.Email,
+			&i.FullName,
+			&i.Role,
+			&i.IsOwner,
+			&i.Status,
+			&i.Version,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRestaurantMembers = `-- name: LockRestaurantMembers :exec
+SELECT pg_advisory_xact_lock(hashtextextended('members:' || ($1::uuid)::text, 0))
+`
+
+// Serializes the member changes of one restaurant until the transaction ends.
+// A row lock cannot do it alone: an invitation inserts a row. A waiting change
+// reads the rows as the earlier one left them (each statement takes a new
+// snapshot).
+func (q *Queries) LockRestaurantMembers(ctx context.Context, restaurantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockRestaurantMembers, restaurantID)
+	return err
+}
+
+const memberByID = `-- name: MemberByID :one
+SELECT m.id, m.user_id, m.is_owner, m.status, m.version, ro.key AS role
+FROM restaurant_memberships m
+JOIN roles ro ON ro.id = m.role_id
+WHERE m.id = $1 AND m.restaurant_id = $2
+`
+
+type MemberByIDParams struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+}
+
+type MemberByIDRow struct {
+	ID      uuid.UUID
+	UserID  uuid.UUID
+	IsOwner bool
+	Status  string
+	Version int32
+	Role    string
+}
+
+func (q *Queries) MemberByID(ctx context.Context, arg MemberByIDParams) (MemberByIDRow, error) {
+	row := q.db.QueryRow(ctx, memberByID, arg.ID, arg.RestaurantID)
+	var i MemberByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.IsOwner,
+		&i.Status,
+		&i.Version,
+		&i.Role,
+	)
+	return i, err
+}
+
+const memberByUser = `-- name: MemberByUser :one
+SELECT m.id, m.is_owner, m.status
+FROM restaurant_memberships m
+WHERE m.restaurant_id = $1 AND m.user_id = $2
+`
+
+type MemberByUserParams struct {
+	RestaurantID uuid.UUID
+	UserID       uuid.UUID
+}
+
+type MemberByUserRow struct {
+	ID      uuid.UUID
+	IsOwner bool
+	Status  string
+}
+
+func (q *Queries) MemberByUser(ctx context.Context, arg MemberByUserParams) (MemberByUserRow, error) {
+	row := q.db.QueryRow(ctx, memberByUser, arg.RestaurantID, arg.UserID)
+	var i MemberByUserRow
+	err := row.Scan(&i.ID, &i.IsOwner, &i.Status)
+	return i, err
+}
+
+const promoteToOwner = `-- name: PromoteToOwner :execrows
+UPDATE restaurant_memberships
+SET is_owner = true, role_id = $1, version = version + 1, updated_at = $2
+WHERE restaurant_id = $3 AND user_id = $4 AND status = 'active' AND NOT is_owner
+`
+
+type PromoteToOwnerParams struct {
+	RoleID       uuid.UUID
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	UserID       uuid.UUID
+}
+
+func (q *Queries) PromoteToOwner(ctx context.Context, arg PromoteToOwnerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, promoteToOwner,
+		arg.RoleID,
+		arg.Now,
+		arg.RestaurantID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reinviteMembership = `-- name: ReinviteMembership :execrows
+UPDATE restaurant_memberships
+SET status = 'invited', role_id = $1, invited_by = $2, version = version + 1, updated_at = $3
+WHERE id = $4 AND restaurant_id = $5 AND NOT is_owner AND status IN ('invited', 'removed')
+`
+
+type ReinviteMembershipParams struct {
+	RoleID       uuid.UUID
+	InvitedBy    uuid.NullUUID
+	Now          pgtype.Timestamptz
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+}
+
+// Invites a removed or still invited member again, with a role. Never the Owner.
+func (q *Queries) ReinviteMembership(ctx context.Context, arg ReinviteMembershipParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reinviteMembership,
+		arg.RoleID,
+		arg.InvitedBy,
+		arg.Now,
+		arg.ID,
+		arg.RestaurantID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const removeMember = `-- name: RemoveMember :execrows
+UPDATE restaurant_memberships
+SET status = 'removed', version = version + 1, updated_at = $1
+WHERE id = $2 AND restaurant_id = $3 AND NOT is_owner AND status <> 'removed'
+`
+
+type RemoveMemberParams struct {
+	Now          pgtype.Timestamptz
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+}
+
+func (q *Queries) RemoveMember(ctx context.Context, arg RemoveMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeMember, arg.Now, arg.ID, arg.RestaurantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const restaurantRoleID = `-- name: RestaurantRoleID :one
+SELECT id FROM roles WHERE key = $1::text AND scope = 'restaurant'
+`
+
+// The ID of a restaurant role by its key (data: the key is an argument).
+func (q *Queries) RestaurantRoleID(ctx context.Context, key string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, restaurantRoleID, key)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const setMemberRole = `-- name: SetMemberRole :execrows
+UPDATE restaurant_memberships
+SET role_id = $1, version = version + 1, updated_at = $2
+WHERE id = $3 AND restaurant_id = $4 AND version = $5 AND NOT is_owner AND status <> 'removed'
+`
+
+type SetMemberRoleParams struct {
+	RoleID       uuid.UUID
+	Now          pgtype.Timestamptz
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	Version      int32
+}
+
+// Changes the role of a member who is not the Owner, if the caller saw the
+// current version.
+func (q *Queries) SetMemberRole(ctx context.Context, arg SetMemberRoleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setMemberRole,
+		arg.RoleID,
+		arg.Now,
+		arg.ID,
+		arg.RestaurantID,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
 
 const slugKnown = `-- name: SlugKnown :one
 SELECT COALESCE(
@@ -23,4 +405,22 @@ func (q *Queries) SlugKnown(ctx context.Context, slug string) (bool, error) {
 	var known bool
 	err := row.Scan(&known)
 	return known, err
+}
+
+const userByEmail = `-- name: UserByEmail :one
+SELECT id, kind, status FROM users WHERE email = $1
+`
+
+type UserByEmailRow struct {
+	ID     uuid.UUID
+	Kind   string
+	Status string
+}
+
+// The email column is citext: the match ignores case.
+func (q *Queries) UserByEmail(ctx context.Context, email string) (UserByEmailRow, error) {
+	row := q.db.QueryRow(ctx, userByEmail, email)
+	var i UserByEmailRow
+	err := row.Scan(&i.ID, &i.Kind, &i.Status)
+	return i, err
 }

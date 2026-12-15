@@ -236,7 +236,7 @@ Postgres-backed queue (River) **[R]**: transactional enqueue, retries, unique/de
 | `media.renditions` | Photo version approved; branding image approved |
 | `publishing.full_publish` | Publisher confirms (runs build + copy + render) |
 | `publishing.fast_render` | Price/availability change (unique per restaurant, 5 s debounce) |
-| `notify.auth_email` | A password reset request or an invitation (built for resets **[R]**): the API writes an `auth_tokens` row without a hash and enqueues `{token_id}` in the same transaction; the job mints the token, stores only its SHA-256 and commits, then sends the link (`https://app.<domain>/…` for restaurant users, `https://admin.<domain>/…` for internal users, the token in the fragment) in the user's `ui_locale` (invitations in English, then Kannada), sets `sent_at` and records `email.sent`. A retry mints a new token, so an earlier link stops working; a token already sent, used or expired is skipped. Unique by token. SMTP to Mailpit locally, SES through the instance role in production |
+| `notify.auth_email` | A password reset request or an invitation (built): the API writes an `auth_tokens` row without a hash and enqueues `{token_id}` in the same transaction; the job mints the token, stores only its SHA-256 and commits, then sends the link (`https://app.<domain>/…` for restaurant users, `https://admin.<domain>/…` for internal users, the token in the fragment) in the user's `ui_locale` (invitations in English, then Kannada), sets `sent_at` and records `email.sent`. A retry mints a new token, so an earlier link stops working; a token already sent, used or expired is skipped. Unique by token. SMTP to Mailpit locally, SES through the instance role in production |
 | `notify.email` | Review requests |
 | `notify.price_digest` | Daily 07:00 IST **[R]**: emails each Owner the previous day's price changes made by anyone else (Staff, Managers and the Menuly team: Support, Menuly Admin, Platform Owner), read from the audit log; nothing sent when there were none (**[C]** D-41) |
 | `ops.propagation_probe` | Hourly |
@@ -278,9 +278,9 @@ REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers 
 
 | Area | Example endpoints (thin release) |
 |---|---|
-| Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`, `POST /api/auth/password`, `PUT /api/auth/me/ui-locale`, `POST /api/auth/totp/enrolment` (at `app.` the current password in the body), `POST /api/auth/totp/enrolment/confirm`, `POST /api/auth/totp/verify`, `POST /api/auth/password-reset`, `POST /api/auth/password-reset/complete` (token in the body) (built); `POST /api/auth/invitations/accept` (token in the body) |
+| Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`, `POST /api/auth/password`, `PUT /api/auth/me/ui-locale`, `POST /api/auth/totp/enrolment` (at `app.` the current password in the body), `POST /api/auth/totp/enrolment/confirm`, `POST /api/auth/totp/verify`, `POST /api/auth/password-reset`, `POST /api/auth/password-reset/complete` (token in the body), `POST /api/auth/invitations/accept` (token in the body; a new user also sends a password) (built) |
 | Restaurant | `GET/PATCH /api/restaurants/{rid}` |
-| Members | `GET/POST /api/restaurants/{rid}/members` |
+| Members | `GET/POST /api/restaurants/{rid}/members`, `PATCH/DELETE /api/restaurants/{rid}/members/{mid}` (the Owner is never changed or removed here, D-41; roles `manager` and `staff` only), `POST /api/admin/restaurants/{rid}/ownership-transfer` (`new_owner_user_id`, `evidence`, `version`; Platform Owner and Menuly Admin) (built) |
 | Catalog | `.../categories`, `.../items`, `PUT .../items/{id}/prices`, `PATCH .../items/{id}/availability`, `.../items/{id}/offers` (governed revisions, D-20) |
 | Content | `POST .../items/{id}/revisions` (`action`: `save_draft` or `save_and_approve`), `POST .../review-requests`, `POST .../review-requests/{id}/decisions`, `POST /api/admin/.../external-approvals` |
 | Branding | `POST .../branding/revisions` |

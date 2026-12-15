@@ -12,6 +12,59 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activateInvitedUser = `-- name: ActivateInvitedUser :exec
+UPDATE users
+SET password_hash = $1, full_name = coalesce($2::text, full_name),
+    status = 'active', email_verified_at = $3, updated_at = $3
+WHERE id = $4 AND status = 'invited'
+`
+
+type ActivateInvitedUserParams struct {
+	PasswordHash pgtype.Text
+	FullName     pgtype.Text
+	Now          pgtype.Timestamptz
+	ID           uuid.UUID
+}
+
+// The invitation link proves the email: the user becomes active with the
+// password they chose, and the name they gave if any.
+func (q *Queries) ActivateInvitedUser(ctx context.Context, arg ActivateInvitedUserParams) error {
+	_, err := q.db.Exec(ctx, activateInvitedUser,
+		arg.PasswordHash,
+		arg.FullName,
+		arg.Now,
+		arg.ID,
+	)
+	return err
+}
+
+const activateMembership = `-- name: ActivateMembership :execrows
+UPDATE restaurant_memberships
+SET status = 'active', version = version + 1, updated_at = $1
+WHERE id = $2 AND restaurant_id = $3 AND user_id = $4 AND status = 'invited'
+`
+
+type ActivateMembershipParams struct {
+	Now          pgtype.Timestamptz
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	UserID       uuid.UUID
+}
+
+// Needs app.restaurant_id set to the membership's restaurant.
+func (q *Queries) ActivateMembership(ctx context.Context, arg ActivateMembershipParams) (int64, error) {
+	result, err := q.db.Exec(ctx, activateMembership,
+		arg.Now,
+		arg.ID,
+		arg.RestaurantID,
+		arg.UserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const activeMemberships = `-- name: ActiveMemberships :many
 SELECT m.restaurant_id, r.display_name, r.dashboard_access, ro.key AS role,
        coalesce(array_agg(rc.capability ORDER BY rc.capability) FILTER (WHERE rc.capability IS NOT NULL), '{}')::text[] AS capabilities
@@ -360,6 +413,84 @@ func (q *Queries) InternalRoles(ctx context.Context, userID uuid.UUID) ([]Intern
 	return items, nil
 }
 
+const invitationToken = `-- name: InvitationToken :one
+SELECT t.id, t.user_id, t.membership_ids, t.created_at, u.kind, u.status
+FROM auth_tokens t
+JOIN users u ON u.id = t.user_id
+WHERE t.token_hash = $1 AND t.purpose = 'invitation'
+  AND t.used_at IS NULL AND t.expires_at > $2
+`
+
+type InvitationTokenParams struct {
+	TokenHash []byte
+	Now       pgtype.Timestamptz
+}
+
+type InvitationTokenRow struct {
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	MembershipIds []uuid.UUID
+	CreatedAt     pgtype.Timestamptz
+	Kind          string
+	Status        string
+}
+
+// The live invitation token with its user.
+func (q *Queries) InvitationToken(ctx context.Context, arg InvitationTokenParams) (InvitationTokenRow, error) {
+	row := q.db.QueryRow(ctx, invitationToken, arg.TokenHash, arg.Now)
+	var i InvitationTokenRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.MembershipIds,
+		&i.CreatedAt,
+		&i.Kind,
+		&i.Status,
+	)
+	return i, err
+}
+
+const invitedMemberships = `-- name: InvitedMemberships :many
+SELECT m.id, m.restaurant_id, ro.key AS role
+FROM restaurant_memberships m
+JOIN roles ro ON ro.id = m.role_id
+WHERE m.id = ANY ($1::uuid[]) AND m.user_id = $2 AND m.status = 'invited'
+ORDER BY m.restaurant_id, m.id
+`
+
+type InvitedMembershipsParams struct {
+	Ids    []uuid.UUID
+	UserID uuid.UUID
+}
+
+type InvitedMembershipsRow struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	Role         string
+}
+
+// The still invited memberships of a token, read through
+// restaurant_memberships.self_read (app.user_id set).
+func (q *Queries) InvitedMemberships(ctx context.Context, arg InvitedMembershipsParams) ([]InvitedMembershipsRow, error) {
+	rows, err := q.db.Query(ctx, invitedMemberships, arg.Ids, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InvitedMembershipsRow
+	for rows.Next() {
+		var i InvitedMembershipsRow
+		if err := rows.Scan(&i.ID, &i.RestaurantID, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockThrottleKey = `-- name: LockThrottleKey :exec
 SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 `
@@ -687,6 +818,25 @@ func (q *Queries) UnusedRecoveryCodes(ctx context.Context, userID uuid.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const useInvitationToken = `-- name: UseInvitationToken :execrows
+UPDATE auth_tokens SET used_at = $1
+WHERE id = $2 AND purpose = 'invitation' AND used_at IS NULL AND expires_at > $1
+`
+
+type UseInvitationTokenParams struct {
+	Now pgtype.Timestamptz
+	ID  uuid.UUID
+}
+
+// An invitation token works once: of two uses, only one updates the row.
+func (q *Queries) UseInvitationToken(ctx context.Context, arg UseInvitationTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useInvitationToken, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const useRecoveryCode = `-- name: UseRecoveryCode :execrows

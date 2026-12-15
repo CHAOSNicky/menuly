@@ -31,6 +31,12 @@ func TestRegisteredEvents(t *testing.T) {
 		"email.sent":                    ClassAudit,
 		"auth.password_reset_requested": ClassAudit,
 		"auth.password_reset_completed": ClassAudit,
+		// T5 Task 12 (doc 09 §4.4)
+		"user.invited":                     ClassAudit,
+		"user.invitation_accepted":         ClassAudit,
+		"membership.role_changed":          ClassAudit,
+		"membership.removed":               ClassAudit,
+		"membership.ownership_transferred": ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

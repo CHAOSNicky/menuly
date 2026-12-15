@@ -24,6 +24,11 @@ tags:
       its own session cookie; an internal user logs in only at `admin.`, a
       restaurant user only at `app.`. Every `/api/auth/*` request is limited per
       client IP (1 a second, burst 10).
+  - name: members
+    description: |
+      A restaurant's members, their invitations and the ownership transfer
+      (D-41). A restaurant has exactly one Owner; a Manager can neither change
+      nor remove the Owner.
 paths:
   /health/live:
     get:
@@ -541,6 +546,275 @@ paths:
                         enum: [factor_not_enrolled, mfa_verified]
         "429":
           $ref: "#/components/responses/Throttled"
+  /api/auth/invitations/accept:
+    post:
+      operationId: postAuthInvitationsAccept
+      summary: Accept an invitation
+      description: |
+        The invitation page reads the token from the link's fragment
+        (`https://app.<domain>/invite#token=…`, never a query) and posts it
+        here. The token works once, within 7 days (D-100), and only while its
+        membership is still invited. A new user sends the password they
+        choose (10 to 128 characters) and may correct their name; a user who
+        already has an account keeps its password (a password in the request
+        is ignored). The invited memberships become active; the user then
+        logs in. Failed attempts count per client IP. Needs `Origin` and
+        `X-Menuly-CSRF: 1`.
+      tags: [auth, members]
+      parameters:
+        - $ref: "#/components/parameters/PreSessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvitationAcceptRequest"
+      responses:
+        "200":
+          description: The memberships are active.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationAcceptResponse"
+        "400":
+          description: |
+            `invalid_request`: the body is not valid JSON of the expected shape
+            (a new user without a password included); `invalid_token`: the token
+            is unknown, used, expired, withdrawn, or not of this dashboard.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [invalid_request, invalid_token]
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/Throttled"
+  /api/restaurants/{rid}/members:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getRestaurantMembers
+      summary: List the members
+      description: |
+        The active and invited members with their role. Needs `members.manage`.
+        `version` is what a change must send back.
+      tags: [members]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: The members, the Owner first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Member"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: postRestaurantMembers
+      summary: Invite a member
+      description: |
+        Invites a person as a Manager or Staff; the Owner role is never
+        invited (400). The worker emails a link valid for 7 days (D-100),
+        English then Kannada, with the token in the fragment. Inviting a person
+        who is already invited or was removed sends a new link and ends the
+        earlier one. Needs `members.manage`.
+      tags: [members]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberInviteRequest"
+      responses:
+        "201":
+          description: The invitation is created and its email queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberInvitation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `already_member`: the person is an active member; `email_unavailable`:
+            the email belongs to an internal or disabled user.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [already_member, email_unavailable]
+  /api/restaurants/{rid}/members/{mid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: mid
+        in: path
+        required: true
+        description: The membership ID.
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: patchRestaurantMember
+      summary: Change a member's role
+      description: |
+        Moves a member between Manager and Staff. `owner` is refused (400); a
+        change to the Owner's membership is refused with 403 `owner_protected`,
+        whoever asks. A stale `version` is a 409 `version_conflict`. Needs
+        `members.manage`.
+      tags: [members]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberRoleRequest"
+      responses:
+        "200":
+          description: The role is changed; `version` is the new version.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, role, version]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  role:
+                    $ref: "#/components/schemas/AssignableRole"
+                  version:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/MemberForbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VersionConflict"
+    delete:
+      operationId: deleteRestaurantMember
+      summary: Remove a member
+      description: |
+        Ends the membership; the user's sessions for this restaurant stop
+        working at their next request, and a pending invitation link dies.
+        Removing the Owner is refused with 403 `owner_protected`. Needs
+        `members.manage`.
+      tags: [members]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: The member is removed.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/MemberForbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/ownership-transfer:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminOwnershipTransfer
+      summary: Transfer the ownership of a restaurant
+      description: |
+        Makes an active member the Owner and the former Owner a Manager, in one
+        transaction, with the evidence of the restaurant's agreement recorded
+        in the audit event (D-41, D-101). `version` is the current Owner's
+        membership version, as the member list shows it. Needs
+        `members.ownership_transfer` (Platform Owner, Menuly Admin) and a
+        restaurant the internal user reaches (D-08).
+      tags: [members]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OwnershipTransferRequest"
+      responses:
+        "200":
+          description: The ownership is transferred.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [restaurant_id, owner_user_id]
+                properties:
+                  restaurant_id:
+                    type: string
+                    format: uuid
+                  owner_user_id:
+                    type: string
+                    format: uuid
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `version_conflict`: the Owner's membership changed; `not_active_member`:
+            the new Owner is not an active member; `already_owner`: the member is
+            the Owner already.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [version_conflict, not_active_member, already_owner]
 components:
   securitySchemes:
     appSession:
@@ -554,6 +828,14 @@ components:
       name: __Host-menuly_admin
       description: The admin dashboard's session cookie (admin.<domain>).
   parameters:
+    RestaurantID:
+      name: rid
+      in: path
+      required: true
+      description: The restaurant ID.
+      schema:
+        type: string
+        format: uuid
     PreSessionCSRF:
       name: X-Menuly-CSRF
       in: header
@@ -640,6 +922,29 @@ components:
               - properties:
                   code:
                     enum: [csrf, forbidden_capability, restaurant_access_closed]
+    MemberForbidden:
+      description: |
+        `owner_protected`: the Owner's membership is never changed or removed
+        through this endpoint, by anyone; the other codes are those of
+        `Forbidden`.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [owner_protected, csrf, forbidden_capability, restaurant_access_closed]
+    VersionConflict:
+      description: "`version_conflict`: the member changed since it was read."
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [version_conflict]
     NotFound:
       description: "`not_found`: the path is not served on this host, or the user has no access to the restaurant."
       content:
@@ -744,6 +1049,117 @@ components:
           type: string
           minLength: 10
           maxLength: 128
+    AssignableRole:
+      type: string
+      description: The roles an invitation or a change may name; the Owner role never.
+      enum: [manager, staff]
+    Member:
+      type: object
+      additionalProperties: false
+      required: [id, user_id, email, full_name, role, is_owner, status, version, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The membership ID.
+        user_id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        full_name:
+          type: string
+        role:
+          type: string
+          description: The role key (owner, manager or staff).
+        is_owner:
+          type: boolean
+        status:
+          type: string
+          enum: [active, invited]
+        version:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+    MemberInviteRequest:
+      type: object
+      additionalProperties: false
+      required: [email, full_name, role]
+      properties:
+        email:
+          type: string
+          maxLength: 320
+        full_name:
+          type: string
+          maxLength: 120
+        role:
+          $ref: "#/components/schemas/AssignableRole"
+    MemberInvitation:
+      type: object
+      additionalProperties: false
+      required: [membership_id, user_id, invitation_id, expires_at]
+      properties:
+        membership_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        invitation_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+    MemberRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [role, version]
+      properties:
+        role:
+          $ref: "#/components/schemas/AssignableRole"
+        version:
+          type: integer
+    OwnershipTransferRequest:
+      type: object
+      additionalProperties: false
+      required: [new_owner_user_id, evidence, version]
+      properties:
+        new_owner_user_id:
+          type: string
+          format: uuid
+        evidence:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: How the restaurant agreed (who, how, when).
+        version:
+          type: integer
+    InvitationAcceptRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 256
+        password:
+          type: string
+          maxLength: 128
+          description: Required for a new user (at least 10 characters); ignored for an existing account.
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+    InvitationAcceptResponse:
+      type: object
+      additionalProperties: false
+      required: [existing_account]
+      properties:
+        existing_account:
+          type: boolean
+          description: The user already had an account and keeps its password.
     UILocaleRequest:
       type: object
       additionalProperties: false

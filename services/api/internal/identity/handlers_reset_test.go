@@ -38,6 +38,19 @@ var resetLinkRe = regexp.MustCompile(`https://(app|admin)\.menuly\.co\.in/reset#
 // sent, in order.
 func (e *authEnv) deliver() []string {
 	e.t.Helper()
+	var tokens []string
+	for _, m := range e.deliverMessages() {
+		for _, l := range resetLinkRe.FindAllStringSubmatch(m.Text, 1) {
+			tokens = append(tokens, l[2])
+		}
+	}
+	return tokens
+}
+
+// deliverMessages runs every pending auth email job and returns the messages
+// sent, in order.
+func (e *authEnv) deliverMessages() []notify.Message {
+	e.t.Helper()
 	box := &mailbox{}
 	w := &notify.AuthEmailWorker{Pool: e.d.Pools.Platform, Sender: box, Domain: authDomain, Logger: logging.New(e.logs, "test", "v1")}
 	rows, err := e.d.Admin.Query(context.Background(),
@@ -58,7 +71,6 @@ func (e *authEnv) deliver() []string {
 		todo = append(todo, j)
 	}
 	rows.Close()
-	var tokens []string
 	for _, j := range todo {
 		err := w.Work(audit.WithSource(e.t.Context(), "worker"), &river.Job[notify.AuthEmailArgs]{
 			JobRow: &rivertype.JobRow{ID: j.id, Kind: "notify.auth_email"}, Args: notify.AuthEmailArgs{TokenID: j.token}})
@@ -67,12 +79,7 @@ func (e *authEnv) deliver() []string {
 		}
 		e.exec(`UPDATE river.river_job SET state = 'completed', finalized_at = now() WHERE id = $1`, j.id)
 	}
-	for _, m := range box.msgs {
-		for _, l := range resetLinkRe.FindAllStringSubmatch(m.Text, 1) {
-			tokens = append(tokens, l[2])
-		}
-	}
-	return tokens
+	return box.msgs
 }
 
 func (e *authEnv) requestReset(app identity.App, email string) *httptest.ResponseRecorder {

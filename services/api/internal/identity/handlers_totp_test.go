@@ -390,8 +390,9 @@ func TestPreMFASessionReachesOnlyTOTPEndpoints(t *testing.T) {
 	reachable := map[string]bool{
 		"POST /api/auth/login": true, "POST /api/auth/logout": true, "GET /api/auth/session": true,
 		"POST " + pathVerify: true, "POST " + pathEnrolment: true, "POST " + pathConfirm: true,
-		// Public: the reset endpoints need no session (Task 10).
+		// Public: the reset and invitation endpoints need no session (Tasks 10, 12).
 		"POST /api/auth/password-reset": true, "POST /api/auth/password-reset/complete": true,
+		"POST /api/auth/invitations/accept": true,
 	}
 	for _, tc := range []struct {
 		app   identity.App

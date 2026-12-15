@@ -164,6 +164,78 @@ var definitions = []Definition{
   "properties": {}
 }`,
 	},
+	{
+		// doc 09 §4.4: a Manager or Owner invited a member (D-41). invited_role
+		// is the role key, expires_at the end of the link, invitation_id the
+		// auth_tokens row of the invitation. A restaurant event.
+		Name: "user.invited", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["invited_role", "expires_at", "invitation_id"],
+  "properties": {
+    "invited_role": {"type": "string", "maxLength": 100},
+    "expires_at": {"type": "string", "format": "date-time"},
+    "invitation_id": {"type": "string", "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: the invitee opened the link; one event per restaurant
+		// whose invited membership became active.
+		Name: "user.invitation_accepted", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["invitation_id", "seconds_since_invite"],
+  "properties": {
+    "invitation_id": {"type": "string", "format": "uuid"},
+    "seconds_since_invite": {"type": "integer", "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a member's role changed; never the Owner's (D-41).
+		Name: "membership.role_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"type": "string", "maxLength": 100},
+    "to": {"type": "string", "maxLength": 100}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a member was removed; never the Owner (D-41).
+		Name: "membership.removed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["membership_id"],
+  "properties": {
+    "membership_id": {"type": "string", "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a Platform Owner or Menuly Admin moved the Owner role
+		// to another active member, with evidence (D-41, D-101); the former
+		// Owner became a Manager. The evidence is a short statement of how
+		// the restaurant agreed.
+		Name: "membership.ownership_transferred", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from_user_id", "to_user_id", "evidence"],
+  "properties": {
+    "from_user_id": {"type": "string", "format": "uuid"},
+    "to_user_id": {"type": "string", "format": "uuid"},
+    "evidence": {"type": "string", "minLength": 1, "maxLength": 1000}
+  }
+}`,
+	},
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's
