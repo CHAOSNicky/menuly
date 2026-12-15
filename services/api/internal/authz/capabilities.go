@@ -56,15 +56,15 @@ const (
 	PhotosSourceView             Capability = "photos.source.view"
 	PhotosRightsConfirm          Capability = "photos.rights.confirm"
 	ContentDietaryAttributesSet  Capability = "content.dietary_attributes.set"
-	UILanguageChoose             Capability = "ui.language.choose"
 	QRDownload                   Capability = "qr.download"
 	MembersManage                Capability = "members.manage"
 	BillingStatusView            Capability = "billing.status.view"
 	AuditRestaurantView          Capability = "audit.restaurant.view"
 )
 
-// Internal capabilities (doc 04 §6.1). A cell that lists several actions has one
-// capability per action.
+// Internal capabilities (doc 04 §6.1). A row has one capability, except the rows
+// whose actions differ in who holds them or in read versus write; those have
+// one per action (doc 04 §6.1, mapping paragraph).
 const (
 	RestaurantsAccessAll             Capability = "restaurants.access_all"
 	RestaurantsCreate                Capability = "restaurants.create"
