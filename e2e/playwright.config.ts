@@ -30,6 +30,10 @@ export default defineConfig({
     : [["list"]],
   use: {
     ignoreHTTPSErrors: true,
+    // Set only where the browsers cannot be installed (the cloud image); unset in CI.
+    ...(process.env["PLAYWRIGHT_CHROMIUM_EXECUTABLE"]
+      ? { launchOptions: { executablePath: process.env["PLAYWRIGHT_CHROMIUM_EXECUTABLE"] } }
+      : {}),
     trace: "off",
     screenshot: "off",
     video: "off",

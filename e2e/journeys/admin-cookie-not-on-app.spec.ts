@@ -27,19 +27,33 @@ test("admin-cookie-not-on-app", async ({ browser }) => {
       expect((await ctx.cookies(origin)).map((c) => c.name)).not.toContain(ADMIN_COOKIE);
     }
 
-    // Requests to app. and to a restaurant host carry no admin cookie.
-    const sent: string[] = [];
+    // Every request of the context is recorded with the Cookie header the browser
+    // sent; the promises are awaited before anything is asserted.
+    const seen: Promise<{ url: string; admin: boolean }>[] = [];
     ctx.on("request", (req) => {
-      void req.allHeaders().then((headers) => {
-        if ((headers["cookie"] ?? "").includes(ADMIN_COOKIE)) sent.push(req.url());
-      });
+      seen.push(
+        req.allHeaders().then((headers) => ({
+          url: req.url(),
+          admin: (headers["cookie"] ?? "").includes(ADMIN_COOKIE),
+        })),
+      );
     });
+    const sentTo = async (origin: string) =>
+      (await Promise.all(seen)).filter((r) => r.url.startsWith(origin) && r.admin);
+
+    // Positive control: the same listener sees the cookie on a request to admin.
+    await page.evaluate(() => fetch("/api/auth/session"));
+    expect(await sentTo(ADMIN_ORIGIN)).not.toHaveLength(0);
+
+    // Requests to app. and to a restaurant host carry no admin cookie.
     const other = await ctx.newPage();
     await other.goto(`${APP_ORIGIN}/login`);
     await other.evaluate(() => fetch("/api/auth/session"));
     await other.goto(`${TOSSER_ORIGIN}/`);
     await other.goto(`${APP_ORIGIN}/login`);
-    expect(sent).toEqual([]);
+    expect((await Promise.all(seen)).some((r) => r.url.startsWith(APP_ORIGIN))).toBe(true);
+    expect(await sentTo(APP_ORIGIN)).toEqual([]);
+    expect(await sentTo(TOSSER_ORIGIN)).toEqual([]);
 
     // Even handed to app. by hand, the API there does not accept it.
     const raw = await request.newContext({ ignoreHTTPSErrors: true });

@@ -38,7 +38,7 @@ make check        # runs the CI checks that need no database
 - `127.0.0.1 app.menuly.localhost admin.menuly.localhost test-a.menuly.localhost` in `/etc/hosts`;
 - `caddy` and `psql` on the PATH;
 - Mailpit: `make dev-up` (the compose service), or a running instance on port 8025, or a `mailpit` binary on the PATH (`E2E_MAILPIT_BIN` names one);
-- the browsers: `pnpm --filter @menuly/e2e exec playwright install --with-deps`. `E2E_BROWSERS=chromium` runs one browser only.
+- the browsers: `pnpm --filter @menuly/e2e exec playwright install --with-deps`. `E2E_BROWSERS=chromium` runs one browser only; `PLAYWRIGHT_CHROMIUM_EXECUTABLE=<path>` makes it use an existing Chromium (for a machine that cannot install browsers).
 
 `make dev-web` serves the same HTTPS front (`https://app.menuly.localhost:8443`, `admin.`) for working by hand; run the API with `MENULY_ORIGIN_PORT=8443` and `caddy trust` once, or accept the certificate warning.
 
