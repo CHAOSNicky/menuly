@@ -1,0 +1,43 @@
+import { defineConfig, devices } from "@playwright/test";
+
+// Chromium, Firefox and WebKit, each at a desktop and a 360 px wide viewport.
+// E2E_BROWSERS (comma separated) narrows the list, for a machine that has only
+// some of the browsers installed.
+const wanted = (process.env["E2E_BROWSERS"] ?? "chromium,firefox,webkit").split(",");
+const engines = [
+  { name: "chromium", device: devices["Desktop Chrome"] },
+  { name: "firefox", device: devices["Desktop Firefox"] },
+  { name: "webkit", device: devices["Desktop Safari"] },
+].filter((engine) => wanted.includes(engine.name));
+
+const viewports = [
+  { name: "desktop", viewport: { width: 1280, height: 800 } },
+  { name: "mobile", viewport: { width: 360, height: 740 } },
+];
+
+export default defineConfig({
+  testDir: "./journeys",
+  globalSetup: "./global-setup.ts",
+  // The journeys share one database and reset it before each journey.
+  workers: 1,
+  fullyParallel: false,
+  forbidOnly: !!process.env["CI"],
+  retries: 0,
+  timeout: 60_000,
+  expect: { timeout: 10_000 },
+  reporter: process.env["CI"]
+    ? [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]]
+    : [["list"]],
+  use: {
+    ignoreHTTPSErrors: true,
+    trace: "off",
+    screenshot: "off",
+    video: "off",
+  },
+  projects: engines.flatMap((engine) =>
+    viewports.map((size) => ({
+      name: `${engine.name}-${size.name}`,
+      use: { ...engine.device, viewport: size.viewport },
+    })),
+  ),
+});

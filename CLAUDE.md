@@ -30,16 +30,17 @@ Test first. Evidence before "done": a check that was not run is reported as "not
 
 ## Commands
 
-| Command                                          | What                                                                                          |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `make check`                                     | Everything CI runs without a database: `secrets-scan`, Go lint and tests, `pnpm check`        |
-| `make secrets-scan`                              | PEM private keys and gitleaks (history and staged changes)                                    |
-| `make go-lint` / `make go-test` / `make go-vuln` | gofmt, vet, golangci-lint / `go test -race` / govulncheck, for `services/api` and `infra/ops` |
-| `make security-check`                            | zizmor, `pnpm audit`, Checkov (as `security.yml`)                                             |
-| `make infra-check`                               | OpenTofu fmt and validate, ShellCheck, user data, SSM document, Caddyfile                     |
-| `make dev-init`, `make dev-up`, `make dev-down`  | Local Postgres, SeaweedFS and Mailpit (docker compose)                                        |
-| `make migrate`, `make rlscheck`                  | Apply migrations and verify RLS on `DATABASE_URL`                                             |
-| `pnpm check`                                     | Prettier, ESLint, typecheck, Vitest, knip, OpenAPI lint, error pages, build                   |
+| Command                                          | What                                                                                                 |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `make check`                                     | Everything CI runs without a database: `secrets-scan`, Go lint and tests, `pnpm check`               |
+| `make secrets-scan`                              | PEM private keys and gitleaks (history and staged changes)                                           |
+| `make go-lint` / `make go-test` / `make go-vuln` | gofmt, vet, golangci-lint / `go test -race` / govulncheck, for `services/api` and `infra/ops`        |
+| `make security-check`                            | zizmor, `pnpm audit`, Checkov (as `security.yml`)                                                    |
+| `make infra-check`                               | OpenTofu fmt and validate, ShellCheck, user data, SSM document, Caddyfile                            |
+| `make dev-init`, `make dev-up`, `make dev-down`  | Local Postgres, SeaweedFS and Mailpit (docker compose)                                               |
+| `make migrate`, `make rlscheck`                  | Apply migrations and verify RLS on `DATABASE_URL`                                                    |
+| `make e2e`, `make dev-web`                       | Playwright journeys with axe on a throwaway database (needs Mailpit, Caddy, psql); local HTTPS front |
+| `pnpm check`                                     | Prettier, ESLint, typecheck, Vitest, knip, OpenAPI lint, error pages, build                          |
 
 ## Verification levels and Definition of Done
 

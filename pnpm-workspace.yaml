@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - e2e
 
 # Supply-chain hardening: install scripts of dependencies do not run unless
 # listed here after review.

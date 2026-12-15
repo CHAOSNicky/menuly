@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cookie tosser (test fixture)</title>
+  </head>
+  <body>
+    <!--
+      A page on a sibling host (test-a.menuly.localhost), as a restaurant's own
+      subdomain would be. It tries to plant cookies that the dashboard host
+      would read (doc 12). The token to toss comes in the URL fragment.
+    -->
+    <main>
+      <h1>Cookie tosser</h1>
+      <pre id="result"></pre>
+    </main>
+    <script>
+      const token = new URLSearchParams(location.hash.slice(1)).get("token") || "x";
+      const parent = location.hostname.split(".").slice(1).join(".");
+      const attempts = {
+        // Not a __Host- name: a domain cookie that app. would receive.
+        domain_plain: `menuly_app=${token}; Domain=.${parent}; Path=/; Secure`,
+        // A __Host- name with a narrower Path: __Host- requires Path=/.
+        host_narrow_path: `__Host-menuly_app=${token}; Path=/api; Secure`,
+        // A __Host- name with a Domain attribute: refused outright.
+        host_with_domain: `__Host-menuly_app=${token}; Domain=.${parent}; Path=/; Secure`,
+      };
+      const result = {};
+      for (const [name, cookie] of Object.entries(attempts)) {
+        document.cookie = cookie;
+      }
+      // What this page's jar now holds, by name (values stay out of the page text).
+      result.visible = document.cookie
+        .split("; ")
+        .filter(Boolean)
+        .map((c) => c.split("=")[0]);
+      document.getElementById("result").textContent = JSON.stringify(result);
+    </script>
+  </body>
+</html>

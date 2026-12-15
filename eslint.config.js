@@ -13,6 +13,8 @@ export default tseslint.config(
       "**/node_modules/**",
       "docs/**",
       "services/**",
+      "e2e/playwright-report/**",
+      "e2e/test-results/**",
     ],
   },
   js.configs.recommended,
@@ -50,7 +52,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["*.{js,ts}", "apps/*/*.{js,ts}", "scripts/**/*.{js,mjs}"],
+    files: ["*.{js,ts}", "apps/*/*.{js,ts}", "scripts/**/*.{js,mjs}", "e2e/**/*.ts"],
     languageOptions: { globals: globals.node },
   },
 );
