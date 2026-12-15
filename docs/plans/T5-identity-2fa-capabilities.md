@@ -186,7 +186,7 @@ Rounds for the build (one round per session context, `/handoff` between rounds):
 - Produces: `type SystemRole struct{ Key, Name, Scope string; Capabilities []Capability }`; `var SystemRoles []SystemRole` for `owner`, `manager`, `staff`, `platform_owner`, `menuly_admin`, `photographer`, `support` per doc 04 §6.1 and §6.2 (Menuly Admin's "Templates, vocabularies, plans, platform settings" cell **[R]**: not granted in T5).
 - Produces: `migrations.SyncSystemRoles(ctx, tx pgx.Tx) error` (upserts `roles` with `is_system`, replaces their `role_capabilities`, never touches non-system roles); `authz.CheckStored(ctx, q) []string` used by `serve` at startup: stored capabilities missing from the registry are logged with `alert = "unknown-capability"` and ignored (they grant nothing), so a switch back to an older release still starts (D-75).
 
-- [ ] **Step 1: failing tests.**
+- [x] **Step 1: failing tests.**
   - `TestStaffWriteCapabilities` (invariant 17): Staff's write capabilities are exactly price, availability and unavailable-display rule.
   - `TestPhotographerAndSupportNeverPublishOrApprove` (invariant 17).
   - `TestOwnerAndManagerSame` (D-41): equal sets.
@@ -195,10 +195,10 @@ Rounds for the build (one round per session context, `/handoff` between rounds):
   - `TestSyncSystemRolesIsIdempotent`: twice → same rows; a removed capability disappears; a custom role row is untouched.
   - `TestUnknownStoredCapabilityIsLoggedAndIgnored`.
   - `TestPhotographerLacksAccessAll`: Photographer does not hold `restaurants.access_all`; Platform Owner, Menuly Admin and Support do (doc 04 §6.1).
-- [ ] **Step 2:** `make go-test` (and the integration test with the database) → FAIL.
-- [ ] **Step 3:** implement.
-- [ ] **Step 4:** → PASS; `make go-lint`; `make migrate` twice → no change the second time.
-- [ ] **Step 5:** commit `feat(api): capability registry and system roles (D-41, D-41a)`; push.
+- [x] **Step 2:** `make go-test` (and the integration test with the database) → FAIL.
+- [x] **Step 3:** implement.
+- [x] **Step 4:** → PASS; `make go-lint`; `make migrate` twice → no change the second time.
+- [x] **Step 5:** commit `feat(api): capability registry and system roles (D-41, D-41a)`; push.
 
 ### Task 5: Passwords, tokens, TOTP and keys
 
@@ -530,6 +530,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | 1 Caddy access-log filter, env files | done; task review clean (5 minor, for the final review); `make infra-check` passed | `7128b01` |
 | 2 Log redaction for `email_hash`, `client_ip` | done; task review clean (2 minor, for the final review); `make go-test`, `make go-lint` passed | `4c6b13b` |
 | 3 Identity migration and RLS policies | done; task review clean (5 minor, for the final review); `make migrate`, `make rlscheck`, `go test -race ./...` with the local database (PostgreSQL 16) passed | `df6ffdd` |
+| 4 Capability registry and system roles | done; founder decisions D-101 (internal capabilities, approval on behalf with evidence); task review clean after 3 fix rounds; `go test -race ./...`, `make go-lint`, `make migrate` twice (no change) passed | `6f29f95`, `f93a92f`, `c4a9d53`, `caa2062`, `0842c7a` |
 
 ## Handoff
 
