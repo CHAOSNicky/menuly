@@ -9,7 +9,7 @@
 #                totp-key)
 #   migrate.env  only MENULY_ENV, DATABASE_URL and MENULY_DOMAIN (menuly
 #                migrate up, menuly event release-deployed)
-#   menuly.env   a copy of api.env, kept for the switch back to the T4
+#   menuly.env   a copy of api.env, kept for a manual redeploy of the T4
 #                release (its units read it); removed in the later release
 #                that drops the ident line
 # MENULY_ETC_DIR and MENULY_ENV_OWNER exist for the test

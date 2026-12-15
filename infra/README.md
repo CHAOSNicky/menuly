@@ -40,7 +40,7 @@ release is deployed yet. Of the validation gates only V1 is passed.
 | `/etc/menuly/api.env`                               | The API's settings and keys, rendered from SSM by `menuly-env` (root:root 0600)      |
 | `/etc/menuly/worker.env`                            | The worker's settings only: no `session-key`, no `totp-key` (root:root 0600)         |
 | `/etc/menuly/migrate.env`                           | `MENULY_ENV`, `DATABASE_URL`, `MENULY_DOMAIN` for `migrate up` and `event` (0600)    |
-| `/etc/menuly/menuly.env`                            | Copy of `api.env` for the switch back to the T4 release (root:root 0600)             |
+| `/etc/menuly/menuly.env`                            | Copy of `api.env` for a manual redeploy of the T4 release (root:root 0600)             |
 | `/var/lib/menuly/media`                             | Copy of `s3://<bucket>/media/published/`, served by Caddy under `/media/`            |
 
 ## Checks (no AWS access)

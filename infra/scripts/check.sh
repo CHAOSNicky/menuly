@@ -107,7 +107,8 @@ if command -v caddy >/dev/null; then
       { echo "Caddyfile: $host is not force-automated (tls force_automate)" >&2; exit 1; }
   done
   # Access logs (T4 security review): no client IP, no port, no
-  # X-Forwarded-For and no query string, in every logger that receives
+  # X-Forwarded-For, CSRF header (Caddy logs Go's canonical X-Menuly-Csrf) or
+  # Referer, and no query string, in every logger that receives
   # http.log.access.*.
   # A logger receives access logs if it includes http.log.access.* or is the
   # default logger (no include list); at least the four site loggers exist.
@@ -120,10 +121,12 @@ if command -v caddy >/dev/null; then
         and (.value.encoder.fields["request>client_ip"].filter // "") == "delete"
         and (.value.encoder.fields["request>remote_port"].filter // "") == "delete"
         and (.value.encoder.fields["request>headers>X-Forwarded-For"].filter // "") == "delete"
+        and (.value.encoder.fields["request>headers>X-Menuly-Csrf"].filter // "") == "delete"
+        and (.value.encoder.fields["request>headers>Referer"].filter // "") == "delete"
         and (.value.encoder.fields["request>uri"].filter // "") == "regexp"
         and ((.value.encoder.fields["request>uri"].regexp // "") | startswith("\\?"))))' \
     "$work/caddy.json" >/dev/null ||
-    { echo "Caddyfile: every access log must filter out client IPs, X-Forwarded-For and query strings" >&2; exit 1; }
+    { echo "Caddyfile: every access log must filter out client IPs, X-Forwarded-For, the CSRF header, Referer and query strings" >&2; exit 1; }
   # Caddy replaces X-Forwarded-For with the client address unless trusted
   # proxies are configured; the API reads that single value from loopback.
   ! jq -e '[.. | objects | select(.handler? == "reverse_proxy")] | any(.headers.request.add? // {} | has("X-Forwarded-For"))' "$work/caddy.json" >/dev/null ||

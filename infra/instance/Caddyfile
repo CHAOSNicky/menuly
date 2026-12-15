@@ -20,15 +20,17 @@
 				request>client_ip delete
 				request>remote_port delete
 				request>headers>X-Forwarded-For delete
+				request>headers>X-Menuly-Csrf delete
+				request>headers>Referer delete
 				request>uri regexp \?.* ""
 			}
 		}
 	}
 }
 
-# Access log format (T4 security review): JSON without client IPs, ports or
-# X-Forwarded-For, and with the path only (no query string, so a token in a
-# URL can never reach the log).
+# Access log format (T4 security review): JSON without client IPs, ports,
+# X-Forwarded-For, the CSRF header or Referer, and with the path only (no
+# query string, so a token in a URL can never reach the log).
 (access_format) {
 	format filter {
 		wrap json
@@ -37,6 +39,8 @@
 			request>client_ip delete
 			request>remote_port delete
 			request>headers>X-Forwarded-For delete
+			request>headers>X-Menuly-Csrf delete
+			request>headers>Referer delete
 			request>uri regexp \?.* ""
 		}
 	}

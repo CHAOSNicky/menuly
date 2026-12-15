@@ -5,8 +5,9 @@
 # instance (instance-rebuild). A release ID is the full git SHA of the build.
 #   1. Download releases/menuly-<id>.tar.zst and its .sha256 from S3; verify.
 #   2. Unpack to /opt/menuly/releases/<id>; install the instance files it
-#      carries (scripts, systemd units, Caddyfile, Caddy binary).
-#   3. Render /etc/menuly/{api,worker,migrate,menuly}.env from SSM (menuly-env).
+#      carries (scripts, Caddyfile, Caddy binary).
+#   3. Render /etc/menuly/{api,worker,migrate,menuly}.env from SSM (menuly-env),
+#      then install the systemd units and reload systemd.
 #   4. Back up, then database roles and peer mappings (menuly-db-setup), then
 #      migrate (expand/contract, D-75) with the new binary as menuly-migrate.
 #   5. Switch /opt/menuly/current, restart the API and the worker, reload Caddy.
@@ -44,15 +45,15 @@ if [ ! -f "$dir/VERSION" ]; then
 fi
 
 install -m 0755 "$dir"/instance/bin/* /usr/local/sbin/
-install -m 0644 "$dir"/instance/systemd/* /etc/systemd/system/
 install -m 0755 "$dir/bin/caddy" /usr/local/bin/caddy.new && mv -f /usr/local/bin/caddy.new /usr/local/bin/caddy
 sed "s/__DOMAIN__/$MENULY_DOMAIN/g; s/__ACME_EMAIL__/$MENULY_ACME_EMAIL/g" "$dir/instance/Caddyfile" >/etc/caddy/Caddyfile.new
 /usr/local/bin/caddy validate --config /etc/caddy/Caddyfile.new --adapter caddyfile >/dev/null
 mv -f /etc/caddy/Caddyfile.new /etc/caddy/Caddyfile
-systemctl daemon-reload
 
-# 3. Settings and keys.
+# 3. Settings and keys, before the units that read them are installed.
 /usr/local/sbin/menuly-env
+install -m 0644 "$dir"/instance/systemd/* /etc/systemd/system/
+systemctl daemon-reload
 
 # 4. A database dump first (doc 09 §8.2), then the migrations, before the
 # switch; the running release works with them.
