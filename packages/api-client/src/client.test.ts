@@ -74,15 +74,19 @@ describe("api client", () => {
     expect(seen[2]?.headers.get("X-Menuly-CSRF")).toBe("1");
   });
 
-  it("resets the CSRF token to 1 on a 401 response", async () => {
+  async function afterProblem(code: string): Promise<string | null> {
     const seen: Request[] = [];
+    const json = (status: number, body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: {
+          "Content-Type": status === 200 ? "application/json" : "application/problem+json",
+        },
+      });
     const responses = [
-      new Response(JSON.stringify({ csrf_token: "CHANGE_ME_token_1" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      }),
-      new Response("{}", { status: 401, headers: { "Content-Type": "application/json" } }),
-      new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }),
+      json(200, { csrf_token: "CHANGE_ME_token_1" }),
+      json(401, { type: "about:blank", title: "Unauthorized", status: 401, code }),
+      json(200, {}),
     ];
     const fetch = (async (input: Request) => {
       seen.push(input.clone());
@@ -91,8 +95,17 @@ describe("api client", () => {
     const client = createClient({ baseUrl: "https://app.menuly.localhost", fetch });
     await client.GET("/api/auth/session");
     await client.POST("/api/auth/logout");
-    expect(seen[1]?.headers.get("X-Menuly-CSRF")).toBe("CHANGE_ME_token_1");
     await client.POST("/api/auth/login", { body: loginBody });
-    expect(seen[2]?.headers.get("X-Menuly-CSRF")).toBe("1");
+    return seen[2]?.headers.get("X-Menuly-CSRF") ?? null;
+  }
+
+  it("resets the CSRF token to 1 on a 401 unauthenticated problem", async () => {
+    expect(await afterProblem("unauthenticated")).toBe("1");
+  });
+
+  it("keeps the CSRF token on a 401 that leaves the session live", async () => {
+    for (const code of ["invalid_credentials", "invalid_code", "mfa_required"]) {
+      expect(await afterProblem(code)).toBe("CHANGE_ME_token_1");
+    }
   });
 });

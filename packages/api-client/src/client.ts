@@ -50,19 +50,30 @@ export function createClient(options: ClientOptions = {}): ApiClient {
       return request;
     },
     async onResponse({ request, response }) {
-      // The session is over (logout, or the server ended it): the next pre-session
-      // request must carry "1" again, not the dead session's token.
+      // The session is gone (logout, or a 401 "unauthenticated" problem): the next
+      // pre-session request must carry "1" again. Other 401s (invalid_credentials,
+      // invalid_code, mfa_required) leave a live session, so its token stays.
       const loggedOut =
         response.ok &&
         request.method.toUpperCase() === "POST" &&
         new URL(request.url).pathname === "/api/auth/logout";
-      if (response.status === 401 || loggedOut) {
+      if (loggedOut) {
         csrfToken = "1";
         return undefined;
       }
       if (!response.headers.get("Content-Type")?.includes("json")) return undefined;
       try {
         const body: unknown = await response.clone().json();
+        if (
+          response.status === 401 &&
+          typeof body === "object" &&
+          body !== null &&
+          "code" in body &&
+          body.code === "unauthenticated"
+        ) {
+          csrfToken = "1";
+          return undefined;
+        }
         if (typeof body === "object" && body !== null && "csrf_token" in body) {
           const token = body.csrf_token;
           if (typeof token === "string" && token !== "") csrfToken = token;
