@@ -532,6 +532,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | 3 Identity migration and RLS policies | done; task review clean (5 minor, for the final review); `make migrate`, `make rlscheck`, `go test -race ./...` with the local database (PostgreSQL 16) passed | `df6ffdd` |
 | 4 Capability registry and system roles | done; founder decisions D-101 (internal capabilities, approval on behalf with evidence); task review clean after 3 fix rounds; `go test -race ./...`, `make go-lint`, `make migrate` twice (no change) passed | `6f29f95`, `f93a92f`, `c4a9d53`, `caa2062`, `0842c7a` |
 | Founder follow-ups | `app_readonly` without `password_hash`; D-16, PRD and D-101 items g, h; review clean; `make check` passed on `d3b22d0` | `3fbe22d`, `33e0c3b`, `44ff49f`, `d3b22d0`, `582588d` |
+| 5 Passwords, tokens, TOTP and keys | done; TOTP per RFC 6238 without a library; recovery codes Argon2id; task review clean after 1 fix round (6 minor, for the final review); `make check` and a 30 s fuzz passed | `8003d2d`, `9058f6a` |
 
 ## Handoff
 
