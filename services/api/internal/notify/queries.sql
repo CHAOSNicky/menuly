@@ -2,7 +2,7 @@
 -- The token of an auth email with its user, locked until the transaction
 -- ends so two runs of one job cannot mint at once.
 SELECT t.id, t.user_id, t.purpose, t.expires_at, t.used_at, t.sent_at,
-       u.email, u.kind, u.status, u.ui_locale
+       u.email, u.kind, u.status
 FROM auth_tokens t
 JOIN users u ON u.id = t.user_id
 WHERE t.id = @id

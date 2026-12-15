@@ -301,7 +301,9 @@ func TestAuthEmailJobSkipsDeadTokens(t *testing.T) {
 	}
 }
 
-func TestAuthEmailUsesUILocale(t *testing.T) {
+// Emails are English only (D-103): the UI language of the user does not
+// change the text.
+func TestAuthEmailIsEnglishWhateverTheUILocale(t *testing.T) {
 	e := newEnv(t)
 	u := e.user("owner@example.test", "restaurant", "active", "kn")
 	if err := e.work(e.token(u, "password_reset", time.Hour)); err != nil {
@@ -309,12 +311,12 @@ func TestAuthEmailUsesUILocale(t *testing.T) {
 	}
 	m := e.sender.all()[0]
 	l, _ := link(t, m)
-	want, err := notify.Compose(notify.TemplatePasswordReset, "kn", m.To, l)
+	want, err := notify.Compose(notify.TemplatePasswordReset, m.To, l)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m != want {
-		t.Fatalf("message %+v, want the kn template %+v", m, want)
+	if m != want || !strings.HasPrefix(m.Subject, "Reset your Menuly password") {
+		t.Fatalf("message %+v, want the English template %+v", m, want)
 	}
 }
 

@@ -23,7 +23,7 @@
 - Restaurant routes answer **404** when the user has no access to the restaurant and **403** when the user has access but lacks the capability (PRD E1 AC). Unauthenticated → 401; a session waiting for its second factor → 401 with code `mfa_required` (except the TOTP and session endpoints).
 - Every new endpoint is in `services/api/openapi/openapi.yaml`, and every handler test checks its responses with `openapitest.Check`.
 - Every new domain event is registered in `internal/audit/events.go` with a closed schema (doc 09 §4.1) and recorded in the transaction of the change it describes.
-- Every new dashboard string exists in English and Kannada; the founder writes the Kannada (D-28). Emails to restaurant users are in their UI language; invitations, sent before a language is chosen, are bilingual (English, then Kannada).
+- Every new dashboard string exists in English and Kannada; the founder writes the Kannada (D-28). Emails are in English only (D-103).
 - Job args hold IDs only (T4 design notes). Jobs are idempotent: a test runs each job twice.
 - Migrations are expand-only and keep the T4 release working until the switch (D-75).
 - Never touch `.github/workflows/release.yml` or `deploy.yml`; no `tofu apply`, no AWS commands, no deploy. The new `.github/workflows/browser.yml` pins every action to a commit SHA.
@@ -106,7 +106,7 @@ services/api/
 ├── internal/tenancy/members.go            # memberships service: invite, role change, remove, transfer
 ├── internal/tenancy/handlers_members.go   # /api/restaurants/{rid}/members, ownership transfer
 ├── internal/identity/internalusers.go     # internal users, roles, TOTP reset
-├── internal/notify/                       # Sender (smtp, ses), templates en/kn, auth_email job
+├── internal/notify/                       # Sender (smtp, ses), English templates, auth_email job
 ├── internal/httpx/hostgroup.go            # Host → route group; client IP
 └── internal/httpserver/server.go          # mounts the groups
 packages/i18n/        # @menuly/i18n: en.ts, kn.ts, LocaleProvider, useT
@@ -341,18 +341,18 @@ Rounds for the build (one round per session context, `/handoff` between rounds):
 ### Task 10: Email sending and password reset
 
 **Files:**
-- Create: `services/api/internal/notify/sender.go`, `smtp.go`, `ses.go`, `templates.go`, `templates/{en,kn}/{invitation,password_reset}.txt`, `authemail_job.go` and tests
+- Create: `services/api/internal/notify/sender.go`, `smtp.go`, `ses.go`, `templates.go`, `templates/{invitation,password_reset}.txt`, `authemail_job.go` and tests
 - Create: `services/api/internal/identity/handlers_reset.go`, `handlers_reset_test.go`
 - Modify: `services/api/cmd/menuly/main.go` (register the job in `worker`), `openapi.yaml`, `events.go`, `.env.example`
 
 **Interfaces:**
-- Produces: `notify.Sender` interface `Send(ctx, Message) (providerMessageID string, err error)`, `Message{To, Subject, Text string}` (plain text only); `notify.NewSMTP(addr, from)`, `notify.NewSES(ctx, region, from)`; `notify.AuthEmailArgs{TokenID uuid.UUID}` (kind `notify.auth_email`, unique by `TokenID`); the job mints the token (design note 4), renders the template in the user's `ui_locale` (bilingual for invitations), builds the link on `admin.<domain>` for an internal user and `app.<domain>` for a restaurant user, sends, sets `sent_at` and records `email.sent {template, provider_message_id}` (platform event). A run that finds `sent_at` set, or the token used or expired, does nothing.
+- Produces: `notify.Sender` interface `Send(ctx, Message) (providerMessageID string, err error)`, `Message{To, Subject, Text string}` (plain text only); `notify.NewSMTP(addr, from)`, `notify.NewSES(ctx, region, from)`; `notify.AuthEmailArgs{TokenID uuid.UUID}` (kind `notify.auth_email`, unique by `TokenID`); the job mints the token (design note 4), renders the English template (D-103), builds the link on `admin.<domain>` for an internal user and `app.<domain>` for a restaurant user, sends, sets `sent_at` and records `email.sent {template, provider_message_id}` (platform event). A run that finds `sent_at` set, or the token used or expired, does nothing.
 - Produces endpoints: `POST /api/auth/password-reset {email}` → `202` always (`auth.password_reset_requested`: class A for a known user, class B log with `email_hash` otherwise); `POST /api/auth/password-reset/complete {token, password}` → `204`, every session of the user revoked, the token used, `auth.password_reset_completed`.
 - [ ] **Step 1: failing tests.**
   - `TestResetRequestSameForUnknownEmail`: the same status and body for a known and an unknown email; neither path hashes a password.
   - `TestResetTokenExpiresAfter60Minutes`, `TestResetTokenWorksOnce`, `TestResetRevokesAllSessions`, `TestResetPasswordLength`.
   - `TestAuthEmailJobMintsTokenAndSends` (a fake Sender gets a link `https://app.<domain>/reset#token=…`; the database holds only the hash); `TestInternalLinksUseAdminHost` (an internal invitation and reset link start with `https://admin.<domain>/`); `TestAuthEmailJobTwice` (a second run after `sent_at` sends nothing; a retry after a failed send mints a new token and the earlier one no longer works); `TestAuthEmailJobLogsNoLink`.
-  - `TestTemplatesComplete`: every template exists in `en` and `kn` and is non-empty (the Kannada is the founder's; until it arrives the `kn` files hold the English text). `TestKannadaTemplatesDifferFromEnglish` is added with the founder's Kannada in Task 17.
+  - `TestTemplatesComplete`: every template exists, is non-empty and carries the link; `TestEmailsAreEnglishOnly`: an invitation has no second-language part (D-103).
   - `TestSMTPToMailpit` (integration, skipped only when `SMTP_HOST` is unset, reported as not run then).
 - [ ] **Step 2–4:** → PASS; lint; `make sqlc-check`.
 - [ ] **Step 5:** commit `feat(api): email by worker job and password reset`; push.
@@ -462,7 +462,7 @@ Rounds for the build (one round per session context, `/handoff` between rounds):
 **Interfaces:**
 - Produces: `AuthGate({app, children})`: reads `GET /api/auth/session`; routes to login, TOTP verify or enrolment as `mfa` says; renders children when signed in. The screens read the token from `location.hash` and clear it from the address bar with `history.replaceState` before the request.
 - [ ] **Step 1: failing tests** (Vitest + Testing Library): login error shows one generic message; the throttled message; TOTP enrolment shows the QR and the secret and requires a confirmed code; recovery codes are shown once with a "I have stored them" confirmation; the invitation screen asks for a password only for a new user; the reset screen enforces 10–128 characters before sending; the language switch calls `PUT /api/auth/me/ui-locale` and re-renders in Kannada; `the token is removed from the URL hash`.
-  - `kannada.test.ts`: every `kn` value differs from its `en` value, except an allow-list of brand and format strings (`Menuly`, codes); and `TestKannadaTemplatesDifferFromEnglish` (Go, `internal/notify`) for the email templates. Both are added **with the founder's Kannada** (D-28); until then the `kn` values copy the English text and the step cannot close.
+  - `kannada.test.ts`: every `kn` value differs from its `en` value, except an allow-list of brand and format strings (`Menuly`, codes) (emails are English only, D-103, so there is no Kannada email test). It is added **with the founder's Kannada** (D-28); until then the `kn` values copy the English text and the step cannot close.
 - [ ] **Step 2–4:** `pnpm check` → PASS. The English strings go to the founder in one list; the Kannada lands in this task's last commit.
 - [ ] **Step 5:** commit `feat(web): login, 2FA, reset and invitation screens in both dashboards`; push.
 
@@ -476,7 +476,7 @@ Rounds for the build (one round per session context, `/handoff` between rounds):
 - Produces: `make e2e`: builds the apps, runs `menuly migrate up` and `menuly seed e2e` on a fresh local database, starts the API, the worker, Mailpit and Caddy (`dev/Caddyfile`), and runs Playwright (`--trace off`) in Chromium, Firefox and WebKit at desktop and a mobile viewport. Hosts `app.menuly.localhost`, `admin.menuly.localhost`, `test-a.menuly.localhost` resolve to 127.0.0.1 (`/etc/hosts` in CI).
 - Journeys (each screen also runs `@axe-core/playwright` with no violation of WCAG 2.1 A and AA):
   - `internal-first-login`: Platform Owner logs in → forced enrolment → TOTP from the secret → recovery codes → admin home; logout; log in again with a recovery code; that code fails the next time.
-  - `restaurant-invitation`: the Owner invites a Staff user (API call from the test, T6 builds the screen) → Mailpit holds the bilingual email → the link opens `/invite#token=…` → password set → login → no TOTP asked.
+  - `restaurant-invitation`: the Owner invites a Staff user (API call from the test, T6 builds the screen) → Mailpit holds the English email → the link opens `/invite#token=…` → password set → login → no TOTP asked.
   - `restaurant-optional-totp`: a Staff user enrols TOTP → logout → login asks for the code.
   - `password-reset`: reset email from Mailpit → new password → the old session is gone.
   - `ui-language`: switch to Kannada on the login screen (kept in `localStorage`, sent with login) → the home renders the Kannada strings; the choice survives a new login in a fresh browser context.
@@ -562,7 +562,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 - **Review results:** one task review per task (Opus for Tasks 5–10 and the follow-ups B; Sonnet for re-reviews of Tasks 5 and 6 and for D-102), each fix round with a scoped re-review; no open Critical or Important finding. Fix rounds: Task 5 (recovery codes Argon2id), Task 6 (`Rotate` only on a live session; `Lookup` bound to the app), Task 7 (device class on the audit actor; doc 03 §4 and §5; stricter permission suite), Task 8 (15-minute lock; concurrent attempts; body limits; `dummyHash` salt 16 bytes). About 35 Minor findings are kept in the controller ledger for the final T5 review, among them: `RequireAPIKeys` accepts the local `CHANGE_ME` value in production; an isolation suite that proves restaurant A is reachable only for probe routes; `snapshot()` must gain each new tenant table; 4–5 database round trips per request before a handler (unmeasured); `HEAD` on a GET route answers 405; the token-bucket sweep is O(n) past 10,000 addresses; a decrypt failure answers 500 and still counts towards the lock; up to 10 Argon2id checks per recovery-code attempt (T14 load test); `new_password` over 128 characters answers 422 while the 1,024 bound answers 400.
 - **Open issues and known limits:**
   - **For Task 11:** invitations reuse the `auth_email` policy and the `notify.auth_email` job; `snapshot()` in the isolation suite needs every new tenant table.
-  - **For Task 17:** the restaurant enrolment screen sends `current_password`; the `kn` email templates hold the English text until the founder writes the Kannada (D-28).
+  - **For Task 17:** the restaurant enrolment screen sends `current_password`.
   - **For T8:** doc 05 `approvals.approver_capacity` and doc 09 §4.6 need values for an approval on behalf and the evidence rule (D-101 f).
   - If the T4 release is switched back to, its migrate recreates `tenant_isolation` without the `notify.auth_email` exclusion; harmless (T4 never inserts that kind) and restored by the next forward migrate.
   - Firefox and WebKit journeys may run only in CI; Platform Owner recovery and break-glass are rehearsed only in T14; whether access logs without visitor IPs meet the CERT-In log rule is a counsel question before scaling (D-96).

@@ -14,7 +14,7 @@ import (
 
 const authEmailToken = `-- name: AuthEmailToken :one
 SELECT t.id, t.user_id, t.purpose, t.expires_at, t.used_at, t.sent_at,
-       u.email, u.kind, u.status, u.ui_locale
+       u.email, u.kind, u.status
 FROM auth_tokens t
 JOIN users u ON u.id = t.user_id
 WHERE t.id = $1
@@ -31,7 +31,6 @@ type AuthEmailTokenRow struct {
 	Email     string
 	Kind      string
 	Status    string
-	UiLocale  string
 }
 
 // The token of an auth email with its user, locked until the transaction
@@ -49,7 +48,6 @@ func (q *Queries) AuthEmailToken(ctx context.Context, id uuid.UUID) (AuthEmailTo
 		&i.Email,
 		&i.Kind,
 		&i.Status,
-		&i.UiLocale,
 	)
 	return i, err
 }
