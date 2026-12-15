@@ -77,7 +77,7 @@ TLS **[R]** (D-95): Caddy obtains Let's Encrypt certificates by the HTTP challen
 3a. `SameSite` values are set deliberately; recommendation (not approved): `Strict` for the admin session, `Lax` for the restaurant session (Owners and Managers arrive from email links), never `None`.
 3b. A request carrying duplicate session-cookie names is treated as unauthenticated; the server reads only the exact `__Host-` names, so cookies tossed from a restaurant subdomain (`Domain=.menuly.co.in` or narrower `Path`) cannot shadow the session.
 3c. Strict CORS: dashboards call the API same-origin, so no `Access-Control-Allow-*` headers are sent by default; any exception is an exact-origin allowlist entry, never a wildcard or a reflected `Origin`.
-3d. Host validation per route group (`admin.` → `/api/admin/*`; `app.` → restaurant APIs; `{slug}.` → `/api/public/*`; apex → `/q/*`), applied to the `Host` header that Caddy forwards; the API listens only on `127.0.0.1`, so it receives traffic only through Caddy.
+3d. Host validation per route group (`admin.` → `/api/admin/*` and its `/api/auth/*`; `app.` → `/api/restaurants/*` and its `/api/auth/*`; `{slug}.` → `/api/public/*`; apex → `/q/*`), applied to the `Host` header that Caddy forwards (never `X-Forwarded-Host`). `httpx.GroupOf` lower-cases the host and strips a port and one trailing dot; nested labels, invalid slugs, IP addresses other than loopback and other domains belong to no group. Each group has its own route table (`authz.Routes`), and a path of another group, or a host in no group, is a `404` like an unknown path. The API listens only on `127.0.0.1`, so it receives traffic only through Caddy; the client IP is the single `X-Forwarded-For` value when the peer is loopback, otherwise the peer address.
 4. Public menus never run restaurant-supplied HTML or scripts; all tenant text is escaped; strict CSP on every host.
 5. Slugs are checked against a reserved-word list **[C]** D-02 (`staging` reserved). Proposed list **[R]**: `www`, `app`, `admin`, `api`, `q`, `static`, `assets`, `cdn`, `img`, `mail`, `email`, `smtp`, `status`, `help`, `support`, `docs`, `blog`, `staging`, `stage`, `dev`, `test`, `demo`, `beta`, `auth`, `login`, `account`, `billing`, `pay`, `menuly`, `security`, `legal`, `privacy`.
 
@@ -91,12 +91,12 @@ services/api/
 ├── migrations/                # goose SQL migrations
 ├── internal/
 │   ├── platform/              # config, db (roles, pools, tx), dbtest, logging (slog JSON to journald), apperr, ids, buildinfo
-│   ├── httpx/                 # router, middleware, problem+json, openapitest; later auth context, CSRF
-│   ├── httpserver/            # the HTTP server, its timeouts and routes
+│   ├── httpx/                 # router, middleware, problem+json, openapitest, host groups (GroupOf, Origin), client IP
+│   ├── httpserver/            # the HTTP server, its timeouts and the route table (APIRoutes), mounted per host group
 │   ├── health/                # liveness and readiness
 │   ├── jobs/                  # River setup, worker loop, job failure events
 │   ├── dbcheck/               # RLS-coverage rules
-│   ├── authz/                 # capability registry, role→capability mapping, access checks
+│   ├── authz/                 # capability registry, role→capability mapping, route rules (Routes), access middleware (session, second factor, CSRF, tenant, capability; Principal)
 │   ├── identity/              # users, sessions, passwords, invitations, TOTP, recovery codes
 │   ├── tenancy/               # restaurants, memberships, internal access, slugs
 │   ├── catalog/               # menus, categories, items, price entries, fast-update fields

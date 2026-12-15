@@ -72,6 +72,7 @@ type Principal struct {
 	Capabilities []Capability
 	RestaurantID uuid.UUID // the {rid} of a restaurant route; zero otherwise
 	SessionID    uuid.UUID
+	DeviceClass  string // the session's: mobile | tablet | desktop
 
 	grantedBy string // the role that grants the route's capability (the audit actor's role)
 }
@@ -187,7 +188,7 @@ func (m *Middleware) authenticated(rule Rule, next http.Handler) http.Handler {
 		if p.RestaurantID != uuid.Nil {
 			ctx = logging.WithRestaurantID(ctx, p.RestaurantID)
 		}
-		ctx = audit.WithActor(ctx, audit.Actor{Kind: p.Kind, UserID: p.UserID, Role: actorRole(p)})
+		ctx = audit.WithActor(ctx, audit.Actor{Kind: p.Kind, UserID: p.UserID, Role: actorRole(p), DeviceClass: p.DeviceClass})
 		ctx = audit.WithSource(ctx, string(p.App))
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -245,7 +246,7 @@ func (m *Middleware) check(r *http.Request, rule Rule) (Principal, error) {
 		return Principal{}, fmt.Errorf("touch session: %w", err)
 	}
 
-	p := Principal{UserID: sess.UserID, Kind: kind, App: m.cfg.App, SessionID: sess.ID}
+	p := Principal{UserID: sess.UserID, Kind: kind, App: m.cfg.App, SessionID: sess.ID, DeviceClass: sess.DeviceClass}
 	switch rule.Access {
 	case Restaurant:
 		err = m.restaurantAccess(ctx, r, &p, rule.Capability)

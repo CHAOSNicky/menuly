@@ -68,6 +68,12 @@ func WithActor(ctx context.Context, a Actor) context.Context {
 	return context.WithValue(ctx, keyActor, a)
 }
 
+// ActorFrom returns the actor set by WithActor.
+func ActorFrom(ctx context.Context) (Actor, bool) {
+	a, ok := ctx.Value(keyActor).(Actor)
+	return a, ok
+}
+
 // WithSource returns a context that names the application writing events:
 // admin, restaurant, public, worker or cli.
 func WithSource(ctx context.Context, app string) context.Context {

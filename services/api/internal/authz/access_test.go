@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
@@ -540,7 +541,10 @@ func TestPermissionSuite(t *testing.T) {
 				case !holds:
 					want(t, name, rec, http.StatusForbidden, "forbidden_capability")
 				default:
-					if c := code(rec); c == "forbidden_capability" || rec.Code == http.StatusUnauthorized || c == "csrf" || c == "mfa_required" {
+					c := code(rec)
+					if c == "forbidden_capability" || rec.Code == http.StatusUnauthorized || c == "csrf" || c == "mfa_required" ||
+						rec.Code >= http.StatusInternalServerError ||
+						(rec.Code == http.StatusNotFound && strings.Contains(pattern, "/test-probe")) {
 						t.Errorf("%s: refused with %d %q although the role holds %s", name, rec.Code, c, rule.Capability)
 					}
 				}
@@ -629,5 +633,38 @@ func TestPrincipalInLogContext(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("no handler log line with user_id and restaurant_id: %s", e.logs.String())
+	}
+}
+
+// The audit actor in the context carries the session's device class, kind,
+// user and role (doc 09: device_class on every user-caused event).
+func TestActorCarriesSessionDeviceClass(t *testing.T) {
+	e := newEnv(t)
+	const pattern = "/api/restaurants/{rid}/test-actor"
+	e.routes.App.Handle(http.MethodGet, pattern, authz.Rule{Access: authz.Restaurant, Capability: authz.DashboardView},
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			a, _ := audit.ActorFrom(r.Context())
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(a)
+		}))
+	logger := logging.New(e.logs, "test", "v1")
+	e.h = httpserver.Handler(logger, health.New(logger, time.Second), e.routes)
+	u := e.user("restaurant")
+	e.member(u, restA, "staff", "active")
+	var raw string
+	if err := db.InTx(context.Background(), e.d.Pools.Tenant, func(tx pgx.Tx) (err error) {
+		raw, _, err = e.sessions.Create(context.Background(), tx, u, identity.AppRestaurant, "mobile")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec := e.send(client{app: identity.AppRestaurant, raw: raw}, http.MethodGet, fill(pattern, restA), nil)
+	want(t, "actor", rec, http.StatusOK, "")
+	var a audit.Actor
+	if err := json.Unmarshal(rec.Body.Bytes(), &a); err != nil {
+		t.Fatal(err)
+	}
+	if a.DeviceClass != "mobile" || a.Kind != "restaurant" || a.UserID != u || a.Role != "staff" {
+		t.Errorf("actor = %+v", a)
 	}
 }

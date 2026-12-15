@@ -15,7 +15,7 @@ Design: [doc 03](../../docs/03-system-architecture.md) §5–§9 and §12, [doc 
 - Every request, query and outbound call takes a `context.Context` with a deadline. No `context.Background()` in request paths.
 - Handler → service → store. Invariants and state machines live in the service, not the handler or the store.
 - Every endpoint checks a **capability** (for example `catalog.price.update`), never a role name (D-41, D-41a, doc 03 §6.1).
-- Tenant stores require a `TenantScope`. Inside the transaction: `SET LOCAL app.restaurant_id`; RLS enforces it. `app_platform` (BYPASSRLS) only in narrow internal repositories; the public read path only through `app_public` (doc 05 §2).
+- Tenant stores require a `db.Scope`. Inside the transaction: `SET LOCAL app.restaurant_id`; RLS enforces it. `app_platform` (BYPASSRLS) only in narrow internal repositories; the public read path only through `app_public` (doc 05 §2).
 - A domain event is written in the same transaction as the change it records, and is registered in the event registry (`internal/audit`).
 - Background jobs are idempotent: safe to run twice and safe to run concurrently.
 - Keep it simple: no interface with one implementation unless a test needs it; no new dependency without a reason in the commit message.
