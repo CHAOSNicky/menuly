@@ -239,7 +239,7 @@ func (s *InternalUsers) InviteTx(ctx context.Context, tx pgx.Tx, actor uuid.UUID
 	if err := s.EnqueueAuthEmail(ctx, tx, inv.InvitationID); err != nil {
 		return InternalInvitation{}, err
 	}
-	if _, err := audit.Record(ctx, tx, audit.Event{Name: "user.invited", TargetType: "user", TargetID: inv.UserID,
+	if err := RecordInvitationEvent(ctx, tx, "internal", audit.Event{Name: "user.invited", TargetType: "user", TargetID: inv.UserID,
 		Payload: map[string]any{"invited_role": in.Role, "expires_at": inv.ExpiresAt.UTC().Format(time.RFC3339), "invitation_id": inv.InvitationID.String()}}); err != nil {
 		return InternalInvitation{}, err
 	}

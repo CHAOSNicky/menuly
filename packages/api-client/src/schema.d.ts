@@ -375,7 +375,12 @@ export interface paths {
          *     invited (400). The worker emails a link valid for 7 days (D-100),
          *     English then Kannada, with the token in the fragment. Inviting a person
          *     who is already invited or was removed sends a new link and ends the
-         *     earlier one. Needs `members.manage`.
+         *     earlier one. An email that belongs to an internal or a disabled user is
+         *     answered exactly like a successful invitation (201, fresh random IDs,
+         *     the usual `expires_at`), but nothing is created, queued or recorded,
+         *     so the answer does not reveal such accounts. The list shows the
+         *     `full_name` typed here until the person accepts. Needs
+         *     `members.manage`.
          */
         post: operations["postRestaurantMembers"];
         delete?: never;
@@ -413,7 +418,9 @@ export interface paths {
          * Change a member's role
          * @description Moves a member between Manager and Staff. `owner` is refused (400); a
          *     change to the Owner's membership is refused with 403 `owner_protected`,
-         *     whoever asks. A stale `version` is a 409 `version_conflict`. Needs
+         *     whoever asks. A stale `version` is a 409 `version_conflict`. A change to
+         *     the member's current role succeeds without a change: no event, no new
+         *     version, and the answer carries the current `version`. Needs
          *     `members.manage`.
          */
         patch: operations["patchRestaurantMember"];
@@ -618,6 +625,10 @@ export interface components {
             /** Format: uuid */
             user_id: string;
             email: string;
+            /**
+             * @description The member's name; for a member who is still invited, the name the
+             *     inviter typed.
+             */
             full_name: string;
             /** @description The role key (owner, manager or staff). */
             role: string;
@@ -1583,10 +1594,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /**
-             * @description `already_member`: the person is an active member; `email_unavailable`:
-             *     the email belongs to an internal or disabled user.
-             */
+            /** @description `already_member`: the person is an active member. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1594,7 +1602,7 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["Problem"] & {
                         /** @enum {unknown} */
-                        code?: "already_member" | "email_unavailable";
+                        code?: "already_member";
                     };
                 };
             };
@@ -1710,8 +1718,10 @@ export interface operations {
             404: components["responses"]["NotFound"];
             /**
              * @description `version_conflict`: the Owner's membership changed; `not_active_member`:
-             *     the new Owner is not an active member; `already_owner`: the member is
-             *     the Owner already.
+             *     the new Owner is not an active member of the restaurant, or their
+             *     user is not an active restaurant user; `already_owner`: the member
+             *     is the Owner already; `no_active_owner`: the restaurant has no
+             *     active Owner to hand over from.
              */
             409: {
                 headers: {
@@ -1720,7 +1730,7 @@ export interface operations {
                 content: {
                     "application/problem+json": components["schemas"]["Problem"] & {
                         /** @enum {unknown} */
-                        code?: "version_conflict" | "not_active_member" | "already_owner";
+                        code?: "version_conflict" | "not_active_member" | "already_owner" | "no_active_owner";
                     };
                 };
             };

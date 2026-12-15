@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const activateInvitedUser = `-- name: ActivateInvitedUser :exec
+const activateInvitedUser = `-- name: ActivateInvitedUser :execrows
 UPDATE users
 SET password_hash = $1, full_name = coalesce($2::text, full_name),
     status = 'active', email_verified_at = $3, updated_at = $3
@@ -27,15 +27,19 @@ type ActivateInvitedUserParams struct {
 }
 
 // The invitation link proves the email: the user becomes active with the
-// password they chose, and the name they gave if any.
-func (q *Queries) ActivateInvitedUser(ctx context.Context, arg ActivateInvitedUserParams) error {
-	_, err := q.db.Exec(ctx, activateInvitedUser,
+// password they chose, and the name they gave if any. No row means another
+// accept activated the user first.
+func (q *Queries) ActivateInvitedUser(ctx context.Context, arg ActivateInvitedUserParams) (int64, error) {
+	result, err := q.db.Exec(ctx, activateInvitedUser,
 		arg.PasswordHash,
 		arg.FullName,
 		arg.Now,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const activateMembership = `-- name: ActivateMembership :execrows
@@ -722,6 +726,18 @@ SELECT pg_advisory_xact_lock(hashtextextended('internal_users.platform_owners', 
 // internal-users capability (D-50), until the transaction ends.
 func (q *Queries) LockInternalOwners(ctx context.Context) error {
 	_, err := q.db.Exec(ctx, lockInternalOwners)
+	return err
+}
+
+const lockRestaurantMembers = `-- name: LockRestaurantMembers :exec
+SELECT pg_advisory_xact_lock(hashtextextended('members:' || ($1::uuid)::text, 0))
+`
+
+// Serializes the member changes of one restaurant until the transaction ends.
+// The same lock as the member service's (internal/tenancy): an accept, a
+// removal and a re-invitation of one membership must not interleave.
+func (q *Queries) LockRestaurantMembers(ctx context.Context, restaurantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockRestaurantMembers, restaurantID)
 	return err
 }
 

@@ -52,9 +52,9 @@ var (
 	errMemberNotFound = apperr.New(apperr.NotFound, "not_found", "No such member.")
 	errVersion        = apperr.New(apperr.Conflict, "version_conflict", "The member changed since it was read; reload and try again.")
 	errAlreadyMember  = apperr.New(apperr.Conflict, "already_member", "This person is already a member of the restaurant.")
-	errEmailTaken     = apperr.New(apperr.Conflict, "email_unavailable", "This email cannot be invited to a restaurant.")
 	errNotActive      = apperr.New(apperr.Conflict, "not_active_member", "The new Owner must be an active member of the restaurant.")
 	errSameOwner      = apperr.New(apperr.Conflict, "already_owner", "This member is already the Owner.")
+	errNoOwner        = apperr.New(apperr.Conflict, "no_active_owner", "The restaurant has no active Owner.")
 )
 
 // Members changes a restaurant's members (doc 04 §7 invariants 21 and 22).
@@ -126,14 +126,22 @@ type Invitation struct {
 	UserID       uuid.UUID
 	InvitationID uuid.UUID // the auth_tokens row
 	ExpiresAt    time.Time
+	// Suppressed is set when the email belongs to an internal or a disabled
+	// user: nothing was written, and the IDs above are random. The caller
+	// answers as for a real invitation and logs the suppression.
+	Suppressed bool
 }
 
 // Invite invites a person to the restaurant in an assignable role: it creates
 // the user when the email is new, an invited membership, an invitation token
 // without its hash, and the email job that mints the link (7 days, D-100).
 // An invitation to a person who is already invited or was removed starts a
-// new link and ends the earlier one. An email that belongs to an internal or
-// disabled user, or to an active member, is a conflict.
+// new link and ends the earlier one. An active member is a conflict. An email
+// that belongs to an internal or a disabled user answers as a successful
+// invitation (fresh random IDs, the usual expiry) but writes, enqueues and
+// records nothing, so the answer does not tell a Manager which emails are
+// Menuly's team or disabled accounts; Suppressed is set. The member list shows
+// the name the inviter typed (invited_name) until the invitation is accepted.
 func (m *Members) Invite(ctx context.Context, rid, actor uuid.UUID, in InviteInput) (Invitation, error) {
 	if !AssignableRole(in.Role) {
 		return Invitation{}, ErrInvalidRole
@@ -161,6 +169,13 @@ func (m *Members) Invite(ctx context.Context, rid, actor uuid.UUID, in InviteInp
 			return fmt.Errorf("load role: %w", err)
 		}
 		actx := audit.WithActor(ctx, actorOf(ctx, actor))
+		// Two first invitations of one email (two restaurants, or a restaurant
+		// and the internal-user invitation) must not both find no user and
+		// both insert one: serialize on the email until the transaction ends.
+		// Order: the restaurant's member lock, then the email lock.
+		if err := q.LockInviteEmail(ctx, identity.InviteLockKey(email)); err != nil {
+			return fmt.Errorf("lock invitation email: %w", err)
+		}
 		u, err := q.UserByEmail(ctx, email)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
@@ -171,7 +186,8 @@ func (m *Members) Invite(ctx context.Context, rid, actor uuid.UUID, in InviteInp
 		case err != nil:
 			return fmt.Errorf("load user: %w", err)
 		case u.Kind != "restaurant" || u.Status == "disabled":
-			return errEmailTaken
+			inv.Suppressed = true
+			return nil
 		default:
 			inv.UserID = u.ID
 		}
@@ -181,7 +197,8 @@ func (m *Members) Invite(ctx context.Context, rid, actor uuid.UUID, in InviteInp
 		case errors.Is(err, pgx.ErrNoRows):
 			inv.MembershipID = ids.New()
 			if err := q.InsertInvitedMembership(ctx, store.InsertInvitedMembershipParams{ID: inv.MembershipID, RestaurantID: rid,
-				UserID: inv.UserID, RoleID: roleID, InvitedBy: uuid.NullUUID{UUID: actor, Valid: actor != uuid.Nil}, Now: ts(now)}); err != nil {
+				UserID: inv.UserID, RoleID: roleID, InvitedBy: uuid.NullUUID{UUID: actor, Valid: actor != uuid.Nil},
+				InvitedName: pgtype.Text{String: name, Valid: true}, Now: ts(now)}); err != nil {
 				return fmt.Errorf("insert membership: %w", err)
 			}
 		case err != nil:
@@ -191,7 +208,8 @@ func (m *Members) Invite(ctx context.Context, rid, actor uuid.UUID, in InviteInp
 		default:
 			inv.MembershipID = ms.ID
 			n, err := q.ReinviteMembership(ctx, store.ReinviteMembershipParams{ID: ms.ID, RestaurantID: rid, RoleID: roleID,
-				InvitedBy: uuid.NullUUID{UUID: actor, Valid: actor != uuid.Nil}, Now: ts(now)})
+				InvitedBy:   uuid.NullUUID{UUID: actor, Valid: actor != uuid.Nil},
+				InvitedName: pgtype.Text{String: name, Valid: true}, Now: ts(now)})
 			if err != nil {
 				return fmt.Errorf("reinvite membership: %w", err)
 			}
@@ -209,24 +227,29 @@ func (m *Members) Invite(ctx context.Context, rid, actor uuid.UUID, in InviteInp
 		if err := m.EnqueueAuthEmail(ctx, tx, inv.InvitationID); err != nil {
 			return err
 		}
-		_, err = audit.Record(actx, tx, audit.Event{Name: "user.invited", RestaurantID: rid, TargetType: "user", TargetID: inv.UserID,
+		return identity.RecordInvitationEvent(actx, tx, "restaurant", audit.Event{Name: "user.invited", RestaurantID: rid, TargetType: "user", TargetID: inv.UserID,
 			Payload: map[string]any{"invited_role": in.Role, "expires_at": inv.ExpiresAt.UTC().Format(time.RFC3339), "invitation_id": inv.InvitationID.String()}})
-		return err
 	})
 	if err != nil {
 		return Invitation{}, err
 	}
+	if inv.Suppressed {
+		inv.MembershipID, inv.UserID, inv.InvitationID = ids.New(), ids.New(), ids.New()
+	}
 	return inv, nil
 }
 
-// ChangeRole gives a member who is not the Owner another assignable role. A
-// stale version is a conflict.
-func (m *Members) ChangeRole(ctx context.Context, rid, actor, membershipID uuid.UUID, role string, version int32) error {
+// ChangeRole gives a member who is not the Owner another assignable role and
+// returns the member's version afterwards. A stale version is a conflict.
+// A change to the member's current role succeeds without a change: no event,
+// no version bump, and the current version is returned.
+func (m *Members) ChangeRole(ctx context.Context, rid, actor, membershipID uuid.UUID, role string, version int32) (int32, error) {
 	if !AssignableRole(role) {
-		return ErrInvalidRole
+		return 0, ErrInvalidRole
 	}
 	now := m.now()
-	return db.InTenantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
+	newVersion := version
+	err := db.InTenantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockRestaurantMembers(ctx, rid); err != nil {
 			return fmt.Errorf("lock members: %w", err)
@@ -234,6 +257,12 @@ func (m *Members) ChangeRole(ctx context.Context, rid, actor, membershipID uuid.
 		cur, err := m.target(ctx, q, rid, membershipID)
 		if err != nil {
 			return err
+		}
+		if cur.Role == role {
+			if cur.Version != version {
+				return errVersion
+			}
+			return nil
 		}
 		roleID, err := q.RestaurantRoleID(ctx, role)
 		if err != nil {
@@ -246,10 +275,15 @@ func (m *Members) ChangeRole(ctx context.Context, rid, actor, membershipID uuid.
 		if n != 1 {
 			return errVersion
 		}
+		newVersion = version + 1
 		_, err = audit.Record(audit.WithActor(ctx, actorOf(ctx, actor)), tx, audit.Event{Name: "membership.role_changed", RestaurantID: rid,
 			TargetType: "membership", TargetID: membershipID, Payload: map[string]any{"from": cur.Role, "to": role}})
 		return err
 	})
+	if err != nil {
+		return 0, err
+	}
+	return newVersion, nil
 }
 
 // Remove ends a member's membership who is not the Owner. The user's
@@ -308,6 +342,9 @@ type TransferInput struct {
 
 // TransferOwnership makes an active member the Owner and the former Owner a
 // Manager, in one transaction, with the evidence in the event (D-41, D-101).
+// A restaurant without an active Owner is a conflict (no_active_owner), and
+// the new Owner must be an active member whose user is active and a
+// restaurant user (not_active_member).
 // The caller (an internal user holding members.ownership_transfer) is the
 // actor.
 func (m *Members) TransferOwnership(ctx context.Context, rid, actor uuid.UUID, in TransferInput) error {
@@ -322,6 +359,9 @@ func (m *Members) TransferOwnership(ctx context.Context, rid, actor uuid.UUID, i
 			return fmt.Errorf("lock members: %w", err)
 		}
 		owner, err := q.CurrentOwner(ctx, rid)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNoOwner
+		}
 		if err != nil {
 			return fmt.Errorf("load owner: %w", err)
 		}

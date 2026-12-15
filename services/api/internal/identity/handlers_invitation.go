@@ -1,11 +1,15 @@
 package identity
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -99,8 +103,27 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
+	// Lock order (R7): a removal or a re-invitation of a membership takes the
+	// restaurant's member lock, then reads or changes its rows and the token.
+	// Accept takes the same locks first, one per restaurant of the token in
+	// restaurant_id order (so two accepts never wait on each other in a
+	// circle), and only then locks and uses the token row and reads the
+	// memberships again. The first read, without a lock, only finds the
+	// restaurants to lock.
+	var restaurants []uuid.UUID
+	if t.Kind != "internal" {
+		if restaurants, err = h.tokenRestaurants(ctx, t); err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+	}
 	err = db.InTenantTx(ctx, h.Pool, db.Scope{UserID: t.UserID}, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		for _, rid := range restaurants {
+			if err := q.LockRestaurantMembers(ctx, rid); err != nil {
+				return fmt.Errorf("lock members: %w", err)
+			}
+		}
 		// Of two uses of one token, only one updates the row.
 		n, err := q.UseInvitationToken(ctx, store.UseInvitationTokenParams{Now: ts(now), ID: t.ID})
 		if err != nil {
@@ -138,8 +161,15 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 			if in.FullName != nil {
 				name = textOf(strings.TrimSpace(*in.FullName))
 			}
-			if err := q.ActivateInvitedUser(ctx, store.ActivateInvitedUserParams{PasswordHash: textOf(newHash), FullName: name, Now: ts(now), ID: t.UserID}); err != nil {
+			n, err := q.ActivateInvitedUser(ctx, store.ActivateInvitedUserParams{PasswordHash: textOf(newHash), FullName: name, Now: ts(now), ID: t.UserID})
+			if err != nil {
 				return fmt.Errorf("activate user: %w", err)
+			}
+			if n != 1 {
+				// Another accept (of another invitation of this user) set the
+				// password first: answer as for an existing account, and the
+				// password of this request is not set.
+				existing = true
 			}
 		}
 		actor := audit.Actor{Kind: t.Kind, UserID: t.UserID, DeviceClass: DeviceClass(r.UserAgent())}
@@ -147,7 +177,7 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 		if len(roles) > 0 {
 			actor.Role = roles[0].Key
 			actx := audit.WithSource(audit.WithActor(ctx, actor), string(h.App))
-			if _, err := audit.Record(actx, tx, audit.Event{Name: "user.invitation_accepted", TargetType: "user", TargetID: t.UserID,
+			if err := RecordInvitationEvent(actx, tx, t.Kind, audit.Event{Name: "user.invitation_accepted", TargetType: "user", TargetID: t.UserID,
 				Payload: map[string]any{"invitation_id": t.ID.String(), "seconds_since_invite": max(since, 0)}}); err != nil {
 				return err
 			}
@@ -163,11 +193,11 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 				return fmt.Errorf("activate membership: %w", err)
 			}
 			if n != 1 {
-				return fmt.Errorf("activate membership: %d rows", n)
+				return errInvalidToken // no longer invited: removed or re-invited meanwhile
 			}
 			actor.Role = m.Role
 			actx := audit.WithSource(audit.WithActor(ctx, actor), string(h.App))
-			if _, err := audit.Record(actx, tx, audit.Event{Name: "user.invitation_accepted", RestaurantID: m.RestaurantID,
+			if err := RecordInvitationEvent(actx, tx, t.Kind, audit.Event{Name: "user.invitation_accepted", RestaurantID: m.RestaurantID,
 				TargetType: "user", TargetID: t.UserID,
 				Payload: map[string]any{"invitation_id": t.ID.String(), "seconds_since_invite": max(since, 0)}}); err != nil {
 				return err
@@ -188,6 +218,25 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 	}
 	h.authLogger(r).InfoContext(ctx, "invitation accepted", "user_id", t.UserID.String(), "auth_id", t.ID.String())
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"existing_account": existing})
+}
+
+// tokenRestaurants returns the distinct restaurants of the token's invited
+// memberships, in restaurant_id order, read without a lock (the memberships
+// are read again under the locks).
+func (h *AuthHandlers) tokenRestaurants(ctx context.Context, t store.InvitationTokenRow) ([]uuid.UUID, error) {
+	var out []uuid.UUID
+	err := db.InTenantTx(ctx, h.Pool, db.Scope{UserID: t.UserID}, func(tx pgx.Tx) error {
+		ms, err := store.New(tx).InvitedMemberships(ctx, store.InvitedMembershipsParams{Ids: t.MembershipIds, UserID: t.UserID})
+		if err != nil {
+			return fmt.Errorf("load invited memberships: %w", err)
+		}
+		for _, m := range ms {
+			out = append(out, m.RestaurantID)
+		}
+		return nil
+	})
+	slices.SortFunc(out, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	return slices.Compact(out), err
 }
 
 func (h *AuthHandlers) invalidInvitation(w http.ResponseWriter, r *http.Request) {

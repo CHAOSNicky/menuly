@@ -44,6 +44,7 @@ func TestRegisteredEvents(t *testing.T) {
 		"auth.break_glass_used":       ClassAudit,
 		// T5 Task 14 (doc 09 §4.4)
 		"user.invitation_expired":      ClassAudit,
+		"user.invite_suppressed":       ClassLog,
 		"internal.restaurant_accessed": ClassAudit,
 	}
 	got := map[string]Class{}

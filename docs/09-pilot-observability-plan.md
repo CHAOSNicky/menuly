@@ -103,7 +103,8 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `restaurant.slug_changed` | A | `from`, `to` | QR-3 |
 | `profile.updated` | A | `fields_changed[]` | onboarding progress |
 | `branding_revision.created` / `branding_revision.state_changed` | A | `revision_no`, `from`, `to`, `fields_changed[]` | governed branding (D-10) |
-| `user.invited` | A (a restaurant event; a platform event for an internal user) | `invited_role`, `expires_at`, `invitation_id` | ON-1 |
+| `user.invited` | A (a restaurant event for a restaurant user, a platform event for an internal user; the call sites state which and refuse a mismatch) | `invited_role`, `expires_at`, `invitation_id` | ON-1 |
+| `user.invite_suppressed` | B | `reason` (`invite_suppressed`: the invited email belongs to an internal or a disabled user; the invitation was answered as a success and nothing was written), `email_hash` | |
 | `user.invitation_accepted` | A (scoped like `user.invited`) | `invitation_id`, `seconds_since_invite` | ON-1, RV-2 |
 | `user.internal_roles_changed` | A (platform) | `from`, `to` (role keys) | permissions |
 | `user.disabled` | A (platform) | — (every session of the user is revoked) | security |

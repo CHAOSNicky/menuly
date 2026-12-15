@@ -71,6 +71,31 @@ func (h *AuthHandlers) recordAs(ctx context.Context, tx pgx.Tx, sc scope, e audi
 	return recordScoped(ctx, tx, sc, e, payload)
 }
 
+// RecordInvitationEvent records user.invited or user.invitation_accepted. The
+// registry accepts either scope for both (doc 09 §4.4), so the caller states
+// whose invitation it is: for a restaurant user ("restaurant") e must carry
+// the restaurant and the event is written in its scope, acting in the role of
+// the actor in ctx; for an internal user ("internal") e must not carry one
+// and the event is a platform event. A mismatch is an error, never a silent
+// platform event. tx must run as app_tenant; the restaurant setting it had is
+// restored afterwards.
+func RecordInvitationEvent(ctx context.Context, tx pgx.Tx, kind string, e audit.Event) error {
+	switch {
+	case kind == "internal" && e.RestaurantID != uuid.Nil:
+		return fmt.Errorf("identity: %s of an internal user must not carry a restaurant", e.Name)
+	case kind == "restaurant" && e.RestaurantID == uuid.Nil:
+		return fmt.Errorf("identity: %s of a restaurant user needs a restaurant", e.Name)
+	case kind != "internal" && kind != "restaurant":
+		return fmt.Errorf("identity: %s of a %q user", e.Name, kind)
+	}
+	if kind == "internal" {
+		return recordScoped(ctx, tx, scope{internal: true}, e, nil)
+	}
+	actor, _ := audit.ActorFrom(ctx)
+	sc := scope{memberships: []store.ActiveMembershipsRow{{RestaurantID: e.RestaurantID, Role: actor.Role}}}
+	return recordScoped(ctx, tx, sc, e, nil)
+}
+
 // recordScoped is recordAs for any caller that holds a scope.
 func recordScoped(ctx context.Context, tx pgx.Tx, sc scope, e audit.Event, payload func(role string) any) error {
 	actor, _ := audit.ActorFrom(ctx)
@@ -83,6 +108,12 @@ func recordScoped(ctx context.Context, tx pgx.Tx, sc scope, e audit.Event, paylo
 			e.Payload = payload(role)
 		}
 		return recordPlatform(ctx, tx, sc, e)
+	}
+	// The restaurant setting the caller had comes back afterwards: a caller
+	// inside a tenant transaction keeps its own scope.
+	var prior string
+	if err := tx.QueryRow(ctx, `SELECT coalesce(current_setting('app.restaurant_id', true), '')`).Scan(&prior); err != nil {
+		return fmt.Errorf("read app.restaurant_id: %w", err)
 	}
 	for _, m := range sc.memberships {
 		if err := setRestaurant(ctx, tx, m.RestaurantID.String()); err != nil {
@@ -102,7 +133,7 @@ func recordScoped(ctx context.Context, tx pgx.Tx, sc scope, e audit.Event, paylo
 			return err
 		}
 	}
-	return setRestaurant(ctx, tx, "")
+	return setRestaurant(ctx, tx, prior)
 }
 
 // setRestaurant sets app.restaurant_id for the rest of the transaction, so

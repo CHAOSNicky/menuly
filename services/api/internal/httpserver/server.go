@@ -114,7 +114,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	cfg.App = identity.AppRestaurant
 	routes.App = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.App, cfg, enqueue)
-	members := &tenancy.MemberHandlers{Members: &tenancy.Members{Pool: cfg.Pool, EnqueueAuthEmail: enqueue}}
+	members := &tenancy.MemberHandlers{Members: &tenancy.Members{Pool: cfg.Pool, EnqueueAuthEmail: enqueue}, Keys: d.Keys}
 	memberRoutes(routes.App, members)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))

@@ -576,7 +576,8 @@ func TestPermissionSuite(t *testing.T) {
 	}
 }
 
-// snapshot is every row that belongs to restaurant B, as text.
+// snapshot is every row that belongs to restaurant B, as text. A new table
+// with a restaurant_id belongs here, so the isolation suite sees a change to it.
 func (e *env) snapshot() string {
 	e.t.Helper()
 	var s string
@@ -588,7 +589,8 @@ func (e *env) snapshot() string {
 		   WHERE t.membership_ids && (SELECT coalesce(array_agg(id), '{}') FROM restaurant_memberships WHERE restaurant_id = $1)),
 		(SELECT coalesce(json_agg(u ORDER BY id), '[]')::text FROM users u
 		   WHERE u.id IN (SELECT user_id FROM restaurant_memberships WHERE restaurant_id = $1)),
-		(SELECT coalesce(json_agg(h), '[]')::text FROM restaurant_slug_history h WHERE restaurant_id = $1))`, restB).Scan(&s)
+		(SELECT coalesce(json_agg(h), '[]')::text FROM restaurant_slug_history h WHERE restaurant_id = $1),
+		(SELECT coalesce(json_agg(i ORDER BY user_id), '[]')::text FROM internal_restaurant_assignments i WHERE restaurant_id = $1))`, restB).Scan(&s)
 	if err != nil {
 		e.t.Fatal(err)
 	}

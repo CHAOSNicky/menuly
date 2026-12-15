@@ -48,6 +48,8 @@ func GroupOf(host, domain string) (Group, bool) {
 	}
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
+	} else if len(host) > 2 && host[0] == '[' && host[len(host)-1] == ']' {
+		host = host[1 : len(host)-1] // a bracketed IPv6 literal without a port
 	}
 	if ip, err := netip.ParseAddr(host); err == nil {
 		if ip.IsLoopback() {

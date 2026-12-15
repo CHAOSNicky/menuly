@@ -2,12 +2,14 @@ package tenancy
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
@@ -19,6 +21,7 @@ import (
 // handlers read the principal it left in the context.
 type MemberHandlers struct {
 	Members *Members
+	Keys    identity.Keys // the lookup key of the email hash in log lines
 }
 
 type memberJSON struct {
@@ -75,6 +78,11 @@ func (h *MemberHandlers) Invite(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	if inv.Suppressed {
+		// Answered like a real invitation (doc 03 §12); only this line tells.
+		audit.LogEvent(r.Context(), httpx.Logger(r), "user.invite_suppressed",
+			slog.String("reason", "invite_suppressed"), slog.String("email_hash", identity.EmailHash(h.Keys, *in.Email)))
+	}
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{
 		"membership_id": inv.MembershipID, "user_id": inv.UserID, "invitation_id": inv.InvitationID,
 		"expires_at": inv.ExpiresAt.UTC().Format(time.RFC3339),
@@ -99,7 +107,7 @@ func (h *MemberHandlers) ChangeRole(w http.ResponseWriter, r *http.Request) {
 		httpx.BadRequest(w, r)
 		return
 	}
-	err := h.Members.ChangeRole(r.Context(), p.RestaurantID, p.UserID, mid, *in.Role, *in.Version)
+	version, err := h.Members.ChangeRole(r.Context(), p.RestaurantID, p.UserID, mid, *in.Role, *in.Version)
 	if invalidInput(err) {
 		httpx.BadRequest(w, r)
 		return
@@ -108,7 +116,7 @@ func (h *MemberHandlers) ChangeRole(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"id": mid, "role": *in.Role, "version": *in.Version + 1})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"id": mid, "role": *in.Role, "version": version})
 }
 
 // Remove removes a member (DELETE /api/restaurants/{rid}/members/{mid}).

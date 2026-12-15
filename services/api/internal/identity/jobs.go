@@ -159,11 +159,16 @@ func ExpireInvitations(ctx context.Context, pool db.Beginner, now time.Time) (in
 	}
 }
 
+// expiredToken is a token the marking statement claimed, with the restaurants
+// of its memberships (none for an internal user's invitation).
 type expiredToken struct {
 	id          uuid.UUID
-	memberships []uuid.UUID
+	restaurants []uuid.UUID
 }
 
+// expireBatch marks one batch and records the events from the marking
+// statement's own result: the restaurants of each token come from the join on
+// its membership IDs, so there is no query per token.
 func expireBatch(ctx context.Context, tx pgx.Tx, now time.Time) (int, error) {
 	rows, err := tx.Query(ctx, `
 WITH due AS (
@@ -171,19 +176,39 @@ WITH due AS (
   WHERE purpose = 'invitation' AND used_at IS NULL AND expired_at IS NULL AND expires_at <= $1
   ORDER BY expires_at, id
   LIMIT $2
-  FOR UPDATE SKIP LOCKED)
-UPDATE auth_tokens t SET expired_at = $1
-FROM due WHERE t.id = due.id
-RETURNING t.id, t.membership_ids`, now, jobBatch)
+  FOR UPDATE SKIP LOCKED),
+marked AS (
+  UPDATE auth_tokens t SET expired_at = $1
+  FROM due WHERE t.id = due.id
+  RETURNING t.id, t.membership_ids)
+SELECT DISTINCT m.id, rm.restaurant_id
+FROM marked m
+LEFT JOIN LATERAL unnest(m.membership_ids) AS mid(id) ON true
+LEFT JOIN restaurant_memberships rm ON rm.id = mid.id
+ORDER BY m.id, rm.restaurant_id`, now, jobBatch)
 	if err != nil {
 		return 0, fmt.Errorf("mark expired invitations: %w", err)
 	}
-	tokens, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (expiredToken, error) {
-		var t expiredToken
-		return t, r.Scan(&t.id, &t.memberships)
+	type pair struct {
+		token      uuid.UUID
+		restaurant uuid.NullUUID
+	}
+	pairs, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pair, error) {
+		var p pair
+		return p, r.Scan(&p.token, &p.restaurant)
 	})
 	if err != nil {
 		return 0, fmt.Errorf("mark expired invitations: %w", err)
+	}
+	var tokens []expiredToken
+	for _, p := range pairs {
+		if len(tokens) == 0 || tokens[len(tokens)-1].id != p.token {
+			tokens = append(tokens, expiredToken{id: p.token})
+		}
+		if p.restaurant.Valid {
+			t := &tokens[len(tokens)-1]
+			t.restaurants = append(t.restaurants, p.restaurant.UUID)
+		}
 	}
 	for _, t := range tokens {
 		if err := recordInvitationExpired(ctx, tx, t); err != nil {
@@ -197,15 +222,7 @@ RETURNING t.id, t.membership_ids`, now, jobBatch)
 // for each restaurant of its memberships, a platform event when it has none
 // (an internal user's invitation).
 func recordInvitationExpired(ctx context.Context, tx pgx.Tx, t expiredToken) error {
-	rows, err := tx.Query(ctx, `
-SELECT DISTINCT restaurant_id FROM restaurant_memberships WHERE id = ANY($1) ORDER BY restaurant_id`, t.memberships)
-	if err != nil {
-		return fmt.Errorf("load invited restaurants: %w", err)
-	}
-	restaurants, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-	if err != nil {
-		return fmt.Errorf("load invited restaurants: %w", err)
-	}
+	restaurants := t.restaurants
 	if len(restaurants) == 0 {
 		restaurants = []uuid.UUID{uuid.Nil}
 	}

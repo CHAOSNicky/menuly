@@ -104,8 +104,8 @@ func (q *Queries) InsertInvitationToken(ctx context.Context, arg InsertInvitatio
 }
 
 const insertInvitedMembership = `-- name: InsertInvitedMembership :exec
-INSERT INTO restaurant_memberships (id, restaurant_id, user_id, role_id, is_owner, status, invited_by, created_at, updated_at)
-VALUES ($1, $2, $3, $4, false, 'invited', $5, $6, $6)
+INSERT INTO restaurant_memberships (id, restaurant_id, user_id, role_id, is_owner, status, invited_by, invited_name, created_at, updated_at)
+VALUES ($1, $2, $3, $4, false, 'invited', $5, $6, $7, $7)
 `
 
 type InsertInvitedMembershipParams struct {
@@ -114,6 +114,7 @@ type InsertInvitedMembershipParams struct {
 	UserID       uuid.UUID
 	RoleID       uuid.UUID
 	InvitedBy    uuid.NullUUID
+	InvitedName  pgtype.Text
 	Now          pgtype.Timestamptz
 }
 
@@ -124,6 +125,7 @@ func (q *Queries) InsertInvitedMembership(ctx context.Context, arg InsertInvited
 		arg.UserID,
 		arg.RoleID,
 		arg.InvitedBy,
+		arg.InvitedName,
 		arg.Now,
 	)
 	return err
@@ -153,7 +155,9 @@ func (q *Queries) InsertInvitedUser(ctx context.Context, arg InsertInvitedUserPa
 }
 
 const listMembers = `-- name: ListMembers :many
-SELECT m.id, m.user_id, u.email, u.full_name, ro.key AS role, m.is_owner, m.status, m.version, m.created_at
+SELECT m.id, m.user_id, u.email,
+       (CASE WHEN m.status = 'invited' THEN coalesce(m.invited_name, u.email::text) ELSE u.full_name END)::text AS full_name,
+       ro.key AS role, m.is_owner, m.status, m.version, m.created_at
 FROM restaurant_memberships m
 JOIN users u ON u.id = m.user_id
 JOIN roles ro ON ro.id = m.role_id
@@ -173,7 +177,11 @@ type ListMembersRow struct {
 	CreatedAt pgtype.Timestamptz
 }
 
-// The members of a restaurant that are active or invited.
+// The members of a restaurant that are active or invited. An invited member
+// is listed with the name the inviter typed (invited_name): the user row may
+// belong to an account of another restaurant, whose name this one must not
+// see. Once active, the user's own name is shown. A membership invited before
+// invited_name existed shows the email.
 func (q *Queries) ListMembers(ctx context.Context, restaurantID uuid.UUID) ([]ListMembersRow, error) {
 	rows, err := q.db.Query(ctx, listMembers, restaurantID)
 	if err != nil {
@@ -202,6 +210,18 @@ func (q *Queries) ListMembers(ctx context.Context, restaurantID uuid.UUID) ([]Li
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockInviteEmail = `-- name: LockInviteEmail :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+// Serializes the first invitations of one email across restaurants and the
+// internal-user invitation (key: identity.InviteLockKey), until the
+// transaction ends. The same hash as identity's LockThrottleKey.
+func (q *Queries) LockInviteEmail(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, lockInviteEmail, key)
+	return err
 }
 
 const lockRestaurantMembers = `-- name: LockRestaurantMembers :exec
@@ -277,9 +297,10 @@ func (q *Queries) MemberByUser(ctx context.Context, arg MemberByUserParams) (Mem
 }
 
 const promoteToOwner = `-- name: PromoteToOwner :execrows
-UPDATE restaurant_memberships
-SET is_owner = true, role_id = $1, version = version + 1, updated_at = $2
-WHERE restaurant_id = $3 AND user_id = $4 AND status = 'active' AND NOT is_owner
+UPDATE restaurant_memberships m
+SET is_owner = true, role_id = $1, version = m.version + 1, updated_at = $2
+WHERE m.restaurant_id = $3 AND m.user_id = $4 AND m.status = 'active' AND NOT m.is_owner
+  AND EXISTS (SELECT 1 FROM users u WHERE u.id = m.user_id AND u.status = 'active' AND u.kind = 'restaurant')
 `
 
 type PromoteToOwnerParams struct {
@@ -289,6 +310,7 @@ type PromoteToOwnerParams struct {
 	UserID       uuid.UUID
 }
 
+// Only an active membership of an active restaurant user becomes the Owner's.
 func (q *Queries) PromoteToOwner(ctx context.Context, arg PromoteToOwnerParams) (int64, error) {
 	result, err := q.db.Exec(ctx, promoteToOwner,
 		arg.RoleID,
@@ -304,13 +326,14 @@ func (q *Queries) PromoteToOwner(ctx context.Context, arg PromoteToOwnerParams) 
 
 const reinviteMembership = `-- name: ReinviteMembership :execrows
 UPDATE restaurant_memberships
-SET status = 'invited', role_id = $1, invited_by = $2, version = version + 1, updated_at = $3
-WHERE id = $4 AND restaurant_id = $5 AND NOT is_owner AND status IN ('invited', 'removed')
+SET status = 'invited', role_id = $1, invited_by = $2, invited_name = $3, version = version + 1, updated_at = $4
+WHERE id = $5 AND restaurant_id = $6 AND NOT is_owner AND status IN ('invited', 'removed')
 `
 
 type ReinviteMembershipParams struct {
 	RoleID       uuid.UUID
 	InvitedBy    uuid.NullUUID
+	InvitedName  pgtype.Text
 	Now          pgtype.Timestamptz
 	ID           uuid.UUID
 	RestaurantID uuid.UUID
@@ -321,6 +344,7 @@ func (q *Queries) ReinviteMembership(ctx context.Context, arg ReinviteMembership
 	result, err := q.db.Exec(ctx, reinviteMembership,
 		arg.RoleID,
 		arg.InvitedBy,
+		arg.InvitedName,
 		arg.Now,
 		arg.ID,
 		arg.RestaurantID,

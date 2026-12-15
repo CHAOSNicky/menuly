@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -42,6 +44,25 @@ type memberEnv struct {
 	h        http.Handler
 	roles    map[string]uuid.UUID
 	n        int
+	logs     *lockedBuffer
+}
+
+// lockedBuffer collects the API's log lines of concurrent requests.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }
 
 func newMemberEnv(t *testing.T) *memberEnv {
@@ -58,7 +79,7 @@ func newMemberEnv(t *testing.T) *memberEnv {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	e := &memberEnv{t: t, d: d, roles: map[string]uuid.UUID{}, sessions: &identity.Sessions{},
+	e := &memberEnv{t: t, d: d, roles: map[string]uuid.UUID{}, sessions: &identity.Sessions{}, logs: &lockedBuffer{},
 		keys: identity.DeriveKeys("CHANGE_ME_TEST_SESSION_KEY", "CHANGE_ME_TEST_TOTP_KEY")}
 	rows, err := d.Admin.Query(ctx, `SELECT key, id FROM roles`)
 	if err != nil {
@@ -74,7 +95,7 @@ func newMemberEnv(t *testing.T) *memberEnv {
 	}
 	rows.Close()
 	e.exec(`INSERT INTO restaurants (id, slug, display_name) VALUES ($1, 'alpha', 'Test alpha'), ($2, 'bravo', 'Test bravo')`, restA, restB)
-	logger := logging.New(testLogSink(), "test", "v1")
+	logger := logging.New(io.MultiWriter(e.logs, testLogSink()), "test", "v1")
 	routes, err := httpserver.APIRoutes(httpserver.Deps{
 		Config: config.Config{Env: config.EnvTest, Domain: memberDomain}, Pools: d.Pools, Keys: e.keys, Sessions: e.sessions,
 		Logger: logger, AuthBucket: identity.NewBucket(1e6, 1e6),
@@ -336,9 +357,6 @@ func TestOwnerAndManagerManageStaffAndManagers(t *testing.T) {
 			// Conflicts.
 			expect(t, "invite a member", e.send(c, http.MethodPost, membersPath(restA),
 				map[string]any{"email": "user1@example.test", "full_name": "X", "role": "staff"}), http.StatusConflict, "already_member")
-			e.exec(`INSERT INTO users (id, email, full_name, kind, status) VALUES (gen_random_uuid(), 'team@example.test', 'Team', 'internal', 'active')`)
-			expect(t, "invite an internal user", e.send(c, http.MethodPost, membersPath(restA),
-				map[string]any{"email": "team@example.test", "full_name": "X", "role": "staff"}), http.StatusConflict, "email_unavailable")
 			for _, bad := range []map[string]any{
 				{"email": "not an email", "full_name": "X", "role": "staff"},
 				{"email": "Name <a@example.test>", "full_name": "X", "role": "staff"},
@@ -548,4 +566,220 @@ func TestReadOnlyRestaurantRefusesEveryUnsafeMemberRoute(t *testing.T) {
 	_, _, otherC := e.restaurantUser(restB, "manager")
 	expect(t, "another restaurant", e.send(otherC, http.MethodPost, membersPath(restA),
 		map[string]any{"email": "new@example.test", "full_name": "New Person", "role": "staff"}), http.StatusNotFound, "not_found")
+}
+
+// R6.1: an email of an internal or a disabled user is answered as a successful
+// invitation, byte for byte the same shape, and writes nothing: no user, no
+// membership, no token, no job, no event. Only a class B log line tells, with
+// the email hash and no address.
+func TestInviteOfInternalOrDisabledUserLooksLikeSuccess(t *testing.T) {
+	e := newMemberEnv(t)
+	_, _, mgr := e.restaurantUser(restA, "manager")
+	e.exec(`INSERT INTO users (id, email, full_name, kind, status) VALUES
+		(gen_random_uuid(), 'team@example.test', 'Team', 'internal', 'active'),
+		(gen_random_uuid(), 'gone@example.test', 'Gone', 'restaurant', 'disabled')`)
+
+	shape := func(rec *httptest.ResponseRecorder) (map[string]any, time.Time) {
+		t.Helper()
+		var body map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		exp, err := time.Parse(time.RFC3339, body["expires_at"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return body, exp
+	}
+	real := e.send(mgr, http.MethodPost, membersPath(restA), map[string]any{"email": "real@example.test", "full_name": "Real", "role": "staff"})
+	expect(t, "real invite", real, http.StatusCreated, "")
+	realBody, realExp := shape(real)
+
+	users := e.count(`SELECT count(*) FROM users`)
+	memberships := e.count(`SELECT count(*) FROM restaurant_memberships`)
+	tokens := e.count(`SELECT count(*) FROM auth_tokens`)
+	jobs := e.count(`SELECT count(*) FROM river.river_job`)
+	events := e.count(`SELECT count(*) FROM audit_logs`)
+	for _, email := range []string{"team@example.test", "Gone@Example.test"} {
+		rec := e.send(mgr, http.MethodPost, membersPath(restA), map[string]any{"email": email, "full_name": "Someone", "role": "manager"})
+		expect(t, "suppressed "+email, rec, http.StatusCreated, "")
+		body, exp := shape(rec)
+		if len(body) != len(realBody) {
+			t.Errorf("%s: body keys %v, real invite %v", email, body, realBody)
+		}
+		for _, k := range []string{"membership_id", "user_id", "invitation_id"} {
+			id, err := uuid.Parse(fmt.Sprint(body[k]))
+			if err != nil || id == uuid.Nil {
+				t.Errorf("%s: %s = %v", email, k, body[k])
+			}
+		}
+		if d := exp.Sub(realExp); d < -time.Minute || d > time.Minute {
+			t.Errorf("%s: expires_at %v, real invite %v", email, exp, realExp)
+		}
+		if body["user_id"] == realBody["user_id"] {
+			t.Errorf("%s: IDs are not fresh", email)
+		}
+	}
+	if got := []int{e.count(`SELECT count(*) FROM users`), e.count(`SELECT count(*) FROM restaurant_memberships`), e.count(`SELECT count(*) FROM auth_tokens`),
+		e.count(`SELECT count(*) FROM river.river_job`), e.count(`SELECT count(*) FROM audit_logs`)}; got[0] != users || got[1] != memberships ||
+		got[2] != tokens || got[3] != jobs || got[4] != events {
+		t.Errorf("suppressed invitations wrote rows: users/memberships/tokens/jobs/events = %v, before %v", got, []int{users, memberships, tokens, jobs, events})
+	}
+	logs := e.logs.String()
+	for _, email := range []string{"team@example.test", "gone@example.test"} {
+		if strings.Contains(strings.ToLower(logs), email) {
+			t.Errorf("the address %s reached the logs", email)
+		}
+		if !strings.Contains(logs, identity.EmailHash(e.keys, email)) {
+			t.Errorf("no log line with the hash of %s", email)
+		}
+	}
+	if n := strings.Count(logs, `"event":"user.invite_suppressed"`); n != 2 || !strings.Contains(logs, `"reason":"invite_suppressed"`) {
+		t.Errorf("%d suppression log lines", n)
+	}
+}
+
+// R6.2: an invited member is listed with the name the inviter typed, not the
+// name of an existing account of another restaurant, until they accept.
+func TestInvitedMemberIsListedWithTheTypedName(t *testing.T) {
+	e := newMemberEnv(t)
+	_, _, mgrB := e.restaurantUser(restB, "manager")
+	other := e.user("restaurant") // an active user of restaurant A, named "Test User"
+	e.member(other, restA, "staff", "active")
+	var email string
+	if err := e.d.Admin.QueryRow(context.Background(), `SELECT email FROM users WHERE id = $1`, other).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+
+	names := func() map[uuid.UUID]string {
+		t.Helper()
+		rec := e.send(mgrB, http.MethodGet, membersPath(restB), nil)
+		expect(t, "list", rec, http.StatusOK, "")
+		var list struct {
+			Members []struct {
+				UserID   uuid.UUID `json:"user_id"`
+				FullName string    `json:"full_name"`
+			} `json:"members"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+			t.Fatal(err)
+		}
+		out := map[uuid.UUID]string{}
+		for _, m := range list.Members {
+			out[m.UserID] = m.FullName
+		}
+		return out
+	}
+	expect(t, "invite", e.send(mgrB, http.MethodPost, membersPath(restB), map[string]any{"email": email, "full_name": "Typed Name", "role": "staff"}),
+		http.StatusCreated, "")
+	if got := names()[other]; got != "Typed Name" {
+		t.Errorf("an invited member is listed as %q, want the typed name", got)
+	}
+	// A new invitation of the same person replaces the typed name.
+	expect(t, "invite again", e.send(mgrB, http.MethodPost, membersPath(restB), map[string]any{"email": email, "full_name": "Second Name", "role": "staff"}),
+		http.StatusCreated, "")
+	if got := names()[other]; got != "Second Name" {
+		t.Errorf("after a re-invitation: %q", got)
+	}
+	// Once active, the user's own name shows.
+	e.exec(`UPDATE restaurant_memberships SET status = 'active' WHERE user_id = $1 AND restaurant_id = $2`, other, restB)
+	if got := names()[other]; got != "Test User" {
+		t.Errorf("an active member is listed as %q, want the account's name", got)
+	}
+}
+
+// R13: two restaurants invite the same new email at once: both answer 201 and
+// both memberships point to one user.
+func TestConcurrentInvitationsOfOneNewEmailMakeOneUser(t *testing.T) {
+	e := newMemberEnv(t)
+	_, _, mgrA := e.restaurantUser(restA, "manager")
+	_, _, mgrB := e.restaurantUser(restB, "manager")
+	for round := 0; round < 5; round++ {
+		email := fmt.Sprintf("new%d@example.test", round)
+		var wg sync.WaitGroup
+		recs := make([]*httptest.ResponseRecorder, 2)
+		for i, c := range []struct {
+			cl   *client
+			rest uuid.UUID
+		}{{mgrA, restA}, {mgrB, restB}} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				recs[i] = e.send(c.cl, http.MethodPost, membersPath(c.rest), map[string]any{"email": email, "full_name": "New", "role": "staff"})
+			}()
+		}
+		wg.Wait()
+		for i, rec := range recs {
+			expect(t, fmt.Sprintf("round %d invite %d", round, i), rec, http.StatusCreated, "")
+		}
+		if n := e.count(`SELECT count(*) FROM users WHERE email = $1`, email); n != 1 {
+			t.Fatalf("round %d: %d users for one email", round, n)
+		}
+		if n := e.count(`SELECT count(DISTINCT m.user_id) FROM restaurant_memberships m JOIN users u ON u.id = m.user_id WHERE u.email = $1`, email); n != 1 {
+			t.Errorf("round %d: memberships point to %d users", round, n)
+		}
+		if n := e.count(`SELECT count(*) FROM restaurant_memberships m JOIN users u ON u.id = m.user_id WHERE u.email = $1`, email); n != 2 {
+			t.Errorf("round %d: %d memberships, want 2", round, n)
+		}
+	}
+}
+
+// t12-4b: a change to the member's current role succeeds without a change.
+func TestChangeRoleToTheCurrentRoleIsANoOp(t *testing.T) {
+	e := newMemberEnv(t)
+	_, _, mgr := e.restaurantUser(restA, "manager")
+	_, staffM, _ := e.restaurantUser(restA, "staff")
+	rec := e.send(mgr, http.MethodPatch, memberPath(restA, staffM), map[string]any{"role": "staff", "version": 1})
+	expect(t, "same role", rec, http.StatusOK, "")
+	var out struct {
+		Role    string `json:"role"`
+		Version int    `json:"version"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Role != "staff" || out.Version != 1 {
+		t.Errorf("answer %+v, want role staff at version 1", out)
+	}
+	if role, _, _, v := e.membership(staffM); role != "staff" || v != 1 {
+		t.Errorf("the membership changed: %s v%d", role, v)
+	}
+	if n := len(e.events("membership.role_changed", restA)); n != 0 {
+		t.Errorf("%d role_changed events for a no-op", n)
+	}
+	// A stale version is still a conflict.
+	expect(t, "same role, stale version", e.send(mgr, http.MethodPatch, memberPath(restA, staffM), map[string]any{"role": "staff", "version": 5}),
+		http.StatusConflict, "version_conflict")
+}
+
+// R9: a transfer needs an active Owner to demote and a new Owner who is an
+// active member and an active restaurant user.
+func TestTransferRefusesNoOwnerAndIneligibleUsers(t *testing.T) {
+	e := newMemberEnv(t)
+	admin := e.internalUser("menuly_admin")
+	path := "/api/admin/restaurants/" + restB.String() + "/ownership-transfer"
+	target := e.user("restaurant")
+	e.member(target, restB, "manager", "active")
+	body := func(to uuid.UUID) map[string]any {
+		return map[string]any{"new_owner_user_id": to, "evidence": "Agreed by phone", "version": 1}
+	}
+	// No Owner at all in restaurant B.
+	expect(t, "no active owner", e.send(admin, http.MethodPost, path, body(target)), http.StatusConflict, "no_active_owner")
+
+	_, _, _ = e.restaurantUser(restB, "owner")
+	disabled := e.user("restaurant")
+	e.member(disabled, restB, "manager", "active")
+	e.exec(`UPDATE users SET status = 'disabled' WHERE id = $1`, disabled)
+	team := e.user("internal")
+	e.member(team, restB, "manager", "active")
+	for name, u := range map[string]uuid.UUID{"disabled user": disabled, "internal user": team} {
+		expect(t, name, e.send(admin, http.MethodPost, path, body(u)), http.StatusConflict, "not_active_member")
+	}
+	if n := e.activeOwners(restB); n != 1 {
+		t.Errorf("active owners after refusals: %d", n)
+	}
+	if n := len(e.events("membership.ownership_transferred", restB)); n != 0 {
+		t.Errorf("refused transfers recorded %d events", n)
+	}
+	expect(t, "eligible user", e.send(admin, http.MethodPost, path, body(target)), http.StatusOK, "")
 }

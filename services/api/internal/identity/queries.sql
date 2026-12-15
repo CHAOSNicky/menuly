@@ -227,9 +227,16 @@ UPDATE restaurant_memberships
 SET status = 'active', version = version + 1, updated_at = @now
 WHERE id = @id AND restaurant_id = @restaurant_id AND user_id = @user_id AND status = 'invited';
 
--- name: ActivateInvitedUser :exec
+-- name: LockRestaurantMembers :exec
+-- Serializes the member changes of one restaurant until the transaction ends.
+-- The same lock as the member service's (internal/tenancy): an accept, a
+-- removal and a re-invitation of one membership must not interleave.
+SELECT pg_advisory_xact_lock(hashtextextended('members:' || (@restaurant_id::uuid)::text, 0));
+
+-- name: ActivateInvitedUser :execrows
 -- The invitation link proves the email: the user becomes active with the
--- password they chose, and the name they gave if any.
+-- password they chose, and the name they gave if any. No row means another
+-- accept activated the user first.
 UPDATE users
 SET password_hash = @password_hash, full_name = coalesce(sqlc.narg('full_name')::text, full_name),
     status = 'active', email_verified_at = @now, updated_at = @now

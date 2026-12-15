@@ -183,6 +183,21 @@ var definitions = []Definition{
 }`,
 	},
 	{
+		// doc 09 §4.4: class B. A restaurant invitation was answered as a
+		// success but suppressed: the email belongs to an internal or a
+		// disabled user. No email is logged, only its hash.
+		Name: "user.invite_suppressed", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reason", "email_hash"],
+  "properties": {
+    "reason": {"enum": ["invite_suppressed"]},
+    "email_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}`,
+	},
+	{
 		// doc 09 §4.4: the invitee opened the link; one event per restaurant
 		// whose invited membership became active, one platform event for an
 		// internal user.

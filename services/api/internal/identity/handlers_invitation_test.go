@@ -291,3 +291,100 @@ func (e *authEnv) accept2(body any) *httptest.ResponseRecorder {
 	e.t.Helper()
 	return e.send(&cl{app: identity.AppRestaurant}, http.MethodPost, "/api/auth/invitations/accept", body)
 }
+
+// R7: an accept takes the restaurant's member lock before it reads the
+// memberships, so a removal that holds the lock first wins: the accept then
+// finds the membership no longer invited and answers invalid_token (not 500),
+// and the user stays invited.
+func TestAcceptWaitsForTheMemberLockAndFindsTheRemoval(t *testing.T) {
+	e := newAuthEnv(t)
+	owner := e.ownerClient(authRestA, "owner@example.test")
+	inv, token := e.invite(owner, authRestA, "cook@example.test", "staff")
+
+	ctx := context.Background()
+	tx, err := e.d.Admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	// The lock of tenancy.Members.Remove, held while the membership changes.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('members:' || $1::text, 0))`, authRestA); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		c := &cl{app: identity.AppRestaurant, remoteAddr: "192.0.2.77:40000"}
+		_, rec := e.serve(c, http.MethodPost, "/api/auth/invitations/accept", map[string]any{"token": token, "password": invitedPassword})
+		done <- rec
+	}()
+	// Wait until the accept waits for the lock (it is the only waiter).
+	for i := 0; i < 100; i++ {
+		if e.count(`SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`) > 0 {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE restaurant_memberships SET status = 'removed' WHERE id = $1`, inv.MembershipID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "accept after the removal", <-done, http.StatusBadRequest, "invalid_token")
+	if n := e.count(`SELECT count(*) FROM users WHERE id = $1 AND status = 'invited'`, inv.UserID); n != 1 {
+		t.Errorf("an accept that lost to a removal activated the user")
+	}
+	if n := e.count(`SELECT count(*) FROM auth_tokens WHERE id = $1 AND used_at IS NULL`, inv.InvitationID); n != 1 {
+		t.Errorf("an accept that lost to a removal used the token")
+	}
+}
+
+// R8: two invitations of one new user (two restaurants) accepted at once:
+// exactly one sets the password; the other reports existing_account.
+func TestConcurrentAcceptsOfOneNewUserSetOnePassword(t *testing.T) {
+	e := newAuthEnv(t)
+	ownerA := e.ownerClient(authRestA, "owner-a@example.test")
+	ownerB := e.ownerClient(authRestB, "owner-b@example.test")
+	for round := 0; round < 4; round++ {
+		email := fmt.Sprintf("cook%d@example.test", round)
+		invA, tokenA := e.invite(ownerA, authRestA, email, "staff")
+		invB, tokenB := e.invite(ownerB, authRestB, email, "manager")
+		if invA.UserID != invB.UserID {
+			t.Fatalf("two users for one email: %s, %s", invA.UserID, invB.UserID)
+		}
+		passwords := []string{"CHANGE_ME_first_password_" + email, "CHANGE_ME_second_password_" + email}
+		var wg sync.WaitGroup
+		recs := make([]*httptest.ResponseRecorder, 2)
+		for i, tok := range []string{tokenA, tokenB} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				c := &cl{app: identity.AppRestaurant, remoteAddr: fmt.Sprintf("192.0.2.%d:40000", 100+round*2+i)}
+				_, recs[i] = e.serve(c, http.MethodPost, "/api/auth/invitations/accept", map[string]any{"token": tok, "password": passwords[i]})
+			}()
+		}
+		wg.Wait()
+		fresh := 0
+		for i, rec := range recs {
+			expect(t, fmt.Sprintf("round %d accept %d", round, i), rec, http.StatusOK, "")
+			if strings.Contains(rec.Body.String(), `"existing_account":false`) {
+				fresh++
+			}
+		}
+		if fresh != 1 {
+			t.Fatalf("round %d: %d accepts reported a new account, want 1 (%s, %s)", round, fresh, recs[0].Body.String(), recs[1].Body.String())
+		}
+		ok := 0
+		for i, p := range passwords {
+			if rec, _ := e.login(&cl{app: identity.AppRestaurant, remoteAddr: fmt.Sprintf("192.0.2.%d:40000", 200+round*2+i)}, email, p, nil); rec.Code == http.StatusOK {
+				ok++
+			}
+		}
+		if ok != 1 {
+			t.Fatalf("round %d: %d of the two passwords log in, want 1", round, ok)
+		}
+		if n := e.count(`SELECT count(*) FROM restaurant_memberships WHERE user_id = $1 AND status = 'active'`, invA.UserID); n != 2 {
+			t.Errorf("round %d: active memberships %d, want 2", round, n)
+		}
+	}
+}
