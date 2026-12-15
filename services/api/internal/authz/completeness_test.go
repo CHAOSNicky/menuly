@@ -24,11 +24,15 @@ var ok200 = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Wr
 
 // realRoutes is the route table the API serves, without a database (the
 // handlers are only walked, never called).
-func realRoutes() httpserver.Routes {
-	routes := httpserver.APIRoutes(httpserver.Deps{
+func realRoutes(t *testing.T) httpserver.Routes {
+	t.Helper()
+	routes, err := httpserver.APIRoutes(httpserver.Deps{
 		Config: config.Config{Env: config.EnvTest, Domain: "menuly.co.in"},
 		Logger: discard,
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	routes.TLSAllowed = ok200
 	return routes
 }
@@ -54,7 +58,7 @@ func unruled(t *testing.T, r chi.Routes) []string {
 // TestEveryRouteHasARule is the completeness check of doc 13 §2.7: every
 // mounted route carries an access rule.
 func TestEveryRouteHasARule(t *testing.T) {
-	r := httpserver.Router(discard, health.New(discard, time.Second), realRoutes())
+	r := httpserver.Router(discard, health.New(discard, time.Second), realRoutes(t))
 	if bad := unruled(t, r); len(bad) > 0 {
 		t.Fatalf("routes without an access rule: %v", bad)
 	}
@@ -68,7 +72,7 @@ func TestEveryRouteHasARule(t *testing.T) {
 // The check catches a route registered beside authz.Routes, also one that
 // shares a declared pattern.
 func TestEveryRouteHasARuleCatchesUndeclaredRoute(t *testing.T) {
-	routes := realRoutes()
+	routes := realRoutes(t)
 	routes.App.Handle(http.MethodGet, "/api/auth/probe", authz.Rule{Access: authz.Public, Reason: "test route"}, ok200)
 	r := httpserver.Router(discard, health.New(discard, time.Second), routes)
 	r.Get("/api/rogue", ok200)

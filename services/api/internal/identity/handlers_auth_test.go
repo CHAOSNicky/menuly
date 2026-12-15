@@ -111,7 +111,7 @@ func newAuthEnv(t *testing.T) *authEnv {
 	rows.Close()
 	e.exec(`INSERT INTO restaurants (id, slug, display_name) VALUES ($1, 'alpha', 'Test alpha'), ($2, 'bravo', 'Test bravo')`, authRestA, authRestB)
 	logger := logging.New(e.logs, "test", "v1")
-	routes := httpserver.APIRoutes(httpserver.Deps{
+	routes, err := httpserver.APIRoutes(httpserver.Deps{
 		Config:     config.Config{Env: config.EnvTest, Domain: authDomain},
 		Pools:      d.Pools,
 		Keys:       e.keys,
@@ -119,6 +119,9 @@ func newAuthEnv(t *testing.T) *authEnv {
 		Logger:     logger,
 		AuthBucket: identity.NewBucket(1e6, 1e6),
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.routes = routes
 	e.h = httpserver.Handler(logger, health.New(logger, time.Second), routes)
 	return e

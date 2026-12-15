@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/chaosnicky/menuly/services/api/internal/health"
+	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 )
 
 func TestShutdownTimeoutIs10s(t *testing.T) {
@@ -126,5 +128,19 @@ func TestServeUntilDrainsQuickRequests(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("serveUntil did not return")
+	}
+}
+
+// serve stops at startup when its route table cannot be built (the auth
+// email queue, httpserver.APIRoutes), instead of serving without it.
+func TestServeFailsWhenRoutesFail(t *testing.T) {
+	routesErr := errors.New("auth email queue")
+	orig := apiRoutes
+	t.Cleanup(func() { apiRoutes = orig })
+	apiRoutes = func(httpserver.Deps) (httpserver.Routes, error) { return httpserver.Routes{}, routesErr }
+	cfg := config.Config{Env: config.EnvTest, Domain: "menuly.localhost", HTTPAddr: "127.0.0.1:0"}
+	err := serve(t.Context(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if !errors.Is(err, routesErr) {
+		t.Fatalf("serve returned %v, want %v", err, routesErr)
 	}
 }

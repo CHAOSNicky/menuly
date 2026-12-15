@@ -13,10 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx/openapitest"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 )
 
@@ -255,4 +259,22 @@ func code(t *testing.T, rec *httptest.ResponseRecorder) string {
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &p)
 	return p.Code
+}
+
+// Without the auth email queue the reset endpoint would answer 500 for a
+// known email and 202 for an unknown one, revealing which accounts exist, so
+// the route table is not built at all.
+func TestAPIRoutesFailsWithoutAuthEmailQueue(t *testing.T) {
+	queueErr := errors.New("river client refused")
+	orig := newAuthEmailQueue
+	t.Cleanup(func() { newAuthEmailQueue = orig })
+	newAuthEmailQueue = func(*pgxpool.Pool) (identity.EnqueueAuthEmail, error) { return nil, queueErr }
+	_, err := APIRoutes(Deps{
+		Config: config.Config{Env: config.EnvTest, Domain: "menuly.co.in"},
+		Pools:  &db.Pools{Tenant: &pgxpool.Pool{}},
+		Logger: discard,
+	})
+	if !errors.Is(err, queueErr) {
+		t.Fatalf("APIRoutes returned %v, want %v", err, queueErr)
+	}
 }

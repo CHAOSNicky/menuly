@@ -10,11 +10,13 @@
 package httpserver
 
 import (
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
@@ -76,10 +78,23 @@ type Deps struct {
 	AuthBucket *identity.Bucket
 }
 
+// newAuthEmailQueue builds the enqueue path of the auth emails; tests
+// replace it to see APIRoutes fail.
+var newAuthEmailQueue = func(pool *pgxpool.Pool) (identity.EnqueueAuthEmail, error) {
+	q, err := notify.NewQueue(pool)
+	if err != nil {
+		return nil, err
+	}
+	return q.Enqueue, nil
+}
+
 // APIRoutes returns the API's route table: the TLS check and every /api route
 // of each group with its access rule. Endpoints are declared here, so the
-// completeness, permission and isolation suites see each one.
-func APIRoutes(d Deps) Routes {
+// completeness, permission and isolation suites see each one. With a database
+// it fails when the auth email queue cannot be built: the reset endpoint
+// would otherwise answer 500 only for a known email, revealing which
+// accounts exist.
+func APIRoutes(d Deps) (Routes, error) {
 	cfg := authz.Config{Keys: d.Keys, Sessions: d.Sessions, Domain: d.Config.Domain, OriginPort: d.Config.OriginPort}
 	if d.Pools != nil {
 		cfg.Pool = d.Pools.Tenant
@@ -91,13 +106,9 @@ func APIRoutes(d Deps) Routes {
 	routes := Routes{Domain: d.Config.Domain, AuthLimit: bucket.Middleware("/api/auth/")}
 	var enqueue identity.EnqueueAuthEmail
 	if d.Pools != nil && d.Pools.Tenant != nil {
-		q, err := notify.NewQueue(d.Pools.Tenant)
-		if err != nil {
-			// River refuses only an invalid client configuration; the reset
-			// endpoints answer 500 then.
-			d.Logger.Error("auth email queue", "error", err.Error())
-		} else {
-			enqueue = q.Enqueue
+		var err error
+		if enqueue, err = newAuthEmailQueue(d.Pools.Tenant); err != nil {
+			return Routes{}, fmt.Errorf("auth email queue: %w", err)
 		}
 	}
 	cfg.App = identity.AppRestaurant
@@ -109,7 +120,7 @@ func APIRoutes(d Deps) Routes {
 	if d.Pools != nil && d.Pools.Public != nil {
 		routes.TLSAllowed = tenancy.NewTLSAllowed(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
 	}
-	return routes
+	return routes, nil
 }
 
 // authRoutes declares the /api/auth/* endpoints of one group.

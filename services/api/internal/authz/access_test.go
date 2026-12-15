@@ -124,7 +124,7 @@ func newEnv(t *testing.T) *env {
 	e.exec(`INSERT INTO restaurants (id, slug, display_name) VALUES ($1, 'alpha', 'Test alpha'), ($2, 'bravo', 'Test bravo')`, restA, restB)
 
 	logger := logging.New(e.logs, "test", "v1")
-	e.routes = httpserver.APIRoutes(httpserver.Deps{
+	routes, err := httpserver.APIRoutes(httpserver.Deps{
 		Config:   config.Config{Env: config.EnvTest, Domain: testDomain},
 		Pools:    d.Pools,
 		Keys:     e.keys,
@@ -134,6 +134,10 @@ func newEnv(t *testing.T) *env {
 		// per-IP limit has its own tests (identity).
 		AuthBucket: identity.NewBucket(1e6, 1e6),
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.routes = routes
 	app, admin := e.routes.App, e.routes.Admin
 	app.Handle(http.MethodPost, probePublic, authz.Rule{Access: authz.Public, Reason: "test probe"}, principalOrOK)
 	app.Handle(http.MethodGet, probePreMFA, authz.Rule{Access: authz.PreMFA, Reason: "test probe"}, principalJSON)

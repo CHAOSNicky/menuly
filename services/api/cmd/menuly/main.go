@@ -124,6 +124,11 @@ func run(args []string, cfg config.Config, logger *slog.Logger) error {
 	}
 }
 
+// apiRoutes builds serve's route table; a test replaces it.
+var apiRoutes = httpserver.APIRoutes
+
+// serve runs the HTTP API. It does not start when the route table cannot be
+// built (httpserver.APIRoutes).
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err := cfg.RequireAPIKeys(); err != nil {
 		return err
@@ -150,13 +155,16 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 
 	h := health.New(logger, readinessTimeout, checks...)
-	routes := httpserver.APIRoutes(httpserver.Deps{
+	routes, err := apiRoutes(httpserver.Deps{
 		Config:   cfg,
 		Pools:    pools,
 		Keys:     identity.DeriveKeys(cfg.SessionKey, cfg.TOTPKey),
 		Sessions: &identity.Sessions{},
 		Logger:   logger,
 	})
+	if err != nil {
+		return err
+	}
 	srv := httpserver.New(cfg.HTTPAddr, logger, h, routes)
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.HTTPAddr)
 	if err != nil {
