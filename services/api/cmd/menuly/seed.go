@@ -142,7 +142,7 @@ func seedUserRow(ctx context.Context, tx pgx.Tx, u seedUser, rid uuid.UUID) erro
 	err := tx.QueryRow(ctx, `SELECT id FROM users WHERE email = $1`, u.email).Scan(&uid)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		hash, err := identity.HashPassword(seedPassword)
+		hash, err := identity.HashPassword(ctx, seedPassword)
 		if err != nil {
 			return err
 		}

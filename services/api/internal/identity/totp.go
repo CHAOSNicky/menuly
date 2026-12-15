@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hmac"
@@ -140,7 +141,7 @@ const recoveryLength = 12
 
 // NewRecoveryCodes returns RecoveryCodeCount unique codes (xxxx-xxxx-xxxx, 60
 // bits each) and their Argon2id PHC hashes for storage (doc 05 §3.1).
-func NewRecoveryCodes() (codes []string, hashes []string, err error) {
+func NewRecoveryCodes(ctx context.Context) (codes []string, hashes []string, err error) {
 	seen := make(map[string]bool, RecoveryCodeCount)
 	for len(codes) < RecoveryCodeCount {
 		b := make([]byte, recoveryLength)
@@ -159,7 +160,7 @@ func NewRecoveryCodes() (codes []string, hashes []string, err error) {
 			continue
 		}
 		seen[c] = true
-		h, err := HashPassword(NormalizeRecoveryCode(c))
+		h, err := HashPassword(ctx, NormalizeRecoveryCode(c))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -187,6 +188,6 @@ func NormalizeRecoveryCode(s string) string {
 
 // VerifyRecoveryCode reports whether code (as typed) matches an Argon2id hash
 // from NewRecoveryCodes. The caller checks a user's unused codes one by one.
-func VerifyRecoveryCode(hash, code string) (bool, error) {
-	return VerifyPassword(hash, NormalizeRecoveryCode(code))
+func VerifyRecoveryCode(ctx context.Context, hash, code string) (bool, error) {
+	return VerifyPassword(ctx, hash, NormalizeRecoveryCode(code))
 }

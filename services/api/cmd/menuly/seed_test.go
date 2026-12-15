@@ -105,7 +105,7 @@ func TestSeedIdempotent(t *testing.T) {
 		if err := rows.Scan(&h); err != nil {
 			t.Fatal(err)
 		}
-		if ok, err := identity.VerifyPassword(h, seedPassword); err != nil || !ok {
+		if ok, err := identity.VerifyPassword(context.Background(), h, seedPassword); err != nil || !ok {
 			t.Errorf("a seeded password does not verify: %v", err)
 		}
 	}

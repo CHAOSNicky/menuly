@@ -194,9 +194,9 @@ func (h *AuthHandlers) ConfirmEnrolment(w http.ResponseWriter, r *http.Request) 
 		h.codeFailed(w, r, sess.UserID, "bad_code")
 		return
 	}
-	codes, hashes, err := NewRecoveryCodes()
+	codes, hashes, err := NewRecoveryCodes(ctx)
 	if err != nil {
-		httpx.WriteError(w, r, err)
+		h.hashFailed(w, r, att, err, "recovery codes")
 		return
 	}
 	var raw string
@@ -312,7 +312,7 @@ func (h *AuthHandlers) Verify(w http.ResponseWriter, r *http.Request) {
 		reason = "bad_recovery_code"
 		id, err := h.matchRecoveryCode(ctx, sess.UserID, *in.RecoveryCode)
 		if err != nil {
-			httpx.WriteError(w, r, err)
+			h.hashFailed(w, r, att, err, "match recovery code")
 			return
 		}
 		if id == uuid.Nil {
@@ -384,7 +384,7 @@ func (h *AuthHandlers) matchRecoveryCode(ctx context.Context, userID uuid.UUID, 
 		return uuid.Nil, fmt.Errorf("load recovery codes: %w", err)
 	}
 	for _, rc := range rows {
-		ok, err := VerifyRecoveryCode(rc.CodeHash, code)
+		ok, err := VerifyRecoveryCode(ctx, rc.CodeHash, code)
 		if err != nil {
 			return uuid.Nil, fmt.Errorf("verify recovery code: %w", err)
 		}

@@ -254,7 +254,7 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 
 | Area | Design |
 |---|---|
-| Passwords | Argon2id; minimum length 10 |
+| Passwords **[R]** | Argon2id (19 MiB, 2 iterations, 1 lane); minimum length 10. At most 4 computations run at once in the API process (two per vCPU, 4 x 19 MiB; founder, 2026-12-15), covering login, password change, reset, invitation, enrolment and recovery codes; a request waits up to 5 s for a slot, then answers 503 `busy` with `Retry-After: 5`, and a busy answer never counts as a failed attempt |
 | Internal 2FA **[C]** | TOTP (RFC 6238) mandatory for all internal users; secret encrypted at rest; 10 single-use recovery codes hashed; enrollment forced at first login; recovery by Platform Owner after out-of-band identity check, revoking all sessions; Platform Owner recovery **[C]** D-50 (≥ 2 Platform Owners, offline recovery codes, audited procedure) |
 | Restaurant 2FA **[C]** D-36 | Optional TOTP for every restaurant user (Owner, Manager, Staff) with the same implementation and 10 recovery codes; once enrolled, required at every login of that user; recovery by a Platform Owner after an out-of-band identity check, revoking all sessions **[R]** |
 | TOTP as built **[R]** | SHA-1, 6 digits, 30 s, 20-byte secret encrypted with AES-256-GCM under a key derived from `MENULY_TOTP_KEY`; a code is accepted within ±1 step and once per step (the step is claimed by a conditional `UPDATE` in the transaction of the session rotation); the enrolment QR is rendered server-side as a self-contained SVG and the secret is shown for manual entry; the enrolment is refused once a factor is enrolled, so a password alone never replaces one; confirming it rotates the session, revokes every other session and shows the 10 recovery codes once (Argon2id, each usable once, claimed by a conditional `UPDATE`); verification rotates the session; failed codes count towards the account limit of D-100, which only a completed login clears. Endpoints: `admin.` enrols from a session waiting for its second factor (D-09), `app.` from a complete session (D-36) after the user re-enters the current password (founder, 2026-12-15); a wrong password answers like the login and counts towards the account limit of D-100 |
@@ -276,7 +276,7 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 Design: provider-agnostic `Extractor`/`Translator` interfaces, versioned prompts, raw outputs stored, nothing auto-applies or auto-publishes. Not part of the thin release (D-29). The provider is chosen by a bake-off on real menus (**[C]** D-25); until then the team drafts translations.
 
 ## 12. API conventions **[R]**
-REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers are written by hand and every handler test validates its responses against the contract (`internal/httpx/openapitest`); RFC 9457 errors; `version`/`If-Match` optimistic concurrency; cursor pagination; idempotency keys on uploads and publish.
+REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers are written by hand and every handler test validates its responses against the contract (`internal/httpx/openapitest`); RFC 9457 errors (a busy password-hashing pool is 503 `busy` with `Retry-After`, §10); `version`/`If-Match` optimistic concurrency; cursor pagination; idempotency keys on uploads and publish.
 
 | Area | Example endpoints (thin release) |
 |---|---|

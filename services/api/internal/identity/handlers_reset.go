@@ -160,9 +160,9 @@ func (h *AuthHandlers) CompletePasswordReset(w http.ResponseWriter, r *http.Requ
 		httpx.WriteError(w, r, fmt.Errorf("load reset token: %w", err))
 		return
 	}
-	newHash, err := hashPassword(*in.Password)
+	newHash, err := hashPassword(ctx, *in.Password)
 	if err != nil {
-		httpx.WriteError(w, r, fmt.Errorf("hash password: %w", err))
+		h.hashFailed(w, r, Attempt{}, err, "hash password")
 		return
 	}
 	err = db.InTenantTx(ctx, h.Pool, db.Scope{UserID: t.UserID}, func(tx pgx.Tx) error {

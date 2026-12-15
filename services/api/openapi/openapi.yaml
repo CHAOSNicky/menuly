@@ -170,6 +170,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Busy"
   /api/auth/logout:
     post:
       operationId: postAuthLogout
@@ -269,6 +271,8 @@ paths:
           $ref: "#/components/responses/ValidationFailed"
         "429":
           $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Busy"
   /api/auth/password-reset:
     post:
       operationId: postAuthPasswordReset
@@ -344,6 +348,8 @@ paths:
           $ref: "#/components/responses/ValidationFailed"
         "429":
           $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Busy"
   /api/auth/me/ui-locale:
     put:
       operationId: putAuthUILocale
@@ -413,8 +419,9 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           description: |
-            `unauthenticated` (no session), `mfa_required` (second factor not
-            completed) or, at `app.`, `invalid_credentials` (wrong current
+            `unauthenticated` (no session, an expired or revoked one, or more
+            than one session cookie of the name), `mfa_required` (second factor
+            not completed) or, at `app.`, `invalid_credentials` (wrong current
             password).
           content:
             application/problem+json:
@@ -440,6 +447,8 @@ paths:
                         enum: [factor_enrolled]
         "429":
           $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Busy"
   /api/auth/totp/enrolment/confirm:
     post:
       operationId: postAuthTOTPEnrolmentConfirm
@@ -495,6 +504,8 @@ paths:
                         enum: [factor_enrolled, enrolment_not_started]
         "429":
           $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Busy"
   /api/auth/totp/verify:
     post:
       operationId: postAuthTOTPVerify
@@ -552,6 +563,8 @@ paths:
                         enum: [factor_not_enrolled, mfa_verified]
         "429":
           $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Busy"
   /api/auth/invitations/accept:
     post:
       operationId: postAuthInvitationsAccept
@@ -604,6 +617,8 @@ paths:
           $ref: "#/components/responses/ValidationFailed"
         "429":
           $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Busy"
   /api/restaurants/{rid}/members:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -1183,6 +1198,24 @@ components:
               - properties:
                   code:
                     enum: [throttled]
+    Busy:
+      description: |
+        `busy`: every password-hashing slot (Argon2id, at most 4 at once) stayed
+        taken for 5 seconds. The request did nothing and counts as no failed
+        attempt; try again after `Retry-After`.
+      headers:
+        Retry-After:
+          description: Seconds to wait.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [busy]
   schemas:
     Problem:
       type: object

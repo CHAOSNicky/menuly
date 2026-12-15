@@ -89,7 +89,7 @@ func newAuthEnv(t *testing.T) *authEnv {
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	hash, err := identity.HashPassword(testPassword)
+	hash, err := identity.HashPassword(context.Background(), testPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -824,4 +824,69 @@ func TestCredentialLengthsAreBounded(t *testing.T) {
 	if n := e.count(`SELECT coalesce(sum(count), 0) FROM auth_failures`); n != before {
 		t.Errorf("a refused password change counted: %d, before %d", n, before)
 	}
+}
+
+// A busy server (every Argon2id slot taken for the whole wait) answers 503
+// busy with Retry-After and never counts the attempt as a failed login.
+func TestBusyServerAnswers503AndCountsNoFailure(t *testing.T) {
+	e := newAuthEnv(t)
+	u := e.user("owner@example.test", "restaurant", "active")
+	e.member(u, authRestA, "owner", "active")
+	c := &cl{app: identity.AppRestaurant}
+	if rec, _ := e.login(c, "owner@example.test", testPassword, nil); rec.Code != http.StatusOK {
+		t.Fatalf("login: %d", rec.Code)
+	}
+	defer identity.SetArgonLimit(1, 10*time.Millisecond)()
+	release := identity.HoldArgon()
+	busy := func(name string, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		expect(t, name, rec, http.StatusServiceUnavailable, "busy")
+		if got := rec.Header().Get("Retry-After"); got != "5" {
+			t.Errorf("%s: Retry-After = %q", name, got)
+		}
+	}
+	// More tries than the account limit: none may count.
+	for i := 0; i < identity.MaxAccountFailures+1; i++ {
+		rec, _ := e.login(&cl{app: identity.AppRestaurant}, "owner@example.test", testPassword, nil)
+		busy("login", rec)
+		rec, _ = e.login(&cl{app: identity.AppRestaurant}, "nobody@example.test", testPassword, nil)
+		busy("login unknown email", rec)
+	}
+	busy("password change", e.send(c, http.MethodPost, "/api/auth/password",
+		map[string]any{"current_password": testPassword, "new_password": resetTo}))
+	busy("totp enrolment", e.send(c, http.MethodPost, pathEnrolment, enrolmentBody(c)))
+	release()
+	if n := e.count(`SELECT count(*) FROM auth_failures`); n != 0 {
+		t.Fatalf("auth_failures rows after busy answers: %d", n)
+	}
+	expect(t, "login after", func() *httptest.ResponseRecorder {
+		rec, _ := e.login(&cl{app: identity.AppRestaurant}, "owner@example.test", testPassword, nil)
+		return rec
+	}(), http.StatusOK, "")
+}
+
+// The reset completion, the invitation and the recovery code are 503 busy too.
+func TestBusyServerOnResetInvitationAndRecoveryCode(t *testing.T) {
+	e := newAuthEnv(t)
+	owner := e.ownerClient(authRestA, "owner@example.test")
+	_, inviteToken := e.invite(owner, authRestA, "cook@example.test", "staff")
+	resetTok := e.resetToken(identity.AppRestaurant, "owner@example.test")
+	e.internalUser("staff@example.test", "support")
+	_, codes := e.enrol(&cl{app: identity.AppAdmin}, "staff@example.test")
+	adm := &cl{app: identity.AppAdmin}
+	e.login(adm, "staff@example.test", testPassword, nil)
+
+	defer identity.SetArgonLimit(1, 10*time.Millisecond)()
+	release := identity.HoldArgon()
+	expect(t, "reset", e.completeReset(identity.AppRestaurant, resetTok, resetTo), http.StatusServiceUnavailable, "busy")
+	expect(t, "invitation", e.accept(map[string]any{"token": inviteToken, "password": invitedPassword}), http.StatusServiceUnavailable, "busy")
+	expect(t, "recovery code", e.send(adm, http.MethodPost, pathVerify, map[string]any{"recovery_code": codes[0]}), http.StatusServiceUnavailable, "busy")
+	release()
+	if n := e.count(`SELECT count(*) FROM auth_failures`); n != 0 {
+		t.Fatalf("auth_failures rows after busy answers: %d", n)
+	}
+	// Nothing was used: the same token, invitation and code work now.
+	expect(t, "reset after", e.completeReset(identity.AppRestaurant, resetTok, resetTo), http.StatusNoContent, "")
+	expect(t, "invitation after", e.accept(map[string]any{"token": inviteToken, "password": invitedPassword}), http.StatusOK, "")
+	expect(t, "recovery code after", e.verify(adm, map[string]any{"recovery_code": codes[0]}), http.StatusOK, "")
 }

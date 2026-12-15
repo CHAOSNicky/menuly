@@ -1,11 +1,13 @@
 package identity
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -40,6 +42,28 @@ const (
 
 // dummyVerify is DummyVerify; tests replace it to see that it is called.
 var dummyVerify = DummyVerify
+
+// busy answers ErrBusy: 503 busy with Retry-After, and takes back the reserved
+// throttle attempt (a zero Attempt releases nothing): a busy server is never a
+// failed login. The release outlives a cancelled request context.
+func busy(w http.ResponseWriter, r *http.Request, pool store.DBTX, att Attempt) {
+	if err := att.Release(context.WithoutCancel(r.Context()), pool); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(int(ArgonWait/time.Second)))
+	httpx.WriteStatus(w, r, http.StatusServiceUnavailable, "busy")
+}
+
+// hashFailed answers the error of an Argon2id computation: ErrBusy is 503 busy
+// and releases att, anything else is a 500 (what names the step).
+func (h *AuthHandlers) hashFailed(w http.ResponseWriter, r *http.Request, att Attempt, err error, what string) {
+	if errors.Is(err, ErrBusy) {
+		busy(w, r, h.Pool, att)
+		return
+	}
+	httpx.WriteError(w, r, fmt.Errorf("%s: %w", what, err))
+}
 
 // errAccessClosed: every restaurant of the user has closed dashboard access.
 var errAccessClosed = errors.New("identity: dashboard access closed")
@@ -148,11 +172,14 @@ func (h *AuthHandlers) Login(w http.ResponseWriter, r *http.Request) {
 		reason = "unknown_user" // invited: no password yet
 	}
 	if reason != "" {
-		dummyVerify()
+		if err := dummyVerify(ctx); err != nil {
+			h.hashFailed(w, r, att, err, "dummy verify")
+			return
+		}
 	} else {
-		ok, err := VerifyPassword(u.PasswordHash.String, *in.Password)
+		ok, err := VerifyPassword(ctx, u.PasswordHash.String, *in.Password)
 		if err != nil {
-			httpx.WriteError(w, r, fmt.Errorf("verify password: %w", err))
+			h.hashFailed(w, r, att, err, "verify password")
 			return
 		}
 		if !ok {
@@ -380,9 +407,9 @@ func (h *AuthHandlers) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, apperr.Invalid("validation", map[string]string{"new_password": "length"}))
 		return
 	}
-	newHash, err := HashPassword(*in.New)
+	newHash, err := HashPassword(ctx, *in.New)
 	if err != nil {
-		httpx.WriteError(w, r, fmt.Errorf("hash password: %w", err))
+		h.hashFailed(w, r, Attempt{}, err, "hash password")
 		return
 	}
 	err = db.InTenantTx(ctx, h.Pool, db.Scope{UserID: sess.UserID}, func(tx pgx.Tx) error {
@@ -430,12 +457,13 @@ func (h *AuthHandlers) checkCurrentPassword(w http.ResponseWriter, r *http.Reque
 	}
 	ok := false
 	if hash.Valid {
-		if ok, err = VerifyPassword(hash.String, password); err != nil {
-			httpx.WriteError(w, r, fmt.Errorf("verify password: %w", err))
+		if ok, err = VerifyPassword(ctx, hash.String, password); err != nil {
+			h.hashFailed(w, r, att, err, "verify password")
 			return false
 		}
-	} else {
-		dummyVerify()
+	} else if err := dummyVerify(ctx); err != nil {
+		h.hashFailed(w, r, att, err, "dummy verify")
+		return false
 	}
 	if !ok {
 		h.authLogger(r).InfoContext(ctx, refused)

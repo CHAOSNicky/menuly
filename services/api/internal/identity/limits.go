@@ -64,3 +64,13 @@ const (
 	AuthRequestRate  = 1.0
 	AuthRequestBurst = 10
 )
+
+// Argon2id concurrency (R1 of the T5 review; founder decision of 2026-12-15).
+// Each computation allocates 19 MiB, so at most MaxConcurrentArgon run at
+// once: 4 x 19 MiB, two per vCPU, well inside the service's MemoryMax. A
+// caller waits up to ArgonWait for a slot, then gets ErrBusy (503 busy,
+// Retry-After ArgonWait in seconds).
+const (
+	MaxConcurrentArgon = 4
+	ArgonWait          = 5 * time.Second
+)

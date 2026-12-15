@@ -88,8 +88,8 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 			httpx.BadRequest(w, r)
 			return
 		}
-		if newHash, err = hashPassword(*in.Password); err != nil {
-			httpx.WriteError(w, r, fmt.Errorf("hash password: %w", err))
+		if newHash, err = hashPassword(ctx, *in.Password); err != nil {
+			h.hashFailed(w, r, att, err, "hash password")
 			return
 		}
 	}
