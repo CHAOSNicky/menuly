@@ -75,7 +75,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - Translations: during onboarding the Owner or a Manager selects the languages the restaurant will review and approve; the Menuly team approves the remaining languages; status is per language and changes to the selection are audited (D-51, D-64). English is canonical; an English change marks affected translations outdated until re-approved (D-17).
 
 ### 4.4 Publishing rules **[C]**
-- Approval never publishes. An authorized internal team member publishes explicitly, only after approval by the Owner or a Manager or on their behalf with evidence (D-13, D-41, D-101).
+- Approval never publishes. An authorized internal team member publishes explicitly, only after approval by the Owner or a Manager or on their behalf with evidence, except that a Platform Owner's own edit needs no separate approval (D-13, D-41, D-101).
 - A publication includes all currently approved content together and excludes content awaiting Owner, Manager or Menuly approval; changes are reviewed before publishing; the live menu stays unchanged until the new publication succeeds (D-42).
 - Every publication creates an immutable, versioned snapshot; the public menu reads only the latest one; earlier snapshots are retained for rollback (D-62).
 - Drafts and approved-but-unpublished content never appear publicly, including through the fast-update workflow (D-62, D-63).
@@ -212,7 +212,7 @@ Requirements: uploads become draft imports; verbatim source values kept; human r
 
 ### E9 — Publishing — Thin release: **Yes**
 
-- FR-9.1 **Full publish** (internal, explicit, only after Owner or Manager approval or an on-behalf approval with evidence, D-101): builds a new published content baseline from all currently approved content (excluding content awaiting Owner, Manager or Menuly approval) plus basic fields **[C]** D-42, then renders a public snapshot with current fast-update fields. Shows the publisher a diff against the current publication and requires confirmation. **[C]** D-13
+- FR-9.1 **Full publish** (internal, explicit, only after Owner or Manager approval or an on-behalf approval with evidence, except for a Platform Owner's own edit, which needs no separate approval, D-101): builds a new published content baseline from all currently approved content (excluding content awaiting Owner, Manager or Menuly approval) plus basic fields **[C]** D-42, then renders a public snapshot with current fast-update fields. Shows the publisher a diff against the current publication and requires confirmation. **[C]** D-13
 - FR-9.2 **Fast update**: a price/availability change renders a new public snapshot from the **current published baseline** plus current fast-update fields. It never reads drafts or approved-but-unpublished revisions; items not in the baseline are unaffected. **[C]** D-63
 - FR-9.3 Every full publish and every fast update creates an immutable, versioned record. **[C]** D-62
 - FR-9.4 Snapshot builder uses an explicit allow-list of public fields and validates against a schema; a failure leaves the current public snapshot live. **[R]**

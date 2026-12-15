@@ -164,7 +164,7 @@ DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: colum
 ## 7. Approval, publishing and fast updates **[C]** D-11, D-13, D-62, D-63
 
 ### 7.1 Concepts
-- **Approved revision:** governed content the Owner or a Manager (or the Menuly team: for languages it approves, and on the restaurant's behalf with evidence, D-101) has approved. Approval never changes the public menu.
+- **Approved revision:** governed content the Owner or a Manager (or the Menuly team: for languages it approves, and on the restaurant's behalf with evidence, D-101) has approved; a Platform Owner's own edit needs no separate approval (D-101). Approval never changes the public menu.
 - **Published baseline** (`publications`): created only by an explicit **full publish** by an authorized internal user. It freezes, for every item, which approved revision, photo version and branding revision are published, plus basic fields (D-44). It is internal (never served directly) and immutable.
 - **Public snapshot** (`public_snapshots`): the JSON document customers receive. Always rendered from exactly one baseline plus the current fast-update fields. Immutable and versioned. `restaurants.current_public_snapshot_id` points to the live one.
 
