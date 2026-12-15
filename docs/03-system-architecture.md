@@ -85,7 +85,7 @@ TLS **[R]** (D-95): Caddy obtains Let's Encrypt certificates by the HTTP challen
 
 ```text
 services/api/
-├── cmd/menuly/                # main: serve, worker, migrate, db roles, event, healthcheck; later seed, report, admin (break-glass)
+├── cmd/menuly/                # main: serve, worker, migrate, db roles, event, healthcheck, seed (e2e), admin (invite-platform-owner, break-glass totp-reset); later report
 ├── cmd/rlscheck/              # RLS-coverage check run in CI
 ├── openapi/                   # OpenAPI 3.1 contract
 ├── migrations/                # goose SQL migrations
@@ -119,7 +119,7 @@ services/api/
 
 Rules **[R]**: a module never queries another module's tables; dependency direction enforced in CI; in-process calls only; async work is a job.
 
-Libraries **[R]**: `net/http` + `chi`, `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `kin-openapi` (tests only), `slog`, `govips` (libvips with libheif), `golang.org/x/crypto/argon2`, a maintained TOTP library (RFC 6238), a maintained QR library. Go integration tests use the local stack or the CI service database named by `MENULY_TEST_DATABASE_URL`, with one fresh database per test (`internal/platform/dbtest`).
+Libraries **[R]**: `net/http` + `chi`, `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `kin-openapi` (tests only), `slog`, `govips` (libvips with libheif), `golang.org/x/crypto/argon2`, TOTP implemented to RFC 6238 in `identity` without a library, `github.com/boombuler/barcode` for the enrolment QR code (rendered as SVG in `internal/platform/qrsvg`). Go integration tests use the local stack or the CI service database named by `MENULY_TEST_DATABASE_URL`, with one fresh database per test (`internal/platform/dbtest`).
 
 ## 6. Request pipeline, authorization and tenant isolation
 
@@ -161,7 +161,7 @@ request
 | 5 | Public API reads only the current public snapshot, QR codes and slug history, through the separate `app_public` role (RLS applies, no BYPASSRLS). The restaurant is resolved from the slug in the path, which must match the viewer host (§7.3) |
 | 6 | Automated isolation and permission suites over every endpoint |
 
-DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: column-restricted `SELECT` plus RLS policies that expose only current snapshots, non-revoked QR codes and slug history; no BYPASSRLS), `app_platform` (BYPASSRLS, narrow internal repositories only), `app_migrator`, `app_readonly`.
+DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: column-restricted `SELECT` plus RLS policies that expose only current snapshots, non-revoked QR codes and slug history; no BYPASSRLS), `app_platform` (BYPASSRLS; only the worker and the `menuly admin` commands use it, never the API, which reads across restaurants only through RLS policies keyed on `app.user_id`: `self_read`, `member_read`, `internal_read`; later admin queues add their own `internal_read`-style policies), `app_migrator`, `app_readonly`.
 
 ## 7. Approval, publishing and fast updates **[C]** D-11, D-13, D-62, D-63
 
@@ -256,7 +256,7 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 
 | Area | Design |
 |---|---|
-| Passwords **[R]** | Argon2id (19 MiB, 2 iterations, 1 lane); minimum length 10. At most 4 computations run at once in the API process (two per vCPU, 4 x 19 MiB; founder, 2026-12-15), covering login, password change, reset, invitation, enrolment and recovery codes; a request waits up to 5 s for a slot, then answers 503 `busy` with `Retry-After: 5`, and a busy answer never counts as a failed attempt |
+| Passwords **[R]** | Argon2id (19 MiB, t=2, p=1); minimum length 10 and maximum 128 **[R]**. At most 4 computations run at once in the API process (two per vCPU, 4 x 19 MiB; founder, 2026-12-15), covering login, password change, reset, invitation, enrolment and recovery codes; a request waits up to 5 s for a slot, then answers 503 `busy` with `Retry-After: 5`, and a busy answer never counts as a failed attempt |
 | Internal 2FA **[C]** | TOTP (RFC 6238) mandatory for all internal users; secret encrypted at rest; 10 single-use recovery codes hashed; enrollment forced at first login; recovery by Platform Owner after out-of-band identity check, revoking all sessions; Platform Owner recovery **[C]** D-50 (≥ 2 Platform Owners, offline recovery codes, audited procedure) |
 | Restaurant 2FA **[C]** D-36 | Optional TOTP for every restaurant user (Owner, Manager, Staff) with the same implementation and 10 recovery codes; once enrolled, required at every login of that user; recovery by a Platform Owner after an out-of-band identity check, revoking all sessions **[R]** |
 | TOTP as built **[R]** | SHA-1, 6 digits, 30 s, 20-byte secret encrypted with AES-256-GCM under a key derived from `MENULY_TOTP_KEY`; a code is accepted within ±1 step and once per step (the step is claimed by a conditional `UPDATE` in the transaction of the session rotation); the enrolment QR is rendered server-side as a self-contained SVG and the secret is shown for manual entry; the enrolment is refused once a factor is enrolled, so a password alone never replaces one; confirming it rotates the session, revokes every other session and shows the 10 recovery codes once (Argon2id, each usable once, claimed by a conditional `UPDATE`); verification rotates the session; failed codes count towards the account limit of D-100, which only a completed login clears. Endpoints: `admin.` enrols from a session waiting for its second factor (D-09), `app.` from a complete session (D-36) after the user re-enters the current password (founder, 2026-12-15); a wrong password answers like the login and counts towards the account limit of D-100 |
@@ -296,7 +296,7 @@ REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers 
 | QR | `GET .../qr?format=png` or `?format=svg` |
 
 ## 13. Frontend architecture
-Vite + React + TS apps; shared packages `api-client`, `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for Owners and Managers; Staff see only availability and price screens (**[C]** D-41). Both dashboards ship English and Kannada UI strings through the `i18n` package, with a language switch per user (**[C]** D-28). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53), an offers section (D-20) and a footer "Powered by Menuly" mark (D-38); indexing follows the per-restaurant setting, and paused or unpublished menus send `noindex` (D-34).
+Vite + React + TS apps; shared packages `api-client`, `auth-ui` (`@menuly/auth-ui`: the login, second-factor, password reset and invitation screens both dashboards share), `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for Owners and Managers; Staff see only availability and price screens (**[C]** D-41). Both dashboards ship English and Kannada UI strings through the `i18n` package, with a language switch per user (**[C]** D-28). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53), an offers section (D-20) and a footer "Powered by Menuly" mark (D-38); indexing follows the per-restaurant setting, and paused or unpublished menus send `noindex` (D-34).
 
 ## 14. Infrastructure
 D-95 and the AWS operations decisions D-74–D-78 are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory validation gates V1–V7 (not completed). Environments: `local` (docker compose: Postgres, SeaweedFS as S3-compatible storage for local development and integration tests only, **[C]** D-88; Mailpit) and `production`; no staging (D-95). Recovery: hourly `pg_dump` to S3 kept 14 days and daily EBS snapshots kept 7, RPO ≤ 1 h, RTO ≤ 4 h (D-27). Deployment: a release package with its SHA-256 in S3, run by the SSM document `Menuly-Deploy` after manual production approval; migrations (expand/contract, D-75) run before the switch; readiness is required within 60 s, otherwise the previous release is restored automatically; a few seconds of downtime per deploy is accepted. Recovery from instance failure: EC2 automatic recovery, a reboot alarm and a rebuild runbook (`infra/README.md`).
