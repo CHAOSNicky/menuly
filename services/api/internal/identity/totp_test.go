@@ -188,15 +188,24 @@ func TestRecoveryCodes(t *testing.T) {
 		if !format.MatchString(c) {
 			t.Errorf("code %q has the wrong format", c)
 		}
-		if seen[c] || seen[hashes[i]] {
+		if seen[c] {
 			t.Errorf("duplicate code or hash %q", c)
 		}
-		seen[c], seen[hashes[i]] = true, true
-		if HashRecoveryCode(c) != hashes[i] || strings.Contains(hashes[i], c) {
-			t.Errorf("hash of %q does not match", c)
+		seen[c] = true
+		if !strings.HasPrefix(hashes[i], "$argon2id$v=19$m=19456,t=2,p=1$") || strings.Contains(hashes[i], c) {
+			t.Errorf("hash %q is not an argon2id PHC string", hashes[i])
+		}
+		if ok, err := VerifyRecoveryCode(hashes[i], c); err != nil || !ok {
+			t.Errorf("code %q must verify: ok=%v err=%v", c, ok, err)
+		}
+		if ok, err := VerifyRecoveryCode(hashes[i], codes[(i+1)%len(codes)]); err != nil || ok {
+			t.Errorf("another code must not verify: ok=%v err=%v", ok, err)
 		}
 		// Lower case, upper case, no hyphens and spaces all name the same code.
 		for _, variant := range []string{strings.ToUpper(c), strings.ReplaceAll(c, "-", ""), " " + strings.ReplaceAll(c, "-", " ") + " "} {
+			if ok, err := VerifyRecoveryCode(hashes[i], variant); err != nil || !ok {
+				t.Errorf("variant %q must verify: ok=%v err=%v", variant, ok, err)
+			}
 			if NormalizeRecoveryCode(variant) != c {
 				t.Errorf("variant %q normalizes to %q, want %q", variant, NormalizeRecoveryCode(variant), c)
 			}

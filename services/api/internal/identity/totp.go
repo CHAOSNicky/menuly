@@ -6,11 +6,9 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1" //nolint:gosec // RFC 6238 default HMAC-SHA1, the algorithm every authenticator app supports
-	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base32"
 	"encoding/binary"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -141,7 +139,7 @@ const recoveryAlphabet = "abcdefghijkmnpqrstuvwxyz23456789"
 const recoveryLength = 12
 
 // NewRecoveryCodes returns RecoveryCodeCount unique codes (xxxx-xxxx-xxxx, 60
-// bits each) and their hashes for storage.
+// bits each) and their Argon2id PHC hashes for storage (doc 05 §3.1).
 func NewRecoveryCodes() (codes []string, hashes []string, err error) {
 	seen := make(map[string]bool, RecoveryCodeCount)
 	for len(codes) < RecoveryCodeCount {
@@ -161,8 +159,12 @@ func NewRecoveryCodes() (codes []string, hashes []string, err error) {
 			continue
 		}
 		seen[c] = true
+		h, err := HashPassword(NormalizeRecoveryCode(c))
+		if err != nil {
+			return nil, nil, err
+		}
 		codes = append(codes, c)
-		hashes = append(hashes, HashRecoveryCode(c))
+		hashes = append(hashes, h)
 	}
 	return codes, hashes, nil
 }
@@ -183,10 +185,8 @@ func NormalizeRecoveryCode(s string) string {
 	return s[0:4] + "-" + s[4:8] + "-" + s[8:12]
 }
 
-// HashRecoveryCode is the hex SHA-256 of the normalized code. The codes have
-// 60 bits of entropy and are single use, which a plain hash serves; the hash
-// is deterministic so the code can be found by lookup.
-func HashRecoveryCode(code string) string {
-	sum := sha256.Sum256([]byte(NormalizeRecoveryCode(code)))
-	return hex.EncodeToString(sum[:])
+// VerifyRecoveryCode reports whether code (as typed) matches an Argon2id hash
+// from NewRecoveryCodes. The caller checks a user's unused codes one by one.
+func VerifyRecoveryCode(hash, code string) (bool, error) {
+	return VerifyPassword(hash, NormalizeRecoveryCode(code))
 }
