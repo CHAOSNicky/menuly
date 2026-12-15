@@ -100,6 +100,7 @@ type RestaurantMembership struct {
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 	Version      int32
+	InvitedName  pgtype.Text
 }
 
 type RestaurantSlugHistory struct {

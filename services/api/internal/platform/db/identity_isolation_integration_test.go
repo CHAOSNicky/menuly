@@ -167,6 +167,99 @@ func TestMemberReadSeesOnlyMemberRestaurants(t *testing.T) {
 			t.Errorf("after removal user A saw restaurants %v, want A only", got)
 		}
 	})
+	// A still invited membership hides it too.
+	if _, err := d.Pools.Platform.Exec(context.Background(),
+		`UPDATE restaurant_memberships SET status = 'invited' WHERE user_id = $1 AND restaurant_id = $2`, userA, restB); err != nil {
+		t.Fatal(err)
+	}
+	asUser(t, d, userA, "", func(tx pgx.Tx) {
+		if got := queryIDs(t, tx, `SELECT id FROM restaurants`); !sameSet(got, restA) {
+			t.Errorf("with an invited membership user A saw restaurants %v, want A only", got)
+		}
+	})
+}
+
+// A tenant transaction with both app.restaurant_id (A) and app.user_id set
+// reads A's members plus the user's own memberships (self_read), but writes
+// only to A: the tenant_isolation policy has no other restaurant's rows in
+// reach. Later queries must therefore filter on restaurant_id, because the
+// SELECT also returns the user's own row of another restaurant.
+func TestTenantScopeWithUserSeesOwnRowsButWritesOnlyItsRestaurant(t *testing.T) {
+	d := dbtest.New(t)
+	identitySeed(t, d)
+	for _, m := range []struct {
+		rest, user uuid.UUID
+	}{{restA, userA}, {restA, userB}, {restB, userA}, {restB, userB}} {
+		if err := addMembership(t, d, m.rest, m.user, roleManager, false, "active"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	scoped := func(fn func(tx pgx.Tx)) {
+		t.Helper()
+		if err := db.InTx(ctx, d.Pools.Tenant, func(tx pgx.Tx) error {
+			for k, v := range map[string]string{"app.restaurant_id": restA.String(), "app.user_id": userA.String()} {
+				if _, err := tx.Exec(ctx, `SELECT set_config($1, $2, true)`, k, v); err != nil {
+					return err
+				}
+			}
+			fn(tx)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scoped(func(tx pgx.Tx) {
+		// A's two members, and the user's own row of B; not B's other member.
+		rows, err := tx.Query(ctx, `SELECT restaurant_id, user_id FROM restaurant_memberships`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		type pair struct{ rest, user uuid.UUID }
+		got := map[pair]bool{}
+		for rows.Next() {
+			var p pair
+			if err := rows.Scan(&p.rest, &p.user); err != nil {
+				t.Fatal(err)
+			}
+			got[p] = true
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		want := map[pair]bool{{restA, userA}: true, {restA, userB}: true, {restB, userA}: true}
+		if len(got) != len(want) {
+			t.Errorf("SELECT returned %v, want A's members and the user's own B row", got)
+		}
+		for p := range want {
+			if !got[p] {
+				t.Errorf("SELECT lacks %v", p)
+			}
+		}
+	})
+	scoped(func(tx pgx.Tx) {
+		tag, err := tx.Exec(ctx, `UPDATE restaurant_memberships SET version = version + 1 WHERE user_id = $1 AND restaurant_id = $2`, userA, restB)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tag.RowsAffected() != 0 {
+			t.Errorf("UPDATE of the user's own membership in B touched %d rows, want 0", tag.RowsAffected())
+		}
+	})
+	err := db.InTx(ctx, d.Pools.Tenant, func(tx pgx.Tx) error {
+		for k, v := range map[string]string{"app.restaurant_id": restA.String(), "app.user_id": userA.String()} {
+			if _, err := tx.Exec(ctx, `SELECT set_config($1, $2, true)`, k, v); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO restaurant_memberships (id, restaurant_id, user_id, role_id, status) VALUES ($1, $2, $3, $4, 'active')`,
+			uuid.New(), restB, userI, roleManager)
+		return err
+	})
+	if sqlState(err) != "42501" {
+		t.Errorf("INSERT for restaurant B: SQLSTATE %q (err %v), want 42501", sqlState(err), err)
+	}
 }
 
 func TestInternalReadFollowsAccessMode(t *testing.T) {

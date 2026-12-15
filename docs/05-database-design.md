@@ -233,6 +233,7 @@ CREATE TABLE restaurant_memberships (
   is_owner      boolean NOT NULL DEFAULT false,            -- denormalised for the one-owner rule
   status        text NOT NULL DEFAULT 'active' CHECK (status IN ('invited','active','removed')),
   invited_by    uuid REFERENCES users(id),
+  invited_name  text CHECK (char_length(invited_name) <= 120),  -- the name the inviter typed; listed while status = 'invited'
   created_at    timestamptz NOT NULL DEFAULT now(),
   updated_at    timestamptz NOT NULL DEFAULT now(),
   version       int NOT NULL DEFAULT 1,

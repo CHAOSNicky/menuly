@@ -162,9 +162,18 @@ func TestInTenantTxSetsOnlyGivenFields(t *testing.T) {
 	ctx := context.Background()
 	user := uuid.MustParse("00000000-0000-7000-8000-00000000000b")
 	rest := uuid.MustParse("00000000-0000-7000-8000-00000000000a")
+	// One connection serves every transaction below, so a setting that leaked
+	// from one to the next would be read by the next one.
+	cfg := d.Pools.Tenant.Config()
+	cfg.MaxConns = 1
+	one, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(one.Close)
 	read := func(scope db.Scope) (restaurant, userID, access string) {
 		t.Helper()
-		err := db.InTenantTx(ctx, d.Pools.Tenant, scope, func(tx pgx.Tx) error {
+		err := db.InTenantTx(ctx, one, scope, func(tx pgx.Tx) error {
 			return tx.QueryRow(ctx, `SELECT coalesce(current_setting('app.restaurant_id', true), ''),
 				coalesce(current_setting('app.user_id', true), ''),
 				coalesce(current_setting('app.internal_access', true), '')`).Scan(&restaurant, &userID, &access)
