@@ -174,7 +174,10 @@ WHERE user_id = @user_id AND purpose = 'password_reset' AND created_at > @since;
 
 -- name: ExpireLiveTokens :exec
 -- Ends the user's live tokens of a purpose, so only the newest link works.
-UPDATE auth_tokens SET expires_at = @now
+-- An invitation cut short gets expired_at too, so identity.expire_invitations
+-- never records it as lapsed.
+UPDATE auth_tokens SET expires_at = @now,
+  expired_at = CASE WHEN purpose = 'invitation' THEN @now::timestamptz END
 WHERE user_id = @user_id AND purpose = @purpose AND used_at IS NULL AND expires_at > @now;
 
 -- name: ResetTokenUser :one

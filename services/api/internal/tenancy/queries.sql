@@ -58,7 +58,9 @@ WHERE id = @id AND restaurant_id = @restaurant_id AND NOT is_owner AND status IN
 
 -- name: ExpireMembershipInvitations :exec
 -- Ends the live invitation links of a membership, so only the newest works.
-UPDATE auth_tokens SET expires_at = @now
+-- expired_at marks them as cut short, so identity.expire_invitations never
+-- records them as lapsed.
+UPDATE auth_tokens SET expires_at = @now, expired_at = @now
 WHERE purpose = 'invitation' AND used_at IS NULL AND expires_at > @now AND @membership_id::uuid = ANY (membership_ids);
 
 -- name: InsertInvitationToken :exec

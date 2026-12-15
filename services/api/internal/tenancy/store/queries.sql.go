@@ -61,7 +61,7 @@ func (q *Queries) DemoteOwner(ctx context.Context, arg DemoteOwnerParams) (int64
 }
 
 const expireMembershipInvitations = `-- name: ExpireMembershipInvitations :exec
-UPDATE auth_tokens SET expires_at = $1
+UPDATE auth_tokens SET expires_at = $1, expired_at = $1
 WHERE purpose = 'invitation' AND used_at IS NULL AND expires_at > $1 AND $2::uuid = ANY (membership_ids)
 `
 
@@ -71,6 +71,8 @@ type ExpireMembershipInvitationsParams struct {
 }
 
 // Ends the live invitation links of a membership, so only the newest works.
+// expired_at marks them as cut short, so identity.expire_invitations never
+// records them as lapsed.
 func (q *Queries) ExpireMembershipInvitations(ctx context.Context, arg ExpireMembershipInvitationsParams) error {
 	_, err := q.db.Exec(ctx, expireMembershipInvitations, arg.Now, arg.MembershipID)
 	return err

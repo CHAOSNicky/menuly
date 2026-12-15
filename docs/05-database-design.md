@@ -113,7 +113,7 @@ CREATE TABLE auth_tokens (                       -- password reset, email verifi
   expires_at  timestamptz NOT NULL,
   used_at     timestamptz,
   sent_at     timestamptz,
-  expired_at  timestamptz,                       -- set by identity.expire_invitations when it records user.invitation_expired
+  expired_at  timestamptz,                       -- set when an invitation ends: by identity.expire_invitations (it records user.invitation_expired) or when a re-invite or a disable cuts it short (no event)
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 

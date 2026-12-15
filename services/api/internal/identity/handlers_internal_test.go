@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -436,5 +437,62 @@ func TestReinviteInvitedInternalUserStartsNewLink(t *testing.T) {
 	expect(t, "new link", e.send(ac, http.MethodPost, "/api/auth/invitations/accept", map[string]any{"token": fresh, "password": invitedPassword}), http.StatusOK, "")
 	if n := e.count(`SELECT count(*) FROM internal_role_assignments a JOIN users u ON u.id = a.user_id WHERE u.email = 'new@example.test'`); n != 1 {
 		t.Errorf("%d role assignments", n)
+	}
+}
+
+// expireNow runs the expiry job a minute from now and returns how many
+// user.invitation_expired events exist for the token ids.
+func (e *authEnv) expireNow(ids ...uuid.UUID) int {
+	e.t.Helper()
+	if _, err := identity.ExpireInvitations(context.Background(), e.d.Pools.Platform, time.Now().Add(time.Minute)); err != nil {
+		e.t.Fatal(err)
+	}
+	return e.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'user.invitation_expired' AND payload->>'invitation_id' = ANY($1)`, uuidStrings(ids))
+}
+
+func uuidStrings(ids []uuid.UUID) []string {
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = id.String()
+	}
+	return out
+}
+
+// An invitation cut short by a re-invite or by disabling the user never
+// lapsed: the expiry job records nothing for it. A token that lapses on its
+// own is recorded once.
+func TestCutShortInternalInvitationsAreNotRecordedAsExpired(t *testing.T) {
+	e := newAuthEnv(t)
+	_, oc := e.staffMember("owner@example.test", "platform_owner")
+	body := map[string]any{"email": "new@example.test", "full_name": "New Person", "role": "support"}
+	expect(t, "first", e.send(oc, http.MethodPost, internalUsersPath, body), http.StatusCreated, "")
+	expect(t, "second", e.send(oc, http.MethodPost, internalUsersPath, body), http.StatusCreated, "")
+	var tokens []uuid.UUID
+	rows, err := e.d.Admin.Query(context.Background(), `SELECT t.id FROM auth_tokens t JOIN users u ON u.id = t.user_id WHERE u.email = 'new@example.test' ORDER BY t.created_at`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tokens, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID]); err != nil || len(tokens) != 2 {
+		t.Fatalf("tokens %v, %v", tokens, err)
+	}
+	if n := e.expireNow(tokens[0], tokens[1]); n != 0 {
+		t.Errorf("re-invite: %d events for live or replaced tokens, want 0", n)
+	}
+	var target uuid.UUID
+	if err := e.d.Admin.QueryRow(context.Background(), `SELECT id FROM users WHERE email = 'new@example.test'`).Scan(&target); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "disable", e.send(oc, http.MethodPost, e.userPath(target, "/disable"), map[string]any{}), http.StatusNoContent, "")
+	if n := e.expireNow(tokens[1]); n != 0 {
+		t.Errorf("disable: %d events, want 0", n)
+	}
+	// A token that lapses on its own is recorded exactly once.
+	lapsed := uuid.New()
+	e.exec(`INSERT INTO auth_tokens (id, user_id, purpose, expires_at) VALUES ($1, $2, 'invitation', now() - interval '1 hour')`, lapsed, target)
+	if n := e.expireNow(lapsed); n != 1 {
+		t.Errorf("lapsed token: %d events, want 1", n)
+	}
+	if n := e.expireNow(lapsed); n != 1 {
+		t.Errorf("lapsed token after a second run: %d events, want 1", n)
 	}
 }

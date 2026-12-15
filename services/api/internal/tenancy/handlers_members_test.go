@@ -324,6 +324,14 @@ func TestOwnerAndManagerManageStaffAndManagers(t *testing.T) {
 			if n := e.count(`SELECT count(*) FROM restaurant_memberships WHERE id = $1 AND status = 'invited' AND version = 2`, inv.MembershipID); n != 1 {
 				t.Errorf("re-invited membership not updated")
 			}
+			// The earlier link was cut short, not lapsed: the expiry job
+			// records nothing for it or for the live one.
+			if _, err := identity.ExpireInvitations(context.Background(), e.d.Pools.Platform, time.Now().Add(time.Minute)); err != nil {
+				t.Fatal(err)
+			}
+			if n := e.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'user.invitation_expired'`); n != 0 {
+				t.Errorf("%d user.invitation_expired events after a re-invite, want 0", n)
+			}
 
 			// Conflicts.
 			expect(t, "invite a member", e.send(c, http.MethodPost, membersPath(restA),

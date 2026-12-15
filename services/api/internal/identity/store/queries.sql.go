@@ -316,7 +316,8 @@ func (q *Queries) DisableUser(ctx context.Context, arg DisableUserParams) error 
 }
 
 const expireLiveTokens = `-- name: ExpireLiveTokens :exec
-UPDATE auth_tokens SET expires_at = $1
+UPDATE auth_tokens SET expires_at = $1,
+  expired_at = CASE WHEN purpose = 'invitation' THEN $1::timestamptz END
 WHERE user_id = $2 AND purpose = $3 AND used_at IS NULL AND expires_at > $1
 `
 
@@ -327,6 +328,8 @@ type ExpireLiveTokensParams struct {
 }
 
 // Ends the user's live tokens of a purpose, so only the newest link works.
+// An invitation cut short gets expired_at too, so identity.expire_invitations
+// never records it as lapsed.
 func (q *Queries) ExpireLiveTokens(ctx context.Context, arg ExpireLiveTokensParams) error {
 	_, err := q.db.Exec(ctx, expireLiveTokens, arg.Now, arg.UserID, arg.Purpose)
 	return err
