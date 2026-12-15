@@ -113,6 +113,7 @@ CREATE TABLE auth_tokens (                       -- password reset, email verifi
   expires_at  timestamptz NOT NULL,
   used_at     timestamptz,
   sent_at     timestamptz,
+  expired_at  timestamptz,                       -- set by identity.expire_invitations when it records user.invitation_expired
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 
@@ -1019,7 +1020,7 @@ D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved 
 | Audit logs and approvals | ≥ 3 years (D-49 working value; final value after counsel) |
 | Billing and payment records | statutory period per counsel and accountant (CGST Act about 6 years; Companies Act 8 years for books of account) |
 | Logs, ops tables, pilot exports | See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §8 |
-| Sessions/tokens | purge 30 days after expiry |
+| Sessions, auth tokens and `auth_failures` rows | purged 30 days after expiry by the daily job `identity.purge_expired` (03:00 IST). A session expires at the earliest of its idle expiry, absolute expiry and revocation; a throttle row when its 15-minute window ends |
 
 ## 7. Backups and restore
 

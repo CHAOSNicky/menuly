@@ -41,8 +41,9 @@ type Config struct {
 // Middleware is the access middleware of one group (doc 03 §6): duplicate
 // cookie check, session, second factor, CSRF, tenant and capability.
 type Middleware struct {
-	cfg    Config
-	origin string
+	cfg      Config
+	origin   string
+	accessed *accessSet // internal.restaurant_accessed marks (admin group only)
 }
 
 // NewMiddleware returns the middleware of the group of cfg.App.
@@ -51,7 +52,7 @@ func NewMiddleware(cfg Config) *Middleware {
 	if cfg.App == identity.AppAdmin {
 		g = httpx.GroupAdmin
 	}
-	return &Middleware{cfg: cfg, origin: httpx.Origin(g, cfg.Domain, cfg.OriginPort)}
+	return &Middleware{cfg: cfg, origin: httpx.Origin(g, cfg.Domain, cfg.OriginPort), accessed: newAccessSet(maxAccessEntries)}
 }
 
 func (m *Middleware) now() time.Time {
@@ -254,7 +255,7 @@ func (m *Middleware) check(r *http.Request, rule Rule) (Principal, identity.Sess
 	case Internal:
 		err = m.internalAccess(ctx, &p, rule.Capability)
 	case InternalRestaurant:
-		err = m.internalRestaurantAccess(ctx, r, &p, rule.Capability)
+		err = m.internalRestaurantAccess(ctx, r, &p, rule.Capability, sess, now)
 	default:
 	}
 	return p, sess, err
@@ -325,7 +326,7 @@ func (m *Middleware) internalAccess(ctx context.Context, p *Principal, c Capabil
 // internalRestaurantAccess resolves {rid} for an internal user: only a holder
 // of restaurants.access_all gets app.internal_access, then the restaurant must
 // be visible through app_internal_user_sees (D-08), then the capability.
-func (m *Middleware) internalRestaurantAccess(ctx context.Context, r *http.Request, p *Principal, c Capability) error {
+func (m *Middleware) internalRestaurantAccess(ctx context.Context, r *http.Request, p *Principal, c Capability, sess identity.Session, now time.Time) error {
 	rid, err := restaurantID(r)
 	if err != nil {
 		return err
@@ -359,7 +360,34 @@ func (m *Middleware) internalRestaurantAccess(ctx context.Context, r *http.Reque
 	if !p.Has(c) {
 		return errForbiddenCap
 	}
-	return nil
+	return m.recordAccess(ctx, p, sess, now)
+}
+
+// recordAccess records internal.restaurant_accessed on an internal user's
+// first granted request for a restaurant in a session (doc 09 §4.4). The
+// event is written as app_tenant inside the restaurant's scope, under RLS, in
+// its own transaction. A failure fails the request (500, and the pair stays
+// unmarked, so the next request tries again): access to a restaurant's data
+// without its audit record is not acceptable, and the cost is one retry of
+// the first request after a database fault.
+func (m *Middleware) recordAccess(ctx context.Context, p *Principal, sess identity.Session, now time.Time) error {
+	return m.accessed.once(sess.ID, p.RestaurantID, sess.AbsoluteExpiresAt, now, func() error {
+		actx := audit.WithActor(ctx, audit.Actor{Kind: p.Kind, UserID: p.UserID, Role: actorRole(*p), DeviceClass: p.DeviceClass})
+		actx = audit.WithSource(actx, string(p.App))
+		err := db.InTenantTx(actx, m.cfg.Pool, db.Scope{RestaurantID: p.RestaurantID, UserID: p.UserID}, func(tx pgx.Tx) error {
+			_, err := audit.Record(actx, tx, audit.Event{
+				Name:         "internal.restaurant_accessed",
+				RestaurantID: p.RestaurantID,
+				TargetType:   "restaurant",
+				TargetID:     p.RestaurantID,
+			})
+			return err
+		})
+		if err != nil {
+			return fmt.Errorf("record internal.restaurant_accessed: %w", err)
+		}
+		return nil
+	})
 }
 
 type userState struct {

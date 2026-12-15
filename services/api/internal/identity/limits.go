@@ -36,6 +36,11 @@ const (
 	MaxIPFailures = 30
 )
 
+// PurgeRetention is how long a session, an auth token or an auth_failures
+// row is kept past its expiry before identity.purge_expired deletes it
+// (doc 05 §6).
+const PurgeRetention = 30 * 24 * time.Hour
+
 // Password length bounds in characters (doc 03 §10).
 const (
 	MinPasswordLength = 10

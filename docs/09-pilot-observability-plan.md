@@ -107,7 +107,7 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `user.invitation_accepted` | A (scoped like `user.invited`) | `invitation_id`, `seconds_since_invite` | ON-1, RV-2 |
 | `user.internal_roles_changed` | A (platform) | `from`, `to` (role keys) | permissions |
 | `user.disabled` | A (platform) | — (every session of the user is revoked) | security |
-| `user.invitation_expired` | A (system) | `invitation_id` | ON-1 friction |
+| `user.invitation_expired` | A (system; a restaurant event for each restaurant of the invited memberships, a platform event for an internal user's invitation) | `invitation_id`; recorded once per token by the daily job `identity.expire_invitations` | ON-1 friction |
 | `membership.role_changed` | A | `from`, `to` | permissions |
 | `membership.removed` | A | `membership_id` | OP-1 |
 | `membership.ownership_transferred` | A (by a Platform Owner or Menuly Admin, D-41, D-101) | `from_user_id`, `to_user_id`, `evidence` (how the restaurant agreed, at most 2000 characters; the former Owner becomes a Manager) | permissions |
@@ -118,7 +118,7 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `auth.password_reset_completed` | A (scoped like `auth.login_succeeded`) | — (every session of the user is revoked) | ON-2 |
 | `auth.session_revoked` | A (scoped like `auth.login_succeeded`) | `reason` (`logout`, `user_disabled`, `totp_reset`) | OP-1, BG-2 drill 8 |
 | `auth.password_changed` | A (scoped like `auth.login_succeeded`) | — (every other session of the user is revoked) | security |
-| `internal.restaurant_accessed` | A | `reason` (optional) | audit of team access |
+| `internal.restaurant_accessed` | A (a restaurant event, actor kind `internal`) | `reason` (optional, at most 500 characters; the access middleware sets none). Recorded on an internal user's first granted request for a restaurant in a session, once per session and restaurant (an in-process set; a restart may record it again). A request whose event cannot be written fails | audit of team access |
 | `auth.totp_enrolled` | A (scoped like `auth.login_succeeded`) | `user_kind` (`internal`, `restaurant`), `role` (the internal user's first role, or the membership's role of each tenant event; null without an active membership); every other session of the user is revoked | D-09 coverage; restaurant-user adoption of optional TOTP (D-36) |
 | `auth.totp_failed` | B (with `client_ip`) | `user_id`, `reason` (`bad_code`, `bad_recovery_code`, `throttled`); counts towards the account limit of D-100 | security |
 | `auth.recovery_code_used` | A (platform) | `remaining_codes` | security |

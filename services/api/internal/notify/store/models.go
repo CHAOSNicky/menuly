@@ -46,6 +46,7 @@ type AuthToken struct {
 	UsedAt        pgtype.Timestamptz
 	SentAt        pgtype.Timestamptz
 	CreatedAt     pgtype.Timestamptz
+	ExpiredAt     pgtype.Timestamptz
 }
 
 type InternalRestaurantAssignment struct {

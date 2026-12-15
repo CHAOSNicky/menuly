@@ -197,6 +197,34 @@ var definitions = []Definition{
 }`,
 	},
 	{
+		// doc 09 §4.4: an invitation link passed its expiry unused; recorded
+		// once per token by the daily job identity.expire_invitations, as the
+		// system. A restaurant event for each restaurant of the invited
+		// memberships, a platform event for an internal user's invitation.
+		Name: "user.invitation_expired", Class: ClassAudit, EitherScope: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["invitation_id"],
+  "properties": {
+    "invitation_id": {"type": "string", "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: an internal user's first access to a restaurant in a
+		// session (once per session and restaurant); a restaurant event.
+		// reason is a short note a caller may give, at most 500 characters.
+		Name: "internal.restaurant_accessed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500}
+  }
+}`,
+	},
+	{
 		// doc 09 §4.4: a member's role changed; never the Owner's (D-41).
 		Name: "membership.role_changed", Class: ClassAudit, Version: 1,
 		Schema: `{

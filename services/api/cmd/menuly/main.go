@@ -223,10 +223,12 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	// notify needs the sender and the domain, so it is added here.
 	river.AddWorker(workers, &notify.AuthEmailWorker{Pool: pools.Platform, Sender: sender,
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger})
+	// The identity jobs run daily at 02:30 and 03:00 IST (doc 03 §9).
+	identity.RegisterJobs(workers, pools.Platform, logger)
 	err = runTogether(ctx,
 		func(ctx context.Context) error { return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger) },
 		func(ctx context.Context) error {
-			return jobs.Run(audit.WithSource(ctx, "worker"), pools.Platform, workers, logger, workerSoftStop)
+			return jobs.Run(audit.WithSource(ctx, "worker"), pools.Platform, workers, logger, workerSoftStop, identity.PeriodicJobs()...)
 		},
 	)
 	logger.Info("stopped")

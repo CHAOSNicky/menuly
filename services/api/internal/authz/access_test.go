@@ -681,3 +681,130 @@ func TestActorCarriesSessionDeviceClass(t *testing.T) {
 		t.Errorf("actor = %+v", a)
 	}
 }
+
+// accessEvents counts internal.restaurant_accessed events of a restaurant.
+func (e *env) accessEvents(rid uuid.UUID) int {
+	e.t.Helper()
+	var n int
+	if err := e.d.Admin.QueryRow(context.Background(),
+		`SELECT count(*) FROM audit_logs WHERE event_name = 'internal.restaurant_accessed' AND restaurant_id = $1`, rid).Scan(&n); err != nil {
+		e.t.Fatal(err)
+	}
+	return n
+}
+
+// An internal user's first access to a restaurant in a session records one
+// event, in the restaurant's audit log; later requests of the session, a
+// repeat after a refusal, and restaurant users record none.
+func TestInternalAccessRecordedOncePerSession(t *testing.T) {
+	e := newEnv(t)
+	support := e.user("internal")
+	e.internalRole(support, "support")
+	photographer := e.user("internal")
+	e.internalRole(photographer, "photographer")
+	member := e.user("restaurant")
+	e.member(member, restA, "owner", "active")
+	post := func(cl client, rid uuid.UUID) *httptest.ResponseRecorder {
+		return e.send(cl, http.MethodPost, strings.Replace(probeInternalRest, "{rid}", rid.String(), 1), nil)
+	}
+
+	s1 := e.session(support, identity.AppAdmin, true)
+	for range 3 {
+		want(t, "first session", post(s1, restA), http.StatusOK, "")
+	}
+	if got := e.accessEvents(restA); got != 1 {
+		t.Errorf("one session, three requests: %d events, want 1", got)
+	}
+	want(t, "other restaurant", post(s1, restB), http.StatusOK, "")
+	if e.accessEvents(restA) != 1 || e.accessEvents(restB) != 1 {
+		t.Errorf("per restaurant: A %d, B %d, want 1 and 1", e.accessEvents(restA), e.accessEvents(restB))
+	}
+	want(t, "second session", post(e.session(support, identity.AppAdmin, true), restA), http.StatusOK, "")
+	if got := e.accessEvents(restA); got != 2 {
+		t.Errorf("two sessions: %d events, want 2", got)
+	}
+
+	// No access, no event: an unknown restaurant, a user without access_all.
+	want(t, "unknown restaurant", post(s1, uuid.New()), http.StatusNotFound, "not_found")
+	want(t, "photographer", post(e.session(photographer, identity.AppAdmin, true), restA), http.StatusNotFound, "not_found")
+	// A restaurant user's own dashboard records nothing.
+	want(t, "member", e.send(e.session(member, identity.AppRestaurant, false), http.MethodGet, fill(probeRestaurant, restA), nil), http.StatusOK, "")
+	var total int
+	if err := e.d.Admin.QueryRow(context.Background(), `SELECT count(*) FROM audit_logs WHERE event_name = 'internal.restaurant_accessed'`).Scan(&total); err != nil {
+		t.Fatal(err)
+	}
+	if total != 3 {
+		t.Errorf("%d events in all, want 3", total)
+	}
+
+	var actorKind, role, source string
+	var actor, target uuid.UUID
+	var payload string
+	if err := e.d.Admin.QueryRow(context.Background(), `SELECT actor_kind, actor_role, source_app, actor_user_id, target_id, payload::text
+		FROM audit_logs WHERE event_name = 'internal.restaurant_accessed' AND restaurant_id = $1 ORDER BY occurred_at LIMIT 1`, restB).
+		Scan(&actorKind, &role, &source, &actor, &target, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if actorKind != "internal" || role != "support" || source != "admin" || actor != support || target != restB || payload != "{}" {
+		t.Errorf("event actor %s/%s source %s user %s target %s payload %s", actorKind, role, source, actor, target, payload)
+	}
+}
+
+// A capability refusal records nothing: the user reached no data.
+func TestInternalAccessNotRecordedWhenCapabilityRefused(t *testing.T) {
+	e := newEnv(t)
+	support := e.user("internal")
+	e.internalRole(support, "support")
+	e.exec(`DELETE FROM role_capabilities WHERE role_id = $1 AND capability = $2`, e.roles["support"], string(authz.RestaurantsPriceUpdate))
+	rec := e.send(e.session(support, identity.AppAdmin, true), http.MethodPost, strings.Replace(probeInternalRest, "{rid}", restA.String(), 1), nil)
+	want(t, "no capability", rec, http.StatusForbidden, "forbidden_capability")
+	if got := e.accessEvents(restA); got != 0 {
+		t.Errorf("%d events, want 0", got)
+	}
+}
+
+// The event is part of the access: when it cannot be written the request
+// fails and a later request records it. It is never lost silently.
+func TestInternalAccessEventFailureBlocksTheRequest(t *testing.T) {
+	e := newEnv(t)
+	support := e.user("internal")
+	e.internalRole(support, "support")
+	e.exec(`CREATE FUNCTION fail_access_event() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'blocked'; END $$`)
+	e.exec(`CREATE TRIGGER fail_access_event BEFORE INSERT ON audit_logs FOR EACH ROW
+		WHEN (NEW.event_name = 'internal.restaurant_accessed') EXECUTE FUNCTION fail_access_event()`)
+	cl := e.session(support, identity.AppAdmin, true)
+	path := strings.Replace(probeInternalRest, "{rid}", restA.String(), 1)
+	want(t, "event cannot be written", e.send(cl, http.MethodPost, path, nil), http.StatusInternalServerError, "")
+	if got := e.accessEvents(restA); got != 0 {
+		t.Fatalf("%d events, want 0", got)
+	}
+	e.exec(`DROP TRIGGER fail_access_event ON audit_logs`)
+	want(t, "after the fault", e.send(cl, http.MethodPost, path, nil), http.StatusOK, "")
+	want(t, "again", e.send(cl, http.MethodPost, path, nil), http.StatusOK, "")
+	if got := e.accessEvents(restA); got != 1 {
+		t.Errorf("%d events, want 1", got)
+	}
+}
+
+// Many first requests of one session at once record one event.
+func TestInternalAccessConcurrentFirstRequestsRecordOnce(t *testing.T) {
+	e := newEnv(t)
+	support := e.user("internal")
+	e.internalRole(support, "support")
+	cl := e.session(support, identity.AppAdmin, true)
+	path := strings.Replace(probeInternalRest, "{rid}", restA.String(), 1)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if rec := e.send(cl, http.MethodPost, path, nil); rec.Code != http.StatusOK {
+				t.Errorf("status %d: %s", rec.Code, rec.Body.String())
+			}
+		}()
+	}
+	wg.Wait()
+	if got := e.accessEvents(restA); got != 1 {
+		t.Errorf("%d events, want 1", got)
+	}
+}
