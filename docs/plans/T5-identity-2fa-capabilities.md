@@ -531,9 +531,25 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 ## Handoff
 
 - **Goal:** T5 identity, 2FA and capability authorization (doc 06 row T5).
-- **Status:** plan phase. The founder decided option C (no `app_platform` in the API) and the D-100 limits on 2026-12-15. `spec-reviewer` reviewed the plan; its findings are applied (enrolment refused over an enrolled factor, the throttle never cleared by a password alone, `InternalRestaurant` access for the D-08 policy on admin routes, a generated isolation suite, the switch-back to the T4 release kept working, Photographer without all-restaurant access, closed dashboard access ending existing sessions, a password change endpoint, internal links on `admin.`, the docs list completed). The founder approved the plan on 2026-12-15.
-- **Founder answers:**
-  1. **Decided (founder, 2026-12-15):** `pg_ident.conf` loses `menuly → app_platform`, and `menuly.env` is removed, in the first release after T5 is live (a T6 task), so the automatic switch-back to the T4 release keeps working (D-75).
-  2. **Decided (founder, 2026-12-15):** Task 1 rewords D-89's reason to "the log archives contain the IP addresses of dashboard users from the authentication logs"; the decision itself (CloudTrail `GetObject` on `logs/`) stays. Note: whether access logs without visitor IPs meet the CERT-In log rule (doc 09 §9.3) is a counsel question for the legal review before scaling (D-96).
+- **Status:** plan phase complete; the founder approved the plan on 2026-12-15. Commits: `6d801ac` (plan, D-100, register authorizations), `c863cfb` (spec-review fixes), `e08ab23` (ident-mapping answer), `a690e3c` (plan approved, D-89 answer). No build task started; Task 1 is next.
+- **Files changed:** `docs/plans/T5-identity-2fa-capabilities.md` (new); `docs/07-decision-register.md` (D-100; T4 completed and T5 authorized); `docs/02-prd.md` (FR-1.3, FR-1.4, FR-1.5 cite D-100); `docs/03-system-architecture.md` §10 (sessions and rate limiting cite D-100).
+- **Decisions made (founder, 2026-12-15):**
+  1. Option C: the API connects as `app_tenant` and `app_public` only; cross-restaurant reads use RLS policies keyed on `app.user_id` and `app.internal_access`.
+  2. D-100 limits: admin idle 2 h, absolute 12 h; restaurant idle 7 days, absolute 30 days; reset link 60 min; invitation 7 days; 5 account failures in 15 min, 30 per IP in 15 min, each locking for 15 min; TOTP and recovery-code failures count to the account limit.
+  3. The plan's other recommendations accepted: the T5/T6 split, the CLI bootstrap of the first Platform Owner, break-glass, Kannada at Task 17, the four implementation picks (HMAC CSRF token, emails minted by a worker job, shared front-end packages, the route-table completeness test).
+  4. `pg_ident.conf` loses `menuly → app_platform`, and `menuly.env` is removed, in the first release after T5 is live (a T6 task), so the switch-back to the T4 release keeps working (D-75).
+  5. Task 1 rewords D-89's reason to "the log archives contain the IP addresses of dashboard users from the authentication logs"; the decision stays.
+- **Questions for the founder:** none open.
+- **Commands and tests run:** `npx prettier --check` on the changed documents: passed. `git push` of each commit: succeeded. No code changed, so no Go, pnpm, infra or database check was run (not run).
+- **Review results:** `spec-reviewer` on the plan (`6d801ac`): 4 high, 11 medium and several low findings; all applied in `c863cfb` (enrolment refused over an enrolled factor, the throttle cleared only after a completed login, `InternalRestaurant` access, a generated isolation suite, `release-deployed` on `app_tenant`, the switch-back kept working, Photographer without `restaurants.access_all`, closed dashboard access ending existing sessions, a password-change endpoint, internal links on `admin.`, per-IP keying for IPv4, the documents list completed). No open finding.
+- **Open issues and known limits:** SES is in its sandbox until AWS grants production access, so mail reaches verified addresses only; Firefox and WebKit journeys may run only in CI (no guarantee the container has those browsers); Platform Owner recovery and break-glass are rehearsed only in T14; whether access logs without visitor IPs meet the CERT-In log rule is a counsel question before scaling (D-96).
+- **Traps found:**
+  - Caddy's access logs come from the per-site `log` in the `(common)` snippet, not only the global `log`; the filter and its check must cover every logger of `http.log.access.*`.
+  - `menuly-deploy` runs `menuly event release-deployed` as the OS user `menuly` with `app_platform`; dropping the mapping without moving that command breaks every deploy's event.
+  - `menuly-db-setup` writes `pg_ident.conf` before the migration and the switch, so a mapping removed in a release also applies to the release it switches back to.
+  - systemd reads `EnvironmentFile` as root before dropping privileges, so env files can be `root:root 0600`; the group `menuly` no longer needs to read them.
+  - Editing `menuly-env` does not touch the running instance: `aws_instance.user_data` is in `ignore_changes`.
+- **Lessons (proposals; the founder approves rule changes):**
+  - `REVIEW.md` line: a change to database roles or mappings that runs at deploy must keep the switch-back release ready (D-75).
+  - `REVIEW.md` line: a second-factor endpoint never lets a password-only session replace or remove an enrolled factor.
 - **Next action:** `/clear`, then `/start T5` for build round A (Tasks 1–4) on Opus at `medium` with Sonnet implementer subagents.
-- **Founder:** write the Kannada strings when the English list arrives (Task 17); add `Browser tests` to the ruleset after Task 18.
