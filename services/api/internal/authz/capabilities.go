@@ -79,6 +79,11 @@ const (
 	RestaurantsPhotosUpload          Capability = "restaurants.photos.upload"
 	RestaurantsPhotosRightsRecord    Capability = "restaurants.photos.rights_record"
 	RestaurantsMembersManage         Capability = "restaurants.members.manage"
+	RestaurantsContentApprove        Capability = "restaurants.content.approve"
+	RestaurantsTranslationApprove    Capability = "restaurants.translation.approve"
+	RestaurantsBrandingApprove       Capability = "restaurants.branding.approve"
+	RestaurantsPhotosApprove         Capability = "restaurants.photos.approve"
+	RestaurantsDietaryAttributesSet  Capability = "restaurants.dietary_attributes.set"
 	MenuPause                        Capability = "menu.pause"
 	TenancySlugChange                Capability = "tenancy.slug.change"
 	InternalUsersManage              Capability = "internal.users.manage"
@@ -146,6 +151,11 @@ var registry = []CapabilityInfo{
 	{RestaurantsVisibilityUpdate, ScopeInternal, "Fast updates on a restaurant: unavailable display rule (including hide), item visibility, tax display (D-44, D-101)"},
 	{RestaurantsTaxDisplayUpdate, ScopeInternal, "Fast updates on a restaurant: unavailable display rule (including hide), item visibility, tax display (D-44, D-101)"},
 	{RestaurantsMembersManage, ScopeInternal, "Manage a restaurant's members (invite, change roles, remove; never the Owner, D-41, D-101)"},
+	{RestaurantsContentApprove, ScopeInternal, "Approve governed content on a restaurant's behalf, including dietary and allergen data, and approve or request changes on reviews, with evidence (D-101)"},
+	{RestaurantsTranslationApprove, ScopeInternal, "Approve translations in restaurant-selected languages on a restaurant's behalf, with evidence (D-101)"},
+	{RestaurantsBrandingApprove, ScopeInternal, "Approve branding on a restaurant's behalf, with evidence (D-101)"},
+	{RestaurantsPhotosApprove, ScopeInternal, "Approve photos, including AI-generated images, on a restaurant's behalf, with evidence (D-101)"},
+	{RestaurantsDietaryAttributesSet, ScopeInternal, "Set \"Jain-friendly\" / \"Vegan\" attributes on a restaurant's behalf, with evidence (D-101)"},
 	{RestaurantsLanguagesSelect, ScopeInternal, "Select the languages the restaurant will approve, on its behalf (D-51, D-101)"},
 	{RestaurantsPhotosUpload, ScopeInternal, "Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101)"},
 	{RestaurantsPhotosRightsRecord, ScopeInternal, "Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101)"},
@@ -157,8 +167,8 @@ var registry = []CapabilityInfo{
 	{ReviewRequestSend, ScopeInternal, "Create/send review requests"},
 	{ContentExternalApprovalRecord, ScopeInternal, "Record external Owner or Manager approvals with evidence (D-12)"},
 	{TranslationApproveMenuly, ScopeInternal, "Approve translations in languages the restaurant did not select (D-51)"},
-	{PublishingPublish, ScopeInternal, "**Publish / roll back** — only content the Owner or a Manager approved (D-13, D-41)"},
-	{PublishingRollback, ScopeInternal, "**Publish / roll back** — only content the Owner or a Manager approved (D-13, D-41)"},
+	{PublishingPublish, ScopeInternal, "**Publish / roll back** — only approved content (D-13, D-41, D-101)"},
+	{PublishingRollback, ScopeInternal, "**Publish / roll back** — only approved content (D-13, D-41, D-101)"},
 	{MenuPause, ScopeInternal, "Pause and reactivate a menu (D-04, D-101)"},
 	{MenuReactivate, ScopeInternal, "Pause and reactivate a menu (D-04, D-101)"},
 	{BillingRecordsView, ScopeInternal, "Trial dates, service, payment and rights records (D-22, D-39)"},

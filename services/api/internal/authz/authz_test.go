@@ -103,9 +103,8 @@ func TestPlatformOwnerHoldsEveryInternalCapability(t *testing.T) {
 }
 
 // D-101: Menuly Admin holds every fast update on a restaurant and the
-// changes an Owner or Manager can make, but no approval and no restaurant
-// capability (D-12, D-13, D-41).
-func TestMenulyAdminFastUpdatesAndNoApproval(t *testing.T) {
+// changes an Owner or Manager can make, and no restaurant-scope capability.
+func TestMenulyAdminFastUpdates(t *testing.T) {
 	admin := role(t, "menuly_admin").Capabilities
 	for _, c := range []authz.Capability{
 		authz.RestaurantsPriceUpdate, authz.RestaurantsAvailabilityUpdate, authz.RestaurantsUnavailableRuleUpdate,
@@ -122,9 +121,6 @@ func TestMenulyAdminFastUpdatesAndNoApproval(t *testing.T) {
 			if info.Name == c && info.Scope != authz.ScopeInternal {
 				t.Errorf("menuly_admin holds restaurant-scope %s", c)
 			}
-		}
-		if strings.Contains(string(c), "approve") && c != authz.TranslationApproveMenuly {
-			t.Errorf("menuly_admin holds approval capability %s", c)
 		}
 	}
 	for _, c := range []authz.Capability{authz.InternalUsersManage, authz.AuthTOTPReset, authz.PlatformSettingsManage} {
@@ -282,5 +278,41 @@ func TestCheckStoredAllKnownAndQueryError(t *testing.T) {
 	}
 	if _, err := authz.CheckStored(context.Background(), fakeQuerier{err: errors.New("boom")}); err == nil {
 		t.Fatal("query error not returned")
+	}
+}
+
+// approveOnBehalf are the internal capabilities that approve on a restaurant's
+// behalf, with evidence (D-101). Only the Platform Owner and Menuly Admin hold
+// them (invariant 17: Photographer and Support hold none).
+var approveOnBehalf = []authz.Capability{
+	authz.RestaurantsContentApprove, authz.RestaurantsTranslationApprove, authz.RestaurantsBrandingApprove,
+	authz.RestaurantsPhotosApprove, authz.RestaurantsDietaryAttributesSet,
+}
+
+func TestApproveOnBehalfOnlyForPlatformOwnerAndMenulyAdmin(t *testing.T) {
+	for _, key := range []string{"platform_owner", "menuly_admin"} {
+		for _, c := range approveOnBehalf {
+			if !slices.Contains(role(t, key).Capabilities, c) {
+				t.Errorf("%s lacks %s", key, c)
+			}
+		}
+	}
+	for _, r := range authz.SystemRoles {
+		if r.Key == "platform_owner" || r.Key == "menuly_admin" {
+			continue
+		}
+		for _, c := range r.Capabilities {
+			if slices.Contains(approveOnBehalf, c) {
+				t.Errorf("%s holds %s", r.Key, c)
+			}
+		}
+	}
+	// Every internal capability that approves is listed above.
+	for _, c := range internalCaps() {
+		n := string(c)
+		if (strings.Contains(n, "approve") || strings.Contains(n, "dietary")) && !slices.Contains(approveOnBehalf, c) &&
+			c != authz.TranslationApproveMenuly && c != authz.ContentExternalApprovalRecord {
+			t.Errorf("approve capability %s is not in the on-behalf list", c)
+		}
 	}
 }

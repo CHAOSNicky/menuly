@@ -32,14 +32,14 @@
 - **Fast-update field** — price entries, availability, unavailable display mode, visibility of baseline items and tax display; public through fast updates. **[C]** D-63, D-44
 - **Offer** — a display-only discount on an item: original price, offer price, optional validity dates; governed content; hidden automatically after it expires. **[C]** D-20. An offer is attached to one price entry by that entry's ID, not by its position **[R]**.
 - **Dietary class and attributes** — veg, non-veg or egg; plus "Jain-friendly" and "Vegan" attributes set only on restaurant confirmation. **[C]** D-16
-- **Governed content** — content needing approval before publication: item name, description, ingredients, dietary/allergen information, portion, photographs, translations, branding. The Owner or a Manager approves; translations in languages the restaurant did not select are approved by Menuly. **[C]** D-10, D-51
+- **Governed content** — content needing approval before publication: item name, description, ingredients, dietary/allergen information, portion, photographs, translations, branding. The Owner or a Manager approves, or the Platform Owner or a Menuly Admin on their behalf with evidence of the restaurant's agreement; translations in languages the restaurant did not select are approved by Menuly. **[C]** D-10, D-51, D-101
 - **Canonical language** — English; Kannada, Hindi and Tamil are translations of it. **[C]** D-17
 - **Outdated translation** — a translation whose English source changed; it must be re-approved before publication, and English is shown meanwhile. **[C]** D-17, D-18
 - **Platform Owner / Menuly Admin / Photographer / Support** — internal roles (D-41, D-41a, D-50).
 - **Paid-lapse grace** — 7 days after a paid subscription lapses during which the menu stays live and the owner is notified; then the menu pauses. **[C]** D-04
 - **Revision** — an immutable-once-submitted version of governed content, identified by ID and content hash.
 - **Approval** — a recorded decision that a specific revision (by hash) is accepted. Never publishes.
-- **External approval** — an Owner or Manager approval given outside the app and recorded by an internal employee with evidence. **[C]** D-12
+- **External approval** — an Owner or Manager approval given outside the app and recorded by an internal employee with evidence. **[C]** D-12. An internal approval on the restaurant's behalf (Platform Owner or Menuly Admin) always carries the evidence of the restaurant's agreement, dietary and allergen data included. **[C]** D-101
 - **Published baseline** — what an explicit full publish froze. **[C]** D-62
 - **Public snapshot** — the public document rendered from one baseline plus current fast-update fields.
 
@@ -83,7 +83,7 @@ erDiagram
 4. **Fast updates use the baseline.** A public snapshot = render(current baseline, current fast-update fields of items in that baseline). **[C]** D-63
 5. **Allergen state has three explicit values**: `contains`, `none_confirmed`, `not_provided` (default). Codes only with `contains`. **[C]** D-16
 6. **Branding is revisioned** like item content (`branding_revisions`), approved by the Owner or a Manager and published by the team. **[C]** D-10
-7. **External approvals separate approver from recorder.** `approver_user_id` is always the Owner or a Manager (or, for translations the team approves, an internal approver); `recorded_by_user_id` is the employee; evidence is mandatory. **[C]** D-12
+7. **External approvals separate approver from recorder.** `approver_user_id` is the Owner or a Manager, an internal approver for translations the team approves, or the Platform Owner or Menuly Admin approving on the restaurant's behalf (D-101); `recorded_by_user_id` is the employee; evidence is mandatory for every external or on-behalf approval. **[C]** D-12, D-101
 8. **Photo renditions are released at publish.** Approved renditions stay private until a baseline includes that photo version. **[R]** implementing D-62
 9. **Capabilities, not roles, in code.** **[C]** D-07
 10. **Every tenant row carries `restaurant_id`.**
@@ -102,7 +102,7 @@ stateDiagram-v2
   internal_review --> draft: team returns
   internal_review --> awaiting_approval: team sends to Owner or Manager
   draft --> approved: Owner or Manager "Save Changes & Approve"
-  awaiting_approval --> approved: Owner or Manager approves in-app, or external approval recorded with evidence (never for dietary or allergen changes)
+  awaiting_approval --> approved: Owner or Manager approves in-app, or an external or on-behalf approval is recorded with evidence (D-101)
   awaiting_approval --> changes_requested: Owner or Manager requests changes (comment required)
   changes_requested --> draft: preparer revises (new revision)
   approved --> superseded: newer revision of same item approved
@@ -113,7 +113,7 @@ stateDiagram-v2
 There is no `published` state: a revision is published when the current baseline references it.
 
 ### 5.2 Branding revision
-Same states and rules as 5.1 (Owner or Manager approval; team publish).
+Same states and rules as 5.1 (Owner or Manager approval, or on-behalf approval with evidence, D-101; team publish).
 
 ### 5.3 Review request
 `draft → sent_to_owner → (completed | partially_completed)`; `draft | sent_to_owner → cancelled`.
@@ -139,7 +139,7 @@ Same states and rules as 5.1 (Owner or Manager approval; team publish).
 
 ## 6. Permission matrix (**[C]** D-41, D-41a)
 
-Capabilities are checked individually; the tables show the predefined sets. Confirmed by D-41: Owner and Manager have the same full restaurant access, including pricing, members, approval of all governed content and publishing approval; **Staff update availability (and the unavailable display rule) and prices**, and cannot publish, approve or edit governed content; Menuly Admin publishes **only after Owner or Manager approval** and cannot bypass it. Confirmed by D-41a: four internal roles with narrow scopes for Photographer and Support. Cells marked **[R]** are technical recommendations inside that model.
+Capabilities are checked individually; the tables show the predefined sets. Confirmed by D-41: Owner and Manager have the same full restaurant access, including pricing, members, approval of all governed content and publishing approval; **Staff update availability (and the unavailable display rule) and prices**, and cannot publish, approve or edit governed content; Menuly Admin publishes **only after approval** by the Owner or a Manager or on their behalf with evidence (D-101), and cannot bypass it. Confirmed by D-41a: four internal roles with narrow scopes for Photographer and Support. Cells marked **[R]** are technical recommendations inside that model.
 
 ### 6.1 Internal roles **[C]** D-41a, D-50
 
@@ -155,6 +155,11 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Prepare branding drafts | ✓ | ✓ | ✗ | ✗ |
 | Fast updates on a restaurant: unavailable display rule (including hide), item visibility, tax display (D-44, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Manage a restaurant's members (invite, change roles, remove; never the Owner, D-41, D-101) | ✓ | ✓ | ✗ | ✗ |
+| Approve governed content on a restaurant's behalf, including dietary and allergen data, and approve or request changes on reviews, with evidence (D-101) | ✓ | ✓ | ✗ | ✗ |
+| Approve translations in restaurant-selected languages on a restaurant's behalf, with evidence (D-101) | ✓ | ✓ | ✗ | ✗ |
+| Approve branding on a restaurant's behalf, with evidence (D-101) | ✓ | ✓ | ✗ | ✗ |
+| Approve photos, including AI-generated images, on a restaurant's behalf, with evidence (D-101) | ✓ | ✓ | ✗ | ✗ |
+| Set "Jain-friendly" / "Vegan" attributes on a restaurant's behalf, with evidence (D-101) | ✓ | ✓ | ✗ | ✗ |
 | Select the languages the restaurant will approve, on its behalf (D-51, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Photography jobs; upload sources, edited versions and AI-generated images (D-99); integrity checklist | ✓ | ✓ | ✓ (assigned jobs) | ✗ |
@@ -162,14 +167,14 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Create/send review requests | ✓ | ✓ | ✗ | ✗ |
 | Record external Owner or Manager approvals with evidence (D-12) | ✓ | ✓ | ✗ | ✗ |
 | Approve translations in languages the restaurant did not select (D-51) | ✓ | ✓ | ✗ | ✗ |
-| **Publish / roll back** — only content the Owner or a Manager approved (D-13, D-41) | ✓ | ✓ | ✗ | ✗ |
+| **Publish / roll back** — only approved content (D-13, D-41, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Pause and reactivate a menu (D-04, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Transfer restaurant ownership, with evidence (D-41) | ✓ | ✓ | ✗ | ✗ |
 | Trial dates, service, payment and rights records (D-22, D-39) | ✓ | ✓ | ✗ | read |
 | Record a founder-approved D-22 exception | ✓ (founder approval evidence required) | records only, with founder approval evidence | ✗ | ✗ |
 | View audit log | ✓ | ✓ | ✗ | ✓ |
 
-**[R]** (code mapping; D-101 decides the parts marked with it). The Platform Owner holds every capability of this table; the Menuly Admin holds every row except the Platform Owner's three (internal users and 2FA resets, platform settings). Internal work on a restaurant has its own capabilities (named `restaurants.*`): the Platform Owner and Menuly Admin can make every change and fast update an Owner or Manager can make to a restaurant's details, but hold no restaurant-role capability, so they approve nothing on a restaurant's behalf and publication stays approval-gated (D-12, D-13, D-41; D-101). Support holds only price and availability updates among these (D-41a). A row has one capability, except where its actions differ in who holds them or in read versus write: 2FA resets and internal-user management, publish and roll back, pause and reactivate, content and translation review, price and availability, the three fast updates, photo upload and rights evidence, member management (the Owner changes only through ownership transfer), billing records view and manage, photography job and version upload. The Menuly Admin's pause and reactivation are built in T11. The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
+**[R]** (code mapping; D-101 decides the parts marked with it). The Platform Owner holds every capability of this table; the Menuly Admin holds every row except the Platform Owner's three (internal users and 2FA resets, platform settings). Internal work on a restaurant has its own capabilities (named `restaurants.*`): the Platform Owner and Menuly Admin can make every change and fast update an Owner or Manager can make to a restaurant's details, but hold no restaurant-role capability, so every approval they give on a restaurant's behalf is its own capability, requires the evidence of the restaurant's agreement, and publication stays approval-gated (D-13, D-41; D-101). Support holds only price and availability updates among these (D-41a). A row has one capability, except where its actions differ in who holds them or in read versus write: 2FA resets and internal-user management, publish and roll back, pause and reactivate, content and translation review, price and availability, the three fast updates, photo upload and rights evidence, approval on behalf (five capabilities: governed content and reviews, translations, branding, photos, Jain-friendly and Vegan attributes), member management (the Owner changes only through ownership transfer), billing records view and manage, photography job and version upload. The Menuly Admin's pause and reactivation are built in T11. The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
 
 ### 6.2 Restaurant roles
 
@@ -213,7 +218,7 @@ Invariants: exactly one Owner per restaurant; a Manager cannot remove, demote or
 4. A fast-update render never changes governed fields relative to its baseline.
 5. Hidden, archived, and `hide`-when-unavailable items are absent from the public snapshot.
 6. `allergen_state = not_provided` is never rendered as "none"; codes exist only with `contains`.
-7. Every approval has an approver; an external approval has evidence and a recorder different from the approver; a revision that sets or changes dietary or allergen data is approved only in-app by the Owner or a Manager (D-12).
+7. Every approval has an approver; an external approval has evidence and a recorder different from the approver; a revision that sets or changes dietary or allergen data is approved by the Owner or a Manager, or on their behalf by the Platform Owner or Menuly Admin with evidence (D-12, D-101); an internal approval without evidence is refused.
 8. Published images are only renditions of photo versions referenced by some baseline.
 9. `first_published_at` is set once and never changes; trial end = `first_published_at + plan.trial_days`.
 10. One QR code per restaurant with `revoked_at IS NULL`; codes are never reassigned.
@@ -224,7 +229,7 @@ Invariants: exactly one Owner per restaurant; a Manager cannot remove, demote or
 15. A photo version is published only if its payment and usage-rights requirements are met, or a founder-approved exception is recorded (D-22).
 16. A public snapshot never contains a translation that is not approved or is outdated (D-17, D-18).
 17. Staff hold only availability, unavailable-display-rule and price-update capabilities among write capabilities; Photographer and Support hold no publish, approve or governed-content capability (D-41, D-41a).
-18. Every governed change in a publication has Owner or Manager approval, except translations in languages the restaurant did not select, which Menuly approves (D-10, D-13, D-51). Fields that need no approval (D-44: category names, order, featured sections, contact details) and fast-update fields (D-63) are published without it.
+18. Every governed change in a publication has Owner or Manager approval (or an on-behalf approval with evidence, D-101), except translations in languages the restaurant did not select, which Menuly approves (D-10, D-13, D-51). Fields that need no approval (D-44: category names, order, featured sections, contact details) and fast-update fields (D-63) are published without it.
 19. An offer appears in a public snapshot only if it is in the baseline and the render time is inside its validity window; an offer price is above ₹0 (D-20, D-43) and below the original price **[R]**. An offer references its price entry by ID; a fast update changes entries in place and keeps their IDs, and an offer whose entry was removed or whose price is no longer above the offer price is not rendered and is flagged for review **[R]**.
 20. A paused restaurant's public snapshot is the paused page and carries `noindex`; menus are never paused manually by restaurant roles (D-04, D-34).
 21. No restaurant user holds a dashboard session for a restaurant whose recovery period has ended or that is `churned` (D-04, D-31).

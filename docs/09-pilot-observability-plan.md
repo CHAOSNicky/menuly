@@ -144,6 +144,8 @@ Offline onboarding milestones (first contact, menu source received, missing info
 
 ### 4.6 Owner or Manager review and approval
 
+An approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence asset is mandatory.
+
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
 | `review_request.created` | A | `target_count`, `target_types{}` | RV-3 |

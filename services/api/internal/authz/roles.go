@@ -42,7 +42,7 @@ var restaurantFull = []Capability{
 
 // menulyAdmin is the Menuly Admin column of doc 04 §6.1: every fast update and
 // every change an Owner or Manager can make to a restaurant's details, as
-// separate internal capabilities (D-101), and no approval (D-12, D-13, D-41).
+// separate internal capabilities (D-101), and approvals on a restaurant's behalf with evidence (D-101).
 // The platform settings cell ("Templates, vocabularies, plans, platform settings") is a
 // recommendation (R) and is not granted; Platform Owner holds it.
 var menulyAdmin = []Capability{
@@ -60,6 +60,11 @@ var menulyAdmin = []Capability{
 	RestaurantsPhotosUpload,
 	RestaurantsPhotosRightsRecord,
 	RestaurantsMembersManage,
+	RestaurantsContentApprove,
+	RestaurantsTranslationApprove,
+	RestaurantsBrandingApprove,
+	RestaurantsPhotosApprove,
+	RestaurantsDietaryAttributesSet,
 	PhotographyJobWork,
 	PhotographyVersionUpload,
 	ContentReview,
