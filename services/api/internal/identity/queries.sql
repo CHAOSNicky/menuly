@@ -10,6 +10,7 @@ SELECT id, user_id, app, mfa_verified_at, device_class, last_seen_at,
        idle_expires_at, absolute_expires_at
 FROM sessions
 WHERE token_hash = @token_hash
+  AND app = @app
   AND revoked_at IS NULL
   AND idle_expires_at > @now
   AND absolute_expires_at > @now;
@@ -25,6 +26,12 @@ WHERE id = @id
 
 -- name: RevokeSession :exec
 UPDATE sessions SET revoked_at = @now WHERE id = @id AND revoked_at IS NULL;
+
+-- name: RevokeLiveSession :execrows
+-- Revokes a session that is still live; the row count says whether this call did it.
+UPDATE sessions SET revoked_at = @now
+WHERE id = @id AND revoked_at IS NULL
+  AND idle_expires_at > @now AND absolute_expires_at > @now;
 
 -- name: RevokeUserSessions :exec
 -- Revokes every live session of the user except one (pass the nil UUID to keep none).

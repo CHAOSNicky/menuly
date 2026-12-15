@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,7 +59,10 @@ func (f *fixture) create(t *testing.T, app identity.App) (string, identity.Sessi
 
 func (f *fixture) lookup(t *testing.T, raw string) (identity.Session, error) {
 	t.Helper()
-	return f.s.Lookup(context.Background(), f.d.Pools.Tenant, raw, f.now)
+	// Look the token up under the app it was issued for.
+	app := identity.AppRestaurant
+	_ = f.d.Admin.QueryRow(context.Background(), `SELECT app FROM sessions WHERE token_hash = $1`, identity.HashToken(raw)).Scan(&app)
+	return f.s.Lookup(context.Background(), f.d.Pools.Tenant, raw, app, f.now)
 }
 
 func TestSessionLimitsFollowD100(t *testing.T) {
@@ -272,4 +276,72 @@ func TestTokenStoredHashed(t *testing.T) {
 
 func testKeys() identity.Keys {
 	return identity.DeriveKeys("CHANGE_ME_session_key_0123456789abcdef", "CHANGE_ME_totp_key_0123456789abcdefgh")
+}
+
+func TestLookupIsAppBound(t *testing.T) {
+	f := newFixture(t)
+	adminRaw, _ := f.create(t, identity.AppAdmin)
+	appRaw, _ := f.create(t, identity.AppRestaurant)
+	ctx := context.Background()
+	if _, err := f.s.Lookup(ctx, f.d.Pools.Tenant, adminRaw, identity.AppAdmin, f.now); err != nil {
+		t.Errorf("admin token under admin: %v", err)
+	}
+	if _, err := f.s.Lookup(ctx, f.d.Pools.Tenant, adminRaw, identity.AppRestaurant, f.now); !errors.Is(err, identity.ErrNoSession) {
+		t.Errorf("admin token presented as app cookie: %v", err)
+	}
+	if _, err := f.s.Lookup(ctx, f.d.Pools.Tenant, appRaw, identity.AppAdmin, f.now); !errors.Is(err, identity.ErrNoSession) {
+		t.Errorf("app token presented as admin cookie: %v", err)
+	}
+}
+
+func TestRotateOfRevokedSessionFails(t *testing.T) {
+	f := newFixture(t)
+	_, old := f.create(t, identity.AppAdmin)
+	f.tx(t, func(tx pgx.Tx) error { return f.s.Revoke(context.Background(), tx, old.ID, "logout") })
+	err := db.InTx(context.Background(), f.d.Pools.Tenant, func(tx pgx.Tx) error {
+		_, _, err := f.s.Rotate(context.Background(), tx, old, true)
+		return err
+	})
+	if !errors.Is(err, identity.ErrNoSession) {
+		t.Fatalf("got %v", err)
+	}
+	var n int
+	if err := f.d.Admin.QueryRow(context.Background(), `SELECT count(*) FROM sessions WHERE user_id = $1`, f.user).Scan(&n); err != nil || n != 1 {
+		t.Errorf("sessions: %d %v", n, err)
+	}
+}
+
+func TestConcurrentRotateGivesOneSession(t *testing.T) {
+	f := newFixture(t)
+	_, old := f.create(t, identity.AppAdmin)
+	const workers = 4
+	var wg sync.WaitGroup
+	errs := make([]error, workers)
+	for i := range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = db.InTx(context.Background(), f.d.Pools.Tenant, func(tx pgx.Tx) error {
+				_, _, err := f.s.Rotate(context.Background(), tx, old, true)
+				return err
+			})
+		}()
+	}
+	wg.Wait()
+	ok := 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case !errors.Is(err, identity.ErrNoSession):
+			t.Errorf("unexpected: %v", err)
+		}
+	}
+	var live int
+	if err := f.d.Admin.QueryRow(context.Background(), `SELECT count(*) FROM sessions WHERE user_id = $1 AND revoked_at IS NULL`, f.user).Scan(&live); err != nil {
+		t.Fatal(err)
+	}
+	if ok != 1 || live != 1 {
+		t.Errorf("successes %d, live sessions %d", ok, live)
+	}
 }

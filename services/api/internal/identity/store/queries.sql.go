@@ -46,6 +46,26 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) er
 	return err
 }
 
+const revokeLiveSession = `-- name: RevokeLiveSession :execrows
+UPDATE sessions SET revoked_at = $1
+WHERE id = $2 AND revoked_at IS NULL
+  AND idle_expires_at > $1 AND absolute_expires_at > $1
+`
+
+type RevokeLiveSessionParams struct {
+	Now pgtype.Timestamptz
+	ID  uuid.UUID
+}
+
+// Revokes a session that is still live; the row count says whether this call did it.
+func (q *Queries) RevokeLiveSession(ctx context.Context, arg RevokeLiveSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeLiveSession, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokeSession = `-- name: RevokeSession :exec
 UPDATE sessions SET revoked_at = $1 WHERE id = $2 AND revoked_at IS NULL
 `
@@ -82,13 +102,15 @@ SELECT id, user_id, app, mfa_verified_at, device_class, last_seen_at,
        idle_expires_at, absolute_expires_at
 FROM sessions
 WHERE token_hash = $1
+  AND app = $2
   AND revoked_at IS NULL
-  AND idle_expires_at > $2
-  AND absolute_expires_at > $2
+  AND idle_expires_at > $3
+  AND absolute_expires_at > $3
 `
 
 type SessionByTokenHashParams struct {
 	TokenHash []byte
+	App       string
 	Now       pgtype.Timestamptz
 }
 
@@ -105,7 +127,7 @@ type SessionByTokenHashRow struct {
 
 // A session that is unknown, revoked or past its idle or absolute expiry is not found.
 func (q *Queries) SessionByTokenHash(ctx context.Context, arg SessionByTokenHashParams) (SessionByTokenHashRow, error) {
-	row := q.db.QueryRow(ctx, sessionByTokenHash, arg.TokenHash, arg.Now)
+	row := q.db.QueryRow(ctx, sessionByTokenHash, arg.TokenHash, arg.App, arg.Now)
 	var i SessionByTokenHashRow
 	err := row.Scan(
 		&i.ID,

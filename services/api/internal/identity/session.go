@@ -115,8 +115,9 @@ func (s *Sessions) insert(ctx context.Context, tx pgx.Tx, n Session, mfa bool) (
 	return raw, n, nil
 }
 
-// Rotate replaces a session with a new ID and token (at login and when the
-// second factor completes, doc 12). The old session is revoked; the absolute
+// Rotate replaces a live session with a new ID and token (at login and when the
+// second factor completes, doc 12). The old session is revoked, and ErrNoSession
+// is returned, creating nothing, when it no longer is live; the absolute
 // expiry carries over, so rotation never extends a session's life.
 func (s *Sessions) Rotate(ctx context.Context, tx pgx.Tx, old Session, mfaVerified bool) (string, Session, error) {
 	now := s.now()
@@ -125,19 +126,26 @@ func (s *Sessions) Rotate(ctx context.Context, tx pgx.Tx, old Session, mfaVerifi
 		ID: ids.New(), UserID: old.UserID, App: old.App, DeviceClass: old.DeviceClass,
 		LastSeenAt: now, IdleExpiresAt: capIdle(now.Add(idle), old.AbsoluteExpiresAt), AbsoluteExpiresAt: old.AbsoluteExpiresAt,
 	}
-	if err := store.New(tx).RevokeSession(ctx, store.RevokeSessionParams{ID: old.ID, Now: ts(now)}); err != nil {
+	// The revoke is the guard: a session that was revoked or expired meanwhile
+	// (logout, revoke-all, a concurrent rotation) is not replaced.
+	revoked, err := store.New(tx).RevokeLiveSession(ctx, store.RevokeLiveSessionParams{ID: old.ID, Now: ts(now)})
+	if err != nil {
 		return "", Session{}, err
+	}
+	if revoked == 0 {
+		return "", Session{}, ErrNoSession
 	}
 	return s.insert(ctx, tx, n, mfaVerified)
 }
 
-// Lookup finds the live session of a raw cookie token. It returns
-// ErrNoSession for an unknown, revoked or expired one.
-func (s *Sessions) Lookup(ctx context.Context, q store.DBTX, raw string, now time.Time) (Session, error) {
+// Lookup finds the live session of a raw cookie token issued for app. It
+// returns ErrNoSession for an unknown, revoked or expired one, and for a token
+// of the other app.
+func (s *Sessions) Lookup(ctx context.Context, q store.DBTX, raw string, app App, now time.Time) (Session, error) {
 	if raw == "" {
 		return Session{}, ErrNoSession
 	}
-	r, err := store.New(q).SessionByTokenHash(ctx, store.SessionByTokenHashParams{TokenHash: HashToken(raw), Now: ts(now)})
+	r, err := store.New(q).SessionByTokenHash(ctx, store.SessionByTokenHashParams{TokenHash: HashToken(raw), App: string(app), Now: ts(now)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Session{}, ErrNoSession
 	}
