@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, openSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, rmSync } from "node:fs";
 import { lookup } from "node:dns/promises";
 import { request as httpsRequest } from "node:https";
 import path from "node:path";
@@ -26,11 +26,17 @@ async function waitFor(what: string, probe: () => Promise<boolean>, ms = 30_000)
 }
 
 const http = (url: string) => async () => (await fetch(url)).ok;
-// An HTTPS GET to Caddy (its local CA is not trusted here): any answer from the
-// dashboard host means the certificate is issued and the site is served.
+// Caddy's local root certificate (XDG_DATA_HOME of the Caddy started below).
+const caddyRoot = path.join(runDir, "caddy-data/caddy/pki/authorities/local/root.crt");
+
+// An HTTPS GET to Caddy that trusts only Caddy's own local root: any answer from
+// the dashboard host means the certificate is issued and verifies, and the site
+// is served. Until Caddy has written its root, the probe is not ready.
 const https = (url: string) => () =>
   new Promise<boolean>((resolve) => {
-    const request = httpsRequest(url, { rejectUnauthorized: false, timeout: 2000 }, (response) => {
+    if (!existsSync(caddyRoot)) return resolve(false);
+    const ca = readFileSync(caddyRoot);
+    const request = httpsRequest(url, { ca, timeout: 2000 }, (response) => {
       response.resume();
       resolve((response.statusCode ?? 500) < 500);
     });
