@@ -216,3 +216,13 @@ func TestRecoveryCodes(t *testing.T) {
 		t.Error("distinct invalid inputs must not collapse")
 	}
 }
+
+// Input with a multi-byte character is never sliced into a code: it
+// normalizes to the empty string, whatever its byte length.
+func TestNormalizeRecoveryCodeRejectsNonASCII(t *testing.T) {
+	for _, in := range []string{"абвгде", "abcd-efgh-jkm\u00e9", "ａｂｃｄ-ｅｆｇｈ-ｊｋｍｎ", "abcdefghijk\u0130", "\u1e9e\u1e9e\u1e9e\u1e9e"} {
+		if got := NormalizeRecoveryCode(in); got != "" {
+			t.Errorf("NormalizeRecoveryCode(%q) = %q, want \"\"", in, got)
+		}
+	}
+}

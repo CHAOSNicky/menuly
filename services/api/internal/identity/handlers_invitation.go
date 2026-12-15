@@ -55,7 +55,12 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 	}
 	now := h.Sessions.now()
 	// Only a wrong token counts, against the per-IP limit (D-100).
-	att, err := h.Throttle.ReserveIP(ctx, h.Pool, IPKey(IPPrefixHash(h.Keys, httpx.ClientIP(r))), now)
+	ipKey, err := h.clientIPKey(r)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	att, err := h.Throttle.ReserveIP(ctx, h.Pool, ipKey, now)
 	if err != nil {
 		if errors.Is(err, ErrThrottled) {
 			httpx.WriteStatus(w, r, http.StatusTooManyRequests, "throttled")

@@ -158,6 +158,9 @@ func (e *authEnv) member(user, rest uuid.UUID, role, status string) {
 		uuid.New(), rest, user, e.roles[role], role == "owner", status)
 }
 
+// enrolFactor gives the user an enrolled factor whose secret is the single
+// byte '\x00'. It is for login-state tests only: such a secret cannot be
+// decrypted, so a code check against it answers 500.
 func (e *authEnv) enrolFactor(user uuid.UUID) {
 	e.t.Helper()
 	e.exec(`INSERT INTO totp_factors (user_id, secret_encrypted, enrolled_at) VALUES ($1, '\x00', now())`, user)

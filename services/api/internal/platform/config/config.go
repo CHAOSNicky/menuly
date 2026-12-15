@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strings"
 )
 
 // Environment names accepted in MENULY_ENV.
@@ -44,6 +45,10 @@ const (
 	MailSMTP = "smtp"
 	MailSES  = "ses"
 )
+
+// placeholderPrefix starts every placeholder secret of the repository; no
+// production key may.
+const placeholderPrefix = "CHANGE_ME"
 
 // minKeyLength is the shortest accepted production session or TOTP key.
 const minKeyLength = 32
@@ -143,7 +148,8 @@ func fromLookup(lookup func(string) (string, bool)) (Config, error) {
 
 // RequireAPIKeys checks the session and TOTP keys. Only serve calls it: the
 // worker, migrate and event start without them. In production both are
-// required and at least 32 characters; the error never contains a key.
+// required, at least 32 characters, not a placeholder (CHANGE_ME...) and
+// different from each other; the error never contains a key.
 func (c Config) RequireAPIKeys() error {
 	if c.Env != EnvProduction {
 		return nil
@@ -158,6 +164,12 @@ func (c Config) RequireAPIKeys() error {
 		if len(k.value) < minKeyLength {
 			return fmt.Errorf("%s is shorter than %d characters", k.name, minKeyLength)
 		}
+		if strings.HasPrefix(k.value, placeholderPrefix) {
+			return fmt.Errorf("%s is a placeholder value (production needs a real key)", k.name)
+		}
+	}
+	if c.SessionKey == c.TOTPKey {
+		return errors.New("MENULY_SESSION_KEY and MENULY_TOTP_KEY must differ")
 	}
 	return nil
 }

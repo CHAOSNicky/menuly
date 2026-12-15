@@ -387,6 +387,9 @@ func TestPreMFASessionReachesOnlyTOTPEndpoints(t *testing.T) {
 	u := e.user("owner@example.test", "restaurant", "active")
 	e.member(u, authRestA, "owner", "active")
 	e.enrol(&cl{app: identity.AppRestaurant}, "owner@example.test")
+	// An internal user with an enrolled factor (state required), next to the
+	// one who still has to enrol (enrolment_required).
+	e.enrolFactor(e.internalUser("enrolled@example.test", "support"))
 	reachable := map[string]bool{
 		"POST /api/auth/login": true, "POST /api/auth/logout": true, "GET /api/auth/session": true,
 		"POST " + pathVerify: true, "POST " + pathEnrolment: true, "POST " + pathConfirm: true,
@@ -397,7 +400,8 @@ func TestPreMFASessionReachesOnlyTOTPEndpoints(t *testing.T) {
 	for _, tc := range []struct {
 		app   identity.App
 		email string
-	}{{identity.AppAdmin, "staff@example.test"}, {identity.AppRestaurant, "owner@example.test"}} {
+	}{{identity.AppAdmin, "staff@example.test"}, {identity.AppAdmin, "enrolled@example.test"},
+		{identity.AppRestaurant, "owner@example.test"}} {
 		rules := e.routesOf(tc.app)
 		n := 0
 		for key := range rules {
@@ -673,4 +677,59 @@ func TestTOTPRequestsAreBounded(t *testing.T) {
 		expect(t, "verify "+name, e.send(c, http.MethodPost, pathVerify, body), http.StatusBadRequest, "invalid_request")
 	}
 	expect(t, "confirm without code", e.send(c, http.MethodPost, pathConfirm, map[string]any{}), http.StatusBadRequest, "invalid_request")
+}
+
+// A stored secret that cannot be decrypted is a server error, not a failed
+// code: no attempt is counted.
+func TestUndecryptableSecretCountsNoAttempt(t *testing.T) {
+	e := newAuthEnv(t)
+	u := e.internalUser("staff@example.test", "support")
+	e.enrolFactor(u)
+	c := &cl{app: identity.AppAdmin}
+	rec, out := e.login(c, "staff@example.test", testPassword, nil)
+	expect(t, "login", rec, http.StatusOK, "")
+	if out.MFA != identity.MFARequired {
+		t.Fatalf("mfa = %q", out.MFA)
+	}
+	// 500 is not in the contract, so the response is not checked against it.
+	_, rec = e.serve(c, http.MethodPost, pathVerify, map[string]any{"code": "123456"})
+	expect(t, "verify", rec, http.StatusInternalServerError, "")
+	if n := e.count(`SELECT count(*) FROM auth_failures`); n != 0 {
+		t.Fatalf("auth_failures rows after a decryption failure on verify: %d", n)
+	}
+
+	// The same on the confirmation of a pending factor.
+	p := e.internalUser("pending@example.test", "support")
+	e.exec(`INSERT INTO totp_factors (user_id, secret_encrypted) VALUES ($1, '\x00')`, p)
+	pc := &cl{app: identity.AppAdmin}
+	rec, _ = e.login(pc, "pending@example.test", testPassword, nil)
+	expect(t, "login pending", rec, http.StatusOK, "")
+	_, rec = e.serve(pc, http.MethodPost, pathConfirm, map[string]any{"code": "123456"})
+	expect(t, "confirm", rec, http.StatusInternalServerError, "")
+	if n := e.count(`SELECT count(*) FROM auth_failures`); n != 0 {
+		t.Fatalf("auth_failures rows after a decryption failure on confirm: %d", n)
+	}
+}
+
+// The log line of a verified second factor names the factor used.
+func TestVerifyLogsTheFactor(t *testing.T) {
+	e := newAuthEnv(t)
+	e.internalUser("staff@example.test", "support")
+	secret, codes := e.enrol(&cl{app: identity.AppAdmin}, "staff@example.test")
+	e.nextStep()
+	a := &cl{app: identity.AppAdmin}
+	e.login(a, "staff@example.test", testPassword, nil)
+	expect(t, "totp", e.verify(a, map[string]any{"code": e.code(secret)}), http.StatusOK, "")
+	b := &cl{app: identity.AppAdmin}
+	e.login(b, "staff@example.test", testPassword, nil)
+	expect(t, "recovery", e.verify(b, map[string]any{"recovery_code": codes[0]}), http.StatusOK, "")
+	logs := e.logs.String()
+	for _, want := range []string{`"msg":"second factor verified"`, `"factor":"totp"`, `"factor":"recovery_code"`} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("logs lack %s", want)
+		}
+	}
+	if strings.Contains(logs, `"recovery_code":`) {
+		t.Error("the old boolean recovery_code key is still logged")
+	}
 }

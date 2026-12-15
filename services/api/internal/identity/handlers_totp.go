@@ -51,7 +51,12 @@ func (h *AuthHandlers) codeFailed(w http.ResponseWriter, r *http.Request, userID
 // reserveCode reserves a second-factor attempt on the user's account key,
 // which password failures share; while it is locked the answer is 429.
 func (h *AuthHandlers) reserveCode(w http.ResponseWriter, r *http.Request, userID uuid.UUID, now time.Time) (Attempt, bool) {
-	att, err := h.Throttle.Reserve(r.Context(), h.Pool, UserKey(userID), IPKey(IPPrefixHash(h.Keys, httpx.ClientIP(r))), now)
+	ipKey, err := h.clientIPKey(r)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return Attempt{}, false
+	}
+	att, err := h.Throttle.Reserve(r.Context(), h.Pool, UserKey(userID), ipKey, now)
 	if errors.Is(err, ErrThrottled) {
 		audit.LogEvent(r.Context(), h.authLogger(r), "auth.totp_failed",
 			slog.String("user_id", userID.String()), slog.String("reason", "throttled"))
@@ -179,14 +184,15 @@ func (h *AuthHandlers) ConfirmEnrolment(w http.ResponseWriter, r *http.Request) 
 		httpx.WriteStatus(w, r, http.StatusConflict, "factor_enrolled")
 		return
 	}
-	now := h.Sessions.now()
-	att, ok := h.reserveCode(w, r, sess.UserID, now)
-	if !ok {
-		return
-	}
+	// Decrypt first: a secret that cannot be read is a server error, no attempt.
 	secret, err := DecryptSecret(h.Keys, f.SecretEncrypted)
 	if err != nil {
 		httpx.WriteError(w, r, fmt.Errorf("decrypt factor: %w", err))
+		return
+	}
+	now := h.Sessions.now()
+	att, ok := h.reserveCode(w, r, sess.UserID, now)
+	if !ok {
 		return
 	}
 	step, ok := VerifyTOTP(secret, *in.Code, now, nil)
@@ -273,6 +279,16 @@ func (h *AuthHandlers) Verify(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteStatus(w, r, http.StatusConflict, "mfa_verified")
 		return
 	}
+	recovery := in.RecoveryCode != nil
+	// Decrypt first: a secret that cannot be read is a server error, no attempt.
+	var secret []byte
+	if !recovery {
+		var err error
+		if secret, err = DecryptSecret(h.Keys, f.SecretEncrypted); err != nil {
+			httpx.WriteError(w, r, fmt.Errorf("decrypt factor: %w", err))
+			return
+		}
+	}
 	now := h.Sessions.now()
 	att, ok := h.reserveCode(w, r, sess.UserID, now)
 	if !ok {
@@ -282,13 +298,7 @@ func (h *AuthHandlers) Verify(w http.ResponseWriter, r *http.Request) {
 	// claim marks the right code used in the transaction of the rotation.
 	var claim func(q *store.Queries) error
 	reason := "bad_code"
-	recovery := in.RecoveryCode != nil
 	if !recovery {
-		secret, err := DecryptSecret(h.Keys, f.SecretEncrypted)
-		if err != nil {
-			httpx.WriteError(w, r, fmt.Errorf("decrypt factor: %w", err))
-			return
-		}
 		var last *int64
 		if f.LastUsedStep.Valid {
 			last = &f.LastUsedStep.Int64
@@ -356,18 +366,17 @@ func (h *AuthHandlers) Verify(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		actor, _ := audit.ActorFrom(ctx)
-		if len(sc.roles) > 0 {
-			actor.Role = sc.roles[0].Key
-		}
-		_, err = audit.Record(audit.WithActor(ctx, actor), tx, audit.Event{Name: "auth.recovery_code_used", TargetType: "user",
+		return recordPlatform(ctx, tx, sc, audit.Event{Name: "auth.recovery_code_used", TargetType: "user",
 			TargetID: sess.UserID, Payload: map[string]any{"remaining_codes": remaining}})
-		return err
 	})
 	if !h.finishCode(w, r, err, att, sess.UserID, reason) {
 		return
 	}
-	h.authLogger(r).InfoContext(ctx, "second factor verified", "recovery_code", recovery)
+	factor := "totp"
+	if recovery {
+		factor = "recovery_code"
+	}
+	h.authLogger(r).InfoContext(ctx, "second factor verified", "factor", factor)
 	SetSessionCookie(w, h.App, raw, ns.AbsoluteExpiresAt)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"csrf_token": CSRFToken(h.Keys, ns.ID)})
 }

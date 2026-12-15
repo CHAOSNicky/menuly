@@ -64,9 +64,14 @@ func EmailHash(k Keys, email string) string {
 
 // IPPrefixHash is the hex HMAC-SHA256 of the full IPv4 address, or of the IPv6
 // /64 (one subscriber's network), under the lookup key. An IPv4-mapped IPv6
-// address counts as the IPv4 address.
-func IPPrefixHash(k Keys, ip netip.Addr) string {
-	return keyedHash(k.Lookup, ipPrefix(ip).AsSlice())
+// address counts as the IPv4 address. An invalid address has no network and
+// is an error, so it never shares a bucket with other invalid addresses.
+func IPPrefixHash(k Keys, ip netip.Addr) (string, error) {
+	p, err := ipPrefix(ip)
+	if err != nil {
+		return "", err
+	}
+	return keyedHash(k.Lookup, p.AsSlice()), nil
 }
 
 func keyedHash(key, msg []byte) string {

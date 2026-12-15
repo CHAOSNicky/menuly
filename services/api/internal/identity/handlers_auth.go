@@ -132,7 +132,11 @@ func (h *AuthHandlers) Login(w http.ResponseWriter, r *http.Request) {
 	now := h.Sessions.now()
 	log := h.authLogger(r)
 	emailHash := EmailHash(h.Keys, *in.Email)
-	ipKey := IPKey(IPPrefixHash(h.Keys, httpx.ClientIP(r)))
+	ipKey, err := h.clientIPKey(r)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
 	failed := func(reason string) {
 		audit.LogEvent(ctx, log, "auth.login_failed", slog.String("reason", reason), slog.String("email_hash", emailHash))
 	}
@@ -441,7 +445,12 @@ func (h *AuthHandlers) ChangePassword(w http.ResponseWriter, r *http.Request) {
 // invalid_credentials. refused is the log line of a wrong password.
 func (h *AuthHandlers) checkCurrentPassword(w http.ResponseWriter, r *http.Request, userID uuid.UUID, password string, now time.Time, refused string) bool {
 	ctx := r.Context()
-	att, err := h.Throttle.Reserve(ctx, h.Pool, UserKey(userID), IPKey(IPPrefixHash(h.Keys, httpx.ClientIP(r))), now)
+	ipKey, err := h.clientIPKey(r)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return false
+	}
+	att, err := h.Throttle.Reserve(ctx, h.Pool, UserKey(userID), ipKey, now)
 	if err != nil {
 		if errors.Is(err, ErrThrottled) {
 			httpx.WriteStatus(w, r, http.StatusTooManyRequests, "throttled")

@@ -221,10 +221,17 @@ func (b *Bucket) Middleware(prefix string) func(http.Handler) http.Handler {
 	retry := strconv.Itoa(int(math.Ceil(1 / b.rate)))
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, prefix) && !b.Allow(ipPrefix(httpx.ClientIP(r)).String()) {
-				w.Header().Set("Retry-After", retry)
-				httpx.WriteStatus(w, r, http.StatusTooManyRequests, "throttled")
-				return
+			if strings.HasPrefix(r.URL.Path, prefix) {
+				p, err := ipPrefix(httpx.ClientIP(r))
+				if err != nil {
+					httpx.WriteError(w, r, err)
+					return
+				}
+				if !b.Allow(p.String()) {
+					w.Header().Set("Retry-After", retry)
+					httpx.WriteStatus(w, r, http.StatusTooManyRequests, "throttled")
+					return
+				}
 			}
 			next.ServeHTTP(w, r)
 		})
@@ -232,10 +239,27 @@ func (b *Bucket) Middleware(prefix string) func(http.Handler) http.Handler {
 }
 
 // ipPrefix is the IPv4 address, or the IPv6 /64 (one subscriber's network).
-func ipPrefix(ip netip.Addr) netip.Addr {
+// An invalid address is an error.
+func ipPrefix(ip netip.Addr) (netip.Addr, error) {
+	if !ip.IsValid() {
+		return netip.Addr{}, errors.New("identity: invalid client address")
+	}
 	ip = ip.Unmap()
 	if ip.Is6() {
-		return netip.PrefixFrom(ip, 64).Masked().Addr()
+		p, err := ip.Prefix(64)
+		if err != nil {
+			return netip.Addr{}, fmt.Errorf("identity: client network: %w", err)
+		}
+		return p.Addr(), nil
 	}
-	return ip
+	return ip, nil
+}
+
+// clientIPKey is the throttle key of the request's client network.
+func (h *AuthHandlers) clientIPKey(r *http.Request) (string, error) {
+	hash, err := IPPrefixHash(h.Keys, httpx.ClientIP(r))
+	if err != nil {
+		return "", err
+	}
+	return IPKey(hash), nil
 }

@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // secretVersion is the first byte of an encrypted TOTP secret.
@@ -73,6 +74,15 @@ func newAEAD(k Keys) (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 
+// totpModulus is 10^TOTPDigits.
+var totpModulus = func() uint32 {
+	m := uint32(1)
+	for range TOTPDigits {
+		m *= 10
+	}
+	return m
+}()
+
 // totpCode returns the 6-digit code of one time step (RFC 6238 on RFC 4226).
 func totpCode(secret []byte, step int64) string {
 	var counter [8]byte
@@ -82,7 +92,7 @@ func totpCode(secret []byte, step int64) string {
 	sum := mac.Sum(nil)
 	offset := sum[len(sum)-1] & 0x0f
 	bin := binary.BigEndian.Uint32(sum[offset:offset+4]) & 0x7fffffff
-	return fmt.Sprintf("%0*d", TOTPDigits, bin%1_000_000)
+	return fmt.Sprintf("%0*d", TOTPDigits, bin%totpModulus)
 }
 
 // VerifyTOTP checks a 6-digit code against the current step and one step
@@ -172,8 +182,14 @@ func NewRecoveryCodes(ctx context.Context) (codes []string, hashes []string, err
 
 // NormalizeRecoveryCode lower-cases a typed code and removes spaces and
 // hyphens; a code of the right length is returned as xxxx-xxxx-xxxx. Any
-// other input is returned without separators, so it can never match a hash.
+// other input is returned without separators, so it can never match a hash;
+// input with a non-ASCII character gives "".
 func NormalizeRecoveryCode(s string) string {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return "" // never a code: slicing by byte would cut a character
+		}
+	}
 	s = strings.ToLower(strings.Map(func(r rune) rune {
 		if r == '-' || r == ' ' || r == '\t' || r == '\n' || r == '\r' {
 			return -1

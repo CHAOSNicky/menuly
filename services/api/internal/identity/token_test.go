@@ -57,20 +57,39 @@ func TestEmailHashNormalizes(t *testing.T) {
 
 func TestIPPrefixHash(t *testing.T) {
 	k := testKeys()
+	hash := func(ip netip.Addr) string {
+		t.Helper()
+		h, err := IPPrefixHash(k, ip)
+		if err != nil {
+			t.Fatalf("IPPrefixHash(%v): %v", ip, err)
+		}
+		return h
+	}
 	v4 := netip.MustParseAddr("192.0.2.10")
-	if IPPrefixHash(k, v4) == IPPrefixHash(k, netip.MustParseAddr("192.0.2.11")) {
+	if hash(v4) == hash(netip.MustParseAddr("192.0.2.11")) {
 		t.Fatal("IPv4 uses the full address")
 	}
-	if IPPrefixHash(k, v4) != IPPrefixHash(k, netip.MustParseAddr("::ffff:192.0.2.10")) {
+	if hash(v4) != hash(netip.MustParseAddr("::ffff:192.0.2.10")) {
 		t.Fatal("an IPv4-mapped address is the IPv4 address")
 	}
 	a := netip.MustParseAddr("2001:db8:1:2:aaaa::1")
 	b := netip.MustParseAddr("2001:db8:1:2:bbbb::2")
 	c := netip.MustParseAddr("2001:db8:1:3::1")
-	if IPPrefixHash(k, a) != IPPrefixHash(k, b) {
+	if hash(a) != hash(b) {
 		t.Fatal("two addresses in one IPv6 /64 are one subscriber")
 	}
-	if IPPrefixHash(k, a) == IPPrefixHash(k, c) {
+	if hash(a) == hash(c) {
 		t.Fatal("different /64 networks must differ")
+	}
+}
+
+// An invalid address has no network: it is an error, never a bucket shared
+// with every other invalid address.
+func TestIPPrefixHashRefusesAnInvalidAddress(t *testing.T) {
+	if h, err := IPPrefixHash(testKeys(), netip.Addr{}); err == nil || h != "" {
+		t.Fatalf("IPPrefixHash(invalid) = %q, %v; want an error", h, err)
+	}
+	if _, err := ipPrefix(netip.Addr{}); err == nil {
+		t.Fatal("ipPrefix(invalid) must fail")
 	}
 }

@@ -142,9 +142,30 @@ func TestKeysRequiredOnlyForServe(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "MENULY_TOTP_KEY") || strings.Contains(err.Error(), short) {
 		t.Fatalf("short TOTP key: %v", err)
 	}
-	cfg, _ = fromLookup(productionLookup(map[string]string{"MENULY_SESSION_KEY": long, "MENULY_TOTP_KEY": long}))
+	cfg, _ = fromLookup(productionLookup(map[string]string{"MENULY_SESSION_KEY": long, "MENULY_TOTP_KEY": strings.Repeat("d", 32)}))
 	if err := cfg.RequireAPIKeys(); err != nil {
 		t.Fatalf("valid keys: %v", err)
+	}
+}
+
+func TestProductionRefusesPlaceholderAndSharedKeys(t *testing.T) {
+	good := strings.Repeat("b", 32)
+	placeholder := "CHANGE_ME_" + strings.Repeat("c", 32)
+	for name, keys := range map[string]map[string]string{
+		"placeholder session key": {"MENULY_SESSION_KEY": placeholder, "MENULY_TOTP_KEY": good},
+		"placeholder TOTP key":    {"MENULY_SESSION_KEY": good, "MENULY_TOTP_KEY": placeholder},
+		"the same key twice":      {"MENULY_SESSION_KEY": good, "MENULY_TOTP_KEY": good},
+	} {
+		cfg, err := fromLookup(productionLookup(keys))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = cfg.RequireAPIKeys()
+		if err == nil {
+			t.Errorf("%s: accepted in production", name)
+		} else if strings.Contains(err.Error(), good) || strings.Contains(err.Error(), placeholder) {
+			t.Errorf("%s: the error holds a key: %v", name, err)
+		}
 	}
 }
 

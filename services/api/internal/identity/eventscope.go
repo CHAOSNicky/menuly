@@ -54,21 +54,30 @@ func (h *AuthHandlers) record(ctx context.Context, tx pgx.Tx, sc scope, e audit.
 	return h.recordAs(ctx, tx, sc, e, nil)
 }
 
+// recordPlatform writes e as a platform event (no restaurant), acting in the
+// first internal role of the scope, if it has one.
+func recordPlatform(ctx context.Context, tx pgx.Tx, sc scope, e audit.Event) error {
+	actor, _ := audit.ActorFrom(ctx)
+	if len(sc.roles) > 0 {
+		actor.Role = sc.roles[0].Key
+	}
+	_, err := audit.Record(audit.WithActor(ctx, actor), tx, e)
+	return err
+}
+
 // recordAs is record with a payload per event, built from the role the event
 // acts in ("" when the user has none); a nil payload keeps e.Payload.
 func (h *AuthHandlers) recordAs(ctx context.Context, tx pgx.Tx, sc scope, e audit.Event, payload func(role string) any) error {
 	actor, _ := audit.ActorFrom(ctx)
 	if sc.internal || len(sc.memberships) == 0 {
-		if len(sc.roles) > 0 {
-			actor.Role = sc.roles[0].Key
-		}
 		if payload != nil {
-			e.Payload = payload(actor.Role)
+			role := actor.Role
+			if len(sc.roles) > 0 {
+				role = sc.roles[0].Key
+			}
+			e.Payload = payload(role)
 		}
-		if _, err := audit.Record(audit.WithActor(ctx, actor), tx, e); err != nil {
-			return err
-		}
-		return nil
+		return recordPlatform(ctx, tx, sc, e)
 	}
 	for _, m := range sc.memberships {
 		if err := setRestaurant(ctx, tx, m.RestaurantID.String()); err != nil {
