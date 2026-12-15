@@ -13,7 +13,7 @@
 | Manual category/item entry; price entries (Half/Full etc.), price on request, tax display | AI translation drafts and AI menu extraction (D-25) |
 | **Translations: English, Kannada, Hindi, Tamil; restaurant-selected languages approved by the Owner or a Manager, others by Menuly; English fallback** (D-53, D-51, D-18) | |
 | Fast updates of price and availability by Owner, Manager and Staff (D-41) | Customer-side analytics beyond QR opens and visits |
-| Governed content and branding approved by the Owner or a Manager ("Save Changes & Approve" / "Save as Draft"; external approvals recorded with evidence; dietary and allergen data in-app only, D-12) | Restaurant analytics dashboard |
+| Governed content and branding approved by the Owner or a Manager ("Save Changes & Approve" / "Save as Draft"; external approvals recorded with evidence; dietary and allergen data approved in the app by the Owner or a Manager, or on their behalf by a Platform Owner or Menuly Admin with evidence, D-12, D-101) | Restaurant analytics dashboard |
 | **Photography: restaurant-supplied and team-captured photos, AI-generated images for items without an original photo (D-99), editing, previews, Owner or Manager approval** | Payment gateway and recurring billing (D-39) |
 | **Explicit publish by an authorized Menuly team member**; immutable snapshots; rollback | Templates 3–5, search, filters, other featured sections |
 | **Two** public templates with a manual language selector, on `{slug}.menuly.co.in` (D-37); display-only offers section (D-20) | Printable QR poster |

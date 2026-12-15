@@ -70,7 +70,7 @@ None. The subscription price is ₹1,000 per month with no GST in Phase 1, edita
 | Paid lapse | 7 days' grace with the menu live, then the same pause | D-04 |
 | `churned` | Manual Menuly Admin status with a reason; behaves like paused after recovery | D-31 |
 | Billing | Manual records; gateway after prices and terms; prices never hard-coded; the subscription price ₹1,000 per month, no GST in Phase 1, editable (D-93), other prices after the pilot | D-39, handover |
-| Content approval | The Owner or a Manager approves governed content ("Save Changes & Approve" / "Save as Draft"); external approvals recorded with evidence by an employee who is never the approver; dietary and allergen data in-app only | D-10, D-11, D-12 |
+| Content approval | The Owner or a Manager approves governed content ("Save Changes & Approve" / "Save as Draft"); external approvals recorded with evidence by an employee who is never the approver; dietary and allergen data approved in the app by the Owner or a Manager, or on their behalf by a Platform Owner or Menuly Admin with evidence | D-10, D-11, D-12 |
 | Publishing | Only Menuly internal users publish, only after Owner or Manager approval; all approved content together; immutable versioned snapshots; rollback | D-13, D-41, D-42, D-62 |
 | Fast updates | Prices and availability go live without exposing drafts, within about a minute | D-63, D-46 |
 | Emergency path | A restaurant hides a wrong item instantly; Menuly corrects and publishes | D-94 |
