@@ -539,6 +539,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | 8 Login, logout, session and UI language | done; D-100 lock lasts 15 min from the failure that reaches the limit; each attempt is reserved under a per-key advisory lock before Argon2id; task review clean after 1 fix round (6 minor, for the final review); `make check` and `make rlscheck` passed | `122580f`, `7ade460` |
 | 9 TOTP enrolment, verification and recovery codes | done; QR as server-side SVG (`internal/platform/qrsvg`, `boombuler/barcode` v1.1.1); confirm also returns `csrf_token`; task review clean (6 minor, for the final review; one question for the founder in the handoff); `make check` passed | `28796c0` |
 | 10 Email sending and password reset | done; `app_tenant` enqueues only its own `notify.auth_email` job through the RLS policy `auth_email` on `river.river_job`; task review clean (5 minor; two fixed in the follow-up); `make check`, `make migrate`, `make rlscheck`, `make go-vuln` passed; `TestSMTPToMailpit` not run (no Mailpit here) | `1c05e9a` |
+| Round B follow-ups | the founder's password at enrolment for restaurant users; `serve` fails without the auth email queue; `tenant_isolation` on `river.river_job` excludes `notify.auth_email`; review clean (4 minor, for the final review); `make check`, `make migrate`, `make rlscheck` passed; CI green on `2a0e85e` | `1055411`, `7136502`, `2a0e85e` |
 
 ## Handoff
 
