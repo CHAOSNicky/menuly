@@ -46,8 +46,8 @@ func (h *AuthHandlers) RequestPasswordReset(w http.ResponseWriter, r *http.Reque
 	var in struct {
 		Email *string `json:"email"`
 	}
-	if err := decode(w, r, &in); err != nil || in.Email == nil || tooLong(*in.Email, maxEmailLength) {
-		badRequest(w, r)
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Email == nil || tooLong(*in.Email, maxEmailLength) {
+		httpx.BadRequest(w, r)
 		return
 	}
 	emailHash := EmailHash(h.Keys, *in.Email)
@@ -140,9 +140,9 @@ func (h *AuthHandlers) CompletePasswordReset(w http.ResponseWriter, r *http.Requ
 		Token    *string `json:"token"`
 		Password *string `json:"password"`
 	}
-	if err := decode(w, r, &in); err != nil || in.Token == nil || in.Password == nil ||
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Token == nil || in.Password == nil ||
 		tooLong(*in.Token, maxTokenInput) || tooLong(*in.Password, maxPasswordInput) {
-		badRequest(w, r)
+		httpx.BadRequest(w, r)
 		return
 	}
 	if err := ValidatePassword(*in.Password); err != nil {

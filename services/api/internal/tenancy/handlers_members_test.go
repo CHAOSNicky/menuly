@@ -463,7 +463,7 @@ func TestTransferNeedsEvidenceAndInternalCapability(t *testing.T) {
 		expect(t, "empty evidence", e.send(admin, http.MethodPost, path, body(newOwner, ev, 1)), http.StatusBadRequest, "invalid_request")
 	}
 	expect(t, "no evidence field", e.send(admin, http.MethodPost, path, map[string]any{"new_owner_user_id": newOwner, "version": 1}), http.StatusBadRequest, "invalid_request")
-	expect(t, "evidence too long", e.send(admin, http.MethodPost, path, body(newOwner, string(bytes.Repeat([]byte("x"), 1001)), 1)), http.StatusBadRequest, "invalid_request")
+	expect(t, "evidence too long", e.send(admin, http.MethodPost, path, body(newOwner, string(bytes.Repeat([]byte("x"), 2001)), 1)), http.StatusBadRequest, "invalid_request")
 	expect(t, "not a member", e.send(admin, http.MethodPost, path, body(uuid.New(), "Agreed by phone", 1)), http.StatusConflict, "not_active_member")
 	expect(t, "invited member", e.send(admin, http.MethodPost, path, body(invitedUser, "Agreed by phone", 1)), http.StatusConflict, "not_active_member")
 	expect(t, "already owner", e.send(admin, http.MethodPost, path, body(oldOwner, "Agreed by phone", 1)), http.StatusConflict, "already_owner")
@@ -478,7 +478,9 @@ func TestTransferNeedsEvidenceAndInternalCapability(t *testing.T) {
 		t.Fatalf("refused transfers recorded %d events", n)
 	}
 
-	expect(t, "transfer", e.send(owner, http.MethodPost, path, body(newOwner, "Owner agreed by phone", 1)), http.StatusOK, "")
+	// 2,000 characters are accepted (2,001 were refused above).
+	longEvidence := string(bytes.Repeat([]byte("x"), 2000))
+	expect(t, "transfer", e.send(owner, http.MethodPost, path, body(newOwner, longEvidence, 1)), http.StatusOK, "")
 	if role, isOwner, _, v := e.membership(newOwnerM); role != "owner" || !isOwner || v != 2 {
 		t.Errorf("new owner: %s %v v%d", role, isOwner, v)
 	}
@@ -489,7 +491,7 @@ func TestTransferNeedsEvidenceAndInternalCapability(t *testing.T) {
 		t.Errorf("active owners: %d", n)
 	}
 	ev := e.events("membership.ownership_transferred", restA)
-	if len(ev) != 1 || ev[0]["from_user_id"] != oldOwner.String() || ev[0]["to_user_id"] != newOwner.String() || ev[0]["evidence"] != "Owner agreed by phone" {
+	if len(ev) != 1 || ev[0]["from_user_id"] != oldOwner.String() || ev[0]["to_user_id"] != newOwner.String() || ev[0]["evidence"] != longEvidence {
 		t.Errorf("events: %v", ev)
 	}
 	// The former Owner, now a Manager, is protected like any Manager's peer: the new Owner is protected from them.

@@ -108,7 +108,7 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `user.invitation_expired` | A (system) | `invitation_id` | ON-1 friction |
 | `membership.role_changed` | A | `from`, `to` | permissions |
 | `membership.removed` | A | `membership_id` | OP-1 |
-| `membership.ownership_transferred` | A (by a Platform Owner or Menuly Admin, D-41, D-101) | `from_user_id`, `to_user_id`, `evidence` (how the restaurant agreed, at most 1000 characters; the former Owner becomes a Manager) | permissions |
+| `membership.ownership_transferred` | A (by a Platform Owner or Menuly Admin, D-41, D-101) | `from_user_id`, `to_user_id`, `evidence` (how the restaurant agreed, at most 2000 characters; the former Owner becomes a Manager) | permissions |
 | `email.sent` | A (system, platform) | `template` (`invitation`, `password_reset`), `provider_message_id` (the SMTP Message-ID or the SES message ID) | ON-2 |
 | `auth.login_succeeded` | A (platform when internal; for a restaurant user one tenant event per restaurant with an active membership, platform when it has none) | `app`, `session_id_hash` | engagement |
 | `auth.login_failed` | B (with `client_ip`) | `reason` (`bad_password`, `unknown_user`, `throttled`, `disabled`, `wrong_app`, `access_closed`), `email_hash` | security, ON-1 friction |

@@ -558,7 +558,7 @@ paths:
         choose (10 to 128 characters) and may correct their name; a user who
         already has an account keeps its password (a password in the request
         is ignored). The invited memberships become active; the user then
-        logs in. Failed attempts count per client IP. Needs `Origin` and
+        logs in. A wrong, used or expired token counts towards the per-IP failure limit (30 in 15 minutes, D-100); validation errors do not. The optional `ui_locale` stores the language chosen before login. Needs `Origin` and
         `X-Menuly-CSRF: 1`.
       tags: [auth, members]
       parameters:
@@ -1132,7 +1132,7 @@ components:
         evidence:
           type: string
           minLength: 1
-          maxLength: 1000
+          maxLength: 2000
           description: How the restaurant agreed (who, how, when).
         version:
           type: integer
@@ -1152,6 +1152,8 @@ components:
           type: string
           minLength: 1
           maxLength: 120
+        ui_locale:
+          $ref: "#/components/schemas/UILocale"
     InvitationAcceptResponse:
       type: object
       additionalProperties: false

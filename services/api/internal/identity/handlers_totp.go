@@ -94,8 +94,8 @@ func (h *AuthHandlers) StartEnrolment(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Current *string `json:"current_password"`
 		}
-		if err := decode(w, r, &in); err != nil || in.Current == nil || tooLong(*in.Current, maxPasswordInput) {
-			badRequest(w, r)
+		if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Current == nil || tooLong(*in.Current, maxPasswordInput) {
+			httpx.BadRequest(w, r)
 			return
 		}
 		if !h.checkCurrentPassword(w, r, sess.UserID, *in.Current, h.Sessions.now(), "totp enrolment refused: wrong current password") {
@@ -144,7 +144,7 @@ func (h *AuthHandlers) StartEnrolment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.authLogger(r).InfoContext(ctx, "totp enrolment started")
-	writeJSON(w, http.StatusOK, map[string]any{
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"secret_base32": base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(secret),
 		"otpauth_uri":   uri,
 		"qr_svg":        svg,
@@ -164,8 +164,8 @@ func (h *AuthHandlers) ConfirmEnrolment(w http.ResponseWriter, r *http.Request) 
 	var in struct {
 		Code *string `json:"code"`
 	}
-	if err := decode(w, r, &in); err != nil || in.Code == nil || tooLong(*in.Code, maxCodeLength) {
-		badRequest(w, r)
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Code == nil || tooLong(*in.Code, maxCodeLength) {
+		httpx.BadRequest(w, r)
 		return
 	}
 	f, found, ok := h.loadFactor(w, r, sess.UserID)
@@ -239,7 +239,7 @@ func (h *AuthHandlers) ConfirmEnrolment(w http.ResponseWriter, r *http.Request) 
 	}
 	h.authLogger(r).InfoContext(ctx, "totp enrolled")
 	SetSessionCookie(w, h.App, raw, ns.AbsoluteExpiresAt)
-	writeJSON(w, http.StatusOK, map[string]any{"recovery_codes": codes, "csrf_token": CSRFToken(h.Keys, ns.ID)})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"recovery_codes": codes, "csrf_token": CSRFToken(h.Keys, ns.ID)})
 }
 
 // Verify completes a login with the second factor: a TOTP code or a recovery
@@ -256,10 +256,10 @@ func (h *AuthHandlers) Verify(w http.ResponseWriter, r *http.Request) {
 		Code         *string `json:"code"`
 		RecoveryCode *string `json:"recovery_code"`
 	}
-	if err := decode(w, r, &in); err != nil || (in.Code == nil) == (in.RecoveryCode == nil) ||
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || (in.Code == nil) == (in.RecoveryCode == nil) ||
 		(in.Code != nil && tooLong(*in.Code, maxCodeLength)) ||
 		(in.RecoveryCode != nil && tooLong(*in.RecoveryCode, maxRecoveryCodeLength)) {
-		badRequest(w, r)
+		httpx.BadRequest(w, r)
 		return
 	}
 	f, found, ok := h.loadFactor(w, r, sess.UserID)
@@ -369,7 +369,7 @@ func (h *AuthHandlers) Verify(w http.ResponseWriter, r *http.Request) {
 	}
 	h.authLogger(r).InfoContext(ctx, "second factor verified", "recovery_code", recovery)
 	SetSessionCookie(w, h.App, raw, ns.AbsoluteExpiresAt)
-	writeJSON(w, http.StatusOK, map[string]any{"csrf_token": CSRFToken(h.Keys, ns.ID)})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"csrf_token": CSRFToken(h.Keys, ns.ID)})
 }
 
 // matchRecoveryCode returns the ID of the user's unused recovery code that

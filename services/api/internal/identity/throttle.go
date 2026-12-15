@@ -59,7 +59,17 @@ type Attempt struct {
 // nothing, while either key is locked. The attempt that reaches a limit is
 // allowed and starts the key's lock.
 func (Throttle) Reserve(ctx context.Context, pool db.Beginner, account, ip string, now time.Time) (Attempt, error) {
-	att := Attempt{keys: []string{account, ip}, at: now}
+	return reserve(ctx, pool, []string{account, ip}, []int32{MaxAccountFailures, MaxIPFailures}, now)
+}
+
+// ReserveIP is Reserve for a request that has no account to count against
+// (an emailed token): only the client IP key counts, with MaxIPFailures.
+func (Throttle) ReserveIP(ctx context.Context, pool db.Beginner, ip string, now time.Time) (Attempt, error) {
+	return reserve(ctx, pool, []string{ip}, []int32{MaxIPFailures}, now)
+}
+
+func reserve(ctx context.Context, pool db.Beginner, keys []string, limits []int32, now time.Time) (Attempt, error) {
+	att := Attempt{keys: keys, at: now}
 	err := db.InTx(ctx, pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		// Always account before IP: one order, so the locks never deadlock.
@@ -86,11 +96,7 @@ func (Throttle) Reserve(ctx context.Context, pool db.Beginner, account, ip strin
 			if err != nil {
 				return fmt.Errorf("count failures: %w", err)
 			}
-			limit := int32(MaxAccountFailures)
-			if i == 1 {
-				limit = MaxIPFailures
-			}
-			if n >= limit {
+			if n >= limits[i] {
 				if err := q.AddLock(ctx, store.AddLockParams{LockKey: lockKey(k), Now: ts(now)}); err != nil {
 					return fmt.Errorf("add throttle lock: %w", err)
 				}

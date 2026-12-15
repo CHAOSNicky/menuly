@@ -27,7 +27,7 @@ import (
 const (
 	MaxEmailLength    = 320
 	MaxFullNameLength = 120
-	MaxEvidenceLength = 1000
+	MaxEvidenceLength = 2000
 )
 
 // The role keys a member change may name. The Owner role is never one of

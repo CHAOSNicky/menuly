@@ -232,7 +232,7 @@ var definitions = []Definition{
   "properties": {
     "from_user_id": {"type": "string", "format": "uuid"},
     "to_user_id": {"type": "string", "format": "uuid"},
-    "evidence": {"type": "string", "minLength": 1, "maxLength": 1000}
+    "evidence": {"type": "string", "minLength": 1, "maxLength": 2000}
   }
 }`,
 	},

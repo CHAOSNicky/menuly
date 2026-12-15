@@ -19,11 +19,6 @@ import (
 // maxFullName is the longest full name in characters (users.full_name).
 const maxFullName = 120
 
-// InviteKey is the throttle key of the invitation attempts of one client IP
-// (IPPrefixHash). The token is the only secret of the request and the account
-// is not known before it is checked, so failed attempts count per IP.
-func InviteKey(ipHash string) string { return "invite:" + ipHash }
-
 // AcceptInvitation activates the memberships of an invitation (POST
 // /api/auth/invitations/accept). The invitee opens the emailed link, whose
 // fragment holds the token, and the page posts it here. A new user chooses a
@@ -40,15 +35,25 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 		Token    *string `json:"token"`
 		Password *string `json:"password"`
 		FullName *string `json:"full_name"`
+		UILocale *string `json:"ui_locale"`
 	}
-	if err := decode(w, r, &in); err != nil || in.Token == nil ||
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Token == nil ||
 		tooLong(*in.Token, maxTokenInput) || (in.Password != nil && tooLong(*in.Password, maxPasswordInput)) ||
-		(in.FullName != nil && (strings.TrimSpace(*in.FullName) == "" || tooLong(*in.FullName, maxFullName))) {
-		badRequest(w, r)
+		(in.FullName != nil && (strings.TrimSpace(*in.FullName) == "" || tooLong(*in.FullName, maxFullName))) ||
+		(in.UILocale != nil && !validLocale(*in.UILocale)) {
+		httpx.BadRequest(w, r)
 		return
 	}
+	// Validation errors come first and never count as failed attempts.
+	if in.Password != nil {
+		if err := ValidatePassword(*in.Password); err != nil {
+			httpx.WriteError(w, r, apperr.Invalid("validation", map[string]string{"password": "length"}))
+			return
+		}
+	}
 	now := h.Sessions.now()
-	att, err := h.Throttle.Reserve(ctx, h.Pool, InviteKey(IPPrefixHash(h.Keys, httpx.ClientIP(r))), IPKey(IPPrefixHash(h.Keys, httpx.ClientIP(r))), now)
+	// Only a wrong token counts, against the per-IP limit (D-100).
+	att, err := h.Throttle.ReserveIP(ctx, h.Pool, IPKey(IPPrefixHash(h.Keys, httpx.ClientIP(r))), now)
 	if err != nil {
 		if errors.Is(err, ErrThrottled) {
 			httpx.WriteStatus(w, r, http.StatusTooManyRequests, "throttled")
@@ -73,11 +78,12 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 	var newHash string
 	if !existing {
 		if in.Password == nil {
-			badRequest(w, r)
-			return
-		}
-		if err := ValidatePassword(*in.Password); err != nil {
-			httpx.WriteError(w, r, apperr.Invalid("validation", map[string]string{"password": "length"}))
+			// The token was right: this is a validation error, not a failure.
+			if err := att.Release(ctx, h.Pool); err != nil {
+				httpx.WriteError(w, r, err)
+				return
+			}
+			httpx.BadRequest(w, r)
 			return
 		}
 		if newHash, err = hashPassword(*in.Password); err != nil {
@@ -102,6 +108,11 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 		}
 		if len(ms) == 0 {
 			return errInvalidToken // every membership was removed or is already active
+		}
+		if in.UILocale != nil {
+			if err := q.SetUILocale(ctx, store.SetUILocaleParams{UiLocale: *in.UILocale, Now: ts(now), ID: t.UserID}); err != nil {
+				return fmt.Errorf("set ui locale: %w", err)
+			}
 		}
 		if !existing {
 			var name pgtype.Text
@@ -149,7 +160,7 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	h.authLogger(r).InfoContext(ctx, "invitation accepted", "user_id", t.UserID.String(), "auth_id", t.ID.String())
-	writeJSON(w, http.StatusOK, map[string]any{"existing_account": existing})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"existing_account": existing})
 }
 
 func (h *AuthHandlers) invalidInvitation(w http.ResponseWriter, r *http.Request) {

@@ -241,14 +241,35 @@ func TestInvitationAcceptThrottlesBadTokens(t *testing.T) {
 	e := newAuthEnv(t)
 	owner := e.ownerClient(authRestA, "owner@example.test")
 	_, token := e.invite(owner, authRestA, "cook@example.test", "staff")
+	// Validation errors never count, however many there are.
+	for i := 0; i < identity.MaxIPFailures+5; i++ {
+		expect(t, "short password", e.accept(map[string]any{"token": token, "password": "short"}), http.StatusUnprocessableEntity, "validation")
+	}
+	// A new user's missing password, with the right token, is not a failure.
+	for i := 0; i < identity.MaxIPFailures+5; i++ {
+		expect(t, "no password", e.accept(map[string]any{"token": token}), http.StatusBadRequest, "invalid_request")
+	}
+	// Wrong tokens count towards the per-IP limit only: more than the
+	// per-account figure of 5 are still checked.
 	bad := strings.Repeat("A", 43)
-	for i := 0; i < identity.MaxAccountFailures; i++ {
+	for i := 0; i < identity.MaxIPFailures; i++ {
 		expect(t, "bad token", e.accept(map[string]any{"token": bad, "password": invitedPassword}), http.StatusBadRequest, "invalid_token")
 	}
 	// The client is locked: even the right token is refused, unchecked.
 	expect(t, "locked", e.accept(map[string]any{"token": token, "password": invitedPassword}), http.StatusTooManyRequests, "throttled")
 	if n := e.count(`SELECT count(*) FROM users WHERE email = 'cook@example.test' AND status = 'invited'`); n != 1 {
 		t.Errorf("a throttled request activated the user")
+	}
+}
+
+func TestInvitationAcceptStoresUILocale(t *testing.T) {
+	e := newAuthEnv(t)
+	owner := e.ownerClient(authRestA, "owner@example.test")
+	inv, token := e.invite(owner, authRestA, "cook@example.test", "staff")
+	expect(t, "bad locale", e.accept(map[string]any{"token": token, "password": invitedPassword, "ui_locale": "fr"}), http.StatusBadRequest, "invalid_request")
+	expect(t, "accept", e.accept(map[string]any{"token": token, "password": invitedPassword, "ui_locale": "kn"}), http.StatusOK, "")
+	if n := e.count(`SELECT count(*) FROM users WHERE id = $1 AND ui_locale = 'kn'`, inv.UserID); n != 1 {
+		t.Errorf("ui_locale not stored")
 	}
 }
 

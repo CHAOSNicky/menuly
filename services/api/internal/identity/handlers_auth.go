@@ -1,10 +1,8 @@
 package identity
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -23,9 +21,6 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 )
-
-// maxAuthBody bounds the JSON body of an auth request.
-const maxAuthBody = 16 << 10
 
 // Field lengths of the contract (openapi.yaml), in characters.
 const (
@@ -89,30 +84,6 @@ type loginRequest struct {
 
 func validLocale(l string) bool { return l == "en" || l == "kn" }
 
-// decode reads one JSON object of at most maxAuthBody bytes into dst,
-// refusing unknown fields and trailing data.
-func decode(w http.ResponseWriter, r *http.Request, dst any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAuthBody))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(dst); err != nil {
-		return err
-	}
-	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return errors.New("trailing data")
-	}
-	return nil
-}
-
-func badRequest(w http.ResponseWriter, r *http.Request) {
-	httpx.WriteStatus(w, r, http.StatusBadRequest, "invalid_request")
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
 // authLogger is the request logger with the client IP, which only the
 // authentication handlers log (doc 09 §5.2).
 func (h *AuthHandlers) authLogger(r *http.Request) *slog.Logger {
@@ -128,10 +99,10 @@ func (h *AuthHandlers) sessionIDHash(id uuid.UUID) string { return keyedHash(h.K
 func (h *AuthHandlers) Login(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var in loginRequest
-	if err := decode(w, r, &in); err != nil || in.Email == nil || in.Password == nil ||
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Email == nil || in.Password == nil ||
 		tooLong(*in.Email, maxEmailLength) || tooLong(*in.Password, maxPasswordInput) ||
 		(in.UILocale != nil && !validLocale(*in.UILocale)) {
-		badRequest(w, r)
+		httpx.BadRequest(w, r)
 		return
 	}
 	now := h.Sessions.now()
@@ -262,7 +233,7 @@ func (h *AuthHandlers) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	log.InfoContext(ctx, "login", "user_id", u.ID.String(), "mfa", mfa)
 	SetSessionCookie(w, h.App, raw, sess.AbsoluteExpiresAt)
-	writeJSON(w, http.StatusOK, map[string]any{
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"user":       userJSON{ID: u.ID, FullName: u.FullName, Email: u.Email, Kind: u.Kind, UILocale: locale},
 		"mfa":        mfa,
 		"csrf_token": CSRFToken(h.Keys, sess.ID),
@@ -355,7 +326,7 @@ func (h *AuthHandlers) Session(w http.ResponseWriter, r *http.Request) {
 		if !u.FactorEnrolled {
 			mfa = MFAEnrolmentRequired
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"mfa": mfa, "csrf_token": csrf})
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"mfa": mfa, "csrf_token": csrf})
 		return
 	}
 	memberships := []membershipJSON{}
@@ -373,7 +344,7 @@ func (h *AuthHandlers) Session(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	slices.Sort(caps)
-	writeJSON(w, http.StatusOK, map[string]any{
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"user":                  userJSON{ID: u.ID, FullName: u.FullName, Email: u.Email, Kind: u.Kind, UILocale: u.UiLocale},
 		"mfa":                   MFANone,
 		"csrf_token":            csrf,
@@ -396,8 +367,8 @@ func (h *AuthHandlers) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		Current *string `json:"current_password"`
 		New     *string `json:"new_password"`
 	}
-	if err := decode(w, r, &in); err != nil || in.Current == nil || in.New == nil || tooLong(*in.Current, maxPasswordInput) {
-		badRequest(w, r)
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Current == nil || in.New == nil || tooLong(*in.Current, maxPasswordInput) {
+		httpx.BadRequest(w, r)
 		return
 	}
 	now := h.Sessions.now()
@@ -488,8 +459,8 @@ func (h *AuthHandlers) SetUILocale(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		UILocale *string `json:"ui_locale"`
 	}
-	if err := decode(w, r, &in); err != nil || in.UILocale == nil || !validLocale(*in.UILocale) {
-		badRequest(w, r)
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.UILocale == nil || !validLocale(*in.UILocale) {
+		httpx.BadRequest(w, r)
 		return
 	}
 	err := store.New(h.Pool).SetUILocale(ctx, store.SetUILocaleParams{UiLocale: *in.UILocale, Now: ts(h.Sessions.now()), ID: sess.UserID})
