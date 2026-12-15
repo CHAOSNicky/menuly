@@ -11,6 +11,7 @@
 //	                           invite a Platform Owner (D-50, as app_platform)
 //	menuly admin break-glass totp-reset --email <email> --issue <n> --reason <text>
 //	                           reset a second factor through the break-glass procedure (D-50)
+//	menuly seed e2e            seed test restaurants and users (local and test only)
 //	menuly db roles            create or update the database roles (run as a superuser)
 //	menuly worker              background jobs (River) and a health endpoint
 //	menuly migrate up          apply pending database migrations, then River's, then sync the system roles (as app_migrator)
@@ -18,8 +19,7 @@
 //	menuly version             print the release identifier
 //
 // `healthcheck` lets the instance scripts probe the local server
-// without extra tools. The seed and report modes arrive with the
-// steps that need them.
+// without extra tools. The report mode arrives with the step that needs it.
 package main
 
 import (
@@ -57,7 +57,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/migrations"
 )
 
-const usage = "usage: menuly <serve | worker | healthcheck live|ready | migrate up|status | db roles | event release-deployed | admin invite-platform-owner|break-glass totp-reset | version>"
+const usage = "usage: menuly <serve | worker | healthcheck live|ready | migrate up|status | db roles | event release-deployed | seed e2e | admin invite-platform-owner|break-glass totp-reset | version>"
 
 // workerPoolSizes: the worker's pool (River's listener included). See serverPoolSizes.
 var workerPoolSizes = db.Sizes{Platform: 6}
@@ -120,6 +120,8 @@ func run(args []string, cfg config.Config, logger *slog.Logger) error {
 		return admin(ctx, cfg, args[1:], os.Stdout)
 	case args[0] == "event":
 		return event(ctx, cfg, args[1:], os.Stdout)
+	case args[0] == "seed":
+		return seed(ctx, cfg, args[1:], os.Stdout)
 	case args[0] == "db" && len(args) == 2 && args[1] == "roles":
 		return dbRoles(ctx, cfg, logger)
 	case args[0] == "version" && len(args) == 1:
