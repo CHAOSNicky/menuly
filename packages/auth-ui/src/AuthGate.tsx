@@ -95,6 +95,10 @@ export function AuthGate({
 
   const value = useMemo(() => ({ app, client, state, refresh }), [app, client, state, refresh]);
 
+  // /reset and /invite need no session: they work while the session read fails or
+  // access is closed.
+  const needsNoSession = pathname === "/reset" || pathname === "/invite";
+
   let content: ReactNode;
   if (state.status === "loading") {
     content = (
@@ -102,7 +106,7 @@ export function AuthGate({
         <p role="status">{t("common.loading")}</p>
       </AuthLayout>
     );
-  } else if (state.status === "error") {
+  } else if (state.status === "error" && !needsNoSession) {
     content = (
       <AuthLayout title={t("auth.error.generic")}>
         <button type="button" className="auth-primary" onClick={() => void refresh()}>
@@ -110,7 +114,7 @@ export function AuthGate({
         </button>
       </AuthLayout>
     );
-  } else if (state.status === "closed") {
+  } else if (state.status === "closed" && !needsNoSession) {
     content = (
       <AuthLayout title={t("auth.login.title")}>
         <p role="alert" className="auth-error">

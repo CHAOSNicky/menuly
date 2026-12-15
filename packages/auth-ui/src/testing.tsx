@@ -43,8 +43,11 @@ export function scripted(routes: Record<string, Handler>) {
   return { seen, client };
 }
 
-export function problem(status: number, code: string): Reply {
-  return { status, body: { type: "about:blank", title: code, status, code } };
+export function problem(status: number, code: string, errors?: Record<string, string>): Reply {
+  return {
+    status,
+    body: { type: "about:blank", title: code, status, code, ...(errors ? { errors } : {}) },
+  };
 }
 
 export const user = {

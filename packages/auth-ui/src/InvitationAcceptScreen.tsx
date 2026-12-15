@@ -43,8 +43,11 @@ export function InvitationAcceptScreen() {
       setExisting(false);
       return "auth.invite.password_needed";
     }
-    if (response.status === 422) return "auth.error.password_length";
-    return errorKey(response.status);
+    // 422 names the invalid field; only the password has a message of its own.
+    if (response.status === 422 && problem?.errors?.password !== undefined) {
+      return "auth.error.password_length";
+    }
+    return errorKey(response.status, problem?.code);
   });
 
   const loginLink = (

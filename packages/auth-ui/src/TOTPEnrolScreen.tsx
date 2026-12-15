@@ -35,7 +35,7 @@ export function TOTPEnrolScreen() {
     }
     if (error?.code === "factor_enrolled") return "auth.enrol.already";
     if (error?.code === "invalid_credentials") return "auth.login.error";
-    return errorKey(response.status);
+    return errorKey(response.status, error?.code);
   });
 
   const startSubmit = start.submit;
@@ -58,7 +58,7 @@ export function TOTPEnrolScreen() {
     }
     if (error?.code === "invalid_code") return "auth.totp.error_invalid";
     if (error?.code === "factor_enrolled") return "auth.enrol.already";
-    return errorKey(response.status);
+    return errorKey(response.status, error?.code);
   });
 
   if (codes) {

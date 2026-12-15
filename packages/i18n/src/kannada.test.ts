@@ -7,6 +7,8 @@ import { kn } from "./kn";
 const sameInBothLanguages = new Set<string>(["Menuly"]);
 
 const entries = Object.keys(en) as (keyof typeof en)[];
+// A Kannada case suffix glued to a placeholder breaks for any value (D-104).
+const hasSuffixAfterPlaceholder = (s: string) => /\}\s?[ಀ-೿]/.test(s);
 const placeholders = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
 
 describe("Kannada strings", () => {
@@ -29,8 +31,15 @@ describe("Kannada strings", () => {
     expect(wrong).toEqual([]);
   });
 
-  it("no Kannada letter follows a placeholder directly", () => {
-    const suffixed = entries.filter((k) => /\}[ಀ-೿]/.test(kn[k]));
+  it("no Kannada letter follows a placeholder, directly or after a space", () => {
+    const suffixed = entries.filter((k) => hasSuffixAfterPlaceholder(kn[k]));
     expect(suffixed).toEqual([]);
+  });
+
+  it("the suffix check catches a suffix after a space", () => {
+    expect(hasSuffixAfterPlaceholder("{language} ಗೆ")).toBe(true);
+    expect(hasSuffixAfterPlaceholder("{language}ಗೆ")).toBe(true);
+    expect(hasSuffixAfterPlaceholder("ಲಾಗಿನ್ ಆದವರು: {name}")).toBe(false);
+    expect(hasSuffixAfterPlaceholder("{name}, ಸ್ವಾಗತ")).toBe(false);
   });
 });

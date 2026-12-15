@@ -14,6 +14,7 @@ export const en = {
 
   "auth.error.generic": "Something went wrong. Try again.",
   "auth.error.throttled": "Too many attempts. Wait 15 minutes, then try again.",
+  "auth.error.busy": "Many people are signing in right now. Try again in a few seconds.",
   "auth.error.access_closed":
     "Dashboard access for your restaurant is closed. Contact Menuly support.",
   "auth.error.password_length": "Use 10 to 128 characters.",

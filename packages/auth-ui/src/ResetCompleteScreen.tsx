@@ -8,7 +8,13 @@ import { FormError } from "./FormError";
 import { errorKey, passwordLengthOk } from "./strings";
 import { useAction } from "./useAction";
 
-export function ResetCompleteScreen({ token }: { token: string }) {
+export function ResetCompleteScreen({
+  token,
+  onRequestNew,
+}: {
+  token: string;
+  onRequestNew: () => void;
+}) {
   const t = useT();
   const { client } = useAuth();
   const [password, setPassword] = useState("");
@@ -28,7 +34,7 @@ export function ResetCompleteScreen({ token }: { token: string }) {
       return "auth.token.invalid";
     }
     if (response.status === 422) return "auth.error.password_length";
-    return errorKey(response.status);
+    return errorKey(response.status, problem?.code);
   });
 
   return (
@@ -59,7 +65,11 @@ export function ResetCompleteScreen({ token }: { token: string }) {
         </form>
       )}
       <p>
-        {invalid ? <Link to="/reset">{t("auth.reset_complete.request_new")}</Link> : null}{" "}
+        {invalid ? (
+          <Link to="/reset" onClick={onRequestNew}>
+            {t("auth.reset_complete.request_new")}
+          </Link>
+        ) : null}{" "}
         <Link to="/login">{t("common.back_to_login")}</Link>
       </p>
     </AuthLayout>

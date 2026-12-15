@@ -16,6 +16,7 @@ export const kn: Record<keyof typeof en, string> = {
 
   "auth.error.generic": "ಏನೋ ತಪ್ಪಾಗಿದೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
   "auth.error.throttled": "ಹಲವು ಬಾರಿ ಪ್ರಯತ್ನಿಸಲಾಗಿದೆ. 15 ನಿಮಿಷ ಕಾದು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "auth.error.busy": "ಈಗ ಹಲವರು ಲಾಗಿನ್ ಮಾಡುತ್ತಿದ್ದಾರೆ. ಕೆಲವು ಸೆಕೆಂಡುಗಳ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
   "auth.error.access_closed": "ನಿಮ್ಮ ರೆಸ್ಟೋರೆಂಟ್‌ನ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ ಪ್ರವೇಶವನ್ನು ಮುಚ್ಚಲಾಗಿದೆ. Menuly ಬೆಂಬಲವನ್ನು ಸಂಪರ್ಕಿಸಿ.",
   "auth.error.password_length": "10 ರಿಂದ 128 ಅಕ್ಷರಗಳನ್ನು ಬಳಸಿ.",
   "auth.token.invalid": "ಈ ಲಿಂಕ್ ಮಾನ್ಯವಾಗಿಲ್ಲ ಅಥವಾ ಅವಧಿ ಮುಗಿದಿದೆ.",
@@ -24,7 +25,7 @@ export const kn: Record<keyof typeof en, string> = {
   "auth.password.label": "ಪಾಸ್‌ವರ್ಡ್",
   "auth.password.new_label": "ಹೊಸ ಪಾಸ್‌ವರ್ಡ್",
   "auth.password.hint": "10 ರಿಂದ 128 ಅಕ್ಷರಗಳು.",
-  "auth.logout": "ಲಾಗ್ ಔಟ್ ಮಾಡಿ",
+  "auth.logout": "ಲಾಗೌಟ್ ಮಾಡಿ",
 
   "auth.login.title": "ಲಾಗಿನ್",
   "auth.login.submit": "ಲಾಗಿನ್ ಮಾಡಿ",
@@ -58,7 +59,8 @@ export const kn: Record<keyof typeof en, string> = {
   "auth.reset_request.title": "ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಿ",
   "auth.reset_request.intro": "ನಿಮ್ಮ ಇಮೇಲ್ ನಮೂದಿಸಿ. ಖಾತೆ ಇದ್ದರೆ ನಾವು ಲಿಂಕ್ ಕಳುಹಿಸುತ್ತೇವೆ.",
   "auth.reset_request.submit": "ರೀಸೆಟ್ ಲಿಂಕ್ ಕಳುಹಿಸಿ",
-  "auth.reset_request.sent": "ಆ ಇಮೇಲ್‌ಗೆ ಖಾತೆ ಇದ್ದರೆ ರೀಸೆಟ್ ಲಿಂಕ್ ಕಳುಹಿಸಲಾಗುತ್ತದೆ. ಅದು 60 ನಿಮಿಷ ಕೆಲಸ ಮಾಡುತ್ತದೆ.",
+  "auth.reset_request.sent":
+    "ಆ ಇಮೇಲ್‌ಗೆ ಖಾತೆ ಇದ್ದರೆ ರೀಸೆಟ್ ಲಿಂಕ್ ಕಳುಹಿಸಲಾಗುತ್ತದೆ. ಅದು 60 ನಿಮಿಷಗಳವರೆಗೆ ಮಾನ್ಯವಾಗಿರುತ್ತದೆ.",
   "auth.reset_complete.title": "ಹೊಸ ಪಾಸ್‌ವರ್ಡ್ ಆಯ್ಕೆಮಾಡಿ",
   "auth.reset_complete.submit": "ಪಾಸ್‌ವರ್ಡ್ ಹೊಂದಿಸಿ",
   "auth.reset_complete.done": "ನಿಮ್ಮ ಪಾಸ್‌ವರ್ಡ್ ಹೊಂದಿಸಲಾಗಿದೆ. ಅದರೊಂದಿಗೆ ಲಾಗಿನ್ ಮಾಡಿ.",

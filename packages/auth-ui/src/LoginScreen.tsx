@@ -24,6 +24,7 @@ export function LoginScreen() {
       body: { email, password, ...(uiLocale ? { ui_locale: uiLocale } : {}) },
     });
     if (response.status === 429) return "auth.error.throttled";
+    if (problem?.code === "busy") return "auth.error.busy";
     // The server sends this only after a correct password, so it reveals no account.
     if (problem?.code === "restaurant_access_closed") return "auth.error.access_closed";
     // One message for every other refusal: no account enumeration.

@@ -11,6 +11,9 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run"
   },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3"
+  },
   "dependencies": {
     "@menuly/api-client": "workspace:*",
     "@menuly/i18n": "workspace:*",

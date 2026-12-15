@@ -28,7 +28,7 @@ export function TOTPVerifyScreen() {
       await refresh();
       return null;
     }
-    return errorKey(response.status);
+    return errorKey(response.status, kind);
   });
 
   return (

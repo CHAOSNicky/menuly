@@ -547,3 +547,139 @@ describe("gate", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("Dashboard access");
   });
 });
+
+describe("review fixes (batch C)", () => {
+  const gate = (client: ReturnType<typeof scripted>["client"], path: string) =>
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        {home}
+      </AuthGate>,
+      path,
+    );
+
+  it("R3: after a dead reset link, 'Ask for a new link' shows the request screen", async () => {
+    window.history.replaceState(null, "", "/reset#token=CHANGE_ME_old");
+    const { client } = scripted({
+      "GET /api/auth/session": unauthenticated,
+      "POST /api/auth/password-reset/complete": problem(400, "invalid_token"),
+    });
+    gate(client, "/reset");
+    await screen.findByRole("heading", { name: "Choose a new password" });
+    type("New password", "CHANGE_ME_long_password");
+    fireEvent.click(screen.getByRole("button", { name: "Set password" }));
+    await screen.findByText("This link is not valid or has expired.");
+    fireEvent.click(screen.getByRole("link", { name: "Ask for a new link" }));
+    await screen.findByRole("heading", { name: "Reset your password" });
+  });
+
+  it("a busy API (503) gets its own message on the login screen", async () => {
+    const { client } = scripted({
+      "GET /api/auth/session": unauthenticated,
+      "POST /api/auth/login": problem(503, "busy"),
+    });
+    gate(client, "/login");
+    await screen.findByRole("heading", { name: "Log in" });
+    type("Email", "owner@example.test");
+    type("Password", "CHANGE_ME_password");
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Many people are signing in right now. Try again in a few seconds.",
+    );
+  });
+
+  it("a busy API (503) gets its own message on the reset and invitation screens", async () => {
+    window.history.replaceState(null, "", "/reset#token=CHANGE_ME_t");
+    const reset = scripted({
+      "GET /api/auth/session": unauthenticated,
+      "POST /api/auth/password-reset/complete": problem(503, "busy"),
+    });
+    const view = gate(reset.client, "/reset");
+    await screen.findByRole("heading", { name: "Choose a new password" });
+    type("New password", "CHANGE_ME_long_password");
+    fireEvent.click(screen.getByRole("button", { name: "Set password" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Many people are signing in/);
+    view.unmount();
+
+    window.history.replaceState(null, "", "/invite#token=CHANGE_ME_t");
+    const invite = scripted({
+      "GET /api/auth/session": unauthenticated,
+      "POST /api/auth/invitations/accept": problem(503, "busy"),
+    });
+    gate(invite.client, "/invite");
+    await screen.findByRole("heading", { name: "Accept your invitation" });
+    type("Password", "CHANGE_ME_long_password");
+    fireEvent.click(screen.getByRole("button", { name: "Accept invitation" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Many people are signing in/);
+  });
+
+  it("a busy API (503) gets its own message on the code screen", async () => {
+    const { client } = scripted({
+      "GET /api/auth/session": pending("required"),
+      "POST /api/auth/totp/verify": problem(503, "busy"),
+    });
+    gate(client, "/totp");
+    await screen.findByRole("heading", { name: "Two-step verification" });
+    type("Authentication code", "123456");
+    fireEvent.click(screen.getByRole("button", { name: "Verify" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Many people are signing in/);
+  });
+
+  it("t17-4: /reset and /invite stay usable when the session read fails", async () => {
+    const { client } = scripted({ "GET /api/auth/session": { status: 500 } });
+    const view = gate(client, "/reset");
+    await screen.findByRole("heading", { name: "Reset your password" });
+    view.unmount();
+    window.history.replaceState(null, "", "/invite#token=CHANGE_ME_t");
+    gate(client, "/invite");
+    await screen.findByRole("heading", { name: "Accept your invitation" });
+  });
+
+  it("t17-4: /reset and /invite stay usable when access is closed", async () => {
+    const { client } = scripted({
+      "GET /api/auth/session": problem(403, "restaurant_access_closed"),
+    });
+    const view = gate(client, "/reset");
+    await screen.findByRole("heading", { name: "Reset your password" });
+    view.unmount();
+    window.history.replaceState(null, "", "/invite#token=CHANGE_ME_t");
+    gate(client, "/invite");
+    await screen.findByRole("heading", { name: "Accept your invitation" });
+  });
+
+  it("t17-5: a network error on logout shows the generic message", async () => {
+    const { client } = scripted({
+      "GET /api/auth/session": problem(403, "restaurant_access_closed"),
+      "POST /api/auth/logout": () => {
+        throw new Error("network down");
+      },
+    });
+    gate(client, "/");
+    fireEvent.click(await screen.findByRole("button", { name: "Log out" }));
+    await screen.findByText("Something went wrong. Try again.");
+  });
+
+  it("t17-6: a 422 shows the length message only when the problem names the password", async () => {
+    window.history.replaceState(null, "", "/invite#token=CHANGE_ME_t");
+    const named = scripted({
+      "GET /api/auth/session": unauthenticated,
+      "POST /api/auth/invitations/accept": problem(422, "validation", { password: "length" }),
+    });
+    const view = gate(named.client, "/invite");
+    await screen.findByRole("heading", { name: "Accept your invitation" });
+    type("Password", "CHANGE_ME_long_password");
+    fireEvent.click(screen.getByRole("button", { name: "Accept invitation" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Use 10 to 128 characters.");
+    view.unmount();
+
+    window.history.replaceState(null, "", "/invite#token=CHANGE_ME_t");
+    const other = scripted({
+      "GET /api/auth/session": unauthenticated,
+      "POST /api/auth/invitations/accept": problem(422, "validation", { full_name: "length" }),
+    });
+    gate(other.client, "/invite");
+    await screen.findByRole("heading", { name: "Accept your invitation" });
+    type("Password", "CHANGE_ME_long_password");
+    fireEvent.click(screen.getByRole("button", { name: "Accept invitation" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong. Try again.");
+  });
+});

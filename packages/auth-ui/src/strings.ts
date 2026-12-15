@@ -34,6 +34,7 @@ export function storeLocale(locale: "en" | "kn"): void {
 }
 
 // The message for a failed request that no screen words itself.
-export function errorKey(status: number): MessageKey {
+export function errorKey(status: number, code?: string): MessageKey {
+  if (code === "busy") return "auth.error.busy";
   return status === 429 ? "auth.error.throttled" : "auth.error.generic";
 }

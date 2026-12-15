@@ -14,12 +14,14 @@ export function ResetRequestScreen() {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const { busy, error, submit } = useAction(async () => {
-    const { response } = await client.POST("/api/auth/password-reset", { body: { email } });
+    const { response, error: problem } = await client.POST("/api/auth/password-reset", {
+      body: { email },
+    });
     if (response.status === 202) {
       setSent(true);
       return null;
     }
-    return errorKey(response.status);
+    return errorKey(response.status, problem?.code);
   });
 
   return (
