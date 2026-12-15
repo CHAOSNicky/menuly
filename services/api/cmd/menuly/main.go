@@ -125,6 +125,9 @@ func run(args []string, cfg config.Config, logger *slog.Logger) error {
 }
 
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	if err := cfg.RequireAPIKeys(); err != nil {
+		return err
+	}
 	var (
 		checks []health.Check
 		pools  *db.Pools
