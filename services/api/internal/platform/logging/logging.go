@@ -48,6 +48,12 @@ func RequestID(ctx context.Context) string {
 	return s
 }
 
+// allowed lists exact keys (case-insensitive) that are never redacted, though
+// a fragment below would match them: email_hash is an HMAC, never the address,
+// and client_ip is the caller address of an auth request. It is checked
+// before the fragments and the exact keys; any other key stays redacted.
+var allowed = map[string]bool{"email_hash": true, "client_ip": true}
+
 // sensitive lists key fragments; a key is redacted when it contains one
 // (case-insensitive), so reset_link and session_token match too.
 var sensitive = []string{
@@ -62,6 +68,9 @@ var sensitiveExact = map[string]bool{"ip": true, "dsn": true, "uri": true, "jwt"
 
 func isSensitive(key string) bool {
 	k := strings.ToLower(key)
+	if allowed[k] {
+		return false
+	}
 	if sensitiveExact[k] {
 		return true
 	}
