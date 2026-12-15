@@ -3,8 +3,10 @@ package identity_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
@@ -118,16 +120,18 @@ func TestResetRequestSameForUnknownEmail(t *testing.T) {
 	defer identity.CountDummyVerify(&dummies)()
 	defer identity.CountHashPassword(&hashes)()
 
+	// The answers must not differ in status, body or any header. No header
+	// legitimately differs per request here (the request ID is not echoed).
 	type answer struct {
-		status int
-		body   string
-		ctype  string
+		status  int
+		body    string
+		headers string
 	}
 	var want *answer
 	for _, email := range []string{"owner@example.test", "nobody@example.test", "disabled@example.test",
 		"invited@example.test", "staff@example.test", " OWNER@example.test "} {
 		rec := e.requestReset(identity.AppRestaurant, email)
-		got := answer{rec.Code, rec.Body.String(), rec.Header().Get("Content-Type")}
+		got := answer{rec.Code, rec.Body.String(), fmt.Sprint(headersOf(rec))}
 		if got.status != http.StatusAccepted {
 			t.Fatalf("%s: %d %s", email, rec.Code, rec.Body.String())
 		}
@@ -364,8 +368,7 @@ func TestResetEmailsLimitedPerAccount(t *testing.T) {
 	unknown := e.requestReset(identity.AppRestaurant, "nobody@example.test")
 	if over.Code != http.StatusAccepted || over.Body.String() != first.Body.String() ||
 		over.Code != unknown.Code || over.Body.String() != unknown.Body.String() ||
-		over.Header().Get("Content-Type") != unknown.Header().Get("Content-Type") ||
-		len(over.Header()) != len(unknown.Header()) {
+		!reflect.DeepEqual(headersOf(over), headersOf(unknown)) || !reflect.DeepEqual(headersOf(over), headersOf(first)) {
 		t.Fatalf("over the limit: %d %q %v, unknown: %d %q %v", over.Code, over.Body.String(), over.Header(),
 			unknown.Code, unknown.Body.String(), unknown.Header())
 	}
@@ -381,7 +384,8 @@ func TestResetEmailsLimitedPerAccount(t *testing.T) {
 	found := false
 	for _, line := range strings.Split(e.logs.String(), "\n") {
 		if strings.Contains(line, `"event":"auth.password_reset_requested"`) && strings.Contains(line, `"reason":"reset_limited"`) &&
-			strings.Contains(line, `"email_hash":"`+identity.EmailHash(e.keys, "owner@example.test")+`"`) {
+			strings.Contains(line, `"email_hash":"`+identity.EmailHash(e.keys, "owner@example.test")+`"`) &&
+			strings.Contains(line, `"user_id":"`+u.String()+`"`) {
 			found = true
 			if strings.Contains(line, "owner@example.test") {
 				t.Error("the limited line holds the email")
@@ -425,4 +429,65 @@ func TestResetEmailsLimitConcurrently(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM auth_tokens WHERE user_id = $1 AND purpose = 'password_reset'`, u); n != identity.ResetEmailsPerAccount {
 		t.Fatalf("tokens: %d, want %d", n, identity.ResetEmailsPerAccount)
 	}
+	if n := e.count(`SELECT count(*) FROM river.river_job WHERE kind = 'notify.auth_email'`); n != identity.ResetEmailsPerAccount {
+		t.Fatalf("jobs: %d, want %d", n, identity.ResetEmailsPerAccount)
+	}
+}
+
+// Whatever the email, a reset request runs a transaction of one shape: the
+// advisory lock first. An email that gets no token waits for the lock keyed by
+// its hash, and writes nothing.
+func TestResetRequestForIneligibleEmailTakesTheAdvisoryLock(t *testing.T) {
+	e := newAuthEnv(t)
+	e.user("disabled@example.test", "restaurant", "disabled")
+	e.user("invited@example.test", "restaurant", "invited")
+	e.user("staff@example.test", "internal", "active")
+	for _, email := range []string{"nobody@example.test", "disabled@example.test", "invited@example.test", "staff@example.test"} {
+		ctx := context.Background()
+		holder, err := e.d.Admin.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key := "reset:email:" + identity.EmailHash(e.keys, email)
+		if _, err := holder.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))`, key); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() {
+			_, rec := e.serve(&cl{app: identity.AppRestaurant}, http.MethodPost, "/api/auth/password-reset", map[string]any{"email": email})
+			done <- rec
+		}()
+		deadline := time.Now().Add(10 * time.Second)
+		for e.count(`SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`) == 0 {
+			select {
+			case rec := <-done:
+				t.Fatalf("%s: answered %d without waiting for the advisory lock", email, rec.Code)
+			default:
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: no request waits for the advisory lock", email)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		if err := holder.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if rec := <-done; rec.Code != http.StatusAccepted {
+			t.Fatalf("%s: %d", email, rec.Code)
+		}
+	}
+	for table, where := range map[string]string{"auth_tokens": "true", "river.river_job": "kind = 'notify.auth_email'",
+		"audit_logs": "event_name = 'auth.password_reset_requested'"} {
+		if n := e.count(`SELECT count(*) FROM ` + table + ` WHERE ` + where); n != 0 {
+			t.Errorf("%s rows written for ineligible emails: %d", table, n)
+		}
+	}
+}
+
+// headersOf is the response headers without X-Request-Id, the one header that
+// legitimately differs from request to request.
+func headersOf(rec *httptest.ResponseRecorder) http.Header {
+	h := rec.Header().Clone()
+	h.Del("X-Request-Id")
+	return h
 }

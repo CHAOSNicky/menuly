@@ -114,7 +114,7 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `email.sent` | A (system, platform) | `template` (`invitation`, `password_reset`), `provider_message_id` (the SMTP Message-ID or the SES message ID) | ON-2 |
 | `auth.login_succeeded` | A (platform when internal; for a restaurant user one tenant event per restaurant with an active membership, platform when it has none) | `app`, `session_id_hash` | engagement |
 | `auth.login_failed` | B (with `client_ip`) | `reason` (`bad_password`, `unknown_user`, `throttled`, `disabled`, `wrong_app`, `access_closed`), `email_hash` | security, ON-1 friction |
-| `auth.password_reset_requested` | A for an active user of the dashboard (scoped like `auth.login_succeeded`); otherwise B (with `client_ip`) | `email_hash`; on B also `reason` (`unknown_user`, `wrong_app`, `disabled`, `invited`, `reset_limited`: the account had 3 reset emails in the last hour, D-102) | ON-2 |
+| `auth.password_reset_requested` | A for an active user of the dashboard (scoped like `auth.login_succeeded`); otherwise B (with `client_ip`) | `email_hash`; on B also `reason` (`unknown_user`, `wrong_app`, `disabled`, `invited`, `reset_limited`: the account had 3 reset emails in the last hour, D-102, and the line also carries `user_id`) | ON-2 |
 | `auth.password_reset_completed` | A (scoped like `auth.login_succeeded`) | — (every session of the user is revoked) | ON-2 |
 | `auth.session_revoked` | A (scoped like `auth.login_succeeded`) | `reason` (`logout`, `user_disabled`, `totp_reset`) | OP-1, BG-2 drill 8 |
 | `auth.password_changed` | A (scoped like `auth.login_succeeded`) | — (every other session of the user is revoked) | security |

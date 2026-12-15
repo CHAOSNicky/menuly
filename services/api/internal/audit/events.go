@@ -150,7 +150,8 @@ var definitions = []Definition{
   "required": ["email_hash"],
   "properties": {
     "email_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
-    "reason": {"enum": ["unknown_user", "wrong_app", "disabled", "invited", "reset_limited"]}
+    "reason": {"enum": ["unknown_user", "wrong_app", "disabled", "invited", "reset_limited"]},
+    "user_id": {"type": "string", "format": "uuid"}
   }
 }`,
 	},
