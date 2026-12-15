@@ -30,7 +30,7 @@ const jobBatch = 500
 
 // ist is the zone of the job schedules. India has no daylight saving, so a
 // fixed offset equals Asia/Kolkata and needs no zone database on the instance.
-var ist = time.FixedZone("Asia/Kolkata", 5*3600+30*60)
+var ist = time.FixedZone("IST", 5*3600+30*60)
 
 // DailySchedule is a river.PeriodicSchedule that fires once a day at a
 // wall-clock time in IST.
@@ -230,7 +230,8 @@ type PurgeCounts struct{ Sessions, Tokens, AuthFailures int64 }
 // PurgeExpired deletes the sessions, auth tokens and auth_failures rows that
 // are PurgeRetention past their expiry (doc 05 §6). A session expires when
 // the earliest of its idle expiry, absolute expiry and revocation passes; a
-// throttle row when its window (ThrottleWindow) ends. It deletes in batches
+// throttle row when its window (ThrottleWindow) ends. An unused invitation
+// token is kept until ExpireInvitations has recorded its expiry. It deletes in batches
 // and reports what it deleted; a second run finds nothing.
 func PurgeExpired(ctx context.Context, pool *pgxpool.Pool, now time.Time) (PurgeCounts, error) {
 	cutoff := now.Add(-PurgeRetention)
@@ -248,7 +249,10 @@ DELETE FROM sessions WHERE id IN (
   LIMIT $2)`, cutoff, &c.Sessions},
 		{"auth tokens", `
 DELETE FROM auth_tokens WHERE id IN (
-  SELECT id FROM auth_tokens WHERE expires_at < $1 LIMIT $2)`, cutoff, &c.Tokens},
+  SELECT id FROM auth_tokens WHERE expires_at < $1
+    -- An unused invitation keeps its token until the expiry job has recorded it.
+    AND (purpose <> 'invitation' OR used_at IS NOT NULL OR expired_at IS NOT NULL)
+  LIMIT $2)`, cutoff, &c.Tokens},
 		{"auth failures", `
 DELETE FROM auth_failures WHERE (key, window_start) IN (
   SELECT key, window_start FROM auth_failures WHERE window_start < $1 LIMIT $2)`, cutoff.Add(-ThrottleWindow), &c.AuthFailures},

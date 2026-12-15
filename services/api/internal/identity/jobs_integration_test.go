@@ -243,6 +243,58 @@ func TestPurgeKeepsRecentRows(t *testing.T) {
 	}
 }
 
+// An invitation nobody has recorded as expired yet keeps its token, however
+// old: purging it would lose its user.invitation_expired event. A used or an
+// already recorded one goes.
+func TestPurgeKeepsUnrecordedExpiredInvitations(t *testing.T) {
+	f := newJobFixture(t)
+	old := jobNow.Add(-40 * 24 * time.Hour)
+	unrecorded, _ := f.invitation(t, old)
+	recorded, _ := f.invitation(t, old)
+	used, _ := f.invitation(t, old)
+	f.exec(t, `UPDATE auth_tokens SET expired_at = $2 WHERE id = $1`, recorded, old)
+	f.exec(t, `UPDATE auth_tokens SET used_at = $2 WHERE id = $1`, used, old)
+
+	got, err := identity.PurgeExpired(context.Background(), f.d.Pools.Platform, jobNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Tokens != 2 {
+		t.Errorf("purged %d tokens, want 2", got.Tokens)
+	}
+	if n := f.count(t, `SELECT count(*) FROM auth_tokens WHERE id = $1`, unrecorded); n != 1 {
+		t.Error("the unrecorded expired invitation was purged")
+	}
+	// Once the expiry job has recorded it, the next purge may delete it.
+	if _, err := identity.ExpireInvitations(context.Background(), f.d.Pools.Platform, jobNow); err != nil {
+		t.Fatal(err)
+	}
+	if f.expiredEvents(t, unrecorded) != 1 {
+		t.Fatal("the expiry job did not record the invitation")
+	}
+	if _, err := identity.PurgeExpired(context.Background(), f.d.Pools.Platform, jobNow); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(t, `SELECT count(*) FROM auth_tokens`); n != 0 {
+		t.Errorf("%d tokens left after the recorded one was purged", n)
+	}
+}
+
+// A session whose idle expiry is long past is purged though its absolute
+// expiry is still ahead.
+func TestPurgeUsesTheIdleExpiry(t *testing.T) {
+	f := newJobFixture(t)
+	f.exec(t, `INSERT INTO sessions (id, user_id, token_hash, app, created_at, last_seen_at, idle_expires_at, absolute_expires_at)
+		VALUES ($1, $2, 'idle-old', 'restaurant', $3, $3, $4, $5)`, uuid.New(), f.user, jobNow.Add(-40*24*time.Hour), jobNow.Add(-31*24*time.Hour), jobNow.Add(24*time.Hour))
+	got, err := identity.PurgeExpired(context.Background(), f.d.Pools.Platform, jobNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Sessions != 1 || f.count(t, `SELECT count(*) FROM sessions`) != 0 {
+		t.Errorf("purged %+v, want the idle-expired session gone", got)
+	}
+}
+
 func TestPurgeTwiceSameState(t *testing.T) {
 	f := newJobFixture(t)
 	f.seedPurgeRows(t)
@@ -291,6 +343,9 @@ func TestJobSchedulesAreDailyInIST(t *testing.T) {
 		{"purge after 03:00", identity.PurgeExpiredSchedule, time.Date(2027, 3, 2, 3, 0, 1, 0, ist), time.Date(2027, 3, 3, 3, 0, 0, 0, ist)},
 	} {
 		got := tc.sched.Next(tc.after)
+		if got.Location().String() != "IST" {
+			t.Errorf("%s: zone %s, want IST", tc.name, got.Location())
+		}
 		if !got.Equal(tc.want) {
 			t.Errorf("%s: next %s, want %s", tc.name, got.In(ist), tc.want.In(ist))
 		}

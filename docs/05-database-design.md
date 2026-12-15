@@ -1020,7 +1020,7 @@ D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved 
 | Audit logs and approvals | ≥ 3 years (D-49 working value; final value after counsel) |
 | Billing and payment records | statutory period per counsel and accountant (CGST Act about 6 years; Companies Act 8 years for books of account) |
 | Logs, ops tables, pilot exports | See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §8 |
-| Sessions, auth tokens and `auth_failures` rows | purged 30 days after expiry by the daily job `identity.purge_expired` (03:00 IST). A session expires at the earliest of its idle expiry, absolute expiry and revocation; a throttle row when its 15-minute window ends |
+| Sessions, auth tokens and `auth_failures` rows | purged 30 days after expiry by the daily job `identity.purge_expired` (03:00 IST). A session expires at the earliest of its idle expiry, absolute expiry and revocation; a throttle row when its 15-minute window ends. An unused invitation token is kept until `identity.expire_invitations` has recorded its expiry |
 
 ## 7. Backups and restore
 
