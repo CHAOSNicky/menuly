@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import { createClient } from "./client";
+
+function recorder(bodies: unknown[]) {
+  const seen: Request[] = [];
+  const fetch = async (input: Request) => {
+    seen.push(input.clone());
+    const body = bodies.shift() ?? {};
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+  return { seen, fetch: fetch as typeof globalThis.fetch };
+}
+
+const loginBody = { email: "owner@example.test", password: "CHANGE_ME_password" };
+
+describe("api client", () => {
+  it("client adds CSRF header on POST only", async () => {
+    const { seen, fetch } = recorder([
+      { mfa: "none", csrf_token: "CHANGE_ME_token_1" },
+      {},
+      {},
+      { csrf_token: "CHANGE_ME_token_2" },
+      {},
+    ]);
+    const client = createClient({ baseUrl: "https://app.menuly.localhost", fetch });
+
+    // Before any session exists an unsafe request carries "1".
+    await client.POST("/api/auth/login", { body: loginBody });
+    expect(seen[0]?.headers.get("X-Menuly-CSRF")).toBe("1");
+
+    // A safe request carries no CSRF header, and the token seen in a response body
+    // is then sent on unsafe methods.
+    await client.GET("/api/auth/session");
+    expect(seen[1]?.headers.get("X-Menuly-CSRF")).toBeNull();
+    await client.POST("/api/auth/logout");
+    expect(seen[2]?.headers.get("X-Menuly-CSRF")).toBe("CHANGE_ME_token_1");
+
+    // The latest token wins.
+    await client.GET("/api/auth/session");
+    await client.POST("/api/auth/logout");
+    expect(seen[4]?.headers.get("X-Menuly-CSRF")).toBe("CHANGE_ME_token_2");
+  });
+
+  it("client never sends a token in the URL", async () => {
+    const { seen, fetch } = recorder([{ csrf_token: "CHANGE_ME_token_1" }, {}]);
+    const client = createClient({ baseUrl: "https://app.menuly.localhost", fetch });
+    await client.GET("/api/auth/session");
+    await client.POST("/api/auth/logout");
+    for (const request of seen) {
+      const url = new URL(request.url);
+      expect(url.search).toBe("");
+      expect(url.hash).toBe("");
+      expect(request.url).not.toContain("CHANGE_ME_token");
+    }
+  });
+
+  it("uses same-origin credentials", async () => {
+    const { seen, fetch } = recorder([{}]);
+    const client = createClient({ baseUrl: "https://app.menuly.localhost", fetch });
+    await client.GET("/api/auth/session");
+    expect(seen[0]?.credentials).toBe("same-origin");
+  });
+});
