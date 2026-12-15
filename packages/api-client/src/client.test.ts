@@ -93,8 +93,29 @@ describe("api client", () => {
     await client.POST("/api/auth/login", { body: loginBody });
     await client.POST("/api/auth/logout");
     expect(seen[1]?.headers.get("X-Menuly-CSRF")).toBe("CHANGE_ME_token_1");
-    await client.POST("/api/auth/login", { body: loginBody });
+    await client.POST("/api/auth/logout");
     expect(seen[2]?.headers.get("X-Menuly-CSRF")).toBe("1");
+  });
+
+  // R28: the pre-session routes (authz.Public) take "1" even when the client holds a
+  // session token, so a signed-in person can accept an invitation, complete a reset
+  // or log in again; session routes take the token.
+  it("sends 1 on the four pre-session routes and the token on a session route", async () => {
+    const { seen, fetch } = recorder([{ csrf_token: "CHANGE_ME_token_1" }, {}, {}, {}, {}, {}]);
+    const client = createClient({ baseUrl: "https://app.menuly.localhost", fetch });
+    await client.GET("/api/auth/session");
+    await client.POST("/api/auth/login", { body: loginBody });
+    await client.POST("/api/auth/password-reset", { body: { email: "owner@example.test" } });
+    await client.POST("/api/auth/password-reset/complete", {
+      body: { token: "CHANGE_ME_t", password: "CHANGE_ME_long_password" },
+    });
+    await client.POST("/api/auth/invitations/accept", {
+      body: { token: "CHANGE_ME_t", existing_account: true },
+    });
+    await client.POST("/api/auth/logout");
+    const csrf = (i: number) => seen[i]?.headers.get("X-Menuly-CSRF");
+    expect([csrf(1), csrf(2), csrf(3), csrf(4)]).toEqual(["1", "1", "1", "1"]);
+    expect(csrf(5)).toBe("CHANGE_ME_token_1");
   });
 
   async function afterProblem(code: string): Promise<string | null> {
@@ -118,7 +139,8 @@ describe("api client", () => {
     const client = createClient({ baseUrl: "https://app.menuly.localhost", fetch });
     await client.GET("/api/auth/session");
     await client.POST("/api/auth/logout");
-    await client.POST("/api/auth/login", { body: loginBody });
+    // A session route (login always sends "1", R28) shows which token is held.
+    await client.POST("/api/auth/logout");
     return seen[2]?.headers.get("X-Menuly-CSRF") ?? null;
   }
 

@@ -4,18 +4,31 @@ function readToken(): string {
   return new URLSearchParams(window.location.hash.replace(/^#/, "")).get("token") ?? "";
 }
 
+function clearHash() {
+  if (window.location.hash !== "") {
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname + window.location.search,
+    );
+  }
+}
+
 // The token of an emailed link is in the URL fragment, never a query (doc 06 T5).
-// It is read once and removed from the address bar before any request is sent.
+// It is read on load and again on every hashchange (the link opened in a tab that
+// already shows /reset or /invite changes only the hash, R27), and removed from the
+// address bar before any request is sent. A hash without a token changes nothing.
 export function useHashToken(): string {
-  const [token] = useState(readToken);
+  const [token, setToken] = useState(readToken);
   useEffect(() => {
-    if (window.location.hash !== "") {
-      window.history.replaceState(
-        window.history.state,
-        "",
-        window.location.pathname + window.location.search,
-      );
-    }
+    clearHash();
+    const onHashChange = () => {
+      const next = readToken();
+      if (next !== "") setToken(next);
+      clearHash();
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
   return token;
 }

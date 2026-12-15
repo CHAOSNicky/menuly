@@ -8,10 +8,11 @@ import { useHashToken } from "./useHashToken";
 // would otherwise keep showing the set-password screen.
 export function ResetRoute() {
   const hashToken = useHashToken();
-  const [dropped, setDropped] = useState(false);
-  return hashToken === "" || dropped ? (
+  // The dropped token, so that a new link (another token) shows the form again.
+  const [dropped, setDropped] = useState("");
+  return hashToken === "" || dropped === hashToken ? (
     <ResetRequestScreen />
   ) : (
-    <ResetCompleteScreen token={hashToken} onRequestNew={() => setDropped(true)} />
+    <ResetCompleteScreen token={hashToken} onRequestNew={() => setDropped(hashToken)} />
   );
 }

@@ -682,4 +682,45 @@ describe("review fixes (batch C)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Accept invitation" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong. Try again.");
   });
+
+  it("R27: a hash-only navigation on /reset is read and removed from the address", async () => {
+    window.history.replaceState(null, "", "/reset");
+    const { client, seen } = scripted({
+      "GET /api/auth/session": unauthenticated,
+      "POST /api/auth/password-reset/complete": { status: 204 },
+    });
+    gate(client, "/reset");
+    await screen.findByRole("heading", { name: "Reset your password" });
+    window.history.pushState(null, "", "/reset#token=CHANGE_ME_new_link");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await screen.findByRole("heading", { name: "Choose a new password" });
+    expect(window.location.hash).toBe("");
+    type("New password", "CHANGE_ME_long_password");
+    fireEvent.click(screen.getByRole("button", { name: "Set password" }));
+    await waitFor(() =>
+      expect(seen.find((s) => s.path.endsWith("/complete"))?.body).toMatchObject({
+        token: "CHANGE_ME_new_link",
+      }),
+    );
+  });
+
+  it("R27: a hash-only navigation on /invite is read and removed from the address", async () => {
+    window.history.replaceState(null, "", "/invite");
+    const { client, seen } = scripted({
+      "GET /api/auth/session": unauthenticated,
+      "POST /api/auth/invitations/accept": { body: { existing_account: true } },
+    });
+    gate(client, "/invite");
+    await screen.findByRole("heading", { name: "Accept your invitation" });
+    window.history.pushState(null, "", "/invite#token=CHANGE_ME_new_invite");
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    await waitFor(() => expect(window.location.hash).toBe(""));
+    fireEvent.click(screen.getByLabelText("I already have a Menuly account"));
+    fireEvent.click(screen.getByRole("button", { name: "Accept invitation" }));
+    await waitFor(() =>
+      expect(seen.find((s) => s.path.endsWith("/accept"))?.body).toMatchObject({
+        token: "CHANGE_ME_new_invite",
+      }),
+    );
+  });
 });

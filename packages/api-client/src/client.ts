@@ -26,6 +26,19 @@ export type ApiClient = Client<ApiPaths>;
 
 const unsafeMethods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
+// The routes the server accepts before a session exists: the authz.Public unsafe
+// routes, whose CSRF rule is preSessionCSRF (services/api/internal/authz/access.go):
+// the header must be exactly "1". They refuse a session's token, so a client that
+// holds one (a signed-in person accepting an invitation to a second restaurant,
+// completing a reset, or logging in again) still sends "1" here (R28). Keep this
+// list equal to the Public unsafe routes.
+const preSessionPaths = new Set([
+  "/api/auth/login",
+  "/api/auth/password-reset",
+  "/api/auth/password-reset/complete",
+  "/api/auth/invitations/accept",
+]);
+
 export interface ClientOptions {
   baseUrl?: string;
   fetch?: typeof globalThis.fetch;
@@ -34,7 +47,7 @@ export interface ClientOptions {
 // createClient returns a typed client for the Menuly API. Unsafe methods carry
 // X-Menuly-CSRF: the csrf_token of the latest response that held one (login, the
 // second-factor endpoints, GET /api/auth/session), or "1" before a session exists
-// (the pre-session endpoints accept that value). The token never goes into a URL.
+// and always on the pre-session routes (preSessionPaths). The token never goes into a URL.
 export function createClient(options: ClientOptions = {}): ApiClient {
   let csrfToken = "1";
   const client = createOpenAPIClient<ApiPaths>({
@@ -45,7 +58,8 @@ export function createClient(options: ClientOptions = {}): ApiClient {
   client.use({
     onRequest({ request }) {
       if (unsafeMethods.has(request.method.toUpperCase())) {
-        request.headers.set("X-Menuly-CSRF", csrfToken);
+        const preSession = preSessionPaths.has(new URL(request.url).pathname);
+        request.headers.set("X-Menuly-CSRF", preSession ? "1" : csrfToken);
       }
       return request;
     },
