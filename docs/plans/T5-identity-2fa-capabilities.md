@@ -131,13 +131,13 @@ Rounds for the build (one round per session context, `/handoff` between rounds):
 **Interfaces:**
 - Produces: `/etc/menuly/api.env`, `/etc/menuly/worker.env`, `/etc/menuly/migrate.env`, each `root:root 0600`. Every later task that adds a setting names the file it goes into.
 
-- [ ] **Step 1: failing tests.**
+- [x] **Step 1: failing tests.**
   - `check.sh`: after `caddy adapt`, `jq` asserts that every logger that includes `http.log.access.*` has the encoder `filter` and its fields delete `request>remote_ip`, `request>client_ip`, `request>remote_port`, `request>headers>X-Forwarded-For` and strip the query from `request>uri`; and asserts that `reverse_proxy` handlers keep Caddy's default `X-Forwarded-For` behaviour (no `trusted_proxies`, so the header holds the single client address).
   - `test-menuly-env.sh`: runs `menuly-env` with a stub `aws` that prints `session-key`, `totp-key` and `mail-from`; asserts `api.env` holds all three, `worker.env` holds `MENULY_MAIL_FROM` and neither key, `migrate.env` holds none of the three, and all three files are mode `0600`, owner root.
-- [ ] **Step 2:** `make infra-check` → FAIL.
-- [ ] **Step 3:** implement. `menuly-env` takes the worker's allowed SSM names from a list in the script (`mail-from` in T5) and still writes `menuly.env` for the switch-back to the T4 release (design notes, env files). `menuly-deploy` passes `migrate.env` to `menuly migrate up` and to `menuly event release-deployed`. The units use `api.env` and `worker.env`.
-- [ ] **Step 4:** `make infra-check` → PASS.
-- [ ] **Step 5:** commit `fix(infra): access log without IPs or query strings; separate env files for API, worker and migration`; push.
+- [x] **Step 2:** `make infra-check` → FAIL.
+- [x] **Step 3:** implement. `menuly-env` takes the worker's allowed SSM names from a list in the script (`mail-from` in T5) and still writes `menuly.env` for the switch-back to the T4 release (design notes, env files). `menuly-deploy` passes `migrate.env` to `menuly migrate up` and to `menuly event release-deployed`. The units use `api.env` and `worker.env`.
+- [x] **Step 4:** `make infra-check` → PASS.
+- [x] **Step 5:** commit `fix(infra): access log without IPs or query strings; separate env files for API, worker and migration`; push.
 
 ### Task 2: Log redaction for hashed fields and the auth IP
 
@@ -527,6 +527,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | Task | State | Commit |
 |---|---|---|
 | Plan | approved by the founder (2026-12-15); spec review done, findings applied | see git log |
+| 1 Caddy access-log filter, env files | done; task review clean (5 minor, for the final review); `make infra-check` passed | `7128b01` |
 
 ## Handoff
 
