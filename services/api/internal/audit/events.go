@@ -311,7 +311,8 @@ var definitions = []Definition{
 	{
 		// doc 09 §4.4: the break-glass procedure was used (D-50); the same
 		// operation also has a GitHub issue. operator is the issue label
-		// issue-<n>, never a name. A platform event.
+		// issue-<n>, never a name. The target is the user whose factor is reset.
+		// A platform event.
 		Name: "auth.break_glass_used", Class: ClassAudit, Platform: true, Version: 1,
 		Schema: `{
   "type": "object",

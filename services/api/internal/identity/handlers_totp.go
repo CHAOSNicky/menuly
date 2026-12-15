@@ -227,7 +227,7 @@ func (h *AuthHandlers) ConfirmEnrolment(w http.ResponseWriter, r *http.Request) 
 		if raw, ns, err = h.Sessions.Rotate(ctx, tx, sess, true); err != nil {
 			return err
 		}
-		if err := h.Sessions.RevokeAllForUser(ctx, tx, sess.UserID, ns.ID, "totp_enrolled"); err != nil {
+		if _, err := h.Sessions.RevokeAllForUser(ctx, tx, sess.UserID, ns.ID); err != nil {
 			return fmt.Errorf("revoke other sessions: %w", err)
 		}
 		if err := h.completeLogin(ctx, tx, att, sess.UserID, now); err != nil {

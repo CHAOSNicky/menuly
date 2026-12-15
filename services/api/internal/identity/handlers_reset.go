@@ -200,7 +200,7 @@ func (h *AuthHandlers) CompletePasswordReset(w http.ResponseWriter, r *http.Requ
 		if err := q.SetPasswordHash(ctx, store.SetPasswordHashParams{PasswordHash: textOf(newHash), Now: ts(now), ID: t.UserID}); err != nil {
 			return fmt.Errorf("set password: %w", err)
 		}
-		if err := h.Sessions.RevokeAllForUser(ctx, tx, t.UserID, uuid.Nil, "password_reset"); err != nil {
+		if _, err := h.Sessions.RevokeAllForUser(ctx, tx, t.UserID, uuid.Nil); err != nil {
 			return fmt.Errorf("revoke sessions: %w", err)
 		}
 		sc, err := h.loadScope(ctx, tx, t.UserID)

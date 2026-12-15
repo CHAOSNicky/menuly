@@ -65,6 +65,16 @@ func (f *fixture) lookup(t *testing.T, raw string) (identity.Session, error) {
 	return f.s.Lookup(context.Background(), f.d.Pools.Tenant, raw, app, f.now)
 }
 
+// mustLookup is lookup for a session that must be live.
+func (f *fixture) mustLookup(t *testing.T, raw string) identity.Session {
+	t.Helper()
+	s, err := f.lookup(t, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 func TestSessionLimitsFollowD100(t *testing.T) {
 	f := newFixture(t)
 	for _, tc := range []struct {
@@ -90,11 +100,11 @@ func TestSessionLimitsFollowD100(t *testing.T) {
 	// A touched session's idle expiry moves, its absolute expiry never does.
 	raw, _ := f.create(t, identity.AppAdmin)
 	f.now = t0.Add(time.Hour)
-	s, _ := f.lookup(t, raw)
+	s := f.mustLookup(t, raw)
 	if err := f.s.Touch(context.Background(), f.d.Pools.Tenant, s, f.now); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := f.lookup(t, raw)
+	got := f.mustLookup(t, raw)
 	if !got.IdleExpiresAt.Equal(f.now.Add(2*time.Hour)) || !got.AbsoluteExpiresAt.Equal(t0.Add(12*time.Hour)) {
 		t.Errorf("after touch: idle %v absolute %v", got.IdleExpiresAt, got.AbsoluteExpiresAt)
 	}
@@ -106,9 +116,11 @@ func TestSessionLimitsFollowD100(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = f.s.Touch(context.Background(), f.d.Pools.Tenant, s, f.now)
+		if err := f.s.Touch(context.Background(), f.d.Pools.Tenant, s, f.now); err != nil {
+			t.Fatal(err)
+		}
 	}
-	got, _ = f.lookup(t, raw)
+	got = f.mustLookup(t, raw)
 	if !got.IdleExpiresAt.Equal(t0.Add(12 * time.Hour)) {
 		t.Errorf("idle not capped: %v", got.IdleExpiresAt)
 	}
@@ -128,15 +140,15 @@ func TestTouchAtMostOncePerMinute(t *testing.T) {
 		}
 	}
 	touch(30 * time.Second) // within a minute of creation: no write
-	if got, _ := f.lookup(t, raw); !got.IdleExpiresAt.Equal(t0.Add(identity.AppSessionIdle)) {
+	if got := f.mustLookup(t, raw); !got.IdleExpiresAt.Equal(t0.Add(identity.AppSessionIdle)) {
 		t.Errorf("touched within a minute: %v", got.IdleExpiresAt)
 	}
 	touch(61 * time.Second)
-	if got, _ := f.lookup(t, raw); !got.IdleExpiresAt.Equal(t0.Add(61*time.Second + identity.AppSessionIdle)) {
+	if got := f.mustLookup(t, raw); !got.IdleExpiresAt.Equal(t0.Add(61*time.Second + identity.AppSessionIdle)) {
 		t.Errorf("not touched after a minute: %v", got.IdleExpiresAt)
 	}
 	touch(90 * time.Second) // 29 s after the last touch: no write
-	if got, _ := f.lookup(t, raw); !got.IdleExpiresAt.Equal(t0.Add(61*time.Second + identity.AppSessionIdle)) {
+	if got := f.mustLookup(t, raw); !got.IdleExpiresAt.Equal(t0.Add(61*time.Second + identity.AppSessionIdle)) {
 		t.Errorf("touched twice in a minute: %v", got.IdleExpiresAt)
 	}
 }
@@ -169,7 +181,9 @@ func TestExpiredOrRevokedSessionIsGone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = f.s.Touch(context.Background(), f.d.Pools.Tenant, s, f.now)
+		if err := f.s.Touch(context.Background(), f.d.Pools.Tenant, s, f.now); err != nil {
+			t.Fatal(err)
+		}
 	}
 	f.now = t0.Add(12 * time.Hour)
 	if _, err := f.lookup(t, raw); !errors.Is(err, identity.ErrNoSession) {
@@ -178,11 +192,11 @@ func TestExpiredOrRevokedSessionIsGone(t *testing.T) {
 
 	f.now = t0
 	raw, s := f.create(t, identity.AppRestaurant)
-	f.tx(t, func(tx pgx.Tx) error { return f.s.Revoke(context.Background(), tx, s.ID, "logout") })
+	f.tx(t, func(tx pgx.Tx) error { return f.s.Revoke(context.Background(), tx, s.ID) })
 	if _, err := f.lookup(t, raw); !errors.Is(err, identity.ErrNoSession) {
 		t.Errorf("revoked: %v", err)
 	}
-	f.tx(t, func(tx pgx.Tx) error { return f.s.Revoke(context.Background(), tx, s.ID, "logout") }) // idempotent
+	f.tx(t, func(tx pgx.Tx) error { return f.s.Revoke(context.Background(), tx, s.ID) }) // idempotent
 }
 
 func TestRotateRevokesOld(t *testing.T) {
@@ -234,7 +248,8 @@ func TestRevokeAllForUserKeepsExcept(t *testing.T) {
 	})
 
 	f.tx(t, func(tx pgx.Tx) error {
-		return f.s.RevokeAllForUser(context.Background(), tx, f.user, s1.ID, "password_changed")
+		_, err := f.s.RevokeAllForUser(context.Background(), tx, f.user, s1.ID)
+		return err
 	})
 	if _, err := f.lookup(t, r1); err != nil {
 		t.Errorf("kept session revoked: %v", err)
@@ -249,7 +264,8 @@ func TestRevokeAllForUserKeepsExcept(t *testing.T) {
 	}
 
 	f.tx(t, func(tx pgx.Tx) error {
-		return f.s.RevokeAllForUser(context.Background(), tx, f.user, uuid.Nil, "user_disabled")
+		_, err := f.s.RevokeAllForUser(context.Background(), tx, f.user, uuid.Nil)
+		return err
 	})
 	if _, err := f.lookup(t, r1); !errors.Is(err, identity.ErrNoSession) {
 		t.Errorf("nil except kept a session: %v", err)
@@ -297,7 +313,7 @@ func TestLookupIsAppBound(t *testing.T) {
 func TestRotateOfRevokedSessionFails(t *testing.T) {
 	f := newFixture(t)
 	_, old := f.create(t, identity.AppAdmin)
-	f.tx(t, func(tx pgx.Tx) error { return f.s.Revoke(context.Background(), tx, old.ID, "logout") })
+	f.tx(t, func(tx pgx.Tx) error { return f.s.Revoke(context.Background(), tx, old.ID) })
 	err := db.InTx(context.Background(), f.d.Pools.Tenant, func(tx pgx.Tx) error {
 		_, _, err := f.s.Rotate(context.Background(), tx, old, true)
 		return err

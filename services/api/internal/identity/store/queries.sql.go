@@ -851,7 +851,7 @@ func (q *Queries) RevokeSession(ctx context.Context, arg RevokeSessionParams) er
 	return err
 }
 
-const revokeUserSessions = `-- name: RevokeUserSessions :exec
+const revokeUserSessions = `-- name: RevokeUserSessions :execrows
 UPDATE sessions SET revoked_at = $1
 WHERE user_id = $2 AND revoked_at IS NULL AND id <> $3
 `
@@ -863,9 +863,12 @@ type RevokeUserSessionsParams struct {
 }
 
 // Revokes every live session of the user except one (pass the nil UUID to keep none).
-func (q *Queries) RevokeUserSessions(ctx context.Context, arg RevokeUserSessionsParams) error {
-	_, err := q.db.Exec(ctx, revokeUserSessions, arg.Now, arg.UserID, arg.ExceptID)
-	return err
+func (q *Queries) RevokeUserSessions(ctx context.Context, arg RevokeUserSessionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeUserSessions, arg.Now, arg.UserID, arg.ExceptID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const rolesHoldCapability = `-- name: RolesHoldCapability :one

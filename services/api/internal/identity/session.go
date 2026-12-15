@@ -104,15 +104,15 @@ func capIdle(idle, absolute time.Time) time.Time {
 func (s *Sessions) Create(ctx context.Context, tx pgx.Tx, userID uuid.UUID, app App, deviceClass string) (string, Session, error) {
 	now := s.now()
 	idle, abs := lifetimes(app)
-	return s.insert(ctx, tx, Session{
+	return s.insert(ctx, tx, now, Session{
 		ID: ids.New(), UserID: userID, App: app, DeviceClass: deviceClass,
 		LastSeenAt: now, IdleExpiresAt: now.Add(idle), AbsoluteExpiresAt: now.Add(abs),
 	}, false)
 }
 
-func (s *Sessions) insert(ctx context.Context, tx pgx.Tx, n Session, mfa bool) (string, Session, error) {
+// insert stores n; now is the one clock reading of the operation.
+func (s *Sessions) insert(ctx context.Context, tx pgx.Tx, now time.Time, n Session, mfa bool) (string, Session, error) {
 	raw, hash := NewToken()
-	now := s.now()
 	arg := store.InsertSessionParams{
 		ID: n.ID, UserID: n.UserID, TokenHash: hash, App: string(n.App), Now: ts(now),
 		IdleExpiresAt: ts(n.IdleExpiresAt), AbsoluteExpiresAt: ts(n.AbsoluteExpiresAt),
@@ -129,10 +129,11 @@ func (s *Sessions) insert(ctx context.Context, tx pgx.Tx, n Session, mfa bool) (
 	return raw, n, nil
 }
 
-// Rotate replaces a live session with a new ID and token (at login and when the
-// second factor completes, doc 12). The old session is revoked, and ErrNoSession
-// is returned, creating nothing, when it no longer is live; the absolute
-// expiry carries over, so rotation never extends a session's life.
+// Rotate replaces a live session with a new ID and token when the second
+// factor completes (doc 12); login itself uses Create. The user and the
+// absolute expiry carry over, so rotation never extends a session's life. The
+// old session is revoked, and ErrNoSession is returned, creating nothing, when
+// it no longer is live.
 func (s *Sessions) Rotate(ctx context.Context, tx pgx.Tx, old Session, mfaVerified bool) (string, Session, error) {
 	now := s.now()
 	idle, _ := lifetimes(old.App)
@@ -149,7 +150,7 @@ func (s *Sessions) Rotate(ctx context.Context, tx pgx.Tx, old Session, mfaVerifi
 	if revoked == 0 {
 		return "", Session{}, ErrNoSession
 	}
-	return s.insert(ctx, tx, n, mfaVerified)
+	return s.insert(ctx, tx, now, n, mfaVerified)
 }
 
 // Lookup finds the live session of a raw cookie token issued for app. It
@@ -186,17 +187,15 @@ func (s *Sessions) Touch(ctx context.Context, q store.DBTX, sess Session, now ti
 	})
 }
 
-// Revoke ends a session. reason names why (for example "logout"); the sessions
-// table has no reason column, so the caller records it in its audit event.
-func (s *Sessions) Revoke(ctx context.Context, tx pgx.Tx, id uuid.UUID, reason string) error {
-	_ = reason
+// Revoke ends a session. The sessions table has no reason column: the caller's
+// auth.session_revoked event carries it.
+func (s *Sessions) Revoke(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	return store.New(tx).RevokeSession(ctx, store.RevokeSessionParams{ID: id, Now: ts(s.now())})
 }
 
 // RevokeAllForUser ends every live session of the user except one; pass
-// uuid.Nil to keep none.
-func (s *Sessions) RevokeAllForUser(ctx context.Context, tx pgx.Tx, userID, except uuid.UUID, reason string) error {
-	_ = reason
+// uuid.Nil to keep none. It returns how many sessions it ended.
+func (s *Sessions) RevokeAllForUser(ctx context.Context, tx pgx.Tx, userID, except uuid.UUID) (int64, error) {
 	return store.New(tx).RevokeUserSessions(ctx, store.RevokeUserSessionsParams{UserID: userID, Now: ts(s.now()), ExceptID: except})
 }
 

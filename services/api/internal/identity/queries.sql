@@ -33,7 +33,7 @@ UPDATE sessions SET revoked_at = @now
 WHERE id = @id AND revoked_at IS NULL
   AND idle_expires_at > @now AND absolute_expires_at > @now;
 
--- name: RevokeUserSessions :exec
+-- name: RevokeUserSessions :execrows
 -- Revokes every live session of the user except one (pass the nil UUID to keep none).
 UPDATE sessions SET revoked_at = @now
 WHERE user_id = @user_id AND revoked_at IS NULL AND id <> @except_id;

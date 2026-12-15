@@ -30,6 +30,9 @@ const platformOwnerRole = "platform_owner"
 // Platform Owner's reset has the user ID).
 const breakGlassResetBy = "break_glass"
 
+// maxIssueNumber is the largest issue number of the event schema (9 digits).
+const maxIssueNumber = 999_999_999
+
 var errLocalRefused = errors.New("refused in the local environment: pass --force-local to run it against a local database")
 
 // admin runs `menuly admin <command> ...`, the Platform Owner recovery
@@ -130,7 +133,8 @@ func breakGlassTOTPReset(ctx context.Context, cfg config.Config, args []string, 
 		return err
 	}
 	n, convErr := strconv.ParseUint(issue, 10, 32)
-	if strings.TrimSpace(email) == "" || convErr != nil || n == 0 || strings.TrimSpace(reason) == "" {
+	// At most 9 digits: the operator pattern of auth.break_glass_used.
+	if strings.TrimSpace(email) == "" || convErr != nil || n == 0 || n > maxIssueNumber || strings.TrimSpace(reason) == "" {
 		return usageError(adminUsage)
 	}
 	operator := "issue-" + strconv.FormatUint(n, 10)
@@ -153,7 +157,7 @@ func breakGlassTOTPReset(ctx context.Context, cfg config.Config, args []string, 
 			return fmt.Errorf("find the user: %w", err)
 		}
 		userID = id
-		if err := identity.RecordBreakGlass(ctx, tx, operator, reason); err != nil {
+		if err := identity.RecordBreakGlass(ctx, tx, id, operator, reason); err != nil {
 			if errors.Is(err, identity.ErrInvalidText) {
 				return usageError(adminUsage)
 			}

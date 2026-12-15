@@ -290,7 +290,7 @@ func (h *AuthHandlers) Logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := db.InTenantTx(ctx, h.Pool, db.Scope{UserID: sess.UserID}, func(tx pgx.Tx) error {
-		if err := h.Sessions.Revoke(ctx, tx, sess.ID, "logout"); err != nil {
+		if err := h.Sessions.Revoke(ctx, tx, sess.ID); err != nil {
 			return fmt.Errorf("revoke session: %w", err)
 		}
 		sc, err := h.loadScope(ctx, tx, sess.UserID)
@@ -421,7 +421,7 @@ func (h *AuthHandlers) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		if err := q.SetPasswordHash(ctx, store.SetPasswordHashParams{PasswordHash: textOf(newHash), Now: ts(now), ID: sess.UserID}); err != nil {
 			return fmt.Errorf("set password: %w", err)
 		}
-		if err := h.Sessions.RevokeAllForUser(ctx, tx, sess.UserID, sess.ID, "password_changed"); err != nil {
+		if _, err := h.Sessions.RevokeAllForUser(ctx, tx, sess.UserID, sess.ID); err != nil {
 			return fmt.Errorf("revoke other sessions: %w", err)
 		}
 		sc, err := h.loadScope(ctx, tx, sess.UserID)

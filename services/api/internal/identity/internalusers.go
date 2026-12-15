@@ -2,6 +2,8 @@ package identity
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/mail"
@@ -37,7 +39,20 @@ var (
 	errAlreadyDisabled = apperr.New(apperr.Conflict, "already_disabled", "This user is disabled.")
 	errOwnFactor       = apperr.New(apperr.Forbidden, "own_factor", "You cannot reset your own second factor.")
 	errUserNotFound    = apperr.New(apperr.NotFound, "not_found", "No such user.")
+
+	// errNoOwnerCapability is a wiring error: without the capability the D-50
+	// minimum cannot be counted, so nothing that relies on it may run.
+	errNoOwnerCapability = errors.New("identity: no platform-owner capability configured")
 )
+
+// InviteLockKey is the advisory lock key that serializes the first
+// invitations of one email, from the trimmed, lower-cased address. Every
+// invitation path (internal users here, members in tenancy) takes it before it
+// looks the email up. Pass it to LockThrottleKey.
+func InviteLockKey(email string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(email))))
+	return "invite:" + hex.EncodeToString(sum[:])
+}
 
 var (
 	// ErrInvalidEmail means the address is not a plain email address.
@@ -182,6 +197,11 @@ func (s *InternalUsers) InviteTx(ctx context.Context, tx pgx.Tx, actor uuid.UUID
 	if len(roles) != 1 {
 		return InternalInvitation{}, apperr.Invalid("validation", map[string]string{"role": "unknown_role"})
 	}
+	// Two first invitations of one email must not both find no user and both
+	// insert one: serialize on the email until the transaction ends.
+	if err := q.LockThrottleKey(ctx, InviteLockKey(email)); err != nil {
+		return InternalInvitation{}, fmt.Errorf("lock invitation email: %w", err)
+	}
 	now := s.now()
 	inv := InternalInvitation{InvitationID: ids.New(), ExpiresAt: now.Add(InvitationLifetime)}
 	granter := uuid.NullUUID{UUID: actor, Valid: actor != uuid.Nil}
@@ -230,6 +250,9 @@ func (s *InternalUsers) InviteTx(ctx context.Context, tx pgx.Tx, actor uuid.UUID
 // leave fewer than MinPlatformOwners active holders of the capability (D-50).
 // Nothing changes, and nothing is recorded, when the roles are the same.
 func (s *InternalUsers) SetRoles(ctx context.Context, actor, target uuid.UUID, keys []string) error {
+	if s.Capability == "" {
+		return errNoOwnerCapability
+	}
 	keys = slices.Clone(keys)
 	slices.Sort(keys)
 	keys = slices.Compact(keys)
@@ -298,6 +321,9 @@ func (s *InternalUsers) SetRoles(ctx context.Context, actor, target uuid.UUID, k
 // is refused when it would leave fewer than MinPlatformOwners active holders
 // of the capability (D-50).
 func (s *InternalUsers) Disable(ctx context.Context, target uuid.UUID) error {
+	if s.Capability == "" {
+		return errNoOwnerCapability
+	}
 	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockInternalOwners(ctx); err != nil {
@@ -322,15 +348,18 @@ func (s *InternalUsers) Disable(ctx context.Context, target uuid.UUID) error {
 		if err := q.ExpireLiveTokens(ctx, store.ExpireLiveTokensParams{Now: ts(s.now()), UserID: target, Purpose: "invitation"}); err != nil {
 			return fmt.Errorf("end invitations: %w", err)
 		}
-		if err := s.Sessions.RevokeAllForUser(ctx, tx, target, uuid.Nil, "user_disabled"); err != nil {
+		revoked, err := s.Sessions.RevokeAllForUser(ctx, tx, target, uuid.Nil)
+		if err != nil {
 			return fmt.Errorf("revoke sessions: %w", err)
 		}
 		if _, err := audit.Record(ctx, tx, audit.Event{Name: "user.disabled", TargetType: "user", TargetID: target}); err != nil {
 			return err
 		}
-		_, err = audit.Record(ctx, tx, audit.Event{Name: "auth.session_revoked", TargetType: "user", TargetID: target,
-			Payload: map[string]any{"reason": "user_disabled"}})
-		return err
+		if revoked == 0 {
+			return nil
+		}
+		return recordScoped(ctx, tx, scope{internal: true}, audit.Event{Name: "auth.session_revoked", TargetType: "user", TargetID: target,
+			Payload: map[string]any{"reason": "user_disabled"}}, nil)
 	})
 }
 
@@ -339,6 +368,9 @@ func (s *InternalUsers) Disable(ctx context.Context, target uuid.UUID) error {
 // holders would remain. The caller holds the platform-owners lock, so two
 // removals never both see the old count.
 func (s *InternalUsers) checkMinimum(ctx context.Context, q *store.Queries, target uuid.UUID, status string) error {
+	if s.Capability == "" {
+		return errNoOwnerCapability
+	}
 	if status != "active" {
 		return nil // an invited user is not counted
 	}
@@ -375,14 +407,19 @@ func (s *InternalUsers) ResetTOTP(ctx context.Context, actor, target uuid.UUID, 
 }
 
 // ResetTOTPTx deletes the user's factor and recovery codes, revokes every
-// session of the user and records auth.totp_reset (resetBy is a user ID, or
-// "break_glass") and auth.session_revoked, all in tx. The next login enrols a
+// session of the user and records auth.totp_reset (a platform event; resetBy
+// is a user ID, or "break_glass") and, when a session was revoked,
+// auth.session_revoked, all in tx. auth.session_revoked is scoped like a
+// login: one tenant event per active membership of a restaurant user, a
+// platform event for an internal user (doc 09 §4.4). The next login enrols a
 // new factor.
 func (s *InternalUsers) ResetTOTPTx(ctx context.Context, tx pgx.Tx, target uuid.UUID, resetBy, method string) error {
 	q := store.New(tx)
-	if _, err := q.UserForUpdate(ctx, target); errors.Is(err, pgx.ErrNoRows) {
+	u, err := q.UserForUpdate(ctx, target)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return errUserNotFound
-	} else if err != nil {
+	}
+	if err != nil {
 		return fmt.Errorf("load user: %w", err)
 	}
 	if err := q.DeleteTOTPFactor(ctx, target); err != nil {
@@ -391,16 +428,40 @@ func (s *InternalUsers) ResetTOTPTx(ctx context.Context, tx pgx.Tx, target uuid.
 	if err := q.DeleteRecoveryCodes(ctx, target); err != nil {
 		return fmt.Errorf("delete recovery codes: %w", err)
 	}
-	if err := s.Sessions.RevokeAllForUser(ctx, tx, target, uuid.Nil, "totp_reset"); err != nil {
+	revoked, err := s.Sessions.RevokeAllForUser(ctx, tx, target, uuid.Nil)
+	if err != nil {
 		return fmt.Errorf("revoke sessions: %w", err)
 	}
 	if _, err := audit.Record(ctx, tx, audit.Event{Name: "auth.totp_reset", TargetType: "user", TargetID: target,
 		Payload: map[string]any{"reset_by": resetBy, "verification_method": method}}); err != nil {
 		return err
 	}
-	_, err := audit.Record(ctx, tx, audit.Event{Name: "auth.session_revoked", TargetType: "user", TargetID: target,
-		Payload: map[string]any{"reason": "totp_reset"}})
-	return err
+	if revoked == 0 {
+		return nil
+	}
+	sc := scope{internal: u.Kind == "internal"}
+	if !sc.internal {
+		// The memberships are read through self_read, keyed on app.user_id.
+		if err := setUser(ctx, tx, target.String()); err != nil {
+			return err
+		}
+		if sc.memberships, err = q.ActiveMemberships(ctx, target); err != nil {
+			return fmt.Errorf("load memberships: %w", err)
+		}
+		if err := setUser(ctx, tx, ""); err != nil {
+			return err
+		}
+	}
+	return recordScoped(ctx, tx, sc, audit.Event{Name: "auth.session_revoked", TargetType: "user", TargetID: target,
+		Payload: map[string]any{"reason": "totp_reset"}}, nil)
+}
+
+// setUser sets app.user_id for the rest of the transaction.
+func setUser(ctx context.Context, tx pgx.Tx, id string) error {
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.user_id', $1, true)`, id); err != nil {
+		return fmt.Errorf("set app.user_id: %w", err)
+	}
+	return nil
 }
 
 // UserIDByEmail returns the ID of the user with the email, or pgx.ErrNoRows.
@@ -412,14 +473,14 @@ func UserIDByEmail(ctx context.Context, tx pgx.Tx, email string) (uuid.UUID, err
 	return u.ID, nil
 }
 
-// RecordBreakGlass records auth.break_glass_used in tx. operator is the issue
-// label issue-<n>, never a name.
-func RecordBreakGlass(ctx context.Context, tx pgx.Tx, operator, reason string) error {
+// RecordBreakGlass records auth.break_glass_used in tx; target is the user the
+// procedure acts on. operator is the issue label issue-<n>, never a name.
+func RecordBreakGlass(ctx context.Context, tx pgx.Tx, target uuid.UUID, operator, reason string) error {
 	reason, err := validText(reason, maxBreakGlassReasonLen)
 	if err != nil {
 		return err
 	}
-	_, err = audit.Record(ctx, tx, audit.Event{Name: "auth.break_glass_used", Payload: map[string]any{"operator": operator, "reason": reason}})
+	_, err = audit.Record(ctx, tx, audit.Event{Name: "auth.break_glass_used", TargetType: "user", TargetID: target, Payload: map[string]any{"operator": operator, "reason": reason}})
 	return err
 }
 

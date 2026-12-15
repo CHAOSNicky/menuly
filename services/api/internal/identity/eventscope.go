@@ -68,6 +68,11 @@ func recordPlatform(ctx context.Context, tx pgx.Tx, sc scope, e audit.Event) err
 // recordAs is record with a payload per event, built from the role the event
 // acts in ("" when the user has none); a nil payload keeps e.Payload.
 func (h *AuthHandlers) recordAs(ctx context.Context, tx pgx.Tx, sc scope, e audit.Event, payload func(role string) any) error {
+	return recordScoped(ctx, tx, sc, e, payload)
+}
+
+// recordScoped is recordAs for any caller that holds a scope.
+func recordScoped(ctx context.Context, tx pgx.Tx, sc scope, e audit.Event, payload func(role string) any) error {
 	actor, _ := audit.ActorFrom(ctx)
 	if sc.internal || len(sc.memberships) == 0 {
 		if payload != nil {

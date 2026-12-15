@@ -116,14 +116,14 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `auth.login_failed` | B (with `client_ip`) | `reason` (`bad_password`, `unknown_user`, `throttled`, `disabled`, `wrong_app`, `access_closed`), `email_hash` | security, ON-1 friction |
 | `auth.password_reset_requested` | A for an active user of the dashboard (scoped like `auth.login_succeeded`); otherwise B (with `client_ip`) | `email_hash`; on B also `reason` (`unknown_user`, `wrong_app`, `disabled`, `invited`, `reset_limited`: the account had 3 reset emails in the last hour, D-102, and the line also carries `user_id`) | ON-2 |
 | `auth.password_reset_completed` | A (scoped like `auth.login_succeeded`) | — (every session of the user is revoked) | ON-2 |
-| `auth.session_revoked` | A (scoped like `auth.login_succeeded`) | `reason` (`logout`, `user_disabled`, `totp_reset`) | OP-1, BG-2 drill 8 |
+| `auth.session_revoked` | A (scoped like `auth.login_succeeded`) | `reason` (`logout`, `user_disabled`, `totp_reset`); recorded only when at least one session was revoked | OP-1, BG-2 drill 8 |
 | `auth.password_changed` | A (scoped like `auth.login_succeeded`) | — (every other session of the user is revoked) | security |
 | `internal.restaurant_accessed` | A (a restaurant event, actor kind `internal`) | `reason` (optional, at most 500 characters; the access middleware sets none). Recorded on an internal user's first granted request for a restaurant in a session, once per session and restaurant (an in-process set; a restart may record it again). A request whose event cannot be written fails | audit of team access |
 | `auth.totp_enrolled` | A (scoped like `auth.login_succeeded`) | `user_kind` (`internal`, `restaurant`), `role` (the internal user's first role, or the membership's role of each tenant event; null without an active membership); every other session of the user is revoked | D-09 coverage; restaurant-user adoption of optional TOTP (D-36) |
 | `auth.totp_failed` | B (with `client_ip`) | `user_id`, `reason` (`bad_code`, `bad_recovery_code`, `throttled`); counts towards the account limit of D-100 | security |
 | `auth.recovery_code_used` | A (platform) | `remaining_codes` | security |
-| `auth.totp_reset` | A (platform) | `reset_by` (a user ID, or `break_glass`), `verification_method` (`video_call`, `in_person`, `phone_known_number`; `break_glass` for the command); the factor and recovery codes are removed and every session of the user is revoked | recovery procedure audit |
-| `auth.break_glass_used` | A (platform) + GitHub issue | `operator` (the issue label `issue-<n>`, never a name), `reason` (at most 500 characters) | D-50 |
+| `auth.totp_reset` | A (platform, also for a restaurant user: it is a Menuly-team action) | `reset_by` (a user ID, or `break_glass`), `verification_method` (`video_call`, `in_person`, `phone_known_number`; `break_glass` for the command); the factor and recovery codes are removed and every session of the user is revoked | recovery procedure audit |
+| `auth.break_glass_used` | A (platform) + GitHub issue; the target is the user whose factor is reset | `operator` (the issue label `issue-<n>`, never a name), `reason` (at most 500 characters) | D-50 |
 
 Offline onboarding milestones (first contact, menu source received, missing info received, QR printed, QR installed) go in the roster sheet with dates, because they do not happen in the system.
 

@@ -124,11 +124,11 @@ func TestAdminCommandsRefuseLocalUnlessForced(t *testing.T) {
 	e := newAdminEnv(t)
 	e.cfg.Env = config.EnvLocal
 	inv := []string{"invite-platform-owner", "--email", "owner2@example.test", "--name", "Second Owner"}
-	if _, err := e.run(inv...); err == nil || isUsage(err) {
-		t.Fatalf("local run: %v, want a refusal", err)
+	if _, err := e.run(inv...); !errors.Is(err, errLocalRefused) {
+		t.Fatalf("local run: %v, want errLocalRefused", err)
 	}
-	if _, err := e.run("break-glass", "totp-reset", "--email", "owner2@example.test", "--issue", "7", "--reason", "test"); err == nil {
-		t.Fatal("local break-glass ran")
+	if _, err := e.run("break-glass", "totp-reset", "--email", "owner2@example.test", "--issue", "7", "--reason", "test"); !errors.Is(err, errLocalRefused) {
+		t.Fatalf("local break-glass: %v, want errLocalRefused", err)
 	}
 	if n := e.count(`SELECT count(*) FROM users`); n != 0 {
 		t.Fatalf("%d users created by a refused local run", n)
@@ -152,7 +152,8 @@ func TestBreakGlassRecordsEvents(t *testing.T) {
 	for _, extra := range [][]string{
 		{}, {"--issue", "42"}, {"--reason", "lost device"},
 		{"--issue", "abc", "--reason", "lost device"}, {"--issue", "0", "--reason", "lost device"},
-		{"--issue", "-3", "--reason", "lost device"}, {"--issue", "42", "--reason", "  "},
+		{"--issue", "-3", "--reason", "lost device"},
+		{"--issue", "1000000000", "--reason", "lost device"}, // more than the 9 digits of the event schema {"--issue", "42", "--reason", "  "},
 	} {
 		if _, err := e.run(append(append([]string{}, base...), extra...)...); !isUsage(err) {
 			t.Errorf("extra %v: err = %v, want a usage error", extra, err)
@@ -173,7 +174,7 @@ func TestBreakGlassRecordsEvents(t *testing.T) {
 		t.Errorf("the command printed the email: %q", out)
 	}
 	if n := e.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'auth.break_glass_used' AND source_app = 'cli' AND restaurant_id IS NULL
-		AND payload = '{"operator":"issue-42","reason":"lost device and codes"}'`); n != 1 {
+		AND target_type = 'user' AND target_id = $1 AND payload = '{"operator":"issue-42","reason":"lost device and codes"}'`, user); n != 1 {
 		t.Errorf("auth.break_glass_used events: %d", n)
 	}
 	if n := e.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'auth.totp_reset' AND source_app = 'cli' AND restaurant_id IS NULL
