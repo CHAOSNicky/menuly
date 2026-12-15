@@ -63,4 +63,36 @@ describe("api client", () => {
     await client.GET("/api/auth/session");
     expect(seen[0]?.credentials).toBe("same-origin");
   });
+
+  it("resets the CSRF token to 1 after logout", async () => {
+    const { seen, fetch } = recorder([{ mfa: "none", csrf_token: "CHANGE_ME_token_1" }, {}, {}]);
+    const client = createClient({ baseUrl: "https://app.menuly.localhost", fetch });
+    await client.POST("/api/auth/login", { body: loginBody });
+    await client.POST("/api/auth/logout");
+    expect(seen[1]?.headers.get("X-Menuly-CSRF")).toBe("CHANGE_ME_token_1");
+    await client.POST("/api/auth/login", { body: loginBody });
+    expect(seen[2]?.headers.get("X-Menuly-CSRF")).toBe("1");
+  });
+
+  it("resets the CSRF token to 1 on a 401 response", async () => {
+    const seen: Request[] = [];
+    const responses = [
+      new Response(JSON.stringify({ csrf_token: "CHANGE_ME_token_1" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+      new Response("{}", { status: 401, headers: { "Content-Type": "application/json" } }),
+      new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }),
+    ];
+    const fetch = (async (input: Request) => {
+      seen.push(input.clone());
+      return responses.shift() as Response;
+    }) as typeof globalThis.fetch;
+    const client = createClient({ baseUrl: "https://app.menuly.localhost", fetch });
+    await client.GET("/api/auth/session");
+    await client.POST("/api/auth/logout");
+    expect(seen[1]?.headers.get("X-Menuly-CSRF")).toBe("CHANGE_ME_token_1");
+    await client.POST("/api/auth/login", { body: loginBody });
+    expect(seen[2]?.headers.get("X-Menuly-CSRF")).toBe("1");
+  });
 });

@@ -49,7 +49,17 @@ export function createClient(options: ClientOptions = {}): ApiClient {
       }
       return request;
     },
-    async onResponse({ response }) {
+    async onResponse({ request, response }) {
+      // The session is over (logout, or the server ended it): the next pre-session
+      // request must carry "1" again, not the dead session's token.
+      const loggedOut =
+        response.ok &&
+        request.method.toUpperCase() === "POST" &&
+        new URL(request.url).pathname === "/api/auth/logout";
+      if (response.status === 401 || loggedOut) {
+        csrfToken = "1";
+        return undefined;
+      }
       if (!response.headers.get("Content-Type")?.includes("json")) return undefined;
       try {
         const body: unknown = await response.clone().json();
