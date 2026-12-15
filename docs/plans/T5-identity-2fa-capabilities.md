@@ -161,7 +161,7 @@ Rounds for the build (one round per session context, `/handoff` between rounds):
 - Produces: tables of doc 05 §3.1 and `restaurant_memberships`, `internal_restaurant_assignments` of §3.2, with these differences: `auth_tokens.token_hash bytea UNIQUE` (nullable until minted), `auth_tokens.membership_ids uuid[] NOT NULL DEFAULT '{}'` (the invited memberships an invitation activates), `auth_tokens.sent_at timestamptz`; `recovery_codes.code_hash text` (an Argon2id PHC string); `restaurant_memberships` gains `UNIQUE (restaurant_id, id)` and `updated_at`, `version`. `restaurants` gains doc 05 §3.2's `dashboard_access`, `dashboard_access_reason`, `churned_at`, `churn_reason` with their checks. Functions `app_current_user() RETURNS uuid` and `app_internal_user_sees(rid uuid) RETURNS boolean` (`STABLE`, `SECURITY INVOKER`). Policies of design note 1 (including `internal_restaurant_assignments.self_read`), plus `tenant_isolation` and `migrator_all` on `restaurant_memberships` and `internal_restaurant_assignments`. Trigger `restaurant_memberships_role_scope` rejects a role whose `scope` is not `restaurant`. The migration inserts the single `platform_settings` row (`internal_access_mode = 'all_restaurants'`, D-08).
 - Grants: `app_tenant` gets `SELECT, INSERT, UPDATE` on the identity tables and `DELETE` on `recovery_codes`, `totp_factors`, `auth_failures`; `SELECT, INSERT, UPDATE` on `restaurant_memberships`; `SELECT` on `roles`, `role_capabilities`, `platform_settings`, `internal_restaurant_assignments`; `INSERT, UPDATE, DELETE` on `internal_role_assignments`. `app_platform` (worker, admin commands) gets the same plus `DELETE` on `sessions`, `auth_tokens`, `auth_failures` (purge). `app_readonly` gets `SELECT` on every new table except `sessions`, `auth_tokens`, `totp_factors`, `recovery_codes`.
 
-- [ ] **Step 1: failing tests** (dbtest, one fresh database each):
+- [x] **Step 1: failing tests** (dbtest, one fresh database each):
   - `TestSelfReadSeesOnlyOwnMemberships`: user A with `app.user_id = A` and no restaurant set sees A's memberships in two restaurants and none of B's.
   - `TestMemberReadSeesOnlyMemberRestaurants`: A sees the names of A's two restaurants, not a third; a `removed` membership hides its restaurant.
   - `TestInternalReadFollowsAccessMode`: `app.internal_access = 'all_restaurants'` sees every restaurant; `'assigned_restaurants'` sees only the user's assigned ones (through `self_read` on the assignments); unset sees none.
@@ -169,10 +169,10 @@ Rounds for the build (one round per session context, `/handoff` between rounds):
   - `TestOneActiveOwnerPerRestaurant`: a second active `is_owner` row fails; a `removed` owner row does not count.
   - `TestMembershipRoleMustBeRestaurantScope`: an internal role on a membership fails.
   - `TestNoUserSettingSeesNothing`: no `app.user_id` → no memberships through `self_read`.
-- [ ] **Step 2:** `go test -race ./internal/platform/db/` with `MENULY_TEST_DATABASE_URL` → the new tests FAIL.
-- [ ] **Step 3:** write the migration (Up and Down).
-- [ ] **Step 4:** tests → PASS; `make migrate`, `make rlscheck` on the local database → OK.
-- [ ] **Step 5:** commit `feat(api): identity schema with per-user and internal-access policies`; push.
+- [x] **Step 2:** `go test -race ./internal/platform/db/` with `MENULY_TEST_DATABASE_URL` → the new tests FAIL.
+- [x] **Step 3:** write the migration (Up and Down).
+- [x] **Step 4:** tests → PASS; `make migrate`, `make rlscheck` on the local database → OK.
+- [x] **Step 5:** commit `feat(api): identity schema with per-user and internal-access policies`; push.
 
 ### Task 4: Capability registry and system roles
 
@@ -529,6 +529,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | Plan | approved by the founder (2026-12-15); spec review done, findings applied | see git log |
 | 1 Caddy access-log filter, env files | done; task review clean (5 minor, for the final review); `make infra-check` passed | `7128b01` |
 | 2 Log redaction for `email_hash`, `client_ip` | done; task review clean (2 minor, for the final review); `make go-test`, `make go-lint` passed | `4c6b13b` |
+| 3 Identity migration and RLS policies | done; task review clean (5 minor, for the final review); `make migrate`, `make rlscheck`, `go test -race ./...` with the local database (PostgreSQL 16) passed | `df6ffdd` |
 
 ## Handoff
 
