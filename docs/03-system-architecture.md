@@ -236,7 +236,8 @@ Postgres-backed queue (River) **[R]**: transactional enqueue, retries, unique/de
 | `media.renditions` | Photo version approved; branding image approved |
 | `publishing.full_publish` | Publisher confirms (runs build + copy + render) |
 | `publishing.fast_render` | Price/availability change (unique per restaurant, 5 s debounce) |
-| `notify.email` | Invitations, resets, review requests |
+| `notify.auth_email` | A password reset request or an invitation (built for resets **[R]**): the API writes an `auth_tokens` row without a hash and enqueues `{token_id}` in the same transaction; the job mints the token, stores only its SHA-256 and commits, then sends the link (`https://app.<domain>/…` for restaurant users, `https://admin.<domain>/…` for internal users, the token in the fragment) in the user's `ui_locale` (invitations in English, then Kannada), sets `sent_at` and records `email.sent`. A retry mints a new token, so an earlier link stops working; a token already sent, used or expired is skipped. Unique by token. SMTP to Mailpit locally, SES through the instance role in production |
+| `notify.email` | Review requests |
 | `notify.price_digest` | Daily 07:00 IST **[R]**: emails each Owner the previous day's price changes made by anyone else (Staff, Managers and the Menuly team: Support, Menuly Admin, Platform Owner), read from the audit log; nothing sent when there were none (**[C]** D-41) |
 | `ops.propagation_probe` | Hourly |
 | `ops.reconciliation` | Daily 04:00 IST |
@@ -264,6 +265,7 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 | IAM (D-95) | One narrow instance role shared by the API and worker (accepted risk, doc 10 §7); separate Unix users and systemd sandboxing; instance metadata hop limit 1; API presigns only to `quarantine/`; worker writes renditions and published images |
 | Transport | HTTPS only, HSTS (`includeSubDomains` once all subdomains are HTTPS) |
 | Headers | Strict CSP; `X-Content-Type-Options`; `Referrer-Policy`; `frame-ancestors 'none'` on dashboards |
+| Password reset **[R]** | `POST /api/auth/password-reset` answers 202 whatever the email, and hashes no password on either path; for an active user of that dashboard it writes a reset token valid 60 minutes (D-100) and ends the user's earlier one. The raw token exists only in the email (§9 `notify.auth_email`). `POST /api/auth/password-reset/complete` takes the token in the body, works once (a conditional `UPDATE`), sets the password and revokes every session of the user; the account's failure count is kept |
 | Logging | No passwords, tokens, cookies, links, request bodies |
 | Audit | Append-only `audit_logs`; CloudTrail; PostgreSQL connection logs in journald; break-glass procedure (doc 09) |
 | AWS account (D-95, D-98) | One account with one production environment; root account with hardware/app MFA, no root access keys; human access via IAM Identity Center with MFA; instance access only through Session Manager (no SSH) |
@@ -276,7 +278,7 @@ REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers 
 
 | Area | Example endpoints (thin release) |
 |---|---|
-| Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`, `POST /api/auth/password`, `PUT /api/auth/me/ui-locale`, `POST /api/auth/totp/enrolment`, `POST /api/auth/totp/enrolment/confirm`, `POST /api/auth/totp/verify` (built); `POST /api/auth/password-reset`, `POST /api/auth/invitations/accept` (token in the body) |
+| Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`, `POST /api/auth/password`, `PUT /api/auth/me/ui-locale`, `POST /api/auth/totp/enrolment`, `POST /api/auth/totp/enrolment/confirm`, `POST /api/auth/totp/verify`, `POST /api/auth/password-reset`, `POST /api/auth/password-reset/complete` (token in the body) (built); `POST /api/auth/invitations/accept` (token in the body) |
 | Restaurant | `GET/PATCH /api/restaurants/{rid}` |
 | Members | `GET/POST /api/restaurants/{rid}/members` |
 | Catalog | `.../categories`, `.../items`, `PUT .../items/{id}/prices`, `PATCH .../items/{id}/availability`, `.../items/{id}/offers` (governed revisions, D-20) |

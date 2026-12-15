@@ -195,6 +195,23 @@ func (q *Queries) DeleteRecoveryCodes(ctx context.Context, userID uuid.UUID) err
 	return err
 }
 
+const expireLiveTokens = `-- name: ExpireLiveTokens :exec
+UPDATE auth_tokens SET expires_at = $1
+WHERE user_id = $2 AND purpose = $3 AND used_at IS NULL AND expires_at > $1
+`
+
+type ExpireLiveTokensParams struct {
+	Now     pgtype.Timestamptz
+	UserID  uuid.UUID
+	Purpose string
+}
+
+// Ends the user's live tokens of a purpose, so only the newest link works.
+func (q *Queries) ExpireLiveTokens(ctx context.Context, arg ExpireLiveTokensParams) error {
+	_, err := q.db.Exec(ctx, expireLiveTokens, arg.Now, arg.UserID, arg.Purpose)
+	return err
+}
+
 const factorEnrolled = `-- name: FactorEnrolled :one
 SELECT EXISTS (SELECT 1 FROM totp_factors WHERE user_id = $1 AND enrolled_at IS NOT NULL)
 `
@@ -204,6 +221,33 @@ func (q *Queries) FactorEnrolled(ctx context.Context, userID uuid.UUID) (bool, e
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const insertAuthToken = `-- name: InsertAuthToken :exec
+INSERT INTO auth_tokens (id, user_id, purpose, membership_ids, expires_at, created_at)
+VALUES ($1, $2, $3, $4::uuid[], $5, $6)
+`
+
+type InsertAuthTokenParams struct {
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	Purpose       string
+	MembershipIds []uuid.UUID
+	ExpiresAt     pgtype.Timestamptz
+	Now           pgtype.Timestamptz
+}
+
+// An email token without its hash: the notify.auth_email job mints it.
+func (q *Queries) InsertAuthToken(ctx context.Context, arg InsertAuthTokenParams) error {
+	_, err := q.db.Exec(ctx, insertAuthToken,
+		arg.ID,
+		arg.UserID,
+		arg.Purpose,
+		arg.MembershipIds,
+		arg.ExpiresAt,
+		arg.Now,
+	)
+	return err
 }
 
 const insertRecoveryCode = `-- name: InsertRecoveryCode :exec
@@ -345,6 +389,33 @@ type RemoveLockParams struct {
 func (q *Queries) RemoveLock(ctx context.Context, arg RemoveLockParams) error {
 	_, err := q.db.Exec(ctx, removeLock, arg.LockKey, arg.At)
 	return err
+}
+
+const resetTokenUser = `-- name: ResetTokenUser :one
+SELECT t.user_id, u.kind, u.status
+FROM auth_tokens t
+JOIN users u ON u.id = t.user_id
+WHERE t.token_hash = $1 AND t.purpose = 'password_reset'
+  AND t.used_at IS NULL AND t.expires_at > $2
+`
+
+type ResetTokenUserParams struct {
+	TokenHash []byte
+	Now       pgtype.Timestamptz
+}
+
+type ResetTokenUserRow struct {
+	UserID uuid.UUID
+	Kind   string
+	Status string
+}
+
+// The user of a live password reset token.
+func (q *Queries) ResetTokenUser(ctx context.Context, arg ResetTokenUserParams) (ResetTokenUserRow, error) {
+	row := q.db.QueryRow(ctx, resetTokenUser, arg.TokenHash, arg.Now)
+	var i ResetTokenUserRow
+	err := row.Scan(&i.UserID, &i.Kind, &i.Status)
+	return i, err
 }
 
 const revokeLiveSession = `-- name: RevokeLiveSession :execrows
@@ -615,6 +686,43 @@ func (q *Queries) UseRecoveryCode(ctx context.Context, arg UseRecoveryCodeParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const useResetToken = `-- name: UseResetToken :execrows
+UPDATE auth_tokens SET used_at = $1
+WHERE token_hash = $2 AND user_id = $3 AND purpose = 'password_reset'
+  AND used_at IS NULL AND expires_at > $1
+`
+
+type UseResetTokenParams struct {
+	Now       pgtype.Timestamptz
+	TokenHash []byte
+	UserID    uuid.UUID
+}
+
+// A reset token works once: of two uses, only one updates the row.
+func (q *Queries) UseResetToken(ctx context.Context, arg UseResetTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useResetToken, arg.Now, arg.TokenHash, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const useResetTokens = `-- name: UseResetTokens :exec
+UPDATE auth_tokens SET used_at = $1
+WHERE user_id = $2 AND purpose = 'password_reset' AND used_at IS NULL
+`
+
+type UseResetTokensParams struct {
+	Now    pgtype.Timestamptz
+	UserID uuid.UUID
+}
+
+// Ends every other live reset token of the user.
+func (q *Queries) UseResetTokens(ctx context.Context, arg UseResetTokensParams) error {
+	_, err := q.db.Exec(ctx, useResetTokens, arg.Now, arg.UserID)
+	return err
 }
 
 const userByEmail = `-- name: UserByEmail :one

@@ -21,6 +21,11 @@ const RiverSchema = "river"
 //     INSERT and UPDATE river_job. Row-level security limits it to jobs whose
 //     args carry its restaurant_id: it can neither read nor change another
 //     restaurant's jobs, and a job without restaurant_id cannot be enqueued.
+//   - One exception, the policy auth_email: the API enqueues the email of an
+//     auth token (notify.auth_email {token_id}), which belongs to no
+//     restaurant. A transaction may insert, and read back, only the job whose
+//     args are exactly the token named in its app.auth_token_id, which the
+//     enqueueing code sets; it sees no other such job.
 //   - app_migrator owns the tables; FORCE applies the policies to it, so it
 //     has its own policy (a River upgrade may rewrite rows).
 //   - Default privileges cover tables a later River version adds.
@@ -48,6 +53,12 @@ DROP POLICY IF EXISTS tenant_isolation ON river.river_job;
 CREATE POLICY tenant_isolation ON river.river_job TO app_tenant
   USING (river.job_restaurant(args) = app_current_restaurant())
   WITH CHECK (river.job_restaurant(args) = app_current_restaurant());
+DROP POLICY IF EXISTS auth_email ON river.river_job;
+CREATE POLICY auth_email ON river.river_job TO app_tenant
+  USING (kind = 'notify.auth_email'
+         AND args->>'token_id' = NULLIF(current_setting('app.auth_token_id', true), ''))
+  WITH CHECK (kind = 'notify.auth_email'
+              AND args = jsonb_build_object('token_id', NULLIF(current_setting('app.auth_token_id', true), '')));
 DROP POLICY IF EXISTS migrator_all ON river.river_job;
 CREATE POLICY migrator_all ON river.river_job TO app_migrator USING (true) WITH CHECK (true);
 `

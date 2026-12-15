@@ -52,3 +52,21 @@ func TestLogEventPanicsOnPayloadOutsideSchemaInTests(t *testing.T) {
 		}()
 	}
 }
+
+// An AlsoLogged class A event is also a log line, checked against its schema.
+func TestLogEventAcceptsAlsoLoggedEvent(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	hash := strings.Repeat("a", 64)
+	LogEvent(context.Background(), logger, "auth.password_reset_requested",
+		slog.String("reason", "unknown_user"), slog.String("email_hash", hash))
+	if !strings.Contains(buf.String(), `"event":"auth.password_reset_requested"`) {
+		t.Fatalf("unexpected log line: %s", buf.String())
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("a payload outside the schema did not panic")
+		}
+	}()
+	LogEvent(context.Background(), logger, "auth.password_reset_requested", slog.String("reason", "other"), slog.String("email_hash", hash))
+}

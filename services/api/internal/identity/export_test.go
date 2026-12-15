@@ -16,3 +16,14 @@ func CountDummyVerify(n *int) (restore func()) {
 func TOTPCode(secret []byte, now time.Time) string {
 	return totpCode(secret, now.Unix()/int64(TOTPPeriod/time.Second))
 }
+
+// CountHashPassword makes the reset handlers count their password hashes
+// into n until restore.
+func CountHashPassword(n *int) (restore func()) {
+	prev := hashPassword
+	hashPassword = func(pw string) (string, error) {
+		*n++
+		return prev(pw)
+	}
+	return func() { hashPassword = prev }
+}

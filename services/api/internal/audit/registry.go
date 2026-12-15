@@ -38,8 +38,12 @@ type Definition struct {
 	// user and as a tenant event for a restaurant user (doc 09 "A (platform
 	// when internal)"); Record then accepts it with or without a restaurant.
 	EitherScope bool
-	Version     int    // payload shape version, at least 1; bumped when the shape changes
-	Schema      string // JSON Schema (draft 2020-12) for the payload
+	// AlsoLogged marks a class A event that is a class B log line when there
+	// is no user to record it for (doc 09 "A/B", such as a reset request for
+	// an unknown email); LogEvent accepts it with the same schema.
+	AlsoLogged bool
+	Version    int    // payload shape version, at least 1; bumped when the shape changes
+	Schema     string // JSON Schema (draft 2020-12) for the payload
 }
 
 // Definitions returns the registered events.
@@ -76,6 +80,9 @@ func compile(defs []Definition) (map[string]*jsonschema.Schema, error) {
 		}
 		if d.Platform && d.EitherScope {
 			errs = append(errs, fmt.Errorf("%q: Platform and EitherScope exclude each other", d.Name))
+		}
+		if d.AlsoLogged && d.Class != ClassAudit {
+			errs = append(errs, fmt.Errorf("%q: AlsoLogged needs class A", d.Name))
 		}
 		if d.Version < 1 {
 			errs = append(errs, fmt.Errorf("%q: version must be at least 1", d.Name))

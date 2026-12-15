@@ -60,6 +60,8 @@ type AuthHandlers struct {
 	// KnownCapability keeps the stored capabilities this release knows
 	// (authz.Known, D-75); nil keeps every one.
 	KnownCapability func(string) bool
+	// EnqueueAuthEmail enqueues the email of a reset or invitation token.
+	EnqueueAuthEmail EnqueueAuthEmail
 }
 
 // userKind is the users.kind of the app's users.

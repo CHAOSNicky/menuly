@@ -36,6 +36,7 @@ type Config struct {
 	MailFrom      string // MENULY_MAIL_FROM; default "Menuly <noreply@<domain>>"
 	MailTransport string // MENULY_MAIL_TRANSPORT: smtp (default outside production) or ses (default and only value in production)
 	SMTPAddr      string // SMTP_HOST:SMTP_PORT; empty when SMTP_HOST is unset
+	AWSRegion     string // AWS_REGION; the ses transport's region
 }
 
 // Mail transports accepted in MENULY_MAIL_TRANSPORT.
@@ -90,6 +91,7 @@ func fromLookup(lookup func(string) (string, bool)) (Config, error) {
 	cfg.OriginPort, _ = lookup("MENULY_ORIGIN_PORT")
 	cfg.MailFrom, _ = lookup("MENULY_MAIL_FROM")
 	cfg.MailTransport, _ = lookup("MENULY_MAIL_TRANSPORT")
+	cfg.AWSRegion, _ = lookup("AWS_REGION")
 	if host, _ := lookup("SMTP_HOST"); host != "" {
 		cfg.SMTPAddr = net.JoinHostPort(host, valueOr(lookup, "SMTP_PORT", "1025"))
 	}

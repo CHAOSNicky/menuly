@@ -160,3 +160,32 @@ UPDATE recovery_codes SET used_at = @now WHERE id = @id AND used_at IS NULL;
 
 -- name: CountUnusedRecoveryCodes :one
 SELECT count(*)::int FROM recovery_codes WHERE user_id = @user_id AND used_at IS NULL;
+
+-- name: InsertAuthToken :exec
+-- An email token without its hash: the notify.auth_email job mints it.
+INSERT INTO auth_tokens (id, user_id, purpose, membership_ids, expires_at, created_at)
+VALUES (@id, @user_id, @purpose, @membership_ids::uuid[], @expires_at, @now);
+
+-- name: ExpireLiveTokens :exec
+-- Ends the user's live tokens of a purpose, so only the newest link works.
+UPDATE auth_tokens SET expires_at = @now
+WHERE user_id = @user_id AND purpose = @purpose AND used_at IS NULL AND expires_at > @now;
+
+-- name: ResetTokenUser :one
+-- The user of a live password reset token.
+SELECT t.user_id, u.kind, u.status
+FROM auth_tokens t
+JOIN users u ON u.id = t.user_id
+WHERE t.token_hash = @token_hash AND t.purpose = 'password_reset'
+  AND t.used_at IS NULL AND t.expires_at > @now;
+
+-- name: UseResetToken :execrows
+-- A reset token works once: of two uses, only one updates the row.
+UPDATE auth_tokens SET used_at = @now
+WHERE token_hash = @token_hash AND user_id = @user_id AND purpose = 'password_reset'
+  AND used_at IS NULL AND expires_at > @now;
+
+-- name: UseResetTokens :exec
+-- Ends every other live reset token of the user.
+UPDATE auth_tokens SET used_at = @now
+WHERE user_id = @user_id AND purpose = 'password_reset' AND used_at IS NULL;

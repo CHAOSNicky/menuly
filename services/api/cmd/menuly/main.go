@@ -45,6 +45,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/jobs"
+	"github.com/chaosnicky/menuly/services/api/internal/notify"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/buildinfo"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
@@ -185,6 +186,10 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err := cfg.RequireDatabase(); err != nil {
 		return err
 	}
+	sender, err := mailSender(ctx, cfg)
+	if err != nil {
+		return err
+	}
 	pools, err := db.Open(ctx, cfg, workerPoolSizes)
 	if err != nil {
 		return err
@@ -200,21 +205,30 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	logger.Info("worker listening", "addr", ln.Addr().String())
 
 	workers := river.NewWorkers()
-	registered := jobs.Register(workers)
+	jobs.Register(workers)
+	// notify needs the sender and the domain, so it is added here.
+	river.AddWorker(workers, &notify.AuthEmailWorker{Pool: pools.Platform, Sender: sender,
+		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger})
 	err = runTogether(ctx,
 		func(ctx context.Context) error { return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger) },
 		func(ctx context.Context) error {
-			if registered == 0 {
-				// River refuses to start without a worker; idle until stopped.
-				logger.Info("no job kinds registered: the worker idles")
-				<-ctx.Done()
-				return nil
-			}
 			return jobs.Run(audit.WithSource(ctx, "worker"), pools.Platform, workers, logger, workerSoftStop)
 		},
 	)
 	logger.Info("stopped")
 	return err
+}
+
+// mailSender is the worker's email transport: SMTP (Mailpit) outside
+// production, SES through the instance role in production.
+func mailSender(ctx context.Context, cfg config.Config) (notify.Sender, error) {
+	if cfg.MailTransport == config.MailSES {
+		return notify.NewSES(ctx, cfg.AWSRegion, cfg.MailFrom)
+	}
+	if cfg.SMTPAddr == "" {
+		return nil, errors.New("SMTP_HOST is not set (MENULY_MAIL_TRANSPORT=smtp)")
+	}
+	return notify.NewSMTP(cfg.SMTPAddr, cfg.MailFrom)
 }
 
 // runTogether runs a and b until ctx is cancelled. When either ends, for any

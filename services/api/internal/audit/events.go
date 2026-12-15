@@ -125,6 +125,45 @@ var definitions = []Definition{
   }
 }`,
 	},
+	{
+		// doc 09 §4.4: the worker sent the email of an auth token
+		// (notify.auth_email); a platform event of the system.
+		Name: "email.sent", Class: ClassAudit, Platform: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["template", "provider_message_id"],
+  "properties": {
+    "template": {"enum": ["invitation", "password_reset"]},
+    "provider_message_id": {"type": "string", "minLength": 1, "maxLength": 256}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: class A for an active user of the app, scoped like
+		// auth.login_succeeded, without reason; otherwise a class B log line
+		// with client_ip and the reason no email is sent.
+		Name: "auth.password_reset_requested", Class: ClassAudit, EitherScope: true, AlsoLogged: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["email_hash"],
+  "properties": {
+    "email_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "reason": {"enum": ["unknown_user", "wrong_app", "disabled", "invited"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a reset link set a new password; every session of the
+		// user is revoked. Scoped like auth.login_succeeded.
+		Name: "auth.password_reset_completed", Class: ClassAudit, EitherScope: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {}
+}`,
+	},
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's

@@ -208,6 +208,13 @@ func TestMailAndSMTPDefaults(t *testing.T) {
 	if cfg.MailFrom != "Menuly <noreply@menuly.localhost>" || cfg.SMTPAddr != "127.0.0.1:1025" {
 		t.Fatalf("defaults: %q %q", cfg.MailFrom, cfg.SMTPAddr)
 	}
+	if cfg.AWSRegion != "" {
+		t.Fatalf("AWS region default %q", cfg.AWSRegion)
+	}
+	cfg, _ = fromLookup(lookupFrom(map[string]string{"AWS_REGION": "ap-south-1"}))
+	if cfg.AWSRegion != "ap-south-1" {
+		t.Fatalf("AWS_REGION: %q", cfg.AWSRegion)
+	}
 	cfg, _ = fromLookup(lookupFrom(map[string]string{"MENULY_MAIL_FROM": "Menuly <hello@example.test>"}))
 	if cfg.MailFrom != "Menuly <hello@example.test>" || cfg.SMTPAddr != "" {
 		t.Fatalf("override: %q %q", cfg.MailFrom, cfg.SMTPAddr)

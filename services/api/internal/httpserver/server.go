@@ -20,6 +20,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
+	"github.com/chaosnicky/menuly/services/api/internal/notify"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
@@ -88,12 +89,23 @@ func APIRoutes(d Deps) Routes {
 		bucket = identity.NewBucket(identity.AuthRequestRate, identity.AuthRequestBurst)
 	}
 	routes := Routes{Domain: d.Config.Domain, AuthLimit: bucket.Middleware("/api/auth/")}
+	var enqueue identity.EnqueueAuthEmail
+	if d.Pools != nil && d.Pools.Tenant != nil {
+		q, err := notify.NewQueue(d.Pools.Tenant)
+		if err != nil {
+			// River refuses only an invalid client configuration; the reset
+			// endpoints answer 500 then.
+			d.Logger.Error("auth email queue", "error", err.Error())
+		} else {
+			enqueue = q.Enqueue
+		}
+	}
 	cfg.App = identity.AppRestaurant
 	routes.App = authz.NewRoutes(authz.NewMiddleware(cfg))
-	authRoutes(routes.App, cfg)
+	authRoutes(routes.App, cfg, enqueue)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
-	authRoutes(routes.Admin, cfg)
+	authRoutes(routes.Admin, cfg, enqueue)
 	if d.Pools != nil && d.Pools.Public != nil {
 		routes.TLSAllowed = tenancy.NewTLSAllowed(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
 	}
@@ -101,8 +113,9 @@ func APIRoutes(d Deps) Routes {
 }
 
 // authRoutes declares the /api/auth/* endpoints of one group.
-func authRoutes(rs *authz.Routes, cfg authz.Config) {
-	a := &identity.AuthHandlers{App: cfg.App, Pool: cfg.Pool, Keys: cfg.Keys, Sessions: cfg.Sessions, KnownCapability: authz.Known}
+func authRoutes(rs *authz.Routes, cfg authz.Config, enqueue identity.EnqueueAuthEmail) {
+	a := &identity.AuthHandlers{App: cfg.App, Pool: cfg.Pool, Keys: cfg.Keys, Sessions: cfg.Sessions, KnownCapability: authz.Known,
+		EnqueueAuthEmail: enqueue}
 	rs.Handle(http.MethodPost, "/api/auth/login", authz.Rule{Access: authz.Public,
 		Reason: "login: no session exists yet"}, http.HandlerFunc(a.Login))
 	rs.Handle(http.MethodPost, "/api/auth/logout", authz.Rule{Access: authz.PreMFA,
@@ -110,6 +123,10 @@ func authRoutes(rs *authz.Routes, cfg authz.Config) {
 	rs.Handle(http.MethodGet, "/api/auth/session", authz.Rule{Access: authz.PreMFA,
 		Reason: "the dashboard reads whether the session waits for its second factor"}, http.HandlerFunc(a.Session))
 	rs.Handle(http.MethodPost, "/api/auth/password", authz.Rule{Access: authz.Session}, http.HandlerFunc(a.ChangePassword))
+	rs.Handle(http.MethodPost, "/api/auth/password-reset", authz.Rule{Access: authz.Public,
+		Reason: "password reset request: the user cannot log in"}, http.HandlerFunc(a.RequestPasswordReset))
+	rs.Handle(http.MethodPost, "/api/auth/password-reset/complete", authz.Rule{Access: authz.Public,
+		Reason: "password reset: the emailed token, not a session, authorises it"}, http.HandlerFunc(a.CompletePasswordReset))
 	rs.Handle(http.MethodPut, "/api/auth/me/ui-locale", authz.Rule{Access: authz.Session}, http.HandlerFunc(a.SetUILocale))
 	rs.Handle(http.MethodPost, "/api/auth/totp/verify", authz.Rule{Access: authz.PreMFA,
 		Reason: "the second factor completes a session waiting for it"}, http.HandlerFunc(a.Verify))

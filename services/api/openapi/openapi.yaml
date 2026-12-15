@@ -258,6 +258,78 @@ paths:
           $ref: "#/components/responses/ValidationFailed"
         "429":
           $ref: "#/components/responses/Throttled"
+  /api/auth/password-reset:
+    post:
+      operationId: postAuthPasswordReset
+      summary: Ask for a password reset link
+      description: |
+        Always 202 with no body, whether or not the email belongs to an active
+        user of this dashboard, so the answer reveals no account. For an active
+        user the worker emails a link, `https://app.<domain>/reset#token=…` or
+        `https://admin.<domain>/reset#token=…` (the token is in the fragment,
+        never in a query), valid for 60 minutes (D-100); a newer request ends
+        the earlier link. Needs `Origin` and `X-Menuly-CSRF: 1`.
+      tags: [auth]
+      parameters:
+        - $ref: "#/components/parameters/PreSessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetRequest"
+      responses:
+        "202":
+          description: Accepted; an email follows if the account can reset its password.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/Throttled"
+  /api/auth/password-reset/complete:
+    post:
+      operationId: postAuthPasswordResetComplete
+      summary: Set a new password with a reset token
+      description: |
+        The reset page reads the token from the link's fragment and posts it
+        here. The token works once, within 60 minutes of the request; every
+        session of the user is revoked. Needs `Origin` and `X-Menuly-CSRF: 1`.
+      tags: [auth]
+      parameters:
+        - $ref: "#/components/parameters/PreSessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetCompleteRequest"
+      responses:
+        "204":
+          description: The password is set; every session of the user is revoked.
+        "400":
+          description: |
+            `invalid_request`: the body is not valid JSON of the expected shape;
+            `invalid_token`: the token is unknown, used or expired, or not of
+            this dashboard.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [invalid_request, invalid_token]
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/Throttled"
   /api/auth/me/ui-locale:
     put:
       operationId: putAuthUILocale
@@ -623,6 +695,26 @@ components:
           type: string
           maxLength: 1024
         new_password:
+          type: string
+          minLength: 10
+          maxLength: 128
+    PasswordResetRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+          maxLength: 320
+    PasswordResetCompleteRequest:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          maxLength: 256
+        password:
           type: string
           minLength: 10
           maxLength: 128

@@ -27,6 +27,10 @@ func TestRegisteredEvents(t *testing.T) {
 		"auth.totp_enrolled":      ClassAudit,
 		"auth.totp_failed":        ClassLog,
 		"auth.recovery_code_used": ClassAudit,
+		// T5 Task 10 (doc 09 §4.4)
+		"email.sent":                    ClassAudit,
+		"auth.password_reset_requested": ClassAudit,
+		"auth.password_reset_completed": ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string
@@ -58,7 +62,8 @@ func TestValidateRejectsBadSchema(t *testing.T) {
 	cases := map[string]Definition{
 		"draft 2020-12 compile error": {Name: "a.b", Class: ClassAudit, Version: 1,
 			Schema: `{"type":"object","additionalProperties":false,"properties":{"x":{"type":"nonsense"}}}`},
-		"version 0": {Name: "a.b", Class: ClassAudit, Version: 0, Schema: closedSchema},
+		"version 0":           {Name: "a.b", Class: ClassAudit, Version: 0, Schema: closedSchema},
+		"also logged class B": {Name: "a.b", Class: ClassLog, AlsoLogged: true, Version: 1, Schema: closedSchema},
 	}
 	for name, d := range cases {
 		t.Run(name, func(t *testing.T) {

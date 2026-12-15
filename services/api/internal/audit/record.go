@@ -166,15 +166,16 @@ func Record(ctx context.Context, tx pgx.Tx, e Event) (uuid.UUID, error) {
 	return Default.Record(ctx, tx, e)
 }
 
-// LogEvent writes a class B event as a structured log line with event=<name>.
+// LogEvent writes a class B event, or the log form of an AlsoLogged event, as
+// a structured log line with event=<name>.
 // Under `go test` it panics for an unregistered or class A name, and for
 // attributes that do not match the event's schema, so a typo fails a test
 // instead of producing a log line nobody finds.
 func LogEvent(ctx context.Context, logger *slog.Logger, name string, attrs ...slog.Attr) {
 	if testing.Testing() {
 		def, ok := Default.defs[name]
-		if !ok || def.Class != ClassLog {
-			panic(fmt.Sprintf("audit.LogEvent: %q is not a registered class B event", name))
+		if !ok || (def.Class != ClassLog && !def.AlsoLogged) {
+			panic(fmt.Sprintf("audit.LogEvent: %q is not a registered class B (or AlsoLogged) event", name))
 		}
 		payload := make(map[string]any, len(attrs))
 		for _, a := range attrs {
