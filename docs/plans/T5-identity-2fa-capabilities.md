@@ -144,11 +144,11 @@ Rounds for the build (one round per session context, `/handoff` between rounds):
 **Files:**
 - Modify: `services/api/internal/platform/logging/logging.go`, `logging_test.go`
 
-- [ ] **Step 1: failing test** `TestRedactionAllowsHashedEmailAndClientIP`: `email_hash` and `client_ip` keep their values; `email`, `owner_email`, `ip` stay `[redacted]`.
-- [ ] **Step 2:** `make go-test` → FAIL.
-- [ ] **Step 3:** add an exact allow-list checked before the fragments.
-- [ ] **Step 4:** `make go-test`, `make go-lint` → PASS.
-- [ ] **Step 5:** commit `fix(api): log email_hash and client_ip`; push.
+- [x] **Step 1: failing test** `TestRedactionAllowsHashedEmailAndClientIP`: `email_hash` and `client_ip` keep their values; `email`, `owner_email`, `ip` stay `[redacted]`.
+- [x] **Step 2:** `make go-test` → FAIL.
+- [x] **Step 3:** add an exact allow-list checked before the fragments.
+- [x] **Step 4:** `make go-test`, `make go-lint` → PASS.
+- [x] **Step 5:** commit `fix(api): log email_hash and client_ip`; push.
 
 ### Task 3: Identity migration and RLS policies
 
@@ -528,6 +528,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 |---|---|---|
 | Plan | approved by the founder (2026-12-15); spec review done, findings applied | see git log |
 | 1 Caddy access-log filter, env files | done; task review clean (5 minor, for the final review); `make infra-check` passed | `7128b01` |
+| 2 Log redaction for `email_hash`, `client_ip` | done; task review clean (2 minor, for the final review); `make go-test`, `make go-lint` passed | `4c6b13b` |
 
 ## Handoff
 
