@@ -94,7 +94,8 @@ type Event struct {
 // Record validates e against the registry and writes it to audit_logs in tx,
 // so the event commits or rolls back with the change it describes. It returns
 // the event's ID. Unregistered names, class B names, a restaurant ID on a
-// platform event, a missing restaurant ID on any other event and a payload
+// platform event, a missing restaurant ID on a tenant event (an EitherScope
+// event takes either) and a payload
 // that fails its schema are rejected, and nothing is written.
 func (r *Registry) Record(ctx context.Context, tx pgx.Tx, e Event) (uuid.UUID, error) {
 	def, ok := r.defs[e.Name]
@@ -103,6 +104,7 @@ func (r *Registry) Record(ctx context.Context, tx pgx.Tx, e Event) (uuid.UUID, e
 		return uuid.Nil, fmt.Errorf("audit: event %q is not registered", e.Name)
 	case def.Class != ClassAudit:
 		return uuid.Nil, fmt.Errorf("audit: event %q is class %s and is logged, not recorded", e.Name, def.Class)
+	case def.EitherScope:
 	case def.Platform && e.RestaurantID != uuid.Nil:
 		return uuid.Nil, fmt.Errorf("audit: platform event %q must not carry a restaurant ID", e.Name)
 	case !def.Platform && e.RestaurantID == uuid.Nil:

@@ -37,3 +37,64 @@ WHERE id = @id AND revoked_at IS NULL
 -- Revokes every live session of the user except one (pass the nil UUID to keep none).
 UPDATE sessions SET revoked_at = @now
 WHERE user_id = @user_id AND revoked_at IS NULL AND id <> @except_id;
+
+-- name: UserByEmail :one
+-- The email column is citext: the match ignores case.
+SELECT id, email, password_hash, full_name, kind, status, ui_locale
+FROM users WHERE email = @email;
+
+-- name: UserByID :one
+SELECT id, email, full_name, kind, status, ui_locale,
+       EXISTS (SELECT 1 FROM totp_factors f WHERE f.user_id = users.id AND f.enrolled_at IS NOT NULL) AS factor_enrolled
+FROM users WHERE id = @id;
+
+-- name: PasswordHashByID :one
+SELECT password_hash FROM users WHERE id = @id;
+
+-- name: FactorEnrolled :one
+SELECT EXISTS (SELECT 1 FROM totp_factors WHERE user_id = @user_id AND enrolled_at IS NOT NULL);
+
+-- name: SetUILocale :exec
+UPDATE users SET ui_locale = @ui_locale, updated_at = @now WHERE id = @id;
+
+-- name: SetLastLogin :exec
+UPDATE users SET last_login_at = @now WHERE id = @id;
+
+-- name: SetPasswordHash :exec
+UPDATE users SET password_hash = @password_hash, updated_at = @now WHERE id = @id;
+
+-- name: ActiveMemberships :many
+-- The user's active memberships, read through restaurant_memberships.self_read
+-- and restaurants.member_read (app.user_id set), with the role's stored
+-- capabilities.
+SELECT m.restaurant_id, r.display_name, r.dashboard_access, ro.key AS role,
+       coalesce(array_agg(rc.capability ORDER BY rc.capability) FILTER (WHERE rc.capability IS NOT NULL), '{}')::text[] AS capabilities
+FROM restaurant_memberships m
+JOIN restaurants r ON r.id = m.restaurant_id
+JOIN roles ro ON ro.id = m.role_id
+LEFT JOIN role_capabilities rc ON rc.role_id = ro.id
+WHERE m.user_id = @user_id AND m.status = 'active'
+GROUP BY m.restaurant_id, r.display_name, r.dashboard_access, ro.key
+ORDER BY r.display_name, m.restaurant_id;
+
+-- name: InternalRoles :many
+SELECT ro.key,
+       coalesce(array_agg(rc.capability ORDER BY rc.capability) FILTER (WHERE rc.capability IS NOT NULL), '{}')::text[] AS capabilities
+FROM internal_role_assignments a
+JOIN roles ro ON ro.id = a.role_id AND ro.scope = 'internal'
+LEFT JOIN role_capabilities rc ON rc.role_id = ro.id
+WHERE a.user_id = @user_id
+GROUP BY ro.key
+ORDER BY ro.key;
+
+-- name: CountFailures :one
+-- The failures of a throttle key since a time (the sliding window).
+SELECT coalesce(sum(count), 0)::int FROM auth_failures WHERE key = @key AND window_start > @since;
+
+-- name: AddFailure :exec
+-- One row per instant a failure was counted; failures at the same instant add up.
+INSERT INTO auth_failures (key, window_start, count) VALUES (@key, @now, 1)
+ON CONFLICT (key, window_start) DO UPDATE SET count = auth_failures.count + 1;
+
+-- name: ClearFailures :exec
+DELETE FROM auth_failures WHERE key = @key;

@@ -62,6 +62,20 @@ type Session struct {
 	AbsoluteExpiresAt time.Time
 }
 
+type sessionCtxKey struct{}
+
+// WithSession returns a context that carries the request's session; the
+// access middleware sets it once the session is checked.
+func WithSession(ctx context.Context, s Session) context.Context {
+	return context.WithValue(ctx, sessionCtxKey{}, s)
+}
+
+// SessionFrom returns the session set by WithSession.
+func SessionFrom(ctx context.Context) (Session, bool) {
+	s, ok := ctx.Value(sessionCtxKey{}).(Session)
+	return s, ok
+}
+
 // Sessions creates, finds and revokes sessions. The zero value uses the wall
 // clock; tests set Now.
 type Sessions struct {

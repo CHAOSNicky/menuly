@@ -59,6 +59,8 @@ type Routes struct {
 	// App and Admin are the /api route tables of app.<domain> and
 	// admin.<domain>, each with its access rules (doc 03 §4 item 3d).
 	App, Admin *authz.Routes
+	// AuthLimit is the per-IP request limit on /api/auth/*; nil: none.
+	AuthLimit func(http.Handler) http.Handler
 }
 
 // Deps are what the API's routes need.
@@ -68,6 +70,9 @@ type Deps struct {
 	Keys     identity.Keys
 	Sessions *identity.Sessions
 	Logger   *slog.Logger
+	// AuthBucket limits /api/auth/* per client IP; nil: AuthRequestRate
+	// with a burst of AuthRequestBurst.
+	AuthBucket *identity.Bucket
 }
 
 // APIRoutes returns the API's route table: the TLS check and every /api route
@@ -78,15 +83,34 @@ func APIRoutes(d Deps) Routes {
 	if d.Pools != nil {
 		cfg.Pool = d.Pools.Tenant
 	}
-	routes := Routes{Domain: d.Config.Domain}
+	bucket := d.AuthBucket
+	if bucket == nil {
+		bucket = identity.NewBucket(identity.AuthRequestRate, identity.AuthRequestBurst)
+	}
+	routes := Routes{Domain: d.Config.Domain, AuthLimit: bucket.Middleware("/api/auth/")}
 	cfg.App = identity.AppRestaurant
 	routes.App = authz.NewRoutes(authz.NewMiddleware(cfg))
+	authRoutes(routes.App, cfg)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
+	authRoutes(routes.Admin, cfg)
 	if d.Pools != nil && d.Pools.Public != nil {
 		routes.TLSAllowed = tenancy.NewTLSAllowed(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
 	}
 	return routes
+}
+
+// authRoutes declares the /api/auth/* endpoints of one group.
+func authRoutes(rs *authz.Routes, cfg authz.Config) {
+	a := &identity.AuthHandlers{App: cfg.App, Pool: cfg.Pool, Keys: cfg.Keys, Sessions: cfg.Sessions, KnownCapability: authz.Known}
+	rs.Handle(http.MethodPost, "/api/auth/login", authz.Rule{Access: authz.Public,
+		Reason: "login: no session exists yet"}, http.HandlerFunc(a.Login))
+	rs.Handle(http.MethodPost, "/api/auth/logout", authz.Rule{Access: authz.PreMFA,
+		Reason: "a session waiting for its second factor can end itself"}, http.HandlerFunc(a.Logout))
+	rs.Handle(http.MethodGet, "/api/auth/session", authz.Rule{Access: authz.PreMFA,
+		Reason: "the dashboard reads whether the session waits for its second factor"}, http.HandlerFunc(a.Session))
+	rs.Handle(http.MethodPost, "/api/auth/password", authz.Rule{Access: authz.Session}, http.HandlerFunc(a.ChangePassword))
+	rs.Handle(http.MethodPut, "/api/auth/me/ui-locale", authz.Rule{Access: authz.Session}, http.HandlerFunc(a.SetUILocale))
 }
 
 // Handler returns the root handler with baseline security headers applied.
@@ -99,6 +123,9 @@ func Handler(logger *slog.Logger, h *health.Health, routes Routes) http.Handler 
 // rule. A path outside the request's group is a 404.
 func Router(logger *slog.Logger, h *health.Health, routes Routes) chi.Router {
 	r := httpx.NewRouter(logger)
+	if routes.AuthLimit != nil {
+		r.Use(routes.AuthLimit)
+	}
 	ops := authz.NewRoutes(nil)
 	ops.Handle(http.MethodGet, "/health/live", authz.Rule{Access: authz.Public,
 		Reason: "liveness probe; outside /api, so Caddy never proxies it"}, http.HandlerFunc(h.Live))

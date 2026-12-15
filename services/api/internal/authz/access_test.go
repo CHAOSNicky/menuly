@@ -130,6 +130,9 @@ func newEnv(t *testing.T) *env {
 		Keys:     e.keys,
 		Sessions: e.sessions,
 		Logger:   logger,
+		// The suites send many /api/auth/* requests from one IP; the
+		// per-IP limit has its own tests (identity).
+		AuthBucket: identity.NewBucket(1e6, 1e6),
 	})
 	app, admin := e.routes.App, e.routes.Admin
 	app.Handle(http.MethodPost, probePublic, authz.Rule{Access: authz.Public, Reason: "test probe"}, principalOrOK)
@@ -455,16 +458,18 @@ func TestPreMFASessionReachesOnlyTOTPEndpoints(t *testing.T) {
 
 	for _, c := range []struct {
 		name   string
-		cl     client
+		user   uuid.UUID
+		app    identity.App
 		routes *authz.Routes
 	}{
-		{"internal user", e.session(internal, identity.AppAdmin, false), e.routes.Admin},
-		{"restaurant user with a factor", e.session(enrolled, identity.AppRestaurant, false), e.routes.App},
+		{"internal user", internal, identity.AppAdmin, e.routes.Admin},
+		{"restaurant user with a factor", enrolled, identity.AppRestaurant, e.routes.App},
 	} {
 		n := 0
 		for key, rule := range c.routes.Rules() {
 			method, pattern, _ := strings.Cut(key, " ")
-			rec := e.send(c.cl, method, fill(pattern, restA), nil)
+			// A fresh session per route: logout ends the one it is given.
+			rec := e.send(e.session(c.user, c.app, false), method, fill(pattern, restA), nil)
 			switch rule.Access {
 			case authz.PreMFA:
 				if rec.Code == http.StatusUnauthorized || rec.Code == http.StatusForbidden {

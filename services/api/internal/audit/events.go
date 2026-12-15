@@ -28,6 +28,59 @@ var definitions = []Definition{
 		Name: "job.discarded", Class: ClassLog, Version: 1,
 		Schema: jobEventSchema,
 	},
+	{
+		// doc 09 §4.4: a platform event for an internal user; one tenant
+		// event per restaurant with an active membership for a restaurant
+		// user. session_id_hash is the keyed hash of the session ID.
+		Name: "auth.login_succeeded", Class: ClassAudit, EitherScope: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["app", "session_id_hash"],
+  "properties": {
+    "app": {"enum": ["admin", "restaurant"]},
+    "session_id_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: class B, logged with client_ip by the login handler.
+		// wrong_app: a user of the other dashboard; access_closed: every
+		// restaurant of the user has closed dashboard access.
+		Name: "auth.login_failed", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reason", "email_hash"],
+  "properties": {
+    "reason": {"enum": ["bad_password", "unknown_user", "throttled", "disabled", "wrong_app", "access_closed"]},
+    "email_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: scoped like auth.login_succeeded.
+		Name: "auth.session_revoked", Class: ClassAudit, EitherScope: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reason"],
+  "properties": {
+    "reason": {"enum": ["logout"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: the user changed their password with the current one;
+		// every other session of the user is revoked. Scoped like
+		// auth.login_succeeded.
+		Name: "auth.password_changed", Class: ClassAudit, EitherScope: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {}
+}`,
+	},
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's

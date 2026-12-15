@@ -275,7 +275,7 @@ REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers 
 
 | Area | Example endpoints (thin release) |
 |---|---|
-| Auth | `POST /api/auth/login`, `POST /api/auth/totp/verify`, `POST /api/auth/logout`, `POST /api/auth/password-reset`, `POST /api/auth/invitations/{token}/accept` |
+| Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`, `POST /api/auth/password`, `PUT /api/auth/me/ui-locale` (built); `POST /api/auth/totp/verify`, `POST /api/auth/password-reset`, `POST /api/auth/invitations/accept` (token in the body) |
 | Restaurant | `GET/PATCH /api/restaurants/{rid}` |
 | Members | `GET/POST /api/restaurants/{rid}/members` |
 | Catalog | `.../categories`, `.../items`, `PUT .../items/{id}/prices`, `PATCH .../items/{id}/availability`, `.../items/{id}/offers` (governed revisions, D-20) |

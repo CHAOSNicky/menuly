@@ -109,11 +109,12 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `membership.role_changed` | A | `from`, `to` | permissions |
 | `membership.removed` | A | `membership_id` | OP-1 |
 | `email.sent` | A (system) | `template`, `provider_message_id` | ON-2 |
-| `auth.login_succeeded` | A (platform when internal) | `app`, `session_id_hash` | engagement |
-| `auth.login_failed` | B | `reason` (`bad_password`, `unknown_user`, `throttled`, `disabled`), `email_hash` | security, ON-1 friction |
+| `auth.login_succeeded` | A (platform when internal; for a restaurant user one tenant event per restaurant with an active membership, platform when it has none) | `app`, `session_id_hash` | engagement |
+| `auth.login_failed` | B (with `client_ip`) | `reason` (`bad_password`, `unknown_user`, `throttled`, `disabled`, `wrong_app`, `access_closed`), `email_hash` | security, ON-1 friction |
 | `auth.password_reset_requested` | A/B | `email_hash` (B if unknown user) | ON-2 |
 | `auth.password_reset_completed` | A | — | ON-2 |
-| `auth.session_revoked` | A | `reason` | OP-1, BG-2 drill 8 |
+| `auth.session_revoked` | A (scoped like `auth.login_succeeded`) | `reason` (`logout`) | OP-1, BG-2 drill 8 |
+| `auth.password_changed` | A (scoped like `auth.login_succeeded`) | — (every other session of the user is revoked) | security |
 | `internal.restaurant_accessed` | A | `reason` (optional) | audit of team access |
 | `auth.totp_enrolled` | A (platform; tenant for a restaurant user) | `user_kind` (`internal`, `restaurant`), `role` | D-09 coverage; restaurant-user adoption of optional TOTP (D-36) |
 | `auth.totp_failed` | B | `user_id` | security |

@@ -178,12 +178,13 @@ func (m *Middleware) sessionCookie(r *http.Request) (string, bool) {
 // factor, CSRF, tenant, capability.
 func (m *Middleware) authenticated(rule Rule, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		p, err := m.check(r, rule)
+		p, sess, err := m.check(r, rule)
 		if err != nil {
 			fail(w, r, err)
 			return
 		}
 		ctx := context.WithValue(r.Context(), principalKey{}, p)
+		ctx = identity.WithSession(ctx, sess)
 		ctx = logging.WithUserID(ctx, p.UserID)
 		if p.RestaurantID != uuid.Nil {
 			ctx = logging.WithRestaurantID(ctx, p.RestaurantID)
@@ -203,19 +204,19 @@ func actorRole(p Principal) string {
 	return p.RoleKeys[0]
 }
 
-func (m *Middleware) check(r *http.Request, rule Rule) (Principal, error) {
+func (m *Middleware) check(r *http.Request, rule Rule) (Principal, identity.Session, error) {
 	ctx := r.Context()
 	raw, ok := m.sessionCookie(r)
 	if !ok {
-		return Principal{}, errUnauthenticated
+		return Principal{}, identity.Session{}, errUnauthenticated
 	}
 	now := m.now()
 	sess, err := m.cfg.Sessions.Lookup(ctx, m.cfg.Pool, raw, m.cfg.App, now)
 	if errors.Is(err, identity.ErrNoSession) {
-		return Principal{}, errUnauthenticated
+		return Principal{}, identity.Session{}, errUnauthenticated
 	}
 	if err != nil {
-		return Principal{}, fmt.Errorf("look up session: %w", err)
+		return Principal{}, identity.Session{}, fmt.Errorf("look up session: %w", err)
 	}
 
 	kind := "restaurant"
@@ -227,23 +228,23 @@ func (m *Middleware) check(r *http.Request, rule Rule) (Principal, error) {
 		u, err = loadUser(ctx, tx, sess.UserID)
 		return err
 	}); err != nil {
-		return Principal{}, err
+		return Principal{}, identity.Session{}, err
 	}
 	if u.status != "active" || u.kind != kind {
-		return Principal{}, errUnauthenticated
+		return Principal{}, identity.Session{}, errUnauthenticated
 	}
 	// Internal users always need the second factor; restaurant users once
 	// they have enrolled one (D-36).
 	if rule.Access != PreMFA && (m.cfg.App == identity.AppAdmin || u.factorEnrolled) && !sess.MFAVerified {
-		return Principal{}, errMFARequired
+		return Principal{}, identity.Session{}, errMFARequired
 	}
 	if unsafeMethod(r.Method) {
 		if r.Header.Get("Origin") != m.origin || !identity.CheckCSRF(m.cfg.Keys, sess.ID, r.Header.Get(CSRFHeader)) {
-			return Principal{}, errCSRF
+			return Principal{}, identity.Session{}, errCSRF
 		}
 	}
 	if err := m.cfg.Sessions.Touch(ctx, m.cfg.Pool, sess, now); err != nil {
-		return Principal{}, fmt.Errorf("touch session: %w", err)
+		return Principal{}, identity.Session{}, fmt.Errorf("touch session: %w", err)
 	}
 
 	p := Principal{UserID: sess.UserID, Kind: kind, App: m.cfg.App, SessionID: sess.ID, DeviceClass: sess.DeviceClass}
@@ -256,7 +257,7 @@ func (m *Middleware) check(r *http.Request, rule Rule) (Principal, error) {
 		err = m.internalRestaurantAccess(ctx, r, &p, rule.Capability)
 	default:
 	}
-	return p, err
+	return p, sess, err
 }
 
 // restaurantID parses {rid}; anything but a UUID is an unknown restaurant.

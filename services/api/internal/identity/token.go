@@ -66,11 +66,7 @@ func EmailHash(k Keys, email string) string {
 // /64 (one subscriber's network), under the lookup key. An IPv4-mapped IPv6
 // address counts as the IPv4 address.
 func IPPrefixHash(k Keys, ip netip.Addr) string {
-	ip = ip.Unmap()
-	if ip.Is6() {
-		ip = netip.PrefixFrom(ip, 64).Masked().Addr()
-	}
-	return keyedHash(k.Lookup, ip.AsSlice())
+	return keyedHash(k.Lookup, ipPrefix(ip).AsSlice())
 }
 
 func keyedHash(key, msg []byte) string {

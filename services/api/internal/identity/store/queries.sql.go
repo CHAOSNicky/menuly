@@ -12,6 +12,108 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeMemberships = `-- name: ActiveMemberships :many
+SELECT m.restaurant_id, r.display_name, r.dashboard_access, ro.key AS role,
+       coalesce(array_agg(rc.capability ORDER BY rc.capability) FILTER (WHERE rc.capability IS NOT NULL), '{}')::text[] AS capabilities
+FROM restaurant_memberships m
+JOIN restaurants r ON r.id = m.restaurant_id
+JOIN roles ro ON ro.id = m.role_id
+LEFT JOIN role_capabilities rc ON rc.role_id = ro.id
+WHERE m.user_id = $1 AND m.status = 'active'
+GROUP BY m.restaurant_id, r.display_name, r.dashboard_access, ro.key
+ORDER BY r.display_name, m.restaurant_id
+`
+
+type ActiveMembershipsRow struct {
+	RestaurantID    uuid.UUID
+	DisplayName     string
+	DashboardAccess string
+	Role            string
+	Capabilities    []string
+}
+
+// The user's active memberships, read through restaurant_memberships.self_read
+// and restaurants.member_read (app.user_id set), with the role's stored
+// capabilities.
+func (q *Queries) ActiveMemberships(ctx context.Context, userID uuid.UUID) ([]ActiveMembershipsRow, error) {
+	rows, err := q.db.Query(ctx, activeMemberships, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ActiveMembershipsRow
+	for rows.Next() {
+		var i ActiveMembershipsRow
+		if err := rows.Scan(
+			&i.RestaurantID,
+			&i.DisplayName,
+			&i.DashboardAccess,
+			&i.Role,
+			&i.Capabilities,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const addFailure = `-- name: AddFailure :exec
+INSERT INTO auth_failures (key, window_start, count) VALUES ($1, $2, 1)
+ON CONFLICT (key, window_start) DO UPDATE SET count = auth_failures.count + 1
+`
+
+type AddFailureParams struct {
+	Key string
+	Now pgtype.Timestamptz
+}
+
+// One row per instant a failure was counted; failures at the same instant add up.
+func (q *Queries) AddFailure(ctx context.Context, arg AddFailureParams) error {
+	_, err := q.db.Exec(ctx, addFailure, arg.Key, arg.Now)
+	return err
+}
+
+const clearFailures = `-- name: ClearFailures :exec
+DELETE FROM auth_failures WHERE key = $1
+`
+
+func (q *Queries) ClearFailures(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, clearFailures, key)
+	return err
+}
+
+const countFailures = `-- name: CountFailures :one
+SELECT coalesce(sum(count), 0)::int FROM auth_failures WHERE key = $1 AND window_start > $2
+`
+
+type CountFailuresParams struct {
+	Key   string
+	Since pgtype.Timestamptz
+}
+
+// The failures of a throttle key since a time (the sliding window).
+func (q *Queries) CountFailures(ctx context.Context, arg CountFailuresParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countFailures, arg.Key, arg.Since)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const factorEnrolled = `-- name: FactorEnrolled :one
+SELECT EXISTS (SELECT 1 FROM totp_factors WHERE user_id = $1 AND enrolled_at IS NOT NULL)
+`
+
+func (q *Queries) FactorEnrolled(ctx context.Context, userID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, factorEnrolled, userID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertSession = `-- name: InsertSession :exec
 INSERT INTO sessions (id, user_id, token_hash, app, mfa_verified_at, created_at, last_seen_at,
                       idle_expires_at, absolute_expires_at, device_class)
@@ -44,6 +146,53 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) er
 		arg.DeviceClass,
 	)
 	return err
+}
+
+const internalRoles = `-- name: InternalRoles :many
+SELECT ro.key,
+       coalesce(array_agg(rc.capability ORDER BY rc.capability) FILTER (WHERE rc.capability IS NOT NULL), '{}')::text[] AS capabilities
+FROM internal_role_assignments a
+JOIN roles ro ON ro.id = a.role_id AND ro.scope = 'internal'
+LEFT JOIN role_capabilities rc ON rc.role_id = ro.id
+WHERE a.user_id = $1
+GROUP BY ro.key
+ORDER BY ro.key
+`
+
+type InternalRolesRow struct {
+	Key          string
+	Capabilities []string
+}
+
+func (q *Queries) InternalRoles(ctx context.Context, userID uuid.UUID) ([]InternalRolesRow, error) {
+	rows, err := q.db.Query(ctx, internalRoles, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InternalRolesRow
+	for rows.Next() {
+		var i InternalRolesRow
+		if err := rows.Scan(&i.Key, &i.Capabilities); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const passwordHashByID = `-- name: PasswordHashByID :one
+SELECT password_hash FROM users WHERE id = $1
+`
+
+func (q *Queries) PasswordHashByID(ctx context.Context, id uuid.UUID) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, passwordHashByID, id)
+	var password_hash pgtype.Text
+	err := row.Scan(&password_hash)
+	return password_hash, err
 }
 
 const revokeLiveSession = `-- name: RevokeLiveSession :execrows
@@ -142,6 +291,50 @@ func (q *Queries) SessionByTokenHash(ctx context.Context, arg SessionByTokenHash
 	return i, err
 }
 
+const setLastLogin = `-- name: SetLastLogin :exec
+UPDATE users SET last_login_at = $1 WHERE id = $2
+`
+
+type SetLastLoginParams struct {
+	Now pgtype.Timestamptz
+	ID  uuid.UUID
+}
+
+func (q *Queries) SetLastLogin(ctx context.Context, arg SetLastLoginParams) error {
+	_, err := q.db.Exec(ctx, setLastLogin, arg.Now, arg.ID)
+	return err
+}
+
+const setPasswordHash = `-- name: SetPasswordHash :exec
+UPDATE users SET password_hash = $1, updated_at = $2 WHERE id = $3
+`
+
+type SetPasswordHashParams struct {
+	PasswordHash pgtype.Text
+	Now          pgtype.Timestamptz
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetPasswordHash(ctx context.Context, arg SetPasswordHashParams) error {
+	_, err := q.db.Exec(ctx, setPasswordHash, arg.PasswordHash, arg.Now, arg.ID)
+	return err
+}
+
+const setUILocale = `-- name: SetUILocale :exec
+UPDATE users SET ui_locale = $1, updated_at = $2 WHERE id = $3
+`
+
+type SetUILocaleParams struct {
+	UiLocale string
+	Now      pgtype.Timestamptz
+	ID       uuid.UUID
+}
+
+func (q *Queries) SetUILocale(ctx context.Context, arg SetUILocaleParams) error {
+	_, err := q.db.Exec(ctx, setUILocale, arg.UiLocale, arg.Now, arg.ID)
+	return err
+}
+
 const touchSession = `-- name: TouchSession :exec
 UPDATE sessions
 SET last_seen_at = $1, idle_expires_at = $2
@@ -167,4 +360,66 @@ func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) erro
 		arg.TouchedBefore,
 	)
 	return err
+}
+
+const userByEmail = `-- name: UserByEmail :one
+SELECT id, email, password_hash, full_name, kind, status, ui_locale
+FROM users WHERE email = $1
+`
+
+type UserByEmailRow struct {
+	ID           uuid.UUID
+	Email        string
+	PasswordHash pgtype.Text
+	FullName     string
+	Kind         string
+	Status       string
+	UiLocale     string
+}
+
+// The email column is citext: the match ignores case.
+func (q *Queries) UserByEmail(ctx context.Context, email string) (UserByEmailRow, error) {
+	row := q.db.QueryRow(ctx, userByEmail, email)
+	var i UserByEmailRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.FullName,
+		&i.Kind,
+		&i.Status,
+		&i.UiLocale,
+	)
+	return i, err
+}
+
+const userByID = `-- name: UserByID :one
+SELECT id, email, full_name, kind, status, ui_locale,
+       EXISTS (SELECT 1 FROM totp_factors f WHERE f.user_id = users.id AND f.enrolled_at IS NOT NULL) AS factor_enrolled
+FROM users WHERE id = $1
+`
+
+type UserByIDRow struct {
+	ID             uuid.UUID
+	Email          string
+	FullName       string
+	Kind           string
+	Status         string
+	UiLocale       string
+	FactorEnrolled bool
+}
+
+func (q *Queries) UserByID(ctx context.Context, id uuid.UUID) (UserByIDRow, error) {
+	row := q.db.QueryRow(ctx, userByID, id)
+	var i UserByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.FullName,
+		&i.Kind,
+		&i.Status,
+		&i.UiLocale,
+		&i.FactorEnrolled,
+	)
+	return i, err
 }

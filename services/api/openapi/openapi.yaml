@@ -4,7 +4,7 @@ info:
   version: 0.0.0
   summary: Contract-first API for the Menuly public menu, restaurant dashboard and admin dashboard.
   description: |
-    The health endpoints and Caddy's on-demand TLS check are defined. Endpoints
+    The health endpoints, Caddy's on-demand TLS check and the auth endpoints are defined. Endpoints
     are added with the steps that implement them (doc 03 §12). Errors use RFC 9457 problem
     details.
   license:
@@ -17,6 +17,13 @@ security: []
 tags:
   - name: operations
     description: Health and operational endpoints.
+  - name: auth
+    description: |
+      Login, logout, session and account settings of the restaurant dashboard
+      (`app.<domain>`) and the admin dashboard (`admin.<domain>`). Each host has
+      its own session cookie; an internal user logs in only at `admin.`, a
+      restaurant user only at `app.`. Every `/api/auth/*` request is limited per
+      client IP (1 a second, burst 10).
 paths:
   /health/live:
     get:
@@ -106,7 +113,291 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /api/auth/login:
+    post:
+      operationId: postAuthLogin
+      summary: Log in with email and password
+      description: |
+        Checks the password and starts a new session (a new cookie, never the
+        one the request carried). `mfa` says what the session still needs:
+        `required` (enter a TOTP or recovery code), `enrolment_required` (an
+        internal user without a factor enrols one) or `none`. A session with
+        `mfa` other than `none` reaches only the TOTP and session endpoints.
+        An unknown email, a wrong password, a disabled or not yet activated
+        user and a user of the other dashboard all get the same 401. Five
+        failures of an account, or 30 of a client IP, in 15 minutes give 429
+        for the rest of the window (D-100). `ui_locale`, the choice made before
+        login, is stored on the user. Needs `Origin` and `X-Menuly-CSRF: 1`.
+      tags: [auth]
+      parameters:
+        - $ref: "#/components/parameters/PreSessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Logged in; the session cookie is set.
+          headers:
+            Set-Cookie:
+              description: "`__Host-menuly_app` or `__Host-menuly_admin`: Secure, HttpOnly, Path=/, no Domain."
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/InvalidCredentials"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/Throttled"
+  /api/auth/logout:
+    post:
+      operationId: postAuthLogout
+      summary: Log out
+      description: Revokes the session and clears its cookie. Also open to a session waiting for its second factor.
+      tags: [auth]
+      security:
+        - appSession: []
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: Logged out; the cookie is cleared.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/Throttled"
+  /api/auth/session:
+    get:
+      operationId: getAuthSession
+      summary: The current session
+      description: |
+        The signed-in user, their active memberships with each role's
+        capabilities, and their internal roles and capabilities. A session
+        waiting for its second factor gets only `mfa` and `csrf_token`. A
+        restaurant user whose every restaurant has closed dashboard access gets
+        403 `restaurant_access_closed`.
+      tags: [auth]
+      security:
+        - appSession: []
+        - adminSession: []
+      responses:
+        "200":
+          description: The session.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Session"
+                  - $ref: "#/components/schemas/PendingSession"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/Throttled"
+  /api/auth/password:
+    post:
+      operationId: postAuthPassword
+      summary: Change the password
+      description: |
+        Needs the current password; a wrong one is a 401 `invalid_credentials`
+        and counts towards the account's failure limit. Every other session of
+        the user is revoked.
+      tags: [auth]
+      security:
+        - appSession: []
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordChangeRequest"
+      responses:
+        "204":
+          description: The password is changed.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: |
+            `unauthenticated` (no session), `mfa_required` (second factor not
+            completed) or `invalid_credentials` (wrong current password).
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [unauthenticated, mfa_required, invalid_credentials]
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/Throttled"
+  /api/auth/me/ui-locale:
+    put:
+      operationId: putAuthUILocale
+      summary: Set the dashboard language
+      description: Stores the user's UI language (D-28).
+      tags: [auth]
+      security:
+        - appSession: []
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UILocaleRequest"
+      responses:
+        "204":
+          description: Stored.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/Throttled"
 components:
+  securitySchemes:
+    appSession:
+      type: apiKey
+      in: cookie
+      name: __Host-menuly_app
+      description: The restaurant dashboard's session cookie (app.<domain>).
+    adminSession:
+      type: apiKey
+      in: cookie
+      name: __Host-menuly_admin
+      description: The admin dashboard's session cookie (admin.<domain>).
+  parameters:
+    PreSessionCSRF:
+      name: X-Menuly-CSRF
+      in: header
+      required: true
+      description: "`1` on a request without a session; the exact `Origin` is also required."
+      schema:
+        type: string
+        enum: ["1"]
+    SessionCSRF:
+      name: X-Menuly-CSRF
+      in: header
+      required: true
+      description: The session's `csrf_token`; the exact `Origin` is also required.
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: "`invalid_request`: the body is not valid JSON of the expected shape."
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [invalid_request]
+    ValidationFailed:
+      description: "`validation`: a field is invalid; `errors` names it."
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [validation]
+    InvalidCredentials:
+      description: "`invalid_credentials`: the same answer for every cause."
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [invalid_credentials]
+    Unauthenticated:
+      description: |
+        `unauthenticated`: no session, an expired or revoked one, or more than
+        one session cookie of the name; `mfa_required`: the session waits for
+        its second factor.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [unauthenticated, mfa_required]
+    Forbidden:
+      description: |
+        `csrf`: an unsafe request without the exact `Origin` or the right
+        `X-Menuly-CSRF`; `forbidden_capability`: the user's role lacks the
+        route's capability; `restaurant_access_closed`: the restaurant's
+        dashboard access is closed (D-04, D-31).
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [csrf, forbidden_capability, restaurant_access_closed]
+    NotFound:
+      description: "`not_found`: the path is not served on this host, or the user has no access to the restaurant."
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [not_found]
+    Throttled:
+      description: "`throttled`: too many requests or failed attempts from this account or client."
+      headers:
+        Retry-After:
+          description: Seconds to wait (on the per-IP request limit).
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [throttled]
   schemas:
     Problem:
       type: object
@@ -137,6 +428,124 @@ components:
           description: Field name to error code, for validation errors.
           additionalProperties:
             type: string
+    UILocale:
+      type: string
+      enum: [en, kn]
+      description: The dashboard language (D-28).
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          maxLength: 320
+        password:
+          type: string
+          maxLength: 1024
+        ui_locale:
+          $ref: "#/components/schemas/UILocale"
+    PasswordChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+          maxLength: 1024
+        new_password:
+          type: string
+          minLength: 10
+          maxLength: 128
+    UILocaleRequest:
+      type: object
+      additionalProperties: false
+      required: [ui_locale]
+      properties:
+        ui_locale:
+          $ref: "#/components/schemas/UILocale"
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, full_name, email, kind, ui_locale]
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        email:
+          type: string
+        kind:
+          type: string
+          enum: [internal, restaurant]
+        ui_locale:
+          $ref: "#/components/schemas/UILocale"
+    LoginResponse:
+      type: object
+      additionalProperties: false
+      required: [user, mfa, csrf_token]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        mfa:
+          type: string
+          enum: [none, required, enrolment_required]
+        csrf_token:
+          type: string
+          description: Sent as `X-Menuly-CSRF` on every unsafe request of the session.
+    Membership:
+      type: object
+      additionalProperties: false
+      required: [restaurant_id, display_name, role, capabilities]
+      properties:
+        restaurant_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        role:
+          type: string
+        capabilities:
+          type: array
+          items:
+            type: string
+    Session:
+      type: object
+      description: A session with its second factor completed, or one that needs none.
+      additionalProperties: false
+      required: [user, mfa, csrf_token, memberships, internal_roles, internal_capabilities]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        mfa:
+          type: string
+          enum: [none]
+        csrf_token:
+          type: string
+        memberships:
+          type: array
+          items:
+            $ref: "#/components/schemas/Membership"
+        internal_roles:
+          type: array
+          items:
+            type: string
+        internal_capabilities:
+          type: array
+          items:
+            type: string
+    PendingSession:
+      type: object
+      description: A session waiting for its second factor.
+      additionalProperties: false
+      required: [mfa, csrf_token]
+      properties:
+        mfa:
+          type: string
+          enum: [required, enrolment_required]
+        csrf_token:
+          type: string
     Liveness:
       type: object
       additionalProperties: false
