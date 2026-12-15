@@ -26,10 +26,13 @@ type accessSet struct {
 	mu    sync.Mutex
 	limit int
 	seen  map[accessKey]time.Time // pair → expiry of its session
+	// inflight holds a channel per pair whose event is being recorded; it is
+	// closed when the record ends.
+	inflight map[accessKey]chan struct{}
 }
 
 func newAccessSet(limit int) *accessSet {
-	return &accessSet{limit: limit, seen: map[accessKey]time.Time{}}
+	return &accessSet{limit: limit, seen: map[accessKey]time.Time{}, inflight: map[accessKey]chan struct{}{}}
 }
 
 func (s *accessSet) has(session, restaurant uuid.UUID) bool {
@@ -52,23 +55,50 @@ func (s *accessSet) len() int {
 }
 
 // once runs record unless the pair is already marked, and marks the pair when
-// record succeeds. It holds the lock while record runs, so concurrent first
-// requests of one session record one event and a second request never passes
-// before the first one's event is written. First accesses are rare (once per
-// session and restaurant), so the wait is short and rare. A failed record
-// leaves the pair unmarked: the next request tries again.
+// record succeeds. Concurrent first requests of one pair record one event and
+// a second request never passes before the first one's event is written: the
+// first caller records, the others wait for it. The mutex is held only to
+// check and to mark, never while record runs, so a slow database write for
+// one pair does not stall the access check of any other pair. A failed record
+// leaves the pair unmarked and fails only its own request; a waiting request
+// then tries again itself.
 func (s *accessSet) once(session, restaurant uuid.UUID, expires, now time.Time, record func() error) error {
 	k := accessKey{session, restaurant}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.seen[k]; ok {
-		return nil
+	for {
+		s.mu.Lock()
+		if _, ok := s.seen[k]; ok {
+			s.mu.Unlock()
+			return nil
+		}
+		if f, ok := s.inflight[k]; ok {
+			s.mu.Unlock()
+			<-f // the leader finished (marked or failed): look again
+			continue
+		}
+		f := make(chan struct{})
+		s.inflight[k] = f
+		s.mu.Unlock()
+
+		return s.lead(k, f, expires, now, record)
 	}
-	if err := record(); err != nil {
-		return err
-	}
-	s.addLocked(k, expires, now)
-	return nil
+}
+
+// lead runs record for the leader of k and, however it ends (a panic too),
+// clears the in-flight entry and wakes the waiters.
+func (s *accessSet) lead(k accessKey, f chan struct{}, expires, now time.Time, record func() error) (err error) {
+	ok := false
+	defer func() {
+		s.mu.Lock()
+		delete(s.inflight, k)
+		if ok && err == nil {
+			s.addLocked(k, expires, now)
+		}
+		s.mu.Unlock()
+		close(f)
+	}()
+	err = record()
+	ok = true
+	return err
 }
 
 func (s *accessSet) addLocked(k accessKey, expires, now time.Time) {

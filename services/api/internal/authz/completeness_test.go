@@ -112,7 +112,8 @@ func TestRoutesRefuseIncompleteRules(t *testing.T) {
 		{"restaurant rule without {rid}", m, "GET", "/api/restaurants", authz.Rule{Access: authz.Restaurant, Capability: authz.DashboardView}},
 		{"restaurant rule in the admin group", admin, "GET", "/api/restaurants/{rid}", authz.Rule{Access: authz.Restaurant, Capability: authz.DashboardView}},
 		{"internal rule in the app group", m, "GET", "/api/admin/x", authz.Rule{Access: authz.Internal, Capability: authz.AuditView}},
-		{"session rule without a middleware", nil, "GET", "/api/x", authz.Rule{Access: authz.Session}},
+		{"session without reason", m, "POST", "/api/auth/x", authz.Rule{Access: authz.Session}},
+		{"session rule without a middleware", nil, "GET", "/api/x", authz.Rule{Access: authz.Session, Reason: "x"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			defer func() {

@@ -167,19 +167,21 @@ func authRoutes(rs *authz.Routes, cfg authz.Config, enqueue identity.EnqueueAuth
 		Reason: "a session waiting for its second factor can end itself"}, http.HandlerFunc(a.Logout))
 	rs.Handle(http.MethodGet, "/api/auth/session", authz.Rule{Access: authz.PreMFA,
 		Reason: "the dashboard reads whether the session waits for its second factor"}, http.HandlerFunc(a.Session))
-	rs.Handle(http.MethodPost, "/api/auth/password", authz.Rule{Access: authz.Session}, http.HandlerFunc(a.ChangePassword))
+	rs.Handle(http.MethodPost, "/api/auth/password", authz.Rule{Access: authz.Session,
+		Reason: "a user changes their own password: no capability applies"}, http.HandlerFunc(a.ChangePassword))
 	rs.Handle(http.MethodPost, "/api/auth/password-reset", authz.Rule{Access: authz.Public,
 		Reason: "password reset request: the user cannot log in"}, http.HandlerFunc(a.RequestPasswordReset))
 	rs.Handle(http.MethodPost, "/api/auth/invitations/accept", authz.Rule{Access: authz.Public,
 		Reason: "invitation: the emailed token, not a session, authorises it"}, http.HandlerFunc(a.AcceptInvitation))
 	rs.Handle(http.MethodPost, "/api/auth/password-reset/complete", authz.Rule{Access: authz.Public,
 		Reason: "password reset: the emailed token, not a session, authorises it"}, http.HandlerFunc(a.CompletePasswordReset))
-	rs.Handle(http.MethodPut, "/api/auth/me/ui-locale", authz.Rule{Access: authz.Session}, http.HandlerFunc(a.SetUILocale))
+	rs.Handle(http.MethodPut, "/api/auth/me/ui-locale", authz.Rule{Access: authz.Session,
+		Reason: "a user sets their own language: no capability applies"}, http.HandlerFunc(a.SetUILocale))
 	rs.Handle(http.MethodPost, "/api/auth/totp/verify", authz.Rule{Access: authz.PreMFA,
 		Reason: "the second factor completes a session waiting for it"}, http.HandlerFunc(a.Verify))
 	// Internal users enrol before their session is complete (D-09);
 	// restaurant users enrol optionally from a complete session (D-36).
-	enrol := authz.Rule{Access: authz.Session}
+	enrol := authz.Rule{Access: authz.Session, Reason: "a user enrols their own second factor: no capability applies"}
 	if cfg.App == identity.AppAdmin {
 		enrol = authz.Rule{Access: authz.PreMFA, Reason: "an internal user without a factor enrols one at the first login (D-09)"}
 	}

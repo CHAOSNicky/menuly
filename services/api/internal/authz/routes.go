@@ -26,6 +26,7 @@ const (
 	// factor (the TOTP and session endpoints). It needs a Reason.
 	PreMFA
 	// Session needs a session with the second factor completed where required.
+	// It needs a Reason (why no capability applies to the route).
 	Session
 	// Restaurant is Session plus the restaurant {rid} (an active membership,
 	// dashboard access not closed) and a restaurant capability. App group only.
@@ -92,7 +93,7 @@ func NewRoutes(m *Middleware) *Routes {
 
 // Handle declares a route. It panics on a rule that is incomplete or does not
 // fit the group (a programming error, found by any test that builds the
-// table): Public, PreMFA and Loopback need a Reason; Restaurant, Internal and
+// table): Public, PreMFA, Session and Loopback need a Reason; Restaurant, Internal and
 // InternalRestaurant need a known capability of their scope and nothing else
 // takes one; a route on a restaurant has {rid} in its pattern.
 func (rs *Routes) Handle(method, pattern string, rule Rule, h http.Handler) {
@@ -111,11 +112,10 @@ func (rs *Routes) check(rule Rule, pattern string) error {
 	var scope string
 	var app identity.App
 	switch rule.Access {
-	case Public, PreMFA, Loopback:
+	case Public, PreMFA, Session, Loopback:
 		if rule.Reason == "" {
 			return fmt.Errorf("a %v rule needs a reason", rule.Access)
 		}
-	case Session:
 	case Restaurant:
 		scope, app = ScopeRestaurant, identity.AppRestaurant
 	case Internal, InternalRestaurant:
@@ -206,6 +206,8 @@ func (d *groupDispatch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteStatus(w, r, http.StatusNotFound, "not_found")
 		return
 	}
+	// HEAD on a GET route answers 405 on purpose: no route declares HEAD, so
+	// none is served without its access rule.
 	h := methods[r.Method]
 	if h == nil {
 		httpx.WriteStatus(w, r, http.StatusMethodNotAllowed, "method_not_allowed")
