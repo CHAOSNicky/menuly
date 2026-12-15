@@ -540,6 +540,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | 9 TOTP enrolment, verification and recovery codes | done; QR as server-side SVG (`internal/platform/qrsvg`, `boombuler/barcode` v1.1.1); confirm also returns `csrf_token`; task review clean (6 minor, for the final review; one question for the founder in the handoff); `make check` passed | `28796c0` |
 | 10 Email sending and password reset | done; `app_tenant` enqueues only its own `notify.auth_email` job through the RLS policy `auth_email` on `river.river_job`; task review clean (5 minor; two fixed in the follow-up); `make check`, `make migrate`, `make rlscheck`, `make go-vuln` passed; `TestSMTPToMailpit` not run (no Mailpit here) | `1c05e9a` |
 | Round B follow-ups | the founder's password at enrolment for restaurant users; `serve` fails without the auth email queue; `tenant_isolation` on `river.river_job` excludes `notify.auth_email`; review clean (4 minor, for the final review); `make check`, `make migrate`, `make rlscheck` passed; CI green on `2a0e85e` | `1055411`, `7136502`, `2a0e85e` |
+| Reset email limit (D-102) | the founder's limit: at most 3 password reset emails per hour per account, the same `202` over the limit; review clean (4 minor, for the final review); `make check` passed | `2d622ac` |
 
 ## Handoff
 
