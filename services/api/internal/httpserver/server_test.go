@@ -2,17 +2,21 @@ package httpserver
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx/openapitest"
+	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 )
 
@@ -155,4 +159,100 @@ func TestTLSAllowedNotFoundIsAProblem(t *testing.T) {
 		}
 		openapitest.Check(t, req, rec)
 	}
+}
+
+// groupRoutes is a route table with one public route per dashboard group and
+// a restaurant route; no database is needed, since a request outside its
+// group never reaches the access middleware.
+func groupRoutes() Routes {
+	cfg := authz.Config{Domain: "menuly.co.in"}
+	cfg.App = identity.AppRestaurant
+	app := authz.NewRoutes(authz.NewMiddleware(cfg))
+	cfg.App = identity.AppAdmin
+	admin := authz.NewRoutes(authz.NewMiddleware(cfg))
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	app.Handle(http.MethodGet, "/api/auth/ping", authz.Rule{Access: authz.Public, Reason: "test"}, ok)
+	app.Handle(http.MethodGet, "/api/restaurants/{rid}", authz.Rule{Access: authz.Restaurant, Capability: authz.DashboardView}, ok)
+	admin.Handle(http.MethodGet, "/api/auth/ping", authz.Rule{Access: authz.Public, Reason: "test"}, ok)
+	admin.Handle(http.MethodGet, "/api/admin/ping", authz.Rule{Access: authz.Public, Reason: "test"}, ok)
+	admin.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/ping", authz.Rule{Access: authz.InternalRestaurant, Capability: authz.AuditView}, ok)
+	return Routes{Domain: "menuly.co.in", App: app, Admin: admin}
+}
+
+func serveHost(t *testing.T, method, host, path string, hdr map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), method, path, nil)
+	req.Host = host
+	for k, v := range hdr {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	Handler(discard, health.New(discard, time.Second), groupRoutes()).ServeHTTP(rec, req)
+	return rec
+}
+
+func TestRouteOutsideGroupIs404(t *testing.T) {
+	rid := "00000000-0000-7000-8000-0000000000a1"
+	for _, c := range []struct {
+		method, host, path string
+		want               int
+	}{
+		{http.MethodGet, "app.menuly.co.in", "/api/auth/ping", http.StatusNoContent},
+		{http.MethodGet, "admin.menuly.co.in", "/api/auth/ping", http.StatusNoContent},
+		{http.MethodGet, "admin.menuly.co.in", "/api/admin/ping", http.StatusNoContent},
+		{http.MethodGet, "app.menuly.co.in", "/api/admin/ping", http.StatusNotFound},
+		{http.MethodPost, "app.menuly.co.in", "/api/admin/restaurants/" + rid + "/ping", http.StatusNotFound},
+		{http.MethodDelete, "app.menuly.co.in", "/api/admin/restaurants/" + rid + "/ping", http.StatusNotFound},
+		{http.MethodGet, "admin.menuly.co.in", "/api/restaurants/" + rid, http.StatusNotFound},
+		{http.MethodPost, "app.menuly.co.in", "/api/auth/ping", http.StatusMethodNotAllowed},
+		{http.MethodGet, "evil.example", "/api/auth/ping", http.StatusNotFound},
+		{http.MethodGet, "app.menuly.co.in", "/api/unknown", http.StatusNotFound},
+	} {
+		rec := serveHost(t, c.method, c.host, c.path, nil)
+		if rec.Code != c.want {
+			t.Errorf("%s %s%s = %d, want %d", c.method, c.host, c.path, rec.Code, c.want)
+		}
+		if c.want >= 400 && rec.Header().Get("Content-Type") != "application/problem+json" {
+			t.Errorf("%s %s%s: content type %q", c.method, c.host, c.path, rec.Header().Get("Content-Type"))
+		}
+	}
+}
+
+func TestAdminAPIFromRestaurantHostOrApexIs404(t *testing.T) {
+	for _, host := range []string{"abc.menuly.co.in", "menuly.co.in", "127.0.0.1:8080", "admin.menuly.co.in.evil.com"} {
+		for _, path := range []string{"/api/admin/ping", "/api/auth/ping", "/api/admin/restaurants/00000000-0000-7000-8000-0000000000a1/ping"} {
+			for _, method := range []string{http.MethodGet, http.MethodPost} {
+				rec := serveHost(t, method, host, path, map[string]string{"X-Forwarded-Host": "admin.menuly.co.in"})
+				if rec.Code != http.StatusNotFound || code(t, rec) != "not_found" {
+					t.Errorf("%s %s%s = %d %q, want 404 not_found", method, host, path, rec.Code, code(t, rec))
+				}
+			}
+		}
+	}
+}
+
+func TestNoCORSHeaders(t *testing.T) {
+	for _, origin := range []string{"https://abc.menuly.co.in", "https://menuly.co.in", "null", "https://evil.example", "https://app.menuly.co.in"} {
+		for _, method := range []string{http.MethodOptions, http.MethodGet} {
+			for _, host := range []string{"app.menuly.co.in", "admin.menuly.co.in"} {
+				rec := serveHost(t, method, host, "/api/auth/ping", map[string]string{
+					"Origin": origin, "Access-Control-Request-Method": "POST",
+				})
+				for name := range rec.Header() {
+					if strings.HasPrefix(strings.ToLower(name), "access-control-") {
+						t.Errorf("%s %s with Origin %s: header %s", method, host, origin, name)
+					}
+				}
+			}
+		}
+	}
+}
+
+func code(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	var p struct {
+		Code string `json:"code"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &p)
+	return p.Code
 }

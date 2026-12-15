@@ -70,6 +70,10 @@ func loggerFrom(r *http.Request) *slog.Logger {
 
 type loggerKey struct{}
 
+// Logger returns the request logger: its lines carry the request ID and the
+// user and restaurant the access middleware put in the context.
+func Logger(r *http.Request) *slog.Logger { return loggerFrom(r) }
+
 // WriteStatus writes a problem for a status that has no application error
 // kind, such as 503, with a fixed code.
 func WriteStatus(w http.ResponseWriter, r *http.Request, status int, code string) {

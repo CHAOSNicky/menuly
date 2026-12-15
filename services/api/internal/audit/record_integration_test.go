@@ -212,7 +212,7 @@ func TestRecordTenantEvents(t *testing.T) {
 	target := uuid.MustParse("00000000-0000-7000-8000-0000000000d1")
 	actx := audit.WithActor(ctx, audit.Actor{Kind: "restaurant", UserID: user, Role: "owner", DeviceClass: "mobile"})
 	actx = audit.WithSource(actx, "restaurant")
-	err = db.InTenantTx(actx, d.Pools.Tenant, db.TenantScope{RestaurantID: rid}, func(tx pgx.Tx) error {
+	err = db.InTenantTx(actx, d.Pools.Tenant, db.Scope{RestaurantID: rid}, func(tx pgx.Tx) error {
 		_, err := reg.Record(actx, tx, audit.Event{
 			Name: "thing.created", RestaurantID: rid, TargetType: "thing", TargetID: target,
 			Channel: "in_app_save_and_approve", Payload: map[string]any{"n": 1},

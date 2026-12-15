@@ -138,8 +138,8 @@ request
      · no access → 404
  → capability check, e.g. catalog.price.update, content.approve, publishing.publish
  → handler → service (invariants, state machines) → store
-     · stores require a TenantScope value
-     · SET LOCAL app.restaurant_id inside the transaction; RLS enforces it
+     · stores require a db.Scope value (restaurant, user, internal access mode)
+     · SET LOCAL app.restaurant_id, app.user_id and app.internal_access (each when set) inside the transaction; RLS enforces it
  → domain event written in the same transaction (doc 09)
 ```
 
@@ -153,7 +153,7 @@ request
 | Layer | Control |
 |---|---|
 | 1 | Access middleware from DB state, never from client-supplied IDs |
-| 2 | Typed `TenantScope` required by tenant stores |
+| 2 | Typed `db.Scope` required by tenant stores |
 | 3 | PostgreSQL RLS (`FORCE ROW LEVEL SECURITY`) keyed on `app.restaurant_id` |
 | 4 | Composite foreign keys `(restaurant_id, id)` |
 | 5 | Public API reads only the current public snapshot, QR codes and slug history, through the separate `app_public` role (RLS applies, no BYPASSRLS). The restaurant is resolved from the slug in the path, which must match the viewer host (§7.3) |

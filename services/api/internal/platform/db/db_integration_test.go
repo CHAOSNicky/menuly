@@ -134,7 +134,7 @@ func TestEnsureRolesTakesOverGooseTable(t *testing.T) {
 func TestInTenantTxRejectsNil(t *testing.T) {
 	d := dbtest.New(t)
 	called := false
-	err := db.InTenantTx(context.Background(), d.Pools.Tenant, db.TenantScope{}, func(pgx.Tx) error {
+	err := db.InTenantTx(context.Background(), d.Pools.Tenant, db.Scope{}, func(pgx.Tx) error {
 		called = true
 		return nil
 	})
@@ -147,11 +147,64 @@ func TestInTenantTxSetsRestaurant(t *testing.T) {
 	d := dbtest.New(t)
 	id := uuid.MustParse("00000000-0000-7000-8000-00000000000a")
 	var got string
-	err := db.InTenantTx(context.Background(), d.Pools.Tenant, db.TenantScope{RestaurantID: id}, func(tx pgx.Tx) error {
+	err := db.InTenantTx(context.Background(), d.Pools.Tenant, db.Scope{RestaurantID: id}, func(tx pgx.Tx) error {
 		return tx.QueryRow(context.Background(), `SELECT current_setting('app.restaurant_id')`).Scan(&got)
 	})
 	if err != nil || got != id.String() {
 		t.Fatalf("got %q, err %v", got, err)
+	}
+}
+
+// Only the non-zero fields of the scope are set; the others stay unset (the
+// policies keyed on them see nothing).
+func TestInTenantTxSetsOnlyGivenFields(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+	user := uuid.MustParse("00000000-0000-7000-8000-00000000000b")
+	rest := uuid.MustParse("00000000-0000-7000-8000-00000000000a")
+	read := func(scope db.Scope) (restaurant, userID, access string) {
+		t.Helper()
+		err := db.InTenantTx(ctx, d.Pools.Tenant, scope, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT coalesce(current_setting('app.restaurant_id', true), ''),
+				coalesce(current_setting('app.user_id', true), ''),
+				coalesce(current_setting('app.internal_access', true), '')`).Scan(&restaurant, &userID, &access)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return restaurant, userID, access
+	}
+	if r, u, a := read(db.Scope{UserID: user}); r != "" || u != user.String() || a != "" {
+		t.Errorf("user only: %q %q %q", r, u, a)
+	}
+	if r, u, a := read(db.Scope{UserID: user, InternalAccess: db.InternalAccessAssigned}); r != "" || u != user.String() || a != "assigned_restaurants" {
+		t.Errorf("internal: %q %q %q", r, u, a)
+	}
+	if r, u, a := read(db.Scope{RestaurantID: rest, UserID: user}); r != rest.String() || u != user.String() || a != "" {
+		t.Errorf("both: %q %q %q", r, u, a)
+	}
+	// The settings are local to the transaction.
+	if r, u, a := read(db.Scope{RestaurantID: rest}); r != rest.String() || u != "" || a != "" {
+		t.Errorf("restaurant only: %q %q %q", r, u, a)
+	}
+}
+
+func TestInTenantTxRejectsBadInternalAccess(t *testing.T) {
+	d := dbtest.New(t)
+	user := uuid.MustParse("00000000-0000-7000-8000-00000000000b")
+	for _, scope := range []db.Scope{
+		{InternalAccess: db.InternalAccessAll},
+		{RestaurantID: user, InternalAccess: db.InternalAccessAll},
+		{UserID: user, InternalAccess: "everything"},
+	} {
+		called := false
+		err := db.InTenantTx(context.Background(), d.Pools.Tenant, scope, func(pgx.Tx) error {
+			called = true
+			return nil
+		})
+		if !errors.Is(err, db.ErrEmptyScope) || called {
+			t.Errorf("%+v: err = %v, called = %v", scope, err, called)
+		}
 	}
 }
 

@@ -222,7 +222,7 @@ func TestTenantInsertsPlatformEvent(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("platform event without a restaurant: %v", err)
 	}
-	if err := db.InTenantTx(ctx, d.Pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+	if err := db.InTenantTx(ctx, d.Pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, platformEvent, uuid.New())
 		return err
 	}); err != nil {
@@ -235,7 +235,7 @@ func TestTenantInsertsPlatformEvent(t *testing.T) {
 	})
 	wantState(t, err, "42501")
 	// A platform event is write-only for the tenant role: it is not readable.
-	if err := db.InTenantTx(ctx, d.Pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+	if err := db.InTenantTx(ctx, d.Pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `SELECT 1 FROM audit_logs`)
 		return err
 	}); sqlState(err) != "42501" {

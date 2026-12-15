@@ -43,13 +43,12 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
+	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/jobs"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/buildinfo"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/logging"
-	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
-	"github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
 	"github.com/chaosnicky/menuly/services/api/migrations"
 )
 
@@ -150,10 +149,13 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 
 	h := health.New(logger, readinessTimeout, checks...)
-	var routes httpserver.Routes
-	if pools != nil {
-		routes.TLSAllowed = tenancy.NewTLSAllowed(cfg.Domain, store.New(pools.Public), logger)
-	}
+	routes := httpserver.APIRoutes(httpserver.Deps{
+		Config:   cfg,
+		Pools:    pools,
+		Keys:     identity.DeriveKeys(cfg.SessionKey, cfg.TOTPKey),
+		Sessions: &identity.Sessions{},
+		Logger:   logger,
+	})
 	srv := httpserver.New(cfg.HTTPAddr, logger, h, routes)
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.HTTPAddr)
 	if err != nil {
