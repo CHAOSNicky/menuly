@@ -23,7 +23,7 @@
 - Restaurant routes answer **404** when the user has no access to the restaurant and **403** when the user has access but lacks the capability (PRD E1 AC). Unauthenticated → 401; a session waiting for its second factor → 401 with code `mfa_required` (except the TOTP and session endpoints).
 - Every new endpoint is in `services/api/openapi/openapi.yaml`, and every handler test checks its responses with `openapitest.Check`.
 - Every new domain event is registered in `internal/audit/events.go` with a closed schema (doc 09 §4.1) and recorded in the transaction of the change it describes.
-- Every new dashboard string exists in English and Kannada; the founder writes the Kannada (D-28). Emails are in English only (D-103).
+- Every new dashboard string exists in English and Kannada; Claude writes the Kannada (D-28, D-104). Emails are in English only (D-103).
 - Job args hold IDs only (T4 design notes). Jobs are idempotent: a test runs each job twice.
 - Migrations are expand-only and keep the T4 release working until the switch (D-75).
 - Never touch `.github/workflows/release.yml` or `deploy.yml`; no `tofu apply`, no AWS commands, no deploy. The new `.github/workflows/browser.yml` pins every action to a commit SHA.
@@ -462,8 +462,8 @@ Rounds for the build (one round per session context, `/handoff` between rounds):
 **Interfaces:**
 - Produces: `AuthGate({app, children})`: reads `GET /api/auth/session`; routes to login, TOTP verify or enrolment as `mfa` says; renders children when signed in. The screens read the token from `location.hash` and clear it from the address bar with `history.replaceState` before the request.
 - [ ] **Step 1: failing tests** (Vitest + Testing Library): login error shows one generic message; the throttled message; TOTP enrolment shows the QR and the secret and requires a confirmed code; recovery codes are shown once with a "I have stored them" confirmation; the invitation screen asks for a password only for a new user; the reset screen enforces 10–128 characters before sending; the language switch calls `PUT /api/auth/me/ui-locale` and re-renders in Kannada; `the token is removed from the URL hash`.
-  - `kannada.test.ts`: every `kn` value differs from its `en` value, except an allow-list of brand and format strings (`Menuly`, codes) (emails are English only, D-103, so there is no Kannada email test). It is added **with the founder's Kannada** (D-28); until then the `kn` values copy the English text and the step cannot close.
-- [ ] **Step 2–4:** `pnpm check` → PASS. The English strings go to the founder in one list; the Kannada lands in this task's last commit.
+  - `kannada.test.ts`: every `kn` value differs from its `en` value, except an allow-list of brand and format strings (`Menuly`, codes) (emails are English only, D-103, so there is no Kannada email test). It is added with the Kannada that Claude writes (D-28, D-104).
+- [ ] **Step 2–4:** `pnpm check` → PASS. Claude writes the Kannada in this task.
 - [ ] **Step 5:** commit `feat(web): login, 2FA, reset and invitation screens in both dashboards`; push.
 
 ### Task 18: Local HTTPS front, Playwright journeys and the browser workflow
@@ -514,7 +514,7 @@ Rounds for the build (one round per session context, `/handoff` between rounds):
 | Platform Owner recovery (D-50) | Task 13 tests; procedure in `infra/README.md`; rehearsal in T14 (not run) |
 | Roles and capabilities seeded (D-41, D-41a) | Task 4 tests |
 | Internal access policy `all_restaurants` | `TestInternalReadFollowsAccessMode`, `TestRestaurantAccess` |
-| `i18n` with English and Kannada and a per-user UI language | Task 16 and 17 tests, `kannada.test.ts` with the founder's Kannada; journey `ui-language` |
+| `i18n` with English and Kannada and a per-user UI language | Task 16 and 17 tests, `kannada.test.ts` with Claude's Kannada; journey `ui-language` |
 | Isolation and permission suites green | `TestPermissionSuite`, `TestIsolationSuite`, `TestEveryRouteHasARule`, Task 3 isolation tests, `TestOtherRestaurantMemberIs404` |
 | Caddy log without query string and client IP | `check.sh` assertions (Task 1) |
 | Worker and migration env files without the API's keys | `test-menuly-env.sh` (Task 1) |

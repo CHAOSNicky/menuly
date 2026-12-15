@@ -167,7 +167,7 @@ Everything below is short, written in one tooling session that works in the phas
 3. Workflow: Superpowers with the Menuly settings of §2.1; test first; evidence before "done"; small changes take the short path of §4.
 4. Commands: the `make` targets and `pnpm` scripts, and which to run at each verification level (§5).
 5. The Definition of Done (§5), short.
-6. Gotchas: the Go toolchain comes from `services/api/go.mod`; pnpm's release age and install-script allowlist; every new dashboard string in English and Kannada (the founder writes the Kannada, D-28); document style (status labels, current state only, no history wording).
+6. Gotchas: the Go toolchain comes from `services/api/go.mod`; pnpm's release age and install-script allowlist; every new dashboard string in English and Kannada (Claude writes the Kannada, D-28, D-104); document style (status labels, current state only, no history wording).
 7. Sessions: one cloud session per step; `/start <step>` at the start of each phase; `/handoff`, a push and `/clear` at its end (§6).
 8. Efficiency: the rules of §6.8.
 
@@ -297,7 +297,7 @@ A check that was not run is reported as "not run", never as passed.
 
 **Each task:** for a code change, a failing test was written first and now passes; the end-of-task checks pass; no new lint suppression without a one-line reason; the change is committed and pushed, and the plan file's progress is updated. When CI fails on a push, the fix comes before the next new task.
 
-**Each step:** doc 06's exit check is met and its evidence (test names, CI run) is recorded in the plan file; migrations, OpenAPI, isolation and permission tests, domain events and documents are updated (doc 06 §1); every new dashboard screen has English and Kannada strings and the founder has reviewed the Kannada (D-28); the review phase is complete, with its final full run; CI is green; doc 00 §0 and doc 06 are updated.
+**Each step:** doc 06's exit check is met and its evidence (test names, CI run) is recorded in the plan file; migrations, OpenAPI, isolation and permission tests, domain events and documents are updated (doc 06 §1); every new dashboard screen has English and Kannada strings with the Kannada written by Claude (D-28, D-104); the review phase is complete, with its final full run; CI is green; doc 00 §0 and doc 06 are updated.
 
 ## 6. Sessions without context loss
 

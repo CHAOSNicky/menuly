@@ -264,7 +264,7 @@ Testing strategy: [`06-implementation-plan.md`](06-implementation-plan.md) §3. 
 - **Inputs from the founder:** screenshots of the two pre-pilot templates (T10).
 - **Before scaling (D-96):** legal review, photography agreement, allergen check, final retention, entity name.
 
-Consequences to keep in view: pilot restaurants pause automatically at day 30 unless a subscription is recorded; Kannada dashboards add UI-string work to every dashboard step, written and reviewed by the founder (D-28); offers add a scheduled re-render job and an offers section (D-20).
+Consequences to keep in view: pilot restaurants pause automatically at day 30 unless a subscription is recorded; Kannada dashboards add UI-string work to every dashboard step, written by Claude (D-28, D-104); offers add a scheduled re-render job and an offers section (D-20).
 
 ## 23. Product guardrails
 1. Not an ordering platform: no cart, checkout, food-order payment or POS integration.

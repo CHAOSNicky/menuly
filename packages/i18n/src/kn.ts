@@ -1,10 +1,9 @@
 import type { en } from "./en";
 
-// Kannada UI strings. The founder writes the Kannada (D-28): a value that starts
-// with "TODO-KN: " is an English placeholder waiting for the founder's text.
+// Kannada UI strings, written by Claude (D-28, D-104).
 export const kn: Record<keyof typeof en, string> = {
-  "language.label": "TODO-KN: Language",
+  "language.label": "ಭಾಷೆ",
   "language.name.en": "ಇಂಗ್ಲಿಷ್",
   "language.name.kn": "ಕನ್ನಡ",
-  "language.switch_to": "TODO-KN: Switch language to {language}",
+  "language.switch_to": "ಭಾಷೆಯನ್ನು {language} ಗೆ ಬದಲಾಯಿಸಿ",
 };

@@ -9,7 +9,7 @@
 
 ## 1. Thin-release steps in dependency order
 
-Each step lists what it depends on, the decisions and gates it relies on, and its exit check. Both dashboards ship English and Kannada UI strings from T5 onward (D-28): every new dashboard screen adds both string sets; the founder writes and reviews the Kannada strings. Every step ships with migrations, OpenAPI updates, tests (including isolation and permission tests for new endpoints), domain events (doc 09) and documentation.
+Each step lists what it depends on, the decisions and gates it relies on, and its exit check. Both dashboards ship English and Kannada UI strings from T5 onward (D-28): every new dashboard screen adds both string sets; Claude writes the Kannada strings (D-104). Every step ships with migrations, OpenAPI updates, tests (including isolation and permission tests for new endpoints), domain events (doc 09) and documentation.
 
 | Step | Name | Depends on | Decisions and gates | Exit check |
 |---|---|---|---|---|
