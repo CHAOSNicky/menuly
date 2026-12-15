@@ -557,7 +557,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
   - Caddy's `query` filter only deletes named parameters; the query string is removed with a `regexp` filter on `request>uri`. Global options cannot import a snippet, so the global `log` repeats the filter.
   - `menuly-env` reads `MENULY_ETC_DIR` and `MENULY_ENV_OWNER` only for its test; CI runs `infra-check` as a non-root user, so the owner assertion runs only as root.
   - The local cluster stops after a container restart: `sudo pg_ctlcluster 16 main start`.
-- **Lessons (for the founder to approve):**
-  - Rule (`.claude/rules/testing.md` or CLAUDE.md "Each task"): run `make check` (it includes `sqlc-check`) before each task's commit, not only `go test` and lint.
+- **Lessons (approved by the founder, added to `CLAUDE.md` and `REVIEW.md` item 2):**
+  - `CLAUDE.md` "End of each task": run `make check` (it includes `sqlc-check`) before each task's commit, not only `go test` and lint.
   - `REVIEW.md` line: a change that names a role or grants a capability cites the register entry (D-41, D-41a, D-101) and keeps doc 04 §6 and `authz.SystemRoles` in step.
 - **Next action:** `/clear`, then `/start T5` for build round B (Tasks 5–10) on Opus at `medium` with Sonnet implementer subagents.

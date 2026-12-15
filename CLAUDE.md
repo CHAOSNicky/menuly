@@ -46,7 +46,7 @@ Test first. Evidence before "done": a check that was not run is reported as "not
 | When                   | Run                                                                                                                                        |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | During a task          | The tests of the code being changed                                                                                                        |
-| End of each task       | Those tests, format and lint; commit and push (CI runs the full suite)                                                                     |
+| End of each task       | `make check` (it includes `sqlc-check`), then commit and push                                                                              |
 | End of the build phase | `make check`; for database changes `make migrate` and `make rlscheck` on the local stack; from T5 the Playwright journeys the step touches |
 | After review fixes     | One final full run; CI green                                                                                                               |
 
