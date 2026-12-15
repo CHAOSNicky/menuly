@@ -50,6 +50,26 @@ describe("login", () => {
     }
   });
 
+  it("shows the paused notice when the restaurant's dashboard access is closed", async () => {
+    const { client } = scripted({
+      "GET /api/auth/session": unauthenticated,
+      "POST /api/auth/login": problem(403, "restaurant_access_closed"),
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        {home}
+      </AuthGate>,
+      "/login",
+    );
+    await screen.findByRole("heading", { name: "Log in" });
+    type("Email", "owner@example.test");
+    type("Password", "CHANGE_ME_password");
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Dashboard access for your restaurant is closed. Contact Menuly support.",
+    );
+  });
+
   it("shows the throttled message", async () => {
     const { client } = scripted({
       "GET /api/auth/session": unauthenticated,
@@ -390,6 +410,60 @@ describe("invitation", () => {
       token: "CHANGE_ME_invite",
       ui_locale: "en",
     });
+  });
+});
+
+describe("invitation, existing account ticked by mistake", () => {
+  it("unticks the box and asks for a password when the API says a new user needs one", async () => {
+    window.history.replaceState(null, "", "/invite#token=CHANGE_ME_invite");
+    const { client } = scripted({
+      "GET /api/auth/session": unauthenticated,
+      "POST /api/auth/invitations/accept": problem(400, "invalid_request"),
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        {home}
+      </AuthGate>,
+      "/invite",
+    );
+    await screen.findByRole("heading", { name: "Accept your invitation" });
+    fireEvent.click(screen.getByLabelText("I already have a Menuly account"));
+    fireEvent.click(screen.getByRole("button", { name: "Accept invitation" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Choose a password for your new account.",
+    );
+    expect(screen.getByLabelText("Password")).toBeDefined();
+    expect(
+      (screen.getByLabelText("I already have a Menuly account") as HTMLInputElement).checked,
+    ).toBe(false);
+  });
+});
+
+describe("logout from the closed screen", () => {
+  it("sends the session token that the closed answer carried", async () => {
+    const { client, seen } = scripted({
+      "GET /api/auth/session": {
+        ...problem(403, "restaurant_access_closed"),
+        body: {
+          type: "about:blank",
+          title: "Forbidden",
+          status: 403,
+          code: "restaurant_access_closed",
+          csrf_token: "CHANGE_ME_real_token",
+        },
+      },
+      "POST /api/auth/logout": { status: 204 },
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        {home}
+      </AuthGate>,
+      "/",
+    );
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Log out" }));
+    await waitFor(() => expect(seen.some((s) => s.path === "/api/auth/logout")).toBe(true));
+    expect(seen.find((s) => s.path === "/api/auth/logout")?.csrf).toBe("CHANGE_ME_real_token");
   });
 });
 

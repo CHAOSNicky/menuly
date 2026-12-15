@@ -24,6 +24,9 @@ type Problem struct {
 	Detail    string            `json:"detail,omitempty"`
 	RequestID string            `json:"request_id,omitempty"`
 	Errors    map[string]string `json:"errors,omitempty"`
+	// CSRFToken is set only by the closed-access answer of GET /api/auth/session,
+	// so the page can still log out (doc 03 §12).
+	CSRFToken string `json:"csrf_token,omitempty"`
 }
 
 var kindStatus = map[apperr.Kind]int{
@@ -78,4 +81,11 @@ func Logger(r *http.Request) *slog.Logger { return loggerFrom(r) }
 // kind, such as 503, with a fixed code.
 func WriteStatus(w http.ResponseWriter, r *http.Request, status int, code string) {
 	writeProblem(w, r, Problem{Status: status, Code: code})
+}
+
+// WriteStatusWithCSRF is WriteStatus for a session request that is answered with
+// an error but still holds a live session: the body carries the session's CSRF
+// token so that the page can log out.
+func WriteStatusWithCSRF(w http.ResponseWriter, r *http.Request, status int, code, csrfToken string) {
+	writeProblem(w, r, Problem{Status: status, Code: code, CSRFToken: csrfToken})
 }

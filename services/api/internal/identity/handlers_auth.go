@@ -316,11 +316,12 @@ func (h *AuthHandlers) Session(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	csrf := CSRFToken(h.Keys, sess.ID)
 	if sc.closed() {
-		httpx.WriteStatus(w, r, http.StatusForbidden, "restaurant_access_closed")
+		// The session is live: the token lets the page log out.
+		httpx.WriteStatusWithCSRF(w, r, http.StatusForbidden, "restaurant_access_closed", csrf)
 		return
 	}
-	csrf := CSRFToken(h.Keys, sess.ID)
 	if (h.App == AppAdmin || u.FactorEnrolled) && !sess.MFAVerified {
 		mfa := MFARequired
 		if !u.FactorEnrolled {

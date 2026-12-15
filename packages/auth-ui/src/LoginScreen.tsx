@@ -16,10 +16,16 @@ export function LoginScreen() {
   const [password, setPassword] = useState("");
   const { busy, error, submit } = useAction(async () => {
     const uiLocale = storedLocale();
-    const { data, response } = await client.POST("/api/auth/login", {
+    const {
+      data,
+      response,
+      error: problem,
+    } = await client.POST("/api/auth/login", {
       body: { email, password, ...(uiLocale ? { ui_locale: uiLocale } : {}) },
     });
     if (response.status === 429) return "auth.error.throttled";
+    // The server sends this only after a correct password, so it reveals no account.
+    if (problem?.code === "restaurant_access_closed") return "auth.error.access_closed";
     // One message for every other refusal: no account enumeration.
     if (!data) return response.status >= 500 ? "auth.error.generic" : "auth.login.error";
     // After login the user's stored setting wins.

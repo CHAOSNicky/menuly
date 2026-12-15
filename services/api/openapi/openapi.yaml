@@ -201,7 +201,8 @@ paths:
         capabilities, and their internal roles and capabilities. A session
         waiting for its second factor gets only `mfa` and `csrf_token`. A
         restaurant user whose every restaurant has closed dashboard access gets
-        403 `restaurant_access_closed`.
+        403 `restaurant_access_closed`; that answer's body carries the
+        session's `csrf_token`, so the page can still log out.
       tags: [auth]
       security:
         - appSession: []
@@ -1207,6 +1208,9 @@ components:
         request_id:
           type: string
           description: The X-Request-Id of the request, for support.
+        csrf_token:
+          type: string
+          description: Only on the 403 `restaurant_access_closed` of `GET /api/auth/session`; the session's CSRF token.
         errors:
           type: object
           description: Field name to error code, for validation errors.

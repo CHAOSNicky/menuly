@@ -67,6 +67,7 @@ export const kn: Record<keyof typeof en, string> = {
   "auth.invite.title": "ನಿಮ್ಮ ಆಹ್ವಾನವನ್ನು ಸ್ವೀಕರಿಸಿ",
   "auth.invite.name_label": "ನಿಮ್ಮ ಹೆಸರು (ಐಚ್ಛಿಕ)",
   "auth.invite.existing": "ನನಗೆ ಈಗಾಗಲೇ Menuly ಖಾತೆ ಇದೆ",
+  "auth.invite.password_needed": "ನಿಮ್ಮ ಹೊಸ ಖಾತೆಗೆ ಪಾಸ್‌ವರ್ಡ್ ಆಯ್ಕೆಮಾಡಿ.",
   "auth.invite.submit": "ಆಹ್ವಾನ ಸ್ವೀಕರಿಸಿ",
   "auth.invite.done_new": "ನಿಮ್ಮ ಖಾತೆ ಸಿದ್ಧವಾಗಿದೆ. ಮುಂದುವರಿಸಲು ಲಾಗಿನ್ ಮಾಡಿ.",
   "auth.invite.done_existing": "ಆಹ್ವಾನವನ್ನು ಸ್ವೀಕರಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಈಗಿರುವ ಪಾಸ್‌ವರ್ಡ್‌ನೊಂದಿಗೆ ಲಾಗಿನ್ ಮಾಡಿ.",

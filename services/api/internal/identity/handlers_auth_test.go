@@ -678,7 +678,16 @@ func TestClosedAccessEndsExistingSession(t *testing.T) {
 	e.exec(`UPDATE restaurants SET dashboard_access = 'none', dashboard_access_reason = 'churned', status = 'churned', churned_at = now(), churn_reason = 'test' WHERE id = $1`, authRestA)
 	expect(t, "one restaurant closed", e.send(c, http.MethodGet, "/api/auth/session", nil), http.StatusOK, "")
 	e.exec(`UPDATE restaurants SET dashboard_access = 'none', dashboard_access_reason = 'paid_lapse' WHERE id = $1`, authRestB)
-	expect(t, "every restaurant closed", e.send(c, http.MethodGet, "/api/auth/session", nil), http.StatusForbidden, "restaurant_access_closed")
+	rec = e.send(c, http.MethodGet, "/api/auth/session", nil)
+	expect(t, "every restaurant closed", rec, http.StatusForbidden, "restaurant_access_closed")
+	// The closed answer carries the session's CSRF token, so the page can log out.
+	var closed struct {
+		CSRFToken string `json:"csrf_token"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &closed); err != nil || closed.CSRFToken != c.csrf {
+		t.Fatalf("closed answer csrf_token = %q, want the session token", closed.CSRFToken)
+	}
+	expect(t, "logout from the closed screen", e.send(c, http.MethodPost, "/api/auth/logout", nil), http.StatusNoContent, "")
 }
 
 func TestPasswordChangeRevokesOtherSessions(t *testing.T) {

@@ -38,6 +38,11 @@ export function InvitationAcceptScreen() {
       return null;
     }
     if (problem?.code === "invalid_token") return "auth.token.invalid";
+    if (problem?.code === "invalid_request" && existing) {
+      // A new user sent no password: show the field again.
+      setExisting(false);
+      return "auth.invite.password_needed";
+    }
     if (response.status === 422) return "auth.error.password_length";
     return errorKey(response.status);
   });

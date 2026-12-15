@@ -139,7 +139,8 @@ export interface paths {
          *     capabilities, and their internal roles and capabilities. A session
          *     waiting for its second factor gets only `mfa` and `csrf_token`. A
          *     restaurant user whose every restaurant has closed dashboard access gets
-         *     403 `restaurant_access_closed`.
+         *     403 `restaurant_access_closed`; that answer's body carries the
+         *     session's `csrf_token`, so the page can still log out.
          */
         get: operations["getAuthSession"];
         put?: never;
@@ -575,6 +576,8 @@ export interface components {
             detail?: string;
             /** @description The X-Request-Id of the request, for support. */
             request_id?: string;
+            /** @description Only on the 403 `restaurant_access_closed` of `GET /api/auth/session`; the session's CSRF token. */
+            csrf_token?: string;
             /** @description Field name to error code, for validation errors. */
             errors?: {
                 [key: string]: string;

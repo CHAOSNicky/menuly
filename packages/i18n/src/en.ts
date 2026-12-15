@@ -67,6 +67,7 @@ export const en = {
   "auth.invite.title": "Accept your invitation",
   "auth.invite.name_label": "Your name (optional)",
   "auth.invite.existing": "I already have a Menuly account",
+  "auth.invite.password_needed": "Choose a password for your new account.",
   "auth.invite.submit": "Accept invitation",
   "auth.invite.done_new": "Your account is ready. Log in to continue.",
   "auth.invite.done_existing": "Invitation accepted. Log in with your existing password.",

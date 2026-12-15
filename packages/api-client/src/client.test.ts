@@ -44,6 +44,29 @@ describe("api client", () => {
     expect(seen[4]?.headers.get("X-Menuly-CSRF")).toBe("CHANGE_ME_token_2");
   });
 
+  it("takes csrf_token from a problem+json body (paused restaurant, GET /api/auth/session)", async () => {
+    const seen: Request[] = [];
+    const fetch = (async (input: Request) => {
+      seen.push(input.clone());
+      return input.method === "GET"
+        ? new Response(
+            JSON.stringify({
+              type: "about:blank",
+              title: "Forbidden",
+              status: 403,
+              code: "restaurant_access_closed",
+              csrf_token: "CHANGE_ME_token_closed",
+            }),
+            { status: 403, headers: { "Content-Type": "application/problem+json" } },
+          )
+        : new Response(null, { status: 204 });
+    }) as typeof globalThis.fetch;
+    const client = createClient({ baseUrl: "https://app.menuly.localhost", fetch });
+    await client.GET("/api/auth/session");
+    await client.POST("/api/auth/logout");
+    expect(seen[1]?.headers.get("X-Menuly-CSRF")).toBe("CHANGE_ME_token_closed");
+  });
+
   it("client never sends a token in the URL", async () => {
     const { seen, fetch } = recorder([{ csrf_token: "CHANGE_ME_token_1" }, {}]);
     const client = createClient({ baseUrl: "https://app.menuly.localhost", fetch });
