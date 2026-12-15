@@ -536,6 +536,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | 6 Sessions and cookies | done; `Lookup` bound to the app, `Rotate` only on a live session; the revoke reason goes in `auth.session_revoked`, not a column; task review clean after 1 fix round (4 minor, for the final review); `make check` passed | `7cbc3df`, `ab9f7e0` |
 | 7 Host groups, client IP, CSRF and access middleware | done; `db.Scope` replaces `TenantScope`; `dashboard_access = 'none'` refuses, `read_only` passes; permission and isolation suites run over the route table plus test-only probe routes; task review clean after 1 fix round (8 minor, for the final review); `make check` passed | `82fe852`, `6cc99f7` |
 | 8 Login, logout, session and UI language | done; D-100 lock lasts 15 min from the failure that reaches the limit; each attempt is reserved under a per-key advisory lock before Argon2id; task review clean after 1 fix round (6 minor, for the final review); `make check` and `make rlscheck` passed | `122580f`, `7ade460` |
+| 9 TOTP enrolment, verification and recovery codes | done; QR as server-side SVG (`internal/platform/qrsvg`, `boombuler/barcode` v1.1.1); confirm also returns `csrf_token`; task review clean (6 minor, for the final review; one question for the founder in the handoff); `make check` passed | `28796c0` |
 
 ## Handoff
 
