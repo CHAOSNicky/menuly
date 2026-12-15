@@ -198,7 +198,7 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Approve photos, including AI-generated images (D-99) | ✓ | ✓ | ✗ |
 | See photo source tags, the "AI image" badge and the list of items without an original photo (D-99) | ✓ | ✓ | ✓ |
 | Confirm usage rights for restaurant-supplied photos, with evidence (D-22) | ✓ | ✓ | ✗ |
-| Set "Jain-friendly" / "Vegan" attributes (approval of governed content, D-16, D-101) | ✓ | ✓ | ✗ |
+| Set "Jain-friendly" / "Vegan" attributes (approval of governed content, D-16) | ✓ | ✓ | ✗ |
 | Choose dashboard UI language (English / Kannada, D-28): a per-user setting of every signed-in user, internal users included, not a capability (D-101) | ✓ | ✓ | ✓ |
 | Download QR | ✓ | ✓ | ✓ |
 | Manage members (invite, change roles, remove; never the Owner, D-41) | ✓ | ✓ | ✗ |
