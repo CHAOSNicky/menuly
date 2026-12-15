@@ -21,7 +21,9 @@ func TestTemplatesComplete(t *testing.T) {
 			if strings.TrimSpace(body) == "" || !strings.Contains(body, link) {
 				t.Errorf("body %q", body)
 			}
-			if strings.Contains(body, "D-") || strings.Contains(subject, "D-") {
+			// A {{/* comment */}} is dropped by the template engine: neither its
+			// markers nor an unparsed action may reach the email.
+			if strings.ContainsAny(subject+body, "{}") || strings.Contains(subject+body, "/*") || strings.Contains(subject+body, "*/") {
 				t.Error("a template comment reached the email")
 			}
 		})

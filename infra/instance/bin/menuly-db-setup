@@ -7,7 +7,10 @@
 # reloaded, only when their content changes.
 #
 #   OS user         database role(s)
-#   menuly          app_tenant, app_platform, app_public   (the API)
+#   menuly          app_tenant, app_public                 (the API; the app_platform
+#                                                           mapping stays for a switch-back
+#                                                           and is removed in the first
+#                                                           release after T5)
 #   menuly-worker   app_platform                           (the worker)
 #   menuly-migrate  app_migrator                           (menuly migrate up)
 #   postgres        postgres                               (menuly db roles, backups)
