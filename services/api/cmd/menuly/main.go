@@ -68,9 +68,9 @@ const workerSoftStop = 90 * time.Second
 const shutdownTimeout = 10 * time.Second
 
 // serverPoolSizes are the API's pool sizes. PostgreSQL allows 40 connections
-// (3 reserved); the API, the worker and a deploy's migration together peak at 26
-// (T4 plan, design notes).
-var serverPoolSizes = db.Sizes{Tenant: 8, Platform: 4, Public: 6}
+// (3 reserved); the API, the worker and a deploy's migration together peak at 22
+// (T4 plan, design notes). The API has no app_platform pool: it never uses BYPASSRLS.
+var serverPoolSizes = db.Sizes{Tenant: 8, Public: 6}
 
 // readinessTimeout bounds all readiness checks of one /health/ready request.
 const readinessTimeout = 2 * time.Second

@@ -29,7 +29,7 @@
 -- users to them (pg_ident.conf). Locally and in CI they get the password of DATABASE_URL.
 -- app_migrator: owns all objects; used only by `menuly migrate up`
 -- app_tenant:   RLS enforced, used for tenant-scoped requests
--- app_platform: BYPASSRLS, used only by internal platform repositories (never by the public read path)
+-- app_platform: BYPASSRLS, used only by the worker (never by the API or the public read path)
 -- app_public:   public read path only [R]; no BYPASSRLS; SELECT on the allow-listed columns of
 --               restaurants, restaurant_slug_history, qr_codes and public_snapshots, with RLS policies (§3.8)
 -- app_readonly: SELECT for support/reporting; NOLOGIN until a reporting login is mapped
@@ -940,7 +940,7 @@ CREATE INDEX ON audit_logs (target_type, target_id);
 REVOKE UPDATE, DELETE ON audit_logs FROM app_tenant, app_platform;
 ```
 
-Row-level security is enabled and forced on `audit_logs`. `app_tenant` has `INSERT` only, under the policy `restaurant_id = app_current_restaurant()` (a tenant transaction can write its own restaurant's events, never another restaurant's) and a second policy `platform_insert` (`FOR INSERT TO app_tenant WITH CHECK (restaurant_id IS NULL)`), so the API and `menuly event` can write platform events. `app_platform` has `SELECT, INSERT` (BYPASSRLS, no policy). `app_readonly` has `SELECT` with a policy `USING (true)`. `app_public` has no access.
+Row-level security is enabled and forced on `audit_logs`. `app_tenant` has `INSERT` only, under the policy `restaurant_id = app_current_restaurant()` (a tenant transaction can write its own restaurant's events, never another restaurant's) and a second policy `platform_insert` (`FOR INSERT TO app_tenant WITH CHECK (restaurant_id IS NULL)`), so the API and `menuly event` (which also reads `goose_db_version`, granted to `app_tenant` for it) write platform events without a BYPASSRLS role. `app_platform` has `SELECT, INSERT` (BYPASSRLS, no policy). `app_readonly` has `SELECT` with a policy `USING (true)`. `app_public` has no access.
 
 ### 3.11a Pilot operations tables (internal, no personal data)
 

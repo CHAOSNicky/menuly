@@ -111,3 +111,22 @@ func TestReleaseDeployedDevVersion(t *testing.T) {
 		t.Fatalf("events = %d, want 1 (the local one)", n)
 	}
 }
+
+// TestReleaseDeployedUsesTenantRole: the command reads the migration version
+// and writes the platform event as app_tenant, so it still works when
+// app_platform has no access (the platform_insert policy, migration 00004).
+func TestReleaseDeployedUsesTenantRole(t *testing.T) {
+	d := dbtest.New(t)
+	setVersion(t, testSHA)
+	if _, err := d.Admin.Exec(context.Background(), `REVOKE ALL ON goose_db_version, audit_logs FROM app_platform`); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Config{Env: config.EnvTest, DatabaseURL: d.URL, Domain: "menuly.localhost"}
+	var out bytes.Buffer
+	if err := releaseDeployed(context.Background(), cfg, []string{"--deployed-by", "deploy-workflow"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	if n := eventCount(t, d); n != 1 {
+		t.Fatalf("events = %d, want 1", n)
+	}
+}

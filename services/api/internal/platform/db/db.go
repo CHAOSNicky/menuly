@@ -13,7 +13,7 @@ import (
 )
 
 // Sizes are the maximum connections per pool. A zero size leaves the pool
-// unopened (nil): the worker needs only Platform.
+// unopened (nil): the API opens Tenant and Public, the worker only Platform.
 type Sizes struct{ Tenant, Platform, Public int }
 
 // Pools holds one pool per database role (doc 05 §2).

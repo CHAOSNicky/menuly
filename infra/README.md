@@ -239,11 +239,15 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   change, and runs `menuly db roles` as the `postgres` user. Three Unix users
   connect, each only as the roles it needs:
 
-  | Unix user        | Runs                         | Database roles                             |
-  | ---------------- | ---------------------------- | ------------------------------------------ |
-  | `menuly`         | the API, `release.deployed`  | `app_tenant`, `app_platform`, `app_public` |
-  | `menuly-worker`  | the worker                   | `app_platform`                             |
-  | `menuly-migrate` | `menuly migrate up` (deploy) | `app_migrator`                             |
+  | Unix user        | Runs                         | Database roles             |
+  | ---------------- | ---------------------------- | -------------------------- |
+  | `menuly`         | the API, `release.deployed`  | `app_tenant`, `app_public` |
+  | `menuly-worker`  | the worker                   | `app_platform`             |
+  | `menuly-migrate` | `menuly migrate up` (deploy) | `app_migrator`             |
+
+  The API and `release.deployed` do not use `app_platform`, but the
+  `pg_ident.conf` mapping `menuly` to `app_platform` stays in this release
+  (expand); it is removed in the first release after T5 (contract).
 
   `menuly-worker` and `menuly-migrate` are system users in the group `menuly`
   (the media directory is group-writable). systemd reads each unit's env file

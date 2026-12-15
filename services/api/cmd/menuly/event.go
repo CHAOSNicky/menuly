@@ -59,13 +59,13 @@ func releaseDeployed(ctx context.Context, cfg config.Config, args []string, out 
 		sha = devSHA
 	}
 
-	pools, err := db.Open(ctx, cfg, db.Sizes{Platform: 2})
+	pools, err := db.Open(ctx, cfg, db.Sizes{Tenant: 2})
 	if err != nil {
 		return err
 	}
 	defer pools.Close()
 
-	sqlDB := stdlib.OpenDBFromPool(pools.Platform)
+	sqlDB := stdlib.OpenDBFromPool(pools.Tenant)
 	defer func() { _ = sqlDB.Close() }()
 	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	if err != nil {
@@ -76,9 +76,11 @@ func releaseDeployed(ctx context.Context, cfg config.Config, args []string, out 
 		return fmt.Errorf("read the migration version: %w", err)
 	}
 
+	// The platform event has no restaurant: app_tenant may insert it under the
+	// platform_insert policy, so the command needs no BYPASSRLS role.
 	ctx = audit.WithSource(ctx, "cli")
 	var id fmt.Stringer
-	err = db.InTx(ctx, pools.Platform, func(tx pgx.Tx) error {
+	err = db.InTx(ctx, pools.Tenant, func(tx pgx.Tx) error {
 		eventID, err := audit.Record(ctx, tx, audit.Event{
 			Name: "release.deployed",
 			Payload: map[string]any{
