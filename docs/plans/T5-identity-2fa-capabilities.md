@@ -552,6 +552,70 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
 | 17 `@menuly/auth-ui` and the dashboards | done; screens for login, TOTP verify and enrolment, recovery codes, reset, invitation, language; react-router 8.5.4; QR as `<img>` data URI; paused notice at login; the 403 `restaurant_access_closed` of `GET /api/auth/session` carries `csrf_token` so logout works from the paused screen; invitation guidance on 400; task review clean after 1 fix round (10 minor, for the final review); `pnpm check`, `make check` passed | `6a1478e`, `e39618b` |
 | 18 Local HTTPS front, Playwright journeys, browser workflow | done; 7 journeys with axe (WCAG 2.1 A and AA); `dev/Caddyfile` gives each API request its own `X-Forwarded-For` (local only) so journeys pass the auth bucket; `@playwright/test` 1.66.0; `browser.yml` (`Browser tests`, PostgreSQL 17), added to the `main` ruleset by the founder; task review clean after 1 fix round (7 minor, for the final review); `make e2e` Chromium 14/14, CI 42/42; `make check`, `make security-check` passed | `7032ed6`, `f526a7e` |
 
+## Review phase
+
+Reviews run on `66d9dc1` against `main` (merge base `2e5c94e`): `/code-review high`, `security-reviewer`, `spec-reviewer`, and a check of every Minor finding left by the build's task reviews (109 items: 73 present, 24 already fixed, 12 process notes). No Critical or High finding. Still to run: claude-security "scan changes" and `/run`, after the fixes.
+
+**Founder decisions (2026-12-15):** R1: at most 4 Argon2id computations at once in the API, a request waits up to 5 s, then 503 `busy` with `Retry-After`, and `GOMEMLIMIT` in the API unit. R4: the reset request does the same database work for every email. R6: an invitation to a Menuly team member's or a disabled user's email answers like any other and does nothing; an invited member is listed with the name the inviter typed until they accept; no invitation limit. Documents (left to Claude): the register cells state the current rule with a reference to D-101; the D-89 wording stays; `REVIEW.md`, the reviewer agents and `.claude/rules/backend.md` are updated.
+
+Disposition: **fix** (with a test where behaviour changes), **carry** (step named, recorded at close in doc 06), **accept** (reason given). Batches: A1, A2 identity; B tenancy and authz; C front end and journeys; D infrastructure and documents.
+
+### Whole-branch findings
+
+| ID | Sev. | Finding (source) | Disposition |
+|---|---|---|---|
+| R1 | Medium | Unbounded concurrent Argon2id (19 MiB each) can push the API past `MemoryMax=512M` without a login (sec) | fix A1 |
+| R2 | Medium | A paused restaurant (`dashboard_access = 'read_only'`) can still invite, change and remove members; D-04 makes every restaurant role read-only (code-review) | fix B: unsafe methods on restaurant routes answer 403 `restaurant_read_only` |
+| R3 | Medium | "Ask for a new link" after a dead reset link leaves the same form on screen (code-review) | fix C |
+| R4 | Low | Reset request: an active account answers a few ms later (code-review, sec) | fix A1 (founder) |
+| R5 | Low | Caddy access log keeps `X-Menuly-CSRF` (and `Referer`) (sec, spec) | fix D |
+| R6 | Low | Invite answers 409 `email_unavailable` for team and disabled emails; lists an existing user's own name to the inviter (code-review, sec) | fix B (founder) |
+| R7 | Low | Invitation accept and member remove or re-invite lock rows in opposite orders; a removal mid-accept gives 500 (sec, known #3) | fix B |
+| R8 | Low | Two concurrent accepts for one new user: the second password is silently dropped (sec, known #2) | fix B |
+| R9 | Low | Transfer with no active Owner answers 500; a disabled user can become Owner (code-review, sec, known #4) | fix B: 409 `no_active_owner`; the new Owner must be an active restaurant user |
+| R10 | Low | Empty `InternalUsers.Capability` turns the D-50 guard off (sec, known #1) | fix A2: fail closed |
+| R11 | Low | Either-scope `user.invited` and `user.invitation_accepted` let a restaurant invitation be recorded as a platform event (sec, known #5) | fix B |
+| R12 | Low | A restaurant user's TOTP reset records `auth.session_revoked` as a platform event (sec, spec, known #6) | fix A2: per active membership, as `recordAs` |
+| R13 | Low | Two first invitations of one new email at once: one answers 500 (code-review; task 13 #8) | fix B (members) and A2 (internal users): lock on the email |
+| R14 | Low | `accessSet.once` holds the process-wide mutex during the event write (code-review; task 14 #1) | fix B |
+| R15 | Low | `identity.expire_invitations` runs one query per token (code-review) | fix B |
+| R16 | Low | Register cells D-12, D-13, D-16, D-41, D-41a carry "Amended by D-101 … no longer holds" history wording (code-review, spec) | fix D (founder left it to Claude) |
+| R17 | Low | D-89 (Confirmed) wording changed in the build (code-review) | accept: the founder keeps it; it describes the current logs |
+| R18 | Medium | Docs 00, 08, 12, 13 and `spec-reviewer.md` still say dietary and allergen data are approved in the app only (D-101 f) (spec) | fix D |
+| R19 | Medium | Doc 03 §6.2, doc 05 §2 and §4, doc 10, `REVIEW.md`, `.claude/rules/backend.md` and `security-reviewer.md` describe `app_platform` as if the API used it (spec) | fix D |
+| R20 | Medium | Carry-overs only in the plan file: the D-75 contract step (`pg_ident.conf` line, `menuly.env`), D-101 (e) member management by the Menuly team, the T8 approval values (spec) | close: doc 06 rows T6, T8 and doc 00 §0 |
+| R21 | Low | Doc 05 `auth_failures.key` comment out of date (spec; task 3 #4) | fix D |
+| R22 | Low | Doc 03 §5 (commands, TOTP library), §10 (password maximum, Argon2id parameters), §13 (`auth-ui`) out of date (spec) | fix D |
+| R23 | Low | PRD FR-1.6 and doc 12 G3 do not reflect D-101 (g, f, h) (spec) | fix D |
+| R24 | Low | A `Session` route rule needs no recorded reason, against design note 6 and doc 13 §2.7 (spec) | fix B: `Session` rules need a reason |
+| R25 | Low | Doc 12 G3 items without evidence pointers (spec) | fix D |
+
+### Build minors still present
+
+| IDs | Disposition |
+|---|---|
+| t5-1 TOTP modulus from `TOTPDigits`; t5-2 invalid IP address shares one bucket; t5-3 production refuses `CHANGE_ME` and equal keys; t5-4 recovery code checked as ASCII first; t9-1 one `recordPlatform` helper; t9-2 decrypt the TOTP secret before reserving an attempt; t9-3 neutral log key for the factor; t9-5 walk an enrolled internal user; t9-6 document `enrolFactor`; fb-1 enrolment 401 wording; fc-a job count in the concurrency test; fc-b `user_id` on the limited log line; fc-d full header equality | fix A1 |
+| t6-1 one `now` per session insert; t6-2 test errors checked; t6-3 drop the unused `reason` parameter; t6-4 `Rotate` comment; t13-4 `auth.session_revoked` only when a session was revoked; t13-5 issue number at most 9 digits; t13-6 `TargetID` on `auth.break_glass_used`; t13-7 `errors.Is` in the refusal test; t14-2 purge keeps unrecorded expired invitations; t14-3 zone named `IST`; t14-5 idle-expiry purge case; t15-1, t15-2 seed checks state; t15-4 refusal test per environment; fd-1 template comment check; t2-b key case variants; t11-a, t11-b, t11-c comments | fix A2 |
+| t12-4b same-role change is a no-op; t12-5 audit order in the Owner race test; t3-1 schema-qualified names in the two functions (migration 00007); t3-2 test with both settings; t3-4 test comment; t7-3 snapshot includes assignments; t7-5 single-connection settings test; t7-6 HEAD comment; t7-8 `[::1]` | fix B |
+| t17-2 spaced suffix in `kannada.test.ts`; t17-4 `/reset` and `/invite` usable while the session read fails or access is closed; t17-5 `LogoutButton` rejection; t17-6 422 mapped by field; t17-7 `@testing-library/react` declared; t17-9 Kannada polish; t18-1 `X-Forwarded-For` override only for `make e2e`; t18-3 axe on both login screens and the success states; t18-4 global setup waits for the worker and an HTTPS answer; t18-5 comment asserted; t18-6 tosser dead code | fix C |
+| t1-2 `menuly-env` before the unit install; t1-3 `Referer` filtered; t1-5 README wording; fr-1 doc 05 role comment; fd-2 plan parenthetical | fix D |
+| t1-1 the four `mv` are not atomic as a set | accept: the next deploy renders them again; one-time window |
+| t7-2 isolation suite proves reachability of A only on probe routes | accept: probes cover every access kind; handler tests reach A on the real routes |
+| t7-4 a `Scope` with only `UserID` passes `InTenantTx` | carry T6: restaurant stores take a scope with `RestaurantID` (RLS fails closed meanwhile) |
+| t7-7 four or five round trips before a handler | carry T14: measure in the load rehearsal |
+| t9-4 a recovery attempt runs up to 10 Argon2id checks | carry T14 (bounded by R1's cap and the throttles) |
+| t11-d `TestServeDoesNotOpenPlatformPool` checks `db.Open`, not `serve` | accept: `serve` has one pool-opening path, covered by the release-deployed test |
+| t13-9 `ListInternalUsers` without a cursor | accept: a team of a few users (D-50); revisit if it passes 100 |
+| t14-4 pool parameter types | accept: cosmetic |
+| t14-6 no index for the session purge | carry T14: measure at pilot size |
+| t15-3 seed writes no slug history | carry T6 (already in the handoff) |
+| t15-5 `MENULY_ENV` defaults to `local` | accept: the instance env files set `production` |
+| t16-e `LocaleProvider` ignores later prop changes | accept: `setLocale` is the only way to change it |
+| t16-f second JSON parse per response | accept until measured (performance rule) |
+| t16-g "never in a URL" test uses parameter-less URLs | accept: the generated types allow no token parameter |
+| t17-3 the language switch reads "Kannada" in Latin script | carry T10 (product choice, in the handoff) |
+| t18-7 Caddy built on every browser run | accept: CI time only |
+
 ## Handoff
 
 - **Goal:** T5 identity, 2FA and capability authorization (doc 06 row T5).
