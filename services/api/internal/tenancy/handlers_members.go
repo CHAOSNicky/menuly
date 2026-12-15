@@ -10,6 +10,7 @@ import (
 
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
+	"github.com/chaosnicky/menuly/services/api/internal/identity"
 )
 
 // MemberHandlers serves the member endpoints of the restaurant dashboard and
@@ -158,7 +159,7 @@ func (h *MemberHandlers) TransferOwnership(w http.ResponseWriter, r *http.Reques
 
 // invalidInput reports a request the service refused as malformed.
 func invalidInput(err error) bool {
-	return errors.Is(err, ErrInvalidRole) || errors.Is(err, ErrInvalidEmail) ||
+	return errors.Is(err, ErrInvalidRole) || errors.Is(err, identity.ErrInvalidEmail) ||
 		errors.Is(err, ErrInvalidName) || errors.Is(err, ErrInvalidEvidence)
 }
 

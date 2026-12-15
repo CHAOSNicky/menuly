@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/chaosnicky/menuly/services/api/internal/httpx/openapitest"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 )
@@ -71,7 +73,7 @@ func TestOnlyPlatformOwnerManagesInternalUsers(t *testing.T) {
 		{"invite", http.MethodPost, internalUsersPath, map[string]any{"email": "new@example.test", "full_name": "New Person", "role": "support"}},
 		{"roles", http.MethodPut, e.userPath(target, "/roles"), map[string]any{"roles": []string{"photographer"}}},
 		{"disable", http.MethodPost, e.userPath(target, "/disable"), map[string]any{}},
-		{"totp reset", http.MethodPost, "/api/admin/users/" + target.String() + "/totp-reset", map[string]any{"verification_method": "video call"}},
+		{"totp reset", http.MethodPost, "/api/admin/users/" + target.String() + "/totp-reset", map[string]any{"verification_method": "video_call"}},
 	}
 	for _, c := range calls {
 		expect(t, c.name+" as Menuly Admin", e.send(adminC, c.method, c.path, c.body), http.StatusForbidden, "forbidden_capability")
@@ -134,20 +136,24 @@ func TestPlatformOwnerMinimumHoldsUnderConcurrency(t *testing.T) {
 	}
 	var wg sync.WaitGroup
 	codes := make([]int, len(targets))
+	reqs := make([]*http.Request, len(targets))
+	recs := make([]*httptest.ResponseRecorder, len(targets))
 	for i, id := range targets {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			if i%2 == 0 {
-				_, rec := e.serve(p1, http.MethodPut, e.userPath(id, "/roles"), map[string]any{"roles": []string{"support"}})
-				codes[i] = rec.Code
+				reqs[i], recs[i] = e.serve(p1, http.MethodPut, e.userPath(id, "/roles"), map[string]any{"roles": []string{"support"}})
 			} else {
-				_, rec := e.serve(p1, http.MethodPost, e.userPath(id, "/disable"), map[string]any{})
-				codes[i] = rec.Code
+				reqs[i], recs[i] = e.serve(p1, http.MethodPost, e.userPath(id, "/disable"), map[string]any{})
 			}
 		}()
 	}
 	wg.Wait()
+	for i := range recs {
+		openapitest.Check(t, reqs[i], recs[i]) // the contract covers the refusals too
+		codes[i] = recs[i].Code
+	}
 	// Six active Platform Owners: exactly four may go.
 	ok, refused := 0, 0
 	for _, c := range codes {
@@ -241,7 +247,7 @@ func TestTOTPResetRevokesSessionsAndForcesEnrolment(t *testing.T) {
 	}
 
 	path := "/api/admin/users/" + target.String() + "/totp-reset"
-	expect(t, "reset", e.send(oc, http.MethodPost, path, map[string]any{"verification_method": "video call with photo ID"}), http.StatusNoContent, "")
+	expect(t, "reset", e.send(oc, http.MethodPost, path, map[string]any{"verification_method": "in_person"}), http.StatusNoContent, "")
 	if n := e.count(`SELECT count(*) FROM totp_factors WHERE user_id = $1`, target) + e.count(`SELECT count(*) FROM recovery_codes WHERE user_id = $1`, target); n != 0 {
 		t.Errorf("%d factor or recovery code rows left", n)
 	}
@@ -262,7 +268,7 @@ func TestTOTPResetRevokesSessionsAndForcesEnrolment(t *testing.T) {
 	}
 	if n := e.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'auth.totp_reset' AND restaurant_id IS NULL AND source_app = 'admin'
 		AND actor_user_id = $1 AND target_id = $2
-		AND payload = jsonb_build_object('reset_by', $1::text, 'verification_method', 'video call with photo ID')`, owner, target); n != 1 {
+		AND payload = jsonb_build_object('reset_by', $1::text, 'verification_method', 'in_person')`, owner, target); n != 1 {
 		t.Errorf("auth.totp_reset recorded %d times", n)
 	}
 	if n := e.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'auth.session_revoked' AND target_id = $1
@@ -274,12 +280,12 @@ func TestTOTPResetRevokesSessionsAndForcesEnrolment(t *testing.T) {
 	cook := e.user("cook@example.test", "restaurant", "active")
 	e.enrolFactor(cook)
 	expect(t, "reset a restaurant user", e.send(oc, http.MethodPost, "/api/admin/users/"+cook.String()+"/totp-reset",
-		map[string]any{"verification_method": "phone call"}), http.StatusNoContent, "")
+		map[string]any{"verification_method": "phone_known_number"}), http.StatusNoContent, "")
 	if n := e.count(`SELECT count(*) FROM totp_factors WHERE user_id = $1`, cook); n != 0 {
 		t.Error("a restaurant user's factor was kept")
 	}
 	expect(t, "unknown user", e.send(oc, http.MethodPost, "/api/admin/users/"+uuid.NewString()+"/totp-reset",
-		map[string]any{"verification_method": "phone call"}), http.StatusNotFound, "not_found")
+		map[string]any{"verification_method": "phone_known_number"}), http.StatusNotFound, "not_found")
 }
 
 func TestCannotResetOwnFactor(t *testing.T) {
@@ -287,7 +293,7 @@ func TestCannotResetOwnFactor(t *testing.T) {
 	owner, oc := e.staffMember("owner@example.test", "platform_owner")
 	e.enrolFactor(owner)
 	expect(t, "own reset", e.send(oc, http.MethodPost, "/api/admin/users/"+owner.String()+"/totp-reset",
-		map[string]any{"verification_method": "video call"}), http.StatusForbidden, "own_factor")
+		map[string]any{"verification_method": "video_call"}), http.StatusForbidden, "own_factor")
 	if n := e.count(`SELECT count(*) FROM totp_factors WHERE user_id = $1`, owner); n != 1 {
 		t.Error("the refused reset removed the factor")
 	}
@@ -303,13 +309,24 @@ func TestTOTPResetNeedsVerificationMethod(t *testing.T) {
 	e.enrolFactor(target)
 	path := "/api/admin/users/" + target.String() + "/totp-reset"
 	for name, body := range map[string]any{
-		"missing": map[string]any{}, "blank": map[string]any{"verification_method": "  "},
-		"too long": map[string]any{"verification_method": strings.Repeat("x", 201)},
+		"missing": map[string]any{}, "blank": map[string]any{"verification_method": ""},
+		"free text":   map[string]any{"verification_method": "video call with photo ID"},
+		"break glass": map[string]any{"verification_method": "break_glass"},
+		"wrong case":  map[string]any{"verification_method": "Video_Call"},
 	} {
 		expect(t, name, e.send(oc, http.MethodPost, path, body), http.StatusBadRequest, "invalid_request")
 	}
 	if n := e.count(`SELECT count(*) FROM totp_factors WHERE user_id = $1`, target); n != 1 {
 		t.Error("a refused reset removed the factor")
+	}
+	// Each method of the closed set is accepted and recorded as sent.
+	for _, m := range []string{"video_call", "in_person", "phone_known_number"} {
+		u := e.internalUser(m+"@example.test", "support")
+		e.enrolFactor(u)
+		expect(t, m, e.send(oc, http.MethodPost, "/api/admin/users/"+u.String()+"/totp-reset", map[string]any{"verification_method": m}), http.StatusNoContent, "")
+		if n := e.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'auth.totp_reset' AND target_id = $1 AND payload->>'verification_method' = $2`, u, m); n != 1 {
+			t.Errorf("auth.totp_reset for %s recorded %d times", m, n)
+		}
 	}
 }
 

@@ -52,7 +52,7 @@ func pathUserID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 
 // invalidInput reports an error of the request's own content.
 func invalidInput(err error) bool {
-	return errors.Is(err, ErrInvalidEmail) || errors.Is(err, ErrInvalidName) || errors.Is(err, ErrInvalidText)
+	return errors.Is(err, ErrInvalidEmail) || errors.Is(err, ErrInvalidName) || errors.Is(err, ErrInvalidText) || errors.Is(err, ErrInvalidMethod)
 }
 
 // List returns the internal users (GET /api/admin/internal-users).

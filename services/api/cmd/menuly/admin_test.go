@@ -177,7 +177,7 @@ func TestBreakGlassRecordsEvents(t *testing.T) {
 		t.Errorf("auth.break_glass_used events: %d", n)
 	}
 	if n := e.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'auth.totp_reset' AND source_app = 'cli' AND restaurant_id IS NULL
-		AND target_id = $1 AND payload->>'reset_by' = 'break_glass'`, user); n != 1 {
+		AND target_id = $1 AND payload = '{"reset_by":"break_glass","verification_method":"break_glass"}'`, user); n != 1 {
 		t.Errorf("auth.totp_reset events: %d", n)
 	}
 	if n := e.count(`SELECT count(*) FROM totp_factors WHERE user_id = $1`, user) + e.count(`SELECT count(*) FROM recovery_codes WHERE user_id = $1`, user) +

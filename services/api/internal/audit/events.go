@@ -275,7 +275,7 @@ var definitions = []Definition{
   "required": ["reset_by", "verification_method"],
   "properties": {
     "reset_by": {"type": "string", "pattern": "^(break_glass|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"},
-    "verification_method": {"type": "string", "minLength": 1, "maxLength": 200}
+    "verification_method": {"enum": ["video_call", "in_person", "phone_known_number", "break_glass"]}
   }
 }`,
 	},

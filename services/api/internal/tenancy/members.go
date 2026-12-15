@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/mail"
 	"slices"
 	"strings"
 	"time"
@@ -25,7 +24,6 @@ import (
 
 // Field limits of the contract (openapi.yaml), in characters.
 const (
-	MaxEmailLength    = 320
 	MaxFullNameLength = 120
 	MaxEvidenceLength = 2000
 )
@@ -43,8 +41,6 @@ const (
 var (
 	// ErrInvalidRole means the role is not one an invitation or a change may name.
 	ErrInvalidRole = errors.New("tenancy: role is not assignable")
-	// ErrInvalidEmail means the address is not a plain email address.
-	ErrInvalidEmail = errors.New("tenancy: invalid email")
 	// ErrInvalidName means the name is empty or too long.
 	ErrInvalidName = errors.New("tenancy: invalid full name")
 	// ErrInvalidEvidence means the evidence of an ownership transfer is empty or too long.
@@ -132,16 +128,6 @@ type Invitation struct {
 	ExpiresAt    time.Time
 }
 
-// ValidateEmail returns the trimmed address, or ErrInvalidEmail.
-func ValidateEmail(s string) (string, error) {
-	s = strings.TrimSpace(s)
-	a, err := mail.ParseAddress(s)
-	if err != nil || a.Address != s || utf8.RuneCountInString(s) > MaxEmailLength || strings.ContainsAny(s, " <>") {
-		return "", ErrInvalidEmail
-	}
-	return s, nil
-}
-
 // Invite invites a person to the restaurant in an assignable role: it creates
 // the user when the email is new, an invited membership, an invitation token
 // without its hash, and the email job that mints the link (7 days, D-100).
@@ -152,7 +138,7 @@ func (m *Members) Invite(ctx context.Context, rid, actor uuid.UUID, in InviteInp
 	if !AssignableRole(in.Role) {
 		return Invitation{}, ErrInvalidRole
 	}
-	email, err := ValidateEmail(in.Email)
+	email, err := identity.ValidateEmail(in.Email)
 	if err != nil {
 		return Invitation{}, err
 	}

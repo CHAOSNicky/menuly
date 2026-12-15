@@ -122,7 +122,7 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `auth.totp_enrolled` | A (scoped like `auth.login_succeeded`) | `user_kind` (`internal`, `restaurant`), `role` (the internal user's first role, or the membership's role of each tenant event; null without an active membership); every other session of the user is revoked | D-09 coverage; restaurant-user adoption of optional TOTP (D-36) |
 | `auth.totp_failed` | B (with `client_ip`) | `user_id`, `reason` (`bad_code`, `bad_recovery_code`, `throttled`); counts towards the account limit of D-100 | security |
 | `auth.recovery_code_used` | A (platform) | `remaining_codes` | security |
-| `auth.totp_reset` | A (platform) | `reset_by` (a user ID, or `break_glass`), `verification_method` (how the person was verified out of band, at most 200 characters; `break_glass` for the command); the factor and recovery codes are removed and every session of the user is revoked | recovery procedure audit |
+| `auth.totp_reset` | A (platform) | `reset_by` (a user ID, or `break_glass`), `verification_method` (`video_call`, `in_person`, `phone_known_number`; `break_glass` for the command); the factor and recovery codes are removed and every session of the user is revoked | recovery procedure audit |
 | `auth.break_glass_used` | A (platform) + GitHub issue | `operator` (the issue label `issue-<n>`, never a name), `reason` (at most 500 characters) | D-50 |
 
 Offline onboarding milestones (first contact, menu source received, missing info received, QR printed, QR installed) go in the roster sheet with dates, because they do not happen in the system.

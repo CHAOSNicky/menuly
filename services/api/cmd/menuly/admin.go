@@ -26,10 +26,6 @@ const adminUsage = "usage: menuly admin invite-platform-owner --email <email> --
 // command is named for it (D-50). The access checks never use the key.
 const platformOwnerRole = "platform_owner"
 
-// breakGlassMethod is the verification_method of a break-glass reset: the
-// identity check is the one the GitHub issue records.
-const breakGlassMethod = "break_glass"
-
 // breakGlassResetBy is the reset_by of auth.totp_reset for a command (a
 // Platform Owner's reset has the user ID).
 const breakGlassResetBy = "break_glass"
@@ -163,7 +159,7 @@ func breakGlassTOTPReset(ctx context.Context, cfg config.Config, args []string, 
 			}
 			return err
 		}
-		return users.ResetTOTPTx(ctx, tx, id, breakGlassResetBy, breakGlassMethod)
+		return users.ResetTOTPTx(ctx, tx, id, breakGlassResetBy, identity.MethodBreakGlass)
 	})
 	if err != nil {
 		return err

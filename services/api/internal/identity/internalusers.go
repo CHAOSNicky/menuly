@@ -28,7 +28,6 @@ const MinPlatformOwners = 2
 // Limits of the internal-user contract (openapi.yaml), in characters.
 const (
 	maxEmailChars          = 320
-	maxVerificationMethod  = 200
 	maxBreakGlassReasonLen = 500
 )
 
@@ -45,7 +44,7 @@ var (
 	ErrInvalidEmail = errors.New("identity: invalid email")
 	// ErrInvalidName means the full name is empty or too long.
 	ErrInvalidName = errors.New("identity: invalid full name")
-	// ErrInvalidText means a verification method or reason is empty or too long.
+	// ErrInvalidText means a break-glass reason is empty or too long.
 	ErrInvalidText = errors.New("identity: invalid text")
 )
 
@@ -64,8 +63,8 @@ type InternalUsers struct {
 
 func (s *InternalUsers) now() time.Time { return s.Sessions.now() }
 
-// validEmail returns the trimmed address, or ErrInvalidEmail.
-func validEmail(s string) (string, error) {
+// ValidateEmail returns the trimmed address, or ErrInvalidEmail.
+func ValidateEmail(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	a, err := mail.ParseAddress(s)
 	if err != nil || a.Address != s || utf8.RuneCountInString(s) > maxEmailChars || strings.ContainsAny(s, " <>") {
@@ -90,6 +89,18 @@ func validText(s string, max int) (string, error) {
 	}
 	return s, nil
 }
+
+// The verification methods of a Platform Owner's reset: how the person was
+// verified out of band (D-50). A break-glass reset records MethodBreakGlass.
+const (
+	MethodVideoCall  = "video_call"
+	MethodInPerson   = "in_person"
+	MethodPhoneKnown = "phone_known_number"
+	MethodBreakGlass = "break_glass"
+)
+
+// ErrInvalidMethod means the verification method is not one of the closed set.
+var ErrInvalidMethod = errors.New("identity: invalid verification method")
 
 // InternalUser is an internal user as the list shows it.
 type InternalUser struct {
@@ -152,7 +163,7 @@ func (s *InternalUsers) Invite(ctx context.Context, actor uuid.UUID, in InviteIn
 // user.invited, all in tx. An email that belongs to anyone else is a conflict.
 // actor is the inviting user, or uuid.Nil for a command.
 func (s *InternalUsers) InviteTx(ctx context.Context, tx pgx.Tx, actor uuid.UUID, in InviteInternalInput) (InternalInvitation, error) {
-	email, err := validEmail(in.Email)
+	email, err := ValidateEmail(in.Email)
 	if err != nil {
 		return InternalInvitation{}, err
 	}
@@ -352,15 +363,14 @@ func (s *InternalUsers) checkMinimum(ctx context.Context, q *store.Queries, targ
 // an out-of-band identity check; verificationMethod says how the person was
 // verified. A user cannot reset their own factor.
 func (s *InternalUsers) ResetTOTP(ctx context.Context, actor, target uuid.UUID, verificationMethod string) error {
-	method, err := validText(verificationMethod, maxVerificationMethod)
-	if err != nil {
-		return err
+	if !slices.Contains([]string{MethodVideoCall, MethodInPerson, MethodPhoneKnown}, verificationMethod) {
+		return ErrInvalidMethod
 	}
 	if actor == target {
 		return errOwnFactor
 	}
 	return db.InTx(ctx, s.Pool, func(tx pgx.Tx) error {
-		return s.ResetTOTPTx(ctx, tx, target, actor.String(), method)
+		return s.ResetTOTPTx(ctx, tx, target, actor.String(), verificationMethod)
 	})
 }
 

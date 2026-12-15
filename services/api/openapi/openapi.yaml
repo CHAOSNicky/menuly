@@ -971,8 +971,8 @@ paths:
       description: |
         Removes the user's TOTP factor and recovery codes and revokes every
         session of the user; the next login enrols a new factor. The caller
-        states how the person was verified out of band (`verification_method`,
-        at most 200 characters). A user cannot reset their own factor (403
+        states how the person was verified out of band (`verification_method`:
+        `video_call`, `in_person` or `phone_known_number`). A user cannot reset their own factor (403
         `own_factor`). Applies to internal and restaurant users. Records
         `auth.totp_reset`. Needs `auth.totp.reset`.
       tags: [internal-users]
@@ -1368,8 +1368,7 @@ components:
       properties:
         verification_method:
           type: string
-          minLength: 1
-          maxLength: 200
+          enum: [video_call, in_person, phone_known_number]
           description: How the person was verified out of band.
     MemberInviteRequest:
       type: object
