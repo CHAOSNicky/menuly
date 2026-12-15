@@ -381,7 +381,9 @@ func TestEnqueueFromTenantRunsInWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Nor can a transaction enqueue a job for a token it did not name, or
-	// with more args than the token.
+	// with more args than the token (auth_email). This transaction names no
+	// restaurant; TestTenantIsolationExcludesAuthEmailJobs covers one that
+	// does.
 	for _, c := range []struct{ name, setting, args string }{
 		{"no token named", "", `{"token_id": "` + tok.String() + `"}`},
 		{"more args than the token", tok.String(), `{"token_id": "` + tok.String() + `", "x": 1}`},
@@ -419,5 +421,70 @@ func TestEnqueueFromTenantRunsInWorker(t *testing.T) {
 	}
 	if n := len(e.sender.all()); n != 1 {
 		t.Fatalf("sent %d messages", n)
+	}
+}
+
+// tenant_isolation admits no notify.auth_email job, also one whose args carry
+// the transaction's restaurant: the policy auth_email is the only way for
+// app_tenant to insert, read or write that kind.
+func TestTenantIsolationExcludesAuthEmailJobs(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("owner@example.test", "restaurant", "active", "en")
+	tok := e.token(u, "password_reset", time.Hour)
+	rest := uuid.New()
+	e.exec(`INSERT INTO restaurants (id, slug, display_name) VALUES ($1, 'alpha', 'Test alpha')`, rest)
+	ctx := context.Background()
+	scope := db.Scope{RestaurantID: rest, UserID: u}
+	withRestaurant := `{"token_id": "` + tok.String() + `", "restaurant_id": "` + rest.String() + `"}`
+	tenantTx := func(setting string, fn func(tx pgx.Tx) error) error {
+		return db.InTenantTx(ctx, e.d.Pools.Tenant, scope, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `SELECT set_config('app.auth_token_id', $1, true)`, setting); err != nil {
+				return err
+			}
+			return fn(tx)
+		})
+	}
+
+	for _, setting := range []string{"", tok.String()} {
+		err := tenantTx(setting, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO river.river_job (kind, args) VALUES ('notify.auth_email', $1::jsonb)`, withRestaurant)
+			return err
+		})
+		if err == nil {
+			t.Errorf("token named %q: a notify.auth_email job with the restaurant was enqueued", setting)
+		}
+	}
+
+	// One written by the platform is not visible through tenant_isolation.
+	e.exec(`INSERT INTO river.river_job (kind, args) VALUES ('notify.auth_email', $1::jsonb)`, withRestaurant)
+	if err := tenantTx("", func(tx pgx.Tx) error {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM river.river_job WHERE kind = 'notify.auth_email'`).Scan(&n); err != nil {
+			return err
+		}
+		if n != 0 {
+			t.Errorf("the restaurant's transaction sees %d notify.auth_email jobs", n)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The restaurant's own jobs of other kinds are still admitted, and cannot
+	// be turned into notify.auth_email.
+	var id int64
+	if err := tenantTx("", func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `INSERT INTO river.river_job (kind, args) VALUES ('test_x', $1::jsonb) RETURNING id`,
+			`{"restaurant_id": "`+rest.String()+`"}`).Scan(&id)
+	}); err != nil {
+		t.Fatalf("a job of the restaurant: %v", err)
+	}
+	err := tenantTx(tok.String(), func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE river.river_job SET kind = 'notify.auth_email', args = args || jsonb_build_object('token_id', $2::text) WHERE id = $1`,
+			id, tok.String())
+		return err
+	})
+	if err == nil {
+		t.Error("a job of the restaurant was turned into notify.auth_email")
 	}
 }
