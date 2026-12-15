@@ -549,7 +549,7 @@ Not verifiable without the instance (reported as "not run" until the T14 rehears
   - `menuly-db-setup` writes `pg_ident.conf` before the migration and the switch, so a mapping removed in a release also applies to the release it switches back to.
   - systemd reads `EnvironmentFile` as root before dropping privileges, so env files can be `root:root 0600`; the group `menuly` no longer needs to read them.
   - Editing `menuly-env` does not touch the running instance: `aws_instance.user_data` is in `ignore_changes`.
-- **Lessons (proposals; the founder approves rule changes):**
+- **Lessons (approved by the founder, added to `REVIEW.md` items 1 and 3):**
   - `REVIEW.md` line: a change to database roles or mappings that runs at deploy must keep the switch-back release ready (D-75).
   - `REVIEW.md` line: a second-factor endpoint never lets a password-only session replace or remove an enrolled factor.
 - **Next action:** `/clear`, then `/start T5` for build round A (Tasks 1–4) on Opus at `medium` with Sonnet implementer subagents.

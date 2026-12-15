@@ -4,9 +4,9 @@ Read by `/code-review`, the `security-reviewer` and `spec-reviewer` subagents, a
 
 ## Flag, in priority order
 
-1. **Tenant isolation and RLS:** a tenant table without RLS enabled, forced and with a policy; a store that does not take a `TenantScope`; a missing `SET LOCAL app.restaurant_id`; `app_platform` (BYPASSRLS) used outside the narrow internal repositories; the public path using anything but `app_public` (doc 05 §2, doc 03 §6.2).
+1. **Tenant isolation and RLS:** a tenant table without RLS enabled, forced and with a policy; a store that does not take a `TenantScope`; a missing `SET LOCAL app.restaurant_id`; `app_platform` (BYPASSRLS) used outside the narrow internal repositories; the public path using anything but `app_public` (doc 05 §2, doc 03 §6.2). A change to database roles or mappings that runs at deploy must keep the switch-back release ready (D-75).
 2. **Missing capability checks** on an endpoint, or a check on a role name instead of a capability (D-41, D-41a, doc 03 §6.1).
-3. **Sessions, cookies, CSRF, CORS, Host rules:** `__Host-` cookies per app, exact Origin allow-list plus custom header on unsafe methods, viewer host matching the slug (doc 03 §4, §6, §10).
+3. **Sessions, cookies, CSRF, CORS, Host rules:** `__Host-` cookies per app, exact Origin allow-list plus custom header on unsafe methods, viewer host matching the slug (doc 03 §4, §6, §10). A second-factor endpoint never lets a password-only session replace or remove an enrolled factor (D-09, D-36).
 4. **Input and upload validation:** unbounded sizes, unchecked types, uploads outside `quarantine/` (doc 03 §8).
 5. **Approval, revision and publishing invariants:** approval never publishes; only approved content in the active baseline reaches the public snapshot; recorder ≠ approver (doc 04 §7).
 6. **Job idempotency and concurrency:** jobs that are not safe to run twice, races between workers.
