@@ -1,6 +1,6 @@
 # 07 — Decision Register
 
-**Last updated:** 2026-12-13.
+**Last updated:** 2026-12-15.
 
 **This register is the authoritative source for decision status.** Every other document, including the overview in `00-handover.md`, must match it; where they differ, this register wins.
 
@@ -13,7 +13,7 @@
 
 **Approval and authorization**
 - **P1 (documentation approval):** approved by the founder on 2026-12-10 (baseline commit `3b9d9f6e091a0fd4c9fd7ab551f43958c2fd6446`); scope in doc 12 §1.1. Decisions confirmed later are recorded below.
-- **Authorized steps:** T2 (repository and CI skeleton), completed; T3 (infrastructure baseline), completed and provisioned. Nothing else is authorized.
+- **Authorized steps:** T2 (repository and CI skeleton), completed; T3 (infrastructure baseline), completed and provisioned; T4 (platform core), completed; T5 (identity, 2FA and capability authorization), authorized. Nothing else is authorized.
 
 ---
 
@@ -31,6 +31,7 @@
 | D-09 | Mandatory authenticator-app TOTP for all internal team members, with secure recovery codes and recovery procedures | Confirmed |
 | D-50 | **Platform Owner recovery:** at least two Platform Owners, MFA mandatory for both, emergency recovery codes stored offline, recovery through an audited procedure, super-admin credentials never shared. The second Platform Owner is named by the founder (kept out of this public repository) | Confirmed |
 | D-36 | **Restaurant login:** email and password in Phase 1; every restaurant user (Owner, Manager and Staff) can enrol an **optional** authenticator-app second factor (TOTP, same implementation as D-09), required at every login once enrolled; phone OTP revisited after the pilot | Confirmed |
+| D-100 | **Session and login limits:** admin session idle 2 h, absolute 12 h; restaurant session idle 7 days, absolute 30 days; password reset link valid 60 min; invitation link valid 7 days; per account 5 failed logins in 15 min lock the account for 15 min; per IP 30 failed logins in 15 min block that IP for 15 min; failed TOTP and recovery codes count towards the same per-account limit | Confirmed |
 
 ### 1.2 Technology, infrastructure and operations
 

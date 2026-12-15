@@ -254,10 +254,10 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 | Passwords | Argon2id; minimum length 10 |
 | Internal 2FA **[C]** | TOTP (RFC 6238) mandatory for all internal users; secret encrypted at rest; 10 single-use recovery codes hashed; enrollment forced at first login; recovery by Platform Owner after out-of-band identity check, revoking all sessions; Platform Owner recovery **[C]** D-50 (≥ 2 Platform Owners, offline recovery codes, audited procedure) |
 | Restaurant 2FA **[C]** D-36 | Optional TOTP for every restaurant user (Owner, Manager, Staff) with the same implementation and 10 recovery codes; once enrolled, required at every login of that user; recovery by a Platform Owner after an out-of-band identity check, revoking all sessions **[R]** |
-| Sessions | Random 256-bit token, SHA-256 stored; idle and absolute timeouts (admin 12 h absolute); revocation on password/2FA change |
+| Sessions **[C]** D-100 | Random 256-bit token, SHA-256 stored; admin idle 2 h and absolute 12 h, restaurant idle 7 days and absolute 30 days; revocation on password/2FA change |
 | Cookies **[C]** | `__Host-` prefix, Secure, HttpOnly, host-only, separate per app |
 | CSRF | Per-session CSRF token + exact Origin allow-list + custom header (SameSite not relied on) |
-| Rate limiting **[C]** | In-process token buckets + DB login-failure counters; AWS WAF deferred (D-95: no CDN to attach it to) |
+| Rate limiting **[C]** | In-process token buckets + DB login-failure counters (limits D-100); AWS WAF deferred (D-95: no CDN to attach it to) |
 | Uploads | §8 |
 | Secrets D-87, D-95 | SSM Parameter Store `SecureString` (AWS-managed key); never in the repository (CI `make secrets-scan` rejects private keys). TLS keys: generated and kept by Caddy on the instance, readable only by the Caddy user (D-95) |
 | IAM (D-95) | One narrow instance role shared by the API and worker (accepted risk, doc 10 §7); separate Unix users and systemd sandboxing; instance metadata hop limit 1; API presigns only to `quarantine/`; worker writes renditions and published images |
