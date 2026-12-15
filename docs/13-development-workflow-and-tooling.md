@@ -228,6 +228,8 @@ Three hooks, each fast:
 
 The full checks do not run on every stop: they are too slow, and §5 says when they run.
 
+`enableWorkflows` is on, because claude-security scans run as a workflow (§2.2); without it the scan does not start.
+
 Permission deny rules: reading or editing `.env` and `dev/seaweedfs/s3.json`; reading `*.pem` and `*.key` files; `tofu apply`, `tofu destroy` and `tofu import`; force pushes; merging pull requests. Ask rules, so that Claude asks the founder first: edits to `.github/workflows/`, `infra/` and `.claude/`. Deny rules and the guard are guardrails, not isolation: a `Read` deny rule does not stop every shell command, and a pattern match can miss a disguised command. The real controls are that the repository and the session hold no secrets or AWS credentials and that the founder approves every merge and deploy (D-97).
 
 ### 3.7 Cloud environment setup script
