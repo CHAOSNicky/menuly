@@ -226,7 +226,10 @@ GRANT SELECT, INSERT, UPDATE ON restaurant_memberships TO app_platform;
 GRANT SELECT ON roles, role_capabilities, platform_settings, internal_restaurant_assignments TO app_platform;
 GRANT SELECT, INSERT, UPDATE, DELETE ON internal_role_assignments TO app_platform;
 
-GRANT SELECT ON users, auth_failures, roles, role_capabilities, internal_role_assignments, platform_settings,
+-- users: every column except password_hash (the hash is never readable through app_readonly).
+GRANT SELECT (id, email, email_verified_at, full_name, phone, kind, status, ui_locale, last_login_at, created_at, updated_at)
+  ON users TO app_readonly;
+GRANT SELECT ON auth_failures, roles, role_capabilities, internal_role_assignments, platform_settings,
   restaurant_memberships, internal_restaurant_assignments TO app_readonly;
 
 -- +goose Down

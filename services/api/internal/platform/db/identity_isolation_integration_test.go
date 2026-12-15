@@ -2,10 +2,12 @@ package db_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/dbtest"
@@ -366,7 +368,7 @@ func TestReadonlySeesNoCredentialTables(t *testing.T) {
 			t.Errorf("app_readonly can SELECT %s (err %v)", table, err)
 		}
 	}
-	for _, table := range []string{"users", "auth_failures", "roles", "role_capabilities", "internal_role_assignments",
+	for _, table := range []string{"auth_failures", "roles", "role_capabilities", "internal_role_assignments",
 		"platform_settings", "restaurant_memberships", "internal_restaurant_assignments"} {
 		var ok bool
 		if err := conn.QueryRow(ctx, `SELECT has_table_privilege('app_readonly', $1, 'SELECT')`, table).Scan(&ok); err != nil || !ok {
@@ -401,5 +403,49 @@ func TestDashboardAccessColumns(t *testing.T) {
 	if _, err := d.Pools.Platform.Exec(ctx, `UPDATE restaurants SET status = 'churned', dashboard_access = 'none',
 		dashboard_access_reason = 'churned', churned_at = now(), churn_reason = 'closed' WHERE slug = 'alpha'`); err != nil {
 		t.Errorf("a complete churn: %v", err)
+	}
+}
+
+func TestReadonlyCannotReadPasswordHash(t *testing.T) {
+	d := dbtest.New(t)
+	identitySeed(t, d)
+	ctx := context.Background()
+	conn, err := d.Connect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close(ctx) }()
+
+	// app_readonly is NOLOGIN: act as it from the superuser connection.
+	readonly := func(sql string) error {
+		tx, err := conn.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if _, err := tx.Exec(ctx, `SET LOCAL ROLE app_readonly`); err != nil {
+			t.Fatal(err)
+		}
+		rows, err := tx.Query(ctx, sql)
+		if err == nil {
+			rows.Close()
+			err = rows.Err()
+		}
+		return err
+	}
+
+	err = readonly(`SELECT password_hash FROM users`)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+		t.Errorf("SELECT password_hash: want permission denied (42501), got %v", err)
+	}
+	if err := readonly(`SELECT * FROM users`); err == nil {
+		t.Error("SELECT * FROM users succeeded, want permission denied")
+	}
+	for _, col := range []string{"id", "email", "email_verified_at", "full_name", "phone", "kind", "status", "ui_locale",
+		"last_login_at", "created_at", "updated_at"} {
+		if err := readonly(`SELECT ` + col + ` FROM users`); err != nil {
+			t.Errorf("SELECT %s: %v", col, err)
+		}
 	}
 }
