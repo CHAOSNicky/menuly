@@ -16,6 +16,7 @@ Design: [doc 03](../../docs/03-system-architecture.md) §13, [doc 02](../../docs
 - **Templates (D-37):** the founder's screenshots are the specification. Build, screenshot at the reference mobile viewport, compare, fix, repeat.
 - **Dashboards:** "Save Changes & Approve" and "Save as Draft" follow the user's capabilities from the API; the UI hides what the API would refuse, the API still checks.
 - Long Indic strings: allow wrapping; never fixed widths for text.
+- **Session state in the client:** the CSRF token and the signed-in flag are tested against each 401 and 403 code the contract lists, not the status alone. The CSRF value sent per route follows the server's rule for that route (the pre-session routes always send `1`), with a test that holds a session token.
 
 ## Dashboard design (restaurant and admin dashboards only; templates follow D-37 above)
 

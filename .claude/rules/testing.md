@@ -18,5 +18,6 @@ Strategy: [doc 06](../../docs/06-implementation-plan.md) §3. Verification level
 - **Responses:** handler tests validate responses against `services/api/openapi/openapi.yaml`.
 - **Front end:** Vitest + Testing Library; query by role and label, not by test IDs or CSS classes. Check English and Kannada string completeness.
 - **Playwright (from T5):** critical journeys of doc 06 §3 at mobile viewports, with `@axe-core/playwright`.
+- Test helpers never turn certificate verification off; they trust the local CA.
 - Tests are independent of order and of each other; no sleeps, use the clock or poll with a deadline.
 - Never skip, delete or weaken a test to make CI pass.

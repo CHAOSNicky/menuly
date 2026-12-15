@@ -16,6 +16,8 @@ Design: [doc 03](../../docs/03-system-architecture.md) §5–§9 and §12, [doc 
 - Handler → service → store. Invariants and state machines live in the service, not the handler or the store.
 - Every endpoint checks a **capability** (for example `catalog.price.update`), never a role name (D-41, D-41a, doc 03 §6.1).
 - Tenant stores require a `db.Scope`. Inside the transaction: `SET LOCAL app.restaurant_id`; RLS enforces it. `app_platform` (BYPASSRLS) only in the worker and the `menuly admin` commands, never in the API (it reads across restaurants through RLS policies keyed on `app.user_id`: `self_read`, `member_read`, `internal_read`); the public read path only through `app_public` (doc 05 §2).
+- A command that stops using `app_platform` gets a test that runs it as its new role against the migrated schema.
+- An endpoint that must not reveal whether an account exists fails at startup, never per request, when a dependency it needs is missing.
 - A domain event is written in the same transaction as the change it records, and is registered in the event registry (`internal/audit`).
 - Background jobs are idempotent: safe to run twice and safe to run concurrently.
 - Keep it simple: no interface with one implementation unless a test needs it; no new dependency without a reason in the commit message.

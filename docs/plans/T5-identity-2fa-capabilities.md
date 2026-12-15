@@ -655,11 +655,5 @@ Disposition: **fix** (with a test where behaviour changes), **carry** (step name
   - Prettier does not read a nested `.gitignore`: a claude-security report folder failed `pnpm check` until it was ignored at the root.
   - An implementer subagent can stop mid-task (an expired sign-in): its uncommitted work stays in the tree; read the whole diff, run the checks, then commit.
   - `recordScoped` set the actor's role from the target's membership; an internal actor now keeps its own role.
-- **Lessons (proposed, for the founder's approval):**
-  - `REVIEW.md` line: an anti-enumeration answer is checked against every follow-up endpoint (lists, removes, updates), not only the first response (F1).
-  - `REVIEW.md` line: a rate limit on a path prefix states which methods it counts; reads that every page load makes are never limited with credential checks (R26).
-  - `.claude/rules/frontend.md`: the client's CSRF value per route follows the server's rule for that route (pre-session routes always send `1`), with a test that holds a session token (R28).
-  - `.claude/rules/testing.md`: test helpers never turn certificate verification off; they trust the local CA (R29).
-  - `/run` on the real stack before the claude-security scan in each review phase: it found three bugs the reviews missed.
-  - The earlier lessons (rounds B, C and D) still wait for the founder.
+- **Lessons (approved by the founder, 2026-12-15):** the lessons of rounds B, C, D and the review phase are in `REVIEW.md` items 3, 6, 8 and 11, `.claude/rules/backend.md`, `frontend.md` and `testing.md`, and doc 13 §6 (row C: `/run` before the claude-security scan). The founder skips the Kannada read-through before the pilot.
 - **Next action:** T5 is closed (doc 00 §0 and doc 06 updated). The pull request is opened when the founder asks; T6 starts with `/start T6` after the merge and the founder's go-ahead.
