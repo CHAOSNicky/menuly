@@ -19,6 +19,11 @@ const (
 	ResetLinkLifetime  = 60 * time.Minute
 	InvitationLifetime = 7 * 24 * time.Hour
 
+	// ResetEmailsPerAccount is the password reset emails per account in
+	// ResetEmailWindow (D-102); further requests answer as usual and send nothing.
+	ResetEmailsPerAccount = 3
+	ResetEmailWindow      = time.Hour
+
 	// ThrottleWindow is the window in which failures are counted, and the time
 	// an account or IP stays refused once it reached its limit.
 	ThrottleWindow = 15 * time.Minute

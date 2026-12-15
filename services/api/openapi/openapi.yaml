@@ -268,7 +268,10 @@ paths:
         user the worker emails a link, `https://app.<domain>/reset#token=…` or
         `https://admin.<domain>/reset#token=…` (the token is in the fragment,
         never in a query), valid for 60 minutes (D-100); a newer request ends
-        the earlier link. Needs `Origin` and `X-Menuly-CSRF: 1`.
+        the earlier link. At most 3 emails are sent per account in an hour (D-102);
+        further requests get the same answer and send nothing, so the response
+        is the same whether or not an email is sent. Needs `Origin` and
+        `X-Menuly-CSRF: 1`.
       tags: [auth]
       parameters:
         - $ref: "#/components/parameters/PreSessionCSRF"

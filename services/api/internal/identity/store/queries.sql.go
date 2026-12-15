@@ -166,6 +166,25 @@ func (q *Queries) CountFailures(ctx context.Context, arg CountFailuresParams) (i
 	return column_1, err
 }
 
+const countResetTokensSince = `-- name: CountResetTokensSince :one
+SELECT count(*)::int FROM auth_tokens
+WHERE user_id = $1 AND purpose = 'password_reset' AND created_at > $2
+`
+
+type CountResetTokensSinceParams struct {
+	UserID uuid.UUID
+	Since  pgtype.Timestamptz
+}
+
+// The password reset emails of a user since a time (D-102): every reset token
+// row counts, used or not.
+func (q *Queries) CountResetTokensSince(ctx context.Context, arg CountResetTokensSinceParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countResetTokensSince, arg.UserID, arg.Since)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countUnusedRecoveryCodes = `-- name: CountUnusedRecoveryCodes :one
 SELECT count(*)::int FROM recovery_codes WHERE user_id = $1 AND used_at IS NULL
 `

@@ -330,3 +330,92 @@ func TestResetTokenWorksOnceConcurrently(t *testing.T) {
 		t.Fatalf("statuses %v, want one 204 and one 400", got)
 	}
 }
+
+// ResetEmailsPerAccount requests in ResetEmailWindow get an email; the next
+// ones answer as usual and write nothing (D-102).
+func TestResetEmailsLimitedPerAccount(t *testing.T) {
+	e := newAuthEnv(t)
+	u := e.user("owner@example.test", "restaurant", "active")
+	e.member(u, authRestA, "owner", "active")
+	e.user("other@example.test", "restaurant", "active")
+
+	var first *httptest.ResponseRecorder
+	for i := 0; i < identity.ResetEmailsPerAccount; i++ {
+		rec := e.requestReset(identity.AppRestaurant, "owner@example.test")
+		expect(t, "within the limit", rec, http.StatusAccepted, "")
+		first = rec
+	}
+	if n := e.count(`SELECT count(*) FROM auth_tokens WHERE user_id = $1 AND purpose = 'password_reset'`, u); n != 3 {
+		t.Fatalf("tokens: %d, want 3", n)
+	}
+	if n := e.count(`SELECT count(*) FROM river.river_job WHERE kind = 'notify.auth_email'`); n != 3 {
+		t.Fatalf("jobs: %d, want 3", n)
+	}
+	events := e.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'auth.password_reset_requested'`)
+
+	over := e.requestReset(identity.AppRestaurant, "owner@example.test")
+	unknown := e.requestReset(identity.AppRestaurant, "nobody@example.test")
+	if over.Code != http.StatusAccepted || over.Body.String() != first.Body.String() ||
+		over.Code != unknown.Code || over.Body.String() != unknown.Body.String() ||
+		over.Header().Get("Content-Type") != unknown.Header().Get("Content-Type") ||
+		len(over.Header()) != len(unknown.Header()) {
+		t.Fatalf("over the limit: %d %q %v, unknown: %d %q %v", over.Code, over.Body.String(), over.Header(),
+			unknown.Code, unknown.Body.String(), unknown.Header())
+	}
+	if n := e.count(`SELECT count(*) FROM auth_tokens WHERE user_id = $1 AND purpose = 'password_reset'`, u); n != 3 {
+		t.Fatalf("tokens after the limit: %d, want 3", n)
+	}
+	if n := e.count(`SELECT count(*) FROM river.river_job WHERE kind = 'notify.auth_email'`); n != 3 {
+		t.Fatalf("jobs after the limit: %d, want 3", n)
+	}
+	if n := e.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'auth.password_reset_requested'`); n != events {
+		t.Fatalf("class A events: %d, want %d", n, events)
+	}
+	found := false
+	for _, line := range strings.Split(e.logs.String(), "\n") {
+		if strings.Contains(line, `"event":"auth.password_reset_requested"`) && strings.Contains(line, `"reason":"reset_limited"`) &&
+			strings.Contains(line, `"email_hash":"`+identity.EmailHash(e.keys, "owner@example.test")+`"`) {
+			found = true
+			if strings.Contains(line, "owner@example.test") {
+				t.Error("the limited line holds the email")
+			}
+		}
+	}
+	if !found {
+		t.Error("no class B line with reason reset_limited")
+	}
+	// Another account has its own count.
+	expect(t, "other account", e.requestReset(identity.AppRestaurant, "other@example.test"), http.StatusAccepted, "")
+	if n := e.count(`SELECT count(*) FROM river.river_job WHERE kind = 'notify.auth_email'`); n != 4 {
+		t.Fatalf("jobs: %d, want 4", n)
+	}
+
+	// The window moves on: the requests of the last hour count.
+	e.offset = identity.ResetEmailWindow + time.Second
+	expect(t, "after the window", e.requestReset(identity.AppRestaurant, "owner@example.test"), http.StatusAccepted, "")
+	if n := e.count(`SELECT count(*) FROM auth_tokens WHERE user_id = $1 AND purpose = 'password_reset'`, u); n != 4 {
+		t.Fatalf("tokens after the window: %d, want 4", n)
+	}
+}
+
+// Parallel requests for one account never pass the limit.
+func TestResetEmailsLimitConcurrently(t *testing.T) {
+	e := newAuthEnv(t)
+	u := e.user("owner@example.test", "restaurant", "active")
+	var wg sync.WaitGroup
+	for i := 0; i < 6; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, rec := e.serve(&cl{app: identity.AppRestaurant}, http.MethodPost, "/api/auth/password-reset",
+				map[string]any{"email": "owner@example.test"})
+			if rec.Code != http.StatusAccepted {
+				t.Errorf("status %d", rec.Code)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := e.count(`SELECT count(*) FROM auth_tokens WHERE user_id = $1 AND purpose = 'password_reset'`, u); n != identity.ResetEmailsPerAccount {
+		t.Fatalf("tokens: %d, want %d", n, identity.ResetEmailsPerAccount)
+	}
+}

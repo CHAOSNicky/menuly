@@ -166,6 +166,12 @@ SELECT count(*)::int FROM recovery_codes WHERE user_id = @user_id AND used_at IS
 INSERT INTO auth_tokens (id, user_id, purpose, membership_ids, expires_at, created_at)
 VALUES (@id, @user_id, @purpose, @membership_ids::uuid[], @expires_at, @now);
 
+-- name: CountResetTokensSince :one
+-- The password reset emails of a user since a time (D-102): every reset token
+-- row counts, used or not.
+SELECT count(*)::int FROM auth_tokens
+WHERE user_id = @user_id AND purpose = 'password_reset' AND created_at > @since;
+
 -- name: ExpireLiveTokens :exec
 -- Ends the user's live tokens of a purpose, so only the newest link works.
 UPDATE auth_tokens SET expires_at = @now

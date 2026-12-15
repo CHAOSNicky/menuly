@@ -38,7 +38,9 @@ var errInvalidToken = errors.New("identity: invalid token")
 // Every request gets the same 202, and neither path hashes a password. For an
 // active user of this app it writes a reset token without its hash and
 // enqueues the email, whose job mints the token (doc 03 §9); an earlier live
-// reset token of the user stops working.
+// reset token of the user stops working. An account that already had
+// ResetEmailsPerAccount reset emails in ResetEmailWindow gets the same 202
+// and nothing else (D-102).
 func (h *AuthHandlers) RequestPasswordReset(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var in struct {
@@ -74,8 +76,22 @@ func (h *AuthHandlers) RequestPasswordReset(w http.ResponseWriter, r *http.Reque
 
 	now := h.Sessions.now()
 	tokenID := ids.New()
+	limited := false
 	err = db.InTenantTx(ctx, h.Pool, db.Scope{UserID: u.ID}, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		// One request at a time per account counts and inserts, so two
+		// requests never pass the last slot (D-102).
+		if err := q.LockThrottleKey(ctx, resetLockKey(u.ID)); err != nil {
+			return fmt.Errorf("lock reset key: %w", err)
+		}
+		n, err := q.CountResetTokensSince(ctx, store.CountResetTokensSinceParams{UserID: u.ID, Since: ts(now.Add(-ResetEmailWindow))})
+		if err != nil {
+			return fmt.Errorf("count reset tokens: %w", err)
+		}
+		if n >= ResetEmailsPerAccount {
+			limited = true
+			return nil
+		}
 		if err := q.ExpireLiveTokens(ctx, store.ExpireLiveTokensParams{Now: ts(now), UserID: u.ID, Purpose: "password_reset"}); err != nil {
 			return fmt.Errorf("expire reset tokens: %w", err)
 		}
@@ -101,9 +117,18 @@ func (h *AuthHandlers) RequestPasswordReset(w http.ResponseWriter, r *http.Reque
 		httpx.WriteError(w, r, err)
 		return
 	}
+	if limited {
+		// Same answer as any other request; only the log line tells.
+		audit.LogEvent(ctx, log, "auth.password_reset_requested", slog.String("reason", "reset_limited"), slog.String("email_hash", emailHash))
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
 	log.InfoContext(ctx, "password reset requested", "user_id", u.ID.String(), "auth_id", tokenID.String()) // the auth_tokens row
 	w.WriteHeader(http.StatusAccepted)
 }
+
+// resetLockKey is the advisory lock key of an account's reset requests.
+func resetLockKey(id uuid.UUID) string { return "reset:" + id.String() }
 
 // CompletePasswordReset sets a new password with a reset token (POST
 // /api/auth/password-reset/complete). The token works once; every session of
