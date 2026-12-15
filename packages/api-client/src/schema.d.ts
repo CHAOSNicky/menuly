@@ -939,6 +939,24 @@ export interface components {
                 };
             };
         };
+        /**
+         * @description `busy`: every password-hashing slot (Argon2id, at most 4 at once) stayed
+         *     taken for 5 seconds. The request did nothing and counts as no failed
+         *     attempt; try again after `Retry-After`.
+         */
+        Busy: {
+            headers: {
+                /** @description Seconds to wait. */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "busy";
+                };
+            };
+        };
     };
     parameters: {
         /** @description The restaurant ID. */
@@ -1094,6 +1112,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             429: components["responses"]["Throttled"];
+            503: components["responses"]["Busy"];
         };
     };
     postAuthLogout: {
@@ -1188,6 +1207,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["Throttled"];
+            503: components["responses"]["Busy"];
         };
     };
     postAuthPasswordReset: {
@@ -1262,6 +1282,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["Throttled"];
+            503: components["responses"]["Busy"];
         };
     };
     putAuthUILocale: {
@@ -1322,8 +1343,9 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             /**
-             * @description `unauthenticated` (no session), `mfa_required` (second factor not
-             *     completed) or, at `app.`, `invalid_credentials` (wrong current
+             * @description `unauthenticated` (no session, an expired or revoked one, or more
+             *     than one session cookie of the name), `mfa_required` (second factor
+             *     not completed) or, at `app.`, `invalid_credentials` (wrong current
              *     password).
              */
             401: {
@@ -1352,6 +1374,7 @@ export interface operations {
                 };
             };
             429: components["responses"]["Throttled"];
+            503: components["responses"]["Busy"];
         };
     };
     postAuthTOTPEnrolmentConfirm: {
@@ -1398,6 +1421,7 @@ export interface operations {
                 };
             };
             429: components["responses"]["Throttled"];
+            503: components["responses"]["Busy"];
         };
     };
     postAuthTOTPVerify: {
@@ -1444,6 +1468,7 @@ export interface operations {
                 };
             };
             429: components["responses"]["Throttled"];
+            503: components["responses"]["Busy"];
         };
     };
     postAuthInvitationsAccept: {
@@ -1492,6 +1517,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["Throttled"];
+            503: components["responses"]["Busy"];
         };
     };
     getRestaurantMembers: {
