@@ -8,6 +8,9 @@ import { expectHome, fillLogin, logout } from "../lib/ui";
 // A Platform Owner has no factor yet: login forces enrolment, shows the
 // recovery codes once, and a recovery code works exactly once (D-09).
 test("internal-first-login", async ({ page }) => {
+  await page.goto(`${ADMIN_ORIGIN}/login`);
+  await expect(page.getByRole("heading", { name: en["auth.login.title"] })).toBeVisible();
+  await expectAccessible(page);
   await fillLogin(page, ADMIN_ORIGIN, USERS.platformOwner);
   await expect(page.getByRole("heading", { name: en["auth.enrol.title"] })).toBeVisible();
   await expect(page.getByRole("img", { name: en["auth.enrol.qr_alt"] })).toBeVisible();

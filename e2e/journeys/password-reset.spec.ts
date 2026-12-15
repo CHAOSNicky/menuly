@@ -7,6 +7,9 @@ import { expectHome, fillLogin } from "../lib/ui";
 
 // Resetting the password ends every session of the user.
 test("password-reset", async ({ page, browser }) => {
+  await page.goto(`${APP_ORIGIN}/login`);
+  await expect(page.getByRole("heading", { name: en["auth.login.title"] })).toBeVisible();
+  await expectAccessible(page);
   await fillLogin(page, APP_ORIGIN, USERS.owner);
   await expectHome(page, "restaurant");
 
@@ -36,6 +39,7 @@ test("password-reset", async ({ page, browser }) => {
     await reset.getByRole("button", { name: en["auth.reset_complete.submit"] }).click();
     await expect(reset.getByRole("status")).toHaveText(en["auth.reset_complete.done"]);
     expect(reset.url()).not.toContain("token=");
+    await expectAccessible(reset);
 
     // The old session is gone.
     await page.reload();

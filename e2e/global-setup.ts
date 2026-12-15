@@ -2,7 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, openSync, rmSync } from "node:fs";
 import { lookup } from "node:dns/promises";
-import net from "node:net";
+import { request as httpsRequest } from "node:https";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { API_PORT, DOMAIN, HTTPS_PORT, MAILPIT_API, SMTP_PORT } from "./lib/env";
@@ -26,11 +26,17 @@ async function waitFor(what: string, probe: () => Promise<boolean>, ms = 30_000)
 }
 
 const http = (url: string) => async () => (await fetch(url)).ok;
-const tcp = (port: number) => () =>
+// An HTTPS GET to Caddy (its local CA is not trusted here): any answer from the
+// dashboard host means the certificate is issued and the site is served.
+const https = (url: string) => () =>
   new Promise<boolean>((resolve) => {
-    const socket = net.connect(port, "127.0.0.1");
-    socket.once("connect", () => (socket.destroy(), resolve(true)));
-    socket.once("error", () => resolve(false));
+    const request = httpsRequest(url, { rejectUnauthorized: false, timeout: 2000 }, (response) => {
+      response.resume();
+      resolve((response.statusCode ?? 500) < 500);
+    });
+    request.once("timeout", () => (request.destroy(), resolve(false)));
+    request.once("error", () => resolve(false));
+    request.end();
   });
 
 function start(name: string, command: string, args: string[], env: NodeJS.ProcessEnv): void {
@@ -127,11 +133,13 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
 
     start("api", binary, ["serve"], apiEnv);
     // The worker serves its own health endpoint: a port of its own.
+    const workerPort = Number(API_PORT) + 1;
     start("worker", binary, ["worker"], {
       ...apiEnv,
-      MENULY_HTTP_ADDR: `127.0.0.1:${Number(API_PORT) + 1}`,
+      MENULY_HTTP_ADDR: `127.0.0.1:${workerPort}`,
     });
     await waitFor("the API", http(`http://127.0.0.1:${API_PORT}/health/ready`));
+    await waitFor("the worker", http(`http://127.0.0.1:${workerPort}/health/ready`));
 
     start(
       "caddy",
@@ -140,11 +148,13 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       {
         ...process.env,
         MENULY_DEV_ROOT: root,
+        // Only under make e2e: one client address per request (dev/Caddyfile).
+        MENULY_E2E_PROXY: "e2e-client-ip",
         XDG_DATA_HOME: path.join(runDir, "caddy-data"),
         XDG_CONFIG_HOME: path.join(runDir, "caddy-config"),
       },
     );
-    await waitFor("Caddy", tcp(Number(HTTPS_PORT)));
+    await waitFor("Caddy", https(`https://app.${DOMAIN}:${HTTPS_PORT}/`));
   } catch (error) {
     await stopAll();
     adminSql(db.admin, `DROP DATABASE IF EXISTS ${db.name} WITH (FORCE)`);

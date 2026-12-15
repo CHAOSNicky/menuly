@@ -1,0 +1,2 @@
+# Imported by dev/Caddyfile under make e2e only (MENULY_E2E_PROXY=e2e-client-ip).
+header_up X-Forwarded-For "fd00:{http.regexp.id.1}:{http.regexp.id.2}:{http.regexp.id.3}::1"

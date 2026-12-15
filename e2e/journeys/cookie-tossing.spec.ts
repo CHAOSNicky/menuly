@@ -35,6 +35,11 @@ test("cookie-tossing", async ({ browser }) => {
     const tosser = await victimCtx.newPage();
     await tosser.goto(`${TOSSER_ORIGIN}/#token=${attackerToken?.value ?? ""}`);
     await expect(tosser.locator("#result")).not.toBeEmpty();
+    // The tosser's own jar never holds the __Host- cookies it tried to plant.
+    const planted = JSON.parse((await tosser.locator("#result").textContent()) ?? "{}") as {
+      visible: string[];
+    };
+    expect(planted.visible).not.toContain("__Host-menuly_app");
 
     // The jar of the dashboard host: still exactly one session cookie, the victim's own.
     const jar = await victimCtx.cookies(APP_ORIGIN);

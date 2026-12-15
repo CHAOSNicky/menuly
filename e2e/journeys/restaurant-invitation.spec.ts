@@ -29,11 +29,14 @@ test("restaurant-invitation", async ({ page }) => {
   await page.goto(link);
   await expect(page.getByRole("heading", { name: en["auth.invite.title"] })).toBeVisible();
   // The token is cleared from the address before the request is sent.
+  await expect(page).not.toHaveURL(/token=/);
+  expect(await page.evaluate(() => window.location.hash)).toBe("");
   await page.getByLabel(en["auth.password.label"]).fill(NEW_PASSWORD);
   await expectAccessible(page);
   await page.getByRole("button", { name: en["auth.invite.submit"] }).click();
   await expect(page.getByRole("status")).toHaveText(en["auth.invite.done_new"]);
   expect(page.url()).not.toContain("token=");
+  await expectAccessible(page);
 
   await fillLogin(page, APP_ORIGIN, INVITEE, NEW_PASSWORD);
   await expectHome(page, "restaurant");

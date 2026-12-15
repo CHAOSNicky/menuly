@@ -27,7 +27,7 @@
         host_with_domain: `__Host-menuly_app=${token}; Domain=.${parent}; Path=/; Secure`,
       };
       const result = {};
-      for (const [name, cookie] of Object.entries(attempts)) {
+      for (const cookie of Object.values(attempts)) {
         document.cookie = cookie;
       }
       // What this page's jar now holds, by name (values stay out of the page text).
