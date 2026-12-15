@@ -60,36 +60,103 @@ func TestStaffWriteCapabilities(t *testing.T) {
 	want := names([]authz.Capability{
 		authz.CatalogPriceUpdate, authz.CatalogAvailabilityUpdate, authz.CatalogUnavailableRuleUpdate,
 		// Read-only and personal settings in the Staff column of doc 04 §6.2.
-		authz.DashboardView, authz.PhotosSourceView, authz.UILanguageChoose, authz.QRDownload,
+		authz.DashboardView, authz.PhotosSourceView, authz.QRDownload,
 	})
 	if got := names(role(t, "staff").Capabilities); !slices.Equal(got, want) {
 		t.Fatalf("staff = %v, want %v", got, want)
 	}
 }
 
-// Invariant 17: no Photographer or Support capability publishes, approves,
-// edits governed content or (Photographer) changes prices.
+// Invariant 17: Photographer and Support never publish, approve or edit
+// governed content (and Photographer never changes prices). Their sets are
+// exact, so a capability added later is not granted to them by accident.
 func TestPhotographerAndSupportNeverPublishOrApprove(t *testing.T) {
-	forbidden := []authz.Capability{
-		authz.PublishingPublish, authz.PublishingRollback,
-		authz.ContentApprove, authz.ContentDraftEdit, authz.ContentExternalApprovalRecord,
-		authz.ContentReview, authz.TranslationApprove, authz.TranslationApproveMenuly,
-		authz.BrandingApprove, authz.PhotosApprove, authz.CatalogStructureManage, authz.CatalogItemCreate, authz.RestaurantsDraftEdit, authz.RestaurantsBrandingPrepare,
-		authz.MembersManage, authz.MembersOwnershipTransfer,
+	want := map[string][]authz.Capability{
+		"photographer": {authz.PhotographyJobWork, authz.PhotographyVersionUpload},
+		"support": {
+			authz.RestaurantsAccessAll, authz.RestaurantsPriceUpdate, authz.RestaurantsAvailabilityUpdate,
+			authz.BillingRecordsView, authz.AuditView,
+		},
 	}
-	for _, key := range []string{"photographer", "support"} {
-		for _, c := range forbidden {
-			if slices.Contains(role(t, key).Capabilities, c) {
-				t.Errorf("%s holds %s", key, c)
+	for key, caps := range want {
+		if got := names(role(t, key).Capabilities); !slices.Equal(got, names(caps)) {
+			t.Errorf("%s = %v, want %v", key, got, names(caps))
+		}
+	}
+}
+
+func internalCaps() []authz.Capability {
+	var out []authz.Capability
+	for _, c := range authz.All() {
+		if c.Scope == authz.ScopeInternal {
+			out = append(out, c.Name)
+		}
+	}
+	return out
+}
+
+// D-41a: the Platform Owner holds every internal capability.
+func TestPlatformOwnerHoldsEveryInternalCapability(t *testing.T) {
+	if got, want := names(role(t, "platform_owner").Capabilities), names(internalCaps()); !slices.Equal(got, want) {
+		t.Fatalf("platform_owner = %v, want %v", got, want)
+	}
+}
+
+// D-101: Menuly Admin holds every fast update on a restaurant and the
+// changes an Owner or Manager can make, but no approval and no restaurant
+// capability (D-12, D-13, D-41).
+func TestMenulyAdminFastUpdatesAndNoApproval(t *testing.T) {
+	admin := role(t, "menuly_admin").Capabilities
+	for _, c := range []authz.Capability{
+		authz.RestaurantsPriceUpdate, authz.RestaurantsAvailabilityUpdate, authz.RestaurantsUnavailableRuleUpdate,
+		authz.RestaurantsVisibilityUpdate, authz.RestaurantsTaxDisplayUpdate, authz.RestaurantsDraftEdit,
+		authz.RestaurantsBrandingPrepare, authz.RestaurantsLanguagesSelect, authz.RestaurantsPhotosUpload,
+		authz.RestaurantsPhotosRightsRecord, authz.MenuPause, authz.MenuReactivate,
+	} {
+		if !slices.Contains(admin, c) {
+			t.Errorf("menuly_admin lacks %s", c)
+		}
+	}
+	for _, c := range admin {
+		for _, info := range authz.All() {
+			if info.Name == c && info.Scope != authz.ScopeInternal {
+				t.Errorf("menuly_admin holds restaurant-scope %s", c)
+			}
+		}
+		if strings.Contains(string(c), "approve") && c != authz.TranslationApproveMenuly {
+			t.Errorf("menuly_admin holds approval capability %s", c)
+		}
+	}
+	for _, c := range []authz.Capability{authz.InternalUsersManage, authz.AuthTOTPReset, authz.PlatformSettingsManage} {
+		if slices.Contains(admin, c) {
+			t.Errorf("menuly_admin holds %s", c)
+		}
+	}
+}
+
+// Only restaurant roles hold restaurant-scope capabilities; only internal
+// roles hold internal ones.
+func TestRolesHoldCapabilitiesOfTheirScope(t *testing.T) {
+	scope := map[authz.Capability]string{}
+	for _, c := range authz.All() {
+		scope[c.Name] = c.Scope
+	}
+	for _, r := range authz.SystemRoles {
+		for _, c := range r.Capabilities {
+			if scope[c] != r.Scope {
+				t.Errorf("%s (%s) holds %s (%s)", r.Key, r.Scope, c, scope[c])
 			}
 		}
 	}
-	for _, c := range []authz.Capability{authz.RestaurantsPriceUpdate, authz.RestaurantsAvailabilityUpdate} {
-		if slices.Contains(role(t, "photographer").Capabilities, c) {
-			t.Errorf("photographer holds %s", c)
-		}
-		if !slices.Contains(role(t, "support").Capabilities, c) {
-			t.Errorf("support lacks %s (on a restaurant's request)", c)
+}
+
+// Roles do not share backing arrays: changing one cannot change another.
+func TestSystemRolesDoNotShareCapabilitySlices(t *testing.T) {
+	for i, a := range authz.SystemRoles {
+		for _, b := range authz.SystemRoles[i+1:] {
+			if len(a.Capabilities) > 0 && len(b.Capabilities) > 0 && &a.Capabilities[0] == &b.Capabilities[0] {
+				t.Errorf("%s and %s share a slice", a.Key, b.Key)
+			}
 		}
 	}
 }

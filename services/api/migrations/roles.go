@@ -20,6 +20,8 @@ import (
 //     deleted.
 //   - Only the capabilities of system roles are replaced: rows not in code are
 //     deleted, missing rows inserted, rows already right left alone.
+//   - A capability rename keeps the old name for one release (see the registry),
+//     because the sync deletes stored capabilities that code no longer lists.
 //   - A role with is_system = false is never touched. A custom role that
 //     already uses a system key stops the sync with an error.
 func SyncSystemRoles(ctx context.Context, tx pgx.Tx) error {

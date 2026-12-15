@@ -66,33 +66,45 @@ const (
 // Internal capabilities (doc 04 §6.1). A cell that lists several actions has one
 // capability per action.
 const (
-	RestaurantsAccessAll          Capability = "restaurants.access_all"
-	RestaurantsCreate             Capability = "restaurants.create"
-	RestaurantsDraftEdit          Capability = "restaurants.draft.edit"
-	RestaurantsPriceUpdate        Capability = "restaurants.price.update"
-	RestaurantsAvailabilityUpdate Capability = "restaurants.availability.update"
-	RestaurantsBrandingPrepare    Capability = "restaurants.branding.prepare"
-	TenancySlugChange             Capability = "tenancy.slug.change"
-	InternalUsersManage           Capability = "internal.users.manage"
-	AuthTOTPReset                 Capability = "auth.totp.reset"
-	PlatformSettingsManage        Capability = "platform.settings.manage"
-	PhotographyJobWork            Capability = "photography.job.work"
-	PhotographyVersionUpload      Capability = "photography.version.upload"
-	ContentReview                 Capability = "content.review"
-	TranslationReview             Capability = "translation.review"
-	ReviewRequestSend             Capability = "review.request.send"
-	ContentExternalApprovalRecord Capability = "content.external_approval.record"
-	TranslationApproveMenuly      Capability = "translation.approve_menuly"
-	PublishingPublish             Capability = "publishing.publish"
-	PublishingRollback            Capability = "publishing.rollback"
-	MenuReactivate                Capability = "menu.reactivate"
-	BillingRecordsView            Capability = "billing.records.view"
-	BillingRecordsManage          Capability = "billing.records.manage"
-	RightsExceptionRecord         Capability = "rights.exception.record"
-	AuditView                     Capability = "audit.view"
-	MembersOwnershipTransfer      Capability = "members.ownership_transfer"
+	RestaurantsAccessAll             Capability = "restaurants.access_all"
+	RestaurantsCreate                Capability = "restaurants.create"
+	RestaurantsDraftEdit             Capability = "restaurants.draft.edit"
+	RestaurantsPriceUpdate           Capability = "restaurants.price.update"
+	RestaurantsAvailabilityUpdate    Capability = "restaurants.availability.update"
+	RestaurantsBrandingPrepare       Capability = "restaurants.branding.prepare"
+	RestaurantsUnavailableRuleUpdate Capability = "restaurants.unavailable_rule.update"
+	RestaurantsVisibilityUpdate      Capability = "restaurants.visibility.update"
+	RestaurantsTaxDisplayUpdate      Capability = "restaurants.tax_display.update"
+	RestaurantsLanguagesSelect       Capability = "restaurants.languages.select"
+	RestaurantsPhotosUpload          Capability = "restaurants.photos.upload"
+	RestaurantsPhotosRightsRecord    Capability = "restaurants.photos.rights_record"
+	MenuPause                        Capability = "menu.pause"
+	TenancySlugChange                Capability = "tenancy.slug.change"
+	InternalUsersManage              Capability = "internal.users.manage"
+	AuthTOTPReset                    Capability = "auth.totp.reset"
+	PlatformSettingsManage           Capability = "platform.settings.manage"
+	PhotographyJobWork               Capability = "photography.job.work"
+	PhotographyVersionUpload         Capability = "photography.version.upload"
+	ContentReview                    Capability = "content.review"
+	TranslationReview                Capability = "translation.review"
+	ReviewRequestSend                Capability = "review.request.send"
+	ContentExternalApprovalRecord    Capability = "content.external_approval.record"
+	TranslationApproveMenuly         Capability = "translation.approve_menuly"
+	PublishingPublish                Capability = "publishing.publish"
+	PublishingRollback               Capability = "publishing.rollback"
+	MenuReactivate                   Capability = "menu.reactivate"
+	BillingRecordsView               Capability = "billing.records.view"
+	BillingRecordsManage             Capability = "billing.records.manage"
+	RightsExceptionRecord            Capability = "rights.exception.record"
+	AuditView                        Capability = "audit.view"
+	MembersOwnershipTransfer         Capability = "members.ownership_transfer"
 )
 
+// A capability is renamed in two releases: the release that adds the new name
+// keeps the old one, and the next release removes it. `menuly migrate up`
+// replaces the stored capabilities of system roles, so a one-step rename would
+// leave a release that is switched back to (D-75) without its stored rows.
+//
 // registry lists every capability with its doc 04 §6 row. Row texts are the
 // first cells of the tables; TestEveryCapabilityHasMatrixRow checks them.
 var registry = []CapabilityInfo{
@@ -115,7 +127,6 @@ var registry = []CapabilityInfo{
 	{PhotosSourceView, ScopeRestaurant, `See photo source tags, the "AI image" badge and the list of items without an original photo (D-99)`},
 	{PhotosRightsConfirm, ScopeRestaurant, "Confirm usage rights for restaurant-supplied photos, with evidence (D-22)"},
 	{ContentDietaryAttributesSet, ScopeRestaurant, `Set "Jain-friendly" / "Vegan" attributes (approval of governed content, D-16)`},
-	{UILanguageChoose, ScopeRestaurant, "Choose dashboard UI language (English / Kannada, D-28)"},
 	{QRDownload, ScopeRestaurant, "Download QR"},
 	{MembersManage, ScopeRestaurant, "Manage members (invite, change roles, remove; never the Owner, D-41)"},
 	{BillingStatusView, ScopeRestaurant, "View trial/subscription status"},
@@ -130,6 +141,12 @@ var registry = []CapabilityInfo{
 	{RestaurantsPriceUpdate, ScopeInternal, "Update prices/availability on a restaurant's request (audited)"},
 	{RestaurantsAvailabilityUpdate, ScopeInternal, "Update prices/availability on a restaurant's request (audited)"},
 	{RestaurantsBrandingPrepare, ScopeInternal, "Prepare branding drafts"},
+	{RestaurantsUnavailableRuleUpdate, ScopeInternal, "Fast updates on a restaurant: unavailable display rule (including hide), item visibility, tax display (D-44, D-101)"},
+	{RestaurantsVisibilityUpdate, ScopeInternal, "Fast updates on a restaurant: unavailable display rule (including hide), item visibility, tax display (D-44, D-101)"},
+	{RestaurantsTaxDisplayUpdate, ScopeInternal, "Fast updates on a restaurant: unavailable display rule (including hide), item visibility, tax display (D-44, D-101)"},
+	{RestaurantsLanguagesSelect, ScopeInternal, "Select the languages the restaurant will approve, on its behalf (D-51, D-101)"},
+	{RestaurantsPhotosUpload, ScopeInternal, "Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101)"},
+	{RestaurantsPhotosRightsRecord, ScopeInternal, "Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101)"},
 	{PlatformSettingsManage, ScopeInternal, "Templates, vocabularies, plans, platform settings"},
 	{PhotographyJobWork, ScopeInternal, "Photography jobs; upload sources, edited versions and AI-generated images (D-99); integrity checklist"},
 	{PhotographyVersionUpload, ScopeInternal, "Photography jobs; upload sources, edited versions and AI-generated images (D-99); integrity checklist"},
@@ -140,7 +157,8 @@ var registry = []CapabilityInfo{
 	{TranslationApproveMenuly, ScopeInternal, "Approve translations in languages the restaurant did not select (D-51)"},
 	{PublishingPublish, ScopeInternal, "**Publish / roll back** — only content the Owner or a Manager approved (D-13, D-41)"},
 	{PublishingRollback, ScopeInternal, "**Publish / roll back** — only content the Owner or a Manager approved (D-13, D-41)"},
-	{MenuReactivate, ScopeInternal, "Reactivate a paused menu after subscription (D-04)"},
+	{MenuPause, ScopeInternal, "Pause and reactivate a menu (D-04, D-101)"},
+	{MenuReactivate, ScopeInternal, "Pause and reactivate a menu (D-04, D-101)"},
 	{BillingRecordsView, ScopeInternal, "Trial dates, service, payment and rights records (D-22, D-39)"},
 	{BillingRecordsManage, ScopeInternal, "Trial dates, service, payment and rights records (D-22, D-39)"},
 	{RightsExceptionRecord, ScopeInternal, "Record a founder-approved D-22 exception"},

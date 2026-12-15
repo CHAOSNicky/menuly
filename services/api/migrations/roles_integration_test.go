@@ -105,7 +105,7 @@ func TestSyncSystemRolesRepairsAndKeepsIDs(t *testing.T) {
 	for _, q := range []string{
 		`INSERT INTO role_capabilities (role_id, capability) SELECT id, 'old.removed.cap' FROM roles WHERE key = 'staff'`,
 		`DELETE FROM role_capabilities WHERE capability = 'members.manage' AND role_id = (SELECT id FROM roles WHERE key = 'manager')`,
-		`UPDATE roles SET name = 'Drifted' WHERE key = 'support'`,
+		`UPDATE roles SET name = 'Drifted', scope = 'restaurant' WHERE key = 'support'`,
 	} {
 		if _, err := d.Admin.Exec(ctx, q); err != nil {
 			t.Fatal(err)

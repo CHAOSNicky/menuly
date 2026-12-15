@@ -37,7 +37,7 @@ func TestNoRoleNameComparisons(t *testing.T) {
 			return err
 		}
 		if d.IsDir() {
-			if filepath.Base(path) == "authz" && filepath.Base(filepath.Dir(path)) == "internal" {
+			if filepath.Clean(path) == filepath.Join("..", "authz") {
 				return filepath.SkipDir
 			}
 			return nil

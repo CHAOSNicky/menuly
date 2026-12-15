@@ -153,19 +153,22 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Edit item drafts, categories, structure | ✓ | ✓ | ✗ | ✗ |
 | Update prices/availability on a restaurant's request (audited) | ✓ | ✓ | ✗ | ✓ |
 | Prepare branding drafts | ✓ | ✓ | ✗ | ✗ |
+| Fast updates on a restaurant: unavailable display rule (including hide), item visibility, tax display (D-44, D-101) | ✓ | ✓ | ✗ | ✗ |
+| Select the languages the restaurant will approve, on its behalf (D-51, D-101) | ✓ | ✓ | ✗ | ✗ |
+| Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Photography jobs; upload sources, edited versions and AI-generated images (D-99); integrity checklist | ✓ | ✓ | ✓ (assigned jobs) | ✗ |
 | Review content and translations (D-41) | ✓ | ✓ | ✗ | ✗ |
 | Create/send review requests | ✓ | ✓ | ✗ | ✗ |
 | Record external Owner or Manager approvals with evidence (D-12) | ✓ | ✓ | ✗ | ✗ |
 | Approve translations in languages the restaurant did not select (D-51) | ✓ | ✓ | ✗ | ✗ |
 | **Publish / roll back** — only content the Owner or a Manager approved (D-13, D-41) | ✓ | ✓ | ✗ | ✗ |
-| Reactivate a paused menu after subscription (D-04) | ✓ | ✓ | ✗ | ✗ |
+| Pause and reactivate a menu (D-04, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Transfer restaurant ownership, with evidence (D-41) | ✓ | ✓ | ✗ | ✗ |
 | Trial dates, service, payment and rights records (D-22, D-39) | ✓ | ✓ | ✗ | read |
 | Record a founder-approved D-22 exception | ✓ (founder approval evidence required) | records only, with founder approval evidence | ✗ | ✗ |
 | View audit log | ✓ | ✓ | ✗ | ✓ |
 
-The Platform Owner holds every capability of this table. The Platform Owner and Menuly Admin hold the capabilities of internal work on a restaurant (the "Edit item drafts", "Update prices/availability" and "Prepare branding drafts" rows) under their own names; they hold none of the restaurant roles' capabilities, so they cannot approve on a restaurant's behalf. A row that lists several actions has one capability per action (for example 2FA resets and internal-user management are separate capabilities, both held by the Platform Owner only). The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
+**[R]** (code mapping; D-101 decides the parts marked with it). The Platform Owner holds every capability of this table; the Menuly Admin holds every row except the Platform Owner's three (internal users and 2FA resets, platform settings). Internal work on a restaurant has its own capabilities (named `restaurants.*`): the Platform Owner and Menuly Admin can make every change and fast update an Owner or Manager can make to a restaurant's details, but hold no restaurant-role capability, so they approve nothing on a restaurant's behalf and publication stays approval-gated (D-12, D-13, D-41; D-101). Support holds only price and availability updates among these (D-41a). A row has one capability, except where its actions differ in who holds them or in read versus write: 2FA resets and internal-user management, publish and roll back, pause and reactivate, content and translation review, price and availability, the three fast updates, photo upload and rights evidence, billing records view and manage, photography job and version upload. The Menuly Admin's pause and reactivation are built in T11. The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
 
 ### 6.2 Restaurant roles
 
@@ -190,7 +193,7 @@ The Platform Owner holds every capability of this table. The Platform Owner and 
 | See photo source tags, the "AI image" badge and the list of items without an original photo (D-99) | ✓ | ✓ | ✓ |
 | Confirm usage rights for restaurant-supplied photos, with evidence (D-22) | ✓ | ✓ | ✗ |
 | Set "Jain-friendly" / "Vegan" attributes (approval of governed content, D-16) | ✓ | ✓ | ✗ |
-| Choose dashboard UI language (English / Kannada, D-28) | ✓ | ✓ | ✓ |
+| Choose dashboard UI language (English / Kannada, D-28): a per-user setting of every signed-in user, internal users included, not a capability (D-101) | ✓ | ✓ | ✓ |
 | Download QR | ✓ | ✓ | ✓ |
 | Manage members (invite, change roles, remove; never the Owner, D-41) | ✓ | ✓ | ✗ |
 | View trial/subscription status | ✓ | ✓ | ✗ |
