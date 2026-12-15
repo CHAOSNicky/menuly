@@ -38,7 +38,7 @@ Full event names, fields, sources and retention are specified in [`09-pilot-obse
 | Workflow state timestamps (revisions, review targets, publications) | Yes | review turnaround, publish latency |
 | `publications` table | Yes | version history, correctness checks |
 | Structured API/worker logs and job metrics | Yes | job success, errors, latency |
-| QR redirect logs (API, authoritative for QR opens) and the Caddy access log (journald on the instance, daily archives in S3 kept 180 days as the D-49 working value, final value after counsel, restricted access; D-95) | Ops config | QR opens (`menuly.co.in/q/*`), menu loads, error rates. Logs contain IP addresses: aggregate for counting only |
+| QR redirect logs (API, authoritative for QR opens) and the Caddy access log (journald on the instance, daily archives in S3 kept 180 days as the D-49 working value, final value after counsel, restricted access; D-95) | Ops config | QR opens (`menuly.co.in/q/*`), menu loads, error rates. The Caddy access log holds no client IP address and no query string; aggregate for counting only |
 | Uptime check (scheduled Lambda every 5 min, D-92 item 1, kept by D-95) and propagation probe (`ops.propagation_probe`) | Ops tooling | uptime, propagation probe |
 | Reconciliation script (read-only SQL + snapshot comparison) | Ops tooling | version correctness |
 | Lighthouse CI + manual device test matrix | Ops tooling | performance, accessibility, QR scanning |

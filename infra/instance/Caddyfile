@@ -10,9 +10,35 @@
 	on_demand_tls {
 		ask http://127.0.0.1:8080/internal/tls/allowed
 	}
+	# Global options cannot import a snippet: same format as access_format.
 	log {
 		output stderr
-		format json
+		format filter {
+			wrap json
+			fields {
+				request>remote_ip delete
+				request>client_ip delete
+				request>remote_port delete
+				request>headers>X-Forwarded-For delete
+				request>uri regexp \?.* ""
+			}
+		}
+	}
+}
+
+# Access log format (T4 security review): JSON without client IPs, ports or
+# X-Forwarded-For, and with the path only (no query string, so a token in a
+# URL can never reach the log).
+(access_format) {
+	format filter {
+		wrap json
+		fields {
+			request>remote_ip delete
+			request>client_ip delete
+			request>remote_port delete
+			request>headers>X-Forwarded-For delete
+			request>uri regexp \?.* ""
+		}
 	}
 }
 
@@ -20,7 +46,7 @@
 	encode zstd gzip
 	log {
 		output stderr
-		format json
+		import access_format
 	}
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"

@@ -35,8 +35,9 @@ server=$(rpm -qa --qf '%{NAME}\n' 'postgresql*-server' | head -n 1)
 contrib=${server%-server}-contrib
 rpm -q "$contrib" >/dev/null 2>&1 || dnf install -y "$contrib"
 
-# The worker and the migration run as their own users, in the group menuly so
-# they can read /etc/menuly/menuly.env.
+# The worker and the migration run as their own users, in the group menuly
+# (the media directory is group-writable). systemd reads their env files
+# (/etc/menuly/*.env, root:root 0600) as root before it drops privileges.
 for u in menuly-worker menuly-migrate; do
   id "$u" >/dev/null 2>&1 ||
     useradd --system --gid menuly --no-create-home --home-dir /nonexistent --shell /sbin/nologin "$u"

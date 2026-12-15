@@ -2,7 +2,7 @@
 //
 // Secrets are never read from files in the repository. Locally they come from the
 // developer's environment (see .env.example); in production they come from
-// SSM Parameter Store through /etc/menuly/menuly.env (menuly-env, D-95).
+// SSM Parameter Store through /etc/menuly/api.env (menuly-env, D-95).
 package config
 
 import (

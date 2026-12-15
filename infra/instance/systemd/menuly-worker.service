@@ -9,7 +9,7 @@ Type=simple
 # Its own user, mapped to app_platform only (menuly-db-setup, D-95).
 User=menuly-worker
 Group=menuly
-EnvironmentFile=/etc/menuly/menuly.env
+EnvironmentFile=/etc/menuly/worker.env
 # Its own health listener; the API uses 127.0.0.1:8080.
 ExecStart=/usr/bin/env MENULY_HTTP_ADDR=127.0.0.1:8081 /opt/menuly/current/bin/menuly worker
 Restart=on-failure

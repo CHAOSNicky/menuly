@@ -248,7 +248,7 @@ Later stages add: `import.created`, `import.extraction_completed` / `import.extr
 
 - Go `slog` JSON to stdout of the systemd services `menuly-api` and `menuly-worker`, collected by journald on the instance; Caddy writes JSON access logs to the same journal; PostgreSQL logs there too. No CloudWatch Logs, no agent (D-95).
 - Every line: `ts`, `level`, `msg`, `request_id`, `restaurant_id`, `user_id`, `route`, `status`, `duration_ms`, `app_version`, `env`. A line that needs a human gets an `alert` field with a lowercase key (for example `menu-consistency`, `job-backlog`); `menuly-watch` emails it (§7.2).
-- Never logged: passwords, session tokens, cookies, reset/invite links, request bodies, full user agents. IP addresses are logged only on authentication endpoints (security purpose) and in the Caddy access log.
+- Never logged: passwords, session tokens, cookies, reset/invite links, request bodies, full user agents. IP addresses are logged only by the API on authentication endpoints (security purpose); the Caddy access log holds no client IP address.
 - Retention: **180 days in `ap-south-1`** (see §9.3 for why), kept in two places (D-49, D-95): **14 days in journald** on the instance (at most 2 GB), read with `journalctl` and `jq` through Session Manager; and a **daily archive** (`menuly-logship`, 02:00 IST) of the previous IST day's journal, zstd-compressed JSON, in `s3://menuly-<account>-production/logs/journal/{yyyy}/{mm}/{dd}/`, with a **180-day lifecycle**. A failed upload emails through SNS; a missed day is re-uploaded while it is still in the journal.
 - There are no custom CloudWatch metrics from the application. Request counts, latency and errors are computed from the logs (§5.4, §6.1).
 
@@ -258,7 +258,7 @@ Lighthouse CI and axe results are uploaded as a summary JSON per build to the S3
 
 ### 5.4 Public traffic logs (Caddy access log, D-95)
 
-- There is no CDN and no load balancer. Caddy's JSON access log (host, path, status, duration, bytes, remote IP, user agent) goes to the journal and from there to the daily archive under `logs/` (180 days). Access to `logs/` is limited to the instance role (write only) and the platform-admin role. Every `GetObject` on `logs/` is recorded by CloudTrail, because these files contain visitor IP addresses (D-89).
+- There is no CDN and no load balancer. Caddy's JSON access log (host, path without the query string, status, duration, bytes, user agent; no client IP address, no port, no `X-Forwarded-For`, filtered by a `format filter` in the Caddyfile) goes to the journal and from there to the daily archive under `logs/` (180 days). Access to `logs/` is limited to the instance role (write only) and the platform-admin role. Every `GetObject` on `logs/` is recorded by CloudTrail, because the archives contain the IP addresses of dashboard users from the authentication logs (D-89).
 - The `/q/{code}` response carries `Cache-Control: no-store`, so every scan reaches the API and is logged (`public.qr_redirected`). This is the authoritative QR count; the access log is the cross-check.
 - A nightly worker job (`ops.traffic_rollup`, existing job framework) reads the previous IST day's Caddy access lines from the journal and writes `public_traffic_daily` (aggregates only). It recomputes the last 3 days each run. Known bot user agents are counted separately and excluded.
 
@@ -381,7 +381,7 @@ Every S1/S2 event and every triggered S1/S2 alarm gets a GitHub `type/incident` 
 | Workflow tables, publications (content publishes) | Life of the restaurant account, then per D-31 | Product data |
 | `fast_update` and `offer_window` snapshots | 90 days except current (doc 05 §3.8) | Reproducible from their baseline and the audit log |
 | `public_traffic_daily`, ops tables | Life of the pilot + 3 years (aggregates, no personal data) | Future decisions |
-| Application, Caddy access and PostgreSQL logs (access logs contain IPs) | 14 days in journald + 180 days as daily S3 archives (D-95) | CERT-In directions (§9.3); minimisation |
+| Application, Caddy access and PostgreSQL logs (the API's authentication logs contain dashboard users' IPs; the Caddy access log holds none) | 14 days in journald + 180 days as daily S3 archives (D-95) | CERT-In directions (§9.3); minimisation |
 | CloudTrail | 1 year | Security |
 | CloudWatch metrics (uptime, EC2) | AWS default (up to 15 months at reduced resolution) | Trends; important series also in ops tables |
 | CI metrics in S3 | Indefinite (tiny) | Performance history |
@@ -435,14 +435,14 @@ Counsel confirms everything in this section before Menuly scales beyond the pilo
 | Restaurant owners and staff | Name, email, phone (optional), role, login times, device class, IP on auth events, actions in audit log | DB, logs | Account, security, accountability, pilot measurement |
 | Restaurant owners | Contact details, support conversations, interview answers, usability observations | Sheets (restricted tabs) | Support and pilot evaluation |
 | Menuly team | Name, role, actions, time log entries | DB, Sheets | Operations and capacity measurement |
-| Menu visitors (customers) | IP address and user agent in the Caddy access log only; no identifiers, no cookies, no localStorage ID in the thin release | Logs bucket (180 days) | Security, reliability, aggregate traffic counts |
+| Menu visitors (customers) | User agent in the Caddy access log (no IP address, no query string); no identifiers, no cookies, no localStorage ID in the thin release | Logs bucket (180 days) | Security, reliability, aggregate traffic counts |
 
 ### 9.2 Digital Personal Data Protection Act, 2023 and DPDP Rules, 2025
 
 The Act's obligations commence in phases under the Rules. Check which provisions are in force on the pilot launch date. Points that shape this plan:
 
 1. **Notice and lawful basis.** Owners, staff and team members get a clear notice of what is recorded and why (including the audit log and the time log), with consent where required. Account data the owner provides for the service may fall under the Act's "legitimate uses"; counsel to confirm.
-2. **Visitors.** IP addresses in access logs may be personal data. The privacy notice on the public menu (PRD FR-10.7) must describe this logging. Counsel to confirm the basis for processing it.
+2. **Visitors.** The Caddy access log keeps no client IP address and no query string; the user agent may still be personal data. The privacy notice on the public menu (PRD FR-10.7) must describe this logging. Counsel to confirm the basis for processing it.
 3. **Children.** The Act restricts tracking and behavioural monitoring of children. We cannot know a visitor's age. This is a key reason the thin release uses no persistent visitor identifiers, and why L1 needs a privacy review first.
 4. **Purpose limitation and minimisation.** Traffic is reduced to aggregates nightly. Raw logs are kept only for security and legal retention, access-restricted, and never joined to individuals.
 5. **Reasonable security safeguards.** Encryption at rest (EBS, S3) and in transit, access control, access logging (CloudTrail, PostgreSQL logs), backups. The Rules also include log-retention provisions (reported as at least one year for certain logs). Counsel to confirm whether these apply and reconcile them with the 180-day values in §8.1.

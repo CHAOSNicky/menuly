@@ -137,9 +137,9 @@ EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─
 
 ### 4.4 Logs, alerts and audit
 
-- Application logs are structured JSON to journald; Caddy writes JSON access logs. Both are kept 14 days on the instance and uploaded daily, compressed, to `logs/` (180-day lifecycle) for D-49. Searching: `journalctl` and `jq` on the instance through Session Manager; for older days, download from S3. No CloudWatch Logs, no Logs Insights (phase 2).
+- Application logs are structured JSON to journald; Caddy writes JSON access logs without client IP addresses, ports, `X-Forwarded-For` or query strings (a `format filter`). Both are kept 14 days on the instance and uploaded daily, compressed, to `logs/` (180-day lifecycle) for D-49. Searching: `journalctl` and `jq` on the instance through Session Manager; for older days, download from S3. No CloudWatch Logs, no Logs Insights (phase 2).
 - **Alerts (5):** uptime alarm; instance status alarm (reboot); system status alarm (recover); the on-instance check (`menuly-watch`, every 15 min: disk > 80 %, available memory < 10 % for 15 min, a failed systemd unit, newest dump older than 2 h, a certificate expiring within 14 days, API 5xx above 1 % in 15 min, and application log lines carrying an `alert` field such as `menu-consistency` or `job-backlog`; each problem emailed at most once every 6 h; doc 09 §7.2); AWS Budgets. All go to the dedicated alert address with high-priority push (D-47).
-- **Audit:** CloudTrail event history (90 days, management events) plus one trail to S3 for management events and `GetObject` on `logs/` (D-89: these files contain visitor IP addresses); trail files kept 1 year under `cloudtrail/`. Application audit trails stay in PostgreSQL (`audit_logs`).
+- **Audit:** CloudTrail event history (90 days, management events) plus one trail to S3 for management events and `GetObject` on `logs/` (D-89: the archives contain the IP addresses of dashboard users from the authentication logs); trail files kept 1 year under `cloudtrail/`. Application audit trails stay in PostgreSQL (`audit_logs`).
 
 ### 4.5 Patching and access
 

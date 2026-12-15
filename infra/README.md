@@ -37,7 +37,10 @@ release is deployed yet. Of the validation gates only V1 is passed.
 | `dnf-automatic.timer`                               | Daily security updates                                                               |
 | `/opt/menuly/releases/<sha>`, `/opt/menuly/current` | Releases on disk (newest 5) and the live one                                         |
 | `/etc/menuly/instance.env`                          | Instance settings (bucket, domain, topic), written by user data                      |
-| `/etc/menuly/menuly.env`                            | Application settings and keys rendered from SSM by `menuly-env` (mode 0640)          |
+| `/etc/menuly/api.env`                               | The API's settings and keys, rendered from SSM by `menuly-env` (root:root 0600)      |
+| `/etc/menuly/worker.env`                            | The worker's settings only: no `session-key`, no `totp-key` (root:root 0600)         |
+| `/etc/menuly/migrate.env`                           | `MENULY_ENV`, `DATABASE_URL`, `MENULY_DOMAIN` for `migrate up` and `event` (0600)    |
+| `/etc/menuly/menuly.env`                            | Copy of `api.env` for the switch back to the T4 release (root:root 0600)             |
 | `/var/lib/menuly/media`                             | Copy of `s3://<bucket>/media/published/`, served by Caddy under `/media/`            |
 
 ## Checks (no AWS access)
@@ -243,7 +246,9 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   | `menuly-migrate` | `menuly migrate up` (deploy) | `app_migrator`                             |
 
   `menuly-worker` and `menuly-migrate` are system users in the group `menuly`
-  (they read `/etc/menuly/menuly.env`; the media directory is group-writable).
+  (the media directory is group-writable). systemd reads each unit's env file
+  as root (`api.env`, `worker.env`, `migrate.env`, all `root:root 0600`), so
+  the users need no read access to them.
   `DATABASE_URL=postgres:///menuly?host=/run/postgresql` names no user: the
   application replaces the user per role. The old database role `menuly` has
   no `pg_hba` line and owns nothing after the first deploy, so a release from
@@ -252,7 +257,8 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   break-glass access come with T13.
 
 - **`release.deployed`.** After `/health/ready` succeeds, `menuly-deploy` runs
-  `menuly event release-deployed --deployed-by deploy-workflow` (or
+  `menuly event release-deployed --deployed-by deploy-workflow` with
+  `migrate.env` as OS user `menuly` (or
   `instance-rebuild` from the first boot of a rebuilt instance) and prints the
   event line into the deploy log. If recording fails, the deploy log says so
   and `menuly-alert` mails the alert; the release stays live. `deployed_by` is
@@ -263,8 +269,10 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   gets 200 for a restaurant host and 404 for an unknown one, and that the
   deploy log shows the `release.deployed` line.
 - Application keys live under `/menuly/production/app/` in SSM; each becomes
-  `MENULY_<NAME>` in `/etc/menuly/menuly.env`. OpenTofu creates `session-key`
-  and `totp-key` write-only.
+  `MENULY_<NAME>` in `/etc/menuly/api.env` (and `menuly.env`). The worker's
+  file takes only the parameters on the allow-list in `menuly-env`
+  (`mail-from`); a new setting for the worker is added to that list.
+  OpenTofu creates `session-key` and `totp-key` write-only.
 - Published renditions are written to `s3://<bucket>/media/published/` and to
   `/var/lib/menuly/media/` with content-addressed names; Caddy serves them as
   immutable.
