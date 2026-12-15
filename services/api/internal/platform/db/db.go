@@ -13,7 +13,7 @@ import (
 )
 
 // Sizes are the maximum connections per pool. A zero size leaves the pool
-// unopened (nil): the worker needs only Platform.
+// unopened (nil): the API opens Tenant and Public, the worker only Platform.
 type Sizes struct{ Tenant, Platform, Public int }
 
 // Pools holds one pool per database role (doc 05 §2).
@@ -68,11 +68,25 @@ func (p *Pools) Close() {
 	}
 }
 
-// TenantScope names the restaurant a transaction acts for.
-type TenantScope struct{ RestaurantID uuid.UUID }
+// Internal access modes (D-08), the values of app.internal_access.
+const (
+	InternalAccessAll      = "all_restaurants"
+	InternalAccessAssigned = "assigned_restaurants"
+)
 
-// ErrNoRestaurant is returned when a tenant transaction has no restaurant.
-var ErrNoRestaurant = errors.New("db: tenant transaction needs a restaurant ID")
+// Scope names who a transaction acts for: the restaurant (app.restaurant_id),
+// the user (app.user_id) and, for an internal user who may reach
+// restaurants, the internal access mode (app.internal_access). A zero field
+// leaves its setting unset, so the policies keyed on it see nothing.
+type Scope struct {
+	RestaurantID, UserID uuid.UUID
+	InternalAccess       string
+}
+
+// ErrEmptyScope is returned when a tenant transaction names neither a
+// restaurant nor a user, or an internal access mode without a user or with an
+// unknown value.
+var ErrEmptyScope = errors.New("db: tenant transaction needs a restaurant or a user")
 
 // Beginner is the part of a pool that InTx needs.
 type Beginner interface {
@@ -93,19 +107,45 @@ func InTx(ctx context.Context, pool Beginner, fn func(pgx.Tx) error) error {
 	return tx.Commit(ctx)
 }
 
-// InTenantTx is InTx with app.restaurant_id set for the transaction only
+// InTenantTx is InTx with the scope's settings set for the transaction only
 // (set_config(…, true) is SET LOCAL), so a pooled connection never carries a
-// restaurant into its next transaction. It rejects the nil UUID.
-func InTenantTx(ctx context.Context, pool Beginner, scope TenantScope, fn func(pgx.Tx) error) error {
-	if scope.RestaurantID == uuid.Nil {
-		return ErrNoRestaurant
+// restaurant or a user into its next transaction. Only the non-zero fields
+// are set. It rejects a scope with neither a restaurant nor a user.
+func InTenantTx(ctx context.Context, pool Beginner, scope Scope, fn func(pgx.Tx) error) error {
+	if scope.RestaurantID == uuid.Nil && scope.UserID == uuid.Nil {
+		return ErrEmptyScope
+	}
+	switch scope.InternalAccess {
+	case "":
+	case InternalAccessAll, InternalAccessAssigned:
+		if scope.UserID == uuid.Nil {
+			return ErrEmptyScope
+		}
+	default:
+		return ErrEmptyScope
 	}
 	return InTx(ctx, pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT set_config('app.restaurant_id', $1, true)`, scope.RestaurantID.String()); err != nil {
-			return fmt.Errorf("set app.restaurant_id: %w", err)
+		for _, set := range []struct{ name, value string }{
+			{"app.restaurant_id", uuidOrEmpty(scope.RestaurantID)},
+			{"app.user_id", uuidOrEmpty(scope.UserID)},
+			{"app.internal_access", scope.InternalAccess},
+		} {
+			if set.value == "" {
+				continue
+			}
+			if _, err := tx.Exec(ctx, `SELECT set_config($1, $2, true)`, set.name, set.value); err != nil {
+				return fmt.Errorf("set %s: %w", set.name, err)
+			}
 		}
 		return fn(tx)
 	})
+}
+
+func uuidOrEmpty(id uuid.UUID) string {
+	if id == uuid.Nil {
+		return ""
+	}
+	return id.String()
 }
 
 // Ping checks every open pool.

@@ -122,3 +122,28 @@ func TestRedactsMessageAnyValuesAndMoreKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactionAllowsHashedEmailAndClientIP(t *testing.T) {
+	for _, k := range []string{"email_hash", "client_ip"} {
+		var buf bytes.Buffer
+		newLogger(&buf).Info("x", k, "kept-value")
+		if got := decode(t, &buf)[k]; got != "kept-value" {
+			t.Errorf("key %q = %v, want kept-value", k, got)
+		}
+	}
+	// Only the exact spelling is allowed: a key that differs in case is redacted.
+	for _, k := range []string{"Email_Hash", "CLIENT_IP", "Client_Ip"} {
+		var buf bytes.Buffer
+		newLogger(&buf).Info("x", k, "sensitive-value")
+		if strings.Contains(buf.String(), "sensitive-value") || decode(t, &buf)[k] != "[redacted]" {
+			t.Errorf("key %q not redacted: %s", k, buf.String())
+		}
+	}
+	for _, k := range []string{"email", "owner_email", "ip"} {
+		var buf bytes.Buffer
+		newLogger(&buf).Info("x", k, "sensitive-value")
+		if strings.Contains(buf.String(), "sensitive-value") || decode(t, &buf)[k] != "[redacted]" {
+			t.Errorf("key %q not redacted: %s", k, buf.String())
+		}
+	}
+}

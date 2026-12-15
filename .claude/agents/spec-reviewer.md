@@ -18,7 +18,7 @@ Sources of truth, in order: the register `docs/07-decision-register.md` (authori
 
 ## Core invariants, by name
 
-1. Governed changes are published only with Owner or Manager approval, with the exceptions the register lists (D-10, D-11, D-13, D-44, D-51, D-63; doc 04 §7 item 18). An employee who records an external approval is never the approver; dietary and allergen data are approved only in the app (D-12).
+1. Governed changes are published only with Owner or Manager approval, with the exceptions the register lists (D-10, D-11, D-13, D-44, D-51, D-63; doc 04 §7 item 18). An employee who records an external approval is never the approver; dietary and allergen data are approved in the app by the Owner or a Manager, or on their behalf by a Platform Owner or Menuly Admin with evidence (D-12, D-101).
 2. Approval never publishes. Only a Platform Owner or Menuly Admin publishes, and only after Owner or Manager approval (D-13).
 3. Only content in the active baseline reaches the public snapshot and public endpoints: no draft, no revision awaiting approval or with changes requested, no approved revision outside the baseline, no unapproved or outdated translation (doc 04 §7 items 3 and 16).
 4. Capabilities are checked on the server, never as role-name comparisons, and RLS isolates the tenants (D-41, D-41a; doc 04 §7 items 12 and 17; doc 03).

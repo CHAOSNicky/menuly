@@ -12,6 +12,9 @@ import (
 	"time"
 
 	"github.com/chaosnicky/menuly/services/api/internal/health"
+	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 )
 
 func TestShutdownTimeoutIs10s(t *testing.T) {
@@ -126,5 +129,39 @@ func TestServeUntilDrainsQuickRequests(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("serveUntil did not return")
+	}
+}
+
+// serve stops at startup when its route table cannot be built (the auth
+// email queue, httpserver.APIRoutes), instead of serving without it.
+func TestServeFailsWhenRoutesFail(t *testing.T) {
+	routesErr := errors.New("auth email queue")
+	orig := apiRoutes
+	t.Cleanup(func() { apiRoutes = orig })
+	apiRoutes = func(httpserver.Deps) (httpserver.Routes, error) { return httpserver.Routes{}, routesErr }
+	cfg := config.Config{Env: config.EnvTest, Domain: "menuly.localhost", HTTPAddr: "127.0.0.1:0"}
+	err := serve(t.Context(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if !errors.Is(err, routesErr) {
+		t.Fatalf("serve returned %v, want %v", err, routesErr)
+	}
+}
+
+// TestServeDoesNotOpenPlatformPool: the API connects as app_tenant and
+// app_public only; app_platform (BYPASSRLS) belongs to the worker (doc 05 §2).
+func TestServeDoesNotOpenPlatformPool(t *testing.T) {
+	if serverPoolSizes.Platform != 0 {
+		t.Fatalf("serverPoolSizes.Platform = %d, want 0", serverPoolSizes.Platform)
+	}
+	cfg := config.Config{DatabaseURL: "postgres://menuly@127.0.0.1:1/menuly?sslmode=disable"}
+	pools, err := db.Open(context.Background(), cfg, serverPoolSizes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pools.Close()
+	if pools.Tenant == nil || pools.Public == nil {
+		t.Errorf("tenant pool %v, public pool %v: want both open", pools.Tenant, pools.Public)
+	}
+	if pools.Platform != nil {
+		t.Error("serve opened the platform pool")
 	}
 }

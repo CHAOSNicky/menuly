@@ -30,34 +30,35 @@ Test first. Evidence before "done": a check that was not run is reported as "not
 
 ## Commands
 
-| Command                                          | What                                                                                          |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `make check`                                     | Everything CI runs without a database: `secrets-scan`, Go lint and tests, `pnpm check`        |
-| `make secrets-scan`                              | PEM private keys and gitleaks (history and staged changes)                                    |
-| `make go-lint` / `make go-test` / `make go-vuln` | gofmt, vet, golangci-lint / `go test -race` / govulncheck, for `services/api` and `infra/ops` |
-| `make security-check`                            | zizmor, `pnpm audit`, Checkov (as `security.yml`)                                             |
-| `make infra-check`                               | OpenTofu fmt and validate, ShellCheck, user data, SSM document, Caddyfile                     |
-| `make dev-init`, `make dev-up`, `make dev-down`  | Local Postgres, SeaweedFS and Mailpit (docker compose)                                        |
-| `make migrate`, `make rlscheck`                  | Apply migrations and verify RLS on `DATABASE_URL`                                             |
-| `pnpm check`                                     | Prettier, ESLint, typecheck, Vitest, knip, OpenAPI lint, error pages, build                   |
+| Command                                          | What                                                                                                 |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `make check`                                     | Everything CI runs without a database: `secrets-scan`, Go lint and tests, `pnpm check`               |
+| `make secrets-scan`                              | PEM private keys and gitleaks (history and staged changes)                                           |
+| `make go-lint` / `make go-test` / `make go-vuln` | gofmt, vet, golangci-lint / `go test -race` / govulncheck, for `services/api` and `infra/ops`        |
+| `make security-check`                            | zizmor, `pnpm audit`, Checkov (as `security.yml`)                                                    |
+| `make infra-check`                               | OpenTofu fmt and validate, ShellCheck, user data, SSM document, Caddyfile                            |
+| `make dev-init`, `make dev-up`, `make dev-down`  | Local Postgres, SeaweedFS and Mailpit (docker compose)                                               |
+| `make migrate`, `make rlscheck`                  | Apply migrations and verify RLS on `DATABASE_URL`                                                    |
+| `make e2e`, `make dev-web`                       | Playwright journeys with axe on a throwaway database (needs Mailpit, Caddy, psql); local HTTPS front |
+| `pnpm check`                                     | Prettier, ESLint, typecheck, Vitest, knip, OpenAPI lint, error pages, build                          |
 
 ## Verification levels and Definition of Done
 
 | When                   | Run                                                                                                                                        |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | During a task          | The tests of the code being changed                                                                                                        |
-| End of each task       | Those tests, format and lint; commit and push (CI runs the full suite)                                                                     |
+| End of each task       | `make check` (it includes `sqlc-check`), then commit and push                                                                              |
 | End of the build phase | `make check`; for database changes `make migrate` and `make rlscheck` on the local stack; from T5 the Playwright journeys the step touches |
 | After review fixes     | One final full run; CI green                                                                                                               |
 
 **Each task:** failing test written first and now passing; end-of-task checks pass; no new lint suppression without a one-line reason; committed, pushed, plan file updated. When CI fails on a push, fix it before the next task.
-**Each step:** doc 06's exit check met with evidence in the plan file; migrations, OpenAPI, isolation and permission tests, domain events and documents updated; English and Kannada strings for every new dashboard screen, Kannada reviewed by the founder (D-28); review phase complete; CI green; doc 00 §0 and doc 06 updated.
+**Each step:** doc 06's exit check met with evidence in the plan file; migrations, OpenAPI, isolation and permission tests, domain events and documents updated; English and Kannada strings for every new dashboard screen, Kannada written by Claude (D-28, D-104); review phase complete; CI green; doc 00 §0 and doc 06 updated.
 
 ## Gotchas
 
 - The Go toolchain comes from `services/api/go.mod` (the Makefile sets `GOTOOLCHAIN`). Run Go tools through `make`.
 - pnpm installs only versions published at least one day ago (`minimumReleaseAge`) and runs install scripts only for packages in `onlyBuiltDependencies`.
-- Every new dashboard string exists in English and Kannada; the founder writes the Kannada (D-28).
+- Every new dashboard string exists in English and Kannada; Claude writes the Kannada (D-28, D-104).
 - The command guard (`.claude/hooks/guard.py`) reads the whole command line: a heredoc whose text names a blocked command is blocked too. Write such text with the Edit tool.
 - Documents: keep the status labels (**[C]**, **[R]**, Confirmed, Recommendation), describe the current state only, no history wording, no personal details.
 

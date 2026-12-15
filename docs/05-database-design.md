@@ -29,15 +29,22 @@
 -- users to them (pg_ident.conf). Locally and in CI they get the password of DATABASE_URL.
 -- app_migrator: owns all objects; used only by `menuly migrate up`
 -- app_tenant:   RLS enforced, used for tenant-scoped requests
--- app_platform: BYPASSRLS, used only by internal platform repositories (never by the public read path)
+-- app_platform: BYPASSRLS, used only by the worker and the `menuly admin` commands (never by the API or the public read path)
 -- app_public:   public read path only [R]; no BYPASSRLS; SELECT on the allow-listed columns of
 --               restaurants, restaurant_slug_history, qr_codes and public_snapshots, with RLS policies (§3.8)
--- app_readonly: SELECT for support/reporting; NOLOGIN until a reporting login is mapped
+-- app_readonly: SELECT on every table except users.password_hash (and the secret identity tables, §3.1) for
+--               support/reporting; NOLOGIN until a reporting login is mapped
 
 -- Helper used by all policies
 CREATE FUNCTION app_current_restaurant() RETURNS uuid
 LANGUAGE sql STABLE AS $$
   SELECT NULLIF(current_setting('app.restaurant_id', true), '')::uuid
+$$;
+
+-- Per-user helper: the signed-in user, set by the access middleware (NULL when unset)
+CREATE FUNCTION app_current_user() RETURNS uuid
+LANGUAGE sql STABLE AS $$
+  SELECT NULLIF(current_setting('app.user_id', true), '')::uuid
 $$;
 
 -- Pattern applied to every tenant-owned table
@@ -51,7 +58,16 @@ CREATE POLICY tenant_isolation ON menu_items
 CREATE POLICY migrator_all ON menu_items TO app_migrator USING (true) WITH CHECK (true);
 ```
 
-The API opens a transaction per request and runs `SET LOCAL app.restaurant_id = '<uuid>'` after authorization. With no setting, `app_current_restaurant()` is NULL and every tenant query returns zero rows (fail closed). A CI check (`rlscheck`) asserts every table with a `restaurant_id` column, and `restaurants`, has RLS enabled and forced, a policy, and the `migrator_all` policy.
+The API opens a transaction per request and runs `SET LOCAL app.restaurant_id = '<uuid>'` after authorization. With no setting, `app_current_restaurant()` is NULL and every tenant query returns zero rows (fail closed). The identity tables of §3.1 have no `restaurant_id` and no RLS: `app_tenant` reads and writes them under table grants, so the API holds no BYPASSRLS role. The reads that span restaurants have their own policies, keyed on `app.user_id` and `app.internal_access` (both `SET LOCAL`, NULL or empty when unset, so they return no rows):
+
+| Policy | On | Rows |
+| --- | --- | --- |
+| `self_read` (SELECT, `app_tenant`) | `restaurant_memberships` | `user_id = app_current_user()`: the user's own memberships at login |
+| `self_read` (SELECT, `app_tenant`) | `internal_restaurant_assignments` | `user_id = app_current_user()` |
+| `member_read` (SELECT, `app_tenant`) | `restaurants` | restaurants where the user has an `active` membership |
+| `internal_read` (SELECT, `app_tenant`) | `restaurants` | `app_internal_user_sees(id)` |
+
+`app_internal_user_sees(rid uuid)` (`STABLE`, `SECURITY INVOKER`) returns true when `app.internal_access` is `all_restaurants`, or when it is `assigned_restaurants` and `internal_restaurant_assignments` holds `(app_current_user(), rid)`; otherwise false. The access middleware sets `app.internal_access` only after loading an internal user's session with completed TOTP and only when the user holds `restaurants.access_all`. Policies of one table are permissive and combine with OR, so these add to `tenant_isolation`. A CI check (`rlscheck`) asserts every table with a `restaurant_id` column, and `restaurants`, has RLS enabled and forced, a policy, and the `migrator_all` policy.
 
 ## 3. Schema
 
@@ -93,14 +109,17 @@ CREATE TABLE auth_tokens (                       -- password reset, email verifi
   id          uuid PRIMARY KEY,
   user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   purpose     text NOT NULL CHECK (purpose IN ('password_reset','email_verify','invitation')),
-  token_hash  bytea NOT NULL UNIQUE,
+  token_hash  bytea UNIQUE,                      -- sha256; NULL until the notify job mints the token (the raw token is never stored)
+  membership_ids uuid[] NOT NULL DEFAULT '{}',   -- the invited memberships an invitation activates
   expires_at  timestamptz NOT NULL,
   used_at     timestamptz,
+  sent_at     timestamptz,
+  expired_at  timestamptz,                       -- set when an invitation ends: by identity.expire_invitations (it records user.invitation_expired) or when a re-invite or a disable cuts it short (no event)
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE auth_failures (                     -- throttling without Redis
-  key          text NOT NULL,                    -- 'email:<hash>' or 'ip:<prefix>'
+  key          text NOT NULL,                    -- 'user:<id>', 'email:<hash>', 'ip:<hash>', or 'lock:<key>' (a 15-minute lock)
   window_start timestamptz NOT NULL,
   count        int NOT NULL,
   PRIMARY KEY (key, window_start)
@@ -116,7 +135,7 @@ CREATE TABLE totp_factors (
 CREATE TABLE recovery_codes (
   id         uuid PRIMARY KEY,
   user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  code_hash  bytea NOT NULL,                     -- argon2id
+  code_hash  text NOT NULL,                      -- argon2id PHC string
   used_at    timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
@@ -146,7 +165,11 @@ CREATE TABLE platform_settings (                 -- single-row settings
   internal_access_mode text NOT NULL DEFAULT 'all_restaurants'
                        CHECK (internal_access_mode IN ('all_restaurants','assigned_restaurants'))  -- D-08
 );
+-- The migration inserts the one row ('all_restaurants'). Roles and role_capabilities are not seeded by
+-- SQL: `menuly migrate up` syncs them from the code (authz.SystemRoles).
 ```
+
+Grants (`app_tenant`, the API): `SELECT, INSERT, UPDATE` on `users`, `sessions`, `auth_tokens`, `auth_failures`, `totp_factors`, `recovery_codes`; `DELETE` also on `recovery_codes`, `totp_factors`, `auth_failures`; `SELECT` on `roles`, `role_capabilities`, `platform_settings`; `SELECT, INSERT, UPDATE, DELETE` on `internal_role_assignments`. `app_platform` (worker, admin commands) has the same and `DELETE` on `sessions`, `auth_tokens` and `auth_failures` for the purge (§6). `app_readonly` has `SELECT` on every table of this section except `sessions`, `auth_tokens`, `totp_factors` and `recovery_codes`, and on `users` only through a column-level grant of every column except `password_hash` (a read of `password_hash`, or `SELECT *` on `users`, fails with permission denied). The policies on these tables' readers are in §2.
 
 ### 3.2 Tenancy and profile
 
@@ -186,8 +209,10 @@ CREATE TABLE restaurants (
   CHECK (status <> 'churned' OR dashboard_access = 'none')
 );
 -- Tenant root: RLS policy uses id = app_current_restaurant(). A trigger rejects changing first_published_at once set.
--- T4 creates the columns id, slug, display_name, kind, status, created_at, updated_at and version, with the checks above;
--- the other columns and the triggers are added by expand migrations in T5 and T6.
+-- The built table holds id, slug, display_name, kind, status, created_at, updated_at and version, plus
+-- dashboard_access, dashboard_access_reason, churned_at, churn_reason and the three table checks above; the
+-- other columns and the triggers are added by expand migrations in T6.
+-- Policies for app_tenant: tenant_isolation (id = app_current_restaurant()), member_read and internal_read (§2).
 
 CREATE TABLE reserved_slugs (slug text PRIMARY KEY, reason text);   -- seeded from doc 03 §4
 
@@ -209,17 +234,24 @@ CREATE TABLE restaurant_memberships (
   is_owner      boolean NOT NULL DEFAULT false,            -- denormalised for the one-owner rule
   status        text NOT NULL DEFAULT 'active' CHECK (status IN ('invited','active','removed')),
   invited_by    uuid REFERENCES users(id),
+  invited_name  text CHECK (char_length(invited_name) <= 120),  -- the name the inviter typed; listed while status = 'invited'
   created_at    timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (restaurant_id, user_id)
+  updated_at    timestamptz NOT NULL DEFAULT now(),
+  version       int NOT NULL DEFAULT 1,
+  UNIQUE (restaurant_id, user_id),
+  UNIQUE (restaurant_id, id)
 );
 CREATE UNIQUE INDEX one_owner_per_restaurant
   ON restaurant_memberships (restaurant_id) WHERE is_owner AND status = 'active';
+-- Trigger restaurant_memberships_role_scope rejects (check_violation) a role whose scope is not 'restaurant'.
+-- RLS: tenant_isolation, migrator_all, readonly_read and self_read (§2). app_tenant: SELECT, INSERT, UPDATE.
 
 CREATE TABLE internal_restaurant_assignments (   -- used only when internal_access_mode = 'assigned_restaurants' (D-08)
   user_id       uuid NOT NULL REFERENCES users(id),
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
   PRIMARY KEY (user_id, restaurant_id)
 );
+-- RLS: tenant_isolation, migrator_all, readonly_read and self_read (§2). app_tenant and app_platform: SELECT only.
 
 CREATE TABLE restaurant_profiles (               -- classification of these fields: D-44
   restaurant_id uuid PRIMARY KEY REFERENCES restaurants(id),
@@ -911,7 +943,7 @@ CREATE INDEX ON audit_logs (target_type, target_id);
 REVOKE UPDATE, DELETE ON audit_logs FROM app_tenant, app_platform;
 ```
 
-Row-level security is enabled and forced on `audit_logs`. `app_tenant` has `INSERT` only, under the policy `restaurant_id = app_current_restaurant()` (a tenant transaction can write its own restaurant's events, never a platform event). `app_platform` has `SELECT, INSERT` (BYPASSRLS, no policy). `app_readonly` has `SELECT` with a policy `USING (true)`. `app_public` has no access.
+Row-level security is enabled and forced on `audit_logs`. `app_tenant` has `INSERT` only, under the policy `restaurant_id = app_current_restaurant()` (a tenant transaction can write its own restaurant's events, never another restaurant's) and a second policy `platform_insert` (`FOR INSERT TO app_tenant WITH CHECK (restaurant_id IS NULL)`), so the API and `menuly event` (which also reads `goose_db_version`, granted to `app_tenant` for it) write platform events without a BYPASSRLS role. `app_platform` has `SELECT, INSERT` (BYPASSRLS, no policy). `app_readonly` has `SELECT` with a policy `USING (true)`. `app_public` has no access.
 
 ### 3.11a Pilot operations tables (internal, no personal data)
 
@@ -954,7 +986,7 @@ CREATE TABLE public_traffic_daily (               -- rolled up nightly from the 
 River's own tables live in the schema `river`, created by River's migration tool inside `menuly migrate up` (after the goose migrations, as `app_migrator`). Access:
 
 - `app_platform` (the worker) has full DML on the schema.
-- `app_tenant` has `USAGE` on the schema and `SELECT, INSERT, UPDATE` on `river.river_job`, so a job is enqueued in the tenant's own transaction. `river_job` has row-level security enabled and forced with the policy `tenant_isolation TO app_tenant`: `river.job_restaurant(args) = app_current_restaurant()`, for reading and writing; the function returns the args' `restaurant_id` as a UUID, or NULL when it is not one, so a malformed row cannot make tenant queries fail. Every job enqueued in a tenant transaction therefore carries `restaurant_id` in its args, and a tenant transaction can neither read nor change another restaurant's jobs. Job args hold identifiers only.
+- `app_tenant` has `USAGE` on the schema and `SELECT, INSERT, UPDATE` on `river.river_job`, so a job is enqueued in the tenant's own transaction. `river_job` has row-level security enabled and forced with the policy `tenant_isolation TO app_tenant`: `river.job_restaurant(args) = app_current_restaurant()` and `kind <> 'notify.auth_email'`, for reading and writing; the function returns the args' `restaurant_id` as a UUID, or NULL when it is not one, so a malformed row cannot make tenant queries fail. Every job enqueued in a tenant transaction therefore carries `restaurant_id` in its args, and a tenant transaction can neither read nor change another restaurant's jobs. Job args hold identifiers only. One job kind belongs to no restaurant: `notify.auth_email {token_id}`, enqueued by the API with the auth token it writes. `tenant_isolation` admits no job of this kind, so the policy `auth_email TO app_tenant` is the only way for `app_tenant` to reach it: it allows the job only when the args are exactly `{"token_id": …}` equal to the transaction's `app.auth_token_id` setting (set by the enqueueing code), for reading and writing, so a transaction sees no other such job, whatever its `app.current_restaurant`.
 - `app_migrator` owns the tables and has its own policy on `river_job`, because `FORCE` applies the policies to the owner.
 - Default privileges give `app_platform` access to tables a later River version adds. A River upgrade is an expand change (D-75).
 
@@ -963,7 +995,7 @@ River's own tables live in the schema `river`, created by River's migration tool
 - Every tenant table: leading `restaurant_id` in its main access index.
 - Partial indexes exclude archived rows for the hot dashboard lists.
 - `publications (restaurant_id, version_no DESC)` and `public_snapshots (restaurant_id, snapshot_no DESC)` for history.
-- Work queues: `photo_tasks (state, assigned_editor)`, `review_targets (decision)`, items with `approved_revision_id` not in the current baseline ("approved, awaiting publish") — platform-scoped queries via `app_platform`.
+- Work queues: `photo_tasks (state, assigned_editor)`, `review_targets (decision)`, items with `approved_revision_id` not in the current baseline ("approved, awaiting publish") — platform-scoped queries via `app_platform` in the worker and the `menuly admin` commands; the API reads them through `internal_read`-style RLS policies keyed on `app.user_id`, which each queue adds.
 
 ## 5. Size and growth estimate (pilot)
 
@@ -990,7 +1022,7 @@ D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved 
 | Audit logs and approvals | ≥ 3 years (D-49 working value; final value after counsel) |
 | Billing and payment records | statutory period per counsel and accountant (CGST Act about 6 years; Companies Act 8 years for books of account) |
 | Logs, ops tables, pilot exports | See [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §8 |
-| Sessions/tokens | purge 30 days after expiry |
+| Sessions, auth tokens and `auth_failures` rows | purged 30 days after expiry by the daily job `identity.purge_expired` (03:00 IST). A session expires at the earliest of its idle expiry, absolute expiry and revocation; a throttle row when its 15-minute window ends. An unused invitation token is kept until `identity.expire_invitations` has recorded its expiry |
 
 ## 7. Backups and restore
 

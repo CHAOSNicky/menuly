@@ -20,6 +20,8 @@
 //   - A job enqueued in a tenant transaction carries restaurant_id in its
 //     args (the TenantArgs interface). Row-level security on river.river_job
 //     enforces it.
+//     The one exception is notify.auth_email (notify.Queue), which belongs
+//     to no restaurant and has its own policy (migrations/river.go).
 package jobs
 
 import (
@@ -41,9 +43,9 @@ type TenantArgs interface {
 	RestaurantID() uuid.UUID
 }
 
-// Register adds the application's job workers and returns how many it added.
-// T4 has none; each step that adds a job kind adds its worker here. River
-// refuses to start without a worker, so the worker mode idles at zero.
+// Register adds the job workers that need only the database and returns how
+// many it added; there are none yet. A worker that needs the configuration,
+// such as notify.auth_email (the mail sender), is added by `menuly worker`.
 func Register(w *river.Workers) int { return 0 }
 
 // NewInsertClient returns an insert-only client for the API. Use InsertTx with

@@ -6,7 +6,16 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["**/dist/**", "**/coverage/**", "**/node_modules/**", "docs/**", "services/**"],
+    ignores: [
+      "packages/api-client/src/schema.d.ts",
+      "**/dist/**",
+      "**/coverage/**",
+      "**/node_modules/**",
+      "docs/**",
+      "services/**",
+      "e2e/playwright-report/**",
+      "e2e/test-results/**",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.strict,
@@ -43,7 +52,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ["*.{js,ts}", "apps/*/*.{js,ts}", "scripts/**/*.{js,mjs}"],
+    files: ["*.{js,ts}", "apps/*/*.{js,ts}", "scripts/**/*.{js,mjs}", "e2e/**/*.ts"],
     languageOptions: { globals: globals.node },
   },
 );

@@ -2,14 +2,16 @@
 //
 // Secrets are never read from files in the repository. Locally they come from the
 // developer's environment (see .env.example); in production they come from
-// SSM Parameter Store through /etc/menuly/menuly.env (menuly-env, D-95).
+// SSM Parameter Store through /etc/menuly/api.env (menuly-env, D-95).
 package config
 
 import (
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
+	"strings"
 )
 
 // Environment names accepted in MENULY_ENV.
@@ -25,7 +27,38 @@ type Config struct {
 	HTTPAddr    string // MENULY_HTTP_ADDR
 	DatabaseURL string // DATABASE_URL; required only by commands that use the database
 	Domain      string // MENULY_DOMAIN; required in production, menuly.localhost otherwise
+
+	// SessionKey and TOTPKey are the root secrets of internal/identity.DeriveKeys.
+	// Only serve needs them (RequireAPIKeys); local and test have fixed defaults.
+	SessionKey string // MENULY_SESSION_KEY
+	TOTPKey    string // MENULY_TOTP_KEY
+
+	OriginPort    string // MENULY_ORIGIN_PORT; the local dev port in browser origins, refused in production
+	MailFrom      string // MENULY_MAIL_FROM; default "Menuly <noreply@<domain>>"
+	MailTransport string // MENULY_MAIL_TRANSPORT: smtp (default outside production) or ses (default and only value in production)
+	SMTPAddr      string // SMTP_HOST:SMTP_PORT; empty when SMTP_HOST is unset
+	AWSRegion     string // AWS_REGION; the ses transport's region
 }
+
+// Mail transports accepted in MENULY_MAIL_TRANSPORT.
+const (
+	MailSMTP = "smtp"
+	MailSES  = "ses"
+)
+
+// placeholderPrefix starts every placeholder secret of the repository; no
+// production key may.
+const placeholderPrefix = "CHANGE_ME"
+
+// minKeyLength is the shortest accepted production session or TOTP key.
+const minKeyLength = 32
+
+// Fixed local and test key values. They are public placeholders and never
+// accepted in production, where RequireAPIKeys needs the real keys.
+const (
+	localSessionKey = "CHANGE_ME_LOCAL_SESSION_KEY_0123456789"
+	localTOTPKey    = "CHANGE_ME_LOCAL_TOTP_KEY_ABCDEFGHIJKL"
+)
 
 // Role is a PostgreSQL role the application connects as (doc 05 §2).
 type Role string
@@ -58,6 +91,16 @@ func fromLookup(lookup func(string) (string, bool)) (Config, error) {
 	cfg.DatabaseURL, _ = lookup("DATABASE_URL")
 	cfg.Domain = valueOr(lookup, "MENULY_DOMAIN", "")
 
+	cfg.SessionKey, _ = lookup("MENULY_SESSION_KEY")
+	cfg.TOTPKey, _ = lookup("MENULY_TOTP_KEY")
+	cfg.OriginPort, _ = lookup("MENULY_ORIGIN_PORT")
+	cfg.MailFrom, _ = lookup("MENULY_MAIL_FROM")
+	cfg.MailTransport, _ = lookup("MENULY_MAIL_TRANSPORT")
+	cfg.AWSRegion, _ = lookup("AWS_REGION")
+	if host, _ := lookup("SMTP_HOST"); host != "" {
+		cfg.SMTPAddr = net.JoinHostPort(host, valueOr(lookup, "SMTP_PORT", "1025"))
+	}
+
 	switch cfg.Env {
 	case EnvLocal, EnvTest, EnvProduction:
 	default:
@@ -69,7 +112,66 @@ func fromLookup(lookup func(string) (string, bool)) (Config, error) {
 		}
 		cfg.Domain = localDomain
 	}
+
+	production := cfg.Env == EnvProduction
+	if production && cfg.OriginPort != "" {
+		return Config{}, errors.New("MENULY_ORIGIN_PORT is not allowed in production")
+	}
+	if !production {
+		if cfg.SessionKey == "" {
+			cfg.SessionKey = localSessionKey
+		}
+		if cfg.TOTPKey == "" {
+			cfg.TOTPKey = localTOTPKey
+		}
+	}
+	if cfg.MailFrom == "" {
+		cfg.MailFrom = "Menuly <noreply@" + cfg.Domain + ">"
+	}
+	// Production defaults to ses so the deployed environment files, which do not
+	// set MENULY_MAIL_TRANSPORT, keep starting; smtp is refused there.
+	if cfg.MailTransport == "" {
+		cfg.MailTransport = MailSMTP
+		if production {
+			cfg.MailTransport = MailSES
+		}
+	}
+	switch {
+	case cfg.MailTransport == MailSES, cfg.MailTransport == MailSMTP && !production:
+	case production:
+		return Config{}, errors.New("MENULY_MAIL_TRANSPORT must be ses in production")
+	default:
+		return Config{}, fmt.Errorf("MENULY_MAIL_TRANSPORT %q is not one of smtp, ses", cfg.MailTransport)
+	}
 	return cfg, nil
+}
+
+// RequireAPIKeys checks the session and TOTP keys. Only serve calls it: the
+// worker, migrate and event start without them. In production both are
+// required, at least 32 characters, not a placeholder (CHANGE_ME...) and
+// different from each other; the error never contains a key.
+func (c Config) RequireAPIKeys() error {
+	if c.Env != EnvProduction {
+		return nil
+	}
+	for _, k := range []struct{ name, value string }{
+		{"MENULY_SESSION_KEY", c.SessionKey},
+		{"MENULY_TOTP_KEY", c.TOTPKey},
+	} {
+		if k.value == "" {
+			return fmt.Errorf("%s is not set (required in production)", k.name)
+		}
+		if len(k.value) < minKeyLength {
+			return fmt.Errorf("%s is shorter than %d characters", k.name, minKeyLength)
+		}
+		if strings.HasPrefix(k.value, placeholderPrefix) {
+			return fmt.Errorf("%s is a placeholder value (production needs a real key)", k.name)
+		}
+	}
+	if c.SessionKey == c.TOTPKey {
+		return errors.New("MENULY_SESSION_KEY and MENULY_TOTP_KEY must differ")
+	}
+	return nil
 }
 
 // DatabaseURLFor returns DATABASE_URL with the user replaced by the role's name.

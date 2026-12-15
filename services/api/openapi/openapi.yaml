@@ -4,7 +4,7 @@ info:
   version: 0.0.0
   summary: Contract-first API for the Menuly public menu, restaurant dashboard and admin dashboard.
   description: |
-    The health endpoints and Caddy's on-demand TLS check are defined. Endpoints
+    The health endpoints, Caddy's on-demand TLS check and the auth endpoints are defined. Endpoints
     are added with the steps that implement them (doc 03 §12). Errors use RFC 9457 problem
     details.
   license:
@@ -17,6 +17,23 @@ security: []
 tags:
   - name: operations
     description: Health and operational endpoints.
+  - name: auth
+    description: |
+      Login, logout, session and account settings of the restaurant dashboard
+      (`app.<domain>`) and the admin dashboard (`admin.<domain>`). Each host has
+      its own session cookie; an internal user logs in only at `admin.`, a
+      restaurant user only at `app.`. Every `/api/auth/*` request is limited per
+      client IP (1 a second, burst 10).
+  - name: members
+    description: |
+      A restaurant's members, their invitations and the ownership transfer
+      (D-41). A restaurant has exactly one Owner; a Manager can neither change
+      nor remove the Owner.
+  - name: internal-users
+    description: |
+      The Menuly team's accounts: invitations, roles, disabling and second-factor
+      resets. Held by the Platform Owner only; at least two active Platform
+      Owners always remain (D-50).
 paths:
   /health/live:
     get:
@@ -106,7 +123,1112 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /api/auth/login:
+    post:
+      operationId: postAuthLogin
+      summary: Log in with email and password
+      description: |
+        Checks the password and starts a new session (a new cookie, never the
+        one the request carried). `mfa` says what the session still needs:
+        `required` (enter a TOTP or recovery code), `enrolment_required` (an
+        internal user without a factor enrols one) or `none`. A session with
+        `mfa` other than `none` reaches only the TOTP and session endpoints.
+        An unknown email, a wrong password, a disabled or not yet activated
+        user and a user of the other dashboard all get the same 401. Five
+        failures of an account, or 30 of a client IP, within 15 minutes lock it
+        for 15 minutes from the failure that reached the limit: 429 (D-100).
+        `ui_locale`, the choice made before
+        login, is stored on the user. Needs `Origin` and `X-Menuly-CSRF: 1`.
+      tags: [auth]
+      parameters:
+        - $ref: "#/components/parameters/PreSessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Logged in; the session cookie is set.
+          headers:
+            Set-Cookie:
+              description: "`__Host-menuly_app` or `__Host-menuly_admin`: Secure, HttpOnly, Path=/, no Domain."
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/InvalidCredentials"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Busy"
+  /api/auth/logout:
+    post:
+      operationId: postAuthLogout
+      summary: Log out
+      description: Revokes the session and clears its cookie. Also open to a session waiting for its second factor.
+      tags: [auth]
+      security:
+        - appSession: []
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: Logged out; the cookie is cleared.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/Throttled"
+  /api/auth/session:
+    get:
+      operationId: getAuthSession
+      summary: The current session
+      description: |
+        The signed-in user, their active memberships with each role's
+        capabilities, and their internal roles and capabilities. A session
+        waiting for its second factor gets only `mfa` and `csrf_token`. A
+        restaurant user whose every restaurant has closed dashboard access gets
+        403 `restaurant_access_closed`; that answer's body carries the
+        session's `csrf_token`, so the page can still log out.
+      tags: [auth]
+      security:
+        - appSession: []
+        - adminSession: []
+      responses:
+        "200":
+          description: The session.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Session"
+                  - $ref: "#/components/schemas/PendingSession"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/Throttled"
+  /api/auth/password:
+    post:
+      operationId: postAuthPassword
+      summary: Change the password
+      description: |
+        Needs the current password; a wrong one is a 401 `invalid_credentials`
+        and counts towards the account's failure limit. Every other session of
+        the user is revoked.
+      tags: [auth]
+      security:
+        - appSession: []
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordChangeRequest"
+      responses:
+        "204":
+          description: The password is changed.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: |
+            `unauthenticated` (no session), `mfa_required` (second factor not
+            completed) or `invalid_credentials` (wrong current password).
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [unauthenticated, mfa_required, invalid_credentials]
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Busy"
+  /api/auth/password-reset:
+    post:
+      operationId: postAuthPasswordReset
+      summary: Ask for a password reset link
+      description: |
+        Always 202 with no body, whether or not the email belongs to an active
+        user of this dashboard, so the answer reveals no account. For an active
+        user the worker emails a link, `https://app.<domain>/reset#token=…` or
+        `https://admin.<domain>/reset#token=…` (the token is in the fragment,
+        never in a query), valid for 60 minutes (D-100); a newer request ends
+        the earlier link. At most 3 emails are sent per account in an hour (D-102);
+        further requests get the same answer and send nothing, so the response
+        is the same whether or not an email is sent. Needs `Origin` and
+        `X-Menuly-CSRF: 1`.
+      tags: [auth]
+      parameters:
+        - $ref: "#/components/parameters/PreSessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetRequest"
+      responses:
+        "202":
+          description: Accepted; an email follows if the account can reset its password.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/Throttled"
+  /api/auth/password-reset/complete:
+    post:
+      operationId: postAuthPasswordResetComplete
+      summary: Set a new password with a reset token
+      description: |
+        The reset page reads the token from the link's fragment and posts it
+        here. The token works once, within 60 minutes of the request; every
+        session of the user is revoked. Needs `Origin` and `X-Menuly-CSRF: 1`.
+      tags: [auth]
+      parameters:
+        - $ref: "#/components/parameters/PreSessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetCompleteRequest"
+      responses:
+        "204":
+          description: The password is set; every session of the user is revoked.
+        "400":
+          description: |
+            `invalid_request`: the body is not valid JSON of the expected shape;
+            `invalid_token`: the token is unknown, used or expired, or not of
+            this dashboard.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [invalid_request, invalid_token]
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Busy"
+  /api/auth/me/ui-locale:
+    put:
+      operationId: putAuthUILocale
+      summary: Set the dashboard language
+      description: Stores the user's UI language (D-28).
+      tags: [auth]
+      security:
+        - appSession: []
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UILocaleRequest"
+      responses:
+        "204":
+          description: Stored.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/Throttled"
+  /api/auth/totp/enrolment:
+    post:
+      operationId: postAuthTOTPEnrolment
+      summary: Start a TOTP enrolment
+      description: |
+        Creates a pending TOTP factor (SHA-1, 6 digits, 30 seconds) and returns
+        its secret for manual entry, the `otpauth://` URI and the URI as a QR
+        code in SVG. A pending factor is replaced. An enrolled factor is never
+        replaced: 409 `factor_enrolled` (only a TOTP reset by a Platform Owner
+        removes one). At `admin.` a session waiting for its second factor may
+        enrol (D-09) and sends no body. At `app.` a restaurant user enrols
+        from a complete session (optional, D-36) and re-enters the current
+        password: the body is required there, and a wrong password is a 401
+        `invalid_credentials` that counts towards the account's failure limit
+        (D-100).
+      tags: [auth]
+      security:
+        - appSession: []
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: false
+        description: Required at `app.`; not sent at `admin.`.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TOTPEnrolmentRequest"
+      responses:
+        "200":
+          description: The pending factor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TOTPEnrolment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: |
+            `unauthenticated` (no session, an expired or revoked one, or more
+            than one session cookie of the name), `mfa_required` (second factor
+            not completed) or, at `app.`, `invalid_credentials` (wrong current
+            password).
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [unauthenticated, mfa_required, invalid_credentials]
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`factor_enrolled`: the user has an enrolled factor."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [factor_enrolled]
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Busy"
+  /api/auth/totp/enrolment/confirm:
+    post:
+      operationId: postAuthTOTPEnrolmentConfirm
+      summary: Confirm the TOTP enrolment
+      description: |
+        A code from the pending factor enrols it. The session is rotated (a
+        new cookie and `csrf_token`) and marked verified, every other session
+        of the user is revoked, and the 10 recovery codes are returned. They
+        are shown this once; no endpoint returns them again. A wrong code is a
+        401 `invalid_code` and counts towards the account's failure limit
+        (D-100).
+      tags: [auth]
+      security:
+        - appSession: []
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TOTPCodeRequest"
+      responses:
+        "200":
+          description: Enrolled; the rotated session cookie is set.
+          headers:
+            Set-Cookie:
+              description: "`__Host-menuly_app` or `__Host-menuly_admin`: Secure, HttpOnly, Path=/, no Domain."
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TOTPEnrolmentConfirmed"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/InvalidCode"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`factor_enrolled`: the factor is enrolled already; `enrolment_not_started`: no pending factor."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [factor_enrolled, enrolment_not_started]
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Busy"
+  /api/auth/totp/verify:
+    post:
+      operationId: postAuthTOTPVerify
+      summary: Complete the login with the second factor
+      description: |
+        Takes a TOTP code or one of the user's recovery codes (`xxxx-xxxx-xxxx`;
+        case, spaces and hyphens are ignored). A TOTP code is accepted within
+        one time step of the server clock and once per step; a recovery code
+        works once. The session is rotated (a new cookie and `csrf_token`) and
+        marked verified; the old cookie stops working. A wrong code is a 401
+        `invalid_code` and counts towards the account's failure limit, shared
+        with failed passwords; a correct password never clears it (D-100).
+        Open to a session waiting for its second factor.
+      tags: [auth]
+      security:
+        - appSession: []
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TOTPVerifyRequest"
+      responses:
+        "200":
+          description: Verified; the rotated session cookie is set.
+          headers:
+            Set-Cookie:
+              description: "`__Host-menuly_app` or `__Host-menuly_admin`: Secure, HttpOnly, Path=/, no Domain."
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TOTPVerified"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/InvalidCode"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`factor_not_enrolled`: the user has no enrolled factor; `mfa_verified`: the session is verified already."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [factor_not_enrolled, mfa_verified]
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Busy"
+  /api/auth/invitations/accept:
+    post:
+      operationId: postAuthInvitationsAccept
+      summary: Accept an invitation
+      description: |
+        The invitation page reads the token from the link's fragment
+        (`https://app.<domain>/invite#token=…`, never a query) and posts it
+        here. The token works once, within 7 days (D-100), and only while its
+        membership is still invited. A new user sends the password they
+        choose (10 to 128 characters) and may correct their name; a user who
+        already has an account keeps its password (a password in the request
+        is ignored). The invited memberships become active; the user then
+        logs in. A wrong, used or expired token counts towards the per-IP failure limit (30 in 15 minutes, D-100); validation errors do not. The optional `ui_locale` stores the language chosen before login. Needs `Origin` and
+        `X-Menuly-CSRF: 1`.
+      tags: [auth, members]
+      parameters:
+        - $ref: "#/components/parameters/PreSessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvitationAcceptRequest"
+      responses:
+        "200":
+          description: The memberships are active.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationAcceptResponse"
+        "400":
+          description: |
+            `invalid_request`: the body is not valid JSON of the expected shape
+            (a new user without a password included); `invalid_token`: the token
+            is unknown, used, expired, withdrawn, or not of this dashboard (an internal
+            invitation is accepted at `admin.`, a restaurant invitation at `app.`).
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [invalid_request, invalid_token]
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/Throttled"
+        "503":
+          $ref: "#/components/responses/Busy"
+  /api/restaurants/{rid}/members:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getRestaurantMembers
+      summary: List the members
+      description: |
+        The active and invited members with their role. Needs `members.manage`.
+        `version` is what a change must send back.
+      tags: [members]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: The members, the Owner first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Member"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: postRestaurantMembers
+      summary: Invite a member
+      description: |
+        Invites a person as a Manager or Staff; the Owner role is never
+        invited (400). The worker emails a link valid for 7 days (D-100),
+        English then Kannada, with the token in the fragment. Inviting a person
+        who is already invited or was removed sends a new link and ends the
+        earlier one. An email that belongs to an internal or a disabled user is
+        answered exactly like a successful invitation (201, fresh random IDs,
+        the usual `expires_at`), but nothing is created or queued, so the
+        response itself does not reveal such accounts. The outcome is not
+        fully hidden: the member list never shows the invitee and the returned
+        membership ID answers 404 on the member endpoints. The list shows the
+        `full_name` typed here until the person accepts. Needs
+        `members.manage`.
+      tags: [members]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberInviteRequest"
+      responses:
+        "201":
+          description: The invitation is created and its email queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberInvitation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `already_member`: the person is an active member.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [already_member]
+  /api/restaurants/{rid}/members/{mid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: mid
+        in: path
+        required: true
+        description: The membership ID.
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: patchRestaurantMember
+      summary: Change a member's role
+      description: |
+        Moves a member between Manager and Staff. `owner` is refused (400); a
+        change to the Owner's membership is refused with 403 `owner_protected`,
+        whoever asks. A stale `version` is a 409 `version_conflict`. A change to
+        the member's current role succeeds without a change: no event, no new
+        version, and the answer carries the current `version`. Needs
+        `members.manage`.
+      tags: [members]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberRoleRequest"
+      responses:
+        "200":
+          description: The role is changed; `version` is the new version.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, role, version]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  role:
+                    $ref: "#/components/schemas/AssignableRole"
+                  version:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/MemberForbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VersionConflict"
+    delete:
+      operationId: deleteRestaurantMember
+      summary: Remove a member
+      description: |
+        Ends the membership; the user's sessions for this restaurant stop
+        working at their next request, and a pending invitation link dies.
+        Removing the Owner is refused with 403 `owner_protected`. Needs
+        `members.manage`.
+      tags: [members]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: The member is removed.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/MemberForbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/ownership-transfer:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminOwnershipTransfer
+      summary: Transfer the ownership of a restaurant
+      description: |
+        Makes an active member the Owner and the former Owner a Manager, in one
+        transaction, with the evidence of the restaurant's agreement recorded
+        in the audit event (D-41, D-101). `version` is the current Owner's
+        membership version, as the member list shows it. Needs
+        `members.ownership_transfer` (Platform Owner, Menuly Admin) and a
+        restaurant the internal user reaches (D-08).
+      tags: [members]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OwnershipTransferRequest"
+      responses:
+        "200":
+          description: The ownership is transferred.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [restaurant_id, owner_user_id]
+                properties:
+                  restaurant_id:
+                    type: string
+                    format: uuid
+                  owner_user_id:
+                    type: string
+                    format: uuid
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `version_conflict`: the Owner's membership changed; `not_active_member`:
+            the new Owner is not an active member of the restaurant, or their
+            user is not an active restaurant user; `already_owner`: the member
+            is the Owner already; `no_active_owner`: the restaurant has no
+            active Owner to hand over from.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [version_conflict, not_active_member, already_owner, no_active_owner]
+  /api/admin/internal-users:
+    get:
+      operationId: getAdminInternalUsers
+      summary: List the internal users
+      description: Every internal user with status, roles and whether a second factor is enrolled. Needs `internal.users.manage`.
+      tags: [internal-users]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The internal users, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [users]
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/InternalUser"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: postAdminInternalUsers
+      summary: Invite an internal user
+      description: |
+        Creates the invited user with one internal role and emails a link valid
+        for 7 days (D-100), English then Kannada, with the token in the
+        fragment of `https://admin.<domain>/invite`. The invitee sets a
+        password at `admin.` and then enrols the mandatory second factor
+        (D-09). Inviting a user who is still invited sends a new link and ends
+        the earlier one. Needs `internal.users.manage`.
+      tags: [internal-users]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InternalUserInviteRequest"
+      responses:
+        "201":
+          description: The invitation is created and its email queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InternalInvitation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`email_unavailable`: the email belongs to a user who is not still invited."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [email_unavailable]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/internal-users/{id}/roles:
+    parameters:
+      - $ref: "#/components/parameters/UserID"
+    put:
+      operationId: putAdminInternalUserRoles
+      summary: Replace an internal user's roles
+      description: |
+        Sets the user's internal roles to exactly `roles` (internal role keys, at
+        least one). The same roles change nothing and record nothing. A change
+        that would leave fewer than two active Platform Owners is refused with
+        409 `platform_owner_minimum` (D-50). Records `user.internal_roles_changed`.
+        Needs `internal.users.manage`.
+      tags: [internal-users]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InternalUserRolesRequest"
+      responses:
+        "204":
+          description: The roles are set.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InternalUserConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/internal-users/{id}/disable:
+    parameters:
+      - $ref: "#/components/parameters/UserID"
+    post:
+      operationId: postAdminInternalUserDisable
+      summary: Disable an internal user
+      description: |
+        Disables the user and revokes every session of the user. A disable that
+        would leave fewer than two active Platform Owners is refused with 409
+        `platform_owner_minimum` (D-50). Records `user.disabled`. Needs
+        `internal.users.manage`.
+      tags: [internal-users]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: The user is disabled and every session revoked.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/InternalUserConflict"
+  /api/admin/users/{id}/totp-reset:
+    parameters:
+      - $ref: "#/components/parameters/UserID"
+    post:
+      operationId: postAdminUserTotpReset
+      summary: Reset a user's second factor
+      description: |
+        Removes the user's TOTP factor and recovery codes and revokes every
+        session of the user; the next login enrols a new factor. The caller
+        states how the person was verified out of band (`verification_method`:
+        `video_call`, `in_person` or `phone_known_number`). A user cannot reset their own factor (403
+        `own_factor`). Applies to internal and restaurant users. Records
+        `auth.totp_reset`. Needs `auth.totp.reset`.
+      tags: [internal-users]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TotpResetRequest"
+      responses:
+        "204":
+          description: The factor is removed and every session revoked.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: |
+            `own_factor`: the target is the caller; the other codes are those of
+            `Forbidden`.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [own_factor, csrf, forbidden_capability, restaurant_access_closed]
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
+  securitySchemes:
+    appSession:
+      type: apiKey
+      in: cookie
+      name: __Host-menuly_app
+      description: The restaurant dashboard's session cookie (app.<domain>).
+    adminSession:
+      type: apiKey
+      in: cookie
+      name: __Host-menuly_admin
+      description: The admin dashboard's session cookie (admin.<domain>).
+  parameters:
+    RestaurantID:
+      name: rid
+      in: path
+      required: true
+      description: The restaurant ID.
+      schema:
+        type: string
+        format: uuid
+    UserID:
+      name: id
+      in: path
+      required: true
+      description: The user ID.
+      schema:
+        type: string
+        format: uuid
+    PreSessionCSRF:
+      name: X-Menuly-CSRF
+      in: header
+      required: true
+      description: "`1` on a request without a session; the exact `Origin` is also required."
+      schema:
+        type: string
+        enum: ["1"]
+    SessionCSRF:
+      name: X-Menuly-CSRF
+      in: header
+      required: true
+      description: The session's `csrf_token`; the exact `Origin` is also required.
+      schema:
+        type: string
+  responses:
+    InvalidCode:
+      description: |
+        `unauthenticated`: no live session; `mfa_required`: the session waits
+        for its second factor and the route needs a complete one;
+        `invalid_code`: the code is wrong or already used.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [unauthenticated, mfa_required, invalid_code]
+    BadRequest:
+      description: "`invalid_request`: the body is not valid JSON of the expected shape."
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [invalid_request]
+    ValidationFailed:
+      description: "`validation`: a field is invalid; `errors` names it."
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [validation]
+    InvalidCredentials:
+      description: "`invalid_credentials`: the same answer for every cause."
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [invalid_credentials]
+    Unauthenticated:
+      description: |
+        `unauthenticated`: no session, an expired or revoked one, or more than
+        one session cookie of the name; `mfa_required`: the session waits for
+        its second factor.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [unauthenticated, mfa_required]
+    Forbidden:
+      description: |
+        `csrf`: an unsafe request without the exact `Origin` or the right
+        `X-Menuly-CSRF`; `forbidden_capability`: the user's role lacks the
+        route's capability; `restaurant_access_closed`: the restaurant's
+        dashboard access is closed (D-04, D-31); `restaurant_read_only`: the
+        restaurant's dashboard access is read-only and the request is an
+        unsafe method (D-04); it is answered after the 404 check and before
+        the capability check.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [csrf, forbidden_capability, restaurant_access_closed, restaurant_read_only]
+    MemberForbidden:
+      description: |
+        `owner_protected`: the Owner's membership is never changed or removed
+        through this endpoint, by anyone; the other codes are those of
+        `Forbidden`.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [owner_protected, csrf, forbidden_capability, restaurant_access_closed, restaurant_read_only]
+    InternalUserConflict:
+      description: |
+        `platform_owner_minimum`: the change would leave fewer than two active
+        Platform Owners (D-50); `already_disabled`: the user is disabled.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [platform_owner_minimum, already_disabled]
+    VersionConflict:
+      description: "`version_conflict`: the member changed since it was read."
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [version_conflict]
+    NotFound:
+      description: "`not_found`: the path is not served on this host, or the user has no access to the restaurant."
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [not_found]
+    Throttled:
+      description: "`throttled`: too many requests or failed attempts from this account or client."
+      headers:
+        Retry-After:
+          description: Seconds to wait (on the per-IP request limit).
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [throttled]
+    Busy:
+      description: |
+        `busy`: every password-hashing slot (Argon2id, at most 4 at once) stayed
+        taken for 5 seconds. The request did nothing and counts as no failed
+        attempt; try again after `Retry-After`.
+      headers:
+        Retry-After:
+          description: Seconds to wait.
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [busy]
   schemas:
     Problem:
       type: object
@@ -132,11 +1254,407 @@ components:
         request_id:
           type: string
           description: The X-Request-Id of the request, for support.
+        csrf_token:
+          type: string
+          description: Only on the 403 `restaurant_access_closed` of `GET /api/auth/session`; the session's CSRF token.
         errors:
           type: object
           description: Field name to error code, for validation errors.
           additionalProperties:
             type: string
+    UILocale:
+      type: string
+      enum: [en, kn]
+      description: The dashboard language (D-28).
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          maxLength: 320
+        password:
+          type: string
+          maxLength: 1024
+        ui_locale:
+          $ref: "#/components/schemas/UILocale"
+    PasswordChangeRequest:
+      type: object
+      additionalProperties: false
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          type: string
+          maxLength: 1024
+        new_password:
+          type: string
+          minLength: 10
+          maxLength: 128
+    PasswordResetRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+          maxLength: 320
+    PasswordResetCompleteRequest:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          maxLength: 256
+        password:
+          type: string
+          minLength: 10
+          maxLength: 128
+    AssignableRole:
+      type: string
+      description: The roles an invitation or a change may name; the Owner role never.
+      enum: [manager, staff]
+    Member:
+      type: object
+      additionalProperties: false
+      required: [id, user_id, email, full_name, role, is_owner, status, version, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The membership ID.
+        user_id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        full_name:
+          type: string
+          description: |
+            The member's name; for a member who is still invited, the name the
+            inviter typed.
+        role:
+          type: string
+          description: The role key (owner, manager or staff).
+        is_owner:
+          type: boolean
+        status:
+          type: string
+          enum: [active, invited]
+        version:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+    InternalUser:
+      type: object
+      additionalProperties: false
+      required: [id, email, full_name, status, roles, totp_enrolled, last_login_at, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        full_name:
+          type: string
+        status:
+          type: string
+          enum: [invited, active, disabled]
+        roles:
+          type: array
+          items:
+            type: string
+        totp_enrolled:
+          type: boolean
+        last_login_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    InternalUserInviteRequest:
+      type: object
+      additionalProperties: false
+      required: [email, full_name, role]
+      properties:
+        email:
+          type: string
+          maxLength: 320
+        full_name:
+          type: string
+          maxLength: 120
+        role:
+          type: string
+          maxLength: 100
+          description: An internal role key.
+    InternalInvitation:
+      type: object
+      additionalProperties: false
+      required: [user_id, invitation_id, expires_at]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        invitation_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+    InternalUserRolesRequest:
+      type: object
+      additionalProperties: false
+      required: [roles]
+      properties:
+        roles:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 100
+    TotpResetRequest:
+      type: object
+      additionalProperties: false
+      required: [verification_method]
+      properties:
+        verification_method:
+          type: string
+          enum: [video_call, in_person, phone_known_number]
+          description: How the person was verified out of band.
+    MemberInviteRequest:
+      type: object
+      additionalProperties: false
+      required: [email, full_name, role]
+      properties:
+        email:
+          type: string
+          maxLength: 320
+        full_name:
+          type: string
+          maxLength: 120
+        role:
+          $ref: "#/components/schemas/AssignableRole"
+    MemberInvitation:
+      type: object
+      additionalProperties: false
+      required: [membership_id, user_id, invitation_id, expires_at]
+      properties:
+        membership_id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        invitation_id:
+          type: string
+          format: uuid
+        expires_at:
+          type: string
+          format: date-time
+    MemberRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [role, version]
+      properties:
+        role:
+          $ref: "#/components/schemas/AssignableRole"
+        version:
+          type: integer
+    OwnershipTransferRequest:
+      type: object
+      additionalProperties: false
+      required: [new_owner_user_id, evidence, version]
+      properties:
+        new_owner_user_id:
+          type: string
+          format: uuid
+        evidence:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: How the restaurant agreed (who, how, when).
+        version:
+          type: integer
+    InvitationAcceptRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          maxLength: 256
+        password:
+          type: string
+          maxLength: 128
+          description: Required for a new user (at least 10 characters); ignored for an existing account.
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        ui_locale:
+          $ref: "#/components/schemas/UILocale"
+    InvitationAcceptResponse:
+      type: object
+      additionalProperties: false
+      required: [existing_account]
+      properties:
+        existing_account:
+          type: boolean
+          description: The user already had an account and keeps its password.
+    UILocaleRequest:
+      type: object
+      additionalProperties: false
+      required: [ui_locale]
+      properties:
+        ui_locale:
+          $ref: "#/components/schemas/UILocale"
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, full_name, email, kind, ui_locale]
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        email:
+          type: string
+        kind:
+          type: string
+          enum: [internal, restaurant]
+        ui_locale:
+          $ref: "#/components/schemas/UILocale"
+    LoginResponse:
+      type: object
+      additionalProperties: false
+      required: [user, mfa, csrf_token]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        mfa:
+          type: string
+          enum: [none, required, enrolment_required]
+        csrf_token:
+          type: string
+          description: Sent as `X-Menuly-CSRF` on every unsafe request of the session.
+    Membership:
+      type: object
+      additionalProperties: false
+      required: [restaurant_id, display_name, role, capabilities]
+      properties:
+        restaurant_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        role:
+          type: string
+        capabilities:
+          type: array
+          items:
+            type: string
+    Session:
+      type: object
+      description: A session with its second factor completed, or one that needs none.
+      additionalProperties: false
+      required: [user, mfa, csrf_token, memberships, internal_roles, internal_capabilities]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        mfa:
+          type: string
+          enum: [none]
+        csrf_token:
+          type: string
+        memberships:
+          type: array
+          items:
+            $ref: "#/components/schemas/Membership"
+        internal_roles:
+          type: array
+          items:
+            type: string
+        internal_capabilities:
+          type: array
+          items:
+            type: string
+    PendingSession:
+      type: object
+      description: A session waiting for its second factor.
+      additionalProperties: false
+      required: [mfa, csrf_token]
+      properties:
+        mfa:
+          type: string
+          enum: [required, enrolment_required]
+        csrf_token:
+          type: string
+    TOTPEnrolmentRequest:
+      type: object
+      additionalProperties: false
+      required: [current_password]
+      properties:
+        current_password:
+          type: string
+          maxLength: 1024
+    TOTPEnrolment:
+      type: object
+      additionalProperties: false
+      required: [secret_base32, otpauth_uri, qr_svg]
+      properties:
+        secret_base32:
+          type: string
+          description: The secret in base32 without padding, for manual entry.
+        otpauth_uri:
+          type: string
+          description: The `otpauth://totp/...` URI an authenticator app enrols from.
+        qr_svg:
+          type: string
+          description: The URI as a QR code, a self-contained SVG document (no images, scripts or external references).
+    TOTPCodeRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          maxLength: 16
+    TOTPVerifyRequest:
+      oneOf:
+        - $ref: "#/components/schemas/TOTPCodeRequest"
+        - type: object
+          additionalProperties: false
+          required: [recovery_code]
+          properties:
+            recovery_code:
+              type: string
+              maxLength: 64
+    TOTPEnrolmentConfirmed:
+      type: object
+      additionalProperties: false
+      required: [recovery_codes, csrf_token]
+      properties:
+        recovery_codes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items:
+            type: string
+            pattern: "^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$"
+        csrf_token:
+          type: string
+          description: The rotated session's token.
+    TOTPVerified:
+      type: object
+      additionalProperties: false
+      required: [csrf_token]
+      properties:
+        csrf_token:
+          type: string
+          description: The rotated session's token.
     Liveness:
       type: object
       additionalProperties: false

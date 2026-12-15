@@ -1,0 +1,68 @@
+# Local HTTPS front for the dashboards and the API (doc 13 §2.7). Local only.
+#
+#   https://app.menuly.localhost:8443    restaurant dashboard
+#   https://admin.menuly.localhost:8443  admin dashboard
+#   https://test-a.menuly.localhost:8443 a sibling host for the cookie-tossing journey
+#
+# It serves the built apps (pnpm build) and proxies /api/* to the API on
+# 127.0.0.1:8080 with the Host header unchanged, as the production Caddyfile
+# does. The certificates come from Caddy's own local CA, so a browser must
+# trust it (`caddy trust`) or ignore certificate errors (Playwright does).
+# Run the API with MENULY_ORIGIN_PORT=8443, which adds the port to the Origins
+# it accepts (refused in production).
+#
+# MENULY_DEV_ROOT is the repository root (make dev-web and make e2e set it).
+# *.menuly.localhost resolves to 127.0.0.1 in Chromium and Firefox; elsewhere
+# add the three hosts to /etc/hosts.
+
+{
+	admin off
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+	https_port 8443
+}
+
+# The API limits /api/auth/* requests per client IP (1 a second, burst 10; doc 03
+# §10), and a journey sends more than that from one machine. Under make e2e only,
+# e2e/global-setup.ts sets MENULY_E2E_PROXY=e2e-client-ip, which imports
+# dev/e2e-client-ip.caddy: each API request then carries its own client address
+# in the unique-local range fd00::/8, taken from the request's UUID. Without that
+# variable (make dev-web) the glob matches no file and Caddy passes the visitor's
+# real address, as the production Caddyfile does. The limit itself has Go tests.
+(api) {
+	@api {
+		path /api/*
+		vars_regexp id {http.request.uuid} ^([0-9a-f]{4})([0-9a-f]{4})-([0-9a-f]{4})
+	}
+	handle @api {
+		reverse_proxy 127.0.0.1:8080 {
+			import {$MENULY_DEV_ROOT}/dev/{$MENULY_E2E_PROXY:none}*.caddy
+		}
+	}
+}
+
+app.menuly.localhost:8443 {
+	import api
+	handle {
+		root * {$MENULY_DEV_ROOT}/apps/restaurant-dashboard/dist
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+admin.menuly.localhost:8443 {
+	import api
+	handle {
+		root * {$MENULY_DEV_ROOT}/apps/admin-dashboard/dist
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# A restaurant subdomain that serves a page of its own, as a restaurant's
+# public menu host would. It has no API.
+test-a.menuly.localhost:8443 {
+	root * {$MENULY_DEV_ROOT}/e2e/fixtures/tosser
+	file_server
+}

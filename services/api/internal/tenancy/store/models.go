@@ -5,43 +5,155 @@
 package store
 
 import (
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type AuditLog struct {
 	ID            int64
-	EventID       pgtype.UUID
+	EventID       uuid.UUID
 	EventName     string
 	EventVersion  int32
 	OccurredAt    pgtype.Timestamptz
-	RestaurantID  pgtype.UUID
+	RestaurantID  uuid.NullUUID
 	ActorKind     string
-	ActorUserID   pgtype.UUID
+	ActorUserID   uuid.NullUUID
 	ActorRole     pgtype.Text
 	SourceApp     string
 	DeviceClass   pgtype.Text
 	RequestID     pgtype.Text
-	CorrelationID pgtype.UUID
+	CorrelationID uuid.NullUUID
 	TargetType    pgtype.Text
-	TargetID      pgtype.UUID
+	TargetID      uuid.NullUUID
 	Channel       pgtype.Text
 	AppVersion    string
 	Payload       []byte
 }
 
+type AuthFailure struct {
+	Key         string
+	WindowStart pgtype.Timestamptz
+	Count       int32
+}
+
+type AuthToken struct {
+	ID            uuid.UUID
+	UserID        uuid.UUID
+	Purpose       string
+	TokenHash     []byte
+	MembershipIds []uuid.UUID
+	ExpiresAt     pgtype.Timestamptz
+	UsedAt        pgtype.Timestamptz
+	SentAt        pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+	ExpiredAt     pgtype.Timestamptz
+}
+
+type InternalRestaurantAssignment struct {
+	UserID       uuid.UUID
+	RestaurantID uuid.UUID
+}
+
+type InternalRoleAssignment struct {
+	UserID    uuid.UUID
+	RoleID    uuid.UUID
+	GrantedBy uuid.NullUUID
+	GrantedAt pgtype.Timestamptz
+}
+
+type PlatformSetting struct {
+	ID                 bool
+	InternalAccessMode string
+}
+
+type RecoveryCode struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	CodeHash  string
+	UsedAt    pgtype.Timestamptz
+	CreatedAt pgtype.Timestamptz
+}
+
 type Restaurant struct {
-	ID          pgtype.UUID
-	Slug        string
-	DisplayName string
-	Kind        string
-	Status      string
-	CreatedAt   pgtype.Timestamptz
-	UpdatedAt   pgtype.Timestamptz
-	Version     int32
+	ID                    uuid.UUID
+	Slug                  string
+	DisplayName           string
+	Kind                  string
+	Status                string
+	CreatedAt             pgtype.Timestamptz
+	UpdatedAt             pgtype.Timestamptz
+	Version               int32
+	DashboardAccess       string
+	DashboardAccessReason pgtype.Text
+	ChurnedAt             pgtype.Timestamptz
+	ChurnReason           pgtype.Text
+}
+
+type RestaurantMembership struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	UserID       uuid.UUID
+	RoleID       uuid.UUID
+	IsOwner      bool
+	Status       string
+	InvitedBy    uuid.NullUUID
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	Version      int32
+	InvitedName  pgtype.Text
 }
 
 type RestaurantSlugHistory struct {
-	RestaurantID pgtype.UUID
+	RestaurantID uuid.UUID
 	Slug         string
 	RetiredAt    pgtype.Timestamptz
+}
+
+type Role struct {
+	ID       uuid.UUID
+	Key      string
+	Scope    string
+	IsSystem bool
+	Name     string
+}
+
+type RoleCapability struct {
+	RoleID     uuid.UUID
+	Capability string
+}
+
+type Session struct {
+	ID                uuid.UUID
+	UserID            uuid.UUID
+	TokenHash         []byte
+	App               string
+	MfaVerifiedAt     pgtype.Timestamptz
+	CreatedAt         pgtype.Timestamptz
+	LastSeenAt        pgtype.Timestamptz
+	IdleExpiresAt     pgtype.Timestamptz
+	AbsoluteExpiresAt pgtype.Timestamptz
+	RevokedAt         pgtype.Timestamptz
+	DeviceClass       pgtype.Text
+}
+
+type TotpFactor struct {
+	UserID          uuid.UUID
+	SecretEncrypted []byte
+	EnrolledAt      pgtype.Timestamptz
+	LastUsedStep    pgtype.Int8
+}
+
+type User struct {
+	ID              uuid.UUID
+	Email           string
+	EmailVerifiedAt pgtype.Timestamptz
+	PasswordHash    pgtype.Text
+	FullName        string
+	Phone           pgtype.Text
+	Kind            string
+	Status          string
+	UiLocale        string
+	LastLoginAt     pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
 }

@@ -28,6 +28,317 @@ var definitions = []Definition{
 		Name: "job.discarded", Class: ClassLog, Version: 1,
 		Schema: jobEventSchema,
 	},
+	{
+		// doc 09 §4.4: a platform event for an internal user; one tenant
+		// event per restaurant with an active membership for a restaurant
+		// user. session_id_hash is the keyed hash of the session ID.
+		Name: "auth.login_succeeded", Class: ClassAudit, EitherScope: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["app", "session_id_hash"],
+  "properties": {
+    "app": {"enum": ["admin", "restaurant"]},
+    "session_id_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: class B, logged with client_ip by the login handler.
+		// wrong_app: a user of the other dashboard; access_closed: every
+		// restaurant of the user has closed dashboard access.
+		Name: "auth.login_failed", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reason", "email_hash"],
+  "properties": {
+    "reason": {"enum": ["bad_password", "unknown_user", "throttled", "disabled", "wrong_app", "access_closed"]},
+    "email_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: scoped like auth.login_succeeded.
+		Name: "auth.session_revoked", Class: ClassAudit, EitherScope: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reason"],
+  "properties": {
+    "reason": {"enum": ["logout", "user_disabled", "totp_reset"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: the user changed their password with the current one;
+		// every other session of the user is revoked. Scoped like
+		// auth.login_succeeded.
+		Name: "auth.password_changed", Class: ClassAudit, EitherScope: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {}
+}`,
+	},
+	{
+		// doc 09 §4.4: a confirmed TOTP enrolment (D-09, D-36); every other
+		// session of the user is revoked. Scoped like auth.login_succeeded;
+		// role is the internal user's first role, or the membership's role
+		// of each tenant event (null for a restaurant user with no active
+		// membership).
+		Name: "auth.totp_enrolled", Class: ClassAudit, EitherScope: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["user_kind", "role"],
+  "properties": {
+    "user_kind": {"enum": ["internal", "restaurant"]},
+    "role": {"type": ["string", "null"], "maxLength": 100}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: class B, logged with client_ip by the TOTP handlers. A
+		// failure counts towards the account's limit (D-100).
+		Name: "auth.totp_failed", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["user_id", "reason"],
+  "properties": {
+    "user_id": {"type": "string", "format": "uuid"},
+    "reason": {"enum": ["bad_code", "bad_recovery_code", "throttled"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a recovery code completed a login; it cannot be used
+		// again.
+		Name: "auth.recovery_code_used", Class: ClassAudit, Platform: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["remaining_codes"],
+  "properties": {
+    "remaining_codes": {"type": "integer", "minimum": 0, "maximum": 10}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: the worker sent the email of an auth token
+		// (notify.auth_email); a platform event of the system.
+		Name: "email.sent", Class: ClassAudit, Platform: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["template", "provider_message_id"],
+  "properties": {
+    "template": {"enum": ["invitation", "password_reset"]},
+    "provider_message_id": {"type": "string", "minLength": 1, "maxLength": 256}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: class A for an active user of the app, scoped like
+		// auth.login_succeeded, without reason; otherwise a class B log line
+		// with client_ip and the reason no email is sent.
+		Name: "auth.password_reset_requested", Class: ClassAudit, EitherScope: true, AlsoLogged: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["email_hash"],
+  "properties": {
+    "email_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "reason": {"enum": ["unknown_user", "wrong_app", "disabled", "invited", "reset_limited"]},
+    "user_id": {"type": "string", "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a reset link set a new password; every session of the
+		// user is revoked. Scoped like auth.login_succeeded.
+		Name: "auth.password_reset_completed", Class: ClassAudit, EitherScope: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {}
+}`,
+	},
+	{
+		// doc 09 §4.4: a Manager or Owner invited a member (D-41), a restaurant
+		// event; a Platform Owner invited an internal user, a platform event.
+		// invited_role is the role key, expires_at the end of the link,
+		// invitation_id the auth_tokens row of the invitation.
+		Name: "user.invited", Class: ClassAudit, EitherScope: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["invited_role", "expires_at", "invitation_id"],
+  "properties": {
+    "invited_role": {"type": "string", "maxLength": 100},
+    "expires_at": {"type": "string", "format": "date-time"},
+    "invitation_id": {"type": "string", "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: class B. A restaurant invitation was answered as a
+		// success but suppressed: the email belongs to an internal or a
+		// disabled user. No email is logged, only its hash.
+		Name: "user.invite_suppressed", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reason", "email_hash"],
+  "properties": {
+    "reason": {"enum": ["invite_suppressed"]},
+    "email_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: the invitee opened the link; one event per restaurant
+		// whose invited membership became active, one platform event for an
+		// internal user.
+		Name: "user.invitation_accepted", Class: ClassAudit, EitherScope: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["invitation_id", "seconds_since_invite"],
+  "properties": {
+    "invitation_id": {"type": "string", "format": "uuid"},
+    "seconds_since_invite": {"type": "integer", "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: an invitation link passed its expiry unused; recorded
+		// once per token by the daily job identity.expire_invitations, as the
+		// system. A restaurant event for each restaurant of the invited
+		// memberships, a platform event for an internal user's invitation.
+		Name: "user.invitation_expired", Class: ClassAudit, EitherScope: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["invitation_id"],
+  "properties": {
+    "invitation_id": {"type": "string", "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: an internal user's first access to a restaurant in a
+		// session (once per session and restaurant); a restaurant event.
+		// reason is a short note a caller may give, at most 500 characters.
+		Name: "internal.restaurant_accessed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a member's role changed; never the Owner's (D-41).
+		Name: "membership.role_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"type": "string", "maxLength": 100},
+    "to": {"type": "string", "maxLength": 100}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a member was removed; never the Owner (D-41).
+		Name: "membership.removed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["membership_id"],
+  "properties": {
+    "membership_id": {"type": "string", "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a Platform Owner or Menuly Admin moved the Owner role
+		// to another active member, with evidence (D-41, D-101); the former
+		// Owner became a Manager. The evidence is a short statement of how
+		// the restaurant agreed.
+		Name: "membership.ownership_transferred", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from_user_id", "to_user_id", "evidence"],
+  "properties": {
+    "from_user_id": {"type": "string", "format": "uuid"},
+    "to_user_id": {"type": "string", "format": "uuid"},
+    "evidence": {"type": "string", "minLength": 1, "maxLength": 2000}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a Platform Owner changed an internal user's roles; from
+		// and to are role keys. A platform event.
+		Name: "user.internal_roles_changed", Class: ClassAudit, Platform: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 100}},
+    "to": {"type": "array", "maxItems": 20, "items": {"type": "string", "maxLength": 100}}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a Platform Owner disabled an internal user; every
+		// session of the user is revoked. A platform event.
+		Name: "user.disabled", Class: ClassAudit, Platform: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {}
+}`,
+	},
+	{
+		// doc 09 §4.4: a user's second factor and recovery codes were removed
+		// after an out-of-band identity check; every session of the user is
+		// revoked and the next login enrols a new factor. reset_by is the
+		// Platform Owner's user ID, or break_glass for the command of the
+		// recovery procedure (D-50). A platform event.
+		Name: "auth.totp_reset", Class: ClassAudit, Platform: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reset_by", "verification_method"],
+  "properties": {
+    "reset_by": {"type": "string", "pattern": "^(break_glass|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"},
+    "verification_method": {"enum": ["video_call", "in_person", "phone_known_number", "break_glass"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: the break-glass procedure was used (D-50); the same
+		// operation also has a GitHub issue. operator is the issue label
+		// issue-<n>, never a name. The target is the user whose factor is reset.
+		// A platform event.
+		Name: "auth.break_glass_used", Class: ClassAudit, Platform: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["operator", "reason"],
+  "properties": {
+    "operator": {"type": "string", "pattern": "^issue-[1-9][0-9]{0,8}$"},
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500}
+  }
+}`,
+	},
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's

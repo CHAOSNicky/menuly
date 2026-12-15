@@ -7,15 +7,19 @@
 //	menuly healthcheck ready   exit 0 if GET /health/ready on this host returns 200
 //	menuly event release-deployed --deployed-by <label>
 //	                           record the release.deployed event
+//	menuly admin invite-platform-owner --email <email> --name <name>
+//	                           invite a Platform Owner (D-50, as app_platform)
+//	menuly admin break-glass totp-reset --email <email> --issue <n> --reason <text>
+//	                           reset a second factor through the break-glass procedure (D-50)
+//	menuly seed e2e            seed test restaurants and users (local and test only)
 //	menuly db roles            create or update the database roles (run as a superuser)
 //	menuly worker              background jobs (River) and a health endpoint
-//	menuly migrate up          apply pending database migrations, then River's (as app_migrator)
+//	menuly migrate up          apply pending database migrations, then River's, then sync the system roles (as app_migrator)
 //	menuly migrate status      list migrations and their state
 //	menuly version             print the release identifier
 //
 // `healthcheck` lets the instance scripts probe the local server
-// without extra tools. The seed, report and admin modes arrive with the
-// steps that need them.
+// without extra tools. The report mode arrives with the step that needs it.
 package main
 
 import (
@@ -40,19 +44,20 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
+	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/jobs"
+	"github.com/chaosnicky/menuly/services/api/internal/notify"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/buildinfo"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/logging"
-	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
-	"github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
 	"github.com/chaosnicky/menuly/services/api/migrations"
 )
 
-const usage = "usage: menuly <serve | worker | healthcheck live|ready | migrate up|status | db roles | event release-deployed | version>"
+const usage = "usage: menuly <serve | worker | healthcheck live|ready | migrate up|status | db roles | event release-deployed | seed e2e | admin invite-platform-owner|break-glass totp-reset | version>"
 
 // workerPoolSizes: the worker's pool (River's listener included). See serverPoolSizes.
 var workerPoolSizes = db.Sizes{Platform: 6}
@@ -67,9 +72,12 @@ const workerSoftStop = 90 * time.Second
 const shutdownTimeout = 10 * time.Second
 
 // serverPoolSizes are the API's pool sizes. PostgreSQL allows 40 connections
-// (3 reserved); the API, the worker and a deploy's migration together peak at 26
-// (T4 plan, design notes).
-var serverPoolSizes = db.Sizes{Tenant: 8, Platform: 4, Public: 6}
+// (3 reserved, so 37 usable). The peak is the API (8 app_tenant + 6 app_public
+// = 14), the worker (6 app_platform, River's listener included) and a deploy's
+// migration (goose's lock connection and one for the statements = 2) at once:
+// 14 + 6 + 2 = 22, which leaves 15. The API has no app_platform pool: it never
+// uses BYPASSRLS.
+var serverPoolSizes = db.Sizes{Tenant: 8, Public: 6}
 
 // readinessTimeout bounds all readiness checks of one /health/ready request.
 const readinessTimeout = 2 * time.Second
@@ -111,8 +119,12 @@ func run(args []string, cfg config.Config, logger *slog.Logger) error {
 		return healthcheck(ctx, cfg, args[1])
 	case args[0] == "migrate" && len(args) == 2:
 		return migrate(ctx, cfg, logger, args[1])
+	case args[0] == "admin":
+		return admin(ctx, cfg, args[1:], os.Stdout)
 	case args[0] == "event":
 		return event(ctx, cfg, args[1:], os.Stdout)
+	case args[0] == "seed":
+		return seed(ctx, cfg, args[1:], os.Stdout)
 	case args[0] == "db" && len(args) == 2 && args[1] == "roles":
 		return dbRoles(ctx, cfg, logger)
 	case args[0] == "version" && len(args) == 1:
@@ -123,7 +135,15 @@ func run(args []string, cfg config.Config, logger *slog.Logger) error {
 	}
 }
 
+// apiRoutes builds serve's route table; a test replaces it.
+var apiRoutes = httpserver.APIRoutes
+
+// serve runs the HTTP API. It does not start when the route table cannot be
+// built (httpserver.APIRoutes).
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	if err := cfg.RequireAPIKeys(); err != nil {
+		return err
+	}
 	var (
 		checks []health.Check
 		pools  *db.Pools
@@ -137,6 +157,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		}
 		defer pools.Close()
 		checks = append(checks, health.Check{Name: "database", Run: pools.Ping})
+		checkStoredCapabilities(ctx, pools.Tenant, logger)
 	case cfg.Env == config.EnvProduction:
 		// Readiness must cover the database outside local development.
 		return config.ErrMissingDatabaseURL
@@ -145,9 +166,15 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 
 	h := health.New(logger, readinessTimeout, checks...)
-	var routes httpserver.Routes
-	if pools != nil {
-		routes.TLSAllowed = tenancy.NewTLSAllowed(cfg.Domain, store.New(pools.Public), logger)
+	routes, err := apiRoutes(httpserver.Deps{
+		Config:   cfg,
+		Pools:    pools,
+		Keys:     identity.DeriveKeys(cfg.SessionKey, cfg.TOTPKey),
+		Sessions: &identity.Sessions{},
+		Logger:   logger,
+	})
+	if err != nil {
+		return err
 	}
 	srv := httpserver.New(cfg.HTTPAddr, logger, h, routes)
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.HTTPAddr)
@@ -158,10 +185,28 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger)
 }
 
+// checkStoredCapabilities logs stored capabilities this release does not know
+// (after a switch back to an older release, D-75). They grant nothing, and
+// neither they nor an unreadable table stop the API from starting.
+func checkStoredCapabilities(ctx context.Context, q authz.Querier, logger *slog.Logger) {
+	ctx, cancel := context.WithTimeout(ctx, readinessTimeout)
+	defer cancel()
+	unknown, err := authz.CheckStored(ctx, q)
+	if err != nil {
+		logger.Warn("could not check stored capabilities", "error", err)
+		return
+	}
+	authz.LogUnknown(logger, unknown)
+}
+
 // worker runs the background jobs on the app_platform pool, with a health
 // endpoint on MENULY_HTTP_ADDR (the unit sets 127.0.0.1:8081).
 func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err := cfg.RequireDatabase(); err != nil {
+		return err
+	}
+	sender, err := mailSender(ctx, cfg)
+	if err != nil {
 		return err
 	}
 	pools, err := db.Open(ctx, cfg, workerPoolSizes)
@@ -179,21 +224,32 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	logger.Info("worker listening", "addr", ln.Addr().String())
 
 	workers := river.NewWorkers()
-	registered := jobs.Register(workers)
+	jobs.Register(workers)
+	// notify needs the sender and the domain, so it is added here.
+	river.AddWorker(workers, &notify.AuthEmailWorker{Pool: pools.Platform, Sender: sender,
+		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger})
+	// The identity jobs run daily at 02:30 and 03:00 IST (doc 03 §9).
+	identity.RegisterJobs(workers, pools.Platform, logger)
 	err = runTogether(ctx,
 		func(ctx context.Context) error { return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger) },
 		func(ctx context.Context) error {
-			if registered == 0 {
-				// River refuses to start without a worker; idle until stopped.
-				logger.Info("no job kinds registered: the worker idles")
-				<-ctx.Done()
-				return nil
-			}
-			return jobs.Run(audit.WithSource(ctx, "worker"), pools.Platform, workers, logger, workerSoftStop)
+			return jobs.Run(audit.WithSource(ctx, "worker"), pools.Platform, workers, logger, workerSoftStop, identity.PeriodicJobs()...)
 		},
 	)
 	logger.Info("stopped")
 	return err
+}
+
+// mailSender is the worker's email transport: SMTP (Mailpit) outside
+// production, SES through the instance role in production.
+func mailSender(ctx context.Context, cfg config.Config) (notify.Sender, error) {
+	if cfg.MailTransport == config.MailSES {
+		return notify.NewSES(ctx, cfg.AWSRegion, cfg.MailFrom)
+	}
+	if cfg.SMTPAddr == "" {
+		return nil, errors.New("SMTP_HOST is not set (MENULY_MAIL_TRANSPORT=smtp)")
+	}
+	return notify.NewSMTP(cfg.SMTPAddr, cfg.MailFrom)
 }
 
 // runTogether runs a and b until ctx is cancelled. When either ends, for any
@@ -311,6 +367,19 @@ func migrate(ctx context.Context, cfg config.Config, logger *slog.Logger, action
 			return err
 		}
 		logger.Info("river migrations applied", "schema", migrations.RiverSchema)
+		// The system roles follow goose (the tables) and River; one transaction.
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return fmt.Errorf("sync system roles: %w", err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if err := migrations.SyncSystemRoles(ctx, tx); err != nil {
+			return err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return fmt.Errorf("sync system roles: %w", err)
+		}
+		logger.Info("system roles synced", "roles", len(authz.SystemRoles))
 		return nil
 	case "status":
 		statuses, err := provider.Status(ctx)

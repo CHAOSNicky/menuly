@@ -37,7 +37,10 @@ release is deployed yet. Of the validation gates only V1 is passed.
 | `dnf-automatic.timer`                               | Daily security updates                                                               |
 | `/opt/menuly/releases/<sha>`, `/opt/menuly/current` | Releases on disk (newest 5) and the live one                                         |
 | `/etc/menuly/instance.env`                          | Instance settings (bucket, domain, topic), written by user data                      |
-| `/etc/menuly/menuly.env`                            | Application settings and keys rendered from SSM by `menuly-env` (mode 0640)          |
+| `/etc/menuly/api.env`                               | The API's settings and keys, rendered from SSM by `menuly-env` (root:root 0600)      |
+| `/etc/menuly/worker.env`                            | The worker's settings only: no `session-key`, no `totp-key` (root:root 0600)         |
+| `/etc/menuly/migrate.env`                           | `MENULY_ENV`, `DATABASE_URL`, `MENULY_DOMAIN` for `migrate up` and `event` (0600)    |
+| `/etc/menuly/menuly.env`                            | Copy of `api.env` for a manual redeploy of the T4 release (root:root 0600)           |
 | `/var/lib/menuly/media`                             | Copy of `s3://<bucket>/media/published/`, served by Caddy under `/media/`            |
 
 ## Checks (no AWS access)
@@ -129,6 +132,57 @@ switches `/opt/menuly/current`, restarts the API and the worker and requires
 restart (seconds), accepted. **Rollback:** _Deploy_ with an earlier release ID.
 Migrations are expand/contract, so the earlier release works with the newer
 schema; the database is never rolled back.
+
+### Platform Owner recovery and break-glass (D-50)
+
+At least two Platform Owners are active at all times; the API refuses a
+demotion or a disable that would leave fewer (`platform_owner_minimum`).
+Each Platform Owner has a second factor and recovery codes stored offline.
+Super-admin credentials are never shared.
+
+**A Platform Owner lost a device or the recovery codes, and another Platform
+Owner can sign in.** After an out-of-band identity check of the person (a
+video call with photo identification, or another check the founder names),
+the other Platform Owner opens the admin dashboard and resets the factor
+(`POST /api/admin/users/{id}/totp-reset`, `verification_method` states the
+check). Every session of the user is revoked, `auth.totp_reset` is recorded
+with the resetting user's ID, and the user enrols a new factor and receives
+new recovery codes at the next login. Nobody resets their own factor.
+
+**No Platform Owner can sign in (the break-glass procedure).**
+
+1. Open a GitHub issue with the label `engineer-intervention` stating who is
+   locked out, why no Platform Owner can reset the factor and how the
+   person's identity was checked out of band. The issue number authorises the
+   operation.
+2. Start an SSM session and run the command as the worker's Unix user, which
+   is the one that maps to `app_platform`:
+
+   ```bash
+   sudo systemd-run --wait --pipe --quiet --collect --uid=menuly-worker --gid=menuly \
+     -p EnvironmentFile=/etc/menuly/worker.env \
+     /opt/menuly/current/bin/menuly admin break-glass totp-reset \
+     --email <the user's email> --issue <issue number> --reason "<short reason>"
+   ```
+
+   It removes the user's factor and recovery codes, revokes every session and
+   records `auth.break_glass_used` (operator `issue-<n>`, the reason) and
+   `auth.totp_reset` (`reset_by` is `break_glass`) in one transaction. The
+   command prints the user ID and `issue-<n>`, never the email.
+
+3. The user signs in with the password and enrols a new factor; the new
+   recovery codes are stored offline. Close the issue with the audit event
+   IDs (`audit_logs`, `event_name` `auth.break_glass_used`).
+
+**A Platform Owner is lost for good, or the first Platform Owner is needed.**
+Invite the replacement with the same unit options and
+`menuly admin invite-platform-owner --email <email> --name "<full name>"`;
+the worker emails the invitation (valid 7 days), the invitee sets a password
+at `admin.` and enrols the factor. `user.invited` is recorded with source
+`cli`. Then disable the lost account from the dashboard once two other active
+Platform Owners exist.
+
+Both commands refuse `MENULY_ENV=local` unless `--force-local` is given.
 
 ### Restore the database
 
@@ -236,23 +290,30 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   change, and runs `menuly db roles` as the `postgres` user. Three Unix users
   connect, each only as the roles it needs:
 
-  | Unix user        | Runs                         | Database roles                             |
-  | ---------------- | ---------------------------- | ------------------------------------------ |
-  | `menuly`         | the API, `release.deployed`  | `app_tenant`, `app_platform`, `app_public` |
-  | `menuly-worker`  | the worker                   | `app_platform`                             |
-  | `menuly-migrate` | `menuly migrate up` (deploy) | `app_migrator`                             |
+  | Unix user        | Runs                         | Database roles             |
+  | ---------------- | ---------------------------- | -------------------------- |
+  | `menuly`         | the API, `release.deployed`  | `app_tenant`, `app_public` |
+  | `menuly-worker`  | the worker                   | `app_platform`             |
+  | `menuly-migrate` | `menuly migrate up` (deploy) | `app_migrator`             |
+
+  The API and `release.deployed` do not use `app_platform`, but the
+  `pg_ident.conf` mapping `menuly` to `app_platform` stays in this release
+  (expand); it is removed in the first release after T5 (contract).
 
   `menuly-worker` and `menuly-migrate` are system users in the group `menuly`
-  (they read `/etc/menuly/menuly.env`; the media directory is group-writable).
+  (the media directory is group-writable). systemd reads each unit's env file
+  as root (`api.env`, `worker.env`, `migrate.env`, all `root:root 0600`), so
+  the users need no read access to them.
   `DATABASE_URL=postgres:///menuly?host=/run/postgresql` names no user: the
   application replaces the user per role. The old database role `menuly` has
   no `pg_hba` line and owns nothing after the first deploy, so a release from
   before T4 cannot connect: switching back to one is impossible (no release
-  has been deployed yet). `app_readonly` has no login mapping; support and
-  break-glass access come with T13.
+  has been deployed yet). `app_readonly` has no login mapping; the break-glass
+  procedure for the second factor is under Runbooks.
 
 - **`release.deployed`.** After `/health/ready` succeeds, `menuly-deploy` runs
-  `menuly event release-deployed --deployed-by deploy-workflow` (or
+  `menuly event release-deployed --deployed-by deploy-workflow` with
+  `migrate.env` as OS user `menuly` (or
   `instance-rebuild` from the first boot of a rebuilt instance) and prints the
   event line into the deploy log. If recording fails, the deploy log says so
   and `menuly-alert` mails the alert; the release stays live. `deployed_by` is
@@ -263,8 +324,10 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   gets 200 for a restaurant host and 404 for an unknown one, and that the
   deploy log shows the `release.deployed` line.
 - Application keys live under `/menuly/production/app/` in SSM; each becomes
-  `MENULY_<NAME>` in `/etc/menuly/menuly.env`. OpenTofu creates `session-key`
-  and `totp-key` write-only.
+  `MENULY_<NAME>` in `/etc/menuly/api.env` (and `menuly.env`). The worker's
+  file takes only the parameters on the allow-list in `menuly-env`
+  (`mail-from`); a new setting for the worker is added to that list.
+  OpenTofu creates `session-key` and `totp-key` write-only.
 - Published renditions are written to `s3://<bucket>/media/published/` and to
   `/var/lib/menuly/media/` with content-addressed names; Caddy serves them as
   immutable.

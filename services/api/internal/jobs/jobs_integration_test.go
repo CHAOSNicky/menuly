@@ -146,7 +146,7 @@ func insertTenantJob(t *testing.T, d *dbtest.DB, restaurant uuid.UUID, args rive
 		t.Fatal(err)
 	}
 	var id int64
-	err = db.InTenantTx(context.Background(), d.Pools.Tenant, db.TenantScope{RestaurantID: restaurant}, func(tx pgx.Tx) error {
+	err = db.InTenantTx(context.Background(), d.Pools.Tenant, db.Scope{RestaurantID: restaurant}, func(tx pgx.Tx) error {
 		res, err := client.InsertTx(context.Background(), tx, args, nil)
 		if err != nil {
 			return err
@@ -189,7 +189,7 @@ func TestEnqueueRolledBackRunsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	boom := errors.New("boom")
-	err = db.InTenantTx(context.Background(), d.Pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+	err = db.InTenantTx(context.Background(), d.Pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
 		if _, err := client.InsertTx(context.Background(), tx, countArgs{Restaurant: restA}, nil); err != nil {
 			return err
 		}
@@ -220,7 +220,7 @@ func TestFailingJobLogsJobFailed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = db.InTenantTx(context.Background(), d.Pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+	err = db.InTenantTx(context.Background(), d.Pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
 		_, err := client.InsertTx(context.Background(), tx, failArgs{Restaurant: restA}, &river.InsertOpts{MaxAttempts: 1})
 		return err
 	})
@@ -317,7 +317,7 @@ func TestRiverUpIsIdempotent(t *testing.T) {
 
 	insert := `INSERT INTO river.river_job (kind, args) VALUES ('test_x', $1::jsonb)`
 	args := `{"restaurant_id": "` + restA.String() + `"}`
-	if err := db.InTenantTx(ctx, d.Pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+	if err := db.InTenantTx(ctx, d.Pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, insert, args)
 		return err
 	}); err != nil {
@@ -343,7 +343,7 @@ func TestTenantCannotTouchOtherRestaurantsJobs(t *testing.T) {
 	}
 	jobB := res.Job.ID
 
-	err = db.InTenantTx(ctx, d.Pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+	err = db.InTenantTx(ctx, d.Pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
 		var n int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM river.river_job WHERE id = $1`, jobB).Scan(&n); err != nil {
 			return err
@@ -387,7 +387,7 @@ func TestMalformedRestaurantIDDoesNotBreakTenantQueries(t *testing.T) {
 	if _, err := d.Pools.Platform.Exec(ctx, `INSERT INTO river.river_job (kind, args) VALUES ('test_x', '{"restaurant_id": "not-a-uuid"}'::jsonb)`); err != nil {
 		t.Fatal(err)
 	}
-	err := db.InTenantTx(ctx, d.Pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+	err := db.InTenantTx(ctx, d.Pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
 		var n int
 		return tx.QueryRow(ctx, `SELECT count(*) FROM river.river_job`).Scan(&n)
 	})

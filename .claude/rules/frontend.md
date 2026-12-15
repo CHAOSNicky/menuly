@@ -8,7 +8,7 @@ paths:
 
 Design: [doc 03](../../docs/03-system-architecture.md) §13, [doc 02](../../docs/02-prd.md), budgets in [doc 08](../../docs/08-pilot-success-criteria.md). ESLint and Prettier enforce style.
 
-- **Strings:** every dashboard text exists in English and Kannada (D-28). The founder writes the Kannada; add an English key and mark the Kannada value as pending in the plan file. Never hard-code visible text.
+- **Strings:** every dashboard text exists in English and Kannada (D-28). Claude writes the Kannada value together with the English key (D-104); no pending marker. Never hard-code visible text.
 - **No raw HTML injection:** no `dangerouslySetInnerHTML`, `innerHTML` or `eval`. Restaurant content is text.
 - **Accessibility (QR-5):** semantic elements, a label for every input, visible focus, alt text for every image, colour contrast AA, usable at 200% zoom and on a 360 px wide screen.
 - **Public menu budgets (QR-4):** the public menu app stays small. Before adding a dependency to `apps/public-menu`, state its gzipped size in the commit message. Lazy-load images; serve the renditions the API provides.
@@ -16,6 +16,7 @@ Design: [doc 03](../../docs/03-system-architecture.md) §13, [doc 02](../../docs
 - **Templates (D-37):** the founder's screenshots are the specification. Build, screenshot at the reference mobile viewport, compare, fix, repeat.
 - **Dashboards:** "Save Changes & Approve" and "Save as Draft" follow the user's capabilities from the API; the UI hides what the API would refuse, the API still checks.
 - Long Indic strings: allow wrapping; never fixed widths for text.
+- **Session state in the client:** the CSRF token and the signed-in flag are tested against each 401 and 403 code the contract lists, not the status alone. The CSRF value sent per route follows the server's rule for that route (the pre-session routes always send `1`), with a test that holds a session token.
 
 ## Dashboard design (restaurant and admin dashboards only; templates follow D-37 above)
 

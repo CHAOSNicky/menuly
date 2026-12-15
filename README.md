@@ -13,6 +13,8 @@ Branded, browse-only, multilingual digital menus for restaurants in Bengaluru, d
 | `apps/restaurant-dashboard` | Restaurant dashboard at `app.menuly.co.in`                                                                                                         |
 | `apps/admin-dashboard`      | Internal dashboard at `admin.menuly.co.in`                                                                                                         |
 | `packages/`                 | Shared front-end packages (added from T4 onward)                                                                                                   |
+| `e2e/`                      | Playwright journeys with axe (`make e2e`) and the cookie-tossing fixture page                                                                      |
+| `dev/`                      | Local-only files: the HTTPS front `dev/Caddyfile` (`make dev-web`) and the SeaweedFS configuration                                                 |
 | `docker-compose.yml`        | Local Postgres, S3-compatible storage and mail capture (local only)                                                                                |
 | `docs/`                     | Design documents                                                                                                                                   |
 
@@ -28,6 +30,17 @@ make migrate      # applies migrations to DATABASE_URL
 make rlscheck     # verifies row-level security on every tenant table
 make check        # runs the CI checks that need no database
 ```
+
+### Browser journeys
+
+`make e2e` builds the apps and the API, creates a throwaway database on the server of `DATABASE_URL` (a superuser, as in `.env.example`), migrates and seeds it (`menuly seed e2e`), starts the API, the worker and Caddy, and runs the Playwright journeys in Chromium, Firefox and WebKit at a desktop and a 360 px viewport. It needs:
+
+- `127.0.0.1 app.menuly.localhost admin.menuly.localhost test-a.menuly.localhost` in `/etc/hosts`;
+- `caddy` and `psql` on the PATH;
+- Mailpit: `make dev-up` (the compose service), or a running instance on port 8025, or a `mailpit` binary on the PATH (`E2E_MAILPIT_BIN` names one);
+- the browsers: `pnpm --filter @menuly/e2e exec playwright install --with-deps`. `E2E_BROWSERS=chromium` runs one browser only; `PLAYWRIGHT_CHROMIUM_EXECUTABLE=<path>` makes it use an existing Chromium (for a machine that cannot install browsers).
+
+`make dev-web` serves the same HTTPS front (`https://app.menuly.localhost:8443`, `admin.`) for working by hand; run the API with `MENULY_ORIGIN_PORT=8443` and `caddy trust` once, or accept the certificate warning.
 
 ## Checks (CI and local)
 

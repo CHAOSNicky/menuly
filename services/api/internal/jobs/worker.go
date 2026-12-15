@@ -21,8 +21,9 @@ import (
 // Run starts the worker on pool (the app_platform pool) and blocks until ctx
 // is cancelled and the client has stopped. The queue "default" runs one job at
 // a time. On cancellation running jobs get softStop to finish; then their
-// contexts are cancelled and River retries them after the restart.
-func Run(ctx context.Context, pool *pgxpool.Pool, workers *river.Workers, logger *slog.Logger, softStop time.Duration) error {
+// contexts are cancelled and River retries them after the restart. periodic
+// are the jobs River inserts on their schedule; each must have a worker.
+func Run(ctx context.Context, pool *pgxpool.Pool, workers *river.Workers, logger *slog.Logger, softStop time.Duration, periodic ...*river.PeriodicJob) error {
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Schema:          migrations.RiverSchema,
 		Logger:          slog.New(&jobLogHandler{Handler: logger.Handler()}),
@@ -30,6 +31,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, workers *river.Workers, logger
 		Queues:          map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 1}},
 		ErrorHandler:    &errorHandler{logger: logger},
 		SoftStopTimeout: softStop,
+		PeriodicJobs:    periodic,
 	})
 	if err != nil {
 		return fmt.Errorf("create river client: %w", err)

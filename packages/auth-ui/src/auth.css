@@ -1,0 +1,166 @@
+/* Auth screens of both dashboards. Tokens are placeholders until the T10 design system. */
+:root {
+  --auth-ink: #1f2933;
+  --auth-muted: #52606d;
+  --auth-line: #c4ccd4;
+  --auth-surface: #ffffff;
+  --auth-page: #f4f1ea;
+  --auth-accent: #8a3b12;
+  --auth-accent-ink: #ffffff;
+  --auth-danger: #a31621;
+  --auth-radius: 6px;
+}
+
+.auth-page {
+  min-height: 100vh;
+  padding: 1rem;
+  background: var(--auth-page);
+  color: var(--auth-ink);
+  font-family: system-ui, "Noto Sans Kannada", sans-serif;
+  line-height: 1.5;
+}
+
+.auth-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 28rem;
+  margin: 0 auto 1rem;
+}
+
+.auth-brand {
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.auth-card {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+  background: var(--auth-surface);
+  border: 1px solid var(--auth-line);
+  border-radius: var(--auth-radius);
+}
+
+.auth-card h1 {
+  margin: 0 0 1rem;
+  font-size: 1.375rem;
+  line-height: 1.3;
+}
+
+.auth-field {
+  margin-bottom: 1rem;
+}
+
+.auth-field label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+
+.auth-field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--auth-muted);
+  border-radius: var(--auth-radius);
+  font: inherit;
+  color: inherit;
+  background: var(--auth-surface);
+}
+
+.auth-hint {
+  margin: 0.25rem 0 0;
+  color: var(--auth-muted);
+  font-size: 0.875rem;
+}
+
+.auth-error {
+  margin: 0 0 1rem;
+  color: var(--auth-danger);
+  font-weight: 600;
+}
+
+.auth-check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 1rem;
+  min-height: 2.75rem;
+}
+
+.auth-check input {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.auth-primary {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 0;
+  border-radius: var(--auth-radius);
+  background: var(--auth-accent);
+  color: var(--auth-accent-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+
+.auth-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.auth-link-button {
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--auth-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.auth-card a {
+  color: var(--auth-accent);
+}
+
+.auth-page :focus-visible {
+  outline: 3px solid var(--auth-ink);
+  outline-offset: 2px;
+}
+
+.auth-qr {
+  display: block;
+  width: 12rem;
+  max-width: 100%;
+  height: auto;
+  margin: 0.5rem 0 1rem;
+  background: #ffffff;
+}
+
+.auth-secret {
+  overflow-wrap: anywhere;
+  font-size: 1.0625rem;
+  letter-spacing: 0.08em;
+}
+
+.auth-codes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding-left: 1.5rem;
+  font-size: 1.0625rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-primary {
+    transition: none;
+  }
+}

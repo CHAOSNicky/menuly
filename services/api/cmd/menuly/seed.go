@@ -1,0 +1,194 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/identity"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
+)
+
+const seedUsage = "usage: menuly seed e2e"
+
+// seedPassword is the password of every seeded user. It is a placeholder for
+// local and test databases only; the command is refused anywhere else.
+//
+//nolint:gosec // G101: a placeholder password for local and test databases, public by design.
+const seedPassword = "CHANGE_ME_E2E_PASSWORD"
+
+var errSeedRefused = errors.New("seed refused: MENULY_ENV must be local or test")
+
+type seedRestaurant struct{ slug, name string }
+
+type seedUser struct {
+	email, name string
+	role        string // a system role key
+	restaurant  string // slug for a restaurant user; empty for an internal user
+	owner       bool   // the restaurant's owner membership
+}
+
+var seedRestaurants = []seedRestaurant{
+	{"e2e-cafe", "E2E Cafe"},
+	{"e2e-bistro", "E2E Bistro"},
+}
+
+// seedUsers: two Platform Owners satisfy D-50. Internal users get no second
+// factor; they enrol on first login.
+var seedUsers = []seedUser{
+	{"owner@example.test", "Test Owner", "owner", "e2e-cafe", true},
+	{"manager@example.test", "Test Manager", "manager", "e2e-cafe", false},
+	{"staff@example.test", "Test Staff", "staff", "e2e-cafe", false},
+	{"other-owner@example.test", "Other Owner", "owner", "e2e-bistro", true},
+	{"platform-owner@example.test", "Platform Owner One", "platform_owner", "", false},
+	{"platform-owner-2@example.test", "Platform Owner Two", "platform_owner", "", false},
+	{"admin@example.test", "Menuly Admin", "menuly_admin", "", false},
+	{"photographer@example.test", "Test Photographer", "photographer", "", false},
+	{"support@example.test", "Test Support", "support", "", false},
+}
+
+// seed runs `menuly seed e2e`: fixed data for integration tests and the
+// Playwright journeys. It is refused unless MENULY_ENV is local or test, before
+// any database connection. It opens app_platform, creates only what is missing
+// (a second run changes nothing) and records no domain events: the rows are
+// fixtures, and an event such as user.invited would describe an invitation that
+// never happened. It prints the seeded slugs and emails (placeholders), never a
+// password, hash or token.
+func seed(ctx context.Context, cfg config.Config, args []string, out io.Writer) error {
+	if len(args) != 1 || args[0] != "e2e" {
+		return usageError(seedUsage)
+	}
+	if cfg.Env != config.EnvLocal && cfg.Env != config.EnvTest {
+		return errSeedRefused
+	}
+	if err := cfg.RequireDatabase(); err != nil {
+		return err
+	}
+	pools, err := db.Open(ctx, cfg, db.Sizes{Platform: 2})
+	if err != nil {
+		return err
+	}
+	defer pools.Close()
+
+	ctx = audit.WithSource(ctx, "cli")
+	err = db.InTx(ctx, pools.Platform, func(tx pgx.Tx) error {
+		rids := map[string]uuid.UUID{}
+		for _, r := range seedRestaurants {
+			id, err := seedRestaurantRow(ctx, tx, r)
+			if err != nil {
+				return err
+			}
+			rids[r.slug] = id
+		}
+		for _, u := range seedUsers {
+			if err := seedUserRow(ctx, tx, u, rids[u.restaurant]); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	for _, r := range seedRestaurants {
+		if _, err := fmt.Fprintf(out, "restaurant %s\n", r.slug); err != nil {
+			return err
+		}
+	}
+	for _, u := range seedUsers {
+		if _, err := fmt.Fprintf(out, "user %s %s\n", u.email, u.role); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// seedRestaurantRow creates the test restaurant when its slug is free and
+// returns its ID.
+func seedRestaurantRow(ctx context.Context, tx pgx.Tx, r seedRestaurant) (uuid.UUID, error) {
+	var id uuid.UUID
+	var kind string
+	err := tx.QueryRow(ctx, `SELECT id, kind FROM restaurants WHERE slug = $1`, r.slug).Scan(&id, &kind)
+	if err == nil {
+		if kind != "test" {
+			return uuid.Nil, fmt.Errorf("seed restaurant %s exists with kind %q, want \"test\": remove it or use another database", r.slug, kind)
+		}
+		return id, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, fmt.Errorf("find restaurant: %w", err)
+	}
+	id = ids.New()
+	if _, err := tx.Exec(ctx, `INSERT INTO restaurants (id, slug, display_name, kind, status) VALUES ($1, $2, $3, 'test', 'active')`,
+		id, r.slug, r.name); err != nil {
+		return uuid.Nil, fmt.Errorf("insert restaurant: %w", err)
+	}
+	return id, nil
+}
+
+// seedUserRow creates an active user with the placeholder password and the
+// role (a membership, or an internal role assignment) when the email is new.
+// An existing user is left untouched.
+func seedUserRow(ctx context.Context, tx pgx.Tx, u seedUser, rid uuid.UUID) error {
+	kind := "internal"
+	if u.restaurant != "" {
+		kind = "restaurant"
+	}
+	var uid uuid.UUID
+	var status, existingKind string
+	var hasPassword bool
+	err := tx.QueryRow(ctx, `SELECT id, status, kind, password_hash IS NOT NULL FROM users WHERE email = $1`, u.email).Scan(&uid, &status, &existingKind, &hasPassword)
+	switch {
+	case err == nil && (status != "active" || !hasPassword || existingKind != kind):
+		return fmt.Errorf("seed user %s exists as a %s user with status %q (password set: %t), want an active %s user with a password: remove it or use another database",
+			u.email, existingKind, status, hasPassword, kind)
+	case errors.Is(err, pgx.ErrNoRows):
+		hash, err := identity.HashPassword(ctx, seedPassword)
+		if err != nil {
+			return err
+		}
+		uid = ids.New()
+		if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, email_verified_at, password_hash, full_name, kind, status)
+			VALUES ($1, $2, now(), $3, $4, $5, 'active')`, uid, u.email, hash, u.name, kind); err != nil {
+			return fmt.Errorf("insert user: %w", err)
+		}
+	case err != nil:
+		return fmt.Errorf("find user: %w", err)
+	}
+
+	if kind == "internal" {
+		if _, err := tx.Exec(ctx, `INSERT INTO internal_role_assignments (user_id, role_id)
+			SELECT $1, id FROM roles WHERE key = $2 AND scope = 'internal' ON CONFLICT DO NOTHING`, uid, u.role); err != nil {
+			return fmt.Errorf("assign role: %w", err)
+		}
+		return assertSeeded(ctx, tx, `SELECT count(*) FROM internal_role_assignments a JOIN roles r ON r.id = a.role_id WHERE a.user_id = $1 AND r.key = $2`, uid, u.role)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO restaurant_memberships (id, restaurant_id, user_id, role_id, is_owner, status)
+		SELECT $1, $2, $3, id, $4, 'active' FROM roles WHERE key = $5 AND scope = 'restaurant' ON CONFLICT (restaurant_id, user_id) DO NOTHING`,
+		ids.New(), rid, uid, u.owner, u.role); err != nil {
+		return fmt.Errorf("insert membership: %w", err)
+	}
+	return assertSeeded(ctx, tx, `SELECT count(*) FROM restaurant_memberships m JOIN roles r ON r.id = m.role_id WHERE m.user_id = $1 AND r.key = $2`, uid, u.role)
+}
+
+// assertSeeded fails when the user does not hold exactly the seeded role: the
+// system roles are missing (menuly migrate up syncs them), or an existing user
+// holds another role.
+func assertSeeded(ctx context.Context, tx pgx.Tx, sql string, uid uuid.UUID, role string) error {
+	var n int
+	if err := tx.QueryRow(ctx, sql, uid, role).Scan(&n); err != nil {
+		return err
+	}
+	if n != 1 {
+		return fmt.Errorf("role %q is not assigned to the seed user: run `menuly migrate up` first to sync the system roles, or remove the existing user's other role", role)
+	}
+	return nil
+}

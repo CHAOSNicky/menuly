@@ -18,9 +18,17 @@ const RiverSchema = "river"
 //
 //   - app_platform (the worker) has full DML; it has BYPASSRLS.
 //   - app_tenant enqueues jobs in its own transaction, so it may SELECT,
-//     INSERT and UPDATE river_job. Row-level security limits it to jobs whose
-//     args carry its restaurant_id: it can neither read nor change another
-//     restaurant's jobs, and a job without restaurant_id cannot be enqueued.
+//     INSERT and UPDATE river_job. The policy tenant_isolation limits it to
+//     jobs whose args carry its restaurant_id, of any kind but
+//     notify.auth_email: it can neither read nor change another restaurant's
+//     jobs, and a job without restaurant_id cannot be enqueued.
+//   - The policy auth_email is the only one that admits notify.auth_email
+//     for app_tenant: the API enqueues the email of an auth token
+//     (notify.auth_email {token_id}), which belongs to no restaurant. A
+//     transaction may insert, read and write only the job whose args are
+//     exactly {"token_id": …} with the token named in its app.auth_token_id,
+//     which the enqueueing code sets; it sees no other such job, whatever its
+//     app.current_restaurant.
 //   - app_migrator owns the tables; FORCE applies the policies to it, so it
 //     has its own policy (a River upgrade may rewrite rows).
 //   - Default privileges cover tables a later River version adds.
@@ -46,8 +54,14 @@ ALTER TABLE river.river_job ENABLE ROW LEVEL SECURITY;
 ALTER TABLE river.river_job FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON river.river_job;
 CREATE POLICY tenant_isolation ON river.river_job TO app_tenant
-  USING (river.job_restaurant(args) = app_current_restaurant())
-  WITH CHECK (river.job_restaurant(args) = app_current_restaurant());
+  USING (river.job_restaurant(args) = app_current_restaurant() AND kind <> 'notify.auth_email')
+  WITH CHECK (river.job_restaurant(args) = app_current_restaurant() AND kind <> 'notify.auth_email');
+DROP POLICY IF EXISTS auth_email ON river.river_job;
+CREATE POLICY auth_email ON river.river_job TO app_tenant
+  USING (kind = 'notify.auth_email'
+         AND args->>'token_id' = NULLIF(current_setting('app.auth_token_id', true), ''))
+  WITH CHECK (kind = 'notify.auth_email'
+              AND args = jsonb_build_object('token_id', NULLIF(current_setting('app.auth_token_id', true), '')));
 DROP POLICY IF EXISTS migrator_all ON river.river_job;
 CREATE POLICY migrator_all ON river.river_job TO app_migrator USING (true) WITH CHECK (true);
 `

@@ -143,7 +143,7 @@ The testing strategy is doc 06 §3 (D-77, QR-4, QR-5). This table only says when
 |---|---|
 | Tooling session | gitleaks, knip, zizmor, `pnpm audit`, Checkov; CodeQL default setup (the founder) |
 | T4 | Go fuzz targets for each new parser or validator as it appears. From the first endpoint, the handler tests validate every API response against `services/api/openapi/openapi.yaml`, so code and contract cannot drift; the check is dropped only if T4 generates the handler interfaces from the contract with `oapi-codegen`, so that the compiler checks the responses. T4's plan records the choice |
-| T5 | Playwright with `@axe-core/playwright` against the local stack: login, invitation, TOTP; the browser-test workflow (§3.10). A completeness test that fails when an API route has neither a row in the permission matrix (doc 04 §6, doc 06 §3) nor a recorded reason for being public or internal, so the isolation and permission suites cover every endpoint (doc 12) |
+| T5 | Playwright 1.66 with `@axe-core/playwright` against the local stack, as built: `make e2e` starts the API, the worker, Mailpit and Caddy (`dev/Caddyfile`, HTTPS on port 8443 for `app.`, `admin.` and `test-a.menuly.localhost`) on a throwaway database seeded by `menuly seed e2e`, and runs `e2e/journeys` in Chromium, Firefox and WebKit at a desktop and a 360 px viewport (`internal-first-login`, `restaurant-invitation`, `restaurant-optional-totp`, `password-reset`, `ui-language`, `cookie-tossing`, `admin-cookie-not-on-app`; every screen passes WCAG 2.1 A and AA). The Caddyfile gives each API request its own client address, so the per-IP request limit of doc 03 §10 does not stop a journey. The check `Browser tests` is the workflow `browser.yml` (§3.10). A completeness test that fails when an API route has neither a row in the permission matrix (doc 04 §6, doc 06 §3) nor a recorded reason for being public or internal, so the isolation and permission suites cover every endpoint (doc 12) |
 | T9 | Upload fuzz corpus (Go native fuzzing) for image validation |
 | T10 | Playwright screenshot tests per template and language |
 | T12 | Lighthouse CI budgets for the 150-item and 300-item test menus (results kept as doc 09 describes) |
@@ -167,7 +167,7 @@ Everything below is short, written in one tooling session that works in the phas
 3. Workflow: Superpowers with the Menuly settings of §2.1; test first; evidence before "done"; small changes take the short path of §4.
 4. Commands: the `make` targets and `pnpm` scripts, and which to run at each verification level (§5).
 5. The Definition of Done (§5), short.
-6. Gotchas: the Go toolchain comes from `services/api/go.mod`; pnpm's release age and install-script allowlist; every new dashboard string in English and Kannada (the founder writes the Kannada, D-28); document style (status labels, current state only, no history wording).
+6. Gotchas: the Go toolchain comes from `services/api/go.mod`; pnpm's release age and install-script allowlist; every new dashboard string in English and Kannada (Claude writes the Kannada, D-28, D-104); document style (status labels, current state only, no history wording).
 7. Sessions: one cloud session per step; `/start <step>` at the start of each phase; `/handoff`, a push and `/clear` at its end (§6).
 8. Efficiency: the rules of §6.8.
 
@@ -203,7 +203,7 @@ Neither reviewer has Bash, so neither can change files or run commands: the main
 
 The `spec-reviewer` checks Menuly's core invariants by name, with their sources:
 
-- Governed changes are published only with Owner or Manager approval, with the exceptions the register lists (D-10, D-11, D-13, D-44, D-51, D-63; doc 04 §7 item 18). An employee who records an external approval is never the approver, and dietary and allergen data are approved only in the app (D-12).
+- Governed changes are published only with Owner or Manager approval, with the exceptions the register lists (D-10, D-11, D-13, D-44, D-51, D-63; doc 04 §7 item 18). An employee who records an external approval is never the approver, and dietary and allergen data are approved in the app by the Owner or a Manager, or on their behalf by a Platform Owner or Menuly Admin with evidence (D-12, D-101).
 - Approval never publishes. Only a Platform Owner or Menuly Admin publishes, and only after Owner or Manager approval (D-13).
 - Only content in the active baseline reaches the public snapshot and the public endpoints: no draft, no revision awaiting approval or with changes requested, no approved revision outside the baseline, no unapproved or outdated translation (doc 04 §7 items 3 and 16).
 - Capabilities are checked on the server, never as role-name comparisons, and RLS isolates the tenants (D-41, D-41a; doc 04 §7 items 12 and 17; doc 03).
@@ -228,6 +228,8 @@ Three hooks, each fast:
 
 The full checks do not run on every stop: they are too slow, and §5 says when they run.
 
+`enableWorkflows` is on, because claude-security scans run as a workflow (§2.2); without it the scan does not start.
+
 Permission deny rules: reading or editing `.env` and `dev/seaweedfs/s3.json`; reading `*.pem` and `*.key` files; `tofu apply`, `tofu destroy` and `tofu import`; force pushes; merging pull requests. Ask rules, so that Claude asks the founder first: edits to `.github/workflows/`, `infra/` and `.claude/`. Deny rules and the guard are guardrails, not isolation: a `Read` deny rule does not stop every shell command, and a pattern match can miss a disguised command. The real controls are that the repository and the session hold no secrets or AWS credentials and that the founder approves every merge and deploy (D-97).
 
 ### 3.7 Cloud environment setup script
@@ -251,7 +253,7 @@ Plugins enabled only in local user settings do not load in cloud sessions; plugi
 
 - **`ci.yml` keeps the fast checks** that run on every push and pull request: `make secrets-scan` gains gitleaks at a pinned version, and knip joins `pnpm check`.
 - **A new `security.yml`** runs zizmor on `.github/`, `pnpm audit` on the lockfile and Checkov on `infra/`. It runs on every pull request and every push to `main`, and weekly, because new advisories appear without any code change. It has no path filters: GitHub leaves a required check pending, and blocks the merge, when a path filter skips its workflow.
-- **The browser-test workflow** (Playwright with axe) is added in T5, when the first journey exists.
+- **`browser.yml`** (check `Browser tests`) runs the Playwright journeys with axe on every pull request and push to `main`, with PostgreSQL 17 and Mailpit as service containers and the Playwright browsers cached; the HTML report and the service logs are uploaded only on failure.
 - Every new tool has a pinned version and every new action is pinned to a commit SHA. A pinned npm version is at least one day old, or pnpm refuses it (`minimumReleaseAge`). Check names stay short: the ruleset shows long names cut off. The founder adds the new checks to the ruleset (§3.9). Later wiring follows §2.7.
 
 ## 4. Workflow for each step (T4–T13)
@@ -260,7 +262,7 @@ Plugins enabled only in local user settings do not load in cloud sessions; plugi
 |---|---|---|---|
 | A. Plan | A new cloud session for the step; it starts from `main` after the previous step is merged | `/start <step>`; Claude reads the step's row in doc 06 and the documents and decisions it cites; brainstorming asks the founder only what the documents do not answer; writing-plans produces `docs/plans/T<n>-<name>.md` (tasks, tests, verification, exit check); `spec-reviewer` checks the plan against the documents | The founder approves the plan; `/handoff` (commit and push); `/clear` |
 | B. Build | The same session, one task group per round | `/start <step>`; tasks in order, test first; the end-of-task checks of §5 for each task, then a commit and a push, on which CI runs the full suite; `/simplify` for each task group; progress and evidence in the plan file; the last round ends with the build-phase checks of §5 | `/handoff` (commit and push); `/clear`; then the next round or phase |
-| C. Review | The same session | `/start <step>`; `/code-review` (level per §2.3), both subagents, claude-security "scan changes" where §2.2 lists it, `/run`; each accepted finding fixed, with a test where behaviour changes; each rejected finding answered in the plan file; then one final full run (§5) | All findings closed; the final run passes and CI is green; `/handoff`; `/clear` |
+| C. Review | The same session | `/start <step>`; `/code-review` (level per §2.3), both subagents, `/run` on the real stack, then claude-security "scan changes" where §2.2 lists it; each accepted finding fixed, with a test where behaviour changes; each rejected finding answered in the plan file; then one final full run (§5) | All findings closed; the final run passes and CI is green; `/handoff`; `/clear` |
 | D. Close | The same session | `/start <step>`; doc 06 status, doc 00 §0 and the affected documents updated; the plan file's lasting facts moved there (§7); Claude opens the pull request when the founder asks; the founder reviews and merges it | The founder's merge; the session is archived |
 
 **Small changes** (a typo, a documentation fix, a one-line fix, a version bump) take a short path: no brainstorming and no plan file. A code change still starts with a failing test where behaviour changes, passes the end-of-task checks (§5) and gets one light review: `/code-review low`, or `/security-review` when it touches authentication, permissions, input or upload handling, workflows or infrastructure. Inside a step it is one more task of that step; on its own it gets a short cloud session and a pull request when the founder asks. Anything larger, or anything that changes a documented behaviour or a decision, takes the full workflow.
@@ -297,7 +299,7 @@ A check that was not run is reported as "not run", never as passed.
 
 **Each task:** for a code change, a failing test was written first and now passes; the end-of-task checks pass; no new lint suppression without a one-line reason; the change is committed and pushed, and the plan file's progress is updated. When CI fails on a push, the fix comes before the next new task.
 
-**Each step:** doc 06's exit check is met and its evidence (test names, CI run) is recorded in the plan file; migrations, OpenAPI, isolation and permission tests, domain events and documents are updated (doc 06 §1); every new dashboard screen has English and Kannada strings and the founder has reviewed the Kannada (D-28); the review phase is complete, with its final full run; CI is green; doc 00 §0 and doc 06 are updated.
+**Each step:** doc 06's exit check is met and its evidence (test names, CI run) is recorded in the plan file; migrations, OpenAPI, isolation and permission tests, domain events and documents are updated (doc 06 §1); every new dashboard screen has English and Kannada strings with the Kannada written by Claude (D-28, D-104); the review phase is complete, with its final full run; CI is green; doc 00 §0 and doc 06 are updated.
 
 ## 6. Sessions without context loss
 

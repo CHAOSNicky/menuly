@@ -8,13 +8,15 @@ Requires=postgresql.service
 Type=simple
 User=menuly
 Group=menuly
-EnvironmentFile=/etc/menuly/menuly.env
+EnvironmentFile=/etc/menuly/api.env
 ExecStart=/opt/menuly/current/bin/menuly serve
 Restart=on-failure
 RestartSec=2
 # Graceful shutdown deadline is 10 s in the application; this is the kill ceiling.
 TimeoutStopSec=30
 MemoryMax=512M
+# The Go heap target stays under MemoryMax, so the GC works before the cgroup kills the process.
+Environment=GOMEMLIMIT=400MiB
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict

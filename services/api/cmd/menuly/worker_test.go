@@ -5,6 +5,9 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/chaosnicky/menuly/services/api/internal/notify"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 )
 
 // One half of the worker ending early (River failing at start) must stop the
@@ -41,5 +44,27 @@ func TestRunTogetherEndsOnCancel(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("runTogether did not return after cancel")
+	}
+}
+
+// The worker picks its mail transport from the configuration; smtp needs
+// SMTP_HOST and ses a region. No mail is sent.
+func TestMailSender(t *testing.T) {
+	from := "Menuly <noreply@menuly.localhost>"
+	if _, err := mailSender(t.Context(), config.Config{MailTransport: config.MailSMTP, MailFrom: from}); err == nil {
+		t.Error("smtp without SMTP_HOST was accepted")
+	}
+	if s, err := mailSender(t.Context(), config.Config{MailTransport: config.MailSMTP, MailFrom: from, SMTPAddr: "127.0.0.1:1025"}); err != nil {
+		t.Errorf("smtp: %v", err)
+	} else if _, ok := s.(*notify.SMTP); !ok {
+		t.Errorf("smtp sender is %T", s)
+	}
+	if _, err := mailSender(t.Context(), config.Config{MailTransport: config.MailSES, MailFrom: from}); err == nil {
+		t.Error("ses without a region was accepted")
+	}
+	if s, err := mailSender(t.Context(), config.Config{MailTransport: config.MailSES, MailFrom: from, AWSRegion: "ap-south-1"}); err != nil {
+		t.Errorf("ses: %v", err)
+	} else if _, ok := s.(*notify.SES); !ok {
+		t.Errorf("ses sender is %T", s)
 	}
 }

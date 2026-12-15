@@ -111,3 +111,133 @@ func TestDatabaseURLFor(t *testing.T) {
 		t.Fatalf("unparsable URL error must not echo the URL: %v", err)
 	}
 }
+
+func productionLookup(extra map[string]string) func(string) (string, bool) {
+	m := map[string]string{
+		"MENULY_ENV":            EnvProduction,
+		"MENULY_DOMAIN":         "menuly.co.in",
+		"MENULY_MAIL_TRANSPORT": MailSES,
+	}
+	for k, v := range extra {
+		m[k] = v
+	}
+	return lookupFrom(m)
+}
+
+func TestKeysRequiredOnlyForServe(t *testing.T) {
+	// The worker, migrate and event load a production config without the keys.
+	cfg, err := fromLookup(productionLookup(nil))
+	if err != nil {
+		t.Fatalf("production config without keys must load: %v", err)
+	}
+	err = cfg.RequireAPIKeys()
+	if err == nil || !strings.Contains(err.Error(), "MENULY_SESSION_KEY") {
+		t.Fatalf("serve must refuse missing keys, got %v", err)
+	}
+
+	short := strings.Repeat("a", 31)
+	long := strings.Repeat("b", 32)
+	cfg, _ = fromLookup(productionLookup(map[string]string{"MENULY_SESSION_KEY": long, "MENULY_TOTP_KEY": short}))
+	err = cfg.RequireAPIKeys()
+	if err == nil || !strings.Contains(err.Error(), "MENULY_TOTP_KEY") || strings.Contains(err.Error(), short) {
+		t.Fatalf("short TOTP key: %v", err)
+	}
+	cfg, _ = fromLookup(productionLookup(map[string]string{"MENULY_SESSION_KEY": long, "MENULY_TOTP_KEY": strings.Repeat("d", 32)}))
+	if err := cfg.RequireAPIKeys(); err != nil {
+		t.Fatalf("valid keys: %v", err)
+	}
+}
+
+func TestProductionRefusesPlaceholderAndSharedKeys(t *testing.T) {
+	good := strings.Repeat("b", 32)
+	placeholder := "CHANGE_ME_" + strings.Repeat("c", 32)
+	for name, keys := range map[string]map[string]string{
+		"placeholder session key": {"MENULY_SESSION_KEY": placeholder, "MENULY_TOTP_KEY": good},
+		"placeholder TOTP key":    {"MENULY_SESSION_KEY": good, "MENULY_TOTP_KEY": placeholder},
+		"the same key twice":      {"MENULY_SESSION_KEY": good, "MENULY_TOTP_KEY": good},
+	} {
+		cfg, err := fromLookup(productionLookup(keys))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = cfg.RequireAPIKeys()
+		if err == nil {
+			t.Errorf("%s: accepted in production", name)
+		} else if strings.Contains(err.Error(), good) || strings.Contains(err.Error(), placeholder) {
+			t.Errorf("%s: the error holds a key: %v", name, err)
+		}
+	}
+}
+
+func TestLocalAndTestKeysDefault(t *testing.T) {
+	for _, env := range []string{EnvLocal, EnvTest} {
+		cfg, err := fromLookup(lookupFrom(map[string]string{"MENULY_ENV": env}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(cfg.SessionKey) < 32 || len(cfg.TOTPKey) < 32 || cfg.SessionKey == cfg.TOTPKey {
+			t.Fatalf("%s: default keys %q %q", env, cfg.SessionKey, cfg.TOTPKey)
+		}
+		if err := cfg.RequireAPIKeys(); err != nil {
+			t.Fatalf("%s: %v", env, err)
+		}
+	}
+	cfg, _ := fromLookup(productionLookup(nil))
+	if cfg.SessionKey != "" || cfg.TOTPKey != "" {
+		t.Fatal("production must not default the keys")
+	}
+}
+
+func TestOriginPortRefusedInProduction(t *testing.T) {
+	_, err := fromLookup(productionLookup(map[string]string{"MENULY_ORIGIN_PORT": "8443"}))
+	if err == nil || !strings.Contains(err.Error(), "MENULY_ORIGIN_PORT") {
+		t.Fatalf("production: %v", err)
+	}
+	cfg, err := fromLookup(lookupFrom(map[string]string{"MENULY_ORIGIN_PORT": "8443"}))
+	if err != nil || cfg.OriginPort != "8443" {
+		t.Fatalf("local: %+v, %v", cfg, err)
+	}
+}
+
+func TestMailTransportSESInProduction(t *testing.T) {
+	m := map[string]string{"MENULY_ENV": EnvProduction, "MENULY_DOMAIN": "menuly.co.in", "MENULY_MAIL_TRANSPORT": MailSMTP}
+	if _, err := fromLookup(lookupFrom(m)); err == nil || !strings.Contains(err.Error(), "ses") {
+		t.Fatalf("production smtp must be refused: %v", err)
+	}
+	// Unset defaults to ses, so the deployed env files (no transport set) still load.
+	delete(m, "MENULY_MAIL_TRANSPORT")
+	if cfg, err := fromLookup(lookupFrom(m)); err != nil || cfg.MailTransport != MailSES {
+		t.Fatalf("production default: %+v, %v", cfg, err)
+	}
+	if cfg, err := fromLookup(productionLookup(nil)); err != nil || cfg.MailTransport != MailSES {
+		t.Fatalf("production ses: %+v, %v", cfg, err)
+	}
+	cfg, err := fromLookup(lookupFrom(nil))
+	if err != nil || cfg.MailTransport != MailSMTP {
+		t.Fatalf("local default: %+v, %v", cfg, err)
+	}
+	if _, err := fromLookup(lookupFrom(map[string]string{"MENULY_MAIL_TRANSPORT": "carrier-pigeon"})); err == nil {
+		t.Fatal("unknown transport must be refused")
+	}
+}
+
+func TestMailAndSMTPDefaults(t *testing.T) {
+	cfg, err := fromLookup(lookupFrom(map[string]string{"SMTP_HOST": "127.0.0.1", "SMTP_PORT": "1025"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.MailFrom != "Menuly <noreply@menuly.localhost>" || cfg.SMTPAddr != "127.0.0.1:1025" {
+		t.Fatalf("defaults: %q %q", cfg.MailFrom, cfg.SMTPAddr)
+	}
+	if cfg.AWSRegion != "" {
+		t.Fatalf("AWS region default %q", cfg.AWSRegion)
+	}
+	cfg, _ = fromLookup(lookupFrom(map[string]string{"AWS_REGION": "ap-south-1"}))
+	if cfg.AWSRegion != "ap-south-1" {
+		t.Fatalf("AWS_REGION: %q", cfg.AWSRegion)
+	}
+	cfg, _ = fromLookup(lookupFrom(map[string]string{"MENULY_MAIL_FROM": "Menuly <hello@example.test>"}))
+	if cfg.MailFrom != "Menuly <hello@example.test>" || cfg.SMTPAddr != "" {
+		t.Fatalf("override: %q %q", cfg.MailFrom, cfg.SMTPAddr)
+	}
+}

@@ -1,0 +1,318 @@
+package authz_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/chaosnicky/menuly/services/api/internal/authz"
+)
+
+func role(t *testing.T, key string) authz.SystemRole {
+	t.Helper()
+	for _, r := range authz.SystemRoles {
+		if r.Key == key {
+			return r
+		}
+	}
+	t.Fatalf("no system role %q", key)
+	return authz.SystemRole{}
+}
+
+func names(caps []authz.Capability) []string {
+	out := make([]string, len(caps))
+	for i, c := range caps {
+		out[i] = string(c)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestSystemRolesAreTheSeven(t *testing.T) {
+	var keys []string
+	for _, r := range authz.SystemRoles {
+		keys = append(keys, r.Key)
+		if r.Name == "" || (r.Scope != "restaurant" && r.Scope != "internal") {
+			t.Errorf("role %q: name %q scope %q", r.Key, r.Name, r.Scope)
+		}
+		for _, c := range r.Capabilities {
+			if !authz.Known(string(c)) {
+				t.Errorf("role %q holds unregistered capability %q", r.Key, c)
+			}
+		}
+	}
+	slices.Sort(keys)
+	want := []string{"manager", "menuly_admin", "owner", "photographer", "platform_owner", "staff", "support"}
+	if !slices.Equal(keys, want) {
+		t.Fatalf("roles = %v, want %v", keys, want)
+	}
+}
+
+// Invariant 17 (D-41): Staff change prices, availability and the unavailable
+// display rule, and nothing that publishes, approves or edits governed content.
+func TestStaffWriteCapabilities(t *testing.T) {
+	want := names([]authz.Capability{
+		authz.CatalogPriceUpdate, authz.CatalogAvailabilityUpdate, authz.CatalogUnavailableRuleUpdate,
+		// Read-only and personal settings in the Staff column of doc 04 §6.2.
+		authz.DashboardView, authz.PhotosSourceView, authz.QRDownload,
+	})
+	if got := names(role(t, "staff").Capabilities); !slices.Equal(got, want) {
+		t.Fatalf("staff = %v, want %v", got, want)
+	}
+}
+
+// Invariant 17: Photographer and Support never publish, approve or edit
+// governed content (and Photographer never changes prices). Their sets are
+// exact, so a capability added later is not granted to them by accident.
+func TestPhotographerAndSupportNeverPublishOrApprove(t *testing.T) {
+	want := map[string][]authz.Capability{
+		"photographer": {authz.PhotographyJobWork, authz.PhotographyVersionUpload},
+		"support": {
+			authz.RestaurantsAccessAll, authz.RestaurantsPriceUpdate, authz.RestaurantsAvailabilityUpdate,
+			authz.BillingRecordsView, authz.AuditView,
+		},
+	}
+	for key, caps := range want {
+		if got := names(role(t, key).Capabilities); !slices.Equal(got, names(caps)) {
+			t.Errorf("%s = %v, want %v", key, got, names(caps))
+		}
+	}
+}
+
+func internalCaps() []authz.Capability {
+	var out []authz.Capability
+	for _, c := range authz.All() {
+		if c.Scope == authz.ScopeInternal {
+			out = append(out, c.Name)
+		}
+	}
+	return out
+}
+
+// D-41a: the Platform Owner holds every internal capability.
+func TestPlatformOwnerHoldsEveryInternalCapability(t *testing.T) {
+	if got, want := names(role(t, "platform_owner").Capabilities), names(internalCaps()); !slices.Equal(got, want) {
+		t.Fatalf("platform_owner = %v, want %v", got, want)
+	}
+}
+
+// D-101: Menuly Admin holds every fast update on a restaurant and the
+// changes an Owner or Manager can make, and no restaurant-scope capability.
+func TestMenulyAdminFastUpdates(t *testing.T) {
+	admin := role(t, "menuly_admin").Capabilities
+	for _, c := range []authz.Capability{
+		authz.RestaurantsPriceUpdate, authz.RestaurantsAvailabilityUpdate, authz.RestaurantsUnavailableRuleUpdate,
+		authz.RestaurantsVisibilityUpdate, authz.RestaurantsTaxDisplayUpdate, authz.RestaurantsDraftEdit,
+		authz.RestaurantsBrandingPrepare, authz.RestaurantsLanguagesSelect, authz.RestaurantsPhotosUpload,
+		authz.RestaurantsPhotosRightsRecord, authz.RestaurantsMembersManage, authz.MenuPause, authz.MenuReactivate,
+	} {
+		if !slices.Contains(admin, c) {
+			t.Errorf("menuly_admin lacks %s", c)
+		}
+	}
+	for _, c := range admin {
+		for _, info := range authz.All() {
+			if info.Name == c && info.Scope != authz.ScopeInternal {
+				t.Errorf("menuly_admin holds restaurant-scope %s", c)
+			}
+		}
+	}
+	for _, c := range []authz.Capability{authz.InternalUsersManage, authz.AuthTOTPReset, authz.PlatformSettingsManage} {
+		if slices.Contains(admin, c) {
+			t.Errorf("menuly_admin holds %s", c)
+		}
+	}
+}
+
+// Only restaurant roles hold restaurant-scope capabilities; only internal
+// roles hold internal ones.
+func TestRolesHoldCapabilitiesOfTheirScope(t *testing.T) {
+	scope := map[authz.Capability]string{}
+	for _, c := range authz.All() {
+		scope[c.Name] = c.Scope
+	}
+	for _, r := range authz.SystemRoles {
+		for _, c := range r.Capabilities {
+			if scope[c] != r.Scope {
+				t.Errorf("%s (%s) holds %s (%s)", r.Key, r.Scope, c, scope[c])
+			}
+		}
+	}
+}
+
+// Roles do not share backing arrays: changing one cannot change another.
+func TestSystemRolesDoNotShareCapabilitySlices(t *testing.T) {
+	for i, a := range authz.SystemRoles {
+		for _, b := range authz.SystemRoles[i+1:] {
+			if len(a.Capabilities) > 0 && len(b.Capabilities) > 0 && &a.Capabilities[0] == &b.Capabilities[0] {
+				t.Errorf("%s and %s share a slice", a.Key, b.Key)
+			}
+		}
+	}
+}
+
+// D-41: Owner and Manager hold the same full restaurant access.
+func TestOwnerAndManagerSame(t *testing.T) {
+	o, m := names(role(t, "owner").Capabilities), names(role(t, "manager").Capabilities)
+	if !slices.Equal(o, m) {
+		t.Fatalf("owner %v != manager %v", o, m)
+	}
+	if len(o) == 0 {
+		t.Fatal("owner has no capabilities")
+	}
+}
+
+// Doc 04 §6.1: only Menuly Admin and Platform Owner publish; the Menuly Admin
+// platform-settings cell (R) is not granted.
+func TestInternalRoleBoundaries(t *testing.T) {
+	has := func(key string, c authz.Capability) bool { return slices.Contains(role(t, key).Capabilities, c) }
+	for _, k := range []string{"platform_owner", "menuly_admin"} {
+		if !has(k, authz.PublishingPublish) || !has(k, authz.MembersOwnershipTransfer) {
+			t.Errorf("%s lacks publish or ownership transfer", k)
+		}
+	}
+	if !has("platform_owner", authz.PlatformSettingsManage) || has("menuly_admin", authz.PlatformSettingsManage) {
+		t.Error("platform.settings.manage belongs to platform_owner only")
+	}
+	for _, c := range []authz.Capability{authz.InternalUsersManage, authz.AuthTOTPReset} {
+		if !has("platform_owner", c) || has("menuly_admin", c) || has("support", c) || has("photographer", c) {
+			t.Errorf("%s belongs to platform_owner only", c)
+		}
+	}
+}
+
+func TestPhotographerLacksAccessAll(t *testing.T) {
+	for _, k := range []string{"platform_owner", "menuly_admin", "support"} {
+		if !slices.Contains(role(t, k).Capabilities, authz.RestaurantsAccessAll) {
+			t.Errorf("%s lacks restaurants.access_all", k)
+		}
+	}
+	if slices.Contains(role(t, "photographer").Capabilities, authz.RestaurantsAccessAll) {
+		t.Error("photographer holds restaurants.access_all")
+	}
+}
+
+func TestRegistryHasNoDuplicatesAndCoversEveryRoleCapability(t *testing.T) {
+	seen := map[authz.Capability]bool{}
+	for _, c := range authz.All() {
+		if seen[c.Name] {
+			t.Errorf("duplicate capability %s", c.Name)
+		}
+		seen[c.Name] = true
+		if c.Scope != "restaurant" && c.Scope != "internal" {
+			t.Errorf("%s: scope %q", c.Name, c.Scope)
+		}
+	}
+	for _, r := range authz.SystemRoles {
+		for _, c := range r.Capabilities {
+			if !seen[c] {
+				t.Errorf("%s: %s not registered", r.Key, c)
+			}
+		}
+	}
+}
+
+// fakeRows serves one text column.
+type fakeRows struct {
+	pgx.Rows
+	vals []string
+	i    int
+}
+
+func (f *fakeRows) Next() bool { f.i++; return f.i <= len(f.vals) }
+func (f *fakeRows) Scan(dest ...any) error {
+	*(dest[0].(*string)) = f.vals[f.i-1]
+	return nil
+}
+func (f *fakeRows) Err() error { return nil }
+func (f *fakeRows) Close()     {}
+
+type fakeQuerier struct {
+	vals []string
+	err  error
+}
+
+func (f fakeQuerier) Query(context.Context, string, ...any) (pgx.Rows, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &fakeRows{vals: f.vals}, nil
+}
+
+func TestUnknownStoredCapabilityIsLoggedAndIgnored(t *testing.T) {
+	q := fakeQuerier{vals: []string{"catalog.price.update", "future.thing.do", "members.manage", "another.new.one"}}
+	unknown, err := authz.CheckStored(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"another.new.one", "future.thing.do"}; !slices.Equal(unknown, want) {
+		t.Fatalf("unknown = %v, want %v", unknown, want)
+	}
+	if authz.Known("future.thing.do") {
+		t.Error("an unknown capability is known")
+	}
+
+	var buf bytes.Buffer
+	authz.LogUnknown(slog.New(slog.NewTextHandler(&buf, nil)), unknown)
+	out := buf.String()
+	for _, n := range unknown {
+		if !strings.Contains(out, "capability="+n) {
+			t.Errorf("log lacks %s: %s", n, out)
+		}
+	}
+	if strings.Count(out, "alert=unknown-capability") != len(unknown) {
+		t.Errorf("want one alert per capability: %s", out)
+	}
+}
+
+func TestCheckStoredAllKnownAndQueryError(t *testing.T) {
+	unknown, err := authz.CheckStored(context.Background(), fakeQuerier{vals: []string{"members.manage"}})
+	if err != nil || len(unknown) != 0 {
+		t.Fatalf("unknown=%v err=%v", unknown, err)
+	}
+	if _, err := authz.CheckStored(context.Background(), fakeQuerier{err: errors.New("boom")}); err == nil {
+		t.Fatal("query error not returned")
+	}
+}
+
+// approveOnBehalf are the internal capabilities that approve on a restaurant's
+// behalf, with evidence (D-101). Only the Platform Owner and Menuly Admin hold
+// them (invariant 17: Photographer and Support hold none).
+var approveOnBehalf = []authz.Capability{
+	authz.RestaurantsContentApprove, authz.RestaurantsTranslationApprove, authz.RestaurantsBrandingApprove,
+	authz.RestaurantsPhotosApprove, authz.RestaurantsDietaryAttributesSet,
+}
+
+func TestApproveOnBehalfOnlyForPlatformOwnerAndMenulyAdmin(t *testing.T) {
+	for _, key := range []string{"platform_owner", "menuly_admin"} {
+		for _, c := range approveOnBehalf {
+			if !slices.Contains(role(t, key).Capabilities, c) {
+				t.Errorf("%s lacks %s", key, c)
+			}
+		}
+	}
+	for _, r := range authz.SystemRoles {
+		if r.Key == "platform_owner" || r.Key == "menuly_admin" {
+			continue
+		}
+		for _, c := range r.Capabilities {
+			if slices.Contains(approveOnBehalf, c) {
+				t.Errorf("%s holds %s", r.Key, c)
+			}
+		}
+	}
+	// Every internal capability that approves is listed above.
+	for _, c := range internalCaps() {
+		n := string(c)
+		if (strings.Contains(n, "approve") || strings.Contains(n, "dietary")) && !slices.Contains(approveOnBehalf, c) &&
+			c != authz.TranslationApproveMenuly && c != authz.ContentExternalApprovalRecord {
+			t.Errorf("approve capability %s is not in the on-behalf list", c)
+		}
+	}
+}

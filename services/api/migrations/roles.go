@@ -1,0 +1,57 @@
+package migrations
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/chaosnicky/menuly/services/api/internal/authz"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
+)
+
+// SyncSystemRoles makes the system roles in roles and role_capabilities match
+// authz.SystemRoles (D-41, D-41a). It is idempotent and runs inside tx, as
+// app_migrator, after the goose migrations: `menuly migrate up` does.
+//
+//   - A role is matched by key and keeps its id (memberships and internal role
+//     assignments reference it); a new key gets a UUIDv7. A role is never
+//     deleted.
+//   - Only the capabilities of system roles are replaced: rows not in code are
+//     deleted, missing rows inserted, rows already right left alone.
+//   - A capability rename keeps the old name for one release (see the registry),
+//     because the sync deletes stored capabilities that code no longer lists.
+//   - A role with is_system = false is never touched. A custom role that
+//     already uses a system key stops the sync with an error.
+func SyncSystemRoles(ctx context.Context, tx pgx.Tx) error {
+	for _, r := range authz.SystemRoles {
+		var id string
+		err := tx.QueryRow(ctx, `
+INSERT INTO roles (id, key, scope, is_system, name) VALUES ($1, $2, $3, true, $4)
+ON CONFLICT (key) DO UPDATE SET scope = EXCLUDED.scope, name = EXCLUDED.name
+  WHERE roles.is_system
+RETURNING id`, ids.New(), r.Key, r.Scope, r.Name).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("sync system roles: role key %q is used by a custom role", r.Key)
+		}
+		if err != nil {
+			return fmt.Errorf("sync system role %q: %w", r.Key, err)
+		}
+
+		caps := make([]string, len(r.Capabilities))
+		for i, c := range r.Capabilities {
+			caps[i] = string(c)
+		}
+		if _, err := tx.Exec(ctx,
+			`DELETE FROM role_capabilities WHERE role_id = $1 AND capability <> ALL ($2::text[])`, id, caps); err != nil {
+			return fmt.Errorf("sync capabilities of %q: %w", r.Key, err)
+		}
+		if _, err := tx.Exec(ctx, `
+INSERT INTO role_capabilities (role_id, capability)
+SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`, id, caps); err != nil {
+			return fmt.Errorf("sync capabilities of %q: %w", r.Key, err)
+		}
+	}
+	return nil
+}

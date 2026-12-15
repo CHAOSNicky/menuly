@@ -3,11 +3,13 @@
 # `make infra-check`. Needs no AWS credentials and touches no AWS resources.
 #   1. OpenTofu format and validate of every stack (no backend).
 #   2. shellcheck of the scripts, of the instance scripts and of the rendered
-#      user data; the shell test of menuly-db-setup.
+#      user data; the shell tests of menuly-db-setup and menuly-env.
 #   3. SSM documents: schema 2.2, an allowedPattern on every parameter, only
 #      parameter references in braces.
 #   4. The Caddyfile, if a caddy binary is on PATH (CI builds one): valid,
-#      and app. and admin. get their certificates at startup.
+#      app. and admin. get their certificates at startup, every access log
+#      drops client IPs and query strings, and the proxy keeps Caddy's
+#      default X-Forwarded-For (the client address only).
 # TOFU may name another compatible binary for local runs.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -39,6 +41,9 @@ shellcheck scripts/*.sh instance/bin/*
 
 echo "== menuly-db-setup"
 scripts/test-db-setup.sh
+
+echo "== menuly-env"
+scripts/test-menuly-env.sh
 
 # EC2 refuses security group and rule descriptions with other characters
 # (InvalidParameterValue at apply time; tofu validate does not catch it).
@@ -101,6 +106,33 @@ if command -v caddy >/dev/null; then
     jq -e --arg h "$host" '.apps.tls.certificates.automate // [] | index($h) != null' "$work/caddy.json" >/dev/null ||
       { echo "Caddyfile: $host is not force-automated (tls force_automate)" >&2; exit 1; }
   done
+  # Access logs (T4 security review): no client IP, no port, no
+  # X-Forwarded-For, CSRF header (Caddy logs Go's canonical X-Menuly-Csrf) or
+  # Referer, and no query string, in every logger that receives
+  # http.log.access.*.
+  # A logger receives access logs if it includes http.log.access.* or is the
+  # default logger (no include list); at least the four site loggers exist.
+  jq -e '
+    [.logging.logs // {} | to_entries[]
+      | select((.value.include // []) | (length == 0 or any(startswith("http.log.access"))))] as $loggers
+    | ($loggers | length) >= 5 and ($loggers | all(
+        .value.encoder.format == "filter"
+        and (.value.encoder.fields["request>remote_ip"].filter // "") == "delete"
+        and (.value.encoder.fields["request>client_ip"].filter // "") == "delete"
+        and (.value.encoder.fields["request>remote_port"].filter // "") == "delete"
+        and (.value.encoder.fields["request>headers>X-Forwarded-For"].filter // "") == "delete"
+        and (.value.encoder.fields["request>headers>X-Menuly-Csrf"].filter // "") == "delete"
+        and (.value.encoder.fields["request>headers>Referer"].filter // "") == "delete"
+        and (.value.encoder.fields["request>uri"].filter // "") == "regexp"
+        and ((.value.encoder.fields["request>uri"].regexp // "") | startswith("\\?"))))' \
+    "$work/caddy.json" >/dev/null ||
+    { echo "Caddyfile: every access log must filter out client IPs, X-Forwarded-For, the CSRF header, Referer and query strings" >&2; exit 1; }
+  # Caddy replaces X-Forwarded-For with the client address unless trusted
+  # proxies are configured; the API reads that single value from loopback.
+  ! jq -e '[.. | objects | select(.handler? == "reverse_proxy")] | any(.headers.request.add? // {} | has("X-Forwarded-For"))' "$work/caddy.json" >/dev/null ||
+    { echo "Caddyfile: reverse_proxy must not set X-Forwarded-For itself" >&2; exit 1; }
+  ! jq -e '[.apps.http.servers[] | .trusted_proxies // empty] | length > 0' "$work/caddy.json" >/dev/null ||
+    { echo "Caddyfile: trusted_proxies must not be set" >&2; exit 1; }
 fi
 
 echo "infra checks passed"

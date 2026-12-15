@@ -68,6 +68,12 @@ func WithActor(ctx context.Context, a Actor) context.Context {
 	return context.WithValue(ctx, keyActor, a)
 }
 
+// ActorFrom returns the actor set by WithActor.
+func ActorFrom(ctx context.Context) (Actor, bool) {
+	a, ok := ctx.Value(keyActor).(Actor)
+	return a, ok
+}
+
 // WithSource returns a context that names the application writing events:
 // admin, restaurant, public, worker or cli.
 func WithSource(ctx context.Context, app string) context.Context {
@@ -88,7 +94,8 @@ type Event struct {
 // Record validates e against the registry and writes it to audit_logs in tx,
 // so the event commits or rolls back with the change it describes. It returns
 // the event's ID. Unregistered names, class B names, a restaurant ID on a
-// platform event, a missing restaurant ID on any other event and a payload
+// platform event, a missing restaurant ID on a tenant event (an EitherScope
+// event takes either) and a payload
 // that fails its schema are rejected, and nothing is written.
 func (r *Registry) Record(ctx context.Context, tx pgx.Tx, e Event) (uuid.UUID, error) {
 	def, ok := r.defs[e.Name]
@@ -97,6 +104,7 @@ func (r *Registry) Record(ctx context.Context, tx pgx.Tx, e Event) (uuid.UUID, e
 		return uuid.Nil, fmt.Errorf("audit: event %q is not registered", e.Name)
 	case def.Class != ClassAudit:
 		return uuid.Nil, fmt.Errorf("audit: event %q is class %s and is logged, not recorded", e.Name, def.Class)
+	case def.EitherScope: // with or without a restaurant ID
 	case def.Platform && e.RestaurantID != uuid.Nil:
 		return uuid.Nil, fmt.Errorf("audit: platform event %q must not carry a restaurant ID", e.Name)
 	case !def.Platform && e.RestaurantID == uuid.Nil:
@@ -158,15 +166,16 @@ func Record(ctx context.Context, tx pgx.Tx, e Event) (uuid.UUID, error) {
 	return Default.Record(ctx, tx, e)
 }
 
-// LogEvent writes a class B event as a structured log line with event=<name>.
+// LogEvent writes a class B event, or the log form of an AlsoLogged event, as
+// a structured log line with event=<name>.
 // Under `go test` it panics for an unregistered or class A name, and for
 // attributes that do not match the event's schema, so a typo fails a test
 // instead of producing a log line nobody finds.
 func LogEvent(ctx context.Context, logger *slog.Logger, name string, attrs ...slog.Attr) {
 	if testing.Testing() {
 		def, ok := Default.defs[name]
-		if !ok || def.Class != ClassLog {
-			panic(fmt.Sprintf("audit.LogEvent: %q is not a registered class B event", name))
+		if !ok || (def.Class != ClassLog && !def.AlsoLogged) {
+			panic(fmt.Sprintf("audit.LogEvent: %q is not a registered class B (or AlsoLogged) event", name))
 		}
 		payload := make(map[string]any, len(attrs))
 		for _, a := range attrs {

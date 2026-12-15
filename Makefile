@@ -14,7 +14,7 @@ GITLEAKS := go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION)
 # Build tools with the same Go toolchain as the module (go.mod is the single source).
 export GOTOOLCHAIN := go$(shell sed -n 's/^go //p' $(API)/go.mod)
 
-.PHONY: help dev-init dev-up dev-down check secrets-scan security-check go-check go-lint go-test go-vuln sqlc sqlc-check web-check migrate rlscheck infra-check uptime-lambda release
+.PHONY: help dev-init dev-up dev-down check secrets-scan security-check go-check go-lint go-test go-vuln sqlc sqlc-check web-check migrate rlscheck dev-web e2e infra-check uptime-lambda release
 
 help:
 	@echo "make dev-init   create .env and dev/seaweedfs/s3.json from the examples (never overwrites)"
@@ -25,6 +25,8 @@ help:
 	@echo "make security-check  zizmor, pnpm audit and Checkov, as security.yml (needs zizmor, checkov)"
 	@echo "make migrate    create the database roles, then apply migrations to DATABASE_URL"
 	@echo "make rlscheck   verify row-level security on DATABASE_URL"
+	@echo "make dev-web    serve the built dashboards and proxy /api over local HTTPS (dev/Caddyfile, port 8443)"
+	@echo "make e2e        run the Playwright journeys on a throwaway database (see the target)"
 	@echo "make infra-check   OpenTofu format and validate, shellcheck, user data, SSM document, Caddyfile (needs tofu, shellcheck)"
 	@echo "make uptime-lambda build infra/ops/dist/uptime-lambda.zip (arm64) for the uptime check"
 	@echo "make release       build dist/menuly-<git sha>.tar.zst for the production instance (clean tree)"
@@ -94,6 +96,25 @@ migrate:
 
 rlscheck:
 	cd $(API) && go run ./cmd/rlscheck
+
+# Local HTTPS front (dev/Caddyfile): app., admin. and test-a.menuly.localhost on
+# port 8443, serving the built apps (pnpm build) and proxying /api/* to the API on
+# 127.0.0.1:8080, which needs MENULY_ORIGIN_PORT=8443. Needs caddy.
+dev-web:
+	MENULY_DEV_ROOT=$(CURDIR) caddy run --config dev/Caddyfile --adapter caddyfile
+
+# Browser journeys (doc 13 §2.7): Playwright with axe in Chromium, Firefox and
+# WebKit at a desktop and a 360 px viewport. Global setup creates a throwaway
+# database on DATABASE_URL's server (a superuser, see .env.example), migrates and
+# seeds it, starts the API, the worker, Mailpit (a running one, a mailpit binary
+# on PATH, or docker compose) and Caddy, and drops the database afterwards.
+# Needs the three hosts in /etc/hosts, psql and caddy. E2E_BROWSERS=chromium
+# narrows the browsers; `pnpm --filter @menuly/e2e exec playwright install` installs them.
+e2e:
+	pnpm install --frozen-lockfile
+	pnpm --filter @menuly/restaurant-dashboard --filter @menuly/admin-dashboard build
+	cd $(API) && go build -o bin/menuly ./cmd/menuly
+	pnpm --filter @menuly/e2e run e2e
 
 infra-check:
 	@infra/scripts/check.sh

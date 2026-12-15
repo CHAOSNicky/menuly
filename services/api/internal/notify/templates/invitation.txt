@@ -1,0 +1,13 @@
+You are invited to Menuly
+
+Hello,
+
+You are invited to a Menuly dashboard. To accept, open this link within
+{{.ValidDays}} days and set your password:
+
+{{.Link}}
+
+The link works once. If you did not expect this invitation, ignore this
+email.
+
+Menuly

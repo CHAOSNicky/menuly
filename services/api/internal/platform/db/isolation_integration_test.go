@@ -75,7 +75,7 @@ func TestTenantSeesOnlyOwnRestaurant(t *testing.T) {
 	d := dbtest.New(t)
 	seed(t, d)
 	ctx := context.Background()
-	err := db.InTenantTx(ctx, d.Pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+	err := db.InTenantTx(ctx, d.Pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id FROM restaurants`)
 		if err != nil {
 			return err
@@ -121,7 +121,7 @@ func TestTenantSettingDoesNotLeakAcrossTransactions(t *testing.T) {
 	}
 	defer pools.Close()
 
-	if err := db.InTenantTx(ctx, pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+	if err := db.InTenantTx(ctx, pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
 		var n int
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM restaurants`).Scan(&n); err != nil || n != 1 {
 			t.Errorf("inside the tenant transaction: n = %d, err %v", n, err)
@@ -158,13 +158,13 @@ func TestTenantCannotWriteOtherRestaurantsEvents(t *testing.T) {
 	insert := `INSERT INTO audit_logs (event_id, event_name, restaurant_id, actor_kind, source_app, app_version)
 		VALUES ($1, 'test.event', $2, 'system', 'cli', 'dev')`
 
-	err := db.InTenantTx(ctx, d.Pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+	err := db.InTenantTx(ctx, d.Pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, insert, uuid.New(), restB)
 		return err
 	})
 	wantState(t, err, "42501") // new row violates row-level security policy
 
-	err = db.InTenantTx(ctx, d.Pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+	err = db.InTenantTx(ctx, d.Pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, insert, uuid.New(), restA)
 		return err
 	})
@@ -172,19 +172,22 @@ func TestTenantCannotWriteOtherRestaurantsEvents(t *testing.T) {
 		t.Fatalf("own restaurant's event: %v", err)
 	}
 
-	err = db.InTenantTx(ctx, d.Pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+	err = db.InTenantTx(ctx, d.Pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE restaurants SET display_name = 'x'`)
 		return err
 	})
 	wantState(t, err, "42501") // no UPDATE grant
 
-	// A tenant transaction cannot write a platform event (NULL restaurant).
-	err = db.InTenantTx(ctx, d.Pools.Tenant, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+	// A tenant transaction may write a platform event (NULL restaurant, policy
+	// platform_insert), never another restaurant's (TestTenantInsertsPlatformEvent).
+	err = db.InTenantTx(ctx, d.Pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO audit_logs (event_id, event_name, actor_kind, source_app, app_version)
 			VALUES ($1, 'test.event', 'system', 'cli', 'dev')`, uuid.New())
 		return err
 	})
-	wantState(t, err, "42501")
+	if err != nil {
+		t.Fatalf("platform event: %v", err)
+	}
 }
 
 func TestPublicRoleColumns(t *testing.T) {
@@ -225,7 +228,7 @@ func TestAuditLogAppendOnly(t *testing.T) {
 	}
 	for name, pool := range map[string]db.Beginner{"platform": d.Pools.Platform, "tenant": d.Pools.Tenant} {
 		for _, stmt := range []string{`UPDATE audit_logs SET event_name = 'x'`, `DELETE FROM audit_logs`} {
-			err := db.InTenantTx(ctx, pool, db.TenantScope{RestaurantID: restA}, func(tx pgx.Tx) error {
+			err := db.InTenantTx(ctx, pool, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
 				_, err := tx.Exec(ctx, stmt)
 				return err
 			})

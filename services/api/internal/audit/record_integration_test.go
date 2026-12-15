@@ -212,7 +212,7 @@ func TestRecordTenantEvents(t *testing.T) {
 	target := uuid.MustParse("00000000-0000-7000-8000-0000000000d1")
 	actx := audit.WithActor(ctx, audit.Actor{Kind: "restaurant", UserID: user, Role: "owner", DeviceClass: "mobile"})
 	actx = audit.WithSource(actx, "restaurant")
-	err = db.InTenantTx(actx, d.Pools.Tenant, db.TenantScope{RestaurantID: rid}, func(tx pgx.Tx) error {
+	err = db.InTenantTx(actx, d.Pools.Tenant, db.Scope{RestaurantID: rid}, func(tx pgx.Tx) error {
 		_, err := reg.Record(actx, tx, audit.Event{
 			Name: "thing.created", RestaurantID: rid, TargetType: "thing", TargetID: target,
 			Channel: "in_app_save_and_approve", Payload: map[string]any{"n": 1},
@@ -225,5 +225,46 @@ func TestRecordTenantEvents(t *testing.T) {
 	if n := count(t, d, `WHERE restaurant_id = $1 AND actor_user_id = $2 AND actor_role = 'owner'
 		AND device_class = 'mobile' AND target_id = $3 AND channel = 'in_app_save_and_approve'`, rid, user, target); n != 1 {
 		t.Fatalf("matching rows: %d", n)
+	}
+}
+
+// An EitherScope event is written as a platform event and as a tenant event.
+func TestRecordEitherScopeEvent(t *testing.T) {
+	d := dbtest.New(t)
+	ctx := context.Background()
+	rid := uuid.MustParse("00000000-0000-7000-8000-0000000000a1")
+	reg, err := audit.NewRegistry([]audit.Definition{{
+		Name: "thing.happened", Class: audit.ClassAudit, Version: 1, EitherScope: true,
+		Schema: `{"type":"object","additionalProperties":false,"properties":{}}`,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Pools.Platform.Exec(ctx, `INSERT INTO restaurants (id, slug, display_name) VALUES ($1, 'alpha', 'A')`, rid); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []uuid.UUID{uuid.Nil, rid} {
+		scope := db.Scope{RestaurantID: r, UserID: uuid.MustParse("00000000-0000-7000-8000-0000000000c1")}
+		err := db.InTenantTx(ctx, d.Pools.Tenant, scope, func(tx pgx.Tx) error {
+			_, err := reg.Record(ctx, tx, audit.Event{Name: "thing.happened", RestaurantID: r})
+			return err
+		})
+		if err != nil {
+			t.Fatalf("restaurant %v: %v", r, err)
+		}
+	}
+	if n := count(t, d, `WHERE event_name = 'thing.happened' AND restaurant_id IS NULL`); n != 1 {
+		t.Errorf("platform rows: %d", n)
+	}
+	if n := count(t, d, `WHERE event_name = 'thing.happened' AND restaurant_id = $1`, rid); n != 1 {
+		t.Errorf("tenant rows: %d", n)
+	}
+}
+
+func TestValidateRejectsPlatformAndEitherScope(t *testing.T) {
+	err := audit.Validate([]audit.Definition{{Name: "a.b", Class: audit.ClassAudit, Version: 1, Platform: true, EitherScope: true,
+		Schema: `{"type":"object","additionalProperties":false,"properties":{}}`}})
+	if err == nil {
+		t.Fatal("expected an error")
 	}
 }

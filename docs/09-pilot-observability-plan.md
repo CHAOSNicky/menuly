@@ -103,23 +103,28 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `restaurant.slug_changed` | A | `from`, `to` | QR-3 |
 | `profile.updated` | A | `fields_changed[]` | onboarding progress |
 | `branding_revision.created` / `branding_revision.state_changed` | A | `revision_no`, `from`, `to`, `fields_changed[]` | governed branding (D-10) |
-| `user.invited` | A | `invited_role`, `expires_at`, `invitation_id` | ON-1 |
-| `user.invitation_accepted` | A | `invitation_id`, `seconds_since_invite` | ON-1, RV-2 |
-| `user.invitation_expired` | A (system) | `invitation_id` | ON-1 friction |
+| `user.invited` | A (a restaurant event for a restaurant user, a platform event for an internal user; the call sites state which and refuse a mismatch) | `invited_role`, `expires_at`, `invitation_id` | ON-1 |
+| `user.invite_suppressed` | B | `reason` (`invite_suppressed`: the invited email belongs to an internal or a disabled user; the invitation was answered as a success and nothing was written), `email_hash` | |
+| `user.invitation_accepted` | A (scoped like `user.invited`) | `invitation_id`, `seconds_since_invite` | ON-1, RV-2 |
+| `user.internal_roles_changed` | A (platform) | `from`, `to` (role keys) | permissions |
+| `user.disabled` | A (platform) | — (every session of the user is revoked) | security |
+| `user.invitation_expired` | A (system; a restaurant event for each restaurant of the invited memberships, a platform event for an internal user's invitation) | `invitation_id`; recorded once per token by the daily job `identity.expire_invitations` | ON-1 friction |
 | `membership.role_changed` | A | `from`, `to` | permissions |
 | `membership.removed` | A | `membership_id` | OP-1 |
-| `email.sent` | A (system) | `template`, `provider_message_id` | ON-2 |
-| `auth.login_succeeded` | A (platform when internal) | `app`, `session_id_hash` | engagement |
-| `auth.login_failed` | B | `reason` (`bad_password`, `unknown_user`, `throttled`, `disabled`), `email_hash` | security, ON-1 friction |
-| `auth.password_reset_requested` | A/B | `email_hash` (B if unknown user) | ON-2 |
-| `auth.password_reset_completed` | A | — | ON-2 |
-| `auth.session_revoked` | A | `reason` | OP-1, BG-2 drill 8 |
-| `internal.restaurant_accessed` | A | `reason` (optional) | audit of team access |
-| `auth.totp_enrolled` | A (platform; tenant for a restaurant user) | `user_kind` (`internal`, `restaurant`), `role` | D-09 coverage; restaurant-user adoption of optional TOTP (D-36) |
-| `auth.totp_failed` | B | `user_id` | security |
+| `membership.ownership_transferred` | A (by a Platform Owner or Menuly Admin, D-41, D-101) | `from_user_id`, `to_user_id`, `evidence` (how the restaurant agreed, at most 2000 characters; the former Owner becomes a Manager) | permissions |
+| `email.sent` | A (system, platform) | `template` (`invitation`, `password_reset`), `provider_message_id` (the SMTP Message-ID or the SES message ID) | ON-2 |
+| `auth.login_succeeded` | A (platform when internal; for a restaurant user one tenant event per restaurant with an active membership, platform when it has none) | `app`, `session_id_hash` | engagement |
+| `auth.login_failed` | B (with `client_ip`) | `reason` (`bad_password`, `unknown_user`, `throttled`, `disabled`, `wrong_app`, `access_closed`), `email_hash` | security, ON-1 friction |
+| `auth.password_reset_requested` | A for an active user of the dashboard (scoped like `auth.login_succeeded`); otherwise B (with `client_ip`) | `email_hash`; on B also `reason` (`unknown_user`, `wrong_app`, `disabled`, `invited`, `reset_limited`: the account had 3 reset emails in the last hour, D-102, and the line also carries `user_id`) | ON-2 |
+| `auth.password_reset_completed` | A (scoped like `auth.login_succeeded`) | — (every session of the user is revoked) | ON-2 |
+| `auth.session_revoked` | A (scoped like `auth.login_succeeded`) | `reason` (`logout`, `user_disabled`, `totp_reset`); recorded only when at least one session was revoked | OP-1, BG-2 drill 8 |
+| `auth.password_changed` | A (scoped like `auth.login_succeeded`) | — (every other session of the user is revoked) | security |
+| `internal.restaurant_accessed` | A (a restaurant event, actor kind `internal`) | `reason` (optional, at most 500 characters; the access middleware sets none). Recorded on an internal user's first granted request for a restaurant in a session, once per session and restaurant (an in-process set; a restart may record it again). A request whose event cannot be written fails | audit of team access |
+| `auth.totp_enrolled` | A (scoped like `auth.login_succeeded`) | `user_kind` (`internal`, `restaurant`), `role` (the internal user's first role, or the membership's role of each tenant event; null without an active membership); every other session of the user is revoked | D-09 coverage; restaurant-user adoption of optional TOTP (D-36) |
+| `auth.totp_failed` | B (with `client_ip`) | `user_id`, `reason` (`bad_code`, `bad_recovery_code`, `throttled`); counts towards the account limit of D-100 | security |
 | `auth.recovery_code_used` | A (platform) | `remaining_codes` | security |
-| `auth.totp_reset` | A (platform) | `reset_by`, `verification_method` | recovery procedure audit |
-| `auth.break_glass_used` | A (platform) + GitHub issue | `operator`, `reason` | D-50 |
+| `auth.totp_reset` | A (platform, also for a restaurant user: it is a Menuly-team action) | `reset_by` (a user ID, or `break_glass`), `verification_method` (`video_call`, `in_person`, `phone_known_number`; `break_glass` for the command); the factor and recovery codes are removed and every session of the user is revoked | recovery procedure audit |
+| `auth.break_glass_used` | A (platform) + GitHub issue; the target is the user whose factor is reset | `operator` (the issue label `issue-<n>`, never a name), `reason` (at most 500 characters) | D-50 |
 
 Offline onboarding milestones (first contact, menu source received, missing info received, QR printed, QR installed) go in the roster sheet with dates, because they do not happen in the system.
 
@@ -143,6 +148,8 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | `edit.validation_failed` | B | `target_type`, `field_errors[]` (field names and codes only, never the values) | ME-6 |
 
 ### 4.6 Owner or Manager review and approval
+
+An approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence asset is mandatory.
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
@@ -248,7 +255,7 @@ Later stages add: `import.created`, `import.extraction_completed` / `import.extr
 
 - Go `slog` JSON to stdout of the systemd services `menuly-api` and `menuly-worker`, collected by journald on the instance; Caddy writes JSON access logs to the same journal; PostgreSQL logs there too. No CloudWatch Logs, no agent (D-95).
 - Every line: `ts`, `level`, `msg`, `request_id`, `restaurant_id`, `user_id`, `route`, `status`, `duration_ms`, `app_version`, `env`. A line that needs a human gets an `alert` field with a lowercase key (for example `menu-consistency`, `job-backlog`); `menuly-watch` emails it (§7.2).
-- Never logged: passwords, session tokens, cookies, reset/invite links, request bodies, full user agents. IP addresses are logged only on authentication endpoints (security purpose) and in the Caddy access log.
+- Never logged: passwords, session tokens, cookies, reset/invite links, request bodies, full user agents. IP addresses are logged only by the API on authentication endpoints (security purpose); the Caddy access log holds no client IP address.
 - Retention: **180 days in `ap-south-1`** (see §9.3 for why), kept in two places (D-49, D-95): **14 days in journald** on the instance (at most 2 GB), read with `journalctl` and `jq` through Session Manager; and a **daily archive** (`menuly-logship`, 02:00 IST) of the previous IST day's journal, zstd-compressed JSON, in `s3://menuly-<account>-production/logs/journal/{yyyy}/{mm}/{dd}/`, with a **180-day lifecycle**. A failed upload emails through SNS; a missed day is re-uploaded while it is still in the journal.
 - There are no custom CloudWatch metrics from the application. Request counts, latency and errors are computed from the logs (§5.4, §6.1).
 
@@ -258,7 +265,7 @@ Lighthouse CI and axe results are uploaded as a summary JSON per build to the S3
 
 ### 5.4 Public traffic logs (Caddy access log, D-95)
 
-- There is no CDN and no load balancer. Caddy's JSON access log (host, path, status, duration, bytes, remote IP, user agent) goes to the journal and from there to the daily archive under `logs/` (180 days). Access to `logs/` is limited to the instance role (write only) and the platform-admin role. Every `GetObject` on `logs/` is recorded by CloudTrail, because these files contain visitor IP addresses (D-89).
+- There is no CDN and no load balancer. Caddy's JSON access log (host, path without the query string, status, duration, bytes, user agent; no client IP address, no port, no `X-Forwarded-For`, no `X-Menuly-CSRF` and no `Referer` header, filtered by a `format filter` in the Caddyfile) goes to the journal and from there to the daily archive under `logs/` (180 days). Access to `logs/` is limited to the instance role (write only) and the platform-admin role. Every `GetObject` on `logs/` is recorded by CloudTrail, because the archives contain the IP addresses of dashboard users from the authentication logs (D-89).
 - The `/q/{code}` response carries `Cache-Control: no-store`, so every scan reaches the API and is logged (`public.qr_redirected`). This is the authoritative QR count; the access log is the cross-check.
 - A nightly worker job (`ops.traffic_rollup`, existing job framework) reads the previous IST day's Caddy access lines from the journal and writes `public_traffic_daily` (aggregates only). It recomputes the last 3 days each run. Known bot user agents are counted separately and excluded.
 
@@ -381,7 +388,7 @@ Every S1/S2 event and every triggered S1/S2 alarm gets a GitHub `type/incident` 
 | Workflow tables, publications (content publishes) | Life of the restaurant account, then per D-31 | Product data |
 | `fast_update` and `offer_window` snapshots | 90 days except current (doc 05 §3.8) | Reproducible from their baseline and the audit log |
 | `public_traffic_daily`, ops tables | Life of the pilot + 3 years (aggregates, no personal data) | Future decisions |
-| Application, Caddy access and PostgreSQL logs (access logs contain IPs) | 14 days in journald + 180 days as daily S3 archives (D-95) | CERT-In directions (§9.3); minimisation |
+| Application, Caddy access and PostgreSQL logs (the API's authentication logs contain dashboard users' IPs; the Caddy access log holds none) | 14 days in journald + 180 days as daily S3 archives (D-95) | CERT-In directions (§9.3); minimisation |
 | CloudTrail | 1 year | Security |
 | CloudWatch metrics (uptime, EC2) | AWS default (up to 15 months at reduced resolution) | Trends; important series also in ops tables |
 | CI metrics in S3 | Indefinite (tiny) | Performance history |
@@ -435,14 +442,14 @@ Counsel confirms everything in this section before Menuly scales beyond the pilo
 | Restaurant owners and staff | Name, email, phone (optional), role, login times, device class, IP on auth events, actions in audit log | DB, logs | Account, security, accountability, pilot measurement |
 | Restaurant owners | Contact details, support conversations, interview answers, usability observations | Sheets (restricted tabs) | Support and pilot evaluation |
 | Menuly team | Name, role, actions, time log entries | DB, Sheets | Operations and capacity measurement |
-| Menu visitors (customers) | IP address and user agent in the Caddy access log only; no identifiers, no cookies, no localStorage ID in the thin release | Logs bucket (180 days) | Security, reliability, aggregate traffic counts |
+| Menu visitors (customers) | User agent in the Caddy access log (no IP address, no query string); no identifiers, no cookies, no localStorage ID in the thin release | Logs bucket (180 days) | Security, reliability, aggregate traffic counts |
 
 ### 9.2 Digital Personal Data Protection Act, 2023 and DPDP Rules, 2025
 
 The Act's obligations commence in phases under the Rules. Check which provisions are in force on the pilot launch date. Points that shape this plan:
 
 1. **Notice and lawful basis.** Owners, staff and team members get a clear notice of what is recorded and why (including the audit log and the time log), with consent where required. Account data the owner provides for the service may fall under the Act's "legitimate uses"; counsel to confirm.
-2. **Visitors.** IP addresses in access logs may be personal data. The privacy notice on the public menu (PRD FR-10.7) must describe this logging. Counsel to confirm the basis for processing it.
+2. **Visitors.** The Caddy access log keeps no client IP address and no query string; the user agent may still be personal data. The privacy notice on the public menu (PRD FR-10.7) must describe this logging. Counsel to confirm the basis for processing it.
 3. **Children.** The Act restricts tracking and behavioural monitoring of children. We cannot know a visitor's age. This is a key reason the thin release uses no persistent visitor identifiers, and why L1 needs a privacy review first.
 4. **Purpose limitation and minimisation.** Traffic is reduced to aggregates nightly. Raw logs are kept only for security and legal retention, access-restricted, and never joined to individuals.
 5. **Reasonable security safeguards.** Encryption at rest (EBS, S3) and in transit, access control, access logging (CloudTrail, PostgreSQL logs), backups. The Rules also include log-retention provisions (reported as at least one year for certain logs). Counsel to confirm whether these apply and reconcile them with the 180-day values in §8.1.

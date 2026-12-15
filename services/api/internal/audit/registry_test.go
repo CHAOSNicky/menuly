@@ -18,6 +18,34 @@ func TestRegisteredEvents(t *testing.T) {
 		"release.deployed": ClassAudit,
 		"job.failed":       ClassLog,
 		"job.discarded":    ClassLog,
+		// T5 Task 8 (doc 09 §4.4)
+		"auth.login_succeeded":  ClassAudit,
+		"auth.login_failed":     ClassLog,
+		"auth.session_revoked":  ClassAudit,
+		"auth.password_changed": ClassAudit,
+		// T5 Task 9 (doc 09 §4.4)
+		"auth.totp_enrolled":      ClassAudit,
+		"auth.totp_failed":        ClassLog,
+		"auth.recovery_code_used": ClassAudit,
+		// T5 Task 10 (doc 09 §4.4)
+		"email.sent":                    ClassAudit,
+		"auth.password_reset_requested": ClassAudit,
+		"auth.password_reset_completed": ClassAudit,
+		// T5 Task 12 (doc 09 §4.4)
+		"user.invited":                     ClassAudit,
+		"user.invitation_accepted":         ClassAudit,
+		"membership.role_changed":          ClassAudit,
+		"membership.removed":               ClassAudit,
+		"membership.ownership_transferred": ClassAudit,
+		// T5 Task 13 (doc 09 §4.4)
+		"user.internal_roles_changed": ClassAudit,
+		"user.disabled":               ClassAudit,
+		"auth.totp_reset":             ClassAudit,
+		"auth.break_glass_used":       ClassAudit,
+		// T5 Task 14 (doc 09 §4.4)
+		"user.invitation_expired":      ClassAudit,
+		"user.invite_suppressed":       ClassLog,
+		"internal.restaurant_accessed": ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string
@@ -49,7 +77,8 @@ func TestValidateRejectsBadSchema(t *testing.T) {
 	cases := map[string]Definition{
 		"draft 2020-12 compile error": {Name: "a.b", Class: ClassAudit, Version: 1,
 			Schema: `{"type":"object","additionalProperties":false,"properties":{"x":{"type":"nonsense"}}}`},
-		"version 0": {Name: "a.b", Class: ClassAudit, Version: 0, Schema: closedSchema},
+		"version 0":           {Name: "a.b", Class: ClassAudit, Version: 0, Schema: closedSchema},
+		"also logged class B": {Name: "a.b", Class: ClassLog, AlsoLogged: true, Version: 1, Schema: closedSchema},
 	}
 	for name, d := range cases {
 		t.Run(name, func(t *testing.T) {

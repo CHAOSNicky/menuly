@@ -1,31 +1,73 @@
 #!/bin/bash
-# menuly-env: render /etc/menuly/menuly.env (systemd EnvironmentFile of the
-# API and the worker) from SSM Parameter Store. Every parameter under
-# <prefix>/app/ becomes MENULY_<NAME> (upper case, dashes to underscores).
+# menuly-env: render the environment files under /etc/menuly from SSM
+# Parameter Store. Every parameter under <prefix>/app/ becomes MENULY_<NAME>
+# (upper case, dashes to underscores). Each file is root:root 0600 (systemd
+# reads EnvironmentFile as root before it drops privileges):
+#   api.env      everything (the API)
+#   worker.env   only what the worker needs: the settings below and the SSM
+#                parameters named in worker_params (never session-key or
+#                totp-key)
+#   migrate.env  only MENULY_ENV, DATABASE_URL and MENULY_DOMAIN (menuly
+#                migrate up, menuly event release-deployed)
+#   menuly.env   a copy of api.env, kept for a manual redeploy of the T4
+#                release (its units read it); removed in the later release
+#                that drops the ident line
+# MENULY_ETC_DIR and MENULY_ENV_OWNER exist for the test
+# (infra/scripts/test-menuly-env.sh); production uses the defaults.
 set -euo pipefail
+etc=${MENULY_ETC_DIR:-/etc/menuly}
+owner=${MENULY_ENV_OWNER:-root:root}
 # shellcheck source=/dev/null # written by user data
-. /etc/menuly/instance.env
-out=/etc/menuly/menuly.env
-tmp=$(mktemp /etc/menuly/.menuly.env.XXXXXX)
-trap 'rm -f "$tmp"' EXIT
+. "$etc/instance.env"
+
+# SSM parameters (last path element) that also go to worker.env.
+worker_params=(mail-from)
+
+params=$(aws ssm get-parameters-by-path --path "$MENULY_SSM_PREFIX/app/" --recursive --with-decryption \
+  --query 'Parameters[].[Name,Value]' --output text)
+
+tmps=()
+cleanup() { [ "${#tmps[@]}" -eq 0 ] || rm -f "${tmps[@]}"; }
+trap cleanup EXIT
+# newtmp sets $tmp (no subshell, so tmps keeps the name).
+newtmp() {
+  tmp=$(mktemp "$etc/.env.XXXXXX")
+  tmps+=("$tmp")
+  chown "$owner" "$tmp"
+  chmod 0600 "$tmp"
+}
+
+newtmp && api=$tmp
+newtmp && worker=$tmp
+newtmp && migrate=$tmp
+newtmp && legacy=$tmp
 {
   echo "# Rendered by menuly-env; do not edit."
   echo "MENULY_ENV=production"
-  echo "MENULY_HTTP_ADDR=127.0.0.1:8080"
   echo "DATABASE_URL=postgres:///menuly?host=/run/postgresql"
   echo "MENULY_DOMAIN=$MENULY_DOMAIN"
+} | tee "$migrate" "$worker" >"$api"
+{
   echo "MENULY_S3_BUCKET=$MENULY_BUCKET"
   echo "MENULY_MEDIA_DIR=/var/lib/menuly/media"
   echo "AWS_REGION=$AWS_REGION"
-  aws ssm get-parameters-by-path --path "$MENULY_SSM_PREFIX/app/" --recursive --with-decryption \
-    --query 'Parameters[].[Name,Value]' --output text |
-    while IFS=$'\t' read -r name value; do
-      key=$(basename "$name" | tr 'a-z-' 'A-Z_')
-      [[ "$key" =~ ^[A-Z0-9_]+$ ]] || { echo "bad parameter name $name" >&2; exit 1; }
-      printf 'MENULY_%s=%s\n' "$key" "$value"
-    done
-} >"$tmp"
-chown root:menuly "$tmp"
-chmod 0640 "$tmp"
-mv -f "$tmp" "$out"
-trap - EXIT
+} | tee -a "$worker" >>"$api"
+echo "MENULY_HTTP_ADDR=127.0.0.1:8080" >>"$api"
+while IFS=$'\t' read -r name value; do
+  [ -n "$name" ] || continue
+  base=$(basename "$name")
+  key=$(tr 'a-z-' 'A-Z_' <<<"$base")
+  [[ "$key" =~ ^[A-Z0-9_]+$ ]] || { echo "bad parameter name $name" >&2; exit 1; }
+  line=$(printf 'MENULY_%s=%s' "$key" "$value")
+  echo "$line" >>"$api"
+  for w in "${worker_params[@]}"; do
+    if [ "$base" = "$w" ]; then echo "$line" >>"$worker"; fi
+  done
+done <<<"$params"
+
+cp "$api" "$legacy"
+mv -f "$api" "$etc/api.env"
+mv -f "$worker" "$etc/worker.env"
+mv -f "$migrate" "$etc/migrate.env"
+mv -f "$legacy" "$etc/menuly.env"
+tmps=()

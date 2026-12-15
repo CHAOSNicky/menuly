@@ -77,7 +77,7 @@ TLS **[R]** (D-95): Caddy obtains Let's Encrypt certificates by the HTTP challen
 3a. `SameSite` values are set deliberately; recommendation (not approved): `Strict` for the admin session, `Lax` for the restaurant session (Owners and Managers arrive from email links), never `None`.
 3b. A request carrying duplicate session-cookie names is treated as unauthenticated; the server reads only the exact `__Host-` names, so cookies tossed from a restaurant subdomain (`Domain=.menuly.co.in` or narrower `Path`) cannot shadow the session.
 3c. Strict CORS: dashboards call the API same-origin, so no `Access-Control-Allow-*` headers are sent by default; any exception is an exact-origin allowlist entry, never a wildcard or a reflected `Origin`.
-3d. Host validation per route group (`admin.` → `/api/admin/*`; `app.` → restaurant APIs; `{slug}.` → `/api/public/*`; apex → `/q/*`), applied to the `Host` header that Caddy forwards; the API listens only on `127.0.0.1`, so it receives traffic only through Caddy.
+3d. Host validation per route group (`admin.` → `/api/admin/*` and its `/api/auth/*`; `app.` → `/api/restaurants/*` and its `/api/auth/*`; `{slug}.` → `/api/public/*`; apex → `/q/*`), applied to the `Host` header that Caddy forwards (never `X-Forwarded-Host`). `httpx.GroupOf` lower-cases the host and strips a port and one trailing dot; nested labels, invalid slugs, IP addresses other than loopback and other domains belong to no group. Each group has its own route table (`authz.Routes`), and a path of another group, or a host in no group, is a `404` like an unknown path. The API listens only on `127.0.0.1`, so it receives traffic only through Caddy; the client IP is the single `X-Forwarded-For` value when the peer is loopback, otherwise the peer address.
 4. Public menus never run restaurant-supplied HTML or scripts; all tenant text is escaped; strict CSP on every host.
 5. Slugs are checked against a reserved-word list **[C]** D-02 (`staging` reserved). Proposed list **[R]**: `www`, `app`, `admin`, `api`, `q`, `static`, `assets`, `cdn`, `img`, `mail`, `email`, `smtp`, `status`, `help`, `support`, `docs`, `blog`, `staging`, `stage`, `dev`, `test`, `demo`, `beta`, `auth`, `login`, `account`, `billing`, `pay`, `menuly`, `security`, `legal`, `privacy`.
 
@@ -85,18 +85,18 @@ TLS **[R]** (D-95): Caddy obtains Let's Encrypt certificates by the HTTP challen
 
 ```text
 services/api/
-├── cmd/menuly/                # main: serve, worker, migrate, db roles, event, healthcheck; later seed, report, admin (break-glass)
+├── cmd/menuly/                # main: serve, worker, migrate, db roles, event, healthcheck, seed (e2e), admin (invite-platform-owner, break-glass totp-reset); later report
 ├── cmd/rlscheck/              # RLS-coverage check run in CI
 ├── openapi/                   # OpenAPI 3.1 contract
 ├── migrations/                # goose SQL migrations
 ├── internal/
 │   ├── platform/              # config, db (roles, pools, tx), dbtest, logging (slog JSON to journald), apperr, ids, buildinfo
-│   ├── httpx/                 # router, middleware, problem+json, openapitest; later auth context, CSRF
-│   ├── httpserver/            # the HTTP server, its timeouts and routes
+│   ├── httpx/                 # router, middleware, problem+json, openapitest, host groups (GroupOf, Origin), client IP
+│   ├── httpserver/            # the HTTP server, its timeouts and the route table (APIRoutes), mounted per host group
 │   ├── health/                # liveness and readiness
 │   ├── jobs/                  # River setup, worker loop, job failure events
 │   ├── dbcheck/               # RLS-coverage rules
-│   ├── authz/                 # capability registry, role→capability mapping, access checks
+│   ├── authz/                 # capability registry, role→capability mapping, route rules (Routes), access middleware (session, second factor, CSRF, tenant, capability; Principal)
 │   ├── identity/              # users, sessions, passwords, invitations, TOTP, recovery codes
 │   ├── tenancy/               # restaurants, memberships, internal access, slugs
 │   ├── catalog/               # menus, categories, items, price entries, fast-update fields
@@ -119,7 +119,7 @@ services/api/
 
 Rules **[R]**: a module never queries another module's tables; dependency direction enforced in CI; in-process calls only; async work is a job.
 
-Libraries **[R]**: `net/http` + `chi`, `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `kin-openapi` (tests only), `slog`, `govips` (libvips with libheif), `golang.org/x/crypto/argon2`, a maintained TOTP library (RFC 6238), a maintained QR library. Go integration tests use the local stack or the CI service database named by `MENULY_TEST_DATABASE_URL`, with one fresh database per test (`internal/platform/dbtest`).
+Libraries **[R]**: `net/http` + `chi`, `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `kin-openapi` (tests only), `slog`, `govips` (libvips with libheif), `golang.org/x/crypto/argon2`, TOTP implemented to RFC 6238 in `identity` without a library, `github.com/boombuler/barcode` for the enrolment QR code (rendered as SVG in `internal/platform/qrsvg`). Go integration tests use the local stack or the CI service database named by `MENULY_TEST_DATABASE_URL`, with one fresh database per test (`internal/platform/dbtest`).
 
 ## 6. Request pipeline, authorization and tenant isolation
 
@@ -134,12 +134,14 @@ request
  → tenant resolution: /api/restaurants/{rid}/...
      · restaurant user: active membership(user, rid), and the restaurant's dashboard access not closed
        (recovery period ended or churned → paused notice only, D-04, D-31)
+     · restaurant user, dashboard access read-only: unsafe methods answer 403 `restaurant_read_only`
+       (every restaurant role is read-only, D-04), after the 404 check and before the capability check
      · internal user: internal access policy (currently "all restaurants"; "assigned only" supported)
      · no access → 404
  → capability check, e.g. catalog.price.update, content.approve, publishing.publish
  → handler → service (invariants, state machines) → store
-     · stores require a TenantScope value
-     · SET LOCAL app.restaurant_id inside the transaction; RLS enforces it
+     · stores require a db.Scope value (restaurant, user, internal access mode)
+     · SET LOCAL app.restaurant_id, app.user_id and app.internal_access (each when set) inside the transaction; RLS enforces it
  → domain event written in the same transaction (doc 09)
 ```
 
@@ -153,18 +155,18 @@ request
 | Layer | Control |
 |---|---|
 | 1 | Access middleware from DB state, never from client-supplied IDs |
-| 2 | Typed `TenantScope` required by tenant stores |
+| 2 | Typed `db.Scope` required by tenant stores |
 | 3 | PostgreSQL RLS (`FORCE ROW LEVEL SECURITY`) keyed on `app.restaurant_id` |
 | 4 | Composite foreign keys `(restaurant_id, id)` |
 | 5 | Public API reads only the current public snapshot, QR codes and slug history, through the separate `app_public` role (RLS applies, no BYPASSRLS). The restaurant is resolved from the slug in the path, which must match the viewer host (§7.3) |
 | 6 | Automated isolation and permission suites over every endpoint |
 
-DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: column-restricted `SELECT` plus RLS policies that expose only current snapshots, non-revoked QR codes and slug history; no BYPASSRLS), `app_platform` (BYPASSRLS, narrow internal repositories only), `app_migrator`, `app_readonly`.
+DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: column-restricted `SELECT` plus RLS policies that expose only current snapshots, non-revoked QR codes and slug history; no BYPASSRLS), `app_platform` (BYPASSRLS; only the worker and the `menuly admin` commands use it, never the API, which reads across restaurants only through RLS policies keyed on `app.user_id`: `self_read`, `member_read`, `internal_read`; later admin queues add their own `internal_read`-style policies), `app_migrator`, `app_readonly`.
 
 ## 7. Approval, publishing and fast updates **[C]** D-11, D-13, D-62, D-63
 
 ### 7.1 Concepts
-- **Approved revision:** governed content the Owner or a Manager (or the Menuly team, for languages it approves) has approved. Approval never changes the public menu.
+- **Approved revision:** governed content the Owner or a Manager (or the Menuly team: for languages it approves, and on the restaurant's behalf with evidence, D-101) has approved; a Platform Owner's own edit needs no separate approval (D-101). Approval never changes the public menu.
 - **Published baseline** (`publications`): created only by an explicit **full publish** by an authorized internal user. It freezes, for every item, which approved revision, photo version and branding revision are published, plus basic fields (D-44). It is internal (never served directly) and immutable.
 - **Public snapshot** (`public_snapshots`): the JSON document customers receive. Always rendered from exactly one baseline plus the current fast-update fields. Immutable and versioned. `restaurants.current_public_snapshot_id` points to the live one.
 
@@ -236,7 +238,10 @@ Postgres-backed queue (River) **[R]**: transactional enqueue, retries, unique/de
 | `media.renditions` | Photo version approved; branding image approved |
 | `publishing.full_publish` | Publisher confirms (runs build + copy + render) |
 | `publishing.fast_render` | Price/availability change (unique per restaurant, 5 s debounce) |
-| `notify.email` | Invitations, resets, review requests |
+| `notify.auth_email` | A password reset request or an invitation (built): the API writes an `auth_tokens` row without a hash and enqueues `{token_id}` in the same transaction; the job mints the token, stores only its SHA-256 and commits, then sends the link (`https://app.<domain>/…` for restaurant users, `https://admin.<domain>/…` for internal users, the token in the fragment) in English only (D-103), sets `sent_at` and records `email.sent`. A retry mints a new token, so an earlier link stops working; a token already sent, used or expired is skipped. Unique by token. SMTP to Mailpit locally, SES through the instance role in production |
+| `identity.expire_invitations` | Daily 02:30 IST (built): marks each unused invitation token past its expiry (`auth_tokens.expired_at`) and records `user.invitation_expired {invitation_id}` in the same transaction, once per token, also when two runs overlap (`FOR UPDATE SKIP LOCKED`). The invited memberships stay `invited`. No arguments |
+| `identity.purge_expired` | Daily 03:00 IST (built): deletes sessions, auth tokens and `auth_failures` rows 30 days past expiry (doc 05 §6), in batches of 500. No arguments |
+| `notify.email` | Review requests |
 | `notify.price_digest` | Daily 07:00 IST **[R]**: emails each Owner the previous day's price changes made by anyone else (Staff, Managers and the Menuly team: Support, Menuly Admin, Platform Owner), read from the audit log; nothing sent when there were none (**[C]** D-41) |
 | `ops.propagation_probe` | Hourly |
 | `ops.reconciliation` | Daily 04:00 IST |
@@ -251,18 +256,20 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 
 | Area | Design |
 |---|---|
-| Passwords | Argon2id; minimum length 10 |
+| Passwords **[R]** | Argon2id (19 MiB, t=2, p=1); minimum length 10 and maximum 128 **[R]**. At most 4 computations run at once in the API process (two per vCPU, 4 x 19 MiB; founder, 2026-12-15), covering login, password change, reset, invitation, enrolment and recovery codes; a request waits up to 5 s for a slot, then answers 503 `busy` with `Retry-After: 5`, and a busy answer never counts as a failed attempt |
 | Internal 2FA **[C]** | TOTP (RFC 6238) mandatory for all internal users; secret encrypted at rest; 10 single-use recovery codes hashed; enrollment forced at first login; recovery by Platform Owner after out-of-band identity check, revoking all sessions; Platform Owner recovery **[C]** D-50 (≥ 2 Platform Owners, offline recovery codes, audited procedure) |
 | Restaurant 2FA **[C]** D-36 | Optional TOTP for every restaurant user (Owner, Manager, Staff) with the same implementation and 10 recovery codes; once enrolled, required at every login of that user; recovery by a Platform Owner after an out-of-band identity check, revoking all sessions **[R]** |
-| Sessions | Random 256-bit token, SHA-256 stored; idle and absolute timeouts (admin 12 h absolute); revocation on password/2FA change |
+| TOTP as built **[R]** | SHA-1, 6 digits, 30 s, 20-byte secret encrypted with AES-256-GCM under a key derived from `MENULY_TOTP_KEY`; a code is accepted within ±1 step and once per step (the step is claimed by a conditional `UPDATE` in the transaction of the session rotation); the enrolment QR is rendered server-side as a self-contained SVG and the secret is shown for manual entry; the enrolment is refused once a factor is enrolled, so a password alone never replaces one; confirming it rotates the session, revokes every other session and shows the 10 recovery codes once (Argon2id, each usable once, claimed by a conditional `UPDATE`); verification rotates the session; failed codes count towards the account limit of D-100, which only a completed login clears. Endpoints: `admin.` enrols from a session waiting for its second factor (D-09), `app.` from a complete session (D-36) after the user re-enters the current password (founder, 2026-12-15); a wrong password answers like the login and counts towards the account limit of D-100 |
+| Sessions **[C]** D-100 | Random 256-bit token, SHA-256 stored; admin idle 2 h and absolute 12 h, restaurant idle 7 days and absolute 30 days; revocation on password/2FA change |
 | Cookies **[C]** | `__Host-` prefix, Secure, HttpOnly, host-only, separate per app |
 | CSRF | Per-session CSRF token + exact Origin allow-list + custom header (SameSite not relied on) |
-| Rate limiting **[C]** | In-process token buckets + DB login-failure counters; AWS WAF deferred (D-95: no CDN to attach it to) |
+| Rate limiting **[C]** | In-process token buckets + DB login-failure counters (limits D-100); the per-IP bucket on `/api/auth/*` (1 request a second, burst 10) counts only the unsafe methods (`POST`, `PUT`, `PATCH`, `DELETE`), so a page load's `GET /api/auth/session` never takes a token; AWS WAF deferred (D-95: no CDN to attach it to) |
 | Uploads | §8 |
 | Secrets D-87, D-95 | SSM Parameter Store `SecureString` (AWS-managed key); never in the repository (CI `make secrets-scan` rejects private keys). TLS keys: generated and kept by Caddy on the instance, readable only by the Caddy user (D-95) |
 | IAM (D-95) | One narrow instance role shared by the API and worker (accepted risk, doc 10 §7); separate Unix users and systemd sandboxing; instance metadata hop limit 1; API presigns only to `quarantine/`; worker writes renditions and published images |
 | Transport | HTTPS only, HSTS (`includeSubDomains` once all subdomains are HTTPS) |
 | Headers | Strict CSP; `X-Content-Type-Options`; `Referrer-Policy`; `frame-ancestors 'none'` on dashboards |
+| Password reset **[R]** | `POST /api/auth/password-reset` answers 202 whatever the email, and hashes no password on either path; for an active user of that dashboard it writes a reset token valid 60 minutes (D-100) and ends the user's earlier one; at most 3 reset emails per hour per account ([D-102](07-decision-register.md)), and a further request answers 202 as usual, writes no token and sends nothing. The raw token exists only in the email (§9 `notify.auth_email`). `POST /api/auth/password-reset/complete` takes the token in the body, works once (a conditional `UPDATE`), sets the password and revokes every session of the user; the account's failure count is kept |
 | Logging | No passwords, tokens, cookies, links, request bodies |
 | Audit | Append-only `audit_logs`; CloudTrail; PostgreSQL connection logs in journald; break-glass procedure (doc 09) |
 | AWS account (D-95, D-98) | One account with one production environment; root account with hardware/app MFA, no root access keys; human access via IAM Identity Center with MFA; instance access only through Session Manager (no SSH) |
@@ -271,13 +278,14 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 Design: provider-agnostic `Extractor`/`Translator` interfaces, versioned prompts, raw outputs stored, nothing auto-applies or auto-publishes. Not part of the thin release (D-29). The provider is chosen by a bake-off on real menus (**[C]** D-25); until then the team drafts translations.
 
 ## 12. API conventions **[R]**
-REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers are written by hand and every handler test validates its responses against the contract (`internal/httpx/openapitest`); RFC 9457 errors; `version`/`If-Match` optimistic concurrency; cursor pagination; idempotency keys on uploads and publish.
+REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers are written by hand and every handler test validates its responses against the contract (`internal/httpx/openapitest`); RFC 9457 errors (a busy password-hashing pool is 503 `busy` with `Retry-After`, §10); `version`/`If-Match` optimistic concurrency; cursor pagination; idempotency keys on uploads and publish.
 
 | Area | Example endpoints (thin release) |
 |---|---|
-| Auth | `POST /api/auth/login`, `POST /api/auth/totp/verify`, `POST /api/auth/logout`, `POST /api/auth/password-reset`, `POST /api/auth/invitations/{token}/accept` |
+| Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`, `POST /api/auth/password`, `PUT /api/auth/me/ui-locale`, `POST /api/auth/totp/enrolment` (at `app.` the current password in the body), `POST /api/auth/totp/enrolment/confirm`, `POST /api/auth/totp/verify`, `POST /api/auth/password-reset`, `POST /api/auth/password-reset/complete` (token in the body), `POST /api/auth/invitations/accept` (token in the body; a new user also sends a password; an internal invitation is accepted at `admin.`, a restaurant invitation at `app.`) (built) |
+| Internal users | `GET/POST /api/admin/internal-users` (invite with `email`, `full_name`, `role`; link at `admin.`), `PUT /api/admin/internal-users/{id}/roles`, `POST /api/admin/internal-users/{id}/disable` (every session revoked; both refused with 409 `platform_owner_minimum` when fewer than two active Platform Owners would remain, D-50), `POST /api/admin/users/{id}/totp-reset` (`verification_method`; revokes every session, the next login enrols a new factor; never one's own factor); Platform Owner only (built). Commands for recovery: `menuly admin invite-platform-owner` and `menuly admin break-glass totp-reset` (D-50, `infra/README.md`) |
 | Restaurant | `GET/PATCH /api/restaurants/{rid}` |
-| Members | `GET/POST /api/restaurants/{rid}/members` |
+| Members | `GET/POST /api/restaurants/{rid}/members`, `PATCH/DELETE /api/restaurants/{rid}/members/{mid}` (the Owner is never changed or removed here, D-41; roles `manager` and `staff` only), `POST /api/admin/restaurants/{rid}/ownership-transfer` (`new_owner_user_id`, `evidence`, `version`; Platform Owner and Menuly Admin; 409 `no_active_owner` without an Owner to hand over from, 409 `not_active_member` unless the new Owner is an active member and an active restaurant user). An invitation to an email of an internal or disabled user is answered as a success (201, random IDs) and writes nothing, so the response does not reveal such accounts. The outcome is not fully hidden (accepted by the founder, 2026-12-15): the member list never shows the invitee and the returned membership ID answers 404 on the remove and change-role endpoints, so an inviter who looks can see that nothing was created. Only an Owner or Manager can try it, each try writes the `user.invite_suppressed` log line, and an internal account also needs its second factor; an invited member is listed with the name the inviter typed; a role change to the member's current role succeeds without a change; unsafe methods on a read-only restaurant answer 403 `restaurant_read_only` (built) |
 | Catalog | `.../categories`, `.../items`, `PUT .../items/{id}/prices`, `PATCH .../items/{id}/availability`, `.../items/{id}/offers` (governed revisions, D-20) |
 | Content | `POST .../items/{id}/revisions` (`action`: `save_draft` or `save_and_approve`), `POST .../review-requests`, `POST .../review-requests/{id}/decisions`, `POST /api/admin/.../external-approvals` |
 | Branding | `POST .../branding/revisions` |
@@ -288,7 +296,7 @@ REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers 
 | QR | `GET .../qr?format=png` or `?format=svg` |
 
 ## 13. Frontend architecture
-Vite + React + TS apps; shared packages `api-client`, `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for Owners and Managers; Staff see only availability and price screens (**[C]** D-41). Both dashboards ship English and Kannada UI strings through the `i18n` package, with a language switch per user (**[C]** D-28). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53), an offers section (D-20) and a footer "Powered by Menuly" mark (D-38); indexing follows the per-restaurant setting, and paused or unpublished menus send `noindex` (D-34).
+Vite + React + TS apps; shared packages `api-client`, `auth-ui` (`@menuly/auth-ui`: the login, second-factor, password reset and invitation screens both dashboards share), `menu-render` (templates used by the public menu and by dashboard previews), `ui`, `i18n`, `validation`, `config`. The restaurant dashboard offers "Save Changes & Approve" and "Save as Draft" on governed forms for Owners and Managers; Staff see only availability and price screens (**[C]** D-41). Both dashboards ship English and Kannada UI strings through the `i18n` package, with a language switch per user (**[C]** D-28). The public menu has a manual language selector for English, Kannada, Hindi and Tamil (D-53), an offers section (D-20) and a footer "Powered by Menuly" mark (D-38); indexing follows the per-restaurant setting, and paused or unpublished menus send `noindex` (D-34).
 
 ## 14. Infrastructure
 D-95 and the AWS operations decisions D-74–D-78 are in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md), with the mandatory validation gates V1–V7 (not completed). Environments: `local` (docker compose: Postgres, SeaweedFS as S3-compatible storage for local development and integration tests only, **[C]** D-88; Mailpit) and `production`; no staging (D-95). Recovery: hourly `pg_dump` to S3 kept 14 days and daily EBS snapshots kept 7, RPO ≤ 1 h, RTO ≤ 4 h (D-27). Deployment: a release package with its SHA-256 in S3, run by the SSM document `Menuly-Deploy` after manual production approval; migrations (expand/contract, D-75) run before the switch; readiness is required within 60 s, otherwise the previous release is restored automatically; a few seconds of downtime per deploy is accepted. Recovery from instance failure: EC2 automatic recovery, a reboot alarm and a rebuild runbook (`infra/README.md`).
