@@ -593,6 +593,7 @@ Disposition: **fix** (with a test where behaviour changes), **carry** (step name
 | R27 | Low | A link opened in a tab that already shows `/reset` or `/invite` changes only the hash: the token was not read and stayed in the address (`/run`; a round D minor) | fixed E |
 | R28 | Medium | A signed-in browser sent the session's CSRF token to the pre-session routes, which want `1`: a signed-in user could not accept an invitation to a second restaurant (`/run`) | fixed E: the client sends `1` on those four routes; journey |
 | F1 | Medium | The suppressed invitation (R6) still shows in the member list (absent) and on remove or change-role (404), so a Manager can learn that an email is a team or disabled account (claude-security) | accept (founder): only an Owner or Manager can try, each try is logged, an internal account also needs its second factor; doc 03 §12 |
+| R29 | High (CodeQL) | `e2e/global-setup.ts` turned certificate verification off in the Caddy readiness probe added in batch C (`rejectUnauthorized: false`; test code only) | fixed `91a3a22`: the probe trusts Caddy's local root; `make e2e` 16/16 |
 
 ### Build minors still present
 
