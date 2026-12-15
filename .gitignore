@@ -29,3 +29,6 @@ CLAUDE.local.md
 /e2e/playwright-report/
 /e2e/test-results/
 /e2e/.run/
+
+# claude-security scan reports (each folder also carries its own .gitignore)
+/CLAUDE-SECURITY-*/
