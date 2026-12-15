@@ -149,7 +149,7 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Create restaurants, invite owners | ✓ | ✓ | ✗ | ✗ |
 | Create and change slugs (D-02) | ✓ | ✓ | ✗ | ✗ |
 | Manage internal users, roles, 2FA resets and recovery (D-50) | ✓ | ✗ | ✗ | ✗ |
-| Templates, vocabularies, plans, platform settings | ✓ | [R] | ✗ | ✗ |
+| Templates, vocabularies, plans, platform settings | ✓ | [R] not granted | ✗ | ✗ |
 | Edit item drafts, categories, structure | ✓ | ✓ | ✗ | ✗ |
 | Update prices/availability on a restaurant's request (audited) | ✓ | ✓ | ✗ | ✓ |
 | Prepare branding drafts | ✓ | ✓ | ✗ | ✗ |
@@ -160,11 +160,12 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Approve translations in languages the restaurant did not select (D-51) | ✓ | ✓ | ✗ | ✗ |
 | **Publish / roll back** — only content the Owner or a Manager approved (D-13, D-41) | ✓ | ✓ | ✗ | ✗ |
 | Reactivate a paused menu after subscription (D-04) | ✓ | ✓ | ✗ | ✗ |
+| Transfer restaurant ownership, with evidence (D-41) | ✓ | ✓ | ✗ | ✗ |
 | Trial dates, service, payment and rights records (D-22, D-39) | ✓ | ✓ | ✗ | read |
 | Record a founder-approved D-22 exception | ✓ (founder approval evidence required) | records only, with founder approval evidence | ✗ | ✗ |
 | View audit log | ✓ | ✓ | ✗ | ✓ |
 
-The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
+The Platform Owner holds every capability of this table. The Platform Owner and Menuly Admin hold the capabilities of internal work on a restaurant (the "Edit item drafts", "Update prices/availability" and "Prepare branding drafts" rows) under their own names; they hold none of the restaurant roles' capabilities, so they cannot approve on a restaurant's behalf. A row that lists several actions has one capability per action (for example 2FA resets and internal-user management are separate capabilities, both held by the Platform Owner only). The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
 
 ### 6.2 Restaurant roles
 

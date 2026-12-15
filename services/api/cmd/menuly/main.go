@@ -9,7 +9,7 @@
 //	                           record the release.deployed event
 //	menuly db roles            create or update the database roles (run as a superuser)
 //	menuly worker              background jobs (River) and a health endpoint
-//	menuly migrate up          apply pending database migrations, then River's (as app_migrator)
+//	menuly migrate up          apply pending database migrations, then River's, then sync the system roles (as app_migrator)
 //	menuly migrate status      list migrations and their state
 //	menuly version             print the release identifier
 //
@@ -40,6 +40,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
 	"github.com/chaosnicky/menuly/services/api/internal/jobs"
@@ -137,6 +138,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		}
 		defer pools.Close()
 		checks = append(checks, health.Check{Name: "database", Run: pools.Ping})
+		checkStoredCapabilities(ctx, pools.Tenant, logger)
 	case cfg.Env == config.EnvProduction:
 		// Readiness must cover the database outside local development.
 		return config.ErrMissingDatabaseURL
@@ -156,6 +158,20 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	logger.Info("listening", "addr", ln.Addr().String())
 	return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger)
+}
+
+// checkStoredCapabilities logs stored capabilities this release does not know
+// (after a switch back to an older release, D-75). They grant nothing, and
+// neither they nor an unreadable table stop the API from starting.
+func checkStoredCapabilities(ctx context.Context, q authz.Querier, logger *slog.Logger) {
+	ctx, cancel := context.WithTimeout(ctx, readinessTimeout)
+	defer cancel()
+	unknown, err := authz.CheckStored(ctx, q)
+	if err != nil {
+		logger.Warn("could not check stored capabilities", "error", err)
+		return
+	}
+	authz.LogUnknown(logger, unknown)
 }
 
 // worker runs the background jobs on the app_platform pool, with a health
@@ -311,6 +327,19 @@ func migrate(ctx context.Context, cfg config.Config, logger *slog.Logger, action
 			return err
 		}
 		logger.Info("river migrations applied", "schema", migrations.RiverSchema)
+		// The system roles follow goose (the tables) and River; one transaction.
+		tx, err := pool.Begin(ctx)
+		if err != nil {
+			return fmt.Errorf("sync system roles: %w", err)
+		}
+		defer func() { _ = tx.Rollback(ctx) }()
+		if err := migrations.SyncSystemRoles(ctx, tx); err != nil {
+			return err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return fmt.Errorf("sync system roles: %w", err)
+		}
+		logger.Info("system roles synced", "roles", len(authz.SystemRoles))
 		return nil
 	case "status":
 		statuses, err := provider.Status(ctx)
