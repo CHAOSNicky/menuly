@@ -370,14 +370,24 @@ paths:
         code in SVG. A pending factor is replaced. An enrolled factor is never
         replaced: 409 `factor_enrolled` (only a TOTP reset by a Platform Owner
         removes one). At `admin.` a session waiting for its second factor may
-        enrol (D-09); at `app.` a restaurant user enrols from a complete
-        session (optional, D-36).
+        enrol (D-09) and sends no body. At `app.` a restaurant user enrols
+        from a complete session (optional, D-36) and re-enters the current
+        password: the body is required there, and a wrong password is a 401
+        `invalid_credentials` that counts towards the account's failure limit
+        (D-100).
       tags: [auth]
       security:
         - appSession: []
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: false
+        description: Required at `app.`; not sent at `admin.`.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TOTPEnrolmentRequest"
       responses:
         "200":
           description: The pending factor.
@@ -385,8 +395,21 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/TOTPEnrolment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthenticated"
+          description: |
+            `unauthenticated` (no session), `mfa_required` (second factor not
+            completed) or, at `app.`, `invalid_credentials` (wrong current
+            password).
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [unauthenticated, mfa_required, invalid_credentials]
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
@@ -807,6 +830,14 @@ components:
           enum: [required, enrolment_required]
         csrf_token:
           type: string
+    TOTPEnrolmentRequest:
+      type: object
+      additionalProperties: false
+      required: [current_password]
+      properties:
+        current_password:
+          type: string
+          maxLength: 1024
     TOTPEnrolment:
       type: object
       additionalProperties: false

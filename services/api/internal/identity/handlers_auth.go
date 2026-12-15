@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -400,37 +401,7 @@ func (h *AuthHandlers) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := h.Sessions.now()
-	account, ipKey := UserKey(sess.UserID), IPKey(IPPrefixHash(h.Keys, httpx.ClientIP(r)))
-	att, err := h.Throttle.Reserve(ctx, h.Pool, account, ipKey, now)
-	if err != nil {
-		if errors.Is(err, ErrThrottled) {
-			httpx.WriteStatus(w, r, http.StatusTooManyRequests, "throttled")
-			return
-		}
-		httpx.WriteError(w, r, err)
-		return
-	}
-	hash, err := store.New(h.Pool).PasswordHashByID(ctx, sess.UserID)
-	if err != nil {
-		httpx.WriteError(w, r, fmt.Errorf("load password hash: %w", err))
-		return
-	}
-	ok = false
-	if hash.Valid {
-		if ok, err = VerifyPassword(hash.String, *in.Current); err != nil {
-			httpx.WriteError(w, r, fmt.Errorf("verify password: %w", err))
-			return
-		}
-	} else {
-		dummyVerify()
-	}
-	if !ok {
-		h.authLogger(r).InfoContext(ctx, "password change refused: wrong current password")
-		httpx.WriteStatus(w, r, http.StatusUnauthorized, "invalid_credentials")
-		return
-	}
-	if err := att.Release(ctx, h.Pool); err != nil {
-		httpx.WriteError(w, r, err)
+	if !h.checkCurrentPassword(w, r, sess.UserID, *in.Current, now, "password change refused: wrong current password") {
 		return
 	}
 	if err := ValidatePassword(*in.New); err != nil {
@@ -462,6 +433,48 @@ func (h *AuthHandlers) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 	h.authLogger(r).InfoContext(ctx, "password changed")
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// checkCurrentPassword checks the password a signed-in user re-enters and
+// reports whether it is right. The attempt counts towards the account's
+// failure limit (D-100) and is released only when the password is right; a
+// locked account answers 429 throttled, a wrong password 401
+// invalid_credentials. refused is the log line of a wrong password.
+func (h *AuthHandlers) checkCurrentPassword(w http.ResponseWriter, r *http.Request, userID uuid.UUID, password string, now time.Time, refused string) bool {
+	ctx := r.Context()
+	att, err := h.Throttle.Reserve(ctx, h.Pool, UserKey(userID), IPKey(IPPrefixHash(h.Keys, httpx.ClientIP(r))), now)
+	if err != nil {
+		if errors.Is(err, ErrThrottled) {
+			httpx.WriteStatus(w, r, http.StatusTooManyRequests, "throttled")
+			return false
+		}
+		httpx.WriteError(w, r, err)
+		return false
+	}
+	hash, err := store.New(h.Pool).PasswordHashByID(ctx, userID)
+	if err != nil {
+		httpx.WriteError(w, r, fmt.Errorf("load password hash: %w", err))
+		return false
+	}
+	ok := false
+	if hash.Valid {
+		if ok, err = VerifyPassword(hash.String, password); err != nil {
+			httpx.WriteError(w, r, fmt.Errorf("verify password: %w", err))
+			return false
+		}
+	} else {
+		dummyVerify()
+	}
+	if !ok {
+		h.authLogger(r).InfoContext(ctx, refused)
+		httpx.WriteStatus(w, r, http.StatusUnauthorized, "invalid_credentials")
+		return false
+	}
+	if err := att.Release(ctx, h.Pool); err != nil {
+		httpx.WriteError(w, r, err)
+		return false
+	}
+	return true
 }
 
 // SetUILocale stores the user's dashboard language (PUT

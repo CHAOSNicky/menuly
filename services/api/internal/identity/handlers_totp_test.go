@@ -53,10 +53,19 @@ type enrolmentOut struct {
 	QRSVG        string `json:"qr_svg"`
 }
 
+// enrolmentBody is the enrolment request of c's app: a restaurant user
+// re-enters the current password, an internal user sends no body.
+func enrolmentBody(c *cl) any {
+	if c.app == identity.AppRestaurant {
+		return map[string]any{"current_password": testPassword}
+	}
+	return nil
+}
+
 // startEnrolment posts the enrolment request as c and returns the secret.
 func (e *authEnv) startEnrolment(c *cl) ([]byte, enrolmentOut) {
 	e.t.Helper()
-	rec := e.send(c, http.MethodPost, pathEnrolment, nil)
+	rec := e.send(c, http.MethodPost, pathEnrolment, enrolmentBody(c))
 	expect(e.t, "enrolment", rec, http.StatusOK, "")
 	var out enrolmentOut
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
@@ -262,10 +271,10 @@ func TestEnrolmentRefusedWhenFactorEnrolled(t *testing.T) {
 	e.member(u, authRestA, "owner", "active")
 	app := &cl{app: identity.AppRestaurant}
 	e.enrol(app, "owner@example.test")
-	expect(t, "app, verified", e.send(app, http.MethodPost, pathEnrolment, nil), http.StatusConflict, "factor_enrolled")
+	expect(t, "app, verified", e.send(app, http.MethodPost, pathEnrolment, enrolmentBody(app)), http.StatusConflict, "factor_enrolled")
 	pre = &cl{app: identity.AppRestaurant}
 	e.login(pre, "owner@example.test", testPassword, nil)
-	expect(t, "app, waiting for the code", e.send(pre, http.MethodPost, pathEnrolment, nil), http.StatusUnauthorized, "mfa_required")
+	expect(t, "app, waiting for the code", e.send(pre, http.MethodPost, pathEnrolment, enrolmentBody(pre)), http.StatusUnauthorized, "mfa_required")
 
 	var stored []byte
 	if err := e.d.Admin.QueryRow(t.Context(), `SELECT secret_encrypted FROM totp_factors f JOIN users u ON u.id = f.user_id WHERE u.email = 'staff@example.test'`).Scan(&stored); err != nil {
@@ -273,6 +282,77 @@ func TestEnrolmentRefusedWhenFactorEnrolled(t *testing.T) {
 	}
 	if got, err := identity.DecryptSecret(e.keys, stored); err != nil || string(got) != string(secret) {
 		t.Fatal("the enrolled secret was replaced")
+	}
+}
+
+// Founder decision 2026-12-15: a restaurant user re-enters the current
+// password to start an enrolment. A wrong one is the login's 401 and counts
+// towards the account's limit; a right one releases its attempt.
+func TestRestaurantEnrolmentNeedsCurrentPassword(t *testing.T) {
+	e := newAuthEnv(t)
+	u := e.user("owner@example.test", "restaurant", "active")
+	e.member(u, authRestA, "owner", "active")
+	c := &cl{app: identity.AppRestaurant}
+	rec, _ := e.login(c, "owner@example.test", testPassword, nil)
+	expect(t, "login", rec, http.StatusOK, "")
+	failures := func() int {
+		return e.count(`SELECT count(*) FROM auth_failures WHERE key = $1`, identity.UserKey(u))
+	}
+	for name, body := range map[string]any{
+		"no body":          nil,
+		"empty object":     map[string]any{},
+		"long password":    map[string]any{"current_password": strings.Repeat("p", 1025)},
+		"unknown field":    map[string]any{"current_password": testPassword, "x": 1},
+		"not a string":     map[string]any{"current_password": 1},
+		"trailing data":    `{"current_password":"x"} {}`,
+		"password is null": map[string]any{"current_password": nil},
+	} {
+		expect(t, name, e.send(c, http.MethodPost, pathEnrolment, body), http.StatusBadRequest, "invalid_request")
+	}
+	if n := failures(); n != 0 {
+		t.Fatalf("a refused request counted: %d", n)
+	}
+	expect(t, "wrong password", e.send(c, http.MethodPost, pathEnrolment, map[string]any{"current_password": "not-the-password"}), http.StatusUnauthorized, "invalid_credentials")
+	if n := failures(); n != 1 {
+		t.Fatalf("a wrong password is not counted: %d", n)
+	}
+	if n := e.count(`SELECT count(*) FROM totp_factors WHERE user_id = $1`, u); n != 0 {
+		t.Fatal("a wrong password started an enrolment")
+	}
+	secret, _ := e.startEnrolment(c)
+	if n := failures(); n != 1 {
+		t.Fatalf("a right password changed the count: %d", n)
+	}
+	rec, _ = e.confirm(c, e.code(secret))
+	expect(t, "confirm", rec, http.StatusOK, "")
+}
+
+// Five wrong passwords at the enrolment lock the account: the right password
+// is then refused at the enrolment and at the login.
+func TestRestaurantEnrolmentPasswordThrottle(t *testing.T) {
+	e := newAuthEnv(t)
+	u := e.user("owner@example.test", "restaurant", "active")
+	e.member(u, authRestA, "owner", "active")
+	c := &cl{app: identity.AppRestaurant}
+	e.login(c, "owner@example.test", testPassword, nil)
+	for i := range identity.MaxAccountFailures {
+		expect(t, fmt.Sprintf("wrong password %d", i+1), e.send(c, http.MethodPost, pathEnrolment, map[string]any{"current_password": "not-the-password"}),
+			http.StatusUnauthorized, "invalid_credentials")
+	}
+	expect(t, "right password once locked", e.send(c, http.MethodPost, pathEnrolment, enrolmentBody(c)), http.StatusTooManyRequests, "throttled")
+	rec, _ := e.login(&cl{app: identity.AppRestaurant, remoteAddr: "198.51.100.5:1"}, "owner@example.test", testPassword, nil)
+	expect(t, "login once locked", rec, http.StatusTooManyRequests, "throttled")
+}
+
+// An internal user enrols right after the password, with no body.
+func TestAdminEnrolmentNeedsNoPassword(t *testing.T) {
+	e := newAuthEnv(t)
+	u := e.internalUser("staff@example.test", "support")
+	c := &cl{app: identity.AppAdmin}
+	e.login(c, "staff@example.test", testPassword, nil)
+	expect(t, "enrolment without a body", e.send(c, http.MethodPost, pathEnrolment, nil), http.StatusOK, "")
+	if n := e.count(`SELECT count(*) FROM auth_failures WHERE key = $1`, identity.UserKey(u)); n != 0 {
+		t.Fatalf("the admin enrolment counted an attempt: %d", n)
 	}
 }
 
@@ -338,7 +418,7 @@ func TestPreMFASessionReachesOnlyTOTPEndpoints(t *testing.T) {
 	// verified (then it is refused as enrolled); verify is open to it.
 	c := &cl{app: identity.AppRestaurant}
 	e.login(c, "owner@example.test", testPassword, nil)
-	expect(t, "app enrolment", e.send(c, http.MethodPost, pathEnrolment, nil), http.StatusUnauthorized, "mfa_required")
+	expect(t, "app enrolment", e.send(c, http.MethodPost, pathEnrolment, enrolmentBody(c)), http.StatusUnauthorized, "mfa_required")
 	expect(t, "app confirm", e.send(c, http.MethodPost, pathConfirm, map[string]any{"code": "123456"}), http.StatusUnauthorized, "mfa_required")
 	expect(t, "app verify", e.send(c, http.MethodPost, pathVerify, map[string]any{"code": "12345x"}), http.StatusUnauthorized, "invalid_code")
 }

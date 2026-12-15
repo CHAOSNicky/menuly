@@ -81,12 +81,26 @@ func (h *AuthHandlers) loadFactor(w http.ResponseWriter, r *http.Request, userID
 // StartEnrolment creates a pending TOTP factor and returns its secret, the
 // otpauth URI and the URI as a QR code (POST /api/auth/totp/enrolment). A
 // pending factor is replaced; an enrolled one is refused with 409
-// factor_enrolled.
+// factor_enrolled. A restaurant user re-enters the current password first
+// (checkCurrentPassword); an internal user enrols in the session the
+// password just started (D-09) and sends no body.
 func (h *AuthHandlers) StartEnrolment(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	sess, ok := session(w, r)
 	if !ok {
 		return
+	}
+	if h.App == AppRestaurant {
+		var in struct {
+			Current *string `json:"current_password"`
+		}
+		if err := decode(w, r, &in); err != nil || in.Current == nil || tooLong(*in.Current, maxPasswordInput) {
+			badRequest(w, r)
+			return
+		}
+		if !h.checkCurrentPassword(w, r, sess.UserID, *in.Current, h.Sessions.now(), "totp enrolment refused: wrong current password") {
+			return
+		}
 	}
 	secret, err := NewTOTPSecret()
 	if err != nil {
