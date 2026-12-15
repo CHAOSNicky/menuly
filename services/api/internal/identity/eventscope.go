@@ -51,10 +51,19 @@ func (h *AuthHandlers) loadScope(ctx context.Context, tx pgx.Tx, userID uuid.UUI
 // per active membership for a restaurant user, acting in that membership's
 // role; a platform event for a restaurant user with no active membership.
 func (h *AuthHandlers) record(ctx context.Context, tx pgx.Tx, sc scope, e audit.Event) error {
+	return h.recordAs(ctx, tx, sc, e, nil)
+}
+
+// recordAs is record with a payload per event, built from the role the event
+// acts in ("" when the user has none); a nil payload keeps e.Payload.
+func (h *AuthHandlers) recordAs(ctx context.Context, tx pgx.Tx, sc scope, e audit.Event, payload func(role string) any) error {
 	actor, _ := audit.ActorFrom(ctx)
 	if sc.internal || len(sc.memberships) == 0 {
 		if len(sc.roles) > 0 {
 			actor.Role = sc.roles[0].Key
+		}
+		if payload != nil {
+			e.Payload = payload(actor.Role)
 		}
 		if _, err := audit.Record(audit.WithActor(ctx, actor), tx, e); err != nil {
 			return err
@@ -68,6 +77,9 @@ func (h *AuthHandlers) record(ctx context.Context, tx pgx.Tx, sc scope, e audit.
 		actor.Role = m.Role
 		ev := e
 		ev.RestaurantID = m.RestaurantID
+		if payload != nil {
+			ev.Payload = payload(m.Role)
+		}
 		if _, err := audit.Record(audit.WithActor(ctx, actor), tx, ev); err != nil {
 			return err
 		}

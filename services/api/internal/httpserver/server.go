@@ -111,6 +111,16 @@ func authRoutes(rs *authz.Routes, cfg authz.Config) {
 		Reason: "the dashboard reads whether the session waits for its second factor"}, http.HandlerFunc(a.Session))
 	rs.Handle(http.MethodPost, "/api/auth/password", authz.Rule{Access: authz.Session}, http.HandlerFunc(a.ChangePassword))
 	rs.Handle(http.MethodPut, "/api/auth/me/ui-locale", authz.Rule{Access: authz.Session}, http.HandlerFunc(a.SetUILocale))
+	rs.Handle(http.MethodPost, "/api/auth/totp/verify", authz.Rule{Access: authz.PreMFA,
+		Reason: "the second factor completes a session waiting for it"}, http.HandlerFunc(a.Verify))
+	// Internal users enrol before their session is complete (D-09);
+	// restaurant users enrol optionally from a complete session (D-36).
+	enrol := authz.Rule{Access: authz.Session}
+	if cfg.App == identity.AppAdmin {
+		enrol = authz.Rule{Access: authz.PreMFA, Reason: "an internal user without a factor enrols one at the first login (D-09)"}
+	}
+	rs.Handle(http.MethodPost, "/api/auth/totp/enrolment", enrol, http.HandlerFunc(a.StartEnrolment))
+	rs.Handle(http.MethodPost, "/api/auth/totp/enrolment/confirm", enrol, http.HandlerFunc(a.ConfirmEnrolment))
 }
 
 // Handler returns the root handler with baseline security headers applied.

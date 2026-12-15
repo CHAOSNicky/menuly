@@ -121,3 +121,42 @@ DELETE FROM auth_failures WHERE key = @lock_key AND window_start = @at;
 -- name: ClearFailures :exec
 -- The failures and the lock of a key.
 DELETE FROM auth_failures WHERE key = @key OR key = 'lock:' || @key::text;
+
+-- name: StartEnrolment :execrows
+-- Stores a pending factor, replacing a pending one; an enrolled factor is
+-- kept, and the row count is then 0.
+INSERT INTO totp_factors (user_id, secret_encrypted) VALUES (@user_id, @secret_encrypted)
+ON CONFLICT (user_id) DO UPDATE SET secret_encrypted = EXCLUDED.secret_encrypted, last_used_step = NULL
+WHERE totp_factors.enrolled_at IS NULL;
+
+-- name: TOTPFactor :one
+SELECT secret_encrypted, (enrolled_at IS NOT NULL)::boolean AS enrolled, last_used_step
+FROM totp_factors WHERE user_id = @user_id;
+
+-- name: ConfirmEnrolment :execrows
+-- Enrols the pending factor whose secret the code was checked against, and
+-- claims the code's step.
+UPDATE totp_factors SET enrolled_at = @now, last_used_step = @step::bigint
+WHERE user_id = @user_id AND enrolled_at IS NULL AND secret_encrypted = @secret_encrypted;
+
+-- name: ClaimTOTPStep :execrows
+-- A code works once: of two uses of one step, only one updates the row.
+UPDATE totp_factors SET last_used_step = @step::bigint
+WHERE user_id = @user_id AND enrolled_at IS NOT NULL
+  AND (last_used_step IS NULL OR last_used_step < @step::bigint);
+
+-- name: DeleteRecoveryCodes :exec
+DELETE FROM recovery_codes WHERE user_id = @user_id;
+
+-- name: InsertRecoveryCode :exec
+INSERT INTO recovery_codes (id, user_id, code_hash, created_at) VALUES (@id, @user_id, @code_hash, @now);
+
+-- name: UnusedRecoveryCodes :many
+SELECT id, code_hash FROM recovery_codes WHERE user_id = @user_id AND used_at IS NULL ORDER BY created_at, id;
+
+-- name: UseRecoveryCode :execrows
+-- A recovery code works once: of two uses, only one updates the row.
+UPDATE recovery_codes SET used_at = @now WHERE id = @id AND used_at IS NULL;
+
+-- name: CountUnusedRecoveryCodes :one
+SELECT count(*)::int FROM recovery_codes WHERE user_id = @user_id AND used_at IS NULL;

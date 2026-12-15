@@ -92,6 +92,26 @@ func (q *Queries) AddLock(ctx context.Context, arg AddLockParams) error {
 	return err
 }
 
+const claimTOTPStep = `-- name: ClaimTOTPStep :execrows
+UPDATE totp_factors SET last_used_step = $1::bigint
+WHERE user_id = $2 AND enrolled_at IS NOT NULL
+  AND (last_used_step IS NULL OR last_used_step < $1::bigint)
+`
+
+type ClaimTOTPStepParams struct {
+	Step   int64
+	UserID uuid.UUID
+}
+
+// A code works once: of two uses of one step, only one updates the row.
+func (q *Queries) ClaimTOTPStep(ctx context.Context, arg ClaimTOTPStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimTOTPStep, arg.Step, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const clearFailures = `-- name: ClearFailures :exec
 DELETE FROM auth_failures WHERE key = $1 OR key = 'lock:' || $1::text
 `
@@ -100,6 +120,33 @@ DELETE FROM auth_failures WHERE key = $1 OR key = 'lock:' || $1::text
 func (q *Queries) ClearFailures(ctx context.Context, key string) error {
 	_, err := q.db.Exec(ctx, clearFailures, key)
 	return err
+}
+
+const confirmEnrolment = `-- name: ConfirmEnrolment :execrows
+UPDATE totp_factors SET enrolled_at = $1, last_used_step = $2::bigint
+WHERE user_id = $3 AND enrolled_at IS NULL AND secret_encrypted = $4
+`
+
+type ConfirmEnrolmentParams struct {
+	Now             pgtype.Timestamptz
+	Step            int64
+	UserID          uuid.UUID
+	SecretEncrypted []byte
+}
+
+// Enrols the pending factor whose secret the code was checked against, and
+// claims the code's step.
+func (q *Queries) ConfirmEnrolment(ctx context.Context, arg ConfirmEnrolmentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmEnrolment,
+		arg.Now,
+		arg.Step,
+		arg.UserID,
+		arg.SecretEncrypted,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const countFailures = `-- name: CountFailures :one
@@ -119,12 +166,32 @@ func (q *Queries) CountFailures(ctx context.Context, arg CountFailuresParams) (i
 	return column_1, err
 }
 
+const countUnusedRecoveryCodes = `-- name: CountUnusedRecoveryCodes :one
+SELECT count(*)::int FROM recovery_codes WHERE user_id = $1 AND used_at IS NULL
+`
+
+func (q *Queries) CountUnusedRecoveryCodes(ctx context.Context, userID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countUnusedRecoveryCodes, userID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteEmptyFailures = `-- name: DeleteEmptyFailures :exec
 DELETE FROM auth_failures WHERE key = $1 AND count <= 0
 `
 
 func (q *Queries) DeleteEmptyFailures(ctx context.Context, key string) error {
 	_, err := q.db.Exec(ctx, deleteEmptyFailures, key)
+	return err
+}
+
+const deleteRecoveryCodes = `-- name: DeleteRecoveryCodes :exec
+DELETE FROM recovery_codes WHERE user_id = $1
+`
+
+func (q *Queries) DeleteRecoveryCodes(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteRecoveryCodes, userID)
 	return err
 }
 
@@ -137,6 +204,27 @@ func (q *Queries) FactorEnrolled(ctx context.Context, userID uuid.UUID) (bool, e
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const insertRecoveryCode = `-- name: InsertRecoveryCode :exec
+INSERT INTO recovery_codes (id, user_id, code_hash, created_at) VALUES ($1, $2, $3, $4)
+`
+
+type InsertRecoveryCodeParams struct {
+	ID       uuid.UUID
+	UserID   uuid.UUID
+	CodeHash string
+	Now      pgtype.Timestamptz
+}
+
+func (q *Queries) InsertRecoveryCode(ctx context.Context, arg InsertRecoveryCodeParams) error {
+	_, err := q.db.Exec(ctx, insertRecoveryCode,
+		arg.ID,
+		arg.UserID,
+		arg.CodeHash,
+		arg.Now,
+	)
+	return err
 }
 
 const insertSession = `-- name: InsertSession :exec
@@ -399,6 +487,45 @@ func (q *Queries) SetUILocale(ctx context.Context, arg SetUILocaleParams) error 
 	return err
 }
 
+const startEnrolment = `-- name: StartEnrolment :execrows
+INSERT INTO totp_factors (user_id, secret_encrypted) VALUES ($1, $2)
+ON CONFLICT (user_id) DO UPDATE SET secret_encrypted = EXCLUDED.secret_encrypted, last_used_step = NULL
+WHERE totp_factors.enrolled_at IS NULL
+`
+
+type StartEnrolmentParams struct {
+	UserID          uuid.UUID
+	SecretEncrypted []byte
+}
+
+// Stores a pending factor, replacing a pending one; an enrolled factor is
+// kept, and the row count is then 0.
+func (q *Queries) StartEnrolment(ctx context.Context, arg StartEnrolmentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, startEnrolment, arg.UserID, arg.SecretEncrypted)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const tOTPFactor = `-- name: TOTPFactor :one
+SELECT secret_encrypted, (enrolled_at IS NOT NULL)::boolean AS enrolled, last_used_step
+FROM totp_factors WHERE user_id = $1
+`
+
+type TOTPFactorRow struct {
+	SecretEncrypted []byte
+	Enrolled        bool
+	LastUsedStep    pgtype.Int8
+}
+
+func (q *Queries) TOTPFactor(ctx context.Context, userID uuid.UUID) (TOTPFactorRow, error) {
+	row := q.db.QueryRow(ctx, tOTPFactor, userID)
+	var i TOTPFactorRow
+	err := row.Scan(&i.SecretEncrypted, &i.Enrolled, &i.LastUsedStep)
+	return i, err
+}
+
 const throttleLocked = `-- name: ThrottleLocked :one
 SELECT EXISTS (SELECT 1 FROM auth_failures WHERE key = $1 AND window_start > $2)
 `
@@ -441,6 +568,53 @@ func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) erro
 		arg.TouchedBefore,
 	)
 	return err
+}
+
+const unusedRecoveryCodes = `-- name: UnusedRecoveryCodes :many
+SELECT id, code_hash FROM recovery_codes WHERE user_id = $1 AND used_at IS NULL ORDER BY created_at, id
+`
+
+type UnusedRecoveryCodesRow struct {
+	ID       uuid.UUID
+	CodeHash string
+}
+
+func (q *Queries) UnusedRecoveryCodes(ctx context.Context, userID uuid.UUID) ([]UnusedRecoveryCodesRow, error) {
+	rows, err := q.db.Query(ctx, unusedRecoveryCodes, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnusedRecoveryCodesRow
+	for rows.Next() {
+		var i UnusedRecoveryCodesRow
+		if err := rows.Scan(&i.ID, &i.CodeHash); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const useRecoveryCode = `-- name: UseRecoveryCode :execrows
+UPDATE recovery_codes SET used_at = $1 WHERE id = $2 AND used_at IS NULL
+`
+
+type UseRecoveryCodeParams struct {
+	Now pgtype.Timestamptz
+	ID  uuid.UUID
+}
+
+// A recovery code works once: of two uses, only one updates the row.
+func (q *Queries) UseRecoveryCode(ctx context.Context, arg UseRecoveryCodeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, useRecoveryCode, arg.Now, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const userByEmail = `-- name: UserByEmail :one

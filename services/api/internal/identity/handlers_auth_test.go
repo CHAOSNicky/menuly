@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx/openapitest"
@@ -63,6 +64,15 @@ type authEnv struct {
 	h        http.Handler
 	roles    map[string]uuid.UUID
 	hash     string
+	routes   httpserver.Routes
+}
+
+// routesOf is the access rule table of an app's group.
+func (e *authEnv) routesOf(app identity.App) map[string]authz.Rule {
+	if app == identity.AppAdmin {
+		return e.routes.Admin.Rules()
+	}
+	return e.routes.App.Rules()
 }
 
 func newAuthEnv(t *testing.T) *authEnv {
@@ -109,6 +119,7 @@ func newAuthEnv(t *testing.T) *authEnv {
 		Logger:     logger,
 		AuthBucket: identity.NewBucket(1e6, 1e6),
 	})
+	e.routes = routes
 	e.h = httpserver.Handler(logger, health.New(logger, time.Second), routes)
 	return e
 }

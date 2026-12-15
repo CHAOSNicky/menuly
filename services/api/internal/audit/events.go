@@ -81,6 +81,50 @@ var definitions = []Definition{
   "properties": {}
 }`,
 	},
+	{
+		// doc 09 §4.4: a confirmed TOTP enrolment (D-09, D-36); every other
+		// session of the user is revoked. Scoped like auth.login_succeeded;
+		// role is the internal user's first role, or the membership's role
+		// of each tenant event (null for a restaurant user with no active
+		// membership).
+		Name: "auth.totp_enrolled", Class: ClassAudit, EitherScope: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["user_kind", "role"],
+  "properties": {
+    "user_kind": {"enum": ["internal", "restaurant"]},
+    "role": {"type": ["string", "null"], "maxLength": 100}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: class B, logged with client_ip by the TOTP handlers. A
+		// failure counts towards the account's limit (D-100).
+		Name: "auth.totp_failed", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["user_id", "reason"],
+  "properties": {
+    "user_id": {"type": "string", "format": "uuid"},
+    "reason": {"enum": ["bad_code", "bad_recovery_code", "throttled"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a recovery code completed a login; it cannot be used
+		// again.
+		Name: "auth.recovery_code_used", Class: ClassAudit, Platform: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["remaining_codes"],
+  "properties": {
+    "remaining_codes": {"type": "integer", "minimum": 0, "maximum": 10}
+  }
+}`,
+	},
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's

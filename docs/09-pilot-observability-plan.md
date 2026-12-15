@@ -116,8 +116,8 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `auth.session_revoked` | A (scoped like `auth.login_succeeded`) | `reason` (`logout`) | OP-1, BG-2 drill 8 |
 | `auth.password_changed` | A (scoped like `auth.login_succeeded`) | — (every other session of the user is revoked) | security |
 | `internal.restaurant_accessed` | A | `reason` (optional) | audit of team access |
-| `auth.totp_enrolled` | A (platform; tenant for a restaurant user) | `user_kind` (`internal`, `restaurant`), `role` | D-09 coverage; restaurant-user adoption of optional TOTP (D-36) |
-| `auth.totp_failed` | B | `user_id` | security |
+| `auth.totp_enrolled` | A (scoped like `auth.login_succeeded`) | `user_kind` (`internal`, `restaurant`), `role` (the internal user's first role, or the membership's role of each tenant event; null without an active membership); every other session of the user is revoked | D-09 coverage; restaurant-user adoption of optional TOTP (D-36) |
+| `auth.totp_failed` | B (with `client_ip`) | `user_id`, `reason` (`bad_code`, `bad_recovery_code`, `throttled`); counts towards the account limit of D-100 | security |
 | `auth.recovery_code_used` | A (platform) | `remaining_codes` | security |
 | `auth.totp_reset` | A (platform) | `reset_by`, `verification_method` | recovery procedure audit |
 | `auth.break_glass_used` | A (platform) + GitHub issue | `operator`, `reason` | D-50 |

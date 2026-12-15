@@ -288,6 +288,161 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/Throttled"
+  /api/auth/totp/enrolment:
+    post:
+      operationId: postAuthTOTPEnrolment
+      summary: Start a TOTP enrolment
+      description: |
+        Creates a pending TOTP factor (SHA-1, 6 digits, 30 seconds) and returns
+        its secret for manual entry, the `otpauth://` URI and the URI as a QR
+        code in SVG. A pending factor is replaced. An enrolled factor is never
+        replaced: 409 `factor_enrolled` (only a TOTP reset by a Platform Owner
+        removes one). At `admin.` a session waiting for its second factor may
+        enrol (D-09); at `app.` a restaurant user enrols from a complete
+        session (optional, D-36).
+      tags: [auth]
+      security:
+        - appSession: []
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "200":
+          description: The pending factor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TOTPEnrolment"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`factor_enrolled`: the user has an enrolled factor."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [factor_enrolled]
+        "429":
+          $ref: "#/components/responses/Throttled"
+  /api/auth/totp/enrolment/confirm:
+    post:
+      operationId: postAuthTOTPEnrolmentConfirm
+      summary: Confirm the TOTP enrolment
+      description: |
+        A code from the pending factor enrols it. The session is rotated (a
+        new cookie and `csrf_token`) and marked verified, every other session
+        of the user is revoked, and the 10 recovery codes are returned. They
+        are shown this once; no endpoint returns them again. A wrong code is a
+        401 `invalid_code` and counts towards the account's failure limit
+        (D-100).
+      tags: [auth]
+      security:
+        - appSession: []
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TOTPCodeRequest"
+      responses:
+        "200":
+          description: Enrolled; the rotated session cookie is set.
+          headers:
+            Set-Cookie:
+              description: "`__Host-menuly_app` or `__Host-menuly_admin`: Secure, HttpOnly, Path=/, no Domain."
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TOTPEnrolmentConfirmed"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/InvalidCode"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`factor_enrolled`: the factor is enrolled already; `enrolment_not_started`: no pending factor."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [factor_enrolled, enrolment_not_started]
+        "429":
+          $ref: "#/components/responses/Throttled"
+  /api/auth/totp/verify:
+    post:
+      operationId: postAuthTOTPVerify
+      summary: Complete the login with the second factor
+      description: |
+        Takes a TOTP code or one of the user's recovery codes (`xxxx-xxxx-xxxx`;
+        case, spaces and hyphens are ignored). A TOTP code is accepted within
+        one time step of the server clock and once per step; a recovery code
+        works once. The session is rotated (a new cookie and `csrf_token`) and
+        marked verified; the old cookie stops working. A wrong code is a 401
+        `invalid_code` and counts towards the account's failure limit, shared
+        with failed passwords; a correct password never clears it (D-100).
+        Open to a session waiting for its second factor.
+      tags: [auth]
+      security:
+        - appSession: []
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TOTPVerifyRequest"
+      responses:
+        "200":
+          description: Verified; the rotated session cookie is set.
+          headers:
+            Set-Cookie:
+              description: "`__Host-menuly_app` or `__Host-menuly_admin`: Secure, HttpOnly, Path=/, no Domain."
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TOTPVerified"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/InvalidCode"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`factor_not_enrolled`: the user has no enrolled factor; `mfa_verified`: the session is verified already."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [factor_not_enrolled, mfa_verified]
+        "429":
+          $ref: "#/components/responses/Throttled"
 components:
   securitySchemes:
     appSession:
@@ -317,6 +472,19 @@ components:
       schema:
         type: string
   responses:
+    InvalidCode:
+      description: |
+        `unauthenticated`: no live session; `mfa_required`: the session waits
+        for its second factor and the route needs a complete one;
+        `invalid_code`: the code is wrong or already used.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [unauthenticated, mfa_required, invalid_code]
     BadRequest:
       description: "`invalid_request`: the body is not valid JSON of the expected shape."
       content:
@@ -547,6 +715,61 @@ components:
           enum: [required, enrolment_required]
         csrf_token:
           type: string
+    TOTPEnrolment:
+      type: object
+      additionalProperties: false
+      required: [secret_base32, otpauth_uri, qr_svg]
+      properties:
+        secret_base32:
+          type: string
+          description: The secret in base32 without padding, for manual entry.
+        otpauth_uri:
+          type: string
+          description: The `otpauth://totp/...` URI an authenticator app enrols from.
+        qr_svg:
+          type: string
+          description: The URI as a QR code, a self-contained SVG document (no images, scripts or external references).
+    TOTPCodeRequest:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          maxLength: 16
+    TOTPVerifyRequest:
+      oneOf:
+        - $ref: "#/components/schemas/TOTPCodeRequest"
+        - type: object
+          additionalProperties: false
+          required: [recovery_code]
+          properties:
+            recovery_code:
+              type: string
+              maxLength: 64
+    TOTPEnrolmentConfirmed:
+      type: object
+      additionalProperties: false
+      required: [recovery_codes, csrf_token]
+      properties:
+        recovery_codes:
+          type: array
+          minItems: 10
+          maxItems: 10
+          items:
+            type: string
+            pattern: "^[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}$"
+        csrf_token:
+          type: string
+          description: The rotated session's token.
+    TOTPVerified:
+      type: object
+      additionalProperties: false
+      required: [csrf_token]
+      properties:
+        csrf_token:
+          type: string
+          description: The rotated session's token.
     Liveness:
       type: object
       additionalProperties: false

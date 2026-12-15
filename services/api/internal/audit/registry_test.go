@@ -23,6 +23,10 @@ func TestRegisteredEvents(t *testing.T) {
 		"auth.login_failed":     ClassLog,
 		"auth.session_revoked":  ClassAudit,
 		"auth.password_changed": ClassAudit,
+		// T5 Task 9 (doc 09 §4.4)
+		"auth.totp_enrolled":      ClassAudit,
+		"auth.totp_failed":        ClassLog,
+		"auth.recovery_code_used": ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

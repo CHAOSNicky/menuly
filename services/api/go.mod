@@ -3,6 +3,7 @@ module github.com/chaosnicky/menuly/services/api
 go 1.27.5
 
 require (
+	github.com/boombuler/barcode v1.1.1
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/go-chi/chi/v5 v5.5.0
 	github.com/google/uuid v1.6.0

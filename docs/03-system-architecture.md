@@ -254,6 +254,7 @@ Failed jobs are visible in the admin dashboard with retry/discard actions.
 | Passwords | Argon2id; minimum length 10 |
 | Internal 2FA **[C]** | TOTP (RFC 6238) mandatory for all internal users; secret encrypted at rest; 10 single-use recovery codes hashed; enrollment forced at first login; recovery by Platform Owner after out-of-band identity check, revoking all sessions; Platform Owner recovery **[C]** D-50 (≥ 2 Platform Owners, offline recovery codes, audited procedure) |
 | Restaurant 2FA **[C]** D-36 | Optional TOTP for every restaurant user (Owner, Manager, Staff) with the same implementation and 10 recovery codes; once enrolled, required at every login of that user; recovery by a Platform Owner after an out-of-band identity check, revoking all sessions **[R]** |
+| TOTP as built **[R]** | SHA-1, 6 digits, 30 s, 20-byte secret encrypted with AES-256-GCM under a key derived from `MENULY_TOTP_KEY`; a code is accepted within ±1 step and once per step (the step is claimed by a conditional `UPDATE` in the transaction of the session rotation); the enrolment QR is rendered server-side as a self-contained SVG and the secret is shown for manual entry; the enrolment is refused once a factor is enrolled, so a password alone never replaces one; confirming it rotates the session, revokes every other session and shows the 10 recovery codes once (Argon2id, each usable once, claimed by a conditional `UPDATE`); verification rotates the session; failed codes count towards the account limit of D-100, which only a completed login clears. Endpoints: `admin.` enrols from a session waiting for its second factor (D-09), `app.` from a complete session (D-36) |
 | Sessions **[C]** D-100 | Random 256-bit token, SHA-256 stored; admin idle 2 h and absolute 12 h, restaurant idle 7 days and absolute 30 days; revocation on password/2FA change |
 | Cookies **[C]** | `__Host-` prefix, Secure, HttpOnly, host-only, separate per app |
 | CSRF | Per-session CSRF token + exact Origin allow-list + custom header (SameSite not relied on) |
@@ -275,7 +276,7 @@ REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers 
 
 | Area | Example endpoints (thin release) |
 |---|---|
-| Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`, `POST /api/auth/password`, `PUT /api/auth/me/ui-locale` (built); `POST /api/auth/totp/verify`, `POST /api/auth/password-reset`, `POST /api/auth/invitations/accept` (token in the body) |
+| Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/session`, `POST /api/auth/password`, `PUT /api/auth/me/ui-locale`, `POST /api/auth/totp/enrolment`, `POST /api/auth/totp/enrolment/confirm`, `POST /api/auth/totp/verify` (built); `POST /api/auth/password-reset`, `POST /api/auth/invitations/accept` (token in the body) |
 | Restaurant | `GET/PATCH /api/restaurants/{rid}` |
 | Members | `GET/POST /api/restaurants/{rid}/members` |
 | Catalog | `.../categories`, `.../items`, `PUT .../items/{id}/prices`, `PATCH .../items/{id}/availability`, `.../items/{id}/offers` (governed revisions, D-20) |
