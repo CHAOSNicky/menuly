@@ -125,8 +125,9 @@ paths:
         `mfa` other than `none` reaches only the TOTP and session endpoints.
         An unknown email, a wrong password, a disabled or not yet activated
         user and a user of the other dashboard all get the same 401. Five
-        failures of an account, or 30 of a client IP, in 15 minutes give 429
-        for the rest of the window (D-100). `ui_locale`, the choice made before
+        failures of an account, or 30 of a client IP, within 15 minutes lock it
+        for 15 minutes from the failure that reached the limit: 429 (D-100).
+        `ui_locale`, the choice made before
         login, is stored on the user. Needs `Origin` and `X-Menuly-CSRF: 1`.
       tags: [auth]
       parameters:

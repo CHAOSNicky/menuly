@@ -166,12 +166,19 @@ type cl struct {
 // send calls the API as c and checks the response against the contract.
 func (e *authEnv) send(c *cl, method, path string, body any) *httptest.ResponseRecorder {
 	e.t.Helper()
+	req, rec := e.serve(c, method, path, body)
+	openapitest.Check(e.t, req, rec)
+	return rec
+}
+
+// serve calls the API as c; it is safe in a goroutine (no checks).
+func (e *authEnv) serve(c *cl, method, path string, body any) (*http.Request, *httptest.ResponseRecorder) {
 	var buf bytes.Buffer
 	if body != nil {
 		if s, ok := body.(string); ok {
 			buf.WriteString(s)
 		} else if err := json.NewEncoder(&buf).Encode(body); err != nil {
-			e.t.Fatal(err)
+			panic(err)
 		}
 	}
 	req := httptest.NewRequestWithContext(e.t.Context(), method, path, &buf)
@@ -195,8 +202,7 @@ func (e *authEnv) send(c *cl, method, path string, body any) *httptest.ResponseR
 	}
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, req)
-	openapitest.Check(e.t, req, rec)
-	return rec
+	return req, rec
 }
 
 type loginOut struct {
@@ -287,6 +293,7 @@ func TestLoginFailuresLookAlike(t *testing.T) {
 	e.user("owner@example.test", "restaurant", "active")
 	e.user("disabled@example.test", "restaurant", "disabled")
 	e.user("invited@example.test", "restaurant", "invited")
+	e.user("staff@example.test", "internal", "active")
 	var dummies int
 	defer identity.CountDummyVerify(&dummies)()
 
@@ -311,6 +318,7 @@ func TestLoginFailuresLookAlike(t *testing.T) {
 		{"disabled user", "disabled@example.test", identity.AppRestaurant, true},
 		{"invited user", "invited@example.test", identity.AppRestaurant, true},
 		{"restaurant user at admin", "owner@example.test", identity.AppAdmin, true},
+		{"internal user at app", "staff@example.test", identity.AppRestaurant, true},
 	}
 	var first answer
 	for i, c := range cases {
@@ -722,5 +730,75 @@ func TestLoginLogsHaveNoSecrets(t *testing.T) {
 	}
 	if !strings.Contains(logs, `"email_hash":"`+identity.EmailHash(e.keys, "owner@example.test")+`"`) {
 		t.Error("auth.login_failed has no email_hash")
+	}
+}
+
+// Concurrent wrong passwords for one account get at most the limit of
+// password checks; the rest are refused, and then so is the right password.
+func TestAccountThrottleHoldsUnderConcurrency(t *testing.T) {
+	e := newAuthEnv(t)
+	u := e.user("owner@example.test", "restaurant", "active")
+	e.member(u, authRestA, "owner", "active")
+	const n = 10
+	type result struct {
+		req *http.Request
+		rec *httptest.ResponseRecorder
+	}
+	results := make([]result, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c := &cl{app: identity.AppRestaurant, remoteAddr: fmt.Sprintf("198.51.100.%d:1", i+1)}
+			req, rec := e.serve(c, http.MethodPost, "/api/auth/login", map[string]any{"email": "owner@example.test", "password": "CHANGE_ME_wrong_password"})
+			results[i] = result{req, rec}
+		}()
+	}
+	wg.Wait()
+	checked := 0
+	for _, r := range results {
+		openapitest.Check(t, r.req, r.rec)
+		switch r.rec.Code {
+		case http.StatusUnauthorized:
+			checked++
+		case http.StatusTooManyRequests:
+		default:
+			t.Errorf("unexpected %d %s", r.rec.Code, r.rec.Body.String())
+		}
+	}
+	if checked > identity.MaxAccountFailures {
+		t.Fatalf("%d password checks, at most %d allowed", checked, identity.MaxAccountFailures)
+	}
+	rec, _ := e.login(&cl{app: identity.AppRestaurant, remoteAddr: "198.51.100.99:1"}, "owner@example.test", testPassword, nil)
+	expect(t, "right password after the burst", rec, http.StatusTooManyRequests, "throttled")
+}
+
+// The handlers enforce the contract's field lengths.
+func TestCredentialLengthsAreBounded(t *testing.T) {
+	e := newAuthEnv(t)
+	u := e.user("owner@example.test", "restaurant", "active")
+	e.member(u, authRestA, "owner", "active")
+	long := strings.Repeat("x", 1025)
+	for name, body := range map[string]map[string]any{
+		"email over 320":     {"email": strings.Repeat("a", 309) + "@example.test", "password": testPassword},
+		"password over 1024": {"email": "owner@example.test", "password": long},
+	} {
+		expect(t, name, e.send(&cl{app: identity.AppRestaurant}, http.MethodPost, "/api/auth/login", body), http.StatusBadRequest, "invalid_request")
+	}
+	if n := e.count(`SELECT count(*) FROM auth_failures`); n != 0 {
+		t.Errorf("%d failure rows from refused logins", n)
+	}
+	// 320 characters (multi-byte) are accepted as a value.
+	rec, _ := e.login(&cl{app: identity.AppRestaurant}, strings.Repeat("é", 307)+"@example.test", testPassword, nil)
+	expect(t, "email of 320 characters", rec, http.StatusUnauthorized, "invalid_credentials")
+	c := &cl{app: identity.AppRestaurant}
+	rec, _ = e.login(c, "owner@example.test", testPassword, nil)
+	expect(t, "login", rec, http.StatusOK, "")
+	before := e.count(`SELECT coalesce(sum(count), 0) FROM auth_failures`)
+	expect(t, "current_password over 1024", e.send(c, http.MethodPost, "/api/auth/password",
+		map[string]any{"current_password": long, "new_password": testPassword + "_new"}), http.StatusBadRequest, "invalid_request")
+	if n := e.count(`SELECT coalesce(sum(count), 0) FROM auth_failures`); n != before {
+		t.Errorf("a refused password change counted: %d, before %d", n, before)
 	}
 }

@@ -63,3 +63,26 @@ func TestValidatePasswordLength(t *testing.T) {
 func TestDummyVerifyDoesNotPanic(t *testing.T) {
 	DummyVerify()
 }
+
+// DummyVerify does the same Argon2id work as a real check: its hash has the
+// parameters of HashPassword (m=19456, t=2, p=1).
+func TestDummyHashUsesHashPasswordParameters(t *testing.T) {
+	DummyVerify()
+	real, err := HashPassword(fixtureLogin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	params := func(h string) string {
+		parts := strings.Split(h, "$")
+		if len(parts) != 6 {
+			t.Fatalf("not a PHC string: %q", h)
+		}
+		return strings.Join(parts[1:4], "$")
+	}
+	if got, want := params(dummyHash), params(real); got != want || want != "argon2id$v=19$m=19456,t=2,p=1" {
+		t.Fatalf("dummy hash parameters %q, HashPassword %q", got, want)
+	}
+	if len(strings.Split(dummyHash, "$")[4]) != len(strings.Split(real, "$")[4]) {
+		t.Error("salt lengths differ")
+	}
+}

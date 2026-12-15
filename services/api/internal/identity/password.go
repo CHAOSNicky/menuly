@@ -84,7 +84,7 @@ var (
 func DummyVerify() {
 	dummyOnce.Do(func() {
 		// Placeholder values only; the hash is never compared with anything real.
-		dummyHash = encodePHC("CHANGE_ME_dummy_password", []byte("menuly-dummy-salt"), argonMemoryKiB, argonTime, argonThreads)
+		dummyHash = encodePHC("CHANGE_ME_dummy_password", []byte("menuly-dummy-sal")[:argonSaltLen], argonMemoryKiB, argonTime, argonThreads)
 	})
 	_, _ = VerifyPassword(dummyHash, "CHANGE_ME_dummy_attempt")
 }

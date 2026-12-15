@@ -87,8 +87,16 @@ WHERE a.user_id = @user_id
 GROUP BY ro.key
 ORDER BY ro.key;
 
+-- name: LockThrottleKey :exec
+-- Serializes the attempts of one throttle key until the transaction ends.
+SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
+
+-- name: ThrottleLocked :one
+-- A lock row (key 'lock:<key>') starts the 15-minute refusal of a key.
+SELECT EXISTS (SELECT 1 FROM auth_failures WHERE key = @lock_key AND window_start > @since);
+
 -- name: CountFailures :one
--- The failures of a throttle key since a time (the sliding window).
+-- The failures of a throttle key since a time.
 SELECT coalesce(sum(count), 0)::int FROM auth_failures WHERE key = @key AND window_start > @since;
 
 -- name: AddFailure :exec
@@ -96,5 +104,20 @@ SELECT coalesce(sum(count), 0)::int FROM auth_failures WHERE key = @key AND wind
 INSERT INTO auth_failures (key, window_start, count) VALUES (@key, @now, 1)
 ON CONFLICT (key, window_start) DO UPDATE SET count = auth_failures.count + 1;
 
+-- name: AddLock :exec
+INSERT INTO auth_failures (key, window_start, count) VALUES (@lock_key, @now, 1)
+ON CONFLICT (key, window_start) DO NOTHING;
+
+-- name: RemoveFailure :exec
+-- Takes back one failure counted at an instant.
+UPDATE auth_failures SET count = count - 1 WHERE key = @key AND window_start = @at;
+
+-- name: DeleteEmptyFailures :exec
+DELETE FROM auth_failures WHERE key = @key AND count <= 0;
+
+-- name: RemoveLock :exec
+DELETE FROM auth_failures WHERE key = @lock_key AND window_start = @at;
+
 -- name: ClearFailures :exec
-DELETE FROM auth_failures WHERE key = @key;
+-- The failures and the lock of a key.
+DELETE FROM auth_failures WHERE key = @key OR key = 'lock:' || @key::text;

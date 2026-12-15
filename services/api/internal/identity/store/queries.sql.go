@@ -77,10 +77,26 @@ func (q *Queries) AddFailure(ctx context.Context, arg AddFailureParams) error {
 	return err
 }
 
-const clearFailures = `-- name: ClearFailures :exec
-DELETE FROM auth_failures WHERE key = $1
+const addLock = `-- name: AddLock :exec
+INSERT INTO auth_failures (key, window_start, count) VALUES ($1, $2, 1)
+ON CONFLICT (key, window_start) DO NOTHING
 `
 
+type AddLockParams struct {
+	LockKey string
+	Now     pgtype.Timestamptz
+}
+
+func (q *Queries) AddLock(ctx context.Context, arg AddLockParams) error {
+	_, err := q.db.Exec(ctx, addLock, arg.LockKey, arg.Now)
+	return err
+}
+
+const clearFailures = `-- name: ClearFailures :exec
+DELETE FROM auth_failures WHERE key = $1 OR key = 'lock:' || $1::text
+`
+
+// The failures and the lock of a key.
 func (q *Queries) ClearFailures(ctx context.Context, key string) error {
 	_, err := q.db.Exec(ctx, clearFailures, key)
 	return err
@@ -95,12 +111,21 @@ type CountFailuresParams struct {
 	Since pgtype.Timestamptz
 }
 
-// The failures of a throttle key since a time (the sliding window).
+// The failures of a throttle key since a time.
 func (q *Queries) CountFailures(ctx context.Context, arg CountFailuresParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countFailures, arg.Key, arg.Since)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const deleteEmptyFailures = `-- name: DeleteEmptyFailures :exec
+DELETE FROM auth_failures WHERE key = $1 AND count <= 0
+`
+
+func (q *Queries) DeleteEmptyFailures(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, deleteEmptyFailures, key)
+	return err
 }
 
 const factorEnrolled = `-- name: FactorEnrolled :one
@@ -184,6 +209,16 @@ func (q *Queries) InternalRoles(ctx context.Context, userID uuid.UUID) ([]Intern
 	return items, nil
 }
 
+const lockThrottleKey = `-- name: LockThrottleKey :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
+`
+
+// Serializes the attempts of one throttle key until the transaction ends.
+func (q *Queries) LockThrottleKey(ctx context.Context, key string) error {
+	_, err := q.db.Exec(ctx, lockThrottleKey, key)
+	return err
+}
+
 const passwordHashByID = `-- name: PasswordHashByID :one
 SELECT password_hash FROM users WHERE id = $1
 `
@@ -193,6 +228,35 @@ func (q *Queries) PasswordHashByID(ctx context.Context, id uuid.UUID) (pgtype.Te
 	var password_hash pgtype.Text
 	err := row.Scan(&password_hash)
 	return password_hash, err
+}
+
+const removeFailure = `-- name: RemoveFailure :exec
+UPDATE auth_failures SET count = count - 1 WHERE key = $1 AND window_start = $2
+`
+
+type RemoveFailureParams struct {
+	Key string
+	At  pgtype.Timestamptz
+}
+
+// Takes back one failure counted at an instant.
+func (q *Queries) RemoveFailure(ctx context.Context, arg RemoveFailureParams) error {
+	_, err := q.db.Exec(ctx, removeFailure, arg.Key, arg.At)
+	return err
+}
+
+const removeLock = `-- name: RemoveLock :exec
+DELETE FROM auth_failures WHERE key = $1 AND window_start = $2
+`
+
+type RemoveLockParams struct {
+	LockKey string
+	At      pgtype.Timestamptz
+}
+
+func (q *Queries) RemoveLock(ctx context.Context, arg RemoveLockParams) error {
+	_, err := q.db.Exec(ctx, removeLock, arg.LockKey, arg.At)
+	return err
 }
 
 const revokeLiveSession = `-- name: RevokeLiveSession :execrows
@@ -333,6 +397,23 @@ type SetUILocaleParams struct {
 func (q *Queries) SetUILocale(ctx context.Context, arg SetUILocaleParams) error {
 	_, err := q.db.Exec(ctx, setUILocale, arg.UiLocale, arg.Now, arg.ID)
 	return err
+}
+
+const throttleLocked = `-- name: ThrottleLocked :one
+SELECT EXISTS (SELECT 1 FROM auth_failures WHERE key = $1 AND window_start > $2)
+`
+
+type ThrottleLockedParams struct {
+	LockKey string
+	Since   pgtype.Timestamptz
+}
+
+// A lock row (key 'lock:<key>') starts the 15-minute refusal of a key.
+func (q *Queries) ThrottleLocked(ctx context.Context, arg ThrottleLockedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, throttleLocked, arg.LockKey, arg.Since)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const touchSession = `-- name: TouchSession :exec

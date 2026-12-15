@@ -104,7 +104,7 @@ func (r *Registry) Record(ctx context.Context, tx pgx.Tx, e Event) (uuid.UUID, e
 		return uuid.Nil, fmt.Errorf("audit: event %q is not registered", e.Name)
 	case def.Class != ClassAudit:
 		return uuid.Nil, fmt.Errorf("audit: event %q is class %s and is logged, not recorded", e.Name, def.Class)
-	case def.EitherScope:
+	case def.EitherScope: // with or without a restaurant ID
 	case def.Platform && e.RestaurantID != uuid.Nil:
 		return uuid.Nil, fmt.Errorf("audit: platform event %q must not carry a restaurant ID", e.Name)
 	case !def.Platform && e.RestaurantID == uuid.Nil:

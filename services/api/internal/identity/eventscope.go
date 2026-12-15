@@ -1,0 +1,85 @@
+package identity
+
+import (
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/identity/store"
+)
+
+// scope is what decides where a user's auth events go: the active
+// memberships of a restaurant user, the internal roles of an internal user.
+type scope struct {
+	internal    bool
+	memberships []store.ActiveMembershipsRow
+	roles       []store.InternalRolesRow
+}
+
+// closed reports a restaurant user whose every active membership belongs to a
+// restaurant with closed dashboard access (D-04, D-31). A user without an
+// active membership is not closed out.
+func (s scope) closed() bool {
+	return !s.internal && len(s.memberships) > 0 &&
+		!slices.ContainsFunc(s.memberships, func(m store.ActiveMembershipsRow) bool { return m.DashboardAccess != "none" })
+}
+
+// loadScope reads the user's memberships (through self_read and member_read)
+// or internal roles; tx has app.user_id set.
+func (h *AuthHandlers) loadScope(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (scope, error) {
+	q := store.New(tx)
+	if h.App == AppAdmin {
+		roles, err := q.InternalRoles(ctx, userID)
+		if err != nil {
+			return scope{}, fmt.Errorf("load internal roles: %w", err)
+		}
+		return scope{internal: true, roles: roles}, nil
+	}
+	ms, err := q.ActiveMemberships(ctx, userID)
+	if err != nil {
+		return scope{}, fmt.Errorf("load memberships: %w", err)
+	}
+	return scope{memberships: ms}, nil
+}
+
+// record writes an auth event in the user's scope (doc 09 §4.4, "A (platform
+// when internal)"): one platform event for an internal user; one tenant event
+// per active membership for a restaurant user, acting in that membership's
+// role; a platform event for a restaurant user with no active membership.
+func (h *AuthHandlers) record(ctx context.Context, tx pgx.Tx, sc scope, e audit.Event) error {
+	actor, _ := audit.ActorFrom(ctx)
+	if sc.internal || len(sc.memberships) == 0 {
+		if len(sc.roles) > 0 {
+			actor.Role = sc.roles[0].Key
+		}
+		if _, err := audit.Record(audit.WithActor(ctx, actor), tx, e); err != nil {
+			return err
+		}
+		return nil
+	}
+	for _, m := range sc.memberships {
+		if err := setRestaurant(ctx, tx, m.RestaurantID.String()); err != nil {
+			return err
+		}
+		actor.Role = m.Role
+		ev := e
+		ev.RestaurantID = m.RestaurantID
+		if _, err := audit.Record(audit.WithActor(ctx, actor), tx, ev); err != nil {
+			return err
+		}
+	}
+	return setRestaurant(ctx, tx, "")
+}
+
+// setRestaurant sets app.restaurant_id for the rest of the transaction, so
+// each tenant event passes the audit_logs tenant policy.
+func setRestaurant(ctx context.Context, tx pgx.Tx, id string) error {
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.restaurant_id', $1, true)`, id); err != nil {
+		return fmt.Errorf("set app.restaurant_id: %w", err)
+	}
+	return nil
+}

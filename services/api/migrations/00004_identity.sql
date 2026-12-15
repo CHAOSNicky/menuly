@@ -62,7 +62,7 @@ CREATE TABLE auth_tokens (                        -- password reset, email verif
 CREATE INDEX ON auth_tokens (user_id, purpose);
 
 CREATE TABLE auth_failures (                      -- throttling without Redis
-  key          text NOT NULL,                     -- 'user:<user_id>', 'email:<email_hash>' or 'ip:<IPPrefixHash>'
+  key          text NOT NULL,                     -- 'user:<user_id>', 'email:<email_hash>', 'ip:<IPPrefixHash>', or 'lock:<key>' (a 15-minute lock)
   window_start timestamptz NOT NULL,
   count        int NOT NULL,
   PRIMARY KEY (key, window_start)

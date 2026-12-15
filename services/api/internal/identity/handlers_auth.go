@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -25,6 +25,14 @@ import (
 
 // maxAuthBody bounds the JSON body of an auth request.
 const maxAuthBody = 16 << 10
+
+// Field lengths of the contract (openapi.yaml), in characters.
+const (
+	maxEmailLength   = 320
+	maxPasswordInput = 1024
+)
+
+func tooLong(s string, max int) bool { return utf8.RuneCountInString(s) > max }
 
 // The mfa states of a session: what it still needs before it reaches
 // protected routes.
@@ -118,6 +126,7 @@ func (h *AuthHandlers) Login(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var in loginRequest
 	if err := decode(w, r, &in); err != nil || in.Email == nil || in.Password == nil ||
+		tooLong(*in.Email, maxEmailLength) || tooLong(*in.Password, maxPasswordInput) ||
 		(in.UILocale != nil && !validLocale(*in.UILocale)) {
 		badRequest(w, r)
 		return
@@ -140,7 +149,10 @@ func (h *AuthHandlers) Login(w http.ResponseWriter, r *http.Request) {
 	if found {
 		account = UserKey(u.ID)
 	}
-	if err := h.Throttle.Check(ctx, h.Pool, account, ipKey, now); err != nil {
+	// The attempt counts as a failure from here on; a right password
+	// releases it.
+	att, err := h.Throttle.Reserve(ctx, h.Pool, account, ipKey, now)
+	if err != nil {
 		if errors.Is(err, ErrThrottled) {
 			failed("throttled")
 			httpx.WriteStatus(w, r, http.StatusTooManyRequests, "throttled")
@@ -174,10 +186,6 @@ func (h *AuthHandlers) Login(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if reason != "" {
-		if err := h.Throttle.Fail(ctx, h.Pool, account, ipKey, now); err != nil {
-			httpx.WriteError(w, r, err)
-			return
-		}
 		failed(reason)
 		httpx.WriteStatus(w, r, http.StatusUnauthorized, "invalid_credentials")
 		return
@@ -197,6 +205,9 @@ func (h *AuthHandlers) Login(w http.ResponseWriter, r *http.Request) {
 		}
 		if sc.closed() {
 			return errAccessClosed
+		}
+		if err := att.Release(ctx, tx); err != nil {
+			return err
 		}
 		enrolled, err := q.FactorEnrolled(ctx, u.ID)
 		if err != nil {
@@ -233,6 +244,11 @@ func (h *AuthHandlers) Login(w http.ResponseWriter, r *http.Request) {
 			Payload: map[string]any{"app": string(h.App), "session_id_hash": h.sessionIDHash(sess.ID)}})
 	})
 	if errors.Is(err, errAccessClosed) {
+		// The password was right: the attempt is no failure.
+		if err := att.Release(ctx, h.Pool); err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
 		failed("access_closed")
 		httpx.WriteStatus(w, r, http.StatusForbidden, "restaurant_access_closed")
 		return
@@ -248,78 +264,6 @@ func (h *AuthHandlers) Login(w http.ResponseWriter, r *http.Request) {
 		"mfa":        mfa,
 		"csrf_token": CSRFToken(h.Keys, sess.ID),
 	})
-}
-
-// scope is what decides where a user's auth events go: the active
-// memberships of a restaurant user, the internal roles of an internal user.
-type scope struct {
-	internal    bool
-	memberships []store.ActiveMembershipsRow
-	roles       []store.InternalRolesRow
-}
-
-// closed reports a restaurant user whose every active membership belongs to a
-// restaurant with closed dashboard access (D-04, D-31). A user without an
-// active membership is not closed out.
-func (s scope) closed() bool {
-	return !s.internal && len(s.memberships) > 0 &&
-		!slices.ContainsFunc(s.memberships, func(m store.ActiveMembershipsRow) bool { return m.DashboardAccess != "none" })
-}
-
-// loadScope reads the user's memberships (through self_read and member_read)
-// or internal roles; tx has app.user_id set.
-func (h *AuthHandlers) loadScope(ctx context.Context, tx pgx.Tx, userID uuid.UUID) (scope, error) {
-	q := store.New(tx)
-	if h.App == AppAdmin {
-		roles, err := q.InternalRoles(ctx, userID)
-		if err != nil {
-			return scope{}, fmt.Errorf("load internal roles: %w", err)
-		}
-		return scope{internal: true, roles: roles}, nil
-	}
-	ms, err := q.ActiveMemberships(ctx, userID)
-	if err != nil {
-		return scope{}, fmt.Errorf("load memberships: %w", err)
-	}
-	return scope{memberships: ms}, nil
-}
-
-// record writes an auth event in the user's scope (doc 09 §4.4, "A (platform
-// when internal)"): one platform event for an internal user; one tenant event
-// per active membership for a restaurant user, acting in that membership's
-// role; a platform event for a restaurant user with no active membership.
-func (h *AuthHandlers) record(ctx context.Context, tx pgx.Tx, sc scope, e audit.Event) error {
-	actor, _ := audit.ActorFrom(ctx)
-	if sc.internal || len(sc.memberships) == 0 {
-		if len(sc.roles) > 0 {
-			actor.Role = sc.roles[0].Key
-		}
-		if _, err := audit.Record(audit.WithActor(ctx, actor), tx, e); err != nil {
-			return err
-		}
-		return nil
-	}
-	for _, m := range sc.memberships {
-		if err := setRestaurant(ctx, tx, m.RestaurantID.String()); err != nil {
-			return err
-		}
-		actor.Role = m.Role
-		ev := e
-		ev.RestaurantID = m.RestaurantID
-		if _, err := audit.Record(audit.WithActor(ctx, actor), tx, ev); err != nil {
-			return err
-		}
-	}
-	return setRestaurant(ctx, tx, "")
-}
-
-// setRestaurant sets app.restaurant_id for the rest of the transaction, so
-// each tenant event passes the audit_logs tenant policy.
-func setRestaurant(ctx context.Context, tx pgx.Tx, id string) error {
-	if _, err := tx.Exec(ctx, `SELECT set_config('app.restaurant_id', $1, true)`, id); err != nil {
-		return fmt.Errorf("set app.restaurant_id: %w", err)
-	}
-	return nil
 }
 
 func textOf(s string) pgtype.Text { return pgtype.Text{String: s, Valid: true} }
@@ -449,13 +393,14 @@ func (h *AuthHandlers) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		Current *string `json:"current_password"`
 		New     *string `json:"new_password"`
 	}
-	if err := decode(w, r, &in); err != nil || in.Current == nil || in.New == nil {
+	if err := decode(w, r, &in); err != nil || in.Current == nil || in.New == nil || tooLong(*in.Current, maxPasswordInput) {
 		badRequest(w, r)
 		return
 	}
 	now := h.Sessions.now()
 	account, ipKey := UserKey(sess.UserID), IPKey(IPPrefixHash(h.Keys, httpx.ClientIP(r)))
-	if err := h.Throttle.Check(ctx, h.Pool, account, ipKey, now); err != nil {
+	att, err := h.Throttle.Reserve(ctx, h.Pool, account, ipKey, now)
+	if err != nil {
 		if errors.Is(err, ErrThrottled) {
 			httpx.WriteStatus(w, r, http.StatusTooManyRequests, "throttled")
 			return
@@ -478,12 +423,12 @@ func (h *AuthHandlers) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		dummyVerify()
 	}
 	if !ok {
-		if err := h.Throttle.Fail(ctx, h.Pool, account, ipKey, now); err != nil {
-			httpx.WriteError(w, r, err)
-			return
-		}
 		h.authLogger(r).InfoContext(ctx, "password change refused: wrong current password")
 		httpx.WriteStatus(w, r, http.StatusUnauthorized, "invalid_credentials")
+		return
+	}
+	if err := att.Release(ctx, h.Pool); err != nil {
+		httpx.WriteError(w, r, err)
 		return
 	}
 	if err := ValidatePassword(*in.New); err != nil {

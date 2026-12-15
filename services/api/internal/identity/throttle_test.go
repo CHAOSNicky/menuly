@@ -3,16 +3,40 @@ package identity_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/dbtest"
 )
+
+// reserve takes n attempts at the time and fails the test on a refusal.
+func reserve(t *testing.T, q db.Beginner, account, ip string, at time.Time, n int) {
+	t.Helper()
+	var th identity.Throttle
+	for i := range n {
+		if _, err := th.Reserve(context.Background(), q, account, ip, at); err != nil {
+			t.Fatalf("attempt %d at %v refused: %v", i+1, at, err)
+		}
+	}
+}
+
+func refused(t *testing.T, q db.Beginner, account, ip string, at time.Time) bool {
+	t.Helper()
+	var th identity.Throttle
+	_, err := th.Reserve(context.Background(), q, account, ip, at)
+	if err != nil && !errors.Is(err, identity.ErrThrottled) {
+		t.Fatal(err)
+	}
+	return err != nil
+}
 
 func TestThrottleAccountLimit(t *testing.T) {
 	d := dbtest.New(t)
@@ -20,60 +44,130 @@ func TestThrottleAccountLimit(t *testing.T) {
 	q := d.Pools.Tenant
 	var th identity.Throttle
 	acct, ip := identity.UserKey(uuid.New()), identity.IPKey("a1")
-	for i := range identity.MaxAccountFailures {
-		if err := th.Check(ctx, q, acct, ip, t0); err != nil {
-			t.Fatalf("attempt %d refused: %v", i+1, err)
-		}
-		if err := th.Fail(ctx, q, acct, ip, t0.Add(time.Duration(i)*time.Second)); err != nil {
-			t.Fatal(err)
-		}
+	reserve(t, q, acct, ip, t0, identity.MaxAccountFailures)
+	if !refused(t, q, acct, ip, t0.Add(time.Minute)) {
+		t.Fatal("6th attempt allowed")
 	}
-	if err := th.Check(ctx, q, acct, ip, t0.Add(time.Minute)); !errors.Is(err, identity.ErrThrottled) {
-		t.Fatalf("6th attempt: %v, want ErrThrottled", err)
+	// Another account from the same IP is not refused (6 of 30 IP attempts).
+	if refused(t, q, identity.EmailKey("other"), ip, t0.Add(time.Minute)) {
+		t.Fatal("other account refused")
 	}
-	// Another account from the same IP is not refused (5 of 30 IP failures).
-	if err := th.Check(ctx, q, identity.EmailKey("other"), ip, t0.Add(time.Minute)); err != nil {
-		t.Fatalf("other account: %v", err)
-	}
-	// Once the failures are older than the window, the account is allowed.
 	later := t0.Add(identity.ThrottleWindow + 5*time.Second)
-	if err := th.Check(ctx, q, acct, ip, later); err != nil {
-		t.Fatalf("after the window: %v", err)
+	if refused(t, q, acct, ip, later) {
+		t.Fatal("refused after the lock")
 	}
-	// Clear removes the account's failures, not the IP's.
-	for range identity.MaxAccountFailures {
-		if err := th.Fail(ctx, q, acct, ip, later); err != nil {
-			t.Fatal(err)
-		}
+	// Clear removes the account's failures and lock, not the IP's.
+	// The attempt at later and these 4 lock the account again.
+	reserve(t, q, acct, ip, later, identity.MaxAccountFailures-1)
+	if !refused(t, q, acct, ip, later) {
+		t.Fatal("not locked again")
 	}
 	if err := th.Clear(ctx, q, acct); err != nil {
 		t.Fatal(err)
 	}
-	if err := th.Check(ctx, q, acct, ip, later); err != nil {
-		t.Fatalf("after Clear: %v", err)
-	}
-	var n int
-	if err := d.Admin.QueryRow(ctx, `SELECT coalesce(sum(count), 0) FROM auth_failures WHERE key = $1`, ip).Scan(&n); err != nil {
-		t.Fatal(err)
-	}
-	if n != 2*identity.MaxAccountFailures {
+	reserve(t, q, acct, ip, later, identity.MaxAccountFailures)
+	// Refused attempts count nothing: 5 + other 1 + later 1 + 4 + 5.
+	if n := sumFailures(t, d, ip); n != 16 {
 		t.Errorf("IP failures after Clear: %d", n)
 	}
 }
 
-func TestThrottleIPLimit(t *testing.T) {
+func sumFailures(t *testing.T, d *dbtest.DB, key string) int {
+	t.Helper()
+	var n int
+	if err := d.Admin.QueryRow(context.Background(), `SELECT coalesce(sum(count), 0) FROM auth_failures WHERE key = $1`, key).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// D-100: the limit reached locks the key for 15 minutes from the failure that
+// reached it, whenever the earlier failures were.
+func TestThrottleLocksFifteenMinutesFromTheLimit(t *testing.T) {
+	d := dbtest.New(t)
+	q := d.Pools.Tenant
+	for _, c := range []struct {
+		name string
+		max  int
+		keys func(i int) (string, string)
+	}{
+		{"account", identity.MaxAccountFailures, func(int) (string, string) { return identity.UserKey(uuid.Nil), identity.IPKey("acct-test") }},
+		{"ip", identity.MaxIPFailures, func(i int) (string, string) { return identity.EmailKey(fmt.Sprint("e", i)), identity.IPKey("ip-test") }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			a, ip := c.keys(0)
+			reserve(t, q, a, ip, t0, 1)
+			for i := 1; i < c.max; i++ {
+				a, ip := c.keys(i)
+				reserve(t, q, a, ip, t0.Add(14*time.Minute), 1)
+			}
+			a, ip = c.keys(c.max)
+			if !refused(t, q, a, ip, t0.Add(16*time.Minute)) {
+				t.Fatal("allowed at 16 min; the lock started at 14 min")
+			}
+			if !refused(t, q, a, ip, t0.Add(28*time.Minute)) {
+				t.Fatal("allowed at 28 min")
+			}
+			if refused(t, q, a, ip, t0.Add(29*time.Minute+time.Second)) {
+				t.Fatal("refused after the 15-minute lock")
+			}
+		})
+	}
+}
+
+// A released attempt (the password was right) is no failure and undoes the
+// lock it would have started.
+func TestThrottleReleaseUndoesAttempt(t *testing.T) {
 	d := dbtest.New(t)
 	ctx := context.Background()
 	q := d.Pools.Tenant
 	var th identity.Throttle
-	ip := identity.IPKey("b2")
-	for i := range identity.MaxIPFailures {
-		if err := th.Fail(ctx, q, identity.EmailKey(string(rune('a'+i%26))+"x"+string(rune('a'+i/26))), ip, t0); err != nil {
-			t.Fatal(err)
-		}
+	acct, ip := identity.UserKey(uuid.New()), identity.IPKey("r1")
+	reserve(t, q, acct, ip, t0, identity.MaxAccountFailures-1)
+	att, err := th.Reserve(ctx, q, acct, ip, t0.Add(time.Second))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := th.Check(ctx, q, identity.EmailKey("fresh"), ip, t0.Add(time.Minute)); !errors.Is(err, identity.ErrThrottled) {
-		t.Fatalf("31st email: %v, want ErrThrottled", err)
+	if err := att.Release(ctx, q); err != nil {
+		t.Fatal(err)
+	}
+	if n := sumFailures(t, d, acct); n != identity.MaxAccountFailures-1 {
+		t.Errorf("account failures after Release: %d", n)
+	}
+	if refused(t, q, acct, ip, t0.Add(2*time.Second)) {
+		t.Fatal("refused after a released 5th attempt")
+	}
+	if !refused(t, q, acct, ip, t0.Add(3*time.Second)) {
+		t.Fatal("the 5th real failure did not lock")
+	}
+}
+
+// Concurrent attempts are serialized per key: never more than the limit.
+func TestThrottleConcurrentReservations(t *testing.T) {
+	d := dbtest.New(t)
+	q := d.Pools.Tenant
+	var th identity.Throttle
+	acct := identity.UserKey(uuid.New())
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	allowed := 0
+	for i := range 20 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := th.Reserve(context.Background(), q, acct, identity.IPKey(fmt.Sprint("c", i)), t0)
+			if err == nil {
+				mu.Lock()
+				allowed++
+				mu.Unlock()
+			} else if !errors.Is(err, identity.ErrThrottled) {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	if allowed != identity.MaxAccountFailures {
+		t.Fatalf("%d attempts allowed, want %d", allowed, identity.MaxAccountFailures)
 	}
 }
 
