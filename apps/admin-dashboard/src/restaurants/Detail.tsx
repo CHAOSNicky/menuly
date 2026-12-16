@@ -1,0 +1,81 @@
+import { useCallback, useState } from "react";
+import { Link, useParams } from "react-router";
+import { useT } from "@menuly/i18n";
+import { useAuth } from "@menuly/auth-ui";
+import { ContactsForm, MembersPanel, useSession } from "@menuly/dashboard-shell";
+import { getRestaurant } from "../adminApi";
+import { LoadError } from "../LoadError";
+import { useLoad } from "../useLoad";
+import { DetailsSection } from "./DetailsSection";
+import { OwnerSection } from "./OwnerSection";
+import { SlugSection } from "./SlugSection";
+
+// One restaurant for the team: details, address, contacts, Owner and members. Every section
+// shows only what the user's capabilities allow; the server checks each request.
+export function RestaurantDetailPage() {
+  const { rid = "" } = useParams();
+  return <OpenRestaurant key={rid} rid={rid} />;
+}
+
+function OpenRestaurant({ rid }: { rid: string }) {
+  const t = useT();
+  const { client } = useAuth();
+  const { session } = useSession();
+  const caps = session.internal_capabilities;
+  const fetcher = useCallback(() => getRestaurant(client, rid), [client, rid]);
+  const { state, reload, retry } = useLoad(fetcher);
+  // Bumped when the Owner changes, so the member list below reads again.
+  const [members, setMembers] = useState(0);
+
+  if (state.status === "loading") return <p role="status">{t("common.loading")}</p>;
+  if (state.status === "error") {
+    return (
+      <>
+        <LoadError message="admin.detail.load_failed" onRetry={retry} />
+        <p>
+          <Link to="/restaurants">{t("admin.detail.back")}</Link>
+        </p>
+      </>
+    );
+  }
+  const restaurant = state.data;
+  const canManageMembers = caps.includes("restaurants.members.manage");
+  const canInvite = caps.includes("restaurants.create");
+  return (
+    <>
+      <p>
+        <Link to="/restaurants">{t("admin.detail.back")}</Link>
+      </p>
+      <h1>{restaurant.display_name}</h1>
+      <DetailsSection restaurant={restaurant} canEdit={canInvite} onChanged={reload} />
+      <SlugSection
+        restaurant={restaurant}
+        canChange={caps.includes("tenancy.slug.change")}
+        onChanged={reload}
+      />
+      <section aria-labelledby="contacts-heading">
+        <h2 id="contacts-heading">{t("contacts.title")}</h2>
+        <ContactsForm
+          rid={restaurant.id}
+          api="admin"
+          canEdit={caps.includes("restaurants.profile.edit")}
+        />
+      </section>
+      {canManageMembers ? (
+        <>
+          <OwnerSection
+            rid={restaurant.id}
+            canInvite={canInvite}
+            onChanged={() => setMembers((n) => n + 1)}
+          />
+          <MembersPanel
+            key={members}
+            rid={restaurant.id}
+            api="admin"
+            canTransfer={caps.includes("members.ownership_transfer")}
+          />
+        </>
+      ) : null}
+    </>
+  );
+}

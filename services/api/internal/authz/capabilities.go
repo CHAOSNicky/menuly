@@ -60,6 +60,7 @@ const (
 	MembersManage                Capability = "members.manage"
 	BillingStatusView            Capability = "billing.status.view"
 	AuditRestaurantView          Capability = "audit.restaurant.view"
+	ProfileContactsEdit          Capability = "profile.contacts.edit"
 )
 
 // Internal capabilities (doc 04 §6.1). A row has one capability, except the rows
@@ -68,6 +69,7 @@ const (
 const (
 	RestaurantsAccessAll             Capability = "restaurants.access_all"
 	RestaurantsCreate                Capability = "restaurants.create"
+	RestaurantsProfileEdit           Capability = "restaurants.profile.edit"
 	RestaurantsDraftEdit             Capability = "restaurants.draft.edit"
 	RestaurantsPriceUpdate           Capability = "restaurants.price.update"
 	RestaurantsAvailabilityUpdate    Capability = "restaurants.availability.update"
@@ -137,10 +139,12 @@ var registry = []CapabilityInfo{
 	{MembersManage, ScopeRestaurant, "Manage members (invite, change roles, remove; never the Owner, D-41)"},
 	{BillingStatusView, ScopeRestaurant, "View trial/subscription status"},
 	{AuditRestaurantView, ScopeRestaurant, "View restaurant audit history"},
+	{ProfileContactsEdit, ScopeRestaurant, "Edit contact details, address and maps link (basic fields, D-44)"},
 
 	{RestaurantsAccessAll, ScopeInternal, "Access all restaurants (D-08)"},
-	{RestaurantsCreate, ScopeInternal, "Create restaurants, invite owners"},
+	{RestaurantsCreate, ScopeInternal, "Create restaurants, set their kind (D-105) and assignee (D-40, **[R]**), invite owners"},
 	{TenancySlugChange, ScopeInternal, "Create and change slugs (D-02)"},
+	{RestaurantsProfileEdit, ScopeInternal, "Edit a restaurant's contact details, address and maps link (basic fields, D-44, D-101)"},
 	{InternalUsersManage, ScopeInternal, "Manage internal users, roles, 2FA resets and recovery (D-50)"},
 	{AuthTOTPReset, ScopeInternal, "Manage internal users, roles, 2FA resets and recovery (D-50)"},
 	{RestaurantsDraftEdit, ScopeInternal, "Edit item drafts, categories, structure"},

@@ -12,6 +12,29 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const assigneeEligible = `-- name: AssigneeEligible :one
+SELECT EXISTS (
+  SELECT 1 FROM users u
+  JOIN internal_role_assignments a ON a.user_id = u.id
+  JOIN role_capabilities rc ON rc.role_id = a.role_id
+  WHERE u.id = $1 AND u.kind = 'internal' AND u.status = 'active' AND rc.capability = $2::text
+)::boolean AS eligible
+`
+
+type AssigneeEligibleParams struct {
+	UserID     uuid.UUID
+	Capability string
+}
+
+// Whether the user is an active internal user who holds the capability
+// (restaurants.access_all) through one of their roles (D-40).
+func (q *Queries) AssigneeEligible(ctx context.Context, arg AssigneeEligibleParams) (bool, error) {
+	row := q.db.QueryRow(ctx, assigneeEligible, arg.UserID, arg.Capability)
+	var eligible bool
+	err := row.Scan(&eligible)
+	return eligible, err
+}
+
 const currentOwner = `-- name: CurrentOwner :one
 SELECT id, user_id, version FROM restaurant_memberships
 WHERE restaurant_id = $1 AND is_owner AND status = 'active'
@@ -28,6 +51,24 @@ func (q *Queries) CurrentOwner(ctx context.Context, restaurantID uuid.UUID) (Cur
 	var i CurrentOwnerRow
 	err := row.Scan(&i.ID, &i.UserID, &i.Version)
 	return i, err
+}
+
+const currentSlugFor = `-- name: CurrentSlugFor :one
+SELECT r.slug FROM restaurants r WHERE r.slug = $1::text
+UNION ALL
+SELECT r.slug FROM restaurant_slug_history h JOIN restaurants r ON r.id = h.restaurant_id WHERE h.slug = $1::text
+LIMIT 1
+`
+
+// The current slug of the restaurant that holds or held the slug: the slug
+// itself when it is current, the restaurant's current one when it is retired
+// (D-02); no row when no restaurant ever had it. Run on the app_public pool:
+// both tables are readable there.
+func (q *Queries) CurrentSlugFor(ctx context.Context, slug string) (string, error) {
+	row := q.db.QueryRow(ctx, currentSlugFor, slug)
+	var slug_2 string
+	err := row.Scan(&slug_2)
+	return slug_2, err
 }
 
 const demoteOwner = `-- name: DemoteOwner :execrows
@@ -76,6 +117,42 @@ type ExpireMembershipInvitationsParams struct {
 func (q *Queries) ExpireMembershipInvitations(ctx context.Context, arg ExpireMembershipInvitationsParams) error {
 	_, err := q.db.Exec(ctx, expireMembershipInvitations, arg.Now, arg.MembershipID)
 	return err
+}
+
+const getProfile = `-- name: GetProfile :one
+SELECT phone, whatsapp, email, address_line1, address_line2, locality, city, pincode, maps_url, version
+FROM restaurant_profiles WHERE restaurant_id = $1
+`
+
+type GetProfileRow struct {
+	Phone        pgtype.Text
+	Whatsapp     pgtype.Text
+	Email        pgtype.Text
+	AddressLine1 pgtype.Text
+	AddressLine2 pgtype.Text
+	Locality     pgtype.Text
+	City         string
+	Pincode      pgtype.Text
+	MapsUrl      pgtype.Text
+	Version      int32
+}
+
+func (q *Queries) GetProfile(ctx context.Context, restaurantID uuid.UUID) (GetProfileRow, error) {
+	row := q.db.QueryRow(ctx, getProfile, restaurantID)
+	var i GetProfileRow
+	err := row.Scan(
+		&i.Phone,
+		&i.Whatsapp,
+		&i.Email,
+		&i.AddressLine1,
+		&i.AddressLine2,
+		&i.Locality,
+		&i.City,
+		&i.Pincode,
+		&i.MapsUrl,
+		&i.Version,
+	)
+	return i, err
 }
 
 const insertInvitationToken = `-- name: InsertInvitationToken :exec
@@ -131,6 +208,34 @@ func (q *Queries) InsertInvitedMembership(ctx context.Context, arg InsertInvited
 	return err
 }
 
+const insertInvitedOwnerMembership = `-- name: InsertInvitedOwnerMembership :exec
+INSERT INTO restaurant_memberships (id, restaurant_id, user_id, role_id, is_owner, status, invited_by, invited_name, created_at, updated_at)
+VALUES ($1, $2, $3, $4, true, 'invited', $5, $6, $7, $7)
+`
+
+type InsertInvitedOwnerMembershipParams struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	UserID       uuid.UUID
+	RoleID       uuid.UUID
+	InvitedBy    uuid.NullUUID
+	InvitedName  pgtype.Text
+	Now          pgtype.Timestamptz
+}
+
+func (q *Queries) InsertInvitedOwnerMembership(ctx context.Context, arg InsertInvitedOwnerMembershipParams) error {
+	_, err := q.db.Exec(ctx, insertInvitedOwnerMembership,
+		arg.ID,
+		arg.RestaurantID,
+		arg.UserID,
+		arg.RoleID,
+		arg.InvitedBy,
+		arg.InvitedName,
+		arg.Now,
+	)
+	return err
+}
+
 const insertInvitedUser = `-- name: InsertInvitedUser :exec
 INSERT INTO users (id, email, full_name, kind, status, created_at, updated_at)
 VALUES ($1, $2::text, $3, 'restaurant', 'invited', $4, $4)
@@ -152,6 +257,140 @@ func (q *Queries) InsertInvitedUser(ctx context.Context, arg InsertInvitedUserPa
 		arg.Now,
 	)
 	return err
+}
+
+const insertProfile = `-- name: InsertProfile :execrows
+INSERT INTO restaurant_profiles (restaurant_id, phone, whatsapp, email, address_line1, address_line2, locality, city, pincode, maps_url, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+ON CONFLICT (restaurant_id) DO NOTHING
+`
+
+type InsertProfileParams struct {
+	RestaurantID uuid.UUID
+	Phone        pgtype.Text
+	Whatsapp     pgtype.Text
+	Email        pgtype.Text
+	AddressLine1 pgtype.Text
+	AddressLine2 pgtype.Text
+	Locality     pgtype.Text
+	City         string
+	Pincode      pgtype.Text
+	MapsUrl      pgtype.Text
+	Now          pgtype.Timestamptz
+}
+
+// The first save of a restaurant's profile; 0 rows when one exists already (a
+// save that raced this one).
+func (q *Queries) InsertProfile(ctx context.Context, arg InsertProfileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertProfile,
+		arg.RestaurantID,
+		arg.Phone,
+		arg.Whatsapp,
+		arg.Email,
+		arg.AddressLine1,
+		arg.AddressLine2,
+		arg.Locality,
+		arg.City,
+		arg.Pincode,
+		arg.MapsUrl,
+		arg.Now,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const insertRestaurant = `-- name: InsertRestaurant :exec
+INSERT INTO restaurants (id, slug, display_name, kind, assigned_to, created_by)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertRestaurantParams struct {
+	ID          uuid.UUID
+	Slug        string
+	DisplayName string
+	Kind        string
+	AssignedTo  uuid.NullUUID
+	CreatedBy   uuid.NullUUID
+}
+
+// A new restaurant, inside the transaction scoped to its own new ID, so the
+// tenant_isolation WITH CHECK passes. status, dashboard_access and the other
+// columns take their defaults (app_tenant has no grant on them).
+func (q *Queries) InsertRestaurant(ctx context.Context, arg InsertRestaurantParams) error {
+	_, err := q.db.Exec(ctx, insertRestaurant,
+		arg.ID,
+		arg.Slug,
+		arg.DisplayName,
+		arg.Kind,
+		arg.AssignedTo,
+		arg.CreatedBy,
+	)
+	return err
+}
+
+const insertSlugHistory = `-- name: InsertSlugHistory :exec
+INSERT INTO restaurant_slug_history (restaurant_id, slug, retired_at)
+VALUES ($1, $2, $3)
+`
+
+type InsertSlugHistoryParams struct {
+	RestaurantID uuid.UUID
+	Slug         string
+	RetiredAt    pgtype.Timestamptz
+}
+
+// Retires a slug for good (D-02). The trigger refuses a slug another
+// restaurant holds.
+func (q *Queries) InsertSlugHistory(ctx context.Context, arg InsertSlugHistoryParams) error {
+	_, err := q.db.Exec(ctx, insertSlugHistory, arg.RestaurantID, arg.Slug, arg.RetiredAt)
+	return err
+}
+
+const internalAccessMode = `-- name: InternalAccessMode :one
+SELECT internal_access_mode FROM platform_settings
+`
+
+func (q *Queries) InternalAccessMode(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, internalAccessMode)
+	var internal_access_mode string
+	err := row.Scan(&internal_access_mode)
+	return internal_access_mode, err
+}
+
+const listAssignees = `-- name: ListAssignees :many
+SELECT u.id, u.full_name FROM users u
+WHERE u.kind = 'internal' AND u.status = 'active'
+  AND EXISTS (SELECT 1 FROM internal_role_assignments a
+              JOIN role_capabilities rc ON rc.role_id = a.role_id
+              WHERE a.user_id = u.id AND rc.capability = $1::text)
+ORDER BY u.full_name, u.id
+`
+
+type ListAssigneesRow struct {
+	ID       uuid.UUID
+	FullName string
+}
+
+func (q *Queries) ListAssignees(ctx context.Context, capability string) ([]ListAssigneesRow, error) {
+	rows, err := q.db.Query(ctx, listAssignees, capability)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAssigneesRow
+	for rows.Next() {
+		var i ListAssigneesRow
+		if err := rows.Scan(&i.ID, &i.FullName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listMembers = `-- name: ListMembers :many
@@ -200,6 +439,84 @@ func (q *Queries) ListMembers(ctx context.Context, restaurantID uuid.UUID) ([]Li
 			&i.IsOwner,
 			&i.Status,
 			&i.Version,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRestaurants = `-- name: ListRestaurants :many
+SELECT r.id, r.display_name, r.slug, r.kind, r.status, r.dashboard_access, r.assigned_to, r.created_at
+FROM restaurants r
+WHERE ($1::text = '' OR r.kind = $1::text)
+  AND ($2::text = ''
+       OR ($2::text = 'none' AND r.assigned_to IS NULL)
+       OR ($2::text = 'id' AND r.assigned_to = $3::uuid))
+  AND ($4::text = '' OR lower(r.display_name) LIKE '%' || $4::text || '%' OR r.slug LIKE '%' || $4::text || '%')
+  AND (NOT $5::boolean OR r.created_at < $6::timestamptz
+       OR (r.created_at = $6::timestamptz AND r.id > $7::uuid))
+ORDER BY r.created_at DESC, r.id
+LIMIT $8::int
+`
+
+type ListRestaurantsParams struct {
+	Kind           string
+	AssigneeFilter string
+	AssigneeID     uuid.UUID
+	Q              string
+	HasCursor      bool
+	CursorAt       pgtype.Timestamptz
+	CursorID       uuid.UUID
+	PageSize       int32
+}
+
+type ListRestaurantsRow struct {
+	ID              uuid.UUID
+	DisplayName     string
+	Slug            string
+	Kind            string
+	Status          string
+	DashboardAccess string
+	AssignedTo      uuid.NullUUID
+	CreatedAt       pgtype.Timestamptz
+}
+
+// One page for the Menuly team, newest first, ties by ID. The rows are those
+// the transaction's access mode shows (internal_read, D-08). assignee_filter
+// is empty (any), 'none' or 'id'; q is a lower-cased text with its wildcards
+// escaped; the cursor is the last row of the page before.
+func (q *Queries) ListRestaurants(ctx context.Context, arg ListRestaurantsParams) ([]ListRestaurantsRow, error) {
+	rows, err := q.db.Query(ctx, listRestaurants,
+		arg.Kind,
+		arg.AssigneeFilter,
+		arg.AssigneeID,
+		arg.Q,
+		arg.HasCursor,
+		arg.CursorAt,
+		arg.CursorID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRestaurantsRow
+	for rows.Next() {
+		var i ListRestaurantsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DisplayName,
+			&i.Slug,
+			&i.Kind,
+			&i.Status,
+			&i.DashboardAccess,
+			&i.AssignedTo,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -296,6 +613,73 @@ func (q *Queries) MemberByUser(ctx context.Context, arg MemberByUserParams) (Mem
 	return i, err
 }
 
+const pendingOwnerInvitations = `-- name: PendingOwnerInvitations :many
+SELECT id, user_id FROM restaurant_memberships
+WHERE restaurant_id = $1 AND is_owner AND status = 'invited'
+`
+
+type PendingOwnerInvitationsRow struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+// The invited Owner memberships of a restaurant (at most one is kept pending).
+func (q *Queries) PendingOwnerInvitations(ctx context.Context, restaurantID uuid.UUID) ([]PendingOwnerInvitationsRow, error) {
+	rows, err := q.db.Query(ctx, pendingOwnerInvitations, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PendingOwnerInvitationsRow
+	for rows.Next() {
+		var i PendingOwnerInvitationsRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const profileForUpdate = `-- name: ProfileForUpdate :one
+SELECT phone, whatsapp, email, address_line1, address_line2, locality, city, pincode, maps_url, version
+FROM restaurant_profiles WHERE restaurant_id = $1 FOR UPDATE
+`
+
+type ProfileForUpdateRow struct {
+	Phone        pgtype.Text
+	Whatsapp     pgtype.Text
+	Email        pgtype.Text
+	AddressLine1 pgtype.Text
+	AddressLine2 pgtype.Text
+	Locality     pgtype.Text
+	City         string
+	Pincode      pgtype.Text
+	MapsUrl      pgtype.Text
+	Version      int32
+}
+
+func (q *Queries) ProfileForUpdate(ctx context.Context, restaurantID uuid.UUID) (ProfileForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, profileForUpdate, restaurantID)
+	var i ProfileForUpdateRow
+	err := row.Scan(
+		&i.Phone,
+		&i.Whatsapp,
+		&i.Email,
+		&i.AddressLine1,
+		&i.AddressLine2,
+		&i.Locality,
+		&i.City,
+		&i.Pincode,
+		&i.MapsUrl,
+		&i.Version,
+	)
+	return i, err
+}
+
 const promoteToOwner = `-- name: PromoteToOwner :execrows
 UPDATE restaurant_memberships m
 SET is_owner = true, role_id = $1, version = m.version + 1, updated_at = $2
@@ -355,6 +739,39 @@ func (q *Queries) ReinviteMembership(ctx context.Context, arg ReinviteMembership
 	return result.RowsAffected(), nil
 }
 
+const reinviteOwnerMembership = `-- name: ReinviteOwnerMembership :execrows
+UPDATE restaurant_memberships
+SET status = 'invited', role_id = $1, is_owner = true, invited_by = $2, invited_name = $3,
+    version = version + 1, updated_at = $4
+WHERE id = $5 AND restaurant_id = $6 AND status IN ('invited', 'removed')
+`
+
+type ReinviteOwnerMembershipParams struct {
+	RoleID       uuid.UUID
+	InvitedBy    uuid.NullUUID
+	InvitedName  pgtype.Text
+	Now          pgtype.Timestamptz
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+}
+
+// Invites a removed or still invited member as the Owner. An active member is
+// never changed here.
+func (q *Queries) ReinviteOwnerMembership(ctx context.Context, arg ReinviteOwnerMembershipParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reinviteOwnerMembership,
+		arg.RoleID,
+		arg.InvitedBy,
+		arg.InvitedName,
+		arg.Now,
+		arg.ID,
+		arg.RestaurantID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const removeMember = `-- name: RemoveMember :execrows
 UPDATE restaurant_memberships
 SET status = 'removed', version = version + 1, updated_at = $1
@@ -373,6 +790,103 @@ func (q *Queries) RemoveMember(ctx context.Context, arg RemoveMemberParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const removePendingOwner = `-- name: RemovePendingOwner :execrows
+UPDATE restaurant_memberships
+SET status = 'removed', is_owner = false, version = version + 1, updated_at = $1
+WHERE id = $2 AND restaurant_id = $3 AND is_owner AND status = 'invited'
+`
+
+type RemovePendingOwnerParams struct {
+	Now          pgtype.Timestamptz
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+}
+
+// Replaces a pending Owner invitation: the membership is removed and loses
+// its Owner flag.
+func (q *Queries) RemovePendingOwner(ctx context.Context, arg RemovePendingOwnerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removePendingOwner, arg.Now, arg.ID, arg.RestaurantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const restaurantDetail = `-- name: RestaurantDetail :one
+SELECT r.id, r.slug, r.display_name, r.kind, r.status, r.dashboard_access, r.assigned_to,
+       u.full_name AS assignee_name, r.created_at, r.version
+FROM restaurants r
+LEFT JOIN users u ON u.id = r.assigned_to
+WHERE r.id = $1
+`
+
+type RestaurantDetailRow struct {
+	ID              uuid.UUID
+	Slug            string
+	DisplayName     string
+	Kind            string
+	Status          string
+	DashboardAccess string
+	AssignedTo      uuid.NullUUID
+	AssigneeName    pgtype.Text
+	CreatedAt       pgtype.Timestamptz
+	Version         int32
+}
+
+// The restaurant with the name of its assignee (a Menuly team member).
+func (q *Queries) RestaurantDetail(ctx context.Context, id uuid.UUID) (RestaurantDetailRow, error) {
+	row := q.db.QueryRow(ctx, restaurantDetail, id)
+	var i RestaurantDetailRow
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.DisplayName,
+		&i.Kind,
+		&i.Status,
+		&i.DashboardAccess,
+		&i.AssignedTo,
+		&i.AssigneeName,
+		&i.CreatedAt,
+		&i.Version,
+	)
+	return i, err
+}
+
+const restaurantForUpdate = `-- name: RestaurantForUpdate :one
+SELECT id, slug, display_name, kind, status, dashboard_access, assigned_to, created_at, version
+FROM restaurants WHERE id = $1 FOR UPDATE
+`
+
+type RestaurantForUpdateRow struct {
+	ID              uuid.UUID
+	Slug            string
+	DisplayName     string
+	Kind            string
+	Status          string
+	DashboardAccess string
+	AssignedTo      uuid.NullUUID
+	CreatedAt       pgtype.Timestamptz
+	Version         int32
+}
+
+// The restaurant row, locked until the transaction ends.
+func (q *Queries) RestaurantForUpdate(ctx context.Context, id uuid.UUID) (RestaurantForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, restaurantForUpdate, id)
+	var i RestaurantForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.DisplayName,
+		&i.Kind,
+		&i.Status,
+		&i.DashboardAccess,
+		&i.AssignedTo,
+		&i.CreatedAt,
+		&i.Version,
+	)
+	return i, err
 }
 
 const restaurantRoleID = `-- name: RestaurantRoleID :one
@@ -417,6 +931,36 @@ func (q *Queries) SetMemberRole(ctx context.Context, arg SetMemberRoleParams) (i
 	return result.RowsAffected(), nil
 }
 
+const slugHistory = `-- name: SlugHistory :many
+SELECT slug, retired_at FROM restaurant_slug_history
+WHERE restaurant_id = $1 ORDER BY retired_at DESC, slug
+`
+
+type SlugHistoryRow struct {
+	Slug      string
+	RetiredAt pgtype.Timestamptz
+}
+
+func (q *Queries) SlugHistory(ctx context.Context, restaurantID uuid.UUID) ([]SlugHistoryRow, error) {
+	rows, err := q.db.Query(ctx, slugHistory, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SlugHistoryRow
+	for rows.Next() {
+		var i SlugHistoryRow
+		if err := rows.Scan(&i.Slug, &i.RetiredAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const slugKnown = `-- name: SlugKnown :one
 SELECT COALESCE(
     EXISTS (SELECT 1 FROM restaurants r WHERE r.slug = $1::text)
@@ -431,6 +975,103 @@ func (q *Queries) SlugKnown(ctx context.Context, slug string) (bool, error) {
 	var known bool
 	err := row.Scan(&known)
 	return known, err
+}
+
+const updateProfile = `-- name: UpdateProfile :execrows
+UPDATE restaurant_profiles
+SET phone = $1, whatsapp = $2, email = $3, address_line1 = $4, address_line2 = $5,
+    locality = $6, city = $7, pincode = $8, maps_url = $9, version = version + 1, updated_at = $10
+WHERE restaurant_id = $11 AND version = $12
+`
+
+type UpdateProfileParams struct {
+	Phone        pgtype.Text
+	Whatsapp     pgtype.Text
+	Email        pgtype.Text
+	AddressLine1 pgtype.Text
+	AddressLine2 pgtype.Text
+	Locality     pgtype.Text
+	City         string
+	Pincode      pgtype.Text
+	MapsUrl      pgtype.Text
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	Version      int32
+}
+
+func (q *Queries) UpdateProfile(ctx context.Context, arg UpdateProfileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateProfile,
+		arg.Phone,
+		arg.Whatsapp,
+		arg.Email,
+		arg.AddressLine1,
+		arg.AddressLine2,
+		arg.Locality,
+		arg.City,
+		arg.Pincode,
+		arg.MapsUrl,
+		arg.Now,
+		arg.RestaurantID,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateRestaurantDetails = `-- name: UpdateRestaurantDetails :execrows
+UPDATE restaurants
+SET kind = $1, assigned_to = $2, version = version + 1, updated_at = $3
+WHERE id = $4 AND version = $5
+`
+
+type UpdateRestaurantDetailsParams struct {
+	Kind       string
+	AssignedTo uuid.NullUUID
+	Now        pgtype.Timestamptz
+	ID         uuid.UUID
+	Version    int32
+}
+
+func (q *Queries) UpdateRestaurantDetails(ctx context.Context, arg UpdateRestaurantDetailsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateRestaurantDetails,
+		arg.Kind,
+		arg.AssignedTo,
+		arg.Now,
+		arg.ID,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const updateRestaurantSlug = `-- name: UpdateRestaurantSlug :execrows
+UPDATE restaurants
+SET slug = $1, version = version + 1, updated_at = $2
+WHERE id = $3 AND version = $4
+`
+
+type UpdateRestaurantSlugParams struct {
+	Slug    string
+	Now     pgtype.Timestamptz
+	ID      uuid.UUID
+	Version int32
+}
+
+func (q *Queries) UpdateRestaurantSlug(ctx context.Context, arg UpdateRestaurantSlugParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateRestaurantSlug,
+		arg.Slug,
+		arg.Now,
+		arg.ID,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const userByEmail = `-- name: UserByEmail :one

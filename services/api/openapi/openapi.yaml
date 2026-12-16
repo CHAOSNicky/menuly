@@ -29,6 +29,11 @@ tags:
       A restaurant's members, their invitations and the ownership transfer
       (D-41). A restaurant has exactly one Owner; a Manager can neither change
       nor remove the Owner.
+  - name: restaurants
+    description: |
+      Restaurants for the Menuly team (create, kind, assignee, slug, contact
+      details) and the restaurant dashboard's own read and contact endpoints.
+      A slug is never reused (D-02).
   - name: internal-users
     description: |
       The Menuly team's accounts: invitations, roles, disabling and second-factor
@@ -113,6 +118,55 @@ paths:
           description: The host belongs to a restaurant; a certificate may be issued.
         "404":
           description: The host is not a restaurant host.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: The lookup failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /internal/host-check:
+    get:
+      operationId: getInternalHostCheck
+      summary: Caddy's check of a restaurant host
+      description: |
+        Caddy's `forward_auth` calls this for every request to a restaurant
+        host (`<slug>.<domain>`), with the visitor's `Host` and the original
+        request URI in `X-Menuly-Original-URI`. 200 for a current slug (Caddy
+        serves the menu); 301 with `Location: https://<current slug>.<domain><path>`
+        for a retired slug, which Caddy returns to the visitor (D-02: the old
+        address redirects permanently); 404 for a slug no restaurant ever had
+        and for a `Host` that is no restaurant host (`app`, `admin`, the bare
+        domain, nested labels, other domains); 503 when the lookup fails. The
+        path of a redirect starts with a single `/` and holds only printable
+        ASCII, otherwise it is `/`; a port in the `Host` is kept (local
+        development). Answered only to a loopback peer; any other caller gets
+        404, so the path is never reachable through Caddy. No answer is cached.
+      tags: [operations]
+      parameters:
+        - name: X-Menuly-Original-URI
+          in: header
+          required: false
+          description: The path and query of the visitor's request.
+          schema:
+            type: string
+            maxLength: 8192
+      responses:
+        "200":
+          description: The slug is current.
+        "301":
+          description: The slug is retired; the visitor goes to the current address.
+          headers:
+            Location:
+              required: true
+              description: "`https://<current slug>.<domain>` and the original path."
+              schema:
+                type: string
+        "404":
+          description: Not a restaurant host, a slug no restaurant ever had, or a caller that is not on the instance.
           content:
             application/problem+json:
               schema:
@@ -613,6 +667,20 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `owner_exists`: the invitation makes the person the restaurant's Owner
+            and the restaurant has an active Owner now (a transfer, an earlier
+            accept). Nothing changes: the membership stays invited and the token
+            unused, and the answer is not a failed attempt.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [owner_exists]
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "429":
@@ -784,6 +852,667 @@ paths:
           $ref: "#/components/responses/MemberForbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/members:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminRestaurantMembers
+      summary: List the members
+      description: |
+        The active and invited members with their role. Needs `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+        `version` is what a change must send back.
+      tags: [members]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The members, the Owner first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Member"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: postAdminRestaurantMembers
+      summary: Invite a member
+      description: |
+        Invites a person as a Manager or Staff; the Owner role is never
+        invited (400). The worker emails a link valid for 7 days (D-100),
+        English then Kannada, with the token in the fragment. Inviting a person
+        who is already invited or was removed sends a new link and ends the
+        earlier one. An email that belongs to an internal or a disabled user is
+        answered exactly like a successful invitation (201, fresh random IDs,
+        the usual `expires_at`), but nothing is created or queued, so the
+        response itself does not reveal such accounts. The outcome is not
+        fully hidden: the member list never shows the invitee and the returned
+        membership ID answers 404 on the member endpoints. The list shows the
+        `full_name` typed here until the person accepts. Needs
+        `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+      tags: [members]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberInviteRequest"
+      responses:
+        "201":
+          description: The invitation is created and its email queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberInvitation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `already_member`: the person is an active member.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [already_member]
+  /api/admin/restaurants/{rid}/members/{mid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: mid
+        in: path
+        required: true
+        description: The membership ID.
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: patchAdminRestaurantMember
+      summary: Change a member's role
+      description: |
+        Moves a member between Manager and Staff. `owner` is refused (400); a
+        change to the Owner's membership is refused with 403 `owner_protected`,
+        whoever asks. A stale `version` is a 409 `version_conflict`. A change to
+        the member's current role succeeds without a change: no event, no new
+        version, and the answer carries the current `version`. Needs
+        `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+      tags: [members]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberRoleRequest"
+      responses:
+        "200":
+          description: The role is changed; `version` is the new version.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, role, version]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  role:
+                    $ref: "#/components/schemas/AssignableRole"
+                  version:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/MemberForbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VersionConflict"
+    delete:
+      operationId: deleteAdminRestaurantMember
+      summary: Remove a member
+      description: |
+        Ends the membership; the user's sessions for this restaurant stop
+        working at their next request, and a pending invitation link dies.
+        Removing the active Owner is refused with 403 `owner_protected`; a
+        pending Owner invitation (an invited membership with the Owner flag)
+        is ended and loses the flag, for example one left behind once another
+        Owner became active. Records `membership.removed`. Needs
+        `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+      tags: [members]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: The member is removed.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/MemberForbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/owner-invitation:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminRestaurantOwnerInvitation
+      summary: Invite the restaurant's Owner
+      description: |
+        Invites a person as the Owner: an invited membership with the Owner
+        role, and an email with a link valid for 7 days (D-100). 409
+        `owner_exists` while the restaurant has an active Owner (checked
+        first, whoever the email belongs to); 409 `already_member` when the
+        person is an active member (ownership moves only by transfer). A
+        pending Owner invitation of the same person starts a new link and ends
+        the earlier one; one of another person is replaced. An email that
+        belongs to an internal or a disabled user is answered exactly like a
+        successful invitation (201, fresh random IDs, the usual `expires_at`)
+        and writes nothing, as for a member invitation. Needs
+        `restaurants.create` and a restaurant the user's access mode shows
+        (D-08).
+      tags: [members]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, full_name]
+              properties:
+                email:
+                  type: string
+                  maxLength: 320
+                full_name:
+                  type: string
+                  maxLength: 480
+      responses:
+        "201":
+          description: The invitation is created and its email queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberInvitation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `owner_exists`: the restaurant has an active Owner; `already_member`:
+            the person is an active member.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [owner_exists, already_member]
+  /api/restaurants/{rid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getRestaurant
+      summary: Read the restaurant the user has open
+      description: |
+        The restaurant's name, status, dashboard access and public address
+        (`https://{slug}.<domain>`). Needs `dashboard.view`; a user without an
+        active membership gets 404.
+      tags: [restaurants]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: The restaurant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestaurantForMember"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/profile:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getRestaurantProfile
+      summary: Read the contact details
+      description: |
+        Phone, WhatsApp, email, address and maps link (D-44 basic fields).
+        `version` is 0 while none is saved. Needs `dashboard.view`.
+      tags: [restaurants]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: The contact details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactProfile"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: putRestaurantProfile
+      summary: Replace the contact details
+      description: |
+        Replaces every field: a field that is missing or empty is cleared. A
+        save that changes nothing returns the current `version` and records no
+        event. `profile.updated` names the changed fields, never a value.
+        Needs `profile.contacts.edit` (Owner, Manager).
+      tags: [restaurants]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactProfileRequest"
+      responses:
+        "200":
+          description: The details are saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VersionConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants:
+    get:
+      operationId: getAdminRestaurants
+      summary: List restaurants
+      description: |
+        One page of the restaurants the user's access mode shows (D-08), newest
+        first, 50 to a page. `next_cursor` is null on the last page. Needs
+        `restaurants.access_all`.
+      tags: [restaurants]
+      security:
+        - adminSession: []
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/RestaurantKind"
+        - name: assignee
+          in: query
+          required: false
+          description: "`me`, `none` or a team member's user ID."
+          schema:
+            type: string
+            maxLength: 36
+        - name: q
+          in: query
+          required: false
+          description: Part of the name or the slug, case-insensitive; at most 100 characters.
+          schema:
+            type: string
+            maxLength: 400
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the page before.
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "200":
+          description: The page.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [restaurants, next_cursor]
+                properties:
+                  restaurants:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RestaurantSummary"
+                  next_cursor:
+                    type: [string, "null"]
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: postAdminRestaurants
+      summary: Create a restaurant
+      description: |
+        Creates the restaurant with its contact details in one transaction.
+        Needs `restaurants.create` and `tenancy.slug.change` (Platform Owner,
+        Menuly Admin). The slug is trimmed and lower-cased; `kind` defaults to
+        `test`. A rule that fails answers 422 `validation` with `errors` naming
+        the field: `slug` (`slug_invalid`, `slug_reserved`, `slug_taken`: held
+        now or ever by any restaurant, D-02), `kind` (`kind_invalid`),
+        `display_name` (`display_name_invalid`), `assigned_to`
+        (`assignee_invalid`: not an active team member who holds
+        `restaurants.access_all`) and each contact field (`invalid`).
+      tags: [restaurants]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestaurantCreateRequest"
+      responses:
+        "201":
+          description: The restaurant is created.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, slug, version]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  slug:
+                    type: string
+                  version:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/assignees:
+    get:
+      operationId: getAdminAssignees
+      summary: List the team members a restaurant can be assigned to
+      description: |
+        Active team members who hold `restaurants.access_all` (D-40). Needs
+        `restaurants.access_all`.
+      tags: [restaurants]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The team members.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [assignees]
+                properties:
+                  assignees:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [id, full_name]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        full_name:
+                          type: string
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminRestaurant
+      summary: Read a restaurant
+      description: |
+        The restaurant with its assignee, retired slugs and contact details.
+        Needs `restaurants.access_all` and a restaurant the user's access mode
+        shows (D-08); any other restaurant is 404.
+      tags: [restaurants]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The restaurant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestaurantDetail"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: patchAdminRestaurant
+      summary: Change a restaurant's kind or assignee
+      description: |
+        `kind` and `assigned_to` (null clears it) change only when they differ;
+        a request that changes nothing returns the current `version`. A kind
+        change records `restaurant.kind_changed`, an assignee change
+        `restaurant.assignee_changed`. `display_name` is governed (D-105) and
+        refused with `field_not_editable`. Needs `restaurants.create`.
+      tags: [restaurants]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestaurantDetailsRequest"
+      responses:
+        "200":
+          description: The restaurant is changed, or was already so.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, version]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  version:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VersionConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/profile:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminRestaurantProfile
+      summary: Read a restaurant's contact details
+      description: Needs `restaurants.access_all` and a restaurant the user's access mode shows (D-08).
+      tags: [restaurants]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The contact details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactProfile"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: putAdminRestaurantProfile
+      summary: Replace a restaurant's contact details
+      description: As `PUT /api/restaurants/{rid}/profile`. Needs `restaurants.profile.edit` (Platform Owner, Menuly Admin).
+      tags: [restaurants]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ContactProfileRequest"
+      responses:
+        "200":
+          description: The details are saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VersionConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/slug:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminRestaurantSlug
+      summary: Change a restaurant's slug
+      description: |
+        Gives the restaurant a new slug and retires the old one for good (D-02):
+        it redirects permanently to the new address and no restaurant can use
+        it again, the restaurant's own included. 422 `validation` names `slug`
+        with `slug_invalid`, `slug_reserved`, `slug_taken` or `slug_unchanged`.
+        Needs `tenancy.slug.change` (Platform Owner, Menuly Admin).
+      tags: [restaurants]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [slug, version]
+              properties:
+                slug:
+                  type: string
+                  maxLength: 200
+                version:
+                  type: integer
+      responses:
+        "200":
+          description: The slug is changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [slug, version]
+                properties:
+                  slug:
+                    type: string
+                  version:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VersionConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/admin/restaurants/{rid}/ownership-transfer:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -1177,7 +1906,7 @@ components:
                   code:
                     enum: [platform_owner_minimum, already_disabled]
     VersionConflict:
-      description: "`version_conflict`: the member changed since it was read."
+      description: "`version_conflict`: the member, restaurant or contact details changed since they were read."
       content:
         application/problem+json:
           schema:
@@ -1311,6 +2040,263 @@ components:
           type: string
           minLength: 10
           maxLength: 128
+    RestaurantKind:
+      type: string
+      enum: [pilot, test, demo, internal]
+      description: Metrics filter (D-70); every report filters on `pilot` (doc 09 §4.3).
+    VersionResult:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          type: integer
+    RestaurantForMember:
+      type: object
+      additionalProperties: false
+      required: [id, display_name, slug, status, dashboard_access, public_url]
+      properties:
+        id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        slug:
+          type: string
+        status:
+          type: string
+          enum: [onboarding, active, paused, churned]
+        dashboard_access:
+          type: string
+          enum: [full, read_only, none]
+        public_url:
+          type: string
+          description: "`https://{slug}.<domain>`"
+    RestaurantSummary:
+      type: object
+      additionalProperties: false
+      required: [id, display_name, slug, kind, status, dashboard_access, assigned_to, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        slug:
+          type: string
+        kind:
+          $ref: "#/components/schemas/RestaurantKind"
+        status:
+          type: string
+          enum: [onboarding, active, paused, churned]
+        dashboard_access:
+          type: string
+          enum: [full, read_only, none]
+        assigned_to:
+          type: [string, "null"]
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    RestaurantDetail:
+      type: object
+      additionalProperties: false
+      required: [id, display_name, slug, kind, status, dashboard_access, assigned_to, created_at, assignee_name, version, public_url, slug_history, profile]
+      properties:
+        id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        slug:
+          type: string
+        kind:
+          $ref: "#/components/schemas/RestaurantKind"
+        status:
+          type: string
+          enum: [onboarding, active, paused, churned]
+        dashboard_access:
+          type: string
+          enum: [full, read_only, none]
+        assigned_to:
+          type: [string, "null"]
+          format: uuid
+        assignee_name:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+        public_url:
+          type: string
+        slug_history:
+          type: array
+          description: The retired slugs, newest first; each redirects to the current address.
+          items:
+            type: object
+            additionalProperties: false
+            required: [slug, retired_at]
+            properties:
+              slug:
+                type: string
+              retired_at:
+                type: string
+                format: date-time
+        profile:
+          $ref: "#/components/schemas/ContactProfile"
+    RestaurantCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [display_name, slug]
+      properties:
+        display_name:
+          type: string
+          maxLength: 480
+          description: At most 120 characters; set here only (D-105).
+        slug:
+          type: string
+          maxLength: 200
+        kind:
+          $ref: "#/components/schemas/RestaurantKind"
+        assigned_to:
+          type: [string, "null"]
+          format: uuid
+        owner:
+          type: object
+          description: |
+            The person invited as the Owner in the same transaction (as `POST
+            .../owner-invitation`). An address that is no email or a blank
+            name answers 422 `owner_email` or `owner_full_name` `invalid`.
+          additionalProperties: false
+          required: [email, full_name]
+          properties:
+            email:
+              type: string
+              maxLength: 320
+            full_name:
+              type: string
+              maxLength: 480
+        profile:
+          type: object
+          additionalProperties: false
+          properties:
+            phone:
+              type: [string, "null"]
+              description: Indian mobile number, `+91` and ten digits starting 6 to 9. Empty or missing is not set.
+            whatsapp:
+              type: [string, "null"]
+              description: Indian mobile number, as `phone`. Empty or missing is not set.
+            email:
+              type: [string, "null"]
+              description: A valid email address, at most 254 characters. Empty or missing is not set.
+              maxLength: 1016
+            address_line1:
+              type: [string, "null"]
+              description: At most 200 characters. Empty or missing is not set.
+              maxLength: 800
+            address_line2:
+              type: [string, "null"]
+              description: At most 200 characters. Empty or missing is not set.
+              maxLength: 800
+            locality:
+              type: [string, "null"]
+              description: At most 200 characters. Empty or missing is not set.
+              maxLength: 800
+            city:
+              type: [string, "null"]
+              description: At most 80 characters; Bengaluru when empty. Empty or missing is not set.
+              maxLength: 320
+            pincode:
+              type: [string, "null"]
+              description: Six digits, not starting with 0. Empty or missing is not set.
+            maps_url:
+              type: [string, "null"]
+              description: An `https://` link, at most 500 characters. Empty or missing is not set.
+              maxLength: 2000
+    RestaurantDetailsRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        kind:
+          $ref: "#/components/schemas/RestaurantKind"
+        assigned_to:
+          type: [string, "null"]
+          format: uuid
+          description: A missing field leaves the assignee; null clears it.
+        display_name:
+          type: string
+          description: Refused with `field_not_editable`.
+        version:
+          type: integer
+    ContactProfile:
+      type: object
+      additionalProperties: false
+      required: [phone, whatsapp, email, address_line1, address_line2, locality, city, pincode, maps_url, version]
+      properties:
+        phone:
+          type: [string, "null"]
+        whatsapp:
+          type: [string, "null"]
+        email:
+          type: [string, "null"]
+        address_line1:
+          type: [string, "null"]
+        address_line2:
+          type: [string, "null"]
+        locality:
+          type: [string, "null"]
+        city:
+          type: string
+        pincode:
+          type: [string, "null"]
+        maps_url:
+          type: [string, "null"]
+        version:
+          type: integer
+          description: 0 while no details are saved.
+    ContactProfileRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        phone:
+          type: [string, "null"]
+          description: Indian mobile number, `+91` and ten digits starting 6 to 9. Empty or missing is not set.
+        whatsapp:
+          type: [string, "null"]
+          description: Indian mobile number, as `phone`. Empty or missing is not set.
+        email:
+          type: [string, "null"]
+          description: A valid email address, at most 254 characters. Empty or missing is not set.
+          maxLength: 1016
+        address_line1:
+          type: [string, "null"]
+          description: At most 200 characters. Empty or missing is not set.
+          maxLength: 800
+        address_line2:
+          type: [string, "null"]
+          description: At most 200 characters. Empty or missing is not set.
+          maxLength: 800
+        locality:
+          type: [string, "null"]
+          description: At most 200 characters. Empty or missing is not set.
+          maxLength: 800
+        city:
+          type: [string, "null"]
+          description: At most 80 characters; Bengaluru when empty. Empty or missing is not set.
+          maxLength: 320
+        pincode:
+          type: [string, "null"]
+          description: Six digits, not starting with 0. Empty or missing is not set.
+        maps_url:
+          type: [string, "null"]
+          description: An `https://` link, at most 500 characters. Empty or missing is not set.
+          maxLength: 2000
+        version:
+          type: integer
+          description: The `version` that was read; 0 when none was saved.
     AssignableRole:
       type: string
       description: The roles an invitation or a change may name; the Owner role never.
@@ -1560,13 +2546,18 @@ components:
       type: object
       description: A session with its second factor completed, or one that needs none.
       additionalProperties: false
-      required: [user, mfa, csrf_token, memberships, internal_roles, internal_capabilities]
+      required: [user, mfa, totp_enrolled, csrf_token, memberships, internal_roles, internal_capabilities]
       properties:
         user:
           $ref: "#/components/schemas/User"
         mfa:
           type: string
           enum: [none]
+        totp_enrolled:
+          type: boolean
+          description: |
+            Whether the user has a second factor. The restaurant dashboard offers
+            two-step verification to a restaurant user who has none (D-36).
         csrf_token:
           type: string
         memberships:

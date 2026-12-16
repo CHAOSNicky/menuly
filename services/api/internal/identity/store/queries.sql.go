@@ -626,7 +626,7 @@ func (q *Queries) InvitationToken(ctx context.Context, arg InvitationTokenParams
 }
 
 const invitedMemberships = `-- name: InvitedMemberships :many
-SELECT m.id, m.restaurant_id, ro.key AS role
+SELECT m.id, m.restaurant_id, m.is_owner, ro.key AS role
 FROM restaurant_memberships m
 JOIN roles ro ON ro.id = m.role_id
 WHERE m.id = ANY ($1::uuid[]) AND m.user_id = $2 AND m.status = 'invited'
@@ -641,6 +641,7 @@ type InvitedMembershipsParams struct {
 type InvitedMembershipsRow struct {
 	ID           uuid.UUID
 	RestaurantID uuid.UUID
+	IsOwner      bool
 	Role         string
 }
 
@@ -655,7 +656,12 @@ func (q *Queries) InvitedMemberships(ctx context.Context, arg InvitedMemberships
 	var items []InvitedMembershipsRow
 	for rows.Next() {
 		var i InvitedMembershipsRow
-		if err := rows.Scan(&i.ID, &i.RestaurantID, &i.Role); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.RestaurantID,
+			&i.IsOwner,
+			&i.Role,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -831,6 +837,20 @@ func (q *Queries) ResetTokenUser(ctx context.Context, arg ResetTokenUserParams) 
 	var i ResetTokenUserRow
 	err := row.Scan(&i.UserID, &i.Kind, &i.Status)
 	return i, err
+}
+
+const restaurantHasActiveOwner = `-- name: RestaurantHasActiveOwner :one
+SELECT EXISTS (SELECT 1 FROM restaurant_memberships WHERE restaurant_id = $1 AND is_owner AND status = 'active')::boolean AS has_owner
+`
+
+// Needs app.restaurant_id set to the restaurant. The accept of an Owner
+// invitation asks this under the restaurant's member lock, so the unique
+// index one_owner_per_restaurant is never what refuses a second Owner.
+func (q *Queries) RestaurantHasActiveOwner(ctx context.Context, restaurantID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, restaurantHasActiveOwner, restaurantID)
+	var has_owner bool
+	err := row.Scan(&has_owner)
+	return has_owner, err
 }
 
 const revokeLiveSession = `-- name: RevokeLiveSession :execrows

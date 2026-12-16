@@ -40,7 +40,8 @@ test("restaurant-invitation", async ({ page }) => {
 
   await fillLogin(page, APP_ORIGIN, INVITEE, NEW_PASSWORD);
   await expectHome(page, "restaurant");
-  await expect(page).toHaveURL(`${APP_ORIGIN}/`);
+  // The only restaurant opens by itself.
+  await expect(page).toHaveURL(new RegExp(`^${APP_ORIGIN}/r/[0-9a-f-]{36}$`));
   await expectAccessible(page);
 });
 

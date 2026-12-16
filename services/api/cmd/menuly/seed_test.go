@@ -40,7 +40,9 @@ func TestSeedUsage(t *testing.T) {
 // seedState is every seeded row in a comparable form (password hashes carry a
 // random salt, so they are compared by whether they verify).
 const seedStateSQL = `SELECT coalesce(string_agg(x, E'\n' ORDER BY x), '') FROM (
-  SELECT 'r|' || id || '|' || slug || '|' || kind || '|' || status || '|' || dashboard_access || '|' || version AS x FROM restaurants
+  SELECT 'r|' || id || '|' || slug || '|' || kind || '|' || status || '|' || dashboard_access || '|' || version || '|' || coalesce(assigned_to::text, '') AS x FROM restaurants
+  UNION ALL SELECT 'h|' || restaurant_id || '|' || slug || '|' || retired_at FROM restaurant_slug_history
+  UNION ALL SELECT 'p|' || restaurant_id || '|' || city || '|' || version || '|' || updated_at FROM restaurant_profiles
   UNION ALL SELECT 'u|' || id || '|' || email || '|' || kind || '|' || status || '|' || (password_hash IS NOT NULL) || '|' || updated_at FROM users
   UNION ALL SELECT 'm|' || id || '|' || restaurant_id || '|' || user_id || '|' || role_id || '|' || is_owner || '|' || status || '|' || version FROM restaurant_memberships
   UNION ALL SELECT 'a|' || user_id || '|' || role_id FROM internal_role_assignments
@@ -98,6 +100,26 @@ func TestSeedIdempotent(t *testing.T) {
 	}
 	if n := e.count(`SELECT count(*) FROM restaurant_memberships WHERE is_owner`); n != 2 {
 		t.Errorf("owner memberships = %d, want 2", n)
+	}
+
+	if n := e.count(`SELECT count(*) FROM restaurant_slug_history h JOIN restaurants r ON r.id = h.restaurant_id WHERE h.slug = 'e2e-bistro-old' AND r.slug = 'e2e-bistro'`); n != 1 {
+		t.Errorf("retired slug e2e-bistro-old of E2E Bistro = %d rows, want 1", n)
+	}
+	if n := e.count(`SELECT count(*) FROM restaurant_slug_history`); n != 1 {
+		t.Errorf("slug history rows = %d, want 1", n)
+	}
+	if n := e.count(`SELECT count(*) FROM restaurants r JOIN internal_role_assignments a ON a.user_id = r.assigned_to JOIN roles ro ON ro.id = a.role_id
+		WHERE r.slug = 'e2e-cafe' AND ro.key = 'menuly_admin'`); n != 1 {
+		t.Errorf("E2E Cafe assigned to the Menuly Admin = %d, want 1", n)
+	}
+	if n := e.count(`SELECT count(*) FROM restaurants WHERE assigned_to IS NOT NULL`); n != 1 {
+		t.Errorf("restaurants with an assignee = %d, want 1 (E2E Bistro stays unassigned)", n)
+	}
+	if n := e.count(`SELECT count(*) FROM restaurant_profiles p JOIN restaurants r ON r.id = p.restaurant_id WHERE r.slug IN ('e2e-cafe', 'e2e-bistro')`); n != 2 {
+		t.Errorf("profiles of the seeded restaurants = %d, want 2", n)
+	}
+	if n := e.count(`SELECT count(*) FROM restaurant_profiles`); n != 2 {
+		t.Errorf("profiles = %d, want 2", n)
 	}
 
 	rows, err := e.d.Admin.Query(context.Background(), `SELECT password_hash FROM users`)

@@ -38,6 +38,7 @@ var restaurantFull = []Capability{
 	MembersManage,
 	BillingStatusView,
 	AuditRestaurantView,
+	ProfileContactsEdit,
 }
 
 // menulyAdmin is the Menuly Admin column of doc 04 §6.1: every fast update and
@@ -48,6 +49,7 @@ var restaurantFull = []Capability{
 var menulyAdmin = []Capability{
 	RestaurantsAccessAll,
 	RestaurantsCreate,
+	RestaurantsProfileEdit,
 	TenancySlugChange,
 	RestaurantsDraftEdit,
 	RestaurantsPriceUpdate,

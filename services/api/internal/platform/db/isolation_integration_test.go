@@ -173,10 +173,16 @@ func TestTenantCannotWriteOtherRestaurantsEvents(t *testing.T) {
 	}
 
 	err = db.InTenantTx(ctx, d.Pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE restaurants SET display_name = 'x'`)
+		_, err := tx.Exec(ctx, `UPDATE restaurants SET status = 'active'`)
 		return err
 	})
-	wantState(t, err, "42501") // no UPDATE grant
+	wantState(t, err, "42501") // no UPDATE grant on status (migration 00008 grants only slug, kind, assigned_to, updated_at, version)
+
+	err = db.InTenantTx(ctx, d.Pools.Tenant, db.Scope{RestaurantID: restA}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE restaurants SET display_name = 'Renamed'`)
+		return err
+	})
+	wantState(t, err, "42501") // the display name changes only with approval (D-105 (b), T10)
 
 	// A tenant transaction may write a platform event (NULL restaurant, policy
 	// platform_insert), never another restaurant's (TestTenantInsertsPlatformEvent).

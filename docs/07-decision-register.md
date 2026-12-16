@@ -1,6 +1,6 @@
 # 07 — Decision Register
 
-**Last updated:** 2026-12-15.
+**Last updated:** 2026-12-16.
 
 **This register is the authoritative source for decision status.** Every other document, including the overview in `00-handover.md`, must match it; where they differ, this register wins.
 
@@ -36,6 +36,7 @@
 | D-102 | **Password reset emails** (founder, 2026-12-15): at most 3 password reset emails per hour per account; further requests in that hour answer as usual and send nothing. | Confirmed |
 | D-103 | **Email language** (founder, 2026-12-15): every email Menuly sends (invitations, password resets and later emails) is in English only; the dashboards stay in English and Kannada (D-28). | Confirmed |
 | D-104 | **Kannada dashboard strings** (founder, 2026-12-15): Claude writes the Kannada dashboard strings as part of each task; no founder review is needed. Dashboards stay English and Kannada (D-28). | Confirmed |
+| D-105 | **Restaurant setup details** (founder, 2026-12-16). **(a)** The Platform Owner and Menuly Admin set a restaurant's `kind` (`pilot`, `test`, `demo`, `internal`; default `test`) at creation and change it later, under `restaurants.create`; no separate capability; each change records `restaurant.kind_changed`. **(b)** The restaurant's display name is governed like branding (D-10): the Menuly team sets it at creation; its later change needs Owner or Manager approval and is built with branding in T10. **(c)** A restaurant's phone and WhatsApp numbers are Indian mobile numbers only (`+91`, then ten digits starting with 6 to 9); the dashboard forms take ten digits and add `+91`. **(d)** Owners and Managers edit their restaurant's contact details, address and maps link (D-44 basic fields) under the restaurant capability `profile.contacts.edit`; the Platform Owner and Menuly Admin do the same under the internal capability `restaurants.profile.edit` (D-101 (c)) | Confirmed |
 
 ### 1.2 Technology, infrastructure and operations
 

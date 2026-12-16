@@ -26,7 +26,11 @@ const seedPassword = "CHANGE_ME_E2E_PASSWORD"
 
 var errSeedRefused = errors.New("seed refused: MENULY_ENV must be local or test")
 
-type seedRestaurant struct{ slug, name string }
+type seedRestaurant struct {
+	slug, name string
+	retired    []string // slugs the restaurant held before (the host check redirects them)
+	assignee   string   // email of the internal user it is assigned to (D-40); empty for none
+}
 
 type seedUser struct {
 	email, name string
@@ -36,8 +40,8 @@ type seedUser struct {
 }
 
 var seedRestaurants = []seedRestaurant{
-	{"e2e-cafe", "E2E Cafe"},
-	{"e2e-bistro", "E2E Bistro"},
+	{slug: "e2e-cafe", name: "E2E Cafe", assignee: "admin@example.test"},
+	{slug: "e2e-bistro", name: "E2E Bistro", retired: []string{"e2e-bistro-old"}},
 }
 
 // seedUsers: two Platform Owners satisfy D-50. Internal users get no second
@@ -92,6 +96,11 @@ func seed(ctx context.Context, cfg config.Config, args []string, out io.Writer) 
 				return err
 			}
 		}
+		for _, r := range seedRestaurants {
+			if err := seedRestaurantDetails(ctx, tx, r, rids[r.slug]); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -132,6 +141,27 @@ func seedRestaurantRow(ctx context.Context, tx pgx.Tx, r seedRestaurant) (uuid.U
 		return uuid.Nil, fmt.Errorf("insert restaurant: %w", err)
 	}
 	return id, nil
+}
+
+// seedRestaurantDetails adds what the dashboards and the host check read: the
+// retired slugs, the assignee (only while none is set) and an empty profile.
+// Each is created only when missing, so a second run changes nothing.
+func seedRestaurantDetails(ctx context.Context, tx pgx.Tx, r seedRestaurant, rid uuid.UUID) error {
+	for _, old := range r.retired {
+		if _, err := tx.Exec(ctx, `INSERT INTO restaurant_slug_history (restaurant_id, slug) VALUES ($1, $2) ON CONFLICT DO NOTHING`, rid, old); err != nil {
+			return fmt.Errorf("insert retired slug %s: %w", old, err)
+		}
+	}
+	if r.assignee != "" {
+		if _, err := tx.Exec(ctx, `UPDATE restaurants SET assigned_to = u.id FROM users u
+			WHERE restaurants.id = $1 AND restaurants.assigned_to IS NULL AND u.email = $2 AND u.kind = 'internal'`, rid, r.assignee); err != nil {
+			return fmt.Errorf("assign restaurant: %w", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO restaurant_profiles (restaurant_id) VALUES ($1) ON CONFLICT DO NOTHING`, rid); err != nil {
+		return fmt.Errorf("insert profile: %w", err)
+	}
+	return nil
 }
 
 // seedUserRow creates an active user with the placeholder password and the

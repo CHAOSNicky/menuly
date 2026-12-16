@@ -40,7 +40,6 @@ release is deployed yet. Of the validation gates only V1 is passed.
 | `/etc/menuly/api.env`                               | The API's settings and keys, rendered from SSM by `menuly-env` (root:root 0600)      |
 | `/etc/menuly/worker.env`                            | The worker's settings only: no `session-key`, no `totp-key` (root:root 0600)         |
 | `/etc/menuly/migrate.env`                           | `MENULY_ENV`, `DATABASE_URL`, `MENULY_DOMAIN` for `migrate up` and `event` (0600)    |
-| `/etc/menuly/menuly.env`                            | Copy of `api.env` for a manual redeploy of the T4 release (root:root 0600)           |
 | `/var/lib/menuly/media`                             | Copy of `s3://<bucket>/media/published/`, served by Caddy under `/media/`            |
 
 ## Checks (no AWS access)
@@ -276,11 +275,13 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   domain. It answers only when the request's `Host` is a loopback address
   (Caddy's `ask` request carries `127.0.0.1:8080`), and Caddy never proxies
   `/internal/*` from outside.
-- T12 adds `GET /internal/host-check` (Caddy `forward_auth` before the
-  public-menu app on `{slug}.` hosts): `200` for a current slug, `301` with
+- `GET /internal/host-check` (Caddy `forward_auth` before the public-menu app
+  on `{slug}.` hosts): `200` for a current slug, `301` with
   `Location: https://<new-slug>.<domain><X-Menuly-Original-URI>` for a retired
-  slug (D-02), `404` otherwise. Until it exists, restaurant hosts return the
-  `forward_auth` error.
+  slug (D-02), `404` otherwise. It answers only a loopback peer that carries a
+  restaurant `Host`; Caddy never proxies `/internal/*` from outside, and
+  `make infra-check` fails when a site of the instance or the dev Caddyfile
+  would. The public menu behind it is T12.
 - The API's graceful-shutdown deadline is 10 s, below the unit's
   `TimeoutStopSec=30`, so a deploy restart stays short.
 - **Database roles and peer authentication (D-95).** The database accepts
@@ -296,9 +297,12 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   | `menuly-worker`  | the worker                   | `app_platform`             |
   | `menuly-migrate` | `menuly migrate up` (deploy) | `app_migrator`             |
 
-  The API and `release.deployed` do not use `app_platform`, but the
-  `pg_ident.conf` mapping `menuly` to `app_platform` stays in this release
-  (expand); it is removed in the first release after T5 (contract).
+  The `pg_ident.conf` has no line mapping `menuly` to `app_platform` (D-75
+  contract): the API and `release.deployed` cannot open it, whatever the code
+  asks for. `menuly-deploy` runs `menuly-env`, which deletes a leftover
+  `/etc/menuly/menuly.env` (the T4 release's copy of `api.env`). A release from
+  before T5 (which opened `app_platform` in the API) cannot run on this
+  instance: the switch-back target is the T5 release or later.
 
   `menuly-worker` and `menuly-migrate` are system users in the group `menuly`
   (the media directory is group-writable). systemd reads each unit's env file
@@ -324,7 +328,7 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   gets 200 for a restaurant host and 404 for an unknown one, and that the
   deploy log shows the `release.deployed` line.
 - Application keys live under `/menuly/production/app/` in SSM; each becomes
-  `MENULY_<NAME>` in `/etc/menuly/api.env` (and `menuly.env`). The worker's
+  `MENULY_<NAME>` in `/etc/menuly/api.env`. The worker's
   file takes only the parameters on the allow-list in `menuly-env`
   (`mail-from`); a new setting for the worker is added to that list.
   OpenTofu creates `session-key` and `totp-key` write-only.

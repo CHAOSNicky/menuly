@@ -46,6 +46,14 @@ func TestRegisteredEvents(t *testing.T) {
 		"user.invitation_expired":      ClassAudit,
 		"user.invite_suppressed":       ClassLog,
 		"internal.restaurant_accessed": ClassAudit,
+		// T6 Task 4 (doc 09 §4.4)
+		"restaurant.created":          ClassAudit,
+		"restaurant.kind_changed":     ClassAudit,
+		"restaurant.slug_changed":     ClassAudit,
+		"restaurant.assignee_changed": ClassAudit,
+		"profile.updated":             ClassAudit,
+		// T6 Task 5 (doc 09 §4.8)
+		"public.host_not_found": ClassLog,
 	}
 	got := map[string]Class{}
 	var names []string

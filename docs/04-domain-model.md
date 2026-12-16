@@ -146,8 +146,9 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Capability | Platform Owner | Menuly Admin | Photographer | Support |
 |---|:-:|:-:|:-:|:-:|
 | Access all restaurants (D-08) | ✓ | ✓ | assigned jobs only | ✓ (read) |
-| Create restaurants, invite owners | ✓ | ✓ | ✗ | ✗ |
+| Create restaurants, set their kind (D-105) and assignee (D-40, **[R]**), invite owners | ✓ | ✓ | ✗ | ✗ |
 | Create and change slugs (D-02) | ✓ | ✓ | ✗ | ✗ |
+| Edit a restaurant's contact details, address and maps link (basic fields, D-44, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Manage internal users, roles, 2FA resets and recovery (D-50) | ✓ | ✗ | ✗ | ✗ |
 | Templates, vocabularies, plans, platform settings | ✓ | [R] not granted | ✗ | ✗ |
 | Edit item drafts, categories, structure | ✓ | ✓ | ✗ | ✗ |
@@ -202,6 +203,7 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Choose dashboard UI language (English / Kannada, D-28): a per-user setting of every signed-in user, internal users included, not a capability (D-101) | ✓ | ✓ | ✓ |
 | Download QR | ✓ | ✓ | ✓ |
 | Manage members (invite, change roles, remove; never the Owner, D-41) | ✓ | ✓ | ✗ |
+| Edit contact details, address and maps link (basic fields, D-44) | ✓ | ✓ | ✗ |
 | View trial/subscription status | ✓ | ✓ | ✗ |
 | View restaurant audit history | ✓ | ✓ | ✗ |
 | Publish | — | — | — (internal only, D-13) |
@@ -236,6 +238,7 @@ Invariants: exactly one Owner per restaurant; a Manager cannot remove, demote or
 22. A restaurant user with an enrolled TOTP factor has no session with access to restaurant endpoints before the second factor is verified (D-36).
 23. Every photo version has a source (`restaurant_original`, `menuly_original` or `ai_generated`); the public snapshot never carries it, so no AI label appears on the public menu (D-99).
 24. An `ai_generated` photo version is submitted only with its AI integrity checklist complete: matches the dish description, no ingredient the dish does not contain, closely resembles the actual dish (D-99).
+25. An Owner invitation never makes a second Owner: it is refused when an active Owner exists, when it is sent and again when it is accepted (the accept takes the restaurant's member lock; the unique index is the last guard, never the one that fires). At most one Owner invitation is pending per restaurant.
 
 ## 8. Domain events
 The authoritative event catalogue is [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §4.

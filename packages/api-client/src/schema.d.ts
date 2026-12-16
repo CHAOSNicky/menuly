@@ -76,6 +76,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/host-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Caddy's check of a restaurant host
+         * @description Caddy's `forward_auth` calls this for every request to a restaurant
+         *     host (`<slug>.<domain>`), with the visitor's `Host` and the original
+         *     request URI in `X-Menuly-Original-URI`. 200 for a current slug (Caddy
+         *     serves the menu); 301 with `Location: https://<current slug>.<domain><path>`
+         *     for a retired slug, which Caddy returns to the visitor (D-02: the old
+         *     address redirects permanently); 404 for a slug no restaurant ever had
+         *     and for a `Host` that is no restaurant host (`app`, `admin`, the bare
+         *     domain, nested labels, other domains); 503 when the lookup fails. The
+         *     path of a redirect starts with a single `/` and holds only printable
+         *     ASCII, otherwise it is `/`; a port in the `Host` is kept (local
+         *     development). Answered only to a loopback peer; any other caller gets
+         *     404, so the path is never reachable through Caddy. No answer is cached.
+         */
+        get: operations["getInternalHostCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -428,6 +459,317 @@ export interface paths {
         patch: operations["patchRestaurantMember"];
         trace?: never;
     };
+    "/api/admin/restaurants/{rid}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the members
+         * @description The active and invited members with their role. Needs `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+         *     `version` is what a change must send back.
+         */
+        get: operations["getAdminRestaurantMembers"];
+        put?: never;
+        /**
+         * Invite a member
+         * @description Invites a person as a Manager or Staff; the Owner role is never
+         *     invited (400). The worker emails a link valid for 7 days (D-100),
+         *     English then Kannada, with the token in the fragment. Inviting a person
+         *     who is already invited or was removed sends a new link and ends the
+         *     earlier one. An email that belongs to an internal or a disabled user is
+         *     answered exactly like a successful invitation (201, fresh random IDs,
+         *     the usual `expires_at`), but nothing is created or queued, so the
+         *     response itself does not reveal such accounts. The outcome is not
+         *     fully hidden: the member list never shows the invitee and the returned
+         *     membership ID answers 404 on the member endpoints. The list shows the
+         *     `full_name` typed here until the person accepts. Needs
+         *     `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+         */
+        post: operations["postAdminRestaurantMembers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/members/{mid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The membership ID. */
+                mid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a member
+         * @description Ends the membership; the user's sessions for this restaurant stop
+         *     working at their next request, and a pending invitation link dies.
+         *     Removing the active Owner is refused with 403 `owner_protected`; a
+         *     pending Owner invitation (an invited membership with the Owner flag)
+         *     is ended and loses the flag, for example one left behind once another
+         *     Owner became active. Records `membership.removed`. Needs
+         *     `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+         */
+        delete: operations["deleteAdminRestaurantMember"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a member's role
+         * @description Moves a member between Manager and Staff. `owner` is refused (400); a
+         *     change to the Owner's membership is refused with 403 `owner_protected`,
+         *     whoever asks. A stale `version` is a 409 `version_conflict`. A change to
+         *     the member's current role succeeds without a change: no event, no new
+         *     version, and the answer carries the current `version`. Needs
+         *     `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+         */
+        patch: operations["patchAdminRestaurantMember"];
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/owner-invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite the restaurant's Owner
+         * @description Invites a person as the Owner: an invited membership with the Owner
+         *     role, and an email with a link valid for 7 days (D-100). 409
+         *     `owner_exists` while the restaurant has an active Owner (checked
+         *     first, whoever the email belongs to); 409 `already_member` when the
+         *     person is an active member (ownership moves only by transfer). A
+         *     pending Owner invitation of the same person starts a new link and ends
+         *     the earlier one; one of another person is replaced. An email that
+         *     belongs to an internal or a disabled user is answered exactly like a
+         *     successful invitation (201, fresh random IDs, the usual `expires_at`)
+         *     and writes nothing, as for a member invitation. Needs
+         *     `restaurants.create` and a restaurant the user's access mode shows
+         *     (D-08).
+         */
+        post: operations["postAdminRestaurantOwnerInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the restaurant the user has open
+         * @description The restaurant's name, status, dashboard access and public address
+         *     (`https://{slug}.<domain>`). Needs `dashboard.view`; a user without an
+         *     active membership gets 404.
+         */
+        get: operations["getRestaurant"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the contact details
+         * @description Phone, WhatsApp, email, address and maps link (D-44 basic fields).
+         *     `version` is 0 while none is saved. Needs `dashboard.view`.
+         */
+        get: operations["getRestaurantProfile"];
+        /**
+         * Replace the contact details
+         * @description Replaces every field: a field that is missing or empty is cleared. A
+         *     save that changes nothing returns the current `version` and records no
+         *     event. `profile.updated` names the changed fields, never a value.
+         *     Needs `profile.contacts.edit` (Owner, Manager).
+         */
+        put: operations["putRestaurantProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List restaurants
+         * @description One page of the restaurants the user's access mode shows (D-08), newest
+         *     first, 50 to a page. `next_cursor` is null on the last page. Needs
+         *     `restaurants.access_all`.
+         */
+        get: operations["getAdminRestaurants"];
+        put?: never;
+        /**
+         * Create a restaurant
+         * @description Creates the restaurant with its contact details in one transaction.
+         *     Needs `restaurants.create` and `tenancy.slug.change` (Platform Owner,
+         *     Menuly Admin). The slug is trimmed and lower-cased; `kind` defaults to
+         *     `test`. A rule that fails answers 422 `validation` with `errors` naming
+         *     the field: `slug` (`slug_invalid`, `slug_reserved`, `slug_taken`: held
+         *     now or ever by any restaurant, D-02), `kind` (`kind_invalid`),
+         *     `display_name` (`display_name_invalid`), `assigned_to`
+         *     (`assignee_invalid`: not an active team member who holds
+         *     `restaurants.access_all`) and each contact field (`invalid`).
+         */
+        post: operations["postAdminRestaurants"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the team members a restaurant can be assigned to
+         * @description Active team members who hold `restaurants.access_all` (D-40). Needs
+         *     `restaurants.access_all`.
+         */
+        get: operations["getAdminAssignees"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a restaurant
+         * @description The restaurant with its assignee, retired slugs and contact details.
+         *     Needs `restaurants.access_all` and a restaurant the user's access mode
+         *     shows (D-08); any other restaurant is 404.
+         */
+        get: operations["getAdminRestaurant"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a restaurant's kind or assignee
+         * @description `kind` and `assigned_to` (null clears it) change only when they differ;
+         *     a request that changes nothing returns the current `version`. A kind
+         *     change records `restaurant.kind_changed`, an assignee change
+         *     `restaurant.assignee_changed`. `display_name` is governed (D-105) and
+         *     refused with `field_not_editable`. Needs `restaurants.create`.
+         */
+        patch: operations["patchAdminRestaurant"];
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a restaurant's contact details
+         * @description Needs `restaurants.access_all` and a restaurant the user's access mode shows (D-08).
+         */
+        get: operations["getAdminRestaurantProfile"];
+        /**
+         * Replace a restaurant's contact details
+         * @description As `PUT /api/restaurants/{rid}/profile`. Needs `restaurants.profile.edit` (Platform Owner, Menuly Admin).
+         */
+        put: operations["putAdminRestaurantProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/slug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change a restaurant's slug
+         * @description Gives the restaurant a new slug and retires the old one for good (D-02):
+         *     it redirects permanently to the new address and no restaurant can use
+         *     it again, the restaurant's own included. 422 `validation` names `slug`
+         *     with `slug_invalid`, `slug_reserved`, `slug_taken` or `slug_unchanged`.
+         *     Needs `tenancy.slug.change` (Platform Owner, Menuly Admin).
+         */
+        post: operations["postAdminRestaurantSlug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/restaurants/{rid}/ownership-transfer": {
         parameters: {
             query?: never;
@@ -614,6 +956,149 @@ export interface components {
             password: string;
         };
         /**
+         * @description Metrics filter (D-70); every report filters on `pilot` (doc 09 §4.3).
+         * @enum {string}
+         */
+        RestaurantKind: "pilot" | "test" | "demo" | "internal";
+        VersionResult: {
+            version: number;
+        };
+        RestaurantForMember: {
+            /** Format: uuid */
+            id: string;
+            display_name: string;
+            slug: string;
+            /** @enum {string} */
+            status: "onboarding" | "active" | "paused" | "churned";
+            /** @enum {string} */
+            dashboard_access: "full" | "read_only" | "none";
+            /** @description `https://{slug}.<domain>` */
+            public_url: string;
+        };
+        RestaurantSummary: {
+            /** Format: uuid */
+            id: string;
+            display_name: string;
+            slug: string;
+            kind: components["schemas"]["RestaurantKind"];
+            /** @enum {string} */
+            status: "onboarding" | "active" | "paused" | "churned";
+            /** @enum {string} */
+            dashboard_access: "full" | "read_only" | "none";
+            /** Format: uuid */
+            assigned_to: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        RestaurantDetail: {
+            /** Format: uuid */
+            id: string;
+            display_name: string;
+            slug: string;
+            kind: components["schemas"]["RestaurantKind"];
+            /** @enum {string} */
+            status: "onboarding" | "active" | "paused" | "churned";
+            /** @enum {string} */
+            dashboard_access: "full" | "read_only" | "none";
+            /** Format: uuid */
+            assigned_to: string | null;
+            assignee_name: string | null;
+            /** Format: date-time */
+            created_at: string;
+            version: number;
+            public_url: string;
+            /** @description The retired slugs, newest first; each redirects to the current address. */
+            slug_history: {
+                slug: string;
+                /** Format: date-time */
+                retired_at: string;
+            }[];
+            profile: components["schemas"]["ContactProfile"];
+        };
+        RestaurantCreateRequest: {
+            /** @description At most 120 characters; set here only (D-105). */
+            display_name: string;
+            slug: string;
+            kind?: components["schemas"]["RestaurantKind"];
+            /** Format: uuid */
+            assigned_to?: string | null;
+            /**
+             * @description The person invited as the Owner in the same transaction (as `POST
+             *     .../owner-invitation`). An address that is no email or a blank
+             *     name answers 422 `owner_email` or `owner_full_name` `invalid`.
+             */
+            owner?: {
+                email: string;
+                full_name: string;
+            };
+            profile?: {
+                /** @description Indian mobile number, `+91` and ten digits starting 6 to 9. Empty or missing is not set. */
+                phone?: string | null;
+                /** @description Indian mobile number, as `phone`. Empty or missing is not set. */
+                whatsapp?: string | null;
+                /** @description A valid email address, at most 254 characters. Empty or missing is not set. */
+                email?: string | null;
+                /** @description At most 200 characters. Empty or missing is not set. */
+                address_line1?: string | null;
+                /** @description At most 200 characters. Empty or missing is not set. */
+                address_line2?: string | null;
+                /** @description At most 200 characters. Empty or missing is not set. */
+                locality?: string | null;
+                /** @description At most 80 characters; Bengaluru when empty. Empty or missing is not set. */
+                city?: string | null;
+                /** @description Six digits, not starting with 0. Empty or missing is not set. */
+                pincode?: string | null;
+                /** @description An `https://` link, at most 500 characters. Empty or missing is not set. */
+                maps_url?: string | null;
+            };
+        };
+        RestaurantDetailsRequest: {
+            kind?: components["schemas"]["RestaurantKind"];
+            /**
+             * Format: uuid
+             * @description A missing field leaves the assignee; null clears it.
+             */
+            assigned_to?: string | null;
+            /** @description Refused with `field_not_editable`. */
+            display_name?: string;
+            version: number;
+        };
+        ContactProfile: {
+            phone: string | null;
+            whatsapp: string | null;
+            email: string | null;
+            address_line1: string | null;
+            address_line2: string | null;
+            locality: string | null;
+            city: string;
+            pincode: string | null;
+            maps_url: string | null;
+            /** @description 0 while no details are saved. */
+            version: number;
+        };
+        ContactProfileRequest: {
+            /** @description Indian mobile number, `+91` and ten digits starting 6 to 9. Empty or missing is not set. */
+            phone?: string | null;
+            /** @description Indian mobile number, as `phone`. Empty or missing is not set. */
+            whatsapp?: string | null;
+            /** @description A valid email address, at most 254 characters. Empty or missing is not set. */
+            email?: string | null;
+            /** @description At most 200 characters. Empty or missing is not set. */
+            address_line1?: string | null;
+            /** @description At most 200 characters. Empty or missing is not set. */
+            address_line2?: string | null;
+            /** @description At most 200 characters. Empty or missing is not set. */
+            locality?: string | null;
+            /** @description At most 80 characters; Bengaluru when empty. Empty or missing is not set. */
+            city?: string | null;
+            /** @description Six digits, not starting with 0. Empty or missing is not set. */
+            pincode?: string | null;
+            /** @description An `https://` link, at most 500 characters. Empty or missing is not set. */
+            maps_url?: string | null;
+            /** @description The `version` that was read; 0 when none was saved. */
+            version: number;
+        };
+        /**
          * @description The roles an invitation or a change may name; the Owner role never.
          * @enum {string}
          */
@@ -747,6 +1232,11 @@ export interface components {
             user: components["schemas"]["User"];
             /** @enum {string} */
             mfa: "none";
+            /**
+             * @description Whether the user has a second factor. The restaurant dashboard offers
+             *     two-step verification to a restaurant user who has none (D-36).
+             */
+            totp_enrolled: boolean;
             csrf_token: string;
             memberships: components["schemas"]["Membership"][];
             internal_roles: string[];
@@ -917,7 +1407,7 @@ export interface components {
                 };
             };
         };
-        /** @description `version_conflict`: the member changed since it was read. */
+        /** @description `version_conflict`: the member, restaurant or contact details changed since they were read. */
         VersionConflict: {
             headers: {
                 [name: string]: unknown;
@@ -1077,6 +1567,54 @@ export interface operations {
                 content?: never;
             };
             /** @description The host is not a restaurant host. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The lookup failed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getInternalHostCheck: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The path and query of the visitor's request. */
+                "X-Menuly-Original-URI"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The slug is current. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The slug is retired; the visitor goes to the current address. */
+            301: {
+                headers: {
+                    /** @description `https://<current slug>.<domain>` and the original path. */
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a restaurant host, a slug no restaurant ever had, or a caller that is not on the instance. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1531,6 +2069,23 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /**
+             * @description `owner_exists`: the invitation makes the person the restaurant's Owner
+             *     and the restaurant has an active Owner now (a transfer, an earlier
+             *     accept). Nothing changes: the membership stays invited and the token
+             *     unused, and the answer is not a failed attempt.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "owner_exists";
+                    };
+                };
+            };
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Busy"];
@@ -1679,6 +2234,562 @@ export interface operations {
             403: components["responses"]["MemberForbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["VersionConflict"];
+        };
+    };
+    getAdminRestaurantMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The members, the Owner first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        members: components["schemas"]["Member"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postAdminRestaurantMembers: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description The invitation is created and its email queued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInvitation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `already_member`: the person is an active member. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "already_member";
+                    };
+                };
+            };
+        };
+    };
+    deleteAdminRestaurantMember: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The membership ID. */
+                mid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member is removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["MemberForbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    patchAdminRestaurantMember: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The membership ID. */
+                mid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description The role is changed; `version` is the new version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        role: components["schemas"]["AssignableRole"];
+                        version: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["MemberForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["VersionConflict"];
+        };
+    };
+    postAdminRestaurantOwnerInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                    full_name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The invitation is created and its email queued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInvitation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /**
+             * @description `owner_exists`: the restaurant has an active Owner; `already_member`:
+             *     the person is an active member.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "owner_exists" | "already_member";
+                    };
+                };
+            };
+        };
+    };
+    getRestaurant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The restaurant. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestaurantForMember"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getRestaurantProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The contact details. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactProfile"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putRestaurantProfile: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description The details are saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["VersionConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getAdminRestaurants: {
+        parameters: {
+            query?: {
+                kind?: components["schemas"]["RestaurantKind"];
+                /** @description `me`, `none` or a team member's user ID. */
+                assignee?: string;
+                /** @description Part of the name or the slug, case-insensitive; at most 100 characters. */
+                q?: string;
+                /** @description The `next_cursor` of the page before. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        restaurants: components["schemas"]["RestaurantSummary"][];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postAdminRestaurants: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestaurantCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The restaurant is created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        slug: string;
+                        version: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getAdminAssignees: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The team members. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        assignees: {
+                            /** Format: uuid */
+                            id: string;
+                            full_name: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminRestaurant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The restaurant. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RestaurantDetail"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    patchAdminRestaurant: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestaurantDetailsRequest"];
+            };
+        };
+        responses: {
+            /** @description The restaurant is changed, or was already so. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        version: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["VersionConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getAdminRestaurantProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The contact details. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactProfile"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putAdminRestaurantProfile: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContactProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description The details are saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["VersionConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postAdminRestaurantSlug: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    slug: string;
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The slug is changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        slug: string;
+                        version: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["VersionConflict"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     postAdminOwnershipTransfer: {

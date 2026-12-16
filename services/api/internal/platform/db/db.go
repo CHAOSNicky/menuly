@@ -88,6 +88,10 @@ type Scope struct {
 // unknown value.
 var ErrEmptyScope = errors.New("db: tenant transaction needs a restaurant or a user")
 
+// ErrNoRestaurant is returned by InRestaurantTx for a scope without a
+// restaurant.
+var ErrNoRestaurant = errors.New("db: restaurant transaction needs a restaurant")
+
 // Beginner is the part of a pool that InTx needs.
 type Beginner interface {
 	BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error)
@@ -139,6 +143,17 @@ func InTenantTx(ctx context.Context, pool Beginner, scope Scope, fn func(pgx.Tx)
 		}
 		return fn(tx)
 	})
+}
+
+// InRestaurantTx is InTenantTx for a store that reads or writes a
+// restaurant's data: the scope must name the restaurant, otherwise it returns
+// ErrNoRestaurant and fn is not called. RLS would fail closed on a missing
+// restaurant; this makes the mistake loud (t7-4).
+func InRestaurantTx(ctx context.Context, pool Beginner, scope Scope, fn func(pgx.Tx) error) error {
+	if scope.RestaurantID == uuid.Nil {
+		return ErrNoRestaurant
+	}
+	return InTenantTx(ctx, pool, scope, fn)
 }
 
 func uuidOrEmpty(id uuid.UUID) string {

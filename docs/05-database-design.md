@@ -29,7 +29,8 @@
 -- users to them (pg_ident.conf). Locally and in CI they get the password of DATABASE_URL.
 -- app_migrator: owns all objects; used only by `menuly migrate up`
 -- app_tenant:   RLS enforced, used for tenant-scoped requests
--- app_platform: BYPASSRLS, used only by the worker and the `menuly admin` commands (never by the API or the public read path)
+-- app_platform: BYPASSRLS, used only by the worker and the `menuly admin` commands (never by the API or the public read path;
+--               no peer mapping lets the API's operating-system user open it, D-75)
 -- app_public:   public read path only [R]; no BYPASSRLS; SELECT on the allow-listed columns of
 --               restaurants, restaurant_slug_history, qr_codes and public_snapshots, with RLS policies (§3.8)
 -- app_readonly: SELECT on every table except users.password_hash (and the secret identity tables, §3.1) for
@@ -66,6 +67,7 @@ The API opens a transaction per request and runs `SET LOCAL app.restaurant_id = 
 | `self_read` (SELECT, `app_tenant`) | `internal_restaurant_assignments` | `user_id = app_current_user()` |
 | `member_read` (SELECT, `app_tenant`) | `restaurants` | restaurants where the user has an `active` membership |
 | `internal_read` (SELECT, `app_tenant`) | `restaurants` | `app_internal_user_sees(id)` |
+| `internal_read` (SELECT, `app_tenant`) | `restaurant_slug_history`, `restaurant_profiles` | `app_internal_user_sees(restaurant_id)` |
 
 `app_internal_user_sees(rid uuid)` (`STABLE`, `SECURITY INVOKER`) returns true when `app.internal_access` is `all_restaurants`, or when it is `assigned_restaurants` and `internal_restaurant_assignments` holds `(app_current_user(), rid)`; otherwise false. The access middleware sets `app.internal_access` only after loading an internal user's session with completed TOTP and only when the user holds `restaurants.access_all`. Policies of one table are permissive and combine with OR, so these add to `tenant_isolation`. A CI check (`rlscheck`) asserts every table with a `restaurant_id` column, and `restaurants`, has RLS enabled and forced, a policy, and the `migrator_all` policy.
 
@@ -210,15 +212,25 @@ CREATE TABLE restaurants (
 );
 -- Tenant root: RLS policy uses id = app_current_restaurant(). A trigger rejects changing first_published_at once set.
 -- The built table holds id, slug, display_name, kind, status, created_at, updated_at and version, plus
--- dashboard_access, dashboard_access_reason, churned_at, churn_reason and the three table checks above; the
--- other columns and the triggers are added by expand migrations in T6.
+-- dashboard_access, dashboard_access_reason, churned_at, churn_reason, assigned_to and created_by and the
+-- three table checks above; each other column is added by an expand migration in the step that first uses it.
 -- Policies for app_tenant: tenant_isolation (id = app_current_restaurant()), member_read and internal_read (§2).
+-- Grants for app_tenant: SELECT; INSERT on (id, slug, display_name, kind, assigned_to, created_by); UPDATE on
+-- (slug, kind, assigned_to, updated_at, version). Never status or dashboard_access: the trial and billing steps
+-- change those; display_name changes only with approval (D-105 (b)), which adds its grant.
+-- Trigger restaurants_slug_rules (BEFORE INSERT or UPDATE OF slug) rejects a slug in reserved_slugs
+-- ('slug_reserved') and a slug that is in restaurant_slug_history or held by another restaurant ('slug_taken').
 
 CREATE TABLE reserved_slugs (slug text PRIMARY KEY, reason text);   -- seeded from doc 03 §4
 
 -- D-02 [C]: a slug is never reused. A trigger on restaurants (insert/slug update) rejects any slug present in
 -- restaurant_slug_history, and a trigger on restaurant_slug_history rejects a slug used by another restaurant.
--- Slug changes are made only by Menuly Admin (capability tenancy.slug.change) and audited (restaurant.slug_changed).
+-- Both trigger functions take pg_advisory_xact_lock on the slug first, so two transactions that claim or retire
+-- one slug run one after the other, and they are SECURITY DEFINER (owned by app_migrator) so they see every
+-- restaurant's rows. In a restaurant transaction the history trigger also requires the retired slug to be that
+-- restaurant's current slug ('slug_taken' otherwise), so a tenant never retires an unheld or reserved slug.
+-- app_tenant has SELECT on reserved_slugs and INSERT on restaurant_slug_history.
+-- Slug changes need the capability tenancy.slug.change and are audited (restaurant.slug_changed).
 CREATE TABLE restaurant_slug_history (           -- old slugs redirect permanently (301) to the current slug; never reused (D-02)
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
   slug          text NOT NULL UNIQUE,
@@ -262,12 +274,16 @@ CREATE TABLE restaurant_profiles (               -- classification of these fiel
   city          text NOT NULL DEFAULT 'Bengaluru',
   pincode       text CHECK (pincode ~ '^[1-9][0-9]{5}$'),
   maps_url      text,
-  social_links  jsonb NOT NULL DEFAULT '{}'::jsonb,
+  social_links  jsonb NOT NULL DEFAULT '{}'::jsonb,   -- added with branding in T10; not in the built table
   updated_at    timestamptz NOT NULL DEFAULT now(),
   version       int NOT NULL DEFAULT 1
 );
 -- Restaurant description is held in branding_revisions (governed, D-44 [C]). Contacts, address and social links
 -- are basic fields: public at the next internal publish, no Owner or Manager approval (D-44 [C]).
+-- The built table limits the columns: phone and whatsapp match ^\+91[6-9][0-9]{9}$ (an Indian mobile number),
+-- email ≤ 254, address_line1, address_line2 and locality ≤ 200, city ≤ 80, maps_url starts with https:// and is
+-- ≤ 500 characters. RLS: tenant_isolation, internal_read (§2), migrator_all and readonly_read. app_tenant has
+-- SELECT, INSERT and UPDATE.
 
 CREATE TABLE menu_templates (                    -- platform data, no RLS; 3–5 in Phase 1, two seeded before the pilot (D-37)
   id            uuid PRIMARY KEY,

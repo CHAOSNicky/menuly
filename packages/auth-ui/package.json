@@ -5,7 +5,8 @@
   "description": "Login, second factor, password reset and invitation screens shared by the dashboards (D-28).",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.tsx"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

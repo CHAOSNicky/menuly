@@ -3,6 +3,7 @@ import { kn } from "../../packages/i18n/src/kn";
 import { expectAccessible } from "../lib/a11y";
 import { APP_ORIGIN, SEED_PASSWORD, USERS } from "../lib/env";
 import { expect, test } from "../lib/test";
+import { expectHome } from "../lib/ui";
 
 // The language chosen on the login screen is kept in localStorage, sent with the
 // login and stored on the account, so it follows the user into a fresh browser.
@@ -21,10 +22,8 @@ test("ui-language", async ({ page, browser }) => {
   await page.getByLabel(kn["auth.email.label"]).fill(USERS.owner);
   await page.getByLabel(kn["auth.password.label"]).fill(SEED_PASSWORD);
   await page.getByRole("button", { name: kn["auth.login.submit"] }).click();
-  await expect(page.getByRole("heading", { name: kn["home.restaurant.title"] })).toBeVisible();
-  await expect(
-    page.getByText(kn["home.signed_in_as"].replace("{name}", "Test Owner")),
-  ).toBeVisible();
+  await expectHome(page, "restaurant", { locale: "kn" });
+  await expect(page.locator("html")).toHaveAttribute("lang", "kn");
   await expectAccessible(page);
 
   // A fresh browser context has no localStorage: the login screen is English,
@@ -37,7 +36,7 @@ test("ui-language", async ({ page, browser }) => {
     await next.getByLabel(en["auth.email.label"]).fill(USERS.owner);
     await next.getByLabel(en["auth.password.label"]).fill(SEED_PASSWORD);
     await next.getByRole("button", { name: en["auth.login.submit"] }).click();
-    await expect(next.getByRole("heading", { name: kn["home.restaurant.title"] })).toBeVisible();
+    await expectHome(next, "restaurant", { locale: "kn" });
     await expect(next.locator("html")).toHaveAttribute("lang", "kn");
   } finally {
     await fresh.close();

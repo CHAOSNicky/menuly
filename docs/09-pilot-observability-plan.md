@@ -90,7 +90,7 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 
 ### 4.3 Pilot data hygiene fields (in existing tables)
 
-- `restaurants.kind` ∈ `pilot`, `test`, `demo`, `internal`. Default `test`. Set to `pilot` only by a platform admin; that change emits `restaurant.kind_changed`. Every report filters on `kind = 'pilot'`.
+- `restaurants.kind` ∈ `pilot`, `test`, `demo`, `internal`. Default `test`. Set at creation and changed later only by the Platform Owner and Menuly Admin (capability `restaurants.create`, D-105); each change emits `restaurant.kind_changed`. Every report filters on `kind = 'pilot'`.
 - Internal users are always `actor_kind = internal`, so team actions never count as restaurant self-service.
 
 ### 4.4 Onboarding and access (thin release)
@@ -101,7 +101,8 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `restaurant.kind_changed` | A | `from`, `to` | hygiene |
 | `restaurant.status_changed` | A | `from`, `to`, `reason` | lifecycle |
 | `restaurant.slug_changed` | A | `from`, `to` | QR-3 |
-| `profile.updated` | A | `fields_changed[]` | onboarding progress |
+| `restaurant.assignee_changed` | A | `from`, `to` (user IDs, or null for none; D-40) | account ownership |
+| `profile.updated` | A | `fields_changed[]` (field names only, never a value) | onboarding progress |
 | `branding_revision.created` / `branding_revision.state_changed` | A | `revision_no`, `from`, `to`, `fields_changed[]` | governed branding (D-10) |
 | `user.invited` | A (a restaurant event for a restaurant user, a platform event for an internal user; the call sites state which and refuse a mismatch) | `invited_role`, `expires_at`, `invitation_id` | ON-1 |
 | `user.invite_suppressed` | B | `reason` (`invite_suppressed`: the invited email belongs to an internal or a disabled user; the invitation was answered as a success and nothing was written), `email_hash` | |
@@ -549,7 +550,7 @@ Every item is **must-have before the first restaurant goes live** unless marked 
 ### 13.2 Data hygiene
 | # | Task | Verify |
 |---|---|---|
-| F7 | `restaurants.kind` with default `test`; only platform admins set `pilot` | Permission test; event `restaurant.kind_changed` |
+| F7 | `restaurants.kind` with default `test`; only holders of `restaurants.create` (Platform Owner, Menuly Admin) set or change it, D-105 | Permission test (`TestKindChangeRecordsEvent`); event `restaurant.kind_changed` |
 | F8 | All report views filter `kind = 'pilot'` and separate internal actors | Report test with mixed fixture data returns only pilot rows |
 | F9 | Uptime check and probe use the `test` restaurant or an excluded user agent | Weekly report shows zero uptime-check traffic in pilot rows |
 | F10 | Team test scans logged in `field_tests` | Scorecard shows `team_test_scans` column |

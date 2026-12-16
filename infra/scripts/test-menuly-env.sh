@@ -2,10 +2,12 @@
 # Test of instance/bin/menuly-env, run by check.sh. It runs the script with a
 # stub `aws` that returns session-key, totp-key and mail-from, in a temporary
 # directory, and checks that:
-#   - api.env and menuly.env hold all three settings;
+#   - api.env holds all three settings;
 #   - worker.env holds MENULY_MAIL_FROM and neither key;
 #   - migrate.env holds none of the three, and no other SSM setting;
-#   - all four files are mode 0600 (owner root when the test runs as root).
+#   - all three files are mode 0600 (owner root when the test runs as root);
+#   - menuly.env (the T4 release's copy of api.env, D-75 contract) is not
+#     written, and a stale one from an earlier deploy is deleted.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 script=$root/infra/instance/bin/menuly-env
@@ -34,19 +36,20 @@ if [ "$(id -u)" -ne 0 ]; then
   MENULY_ENV_OWNER="$(id -u):$(id -g)"
   export MENULY_ENV_OWNER
 fi
+# A stale menuly.env from an earlier deploy must be removed.
+echo "MENULY_SESSION_KEY=STALE" >"$work/etc/menuly.env"
 PATH="$work/stubs:$PATH" MENULY_ETC_DIR="$work/etc" "$script"
 
 fail() { echo "test-menuly-env: $*" >&2; exit 1; }
 has() { grep -q -- "$2" "$work/etc/$1" || fail "$1 lacks $2"; }
 lacks() { ! grep -q -- "$2" "$work/etc/$1" || fail "$1 holds $2"; }
 
-for f in api.env menuly.env; do
-  has "$f" '^MENULY_SESSION_KEY=SESSIONSECRET$'
-  has "$f" '^MENULY_TOTP_KEY=TOTPSECRET$'
-  has "$f" '^MENULY_MAIL_FROM=Menuly <no-reply@menuly.test>$'
-  has "$f" '^MENULY_OTHER_SECRET=OTHERSECRET$'
-  has "$f" '^MENULY_HTTP_ADDR='
-done
+[ ! -e "$work/etc/menuly.env" ] || fail "menuly.env still exists"
+has api.env '^MENULY_SESSION_KEY=SESSIONSECRET$'
+has api.env '^MENULY_TOTP_KEY=TOTPSECRET$'
+has api.env '^MENULY_MAIL_FROM=Menuly <no-reply@menuly.test>$'
+has api.env '^MENULY_OTHER_SECRET=OTHERSECRET$'
+has api.env '^MENULY_HTTP_ADDR='
 for f in worker.env migrate.env; do
   has "$f" '^MENULY_ENV=production$'
   has "$f" '^DATABASE_URL='
@@ -65,12 +68,12 @@ lacks migrate.env MENULY_S3_BUCKET
 lacks migrate.env MENULY_MEDIA_DIR
 lacks migrate.env AWS_REGION
 
-for f in api.env worker.env migrate.env menuly.env; do
+for f in api.env worker.env migrate.env; do
   [ "$(stat -c %a "$work/etc/$f")" = 600 ] || fail "$f is not mode 0600"
   if [ "$(id -u)" -eq 0 ]; then
     [ "$(stat -c %U:%G "$work/etc/$f")" = root:root ] || fail "$f is not owned by root:root"
   fi
 done
-# Only instance.env and the four rendered files remain.
-[ "$(find "$work/etc" -type f | wc -l)" -eq 5 ] || fail "unexpected files: $(ls -A "$work/etc")"
+# Only instance.env and the three rendered files remain.
+[ "$(find "$work/etc" -type f | wc -l)" -eq 4 ] || fail "unexpected files: $(ls -A "$work/etc")"
 echo "menuly-env ok"

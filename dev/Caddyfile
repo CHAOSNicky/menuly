@@ -3,6 +3,8 @@
 #   https://app.menuly.localhost:8443    restaurant dashboard
 #   https://admin.menuly.localhost:8443  admin dashboard
 #   https://test-a.menuly.localhost:8443 a sibling host for the cookie-tossing journey
+#   https://{slug}.menuly.localhost:8443 a restaurant host: the host check of the
+#                                        API answers it, as in production
 #
 # It serves the built apps (pnpm build) and proxies /api/* to the API on
 # 127.0.0.1:8080 with the Host header unchanged, as the production Caddyfile
@@ -65,4 +67,19 @@ admin.menuly.localhost:8443 {
 test-a.menuly.localhost:8443 {
 	root * {$MENULY_DEV_ROOT}/e2e/fixtures/tosser
 	file_server
+}
+
+# Every other restaurant host, as in production (infra/instance/Caddyfile):
+# the API's host check says whether the slug is current (the page is served),
+# retired (a permanent redirect to the current host, D-02) or unknown (404).
+# The public menu itself comes with T12; until then a current slug shows a
+# one-line page. The explicit sites above win over this wildcard.
+*.menuly.localhost:8443 {
+	handle {
+		forward_auth 127.0.0.1:8080 {
+			uri /internal/host-check
+			header_up X-Menuly-Original-URI {http.request.orig_uri}
+		}
+		respond "Menuly restaurant host (local)" 200
+	}
 }

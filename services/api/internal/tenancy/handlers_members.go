@@ -129,7 +129,7 @@ func (h *MemberHandlers) Remove(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.Members.Remove(r.Context(), p.RestaurantID, p.UserID, mid); err != nil {
+	if err := h.Members.Remove(r.Context(), p.RestaurantID, p.UserID, mid, p.Kind == "internal" && p.Has(authz.RestaurantsMembersManage)); err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}

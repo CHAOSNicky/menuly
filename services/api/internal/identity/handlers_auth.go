@@ -379,6 +379,7 @@ func (h *AuthHandlers) Session(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"user":                  userJSON{ID: u.ID, FullName: u.FullName, Email: u.Email, Kind: u.Kind, UILocale: u.UiLocale},
 		"mfa":                   MFANone,
+		"totp_enrolled":         u.FactorEnrolled,
 		"csrf_token":            csrf,
 		"memberships":           memberships,
 		"internal_roles":        roles,

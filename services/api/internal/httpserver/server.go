@@ -57,6 +57,10 @@ func New(addr string, logger *slog.Logger, h *health.Health, routes Routes) *htt
 type Routes struct {
 	// TLSAllowed is Caddy's on-demand TLS check, a Loopback route.
 	TLSAllowed http.Handler
+	// HostCheck is Caddy's forward_auth check on restaurant hosts: 200 for a
+	// current slug, 301 for a retired one, 404 otherwise (D-02). A HostCheck
+	// route.
+	HostCheck http.Handler
 	// Domain is MENULY_DOMAIN; the Host header picks the group by it.
 	Domain string
 	// App and Admin are the /api route tables of app.<domain> and
@@ -116,14 +120,20 @@ func APIRoutes(d Deps) (Routes, error) {
 	authRoutes(routes.App, cfg, enqueue)
 	members := &tenancy.MemberHandlers{Members: &tenancy.Members{Pool: cfg.Pool, EnqueueAuthEmail: enqueue}, Keys: d.Keys}
 	memberRoutes(routes.App, members)
+	restaurants := &tenancy.RestaurantHandlers{Restaurants: &tenancy.Restaurants{Pool: cfg.Pool, Members: members.Members},
+		Members: members.Members, Keys: d.Keys, Domain: d.Config.Domain}
+	restaurantRoutes(routes.App, restaurants)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
 	ownershipRoutes(routes.Admin, members)
+	adminRestaurantRoutes(routes.Admin, restaurants)
+	adminMemberRoutes(routes.Admin, members)
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
 	if d.Pools != nil && d.Pools.Public != nil {
 		routes.TLSAllowed = tenancy.NewTLSAllowed(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
+		routes.HostCheck = tenancy.NewHostCheck(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
 	}
 	return routes, nil
 }
@@ -135,6 +145,53 @@ func memberRoutes(rs *authz.Routes, h *tenancy.MemberHandlers) {
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/members", manage, http.HandlerFunc(h.Invite))
 	rs.Handle(http.MethodPatch, "/api/restaurants/{rid}/members/{mid}", manage, http.HandlerFunc(h.ChangeRole))
 	rs.Handle(http.MethodDelete, "/api/restaurants/{rid}/members/{mid}", manage, http.HandlerFunc(h.Remove))
+}
+
+// restaurantRoutes declares the restaurant endpoints of the restaurant
+// dashboard: the restaurant the user has open and its contact details, which
+// Owner and Manager change (D-44 basic fields, D-105).
+func restaurantRoutes(rs *authz.Routes, h *tenancy.RestaurantHandlers) {
+	view := authz.Rule{Access: authz.Restaurant, Capability: authz.DashboardView}
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}", view, http.HandlerFunc(h.Restaurant))
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/profile", view, http.HandlerFunc(h.Profile))
+	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/profile",
+		authz.Rule{Access: authz.Restaurant, Capability: authz.ProfileContactsEdit}, http.HandlerFunc(h.UpdateProfile))
+}
+
+// adminRestaurantRoutes declares the restaurant endpoints of the admin
+// dashboard. Create, details, contacts and slug each have their own
+// capability (doc 04 §6.1); reading follows restaurants.access_all and the
+// internal access mode (D-08).
+func adminRestaurantRoutes(rs *authz.Routes, h *tenancy.RestaurantHandlers) {
+	read := authz.Rule{Access: authz.Internal, Capability: authz.RestaurantsAccessAll}
+	readOne := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsAccessAll}
+	rs.Handle(http.MethodGet, "/api/admin/restaurants", read, http.HandlerFunc(h.List))
+	// The handler checks tenancy.slug.change too: creating sets the first slug.
+	rs.Handle(http.MethodPost, "/api/admin/restaurants",
+		authz.Rule{Access: authz.Internal, Capability: authz.RestaurantsCreate}, http.HandlerFunc(h.Create))
+	rs.Handle(http.MethodGet, "/api/admin/assignees", read, http.HandlerFunc(h.Assignees))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}", readOne, http.HandlerFunc(h.Get))
+	rs.Handle(http.MethodPatch, "/api/admin/restaurants/{rid}",
+		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsCreate}, http.HandlerFunc(h.UpdateDetails))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/profile", readOne, http.HandlerFunc(h.Profile))
+	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/profile",
+		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsProfileEdit}, http.HandlerFunc(h.UpdateProfile))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/owner-invitation",
+		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsCreate}, http.HandlerFunc(h.InviteOwner))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/slug",
+		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.TenancySlugChange}, http.HandlerFunc(h.ChangeSlug))
+}
+
+// adminMemberRoutes declares the member endpoints of the admin dashboard: the
+// Platform Owner and Menuly Admin manage a restaurant's members (D-101 (e)),
+// by the same handlers as the Owner and Managers; the Owner changes only by
+// ownership transfer. Support and Photographer hold no such capability.
+func adminMemberRoutes(rs *authz.Routes, h *tenancy.MemberHandlers) {
+	manage := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsMembersManage}
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/members", manage, http.HandlerFunc(h.List))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/members", manage, http.HandlerFunc(h.Invite))
+	rs.Handle(http.MethodPatch, "/api/admin/restaurants/{rid}/members/{mid}", manage, http.HandlerFunc(h.ChangeRole))
+	rs.Handle(http.MethodDelete, "/api/admin/restaurants/{rid}/members/{mid}", manage, http.HandlerFunc(h.Remove))
 }
 
 // ownershipRoutes declares the ownership transfer of the admin dashboard: an
@@ -202,7 +259,7 @@ func Router(logger *slog.Logger, h *health.Health, routes Routes) chi.Router {
 	if routes.AuthLimit != nil {
 		r.Use(routes.AuthLimit)
 	}
-	ops := authz.NewRoutes(nil)
+	ops := authz.NewRoutes(nil).WithDomain(routes.Domain)
 	ops.Handle(http.MethodGet, "/health/live", authz.Rule{Access: authz.Public,
 		Reason: "liveness probe; outside /api, so Caddy never proxies it"}, http.HandlerFunc(h.Live))
 	ops.Handle(http.MethodGet, "/health/ready", authz.Rule{Access: authz.Public,
@@ -210,6 +267,10 @@ func Router(logger *slog.Logger, h *health.Health, routes Routes) chi.Router {
 	if routes.TLSAllowed != nil {
 		ops.Handle(http.MethodGet, "/internal/tls/allowed", authz.Rule{Access: authz.Loopback,
 			Reason: "Caddy's on-demand TLS check, called on the instance"}, routes.TLSAllowed)
+	}
+	if routes.HostCheck != nil {
+		ops.Handle(http.MethodGet, "/internal/host-check", authz.Rule{Access: authz.HostCheck,
+			Reason: "Caddy's forward_auth on restaurant hosts, called on the instance with the visitor's Host"}, routes.HostCheck)
 	}
 	ops.Mount(r)
 	authz.MountGroups(r, routes.Domain, map[httpx.Group]*authz.Routes{

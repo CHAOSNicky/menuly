@@ -241,6 +241,92 @@ var definitions = []Definition{
 }`,
 	},
 	{
+		// doc 09 §4.4: a restaurant was created by the Menuly team (D-105).
+		Name: "restaurant.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["slug", "kind"],
+  "properties": {
+    "slug": {"type": "string", "minLength": 3, "maxLength": 40},
+    "kind": {"enum": ["pilot", "test", "demo", "internal"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.3, §4.4: the restaurant's kind changed (D-105).
+		Name: "restaurant.kind_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"enum": ["pilot", "test", "demo", "internal"]},
+    "to": {"enum": ["pilot", "test", "demo", "internal"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: the slug changed; the old one redirects for good (D-02).
+		Name: "restaurant.slug_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"type": "string", "minLength": 3, "maxLength": 40},
+    "to": {"type": "string", "minLength": 3, "maxLength": 40}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: the Menuly team member who owns the account changed
+		// (D-40); user IDs, or null for none.
+		Name: "restaurant.assignee_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"type": ["string", "null"], "format": "uuid"},
+    "to": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: contact details changed. Field names only: no value
+		// reaches the audit log (doc 03 §10).
+		Name: "profile.updated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fields_changed"],
+  "properties": {
+    "fields_changed": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"enum": ["phone", "whatsapp", "email", "address_line1", "address_line2", "locality", "city", "pincode", "maps_url"]}
+    }
+  }
+}`,
+	},
+	{
+		// doc 09 §4.8: class B, logged by the host check for a restaurant
+		// host no restaurant ever had (a mistyped slug). host_label is the
+		// slug, truncated.
+		Name: "public.host_not_found", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["host_label", "status"],
+  "properties": {
+    "host_label": {"type": "string", "maxLength": 63},
+    "status": {"type": "integer"}
+  }
+}`,
+	},
+	{
 		// doc 09 §4.4: a member's role changed; never the Owner's (D-41).
 		Name: "membership.role_changed", Class: ClassAudit, Version: 1,
 		Schema: `{
