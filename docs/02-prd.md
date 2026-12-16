@@ -232,7 +232,7 @@ Requirements: uploads become draft imports; verbatim source values kept; human r
 
 ### E10 — Public menu — Thin release: **Partial**
 
-- FR-10.1 Served at `{slug}.menuly.co.in`; unknown, unpublished or retired slug shows a neutral "menu not found" page. **[C]**
+- FR-10.1 Served at `{slug}.menuly.co.in`; unknown or unpublished slug shows a neutral "menu not found" page; a retired slug redirects permanently to the current one (D-02). **[C]**
 - FR-10.2 Landing with logo, cover, description, restaurant info and a clear path to categories. **[C]**
 - FR-10.3 Category navigation; item list/grid per template; item detail with photo, name, price entries, description, ingredients, dietary labels, allergen state, portion info. **[C]**
 - FR-10.4 Price entries shown as labelled amounts or "Price on request", with the tax display note. **[C]**

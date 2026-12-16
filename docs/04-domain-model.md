@@ -146,7 +146,7 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Capability | Platform Owner | Menuly Admin | Photographer | Support |
 |---|:-:|:-:|:-:|:-:|
 | Access all restaurants (D-08) | ✓ | ✓ | assigned jobs only | ✓ (read) |
-| Create restaurants, invite owners | ✓ | ✓ | ✗ | ✗ |
+| Create restaurants, set their kind (D-105) and assignee (D-40, **[R]**), invite owners | ✓ | ✓ | ✗ | ✗ |
 | Create and change slugs (D-02) | ✓ | ✓ | ✗ | ✗ |
 | Edit a restaurant's contact details, address and maps link (basic fields, D-44, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Manage internal users, roles, 2FA resets and recovery (D-50) | ✓ | ✗ | ✗ | ✗ |

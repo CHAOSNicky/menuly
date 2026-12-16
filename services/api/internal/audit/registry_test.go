@@ -52,7 +52,7 @@ func TestRegisteredEvents(t *testing.T) {
 		"restaurant.slug_changed":     ClassAudit,
 		"restaurant.assignee_changed": ClassAudit,
 		"profile.updated":             ClassAudit,
-		// T6 Task 5 (doc 09 §4.4)
+		// T6 Task 5 (doc 09 §4.8)
 		"public.host_not_found": ClassLog,
 	}
 	got := map[string]Class{}

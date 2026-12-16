@@ -142,7 +142,7 @@ var registry = []CapabilityInfo{
 	{ProfileContactsEdit, ScopeRestaurant, "Edit contact details, address and maps link (basic fields, D-44)"},
 
 	{RestaurantsAccessAll, ScopeInternal, "Access all restaurants (D-08)"},
-	{RestaurantsCreate, ScopeInternal, "Create restaurants, invite owners"},
+	{RestaurantsCreate, ScopeInternal, "Create restaurants, set their kind (D-105) and assignee (D-40, **[R]**), invite owners"},
 	{TenancySlugChange, ScopeInternal, "Create and change slugs (D-02)"},
 	{RestaurantsProfileEdit, ScopeInternal, "Edit a restaurant's contact details, address and maps link (basic fields, D-44, D-101)"},
 	{InternalUsersManage, ScopeInternal, "Manage internal users, roles, 2FA resets and recovery (D-50)"},
