@@ -310,6 +310,34 @@ describe("restaurant page", () => {
     });
   });
 
+  it("after a version conflict the form shows the new values and does not undo them", async () => {
+    let reads = 0;
+    const seen = mount(
+      TEAM_CAPS,
+      {
+        ...detailRoutes(),
+        // Someone else changed the kind to demo (version 5) meanwhile.
+        [`GET /api/admin/restaurants/${RID}`]: () => {
+          reads += 1;
+          const changed = reads > 1 ? { kind: "demo", version: 5 } : {};
+          return detailRoutes(changed)[`GET /api/admin/restaurants/${RID}`] ?? { status: 500 };
+        },
+        [`PATCH /api/admin/restaurants/${RID}`]: problem(409, "version_conflict"),
+      },
+      `/restaurants/${RID}`,
+    );
+    fireEvent.change(await screen.findByLabelText("Kind"), { target: { value: "test" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("changed by someone else");
+    await waitFor(() =>
+      expect((screen.getByLabelText("Kind") as HTMLSelectElement).value).toBe("demo"),
+    );
+    expect((screen.getByLabelText("Assigned to") as HTMLSelectElement).value).toBe("");
+    // Saving again sends nothing: the form holds no edit of its own.
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    expect(seen.filter((s) => s.method === "PATCH").length).toBe(1);
+  });
+
   it("without restaurants.create the details and the slug are read-only", async () => {
     mount(
       ["restaurants.access_all"],

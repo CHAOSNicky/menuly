@@ -23,6 +23,14 @@ export function DetailsSection({
   const { client } = useAuth();
   const [kind, setKind] = useState<RestaurantKind>(restaurant.kind);
   const [assignee, setAssignee] = useState(restaurant.assigned_to ?? "");
+  // A new version (after a save or a conflict) resets the form to the
+  // restaurant as it is now, so a stale value is never sent as an edit.
+  const [formVersion, setFormVersion] = useState(restaurant.version);
+  if (formVersion !== restaurant.version) {
+    setFormVersion(restaurant.version);
+    setKind(restaurant.kind);
+    setAssignee(restaurant.assigned_to ?? "");
+  }
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
