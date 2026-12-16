@@ -1,5 +1,4 @@
 import { request } from "@playwright/test";
-import { en } from "../../packages/i18n/src/en";
 import { APP_ORIGIN, TOSSER_ORIGIN, USERS } from "../lib/env";
 import { expect, test } from "../lib/test";
 import { expectHome, fillLogin } from "../lib/ui";
@@ -24,7 +23,7 @@ test("cookie-tossing", async ({ browser }) => {
 
     const attacker = await attackerCtx.newPage();
     await fillLogin(attacker, APP_ORIGIN, USERS.otherOwner);
-    await expectHome(attacker, "restaurant");
+    await expectHome(attacker, "restaurant", { restaurant: "E2E Bistro" });
     const attackerToken = (await attackerCtx.cookies(APP_ORIGIN)).find(
       (c) => c.name === SESSION_COOKIE,
     );
@@ -58,9 +57,9 @@ test("cookie-tossing", async ({ browser }) => {
     // The victim is still signed in as themselves, never as the attacker.
     await victim.reload();
     await expectHome(victim, "restaurant");
-    await expect(
-      victim.getByText(en["home.signed_in_as"].replace("{name}", "Test Owner")),
-    ).toBeVisible();
+    await victim.goto(`${APP_ORIGIN}/account`);
+    await expect(victim.getByText("Test Owner")).toBeVisible();
+    await victim.goto(APP_ORIGIN);
     const who = await victim.evaluate(async () => {
       const response = await fetch("/api/auth/session");
       return (await response.json()) as { user?: { email: string } };

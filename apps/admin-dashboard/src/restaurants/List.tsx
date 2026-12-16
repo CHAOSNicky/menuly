@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router";
 import { useT } from "@menuly/i18n";
+import { TableRegion } from "@menuly/dashboard-shell";
 import { Field, useAuth } from "@menuly/auth-ui";
 import { listAssignees, listRestaurants, KINDS } from "../adminApi";
 import type { Assignee, RestaurantKind, RestaurantSummary } from "../adminApi";
@@ -94,7 +95,7 @@ function Rows({ filters, assignees }: { filters: Filters; assignees: Assignee[] 
   const names = new Map(assignees.map((a) => [a.id, a.full_name]));
   return (
     <>
-      <div className="shell-table-wrap">
+      <TableRegion label={t("admin.list.table_label")}>
         <table className="shell-table">
           <thead>
             <tr>
@@ -123,7 +124,7 @@ function Rows({ filters, assignees }: { filters: Filters; assignees: Assignee[] 
             ))}
           </tbody>
         </table>
-      </div>
+      </TableRegion>
       {page.more === "error" ? (
         <p role="alert" className="auth-error">
           {t("admin.list.load_failed")}

@@ -324,4 +324,11 @@ describe("ownership transfer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Yes, transfer" }));
     expect(await screen.findByText("The new Owner must be an active member.")).toBeDefined();
   });
+
+  it("the table scrolls inside a named region that takes keyboard focus", async () => {
+    panel({ "GET /api/restaurants/00000000-0000-0000-0000-0000000000a1/members": list });
+    const region = await screen.findByRole("region", { name: "Members table" });
+    expect(region.getAttribute("tabindex")).toBe("0");
+    expect(within(region).getByRole("table")).toBeDefined();
+  });
 });

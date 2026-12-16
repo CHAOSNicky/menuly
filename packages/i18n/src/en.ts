@@ -294,4 +294,7 @@ export const en = {
   "admin.team.error.platform_owner_minimum": "There must be at least two active Platform Owners.",
   "admin.team.error.own_factor": "You cannot reset your own two-step verification.",
   "admin.team.error.email_unavailable": "This email address cannot be invited here.",
+  "members.table_label": "Members table",
+  "admin.list.table_label": "Restaurants table",
+  "admin.team.table_label": "Team table",
 } as const;

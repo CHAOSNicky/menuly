@@ -5,6 +5,7 @@ export { ContactsForm } from "./ContactsForm";
 export { MembersPanel } from "./MembersPanel";
 export { outcome } from "./membersApi";
 export type { Outcome } from "./membersApi";
+export { TableRegion } from "./TableRegion";
 export { TwoStepLink } from "./TwoStepLink";
 export { useSession } from "./session";
 export type { ShellRoute } from "./routes";

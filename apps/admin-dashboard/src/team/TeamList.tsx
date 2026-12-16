@@ -1,5 +1,6 @@
 import { useCallback, useId, useState } from "react";
 import { useT } from "@menuly/i18n";
+import { TableRegion } from "@menuly/dashboard-shell";
 import type { MessageKey } from "@menuly/i18n";
 import { useAuth } from "@menuly/auth-ui";
 import { useSession } from "@menuly/dashboard-shell";
@@ -79,7 +80,7 @@ export function TeamList() {
     body = <p>{t("admin.team.empty")}</p>;
   } else {
     body = (
-      <div className="shell-table-wrap">
+      <TableRegion label={t("admin.team.table_label")}>
         <table className="shell-table">
           <thead>
             <tr>
@@ -229,7 +230,7 @@ export function TeamList() {
             })}
           </tbody>
         </table>
-      </div>
+      </TableRegion>
     );
   }
 

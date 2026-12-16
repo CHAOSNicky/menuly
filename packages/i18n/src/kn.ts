@@ -292,4 +292,7 @@ export const kn: Record<keyof typeof en, string> = {
   "admin.team.error.platform_owner_minimum": "ಕನಿಷ್ಠ ಇಬ್ಬರು ಸಕ್ರಿಯ ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಮಾಲೀಕರು ಇರಬೇಕು.",
   "admin.team.error.own_factor": "ನಿಮ್ಮ ಸ್ವಂತ ಎರಡು ಹಂತದ ಪರಿಶೀಲನೆಯನ್ನು ನೀವು ಮರುಹೊಂದಿಸಲಾಗದು.",
   "admin.team.error.email_unavailable": "ಈ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ಇಲ್ಲಿ ಆಹ್ವಾನಿಸಲಾಗದು.",
+  "members.table_label": "ಸದಸ್ಯರ ಕೋಷ್ಟಕ",
+  "admin.list.table_label": "ರೆಸ್ಟೋರೆಂಟ್‌ಗಳ ಕೋಷ್ಟಕ",
+  "admin.team.table_label": "ತಂಡದ ಕೋಷ್ಟಕ",
 };

@@ -5,6 +5,7 @@ import type { MessageKey } from "@menuly/i18n";
 import { Field, FormError, useAuth } from "@menuly/auth-ui";
 import { changeRole, inviteMember, listMembers, removeMember } from "./membersApi";
 import type { AssignableRole, Member, MemberApi, Outcome } from "./membersApi";
+import { TableRegion } from "./TableRegion";
 import { TransferForm } from "./TransferForm";
 
 type Load = { status: "loading" } | { status: "error" } | { status: "ready"; members: Member[] };
@@ -162,7 +163,7 @@ export function MembersPanel({
     body = <p>{t("members.empty")}</p>;
   } else {
     body = (
-      <div className="shell-table-wrap">
+      <TableRegion label={t("members.table_label")}>
         <table className="shell-table">
           <thead>
             <tr>
@@ -236,7 +237,7 @@ export function MembersPanel({
             ))}
           </tbody>
         </table>
-      </div>
+      </TableRegion>
     );
   }
 

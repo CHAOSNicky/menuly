@@ -47,17 +47,19 @@ export function ShellLayout({ routes, children }: { routes: ShellRoute[]; childr
             {t("shell.restaurant_label", { name: open.display_name })}
           </span>
         ) : null}
-        <nav aria-label={t("shell.nav.label")}>
-          <ul className="shell-nav">
-            {items.map(({ to, route }) => (
-              <li key={route.path}>
-                <NavLink to={to} end>
-                  {t(route.navKey as NonNullable<ShellRoute["navKey"]>)}
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        {items.length > 0 ? (
+          <nav aria-label={t("shell.nav.label")}>
+            <ul className="shell-nav">
+              {items.map(({ to, route }) => (
+                <li key={route.path}>
+                  <NavLink to={to} end>
+                    {t(route.navKey as NonNullable<ShellRoute["navKey"]>)}
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ) : null}
         <div className="shell-account">
           <Link to="/account">{t("shell.account.link")}</Link>
           <LanguageSwitch />

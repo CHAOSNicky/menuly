@@ -167,6 +167,21 @@ describe("navigation", () => {
     expect(await screen.findByText("members page")).toBeDefined();
   });
 
+  it("no navigation landmark is rendered when the page lists no links", async () => {
+    // The route table has no route with a navigation entry.
+    const { client } = scripted({ "GET /api/auth/session": sessionOf({ kind: "restaurant" }) });
+    renderAt(
+      <DashboardApp
+        app="restaurant"
+        routes={[{ path: "/", element: page("start page") }]}
+        client={client}
+      />,
+      "/account",
+    );
+    await screen.findByRole("heading", { level: 1, name: "Your account" });
+    expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
   it("an unknown path shows the not-found page", async () => {
     renderAt(app("restaurant", sessionOf({ kind: "restaurant" })), "/nowhere");
     expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeDefined();
