@@ -240,3 +240,27 @@ func TestInTxRollsBackOnError(t *testing.T) {
 		t.Fatalf("table survived the rollback: %v, %v", reg, err)
 	}
 }
+
+// A restaurant transaction without a restaurant is an error, never an
+// unscoped transaction (t7-4): RLS would fail closed, but the caller learns
+// of the bug at once.
+func TestInRestaurantTxNeedsRestaurant(t *testing.T) {
+	d := dbtest.New(t)
+	called := false
+	err := db.InRestaurantTx(context.Background(), d.Pools.Tenant, db.Scope{UserID: uuid.New()}, func(pgx.Tx) error {
+		called = true
+		return nil
+	})
+	if !errors.Is(err, db.ErrNoRestaurant) || called {
+		t.Fatalf("err = %v, called = %v", err, called)
+	}
+
+	id := uuid.MustParse("00000000-0000-7000-8000-00000000000b")
+	var got string
+	err = db.InRestaurantTx(context.Background(), d.Pools.Tenant, db.Scope{RestaurantID: id, UserID: uuid.New()}, func(tx pgx.Tx) error {
+		return tx.QueryRow(context.Background(), `SELECT current_setting('app.restaurant_id')`).Scan(&got)
+	})
+	if err != nil || got != id.String() {
+		t.Fatalf("got %q, err %v", got, err)
+	}
+}

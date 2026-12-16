@@ -99,7 +99,7 @@ type Member struct {
 // List returns the active and invited members of the restaurant.
 func (m *Members) List(ctx context.Context, rid, actor uuid.UUID) ([]Member, error) {
 	var out []Member
-	err := db.InTenantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
+	err := db.InRestaurantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
 		rows, err := store.New(tx).ListMembers(ctx, rid)
 		if err != nil {
 			return fmt.Errorf("list members: %w", err)
@@ -161,7 +161,7 @@ func (m *Members) Invite(ctx context.Context, rid, actor uuid.UUID, in InviteInp
 	}
 	now := m.now()
 	inv := Invitation{InvitationID: ids.New(), ExpiresAt: now.Add(identity.InvitationLifetime)}
-	err = db.InTenantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
+	err = db.InRestaurantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockRestaurantMembers(ctx, rid); err != nil {
 			return fmt.Errorf("lock members: %w", err)
@@ -251,7 +251,7 @@ func (m *Members) ChangeRole(ctx context.Context, rid, actor, membershipID uuid.
 	}
 	now := m.now()
 	newVersion := version
-	err := db.InTenantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
+	err := db.InRestaurantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockRestaurantMembers(ctx, rid); err != nil {
 			return fmt.Errorf("lock members: %w", err)
@@ -293,7 +293,7 @@ func (m *Members) ChangeRole(ctx context.Context, rid, actor, membershipID uuid.
 // membership; a pending invitation link stops working.
 func (m *Members) Remove(ctx context.Context, rid, actor, membershipID uuid.UUID) error {
 	now := m.now()
-	return db.InTenantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
+	return db.InRestaurantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockRestaurantMembers(ctx, rid); err != nil {
 			return fmt.Errorf("lock members: %w", err)
@@ -355,7 +355,7 @@ func (m *Members) TransferOwnership(ctx context.Context, rid, actor uuid.UUID, i
 		return ErrInvalidEvidence
 	}
 	now := m.now()
-	return db.InTenantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
+	return db.InRestaurantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockRestaurantMembers(ctx, rid); err != nil {
 			return fmt.Errorf("lock members: %w", err)
