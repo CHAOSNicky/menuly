@@ -459,6 +459,116 @@ export interface paths {
         patch: operations["patchRestaurantMember"];
         trace?: never;
     };
+    "/api/admin/restaurants/{rid}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the members
+         * @description The active and invited members with their role. Needs `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+         *     `version` is what a change must send back.
+         */
+        get: operations["getAdminRestaurantMembers"];
+        put?: never;
+        /**
+         * Invite a member
+         * @description Invites a person as a Manager or Staff; the Owner role is never
+         *     invited (400). The worker emails a link valid for 7 days (D-100),
+         *     English then Kannada, with the token in the fragment. Inviting a person
+         *     who is already invited or was removed sends a new link and ends the
+         *     earlier one. An email that belongs to an internal or a disabled user is
+         *     answered exactly like a successful invitation (201, fresh random IDs,
+         *     the usual `expires_at`), but nothing is created or queued, so the
+         *     response itself does not reveal such accounts. The outcome is not
+         *     fully hidden: the member list never shows the invitee and the returned
+         *     membership ID answers 404 on the member endpoints. The list shows the
+         *     `full_name` typed here until the person accepts. Needs
+         *     `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+         */
+        post: operations["postAdminRestaurantMembers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/members/{mid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The membership ID. */
+                mid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a member
+         * @description Ends the membership; the user's sessions for this restaurant stop
+         *     working at their next request, and a pending invitation link dies.
+         *     Removing the Owner is refused with 403 `owner_protected`. Needs
+         *     `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+         */
+        delete: operations["deleteAdminRestaurantMember"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a member's role
+         * @description Moves a member between Manager and Staff. `owner` is refused (400); a
+         *     change to the Owner's membership is refused with 403 `owner_protected`,
+         *     whoever asks. A stale `version` is a 409 `version_conflict`. A change to
+         *     the member's current role succeeds without a change: no event, no new
+         *     version, and the answer carries the current `version`. Needs
+         *     `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+         */
+        patch: operations["patchAdminRestaurantMember"];
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/owner-invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite the restaurant's Owner
+         * @description Invites a person as the Owner: an invited membership with the Owner
+         *     role, and an email with a link valid for 7 days (D-100). 409
+         *     `owner_exists` while the restaurant has an active Owner (checked
+         *     first, whoever the email belongs to); 409 `already_member` when the
+         *     person is an active member (ownership moves only by transfer). A
+         *     pending Owner invitation of the same person starts a new link and ends
+         *     the earlier one; one of another person is replaced. An email that
+         *     belongs to an internal or a disabled user is answered exactly like a
+         *     successful invitation (201, fresh random IDs, the usual `expires_at`)
+         *     and writes nothing, as for a member invitation. Needs
+         *     `restaurants.create` and a restaurant the user's access mode shows
+         *     (D-08).
+         */
+        post: operations["postAdminRestaurantOwnerInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/restaurants/{rid}": {
         parameters: {
             query?: never;
@@ -909,6 +1019,15 @@ export interface components {
             kind?: components["schemas"]["RestaurantKind"];
             /** Format: uuid */
             assigned_to?: string | null;
+            /**
+             * @description The person invited as the Owner in the same transaction (as `POST
+             *     .../owner-invitation`). An address that is no email or a blank
+             *     name answers 422 `owner_email` or `owner_full_name` `invalid`.
+             */
+            owner?: {
+                email: string;
+                full_name: string;
+            };
             profile?: {
                 /** @description Indian mobile number, `+91` and ten digits starting 6 to 9. Empty or missing is not set. */
                 phone?: string | null;
@@ -1942,6 +2061,23 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /**
+             * @description `owner_exists`: the invitation makes the person the restaurant's Owner
+             *     and the restaurant has an active Owner now (a transfer, an earlier
+             *     accept). Nothing changes: the membership stays invited and the token
+             *     unused, and the answer is not a failed attempt.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "owner_exists";
+                    };
+                };
+            };
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Busy"];
@@ -2090,6 +2226,203 @@ export interface operations {
             403: components["responses"]["MemberForbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["VersionConflict"];
+        };
+    };
+    getAdminRestaurantMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The members, the Owner first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        members: components["schemas"]["Member"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postAdminRestaurantMembers: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description The invitation is created and its email queued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInvitation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `already_member`: the person is an active member. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "already_member";
+                    };
+                };
+            };
+        };
+    };
+    deleteAdminRestaurantMember: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The membership ID. */
+                mid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member is removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["MemberForbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    patchAdminRestaurantMember: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The membership ID. */
+                mid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description The role is changed; `version` is the new version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                        role: components["schemas"]["AssignableRole"];
+                        version: number;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["MemberForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["VersionConflict"];
+        };
+    };
+    postAdminRestaurantOwnerInvitation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                    full_name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The invitation is created and its email queued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberInvitation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /**
+             * @description `owner_exists`: the restaurant has an active Owner; `already_member`:
+             *     the person is an active member.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "owner_exists" | "already_member";
+                    };
+                };
+            };
         };
     };
     getRestaurant: {

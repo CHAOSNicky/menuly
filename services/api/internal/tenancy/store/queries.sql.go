@@ -208,6 +208,34 @@ func (q *Queries) InsertInvitedMembership(ctx context.Context, arg InsertInvited
 	return err
 }
 
+const insertInvitedOwnerMembership = `-- name: InsertInvitedOwnerMembership :exec
+INSERT INTO restaurant_memberships (id, restaurant_id, user_id, role_id, is_owner, status, invited_by, invited_name, created_at, updated_at)
+VALUES ($1, $2, $3, $4, true, 'invited', $5, $6, $7, $7)
+`
+
+type InsertInvitedOwnerMembershipParams struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	UserID       uuid.UUID
+	RoleID       uuid.UUID
+	InvitedBy    uuid.NullUUID
+	InvitedName  pgtype.Text
+	Now          pgtype.Timestamptz
+}
+
+func (q *Queries) InsertInvitedOwnerMembership(ctx context.Context, arg InsertInvitedOwnerMembershipParams) error {
+	_, err := q.db.Exec(ctx, insertInvitedOwnerMembership,
+		arg.ID,
+		arg.RestaurantID,
+		arg.UserID,
+		arg.RoleID,
+		arg.InvitedBy,
+		arg.InvitedName,
+		arg.Now,
+	)
+	return err
+}
+
 const insertInvitedUser = `-- name: InsertInvitedUser :exec
 INSERT INTO users (id, email, full_name, kind, status, created_at, updated_at)
 VALUES ($1, $2::text, $3, 'restaurant', 'invited', $4, $4)
@@ -585,6 +613,37 @@ func (q *Queries) MemberByUser(ctx context.Context, arg MemberByUserParams) (Mem
 	return i, err
 }
 
+const pendingOwnerInvitations = `-- name: PendingOwnerInvitations :many
+SELECT id, user_id FROM restaurant_memberships
+WHERE restaurant_id = $1 AND is_owner AND status = 'invited'
+`
+
+type PendingOwnerInvitationsRow struct {
+	ID     uuid.UUID
+	UserID uuid.UUID
+}
+
+// The invited Owner memberships of a restaurant (at most one is kept pending).
+func (q *Queries) PendingOwnerInvitations(ctx context.Context, restaurantID uuid.UUID) ([]PendingOwnerInvitationsRow, error) {
+	rows, err := q.db.Query(ctx, pendingOwnerInvitations, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PendingOwnerInvitationsRow
+	for rows.Next() {
+		var i PendingOwnerInvitationsRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const profileForUpdate = `-- name: ProfileForUpdate :one
 SELECT phone, whatsapp, email, address_line1, address_line2, locality, city, pincode, maps_url, version
 FROM restaurant_profiles WHERE restaurant_id = $1 FOR UPDATE
@@ -680,6 +739,39 @@ func (q *Queries) ReinviteMembership(ctx context.Context, arg ReinviteMembership
 	return result.RowsAffected(), nil
 }
 
+const reinviteOwnerMembership = `-- name: ReinviteOwnerMembership :execrows
+UPDATE restaurant_memberships
+SET status = 'invited', role_id = $1, is_owner = true, invited_by = $2, invited_name = $3,
+    version = version + 1, updated_at = $4
+WHERE id = $5 AND restaurant_id = $6 AND status IN ('invited', 'removed')
+`
+
+type ReinviteOwnerMembershipParams struct {
+	RoleID       uuid.UUID
+	InvitedBy    uuid.NullUUID
+	InvitedName  pgtype.Text
+	Now          pgtype.Timestamptz
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+}
+
+// Invites a removed or still invited member as the Owner. An active member is
+// never changed here.
+func (q *Queries) ReinviteOwnerMembership(ctx context.Context, arg ReinviteOwnerMembershipParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reinviteOwnerMembership,
+		arg.RoleID,
+		arg.InvitedBy,
+		arg.InvitedName,
+		arg.Now,
+		arg.ID,
+		arg.RestaurantID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const removeMember = `-- name: RemoveMember :execrows
 UPDATE restaurant_memberships
 SET status = 'removed', version = version + 1, updated_at = $1
@@ -694,6 +786,28 @@ type RemoveMemberParams struct {
 
 func (q *Queries) RemoveMember(ctx context.Context, arg RemoveMemberParams) (int64, error) {
 	result, err := q.db.Exec(ctx, removeMember, arg.Now, arg.ID, arg.RestaurantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const removePendingOwner = `-- name: RemovePendingOwner :execrows
+UPDATE restaurant_memberships
+SET status = 'removed', is_owner = false, version = version + 1, updated_at = $1
+WHERE id = $2 AND restaurant_id = $3 AND is_owner AND status = 'invited'
+`
+
+type RemovePendingOwnerParams struct {
+	Now          pgtype.Timestamptz
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+}
+
+// Replaces a pending Owner invitation: the membership is removed and loses
+// its Owner flag.
+func (q *Queries) RemovePendingOwner(ctx context.Context, arg RemovePendingOwnerParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removePendingOwner, arg.Now, arg.ID, arg.RestaurantID)
 	if err != nil {
 		return 0, err
 	}

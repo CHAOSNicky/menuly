@@ -218,3 +218,27 @@ SELECT r.slug FROM restaurants r WHERE r.slug = @slug::text
 UNION ALL
 SELECT r.slug FROM restaurant_slug_history h JOIN restaurants r ON r.id = h.restaurant_id WHERE h.slug = @slug::text
 LIMIT 1;
+
+-- name: PendingOwnerInvitations :many
+-- The invited Owner memberships of a restaurant (at most one is kept pending).
+SELECT id, user_id FROM restaurant_memberships
+WHERE restaurant_id = @restaurant_id AND is_owner AND status = 'invited';
+
+-- name: RemovePendingOwner :execrows
+-- Replaces a pending Owner invitation: the membership is removed and loses
+-- its Owner flag.
+UPDATE restaurant_memberships
+SET status = 'removed', is_owner = false, version = version + 1, updated_at = @now
+WHERE id = @id AND restaurant_id = @restaurant_id AND is_owner AND status = 'invited';
+
+-- name: InsertInvitedOwnerMembership :exec
+INSERT INTO restaurant_memberships (id, restaurant_id, user_id, role_id, is_owner, status, invited_by, invited_name, created_at, updated_at)
+VALUES (@id, @restaurant_id, @user_id, @role_id, true, 'invited', @invited_by, @invited_name, @now, @now);
+
+-- name: ReinviteOwnerMembership :execrows
+-- Invites a removed or still invited member as the Owner. An active member is
+-- never changed here.
+UPDATE restaurant_memberships
+SET status = 'invited', role_id = @role_id, is_owner = true, invited_by = @invited_by, invited_name = @invited_name,
+    version = version + 1, updated_at = @now
+WHERE id = @id AND restaurant_id = @restaurant_id AND status IN ('invited', 'removed');

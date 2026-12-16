@@ -215,11 +215,17 @@ WHERE id = @id AND purpose = 'invitation' AND used_at IS NULL AND expires_at > @
 -- name: InvitedMemberships :many
 -- The still invited memberships of a token, read through
 -- restaurant_memberships.self_read (app.user_id set).
-SELECT m.id, m.restaurant_id, ro.key AS role
+SELECT m.id, m.restaurant_id, m.is_owner, ro.key AS role
 FROM restaurant_memberships m
 JOIN roles ro ON ro.id = m.role_id
 WHERE m.id = ANY (@ids::uuid[]) AND m.user_id = @user_id AND m.status = 'invited'
 ORDER BY m.restaurant_id, m.id;
+
+-- name: RestaurantHasActiveOwner :one
+-- Needs app.restaurant_id set to the restaurant. The accept of an Owner
+-- invitation asks this under the restaurant's member lock, so the unique
+-- index one_owner_per_restaurant is never what refuses a second Owner.
+SELECT EXISTS (SELECT 1 FROM restaurant_memberships WHERE restaurant_id = @restaurant_id AND is_owner AND status = 'active')::boolean AS has_owner;
 
 -- name: ActivateMembership :execrows
 -- Needs app.restaurant_id set to the membership's restaurant.

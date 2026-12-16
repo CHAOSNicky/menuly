@@ -54,7 +54,10 @@ var (
 // internal_read policies of the team member's access mode (D-08).
 type Restaurants struct {
 	Pool *pgxpool.Pool // app_tenant
-	Now  func() time.Time
+	// Members invites the Owner of a new restaurant, in the creating
+	// transaction.
+	Members *Members
+	Now     func() time.Time
 }
 
 func (r *Restaurants) now() time.Time {
@@ -118,6 +121,15 @@ type CreateInput struct {
 	Kind        string // empty: test
 	AssignedTo  *uuid.UUID
 	Profile     ProfileInput
+	// Owner, when set, is invited as the restaurant's Owner in the same
+	// transaction.
+	Owner *OwnerInput
+}
+
+// OwnerInput is the person invited as a new restaurant's Owner.
+type OwnerInput struct {
+	Email    string
+	FullName string
 }
 
 // Created is what Create made.
@@ -125,6 +137,10 @@ type Created struct {
 	ID      uuid.UUID
 	Slug    string
 	Version int32
+	// OwnerSuppressed is set when the Owner's email belongs to an internal or
+	// a disabled user: the restaurant exists, nothing was invited, and the
+	// caller logs the suppression (doc 03 §12).
+	OwnerSuppressed bool
 }
 
 // Create makes a restaurant with its profile in one transaction scoped to its
@@ -132,7 +148,8 @@ type Created struct {
 // restaurant.created. The caller (an internal user holding restaurants.create
 // and tenancy.slug.change, checked by the handler) is the actor and the
 // creator. A name, slug, kind, assignee or contact field that fails its rule
-// is a 422 with the field codes; nothing is written then.
+// is a 422 with the field codes; nothing is written then. An Owner is invited
+// in the same transaction, so a failing email queue leaves no restaurant.
 func (r *Restaurants) Create(ctx context.Context, actor uuid.UUID, in CreateInput) (Created, error) {
 	name := strings.TrimSpace(in.DisplayName)
 	kind := in.Kind
@@ -154,11 +171,26 @@ func (r *Restaurants) Create(ctx context.Context, actor uuid.UUID, in CreateInpu
 	for f, c := range profileErrs {
 		errs[f] = c
 	}
+	var ownerEmail, ownerName string
+	if in.Owner != nil {
+		if r.Members == nil || r.Members.EnqueueAuthEmail == nil {
+			return Created{}, errors.New("tenancy: no auth email queue")
+		}
+		var err error
+		if ownerEmail, ownerName, err = validateInvitee(InviteInput{Email: in.Owner.Email, FullName: in.Owner.FullName}); err != nil {
+			if errors.Is(err, ErrInvalidName) {
+				errs["owner_full_name"] = "invalid"
+			} else {
+				errs["owner_email"] = "invalid"
+			}
+		}
+	}
 	if len(errs) != 0 {
 		return Created{}, apperr.Invalid("validation", errs)
 	}
 
 	rid := ids.New()
+	suppressed := false
 	now := r.now()
 	err = db.InRestaurantTx(ctx, r.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -174,14 +206,21 @@ func (r *Restaurants) Create(ctx context.Context, actor uuid.UUID, in CreateInpu
 		if _, err := q.InsertProfile(ctx, profileParams(rid, profile, now)); err != nil {
 			return fmt.Errorf("insert profile: %w", err)
 		}
-		_, err := audit.Record(audit.WithActor(ctx, actorOf(ctx, actor)), tx, audit.Event{Name: "restaurant.created", RestaurantID: rid,
-			TargetType: "restaurant", TargetID: rid, Payload: map[string]any{"slug": slug, "kind": kind}})
+		if _, err := audit.Record(audit.WithActor(ctx, actorOf(ctx, actor)), tx, audit.Event{Name: "restaurant.created", RestaurantID: rid,
+			TargetType: "restaurant", TargetID: rid, Payload: map[string]any{"slug": slug, "kind": kind}}); err != nil {
+			return err
+		}
+		if in.Owner == nil {
+			return nil
+		}
+		inv, err := r.Members.inviteIn(ctx, tx, rid, actor, ownerEmail, ownerName, ownerRoleKey, true)
+		suppressed = inv.Suppressed
 		return err
 	})
 	if err != nil {
 		return Created{}, err
 	}
-	return Created{ID: rid, Slug: slug, Version: 1}, nil
+	return Created{ID: rid, Slug: slug, Version: 1, OwnerSuppressed: suppressed}, nil
 }
 
 func profileParams(rid uuid.UUID, p ProfileInput, now time.Time) store.InsertProfileParams {

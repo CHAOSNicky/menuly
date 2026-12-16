@@ -23,6 +23,11 @@ import (
 // maxFullName is the longest full name in characters (users.full_name).
 const maxFullName = 120
 
+// errOwnerExists answers the accept of an Owner invitation when the
+// restaurant has an active Owner (409 owner_exists); the membership stays
+// invited.
+var errOwnerExists = apperr.New(apperr.Conflict, "owner_exists", "The restaurant has an active Owner already.")
+
 // AcceptInvitation activates the memberships of an invitation (POST
 // /api/auth/invitations/accept). The invitee opens the emailed link, whose
 // fragment holds the token, and the page posts it here. A new user chooses a
@@ -188,6 +193,18 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 			if err := setRestaurant(ctx, tx, m.RestaurantID.String()); err != nil {
 				return err
 			}
+			if m.IsOwner {
+				// An Owner invitation never makes a second Owner: another
+				// became active since (a transfer, an earlier accept). The
+				// membership stays invited and the token unused.
+				has, err := q.RestaurantHasActiveOwner(ctx, m.RestaurantID)
+				if err != nil {
+					return fmt.Errorf("check active owner: %w", err)
+				}
+				if has {
+					return errOwnerExists
+				}
+			}
 			n, err := q.ActivateMembership(ctx, store.ActivateMembershipParams{Now: ts(now), ID: m.ID, RestaurantID: m.RestaurantID, UserID: t.UserID})
 			if err != nil {
 				return fmt.Errorf("activate membership: %w", err)
@@ -210,6 +227,15 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 	})
 	if errors.Is(err, errInvalidToken) {
 		h.invalidInvitation(w, r)
+		return
+	}
+	if errors.Is(err, errOwnerExists) {
+		// The token was right: the refusal is not a failed attempt.
+		if relErr := att.Release(ctx, h.Pool); relErr != nil {
+			httpx.WriteError(w, r, relErr)
+			return
+		}
+		httpx.WriteError(w, r, err)
 		return
 	}
 	if err != nil {

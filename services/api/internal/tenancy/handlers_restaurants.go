@@ -3,13 +3,16 @@ package tenancy
 import (
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
+	"github.com/chaosnicky/menuly/services/api/internal/identity"
 )
 
 // RestaurantHandlers serves the restaurant endpoints of the admin dashboard
@@ -19,7 +22,9 @@ import (
 // in the context.
 type RestaurantHandlers struct {
 	Restaurants *Restaurants
-	Domain      string // MENULY_DOMAIN: a restaurant's address is https://{slug}.{domain}
+	Members     *Members      // the Owner invitation
+	Keys        identity.Keys // the lookup key of the email hash in log lines
+	Domain      string        // MENULY_DOMAIN: a restaurant's address is https://{slug}.{domain}
 }
 
 func (h *RestaurantHandlers) publicURL(slug string) string { return "https://" + slug + "." + h.Domain }
@@ -110,8 +115,13 @@ func (h *RestaurantHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		Kind        *string            `json:"kind"`
 		AssignedTo  *uuid.UUID         `json:"assigned_to"`
 		Profile     *profileFieldsJSON `json:"profile"`
+		Owner       *struct {
+			Email    *string `json:"email"`
+			FullName *string `json:"full_name"`
+		} `json:"owner"`
 	}
-	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.DisplayName == nil || in.Slug == nil {
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.DisplayName == nil || in.Slug == nil ||
+		(in.Owner != nil && (in.Owner.Email == nil || in.Owner.FullName == nil)) {
 		httpx.BadRequest(w, r)
 		return
 	}
@@ -119,12 +129,58 @@ func (h *RestaurantHandlers) Create(w http.ResponseWriter, r *http.Request) {
 	if in.Profile != nil {
 		ci.Profile = in.Profile.input()
 	}
+	if in.Owner != nil {
+		ci.Owner = &OwnerInput{Email: *in.Owner.Email, FullName: *in.Owner.FullName}
+	}
 	c, err := h.Restaurants.Create(r.Context(), p.UserID, ci)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
+	if c.OwnerSuppressed {
+		h.logSuppressed(r, *in.Owner.Email)
+	}
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": c.ID, "slug": c.Slug, "version": c.Version})
+}
+
+// logSuppressed logs an invitation that was answered as a success and wrote
+// nothing (doc 03 §12): only the hash of the address, never the address.
+func (h *RestaurantHandlers) logSuppressed(r *http.Request, email string) {
+	audit.LogEvent(r.Context(), httpx.Logger(r), "user.invite_suppressed",
+		slog.String("reason", "invite_suppressed"), slog.String("email_hash", identity.EmailHash(h.Keys, email)))
+}
+
+// InviteOwner invites the restaurant's Owner (POST
+// /api/admin/restaurants/{rid}/owner-invitation).
+func (h *RestaurantHandlers) InviteOwner(w http.ResponseWriter, r *http.Request) {
+	p, ok := principal(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Email    *string `json:"email"`
+		FullName *string `json:"full_name"`
+	}
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Email == nil || in.FullName == nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	inv, err := h.Members.InviteOwner(r.Context(), p.RestaurantID, p.UserID, InviteInput{Email: *in.Email, FullName: *in.FullName})
+	if invalidInput(err) {
+		httpx.BadRequest(w, r)
+		return
+	}
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if inv.Suppressed {
+		h.logSuppressed(r, *in.Email)
+	}
+	httpx.WriteJSON(w, http.StatusCreated, map[string]any{
+		"membership_id": inv.MembershipID, "user_id": inv.UserID, "invitation_id": inv.InvitationID,
+		"expires_at": inv.ExpiresAt.UTC().Format(time.RFC3339),
+	})
 }
 
 // List returns a page of restaurants (GET /api/admin/restaurants).

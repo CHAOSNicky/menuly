@@ -120,13 +120,15 @@ func APIRoutes(d Deps) (Routes, error) {
 	authRoutes(routes.App, cfg, enqueue)
 	members := &tenancy.MemberHandlers{Members: &tenancy.Members{Pool: cfg.Pool, EnqueueAuthEmail: enqueue}, Keys: d.Keys}
 	memberRoutes(routes.App, members)
-	restaurants := &tenancy.RestaurantHandlers{Restaurants: &tenancy.Restaurants{Pool: cfg.Pool}, Domain: d.Config.Domain}
+	restaurants := &tenancy.RestaurantHandlers{Restaurants: &tenancy.Restaurants{Pool: cfg.Pool, Members: members.Members},
+		Members: members.Members, Keys: d.Keys, Domain: d.Config.Domain}
 	restaurantRoutes(routes.App, restaurants)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
 	ownershipRoutes(routes.Admin, members)
 	adminRestaurantRoutes(routes.Admin, restaurants)
+	adminMemberRoutes(routes.Admin, members)
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
 	if d.Pools != nil && d.Pools.Public != nil {
@@ -174,8 +176,22 @@ func adminRestaurantRoutes(rs *authz.Routes, h *tenancy.RestaurantHandlers) {
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/profile", readOne, http.HandlerFunc(h.Profile))
 	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/profile",
 		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsProfileEdit}, http.HandlerFunc(h.UpdateProfile))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/owner-invitation",
+		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsCreate}, http.HandlerFunc(h.InviteOwner))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/slug",
 		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.TenancySlugChange}, http.HandlerFunc(h.ChangeSlug))
+}
+
+// adminMemberRoutes declares the member endpoints of the admin dashboard: the
+// Platform Owner and Menuly Admin manage a restaurant's members (D-101 (e)),
+// by the same handlers as the Owner and Managers; the Owner changes only by
+// ownership transfer. Support and Photographer hold no such capability.
+func adminMemberRoutes(rs *authz.Routes, h *tenancy.MemberHandlers) {
+	manage := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsMembersManage}
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/members", manage, http.HandlerFunc(h.List))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/members", manage, http.HandlerFunc(h.Invite))
+	rs.Handle(http.MethodPatch, "/api/admin/restaurants/{rid}/members/{mid}", manage, http.HandlerFunc(h.ChangeRole))
+	rs.Handle(http.MethodDelete, "/api/admin/restaurants/{rid}/members/{mid}", manage, http.HandlerFunc(h.Remove))
 }
 
 // ownershipRoutes declares the ownership transfer of the admin dashboard: an

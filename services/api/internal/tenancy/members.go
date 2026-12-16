@@ -55,9 +55,10 @@ var (
 	errNotActive      = apperr.New(apperr.Conflict, "not_active_member", "The new Owner must be an active member of the restaurant.")
 	errSameOwner      = apperr.New(apperr.Conflict, "already_owner", "This member is already the Owner.")
 	errNoOwner        = apperr.New(apperr.Conflict, "no_active_owner", "The restaurant has no active Owner.")
+	errOwnerExists    = apperr.New(apperr.Conflict, "owner_exists", "The restaurant has an active Owner already.")
 )
 
-// Members changes a restaurant's members (doc 04 §7 invariants 21 and 22).
+// Members changes a restaurant's members (doc 04 §7 invariants 21, 22 and 25).
 // Every method runs in one transaction as app_tenant with the restaurant's
 // scope, takes the restaurant's member lock first, and records its event in
 // that transaction. The Owner's membership is never changed or removed by
@@ -148,97 +149,184 @@ func (m *Members) Invite(ctx context.Context, rid, actor uuid.UUID, in InviteInp
 	if !AssignableRole(in.Role) {
 		return Invitation{}, ErrInvalidRole
 	}
-	email, err := identity.ValidateEmail(in.Email)
+	return m.invite(ctx, rid, actor, in, false)
+}
+
+// InviteOwner invites a person as the restaurant's Owner (D-41, D-101): an
+// invited membership with the Owner role and the Owner flag, a token and the
+// email job, as Invite does for a Manager or Staff, with the same answer for
+// an email that belongs to an internal or a disabled user. An active Owner is
+// a conflict (owner_exists), checked before anything else and whoever the
+// email belongs to, so the answer says nothing about the address. A pending
+// Owner invitation of another person is replaced (its membership is removed
+// and its link ended); one of the same person starts a new link and ends the
+// earlier one. An active member of the restaurant is a conflict
+// (already_member): ownership moves only by transfer. in.Role is ignored.
+// The caller (an internal user holding restaurants.create, checked by the
+// route) is the actor.
+func (m *Members) InviteOwner(ctx context.Context, rid, actor uuid.UUID, in InviteInput) (Invitation, error) {
+	in.Role = ownerRoleKey
+	return m.invite(ctx, rid, actor, in, true)
+}
+
+// invite opens the transaction of one invitation.
+func (m *Members) invite(ctx context.Context, rid, actor uuid.UUID, in InviteInput, owner bool) (Invitation, error) {
+	email, name, err := validateInvitee(in)
 	if err != nil {
 		return Invitation{}, err
-	}
-	name := strings.TrimSpace(in.FullName)
-	if name == "" || utf8.RuneCountInString(name) > MaxFullNameLength {
-		return Invitation{}, ErrInvalidName
 	}
 	if m.EnqueueAuthEmail == nil {
 		return Invitation{}, errors.New("tenancy: no auth email queue")
 	}
-	now := m.now()
-	inv := Invitation{InvitationID: ids.New(), ExpiresAt: now.Add(identity.InvitationLifetime)}
-	err = db.InRestaurantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
-		q := store.New(tx)
-		if err := q.LockRestaurantMembers(ctx, rid); err != nil {
-			return fmt.Errorf("lock members: %w", err)
-		}
-		roleID, err := q.RestaurantRoleID(ctx, in.Role)
-		if err != nil {
-			return fmt.Errorf("load role: %w", err)
-		}
-		actx := audit.WithActor(ctx, actorOf(ctx, actor))
-		// Two first invitations of one email (two restaurants, or a restaurant
-		// and the internal-user invitation) must not both find no user and
-		// both insert one: serialize on the email until the transaction ends.
-		// Order: the restaurant's member lock, then the email lock.
-		if err := q.LockInviteEmail(ctx, identity.InviteLockKey(email)); err != nil {
-			return fmt.Errorf("lock invitation email: %w", err)
-		}
-		u, err := q.UserByEmail(ctx, email)
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			inv.UserID = ids.New()
-			if err := q.InsertInvitedUser(ctx, store.InsertInvitedUserParams{ID: inv.UserID, Email: email, FullName: name, Now: ts(now)}); err != nil {
-				return fmt.Errorf("insert user: %w", err)
-			}
-		case err != nil:
-			return fmt.Errorf("load user: %w", err)
-		case u.Kind != "restaurant" || u.Status == "disabled":
-			inv.Suppressed = true
-			return nil
-		default:
-			inv.UserID = u.ID
-		}
-
-		ms, err := q.MemberByUser(ctx, store.MemberByUserParams{RestaurantID: rid, UserID: inv.UserID})
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			inv.MembershipID = ids.New()
-			if err := q.InsertInvitedMembership(ctx, store.InsertInvitedMembershipParams{ID: inv.MembershipID, RestaurantID: rid,
-				UserID: inv.UserID, RoleID: roleID, InvitedBy: uuid.NullUUID{UUID: actor, Valid: actor != uuid.Nil},
-				InvitedName: pgtype.Text{String: name, Valid: true}, Now: ts(now)}); err != nil {
-				return fmt.Errorf("insert membership: %w", err)
-			}
-		case err != nil:
-			return fmt.Errorf("load membership: %w", err)
-		case ms.IsOwner || ms.Status == "active":
-			return errAlreadyMember
-		default:
-			inv.MembershipID = ms.ID
-			n, err := q.ReinviteMembership(ctx, store.ReinviteMembershipParams{ID: ms.ID, RestaurantID: rid, RoleID: roleID,
-				InvitedBy:   uuid.NullUUID{UUID: actor, Valid: actor != uuid.Nil},
-				InvitedName: pgtype.Text{String: name, Valid: true}, Now: ts(now)})
-			if err != nil {
-				return fmt.Errorf("reinvite membership: %w", err)
-			}
-			if n != 1 {
-				return errAlreadyMember
-			}
-		}
-		if err := q.ExpireMembershipInvitations(ctx, store.ExpireMembershipInvitationsParams{Now: ts(now), MembershipID: inv.MembershipID}); err != nil {
-			return fmt.Errorf("end earlier invitations: %w", err)
-		}
-		if err := q.InsertInvitationToken(ctx, store.InsertInvitationTokenParams{ID: inv.InvitationID, UserID: inv.UserID,
-			MembershipIds: []uuid.UUID{inv.MembershipID}, ExpiresAt: ts(inv.ExpiresAt), Now: ts(now)}); err != nil {
-			return fmt.Errorf("insert invitation token: %w", err)
-		}
-		if err := m.EnqueueAuthEmail(ctx, tx, inv.InvitationID); err != nil {
-			return err
-		}
-		return identity.RecordInvitationEvent(actx, tx, "restaurant", audit.Event{Name: "user.invited", RestaurantID: rid, TargetType: "user", TargetID: inv.UserID,
-			Payload: map[string]any{"invited_role": in.Role, "expires_at": inv.ExpiresAt.UTC().Format(time.RFC3339), "invitation_id": inv.InvitationID.String()}})
+	var inv Invitation
+	err = db.InRestaurantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) (err error) {
+		inv, err = m.inviteIn(ctx, tx, rid, actor, email, name, in.Role, owner)
+		return err
 	})
 	if err != nil {
 		return Invitation{}, err
 	}
+	return finishInvitation(inv), nil
+}
+
+// validateInvitee checks and cleans the invitee's email and name.
+func validateInvitee(in InviteInput) (email, name string, err error) {
+	email, err = identity.ValidateEmail(in.Email)
+	if err != nil {
+		return "", "", err
+	}
+	name = strings.TrimSpace(in.FullName)
+	if name == "" || utf8.RuneCountInString(name) > MaxFullNameLength {
+		return "", "", ErrInvalidName
+	}
+	return email, name, nil
+}
+
+// finishInvitation gives a suppressed invitation fresh random IDs, so it
+// looks like a real one.
+func finishInvitation(inv Invitation) Invitation {
 	if inv.Suppressed {
 		inv.MembershipID, inv.UserID, inv.InvitationID = ids.New(), ids.New(), ids.New()
 	}
-	return inv, nil
+	return inv
+}
+
+// inviteIn is the invitation inside the caller's transaction, which runs as
+// app_tenant scoped to the restaurant and the actor. Creating a restaurant
+// with its Owner uses it, so a failing email queue rolls the creation back.
+func (m *Members) inviteIn(ctx context.Context, tx pgx.Tx, rid, actor uuid.UUID, email, name, role string, owner bool) (Invitation, error) {
+	now := m.now()
+	inv := Invitation{InvitationID: ids.New(), ExpiresAt: now.Add(identity.InvitationLifetime)}
+	q := store.New(tx)
+	if err := q.LockRestaurantMembers(ctx, rid); err != nil {
+		return Invitation{}, fmt.Errorf("lock members: %w", err)
+	}
+	if owner {
+		if _, err := q.CurrentOwner(ctx, rid); err == nil {
+			return Invitation{}, errOwnerExists
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return Invitation{}, fmt.Errorf("load owner: %w", err)
+		}
+	}
+	roleID, err := q.RestaurantRoleID(ctx, role)
+	if err != nil {
+		return Invitation{}, fmt.Errorf("load role: %w", err)
+	}
+	actx := audit.WithActor(ctx, actorOf(ctx, actor))
+	// Two first invitations of one email (two restaurants, or a restaurant
+	// and the internal-user invitation) must not both find no user and
+	// both insert one: serialize on the email until the transaction ends.
+	// Order: the restaurant's member lock, then the email lock.
+	if err := q.LockInviteEmail(ctx, identity.InviteLockKey(email)); err != nil {
+		return Invitation{}, fmt.Errorf("lock invitation email: %w", err)
+	}
+	u, err := q.UserByEmail(ctx, email)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		inv.UserID = ids.New()
+		if err := q.InsertInvitedUser(ctx, store.InsertInvitedUserParams{ID: inv.UserID, Email: email, FullName: name, Now: ts(now)}); err != nil {
+			return Invitation{}, fmt.Errorf("insert user: %w", err)
+		}
+	case err != nil:
+		return Invitation{}, fmt.Errorf("load user: %w", err)
+	case u.Kind != "restaurant" || u.Status == "disabled":
+		inv.Suppressed = true
+		return inv, nil
+	default:
+		inv.UserID = u.ID
+	}
+	invitedBy := uuid.NullUUID{UUID: actor, Valid: actor != uuid.Nil}
+	invitedName := pgtype.Text{String: name, Valid: true}
+	if owner {
+		// Replace a pending Owner invitation of another person: after the
+		// suppression check above, so a suppressed invitation writes nothing.
+		pending, err := q.PendingOwnerInvitations(ctx, rid)
+		if err != nil {
+			return Invitation{}, fmt.Errorf("load pending owner invitations: %w", err)
+		}
+		for _, p := range pending {
+			if p.UserID == inv.UserID {
+				continue
+			}
+			if _, err := q.RemovePendingOwner(ctx, store.RemovePendingOwnerParams{Now: ts(now), ID: p.ID, RestaurantID: rid}); err != nil {
+				return Invitation{}, fmt.Errorf("replace pending owner invitation: %w", err)
+			}
+			if err := q.ExpireMembershipInvitations(ctx, store.ExpireMembershipInvitationsParams{Now: ts(now), MembershipID: p.ID}); err != nil {
+				return Invitation{}, fmt.Errorf("end earlier invitations: %w", err)
+			}
+		}
+	}
+
+	ms, err := q.MemberByUser(ctx, store.MemberByUserParams{RestaurantID: rid, UserID: inv.UserID})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		inv.MembershipID = ids.New()
+		if owner {
+			err = q.InsertInvitedOwnerMembership(ctx, store.InsertInvitedOwnerMembershipParams{ID: inv.MembershipID, RestaurantID: rid,
+				UserID: inv.UserID, RoleID: roleID, InvitedBy: invitedBy, InvitedName: invitedName, Now: ts(now)})
+		} else {
+			err = q.InsertInvitedMembership(ctx, store.InsertInvitedMembershipParams{ID: inv.MembershipID, RestaurantID: rid,
+				UserID: inv.UserID, RoleID: roleID, InvitedBy: invitedBy, InvitedName: invitedName, Now: ts(now)})
+		}
+		if err != nil {
+			return Invitation{}, fmt.Errorf("insert membership: %w", err)
+		}
+	case err != nil:
+		return Invitation{}, fmt.Errorf("load membership: %w", err)
+	case ms.Status == "active":
+		return Invitation{}, errAlreadyMember
+	case ms.IsOwner && !owner:
+		return Invitation{}, errAlreadyMember // a pending Owner is never changed to a Manager here
+	default:
+		inv.MembershipID = ms.ID
+		var n int64
+		if owner {
+			n, err = q.ReinviteOwnerMembership(ctx, store.ReinviteOwnerMembershipParams{ID: ms.ID, RestaurantID: rid, RoleID: roleID,
+				InvitedBy: invitedBy, InvitedName: invitedName, Now: ts(now)})
+		} else {
+			n, err = q.ReinviteMembership(ctx, store.ReinviteMembershipParams{ID: ms.ID, RestaurantID: rid, RoleID: roleID,
+				InvitedBy: invitedBy, InvitedName: invitedName, Now: ts(now)})
+		}
+		if err != nil {
+			return Invitation{}, fmt.Errorf("reinvite membership: %w", err)
+		}
+		if n != 1 {
+			return Invitation{}, errAlreadyMember
+		}
+	}
+	if err := q.ExpireMembershipInvitations(ctx, store.ExpireMembershipInvitationsParams{Now: ts(now), MembershipID: inv.MembershipID}); err != nil {
+		return Invitation{}, fmt.Errorf("end earlier invitations: %w", err)
+	}
+	if err := q.InsertInvitationToken(ctx, store.InsertInvitationTokenParams{ID: inv.InvitationID, UserID: inv.UserID,
+		MembershipIds: []uuid.UUID{inv.MembershipID}, ExpiresAt: ts(inv.ExpiresAt), Now: ts(now)}); err != nil {
+		return Invitation{}, fmt.Errorf("insert invitation token: %w", err)
+	}
+	if err := m.EnqueueAuthEmail(ctx, tx, inv.InvitationID); err != nil {
+		return Invitation{}, err
+	}
+	err = identity.RecordInvitationEvent(actx, tx, "restaurant", audit.Event{Name: "user.invited", RestaurantID: rid, TargetType: "user", TargetID: inv.UserID,
+		Payload: map[string]any{"invited_role": role, "expires_at": inv.ExpiresAt.UTC().Format(time.RFC3339), "invitation_id": inv.InvitationID.String()}})
+	return inv, err
 }
 
 // ChangeRole gives a member who is not the Owner another assignable role and

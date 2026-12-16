@@ -667,6 +667,20 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `owner_exists`: the invitation makes the person the restaurant's Owner
+            and the restaurant has an active Owner now (a transfer, an earlier
+            accept). Nothing changes: the membership stays invited and the token
+            unused, and the answer is not a failed attempt.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [owner_exists]
         "422":
           $ref: "#/components/responses/ValidationFailed"
         "429":
@@ -838,6 +852,237 @@ paths:
           $ref: "#/components/responses/MemberForbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/members:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminRestaurantMembers
+      summary: List the members
+      description: |
+        The active and invited members with their role. Needs `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+        `version` is what a change must send back.
+      tags: [members]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The members, the Owner first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [members]
+                properties:
+                  members:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Member"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: postAdminRestaurantMembers
+      summary: Invite a member
+      description: |
+        Invites a person as a Manager or Staff; the Owner role is never
+        invited (400). The worker emails a link valid for 7 days (D-100),
+        English then Kannada, with the token in the fragment. Inviting a person
+        who is already invited or was removed sends a new link and ends the
+        earlier one. An email that belongs to an internal or a disabled user is
+        answered exactly like a successful invitation (201, fresh random IDs,
+        the usual `expires_at`), but nothing is created or queued, so the
+        response itself does not reveal such accounts. The outcome is not
+        fully hidden: the member list never shows the invitee and the returned
+        membership ID answers 404 on the member endpoints. The list shows the
+        `full_name` typed here until the person accepts. Needs
+        `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+      tags: [members]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberInviteRequest"
+      responses:
+        "201":
+          description: The invitation is created and its email queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberInvitation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `already_member`: the person is an active member.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [already_member]
+  /api/admin/restaurants/{rid}/members/{mid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: mid
+        in: path
+        required: true
+        description: The membership ID.
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: patchAdminRestaurantMember
+      summary: Change a member's role
+      description: |
+        Moves a member between Manager and Staff. `owner` is refused (400); a
+        change to the Owner's membership is refused with 403 `owner_protected`,
+        whoever asks. A stale `version` is a 409 `version_conflict`. A change to
+        the member's current role succeeds without a change: no event, no new
+        version, and the answer carries the current `version`. Needs
+        `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+      tags: [members]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberRoleRequest"
+      responses:
+        "200":
+          description: The role is changed; `version` is the new version.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, role, version]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  role:
+                    $ref: "#/components/schemas/AssignableRole"
+                  version:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/MemberForbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VersionConflict"
+    delete:
+      operationId: deleteAdminRestaurantMember
+      summary: Remove a member
+      description: |
+        Ends the membership; the user's sessions for this restaurant stop
+        working at their next request, and a pending invitation link dies.
+        Removing the Owner is refused with 403 `owner_protected`. Needs
+        `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
+      tags: [members]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: The member is removed.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/MemberForbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/owner-invitation:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminRestaurantOwnerInvitation
+      summary: Invite the restaurant's Owner
+      description: |
+        Invites a person as the Owner: an invited membership with the Owner
+        role, and an email with a link valid for 7 days (D-100). 409
+        `owner_exists` while the restaurant has an active Owner (checked
+        first, whoever the email belongs to); 409 `already_member` when the
+        person is an active member (ownership moves only by transfer). A
+        pending Owner invitation of the same person starts a new link and ends
+        the earlier one; one of another person is replaced. An email that
+        belongs to an internal or a disabled user is answered exactly like a
+        successful invitation (201, fresh random IDs, the usual `expires_at`)
+        and writes nothing, as for a member invitation. Needs
+        `restaurants.create` and a restaurant the user's access mode shows
+        (D-08).
+      tags: [members]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, full_name]
+              properties:
+                email:
+                  type: string
+                  maxLength: 320
+                full_name:
+                  type: string
+                  maxLength: 480
+      responses:
+        "201":
+          description: The invitation is created and its email queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberInvitation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `owner_exists`: the restaurant has an active Owner; `already_member`:
+            the person is an active member.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [owner_exists, already_member]
   /api/restaurants/{rid}:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -1914,6 +2159,21 @@ components:
         assigned_to:
           type: [string, "null"]
           format: uuid
+        owner:
+          type: object
+          description: |
+            The person invited as the Owner in the same transaction (as `POST
+            .../owner-invitation`). An address that is no email or a blank
+            name answers 422 `owner_email` or `owner_full_name` `invalid`.
+          additionalProperties: false
+          required: [email, full_name]
+          properties:
+            email:
+              type: string
+              maxLength: 320
+            full_name:
+              type: string
+              maxLength: 480
         profile:
           type: object
           additionalProperties: false
