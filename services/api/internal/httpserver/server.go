@@ -116,10 +116,13 @@ func APIRoutes(d Deps) (Routes, error) {
 	authRoutes(routes.App, cfg, enqueue)
 	members := &tenancy.MemberHandlers{Members: &tenancy.Members{Pool: cfg.Pool, EnqueueAuthEmail: enqueue}, Keys: d.Keys}
 	memberRoutes(routes.App, members)
+	restaurants := &tenancy.RestaurantHandlers{Restaurants: &tenancy.Restaurants{Pool: cfg.Pool}, Domain: d.Config.Domain}
+	restaurantRoutes(routes.App, restaurants)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
 	ownershipRoutes(routes.Admin, members)
+	adminRestaurantRoutes(routes.Admin, restaurants)
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
 	if d.Pools != nil && d.Pools.Public != nil {
@@ -135,6 +138,39 @@ func memberRoutes(rs *authz.Routes, h *tenancy.MemberHandlers) {
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/members", manage, http.HandlerFunc(h.Invite))
 	rs.Handle(http.MethodPatch, "/api/restaurants/{rid}/members/{mid}", manage, http.HandlerFunc(h.ChangeRole))
 	rs.Handle(http.MethodDelete, "/api/restaurants/{rid}/members/{mid}", manage, http.HandlerFunc(h.Remove))
+}
+
+// restaurantRoutes declares the restaurant endpoints of the restaurant
+// dashboard: the restaurant the user has open and its contact details, which
+// Owner and Manager change (D-44 basic fields, D-105).
+func restaurantRoutes(rs *authz.Routes, h *tenancy.RestaurantHandlers) {
+	view := authz.Rule{Access: authz.Restaurant, Capability: authz.DashboardView}
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}", view, http.HandlerFunc(h.Restaurant))
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/profile", view, http.HandlerFunc(h.Profile))
+	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/profile",
+		authz.Rule{Access: authz.Restaurant, Capability: authz.ProfileContactsEdit}, http.HandlerFunc(h.UpdateProfile))
+}
+
+// adminRestaurantRoutes declares the restaurant endpoints of the admin
+// dashboard. Create, details, contacts and slug each have their own
+// capability (doc 04 §6.1); reading follows restaurants.access_all and the
+// internal access mode (D-08).
+func adminRestaurantRoutes(rs *authz.Routes, h *tenancy.RestaurantHandlers) {
+	read := authz.Rule{Access: authz.Internal, Capability: authz.RestaurantsAccessAll}
+	readOne := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsAccessAll}
+	rs.Handle(http.MethodGet, "/api/admin/restaurants", read, http.HandlerFunc(h.List))
+	// The handler checks tenancy.slug.change too: creating sets the first slug.
+	rs.Handle(http.MethodPost, "/api/admin/restaurants",
+		authz.Rule{Access: authz.Internal, Capability: authz.RestaurantsCreate}, http.HandlerFunc(h.Create))
+	rs.Handle(http.MethodGet, "/api/admin/assignees", read, http.HandlerFunc(h.Assignees))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}", readOne, http.HandlerFunc(h.Get))
+	rs.Handle(http.MethodPatch, "/api/admin/restaurants/{rid}",
+		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsCreate}, http.HandlerFunc(h.UpdateDetails))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/profile", readOne, http.HandlerFunc(h.Profile))
+	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/profile",
+		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsProfileEdit}, http.HandlerFunc(h.UpdateProfile))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/slug",
+		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.TenancySlugChange}, http.HandlerFunc(h.ChangeSlug))
 }
 
 // ownershipRoutes declares the ownership transfer of the admin dashboard: an

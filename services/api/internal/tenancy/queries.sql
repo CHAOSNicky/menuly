@@ -109,3 +109,102 @@ UPDATE restaurant_memberships m
 SET is_owner = true, role_id = @role_id, version = m.version + 1, updated_at = @now
 WHERE m.restaurant_id = @restaurant_id AND m.user_id = @user_id AND m.status = 'active' AND NOT m.is_owner
   AND EXISTS (SELECT 1 FROM users u WHERE u.id = m.user_id AND u.status = 'active' AND u.kind = 'restaurant');
+
+-- name: InsertRestaurant :exec
+-- A new restaurant, inside the transaction scoped to its own new ID, so the
+-- tenant_isolation WITH CHECK passes. status, dashboard_access and the other
+-- columns take their defaults (app_tenant has no grant on them).
+INSERT INTO restaurants (id, slug, display_name, kind, assigned_to, created_by)
+VALUES (@id, @slug, @display_name, @kind, @assigned_to, @created_by);
+
+-- name: RestaurantForUpdate :one
+-- The restaurant row, locked until the transaction ends.
+SELECT id, slug, display_name, kind, status, dashboard_access, assigned_to, created_at, version
+FROM restaurants WHERE id = @id FOR UPDATE;
+
+-- name: UpdateRestaurantDetails :execrows
+UPDATE restaurants
+SET kind = @kind, assigned_to = @assigned_to, version = version + 1, updated_at = @now
+WHERE id = @id AND version = @version;
+
+-- name: UpdateRestaurantSlug :execrows
+UPDATE restaurants
+SET slug = @slug, version = version + 1, updated_at = @now
+WHERE id = @id AND version = @version;
+
+-- name: InsertSlugHistory :exec
+-- Retires a slug for good (D-02). The trigger refuses a slug another
+-- restaurant holds.
+INSERT INTO restaurant_slug_history (restaurant_id, slug, retired_at)
+VALUES (@restaurant_id, @slug, @retired_at);
+
+-- name: SlugHistory :many
+SELECT slug, retired_at FROM restaurant_slug_history
+WHERE restaurant_id = @restaurant_id ORDER BY retired_at DESC, slug;
+
+-- name: RestaurantDetail :one
+-- The restaurant with the name of its assignee (a Menuly team member).
+SELECT r.id, r.slug, r.display_name, r.kind, r.status, r.dashboard_access, r.assigned_to,
+       u.full_name AS assignee_name, r.created_at, r.version
+FROM restaurants r
+LEFT JOIN users u ON u.id = r.assigned_to
+WHERE r.id = @id;
+
+-- name: ProfileForUpdate :one
+SELECT phone, whatsapp, email, address_line1, address_line2, locality, city, pincode, maps_url, version
+FROM restaurant_profiles WHERE restaurant_id = @restaurant_id FOR UPDATE;
+
+-- name: GetProfile :one
+SELECT phone, whatsapp, email, address_line1, address_line2, locality, city, pincode, maps_url, version
+FROM restaurant_profiles WHERE restaurant_id = @restaurant_id;
+
+-- name: InsertProfile :execrows
+-- The first save of a restaurant's profile; 0 rows when one exists already (a
+-- save that raced this one).
+INSERT INTO restaurant_profiles (restaurant_id, phone, whatsapp, email, address_line1, address_line2, locality, city, pincode, maps_url, updated_at)
+VALUES (@restaurant_id, @phone, @whatsapp, @email, @address_line1, @address_line2, @locality, @city, @pincode, @maps_url, @now)
+ON CONFLICT (restaurant_id) DO NOTHING;
+
+-- name: UpdateProfile :execrows
+UPDATE restaurant_profiles
+SET phone = @phone, whatsapp = @whatsapp, email = @email, address_line1 = @address_line1, address_line2 = @address_line2,
+    locality = @locality, city = @city, pincode = @pincode, maps_url = @maps_url, version = version + 1, updated_at = @now
+WHERE restaurant_id = @restaurant_id AND version = @version;
+
+-- name: InternalAccessMode :one
+SELECT internal_access_mode FROM platform_settings;
+
+-- name: AssigneeEligible :one
+-- Whether the user is an active internal user who holds the capability
+-- (restaurants.access_all) through one of their roles (D-40).
+SELECT EXISTS (
+  SELECT 1 FROM users u
+  JOIN internal_role_assignments a ON a.user_id = u.id
+  JOIN role_capabilities rc ON rc.role_id = a.role_id
+  WHERE u.id = @user_id AND u.kind = 'internal' AND u.status = 'active' AND rc.capability = @capability::text
+)::boolean AS eligible;
+
+-- name: ListAssignees :many
+SELECT u.id, u.full_name FROM users u
+WHERE u.kind = 'internal' AND u.status = 'active'
+  AND EXISTS (SELECT 1 FROM internal_role_assignments a
+              JOIN role_capabilities rc ON rc.role_id = a.role_id
+              WHERE a.user_id = u.id AND rc.capability = @capability::text)
+ORDER BY u.full_name, u.id;
+
+-- name: ListRestaurants :many
+-- One page for the Menuly team, newest first, ties by ID. The rows are those
+-- the transaction's access mode shows (internal_read, D-08). assignee_filter
+-- is empty (any), 'none' or 'id'; q is a lower-cased text with its wildcards
+-- escaped; the cursor is the last row of the page before.
+SELECT r.id, r.display_name, r.slug, r.kind, r.status, r.dashboard_access, r.assigned_to, r.created_at
+FROM restaurants r
+WHERE (@kind::text = '' OR r.kind = @kind::text)
+  AND (@assignee_filter::text = ''
+       OR (@assignee_filter::text = 'none' AND r.assigned_to IS NULL)
+       OR (@assignee_filter::text = 'id' AND r.assigned_to = @assignee_id::uuid))
+  AND (@q::text = '' OR lower(r.display_name) LIKE '%' || @q::text || '%' OR r.slug LIKE '%' || @q::text || '%')
+  AND (NOT @has_cursor::boolean OR r.created_at < @cursor_at::timestamptz
+       OR (r.created_at = @cursor_at::timestamptz AND r.id > @cursor_id::uuid))
+ORDER BY r.created_at DESC, r.id
+LIMIT @page_size::int;

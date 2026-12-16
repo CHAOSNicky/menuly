@@ -14,7 +14,10 @@ import (
 // restaurants, which rely on the internal_read policies (doc 05 §2). Every
 // other store call runs in db.InRestaurantTx, which refuses a scope without a
 // restaurant (t7-4). Add a function here only with a reason.
-var crossRestaurantReads = map[string]string{}
+var crossRestaurantReads = map[string]string{
+	"List":      "the team's list of restaurants: rows come from the internal_read policy of the caller's access mode (D-08), no single restaurant",
+	"Assignees": "the picker of team members: users hold no restaurant_id, the rows are the internal users who hold restaurants.access_all",
+}
 
 func TestTenancyUsesRestaurantTx(t *testing.T) {
 	files, err := filepath.Glob("*.go")

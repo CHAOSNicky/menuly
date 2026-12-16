@@ -316,3 +316,25 @@ func TestApproveOnBehalfOnlyForPlatformOwnerAndMenulyAdmin(t *testing.T) {
 		}
 	}
 }
+
+// Contact details (D-44 basic fields, D-105): Owner and Manager edit their own
+// restaurant's; on the team's side only the Platform Owner and Menuly Admin do.
+func TestContactCapabilities(t *testing.T) {
+	for _, key := range []string{"owner", "manager"} {
+		if !slices.Contains(role(t, key).Capabilities, authz.ProfileContactsEdit) {
+			t.Errorf("%s lacks %s", key, authz.ProfileContactsEdit)
+		}
+	}
+	for _, key := range []string{"platform_owner", "menuly_admin"} {
+		if !slices.Contains(role(t, key).Capabilities, authz.RestaurantsProfileEdit) {
+			t.Errorf("%s lacks %s", key, authz.RestaurantsProfileEdit)
+		}
+	}
+	for _, key := range []string{"staff", "photographer", "support"} {
+		for _, c := range role(t, key).Capabilities {
+			if c == authz.ProfileContactsEdit || c == authz.RestaurantsProfileEdit {
+				t.Errorf("%s holds %s", key, c)
+			}
+		}
+	}
+}

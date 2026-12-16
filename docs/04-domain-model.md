@@ -148,6 +148,7 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Access all restaurants (D-08) | ✓ | ✓ | assigned jobs only | ✓ (read) |
 | Create restaurants, invite owners | ✓ | ✓ | ✗ | ✗ |
 | Create and change slugs (D-02) | ✓ | ✓ | ✗ | ✗ |
+| Edit a restaurant's contact details, address and maps link (basic fields, D-44, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Manage internal users, roles, 2FA resets and recovery (D-50) | ✓ | ✗ | ✗ | ✗ |
 | Templates, vocabularies, plans, platform settings | ✓ | [R] not granted | ✗ | ✗ |
 | Edit item drafts, categories, structure | ✓ | ✓ | ✗ | ✗ |
@@ -202,6 +203,7 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Choose dashboard UI language (English / Kannada, D-28): a per-user setting of every signed-in user, internal users included, not a capability (D-101) | ✓ | ✓ | ✓ |
 | Download QR | ✓ | ✓ | ✓ |
 | Manage members (invite, change roles, remove; never the Owner, D-41) | ✓ | ✓ | ✗ |
+| Edit contact details, address and maps link (basic fields, D-44) | ✓ | ✓ | ✗ |
 | View trial/subscription status | ✓ | ✓ | ✗ |
 | View restaurant audit history | ✓ | ✓ | ✗ |
 | Publish | — | — | — (internal only, D-13) |

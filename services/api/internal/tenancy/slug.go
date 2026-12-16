@@ -65,6 +65,11 @@ func slugError(err error) error {
 		return ErrSlugTaken
 	case pe.Code == "23505" && slugUniqueConstraints[pe.ConstraintName]:
 		return ErrSlugTaken
+	case pe.Code == "40P01":
+		// Two changes took each other's slug locks: restaurants that swap
+		// slugs at once. Serially either would fail, since the slug it wants is
+		// held or retired, so the one the database ends has a taken slug.
+		return ErrSlugTaken
 	}
 	return err
 }

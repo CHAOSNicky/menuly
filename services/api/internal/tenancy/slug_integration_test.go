@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/dbtest"
@@ -220,6 +221,11 @@ func TestSlugErrorMapping(t *testing.T) {
 	other := errors.New("other")
 	if err := slugError(other); !errors.Is(err, other) {
 		t.Fatalf("unrelated error changed: %v", err)
+	}
+	// Two restaurants that swap slugs at once take each other's slug locks;
+	// the database ends one of them, which has a taken slug.
+	if err := slugError(&pgconn.PgError{Code: "40P01"}); !errors.Is(err, ErrSlugTaken) {
+		t.Fatalf("deadlock mapped to %v, want ErrSlugTaken", err)
 	}
 }
 
