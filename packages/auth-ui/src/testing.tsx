@@ -8,6 +8,7 @@ import { MemoryRouter } from "react-router";
 interface Seen {
   method: string;
   path: string;
+  search: string;
   csrf: string | null;
   body: unknown;
 }
@@ -22,6 +23,7 @@ export function scripted(routes: Record<string, Handler>) {
     const entry: Seen = {
       method: input.method,
       path: url.pathname,
+      search: url.search,
       csrf: input.headers.get("X-Menuly-CSRF"),
       body: text === "" ? undefined : (JSON.parse(text) as unknown),
     };

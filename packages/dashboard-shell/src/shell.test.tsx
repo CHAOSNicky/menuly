@@ -120,6 +120,53 @@ describe("navigation", () => {
     expect(screen.getByText("Restaurant: Cafe B")).toBeDefined();
   });
 
+  it("a page without its capability shows the forbidden page, not the screen", async () => {
+    renderAt(
+      app(
+        "internal",
+        sessionOf({ kind: "internal", internalCapabilities: ["restaurants.access_all"] }),
+      ),
+      "/team",
+    );
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "You are not allowed to open this page",
+      }),
+    ).toBeDefined();
+    expect(screen.queryByText("team page")).toBeNull();
+    cleanup();
+
+    renderAt(
+      app(
+        "internal",
+        sessionOf({ kind: "internal", internalCapabilities: ["internal.users.manage"] }),
+      ),
+      "/team",
+    );
+    expect(await screen.findByText("team page")).toBeDefined();
+    cleanup();
+
+    // A restaurant route is checked against the restaurant in the path.
+    const session = sessionOf({
+      kind: "restaurant",
+      memberships: [
+        membership(restA, "Cafe A", ["members.manage"]),
+        membership(restB, "Cafe B", []),
+      ],
+    });
+    renderAt(app("restaurant", session), `/r/${restB}/members`);
+    expect(
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "You are not allowed to open this page",
+      }),
+    ).toBeDefined();
+    cleanup();
+    renderAt(app("restaurant", session), `/r/${restA}/members`);
+    expect(await screen.findByText("members page")).toBeDefined();
+  });
+
   it("an unknown path shows the not-found page", async () => {
     renderAt(app("restaurant", sessionOf({ kind: "restaurant" })), "/nowhere");
     expect(await screen.findByRole("heading", { level: 1, name: "Page not found" })).toBeDefined();

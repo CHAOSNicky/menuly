@@ -3,26 +3,12 @@ import { Link, NavLink, matchPath, useLocation } from "react-router";
 import { useT } from "@menuly/i18n";
 import { LanguageSwitch, LogoutButton } from "@menuly/auth-ui";
 import type { ShellRoute } from "./routes";
+import { holds } from "./access";
 import { useSession } from "./session";
 import type { Session } from "./session";
 import "./shell.css";
 
 const RESTAURANT_PATH = "/r/:rid/*";
-
-function isRestaurantRoute(route: ShellRoute): boolean {
-  return (
-    (route.scope ?? (route.path.includes(":rid") ? "restaurant" : "internal")) === "restaurant"
-  );
-}
-
-function holds(session: Session, route: ShellRoute, rid: string | undefined): boolean {
-  if (route.capability === undefined) return true;
-  if (isRestaurantRoute(route)) {
-    const open = session.memberships.find((m) => m.restaurant_id === rid);
-    return open?.capabilities.includes(route.capability) ?? false;
-  }
-  return session.internal_capabilities.includes(route.capability);
-}
 
 // The routes the navigation lists for this session on this page.
 function navigation(

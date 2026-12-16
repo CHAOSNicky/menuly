@@ -172,3 +172,18 @@
 .auth-field-error {
   margin: 0.25rem 0 0;
 }
+
+.shell-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: flex-end;
+  margin-bottom: 1rem;
+}
+
+.shell-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
