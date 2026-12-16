@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@menuly/api-client": "workspace:*",
-    "@menuly/auth-ui": "workspace:*",
+    "@menuly/dashboard-shell": "workspace:*",
     "@menuly/i18n": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1",

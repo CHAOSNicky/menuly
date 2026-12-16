@@ -1229,6 +1229,11 @@ export interface components {
             user: components["schemas"]["User"];
             /** @enum {string} */
             mfa: "none";
+            /**
+             * @description Whether the user has a second factor. The restaurant dashboard offers
+             *     two-step verification to a restaurant user who has none (D-36).
+             */
+            totp_enrolled: boolean;
             csrf_token: string;
             memberships: components["schemas"]["Membership"][];
             internal_roles: string[];

@@ -2543,13 +2543,18 @@ components:
       type: object
       description: A session with its second factor completed, or one that needs none.
       additionalProperties: false
-      required: [user, mfa, csrf_token, memberships, internal_roles, internal_capabilities]
+      required: [user, mfa, totp_enrolled, csrf_token, memberships, internal_roles, internal_capabilities]
       properties:
         user:
           $ref: "#/components/schemas/User"
         mfa:
           type: string
           enum: [none]
+        totp_enrolled:
+          type: boolean
+          description: |
+            Whether the user has a second factor. The restaurant dashboard offers
+            two-step verification to a restaurant user who has none (D-36).
         csrf_token:
           type: string
         memberships:

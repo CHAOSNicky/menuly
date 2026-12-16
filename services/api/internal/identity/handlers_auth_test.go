@@ -594,6 +594,38 @@ func TestSessionEndpoint(t *testing.T) {
 		http.StatusUnauthorized, "unauthenticated")
 }
 
+// The dashboard offers "Set up two-step verification" to a restaurant user
+// without a factor, so the session says whether one is enrolled (T6 Task 8).
+func TestSessionReportsTOTPEnrolment(t *testing.T) {
+	e := newAuthEnv(t)
+	u := e.user("owner@example.test", "restaurant", "active")
+	e.member(u, authRestA, "owner", "active")
+	c := &cl{app: identity.AppRestaurant}
+	rec, _ := e.login(c, "owner@example.test", testPassword, nil)
+	expect(t, "login", rec, http.StatusOK, "")
+	enrolled := func() bool {
+		t.Helper()
+		rec := e.send(c, http.MethodGet, "/api/auth/session", nil)
+		expect(t, "session", rec, http.StatusOK, "")
+		var out struct {
+			TOTPEnrolled *bool `json:"totp_enrolled"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out.TOTPEnrolled == nil {
+			t.Fatalf("totp_enrolled missing from %s (%v)", rec.Body.String(), err)
+		}
+		return *out.TOTPEnrolled
+	}
+	if enrolled() {
+		t.Error("totp_enrolled is true for a user without a factor")
+	}
+	e.enrolFactor(u)
+	// The second factor is already verified in this session (as in the internal-user test above).
+	e.exec(`UPDATE sessions SET mfa_verified_at = now() WHERE token_hash = $1`, identity.HashToken(c.raw))
+	if !enrolled() {
+		t.Error("totp_enrolled is false for a user with a factor")
+	}
+}
+
 func TestSessionEndpointInternalUser(t *testing.T) {
 	e := newAuthEnv(t)
 	u := e.user("admin@example.test", "internal", "active")

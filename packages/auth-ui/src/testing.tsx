@@ -62,6 +62,7 @@ export const signedIn: Reply = {
   body: {
     user,
     mfa: "none",
+    totp_enrolled: false,
     csrf_token: "CHANGE_ME_token",
     memberships: [],
     internal_roles: [],
