@@ -138,19 +138,40 @@ if command -v caddy >/dev/null; then
   # /internal/* is never reachable from outside (doc 03 §4): a visitor's
   # request may be proxied to the API only under /api/* or /q/*. The one other
   # call is Caddy's own forward_auth subrequest to /internal/host-check on
-  # restaurant hosts (it has handle_response), which must exist in both files.
+  # restaurant hosts (a GET rewritten to that path), which must exist in both files.
   echo "== /internal/* is not proxied (instance and dev Caddyfile)"
   MENULY_DEV_ROOT="$root" caddy adapt --config "$root/dev/Caddyfile" --adapter caddyfile 2>/dev/null >"$work/caddy-dev.json"
-  for json in "$work/caddy.json" "$work/caddy-dev.json"; do
-    jq -e '
+  # A reverse_proxy outside /api/* and /q/* is refused unless it is exactly
+  # the forward_auth subrequest: a GET rewritten to /internal/host-check.
+  # shellcheck disable=SC2016 # $g is a jq variable, not a shell one
+  not_proxied='
       def ungated(gated):
         if type == "array" then any(.[]; ungated(gated))
         elif type == "object" then
           ((if has("handle") and ((.match // []) | any(.[]; has("path") and (.path | all(.[]; startswith("/api/") or startswith("/q/"))))) then true else gated end) as $g
-           | ((.handler? == "reverse_proxy") and (has("handle_response") | not) and ($g | not))
+           | ((.handler? == "reverse_proxy")
+              and ((.rewrite.uri? == "/internal/host-check" and .rewrite.method? == "GET") | not)
+              and ($g | not))
              or any(.[]; ungated($g)))
         else false end;
-      ungated(false) | not' "$json" >/dev/null ||
+      ungated(false) | not'
+  # The guard itself: a catch-all reverse_proxy with handle_response (not a
+  # forward_auth) on a restaurant host must be refused.
+  cat >"$work/Caddyfile.bad" <<'BAD'
+*.menuly.test {
+	reverse_proxy 127.0.0.1:8080 {
+		@ok status 2xx
+		handle_response @ok {
+			respond 200
+		}
+	}
+}
+BAD
+  caddy adapt --config "$work/Caddyfile.bad" --adapter caddyfile 2>/dev/null >"$work/caddy-bad.json"
+  ! jq -e "$not_proxied" "$work/caddy-bad.json" >/dev/null ||
+    { echo "check.sh: the /internal/* guard accepts a reverse_proxy with handle_response that is not forward_auth" >&2; exit 1; }
+  for json in "$work/caddy.json" "$work/caddy-dev.json"; do
+    jq -e "$not_proxied" "$json" >/dev/null ||
       { echo "Caddyfile: a reverse_proxy outside /api/* and /q/* would proxy /internal/* to the API (only forward_auth may)" >&2; exit 1; }
     jq -e '[.. | objects | select(.handler? == "reverse_proxy" and (.rewrite.uri? // "") == "/internal/host-check")] | length > 0' "$json" >/dev/null ||
       { echo "Caddyfile: restaurant hosts must call forward_auth on /internal/host-check (D-02)" >&2; exit 1; }

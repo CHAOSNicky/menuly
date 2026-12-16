@@ -143,6 +143,18 @@ func TestRetiredSlugNeverReused(t *testing.T) {
 	if err = slugError(err); !errors.Is(err, ErrSlugTaken) {
 		t.Errorf("B retires A's current slug: %v", err)
 	}
+	// A restaurant transaction retires only the restaurant's own current
+	// slug: never an unheld slug or a reserved word, which would make it the
+	// restaurant's old slug for good (a certificate and a redirect).
+	for _, s := range []string{"never-used", "www"} {
+		err := db.InRestaurantTx(ctx, d.Pools.Tenant, db.Scope{RestaurantID: b}, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO restaurant_slug_history (restaurant_id, slug) VALUES ($1, $2)`, b, s)
+			return err
+		})
+		if err = slugError(err); !errors.Is(err, ErrSlugTaken) {
+			t.Errorf("B retires %q, which it does not hold: %v", s, err)
+		}
+	}
 	// Nothing changed for B.
 	var slug string
 	if err := d.Admin.QueryRow(ctx, `SELECT slug FROM restaurants WHERE id = $1`, b).Scan(&slug); err != nil || slug != "bistro-b" {

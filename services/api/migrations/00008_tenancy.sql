@@ -64,6 +64,14 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.restaurants WHERE slug = NEW.slug AND id <> NEW.restaurant_id) THEN
     RAISE EXCEPTION 'slug_taken';
   END IF;
+  -- In a restaurant transaction (app_tenant writes only there) the retired
+  -- slug is the restaurant's current one: never an unheld slug or a reserved
+  -- word, which would become its old slug for good (a certificate and a 301).
+  -- The e2e seed (app_platform, no restaurant scope) writes old slugs itself.
+  IF public.app_current_restaurant() IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM public.restaurants WHERE id = NEW.restaurant_id AND slug = NEW.slug) THEN
+    RAISE EXCEPTION 'slug_taken';
+  END IF;
   RETURN NEW;
 END
 $$;
@@ -113,7 +121,7 @@ CREATE POLICY internal_read ON restaurant_slug_history FOR SELECT TO app_tenant
 -- to the trial and billing steps), and inserts only the columns the create
 -- endpoint sets; the others take their defaults.
 GRANT INSERT (id, slug, display_name, kind, assigned_to, created_by) ON restaurants TO app_tenant;
-GRANT UPDATE (display_name, slug, kind, assigned_to, updated_at, version) ON restaurants TO app_tenant;
+GRANT UPDATE (slug, kind, assigned_to, updated_at, version) ON restaurants TO app_tenant;
 GRANT INSERT ON restaurant_slug_history TO app_tenant;
 GRANT SELECT, INSERT, UPDATE ON restaurant_profiles TO app_tenant;
 GRANT SELECT, INSERT, UPDATE ON restaurant_profiles TO app_platform;
@@ -130,7 +138,7 @@ DROP TABLE reserved_slugs;
 DROP POLICY internal_read ON restaurant_slug_history;
 REVOKE INSERT ON restaurant_slug_history FROM app_tenant;
 REVOKE INSERT (id, slug, display_name, kind, assigned_to, created_by) ON restaurants FROM app_tenant;
-REVOKE UPDATE (display_name, slug, kind, assigned_to, updated_at, version) ON restaurants FROM app_tenant;
+REVOKE UPDATE (slug, kind, assigned_to, updated_at, version) ON restaurants FROM app_tenant;
 DROP INDEX restaurants_created_at_idx;
 DROP INDEX restaurants_assigned_to_idx;
 ALTER TABLE restaurants DROP COLUMN created_by, DROP COLUMN assigned_to;

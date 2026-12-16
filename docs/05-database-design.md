@@ -216,8 +216,8 @@ CREATE TABLE restaurants (
 -- three table checks above; each other column is added by an expand migration in the step that first uses it.
 -- Policies for app_tenant: tenant_isolation (id = app_current_restaurant()), member_read and internal_read (§2).
 -- Grants for app_tenant: SELECT; INSERT on (id, slug, display_name, kind, assigned_to, created_by); UPDATE on
--- (display_name, slug, kind, assigned_to, updated_at, version). Never status or dashboard_access: the trial and
--- billing steps change those.
+-- (slug, kind, assigned_to, updated_at, version). Never status or dashboard_access: the trial and billing steps
+-- change those; display_name changes only with approval (D-105 (b)), which adds its grant.
 -- Trigger restaurants_slug_rules (BEFORE INSERT or UPDATE OF slug) rejects a slug in reserved_slugs
 -- ('slug_reserved') and a slug that is in restaurant_slug_history or held by another restaurant ('slug_taken').
 
@@ -227,7 +227,9 @@ CREATE TABLE reserved_slugs (slug text PRIMARY KEY, reason text);   -- seeded fr
 -- restaurant_slug_history, and a trigger on restaurant_slug_history rejects a slug used by another restaurant.
 -- Both trigger functions take pg_advisory_xact_lock on the slug first, so two transactions that claim or retire
 -- one slug run one after the other, and they are SECURITY DEFINER (owned by app_migrator) so they see every
--- restaurant's rows. app_tenant has SELECT on reserved_slugs and INSERT on restaurant_slug_history.
+-- restaurant's rows. In a restaurant transaction the history trigger also requires the retired slug to be that
+-- restaurant's current slug ('slug_taken' otherwise), so a tenant never retires an unheld or reserved slug.
+-- app_tenant has SELECT on reserved_slugs and INSERT on restaurant_slug_history.
 -- Slug changes need the capability tenancy.slug.change and are audited (restaurant.slug_changed).
 CREATE TABLE restaurant_slug_history (           -- old slugs redirect permanently (301) to the current slug; never reused (D-02)
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
