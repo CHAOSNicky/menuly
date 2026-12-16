@@ -57,6 +57,10 @@ func New(addr string, logger *slog.Logger, h *health.Health, routes Routes) *htt
 type Routes struct {
 	// TLSAllowed is Caddy's on-demand TLS check, a Loopback route.
 	TLSAllowed http.Handler
+	// HostCheck is Caddy's forward_auth check on restaurant hosts: 200 for a
+	// current slug, 301 for a retired one, 404 otherwise (D-02). A HostCheck
+	// route.
+	HostCheck http.Handler
 	// Domain is MENULY_DOMAIN; the Host header picks the group by it.
 	Domain string
 	// App and Admin are the /api route tables of app.<domain> and
@@ -127,6 +131,7 @@ func APIRoutes(d Deps) (Routes, error) {
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
 	if d.Pools != nil && d.Pools.Public != nil {
 		routes.TLSAllowed = tenancy.NewTLSAllowed(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
+		routes.HostCheck = tenancy.NewHostCheck(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
 	}
 	return routes, nil
 }
@@ -238,7 +243,7 @@ func Router(logger *slog.Logger, h *health.Health, routes Routes) chi.Router {
 	if routes.AuthLimit != nil {
 		r.Use(routes.AuthLimit)
 	}
-	ops := authz.NewRoutes(nil)
+	ops := authz.NewRoutes(nil).WithDomain(routes.Domain)
 	ops.Handle(http.MethodGet, "/health/live", authz.Rule{Access: authz.Public,
 		Reason: "liveness probe; outside /api, so Caddy never proxies it"}, http.HandlerFunc(h.Live))
 	ops.Handle(http.MethodGet, "/health/ready", authz.Rule{Access: authz.Public,
@@ -246,6 +251,10 @@ func Router(logger *slog.Logger, h *health.Health, routes Routes) chi.Router {
 	if routes.TLSAllowed != nil {
 		ops.Handle(http.MethodGet, "/internal/tls/allowed", authz.Rule{Access: authz.Loopback,
 			Reason: "Caddy's on-demand TLS check, called on the instance"}, routes.TLSAllowed)
+	}
+	if routes.HostCheck != nil {
+		ops.Handle(http.MethodGet, "/internal/host-check", authz.Rule{Access: authz.HostCheck,
+			Reason: "Caddy's forward_auth on restaurant hosts, called on the instance with the visitor's Host"}, routes.HostCheck)
 	}
 	ops.Mount(r)
 	authz.MountGroups(r, routes.Domain, map[httpx.Group]*authz.Routes{

@@ -125,11 +125,13 @@ func unsafeMethod(method string) bool {
 }
 
 // wrap returns h behind the checks of rule. A table without a middleware (nil
-// m) has only Public and Loopback routes.
+// m) has only Public, Loopback and HostCheck routes.
 func (rs *Routes) wrap(rule Rule, h http.Handler) http.Handler {
 	switch rule.Access {
 	case Loopback:
 		return httpx.LoopbackOnly(h)
+	case HostCheck:
+		return httpx.HostCheckOnly(rs.domain, h)
 	case Public:
 		if rs.m == nil {
 			return hostIndependentPublic(h)

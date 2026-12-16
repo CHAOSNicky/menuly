@@ -76,6 +76,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/host-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Caddy's check of a restaurant host
+         * @description Caddy's `forward_auth` calls this for every request to a restaurant
+         *     host (`<slug>.<domain>`), with the visitor's `Host` and the original
+         *     request URI in `X-Menuly-Original-URI`. 200 for a current slug (Caddy
+         *     serves the menu); 301 with `Location: https://<current slug>.<domain><path>`
+         *     for a retired slug, which Caddy returns to the visitor (D-02: the old
+         *     address redirects permanently); 404 for a slug no restaurant ever had
+         *     and for a `Host` that is no restaurant host (`app`, `admin`, the bare
+         *     domain, nested labels, other domains); 503 when the lookup fails. The
+         *     path of a redirect starts with a single `/` and holds only printable
+         *     ASCII, otherwise it is `/`; a port in the `Host` is kept (local
+         *     development). Answered only to a loopback peer; any other caller gets
+         *     404, so the path is never reachable through Caddy. No answer is cached.
+         */
+        get: operations["getInternalHostCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -1409,6 +1440,54 @@ export interface operations {
                 content?: never;
             };
             /** @description The host is not a restaurant host. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The lookup failed. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getInternalHostCheck: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The path and query of the visitor's request. */
+                "X-Menuly-Original-URI"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The slug is current. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The slug is retired; the visitor goes to the current address. */
+            301: {
+                headers: {
+                    /** @description `https://<current slug>.<domain>` and the original path. */
+                    Location: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a restaurant host, a slug no restaurant ever had, or a caller that is not on the instance. */
             404: {
                 headers: {
                     [name: string]: unknown;

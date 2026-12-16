@@ -275,11 +275,13 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   domain. It answers only when the request's `Host` is a loopback address
   (Caddy's `ask` request carries `127.0.0.1:8080`), and Caddy never proxies
   `/internal/*` from outside.
-- T12 adds `GET /internal/host-check` (Caddy `forward_auth` before the
-  public-menu app on `{slug}.` hosts): `200` for a current slug, `301` with
+- `GET /internal/host-check` (Caddy `forward_auth` before the public-menu app
+  on `{slug}.` hosts): `200` for a current slug, `301` with
   `Location: https://<new-slug>.<domain><X-Menuly-Original-URI>` for a retired
-  slug (D-02), `404` otherwise. Until it exists, restaurant hosts return the
-  `forward_auth` error.
+  slug (D-02), `404` otherwise. It answers only a loopback peer that carries a
+  restaurant `Host`; Caddy never proxies `/internal/*` from outside, and
+  `make infra-check` fails when a site of the instance or the dev Caddyfile
+  would. The public menu behind it is T12.
 - The API's graceful-shutdown deadline is 10 s, below the unit's
   `TimeoutStopSec=30`, so a deploy restart stays short.
 - **Database roles and peer authentication (D-95).** The database accepts

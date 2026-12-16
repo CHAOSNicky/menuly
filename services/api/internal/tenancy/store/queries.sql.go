@@ -53,6 +53,24 @@ func (q *Queries) CurrentOwner(ctx context.Context, restaurantID uuid.UUID) (Cur
 	return i, err
 }
 
+const currentSlugFor = `-- name: CurrentSlugFor :one
+SELECT r.slug FROM restaurants r WHERE r.slug = $1::text
+UNION ALL
+SELECT r.slug FROM restaurant_slug_history h JOIN restaurants r ON r.id = h.restaurant_id WHERE h.slug = $1::text
+LIMIT 1
+`
+
+// The current slug of the restaurant that holds or held the slug: the slug
+// itself when it is current, the restaurant's current one when it is retired
+// (D-02); no row when no restaurant ever had it. Run on the app_public pool:
+// both tables are readable there.
+func (q *Queries) CurrentSlugFor(ctx context.Context, slug string) (string, error) {
+	row := q.db.QueryRow(ctx, currentSlugFor, slug)
+	var slug_2 string
+	err := row.Scan(&slug_2)
+	return slug_2, err
+}
+
 const demoteOwner = `-- name: DemoteOwner :execrows
 UPDATE restaurant_memberships
 SET is_owner = false, role_id = $1, version = version + 1, updated_at = $2

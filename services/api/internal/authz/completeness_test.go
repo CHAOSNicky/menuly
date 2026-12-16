@@ -34,6 +34,7 @@ func realRoutes(t *testing.T) httpserver.Routes {
 		t.Fatal(err)
 	}
 	routes.TLSAllowed = ok200
+	routes.HostCheck = ok200
 	return routes
 }
 

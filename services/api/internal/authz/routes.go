@@ -40,11 +40,15 @@ const (
 	// Loopback answers only requests whose Host is a loopback address. It
 	// needs a Reason.
 	Loopback
+	// HostCheck answers only a loopback peer that carries a restaurant host
+	// (<slug>.<domain>): Caddy's forward_auth on restaurant hosts sends the
+	// visitor's Host. It needs a Reason and a table with a domain (WithDomain).
+	HostCheck
 )
 
 var accessNames = map[Access]string{
 	Public: "Public", PreMFA: "PreMFA", Session: "Session", Restaurant: "Restaurant",
-	Internal: "Internal", InternalRestaurant: "InternalRestaurant", Loopback: "Loopback",
+	Internal: "Internal", InternalRestaurant: "InternalRestaurant", Loopback: "Loopback", HostCheck: "HostCheck",
 }
 
 func (a Access) String() string {
@@ -67,6 +71,7 @@ type Rule struct {
 // rule; Mount and MountGroups put the table on a router.
 type Routes struct {
 	m       *Middleware
+	domain  string // set by WithDomain; the HostCheck rule needs it
 	entries []entry
 	rules   map[string]Rule
 }
@@ -86,14 +91,21 @@ type declared struct {
 func (d *declared) ServeHTTP(w http.ResponseWriter, r *http.Request) { d.h.ServeHTTP(w, r) }
 
 // NewRoutes returns an empty table whose routes are checked by m. A nil m is a
-// table of host-independent routes, which take only Public and Loopback rules.
+// table of host-independent routes, which take only Public, Loopback and HostCheck rules.
 func NewRoutes(m *Middleware) *Routes {
 	return &Routes{m: m, rules: map[string]Rule{}}
 }
 
+// WithDomain sets the domain of the table's host-bound rules (HostCheck) and
+// returns the table.
+func (rs *Routes) WithDomain(domain string) *Routes {
+	rs.domain = domain
+	return rs
+}
+
 // Handle declares a route. It panics on a rule that is incomplete or does not
 // fit the group (a programming error, found by any test that builds the
-// table): Public, PreMFA, Session and Loopback need a Reason; Restaurant, Internal and
+// table): Public, PreMFA, Session, Loopback and HostCheck need a Reason; Restaurant, Internal and
 // InternalRestaurant need a known capability of their scope and nothing else
 // takes one; a route on a restaurant has {rid} in its pattern.
 func (rs *Routes) Handle(method, pattern string, rule Rule, h http.Handler) {
@@ -112,9 +124,12 @@ func (rs *Routes) check(rule Rule, pattern string) error {
 	var scope string
 	var app identity.App
 	switch rule.Access {
-	case Public, PreMFA, Session, Loopback:
+	case Public, PreMFA, Session, Loopback, HostCheck:
 		if rule.Reason == "" {
 			return fmt.Errorf("a %v rule needs a reason", rule.Access)
+		}
+		if rule.Access == HostCheck && rs.domain == "" {
+			return fmt.Errorf("a %v rule needs a table with a domain", rule.Access)
 		}
 	case Restaurant:
 		scope, app = ScopeRestaurant, identity.AppRestaurant
@@ -123,7 +138,7 @@ func (rs *Routes) check(rule Rule, pattern string) error {
 	default:
 		return fmt.Errorf("unknown access type %v", rule.Access)
 	}
-	if rs.m == nil && rule.Access != Public && rule.Access != Loopback {
+	if rs.m == nil && rule.Access != Public && rule.Access != Loopback && rule.Access != HostCheck {
 		return fmt.Errorf("a %v rule needs a group's access middleware", rule.Access)
 	}
 	if scope == "" {

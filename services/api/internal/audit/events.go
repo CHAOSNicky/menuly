@@ -312,6 +312,21 @@ var definitions = []Definition{
 }`,
 	},
 	{
+		// doc 09 §4.4: class B, logged by the host check for a restaurant
+		// host no restaurant ever had (a mistyped slug). host_label is the
+		// slug, truncated.
+		Name: "public.host_not_found", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["host_label", "status"],
+  "properties": {
+    "host_label": {"type": "string", "maxLength": 63},
+    "status": {"type": "integer"}
+  }
+}`,
+	},
+	{
 		// doc 09 §4.4: a member's role changed; never the Owner's (D-41).
 		Name: "membership.role_changed", Class: ClassAudit, Version: 1,
 		Schema: `{

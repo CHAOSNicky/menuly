@@ -208,3 +208,13 @@ WHERE (@kind::text = '' OR r.kind = @kind::text)
        OR (r.created_at = @cursor_at::timestamptz AND r.id > @cursor_id::uuid))
 ORDER BY r.created_at DESC, r.id
 LIMIT @page_size::int;
+
+-- name: CurrentSlugFor :one
+-- The current slug of the restaurant that holds or held the slug: the slug
+-- itself when it is current, the restaurant's current one when it is retired
+-- (D-02); no row when no restaurant ever had it. Run on the app_public pool:
+-- both tables are readable there.
+SELECT r.slug FROM restaurants r WHERE r.slug = @slug::text
+UNION ALL
+SELECT r.slug FROM restaurant_slug_history h JOIN restaurants r ON r.id = h.restaurant_id WHERE h.slug = @slug::text
+LIMIT 1;

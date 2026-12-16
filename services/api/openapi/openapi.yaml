@@ -128,6 +128,55 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /internal/host-check:
+    get:
+      operationId: getInternalHostCheck
+      summary: Caddy's check of a restaurant host
+      description: |
+        Caddy's `forward_auth` calls this for every request to a restaurant
+        host (`<slug>.<domain>`), with the visitor's `Host` and the original
+        request URI in `X-Menuly-Original-URI`. 200 for a current slug (Caddy
+        serves the menu); 301 with `Location: https://<current slug>.<domain><path>`
+        for a retired slug, which Caddy returns to the visitor (D-02: the old
+        address redirects permanently); 404 for a slug no restaurant ever had
+        and for a `Host` that is no restaurant host (`app`, `admin`, the bare
+        domain, nested labels, other domains); 503 when the lookup fails. The
+        path of a redirect starts with a single `/` and holds only printable
+        ASCII, otherwise it is `/`; a port in the `Host` is kept (local
+        development). Answered only to a loopback peer; any other caller gets
+        404, so the path is never reachable through Caddy. No answer is cached.
+      tags: [operations]
+      parameters:
+        - name: X-Menuly-Original-URI
+          in: header
+          required: false
+          description: The path and query of the visitor's request.
+          schema:
+            type: string
+            maxLength: 8192
+      responses:
+        "200":
+          description: The slug is current.
+        "301":
+          description: The slug is retired; the visitor goes to the current address.
+          headers:
+            Location:
+              required: true
+              description: "`https://<current slug>.<domain>` and the original path."
+              schema:
+                type: string
+        "404":
+          description: Not a restaurant host, a slug no restaurant ever had, or a caller that is not on the instance.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: The lookup failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /api/auth/login:
     post:
       operationId: postAuthLogin
