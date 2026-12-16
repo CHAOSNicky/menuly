@@ -270,12 +270,18 @@ Not verifiable here: the `pg_ident.conf` change and the deleted `menuly.env` on 
 
 | Task | State | Commit |
 |---|---|---|
-| Plan | written; spec review done (1 High, 3 Medium, 6 Low: technical findings applied; four answered by the founder, design notes 5–8); founder approval pending | `a1ccdb9` |
+| Plan | approved by the founder (2026-12-16); spec review done (1 High, 3 Medium, 6 Low: applied or answered, design notes 5–8) | `a1ccdb9`, `2989d60` |
 
 ## Handoff
 
 - **Goal:** T6 tenancy and admin shell (doc 06 row T6).
-- **Status:** plan phase; plan written, awaiting the spec review and the founder's approval.
-- **Decisions (founder, 2026-12-16):** design notes 1–8.
-- **Questions for the founder:** none beyond approving the plan and its **[R]** calls.
-- **Next action:** spec review of this plan, founder approval, `/handoff`, `/clear`, then the build on Sonnet at `high` with `/start T6`.
+- **Status:** plan phase done; plan approved by the founder (2026-12-16). Commits `a1ccdb9` (draft), `2989d60` (after spec review and founder answers). No build task started.
+- **Files changed:** this plan only.
+- **Decisions made (founder, 2026-12-16):** design notes 1–8 (kind by Platform Owner and Menuly Admin; host check in T6; optional Owner invitation at creation; team screens; R6 for every inviter; display name governed, set at creation only; mobile numbers only; Owner and Manager edit contacts in T6 with two new capabilities). D-105 is written in Task 4.
+- **Questions for the founder:** none.
+- **Commands and tests run:** none (plan phase); CI on `main` (`5bfbc7b`) green.
+- **Review results:** `spec-reviewer` on the draft: 1 High (host check behind `authz.Loopback`, which checks the Host), 3 Medium, 6 Low; all applied or answered by the founder. No open finding.
+- **Open issues and known limits:** the instance-side effects of Task 1 and the redirect on a real restaurant host are verified only in the T14 rehearsal.
+- **Traps found:** `httpx.LoopbackOnly` checks the request's Host, not the peer; Go's RE2 has no lookahead, so reuse `tenancy.slugPattern`.
+- **Lessons:** none proposed.
+- **Next action:** build round A (Tasks 1–3) on Sonnet at `high`: `/clear`, `/model sonnet`, `/effort high`, `/start T6`.
