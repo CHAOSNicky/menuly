@@ -6,7 +6,7 @@
 #   1. Download releases/menuly-<id>.tar.zst and its .sha256 from S3; verify.
 #   2. Unpack to /opt/menuly/releases/<id>; install the instance files it
 #      carries (scripts, Caddyfile, Caddy binary).
-#   3. Render /etc/menuly/{api,worker,migrate,menuly}.env from SSM (menuly-env),
+#   3. Render /etc/menuly/{api,worker,migrate}.env from SSM (menuly-env),
 #      then install the systemd units and reload systemd.
 #   4. Back up, then database roles and peer mappings (menuly-db-setup), then
 #      migrate (expand/contract, D-75) with the new binary as menuly-migrate.

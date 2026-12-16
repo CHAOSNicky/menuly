@@ -9,9 +9,9 @@
 #                totp-key)
 #   migrate.env  only MENULY_ENV, DATABASE_URL and MENULY_DOMAIN (menuly
 #                migrate up, menuly event release-deployed)
-#   menuly.env   a copy of api.env, kept for a manual redeploy of the T4
-#                release (its units read it); removed in the later release
-#                that drops the ident line
+# A stale /etc/menuly/menuly.env (the T4 release's copy of api.env) is deleted:
+# the API's OS user no longer maps to app_platform (D-75 contract), so the T4
+# release cannot run.
 # MENULY_ETC_DIR and MENULY_ENV_OWNER exist for the test
 # (infra/scripts/test-menuly-env.sh); production uses the defaults.
 set -euo pipefail
@@ -40,7 +40,6 @@ newtmp() {
 newtmp && api=$tmp
 newtmp && worker=$tmp
 newtmp && migrate=$tmp
-newtmp && legacy=$tmp
 {
   echo "# Rendered by menuly-env; do not edit."
   echo "MENULY_ENV=production"
@@ -65,9 +64,8 @@ while IFS=$'\t' read -r name value; do
   done
 done <<<"$params"
 
-cp "$api" "$legacy"
 mv -f "$api" "$etc/api.env"
 mv -f "$worker" "$etc/worker.env"
 mv -f "$migrate" "$etc/migrate.env"
-mv -f "$legacy" "$etc/menuly.env"
+rm -f "$etc/menuly.env"
 tmps=()

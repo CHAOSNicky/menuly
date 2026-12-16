@@ -271,6 +271,7 @@ Not verifiable here: the `pg_ident.conf` change and the deleted `menuly.env` on 
 | Task | State | Commit |
 |---|---|---|
 | Plan | approved by the founder (2026-12-16); spec review done (1 High, 3 Medium, 6 Low: applied or answered, design notes 5–8) | `a1ccdb9`, `2989d60` |
+| 1 D-75 contract step | done; precondition checked: the T5 release `5bfbc7b` was deployed (Deploy check run, 2026-12-15 18:03 UTC); `test-db-setup.sh` and `test-menuly-env.sh` failed first, now pass; `make infra-check` and `make check` pass; the instance-side effect is not run (founder deploys) | see `git log` |
 
 ## Handoff
 

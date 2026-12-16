@@ -7,10 +7,7 @@
 # reloaded, only when their content changes.
 #
 #   OS user         database role(s)
-#   menuly          app_tenant, app_public                 (the API; the app_platform
-#                                                           mapping stays for a switch-back
-#                                                           and is removed in the first
-#                                                           release after T5)
+#   menuly          app_tenant, app_public                 (the API; no path to app_platform, D-75)
 #   menuly-worker   app_platform                           (the worker)
 #   menuly-migrate  app_migrator                           (menuly migrate up)
 #   postgres        postgres                               (menuly db roles, backups)
@@ -53,7 +50,6 @@ local   menuly    app_migrator,app_tenant,app_platform,app_public   peer map=men
 ident='# Managed by menuly-db-setup; do not edit.
 # MAPNAME   OS user         database role
 menuly      menuly          app_tenant
-menuly      menuly          app_platform
 menuly      menuly          app_public
 menuly      menuly-worker   app_platform
 menuly      menuly-migrate  app_migrator'

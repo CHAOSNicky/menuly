@@ -86,13 +86,17 @@ grep -Eq '^local +menuly +app_migrator,app_tenant,app_platform,app_public +peer 
 if grep -Eq '^local +menuly +menuly +peer' "$hba"; then fail "hba: the old menuly role line is still there"; fi
 
 want_ident=$(printf '%s\n' \
-  'menuly menuly app_tenant' 'menuly menuly app_platform' 'menuly menuly app_public' \
+  'menuly menuly app_tenant' 'menuly menuly app_public' \
   'menuly menuly-worker app_platform' 'menuly menuly-migrate app_migrator' | sort)
 got_ident=$(grep -v '^#' "$ident" | tr -s ' \t' ' ' | sort)
 [ "$got_ident" = "$want_ident" ] || fail "ident: got
 $got_ident
 want
 $want_ident"
+
+# D-75 contract: the API's OS user has no path to app_platform; the worker keeps it.
+if grep -Eq '^menuly +menuly +app_platform$' "$ident"; then fail "ident: menuly still maps to app_platform"; fi
+grep -Eq '^menuly +menuly-worker +app_platform$' "$ident" || fail "ident: menuly-worker no longer maps to app_platform"
 
 sum1=$(cat "$hba" "$ident" | sha256sum)
 run

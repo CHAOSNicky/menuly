@@ -29,7 +29,8 @@
 -- users to them (pg_ident.conf). Locally and in CI they get the password of DATABASE_URL.
 -- app_migrator: owns all objects; used only by `menuly migrate up`
 -- app_tenant:   RLS enforced, used for tenant-scoped requests
--- app_platform: BYPASSRLS, used only by the worker and the `menuly admin` commands (never by the API or the public read path)
+-- app_platform: BYPASSRLS, used only by the worker and the `menuly admin` commands (never by the API or the public read path;
+--               no peer mapping lets the API's operating-system user open it, D-75)
 -- app_public:   public read path only [R]; no BYPASSRLS; SELECT on the allow-listed columns of
 --               restaurants, restaurant_slug_history, qr_codes and public_snapshots, with RLS policies (§3.8)
 -- app_readonly: SELECT on every table except users.password_hash (and the secret identity tables, §3.1) for
