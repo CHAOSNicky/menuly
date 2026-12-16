@@ -273,6 +273,7 @@ Not verifiable here: the `pg_ident.conf` change and the deleted `menuly.env` on 
 | Plan | approved by the founder (2026-12-16); spec review done (1 High, 3 Medium, 6 Low: applied or answered, design notes 5–8) | `a1ccdb9`, `2989d60` |
 | 1 D-75 contract step | done; precondition checked: the T5 release `5bfbc7b` was deployed (Deploy check run, 2026-12-15 18:03 UTC); `test-db-setup.sh` and `test-menuly-env.sh` failed first, now pass; `make infra-check` and `make check` pass; the instance-side effect is not run (founder deploys) | see `git log` |
 | 2 Restaurant-scoped transactions | done; `TestInRestaurantTxNeedsRestaurant` and `TestTenancyUsesRestaurantTx` failed first, now pass; `go test -race -count=1 ./...` (local PostgreSQL 16) and `make check` pass | see `git log` |
+| 3 Tenancy migration and slug rules | done; every Task 3 test failed first (missing migration and functions), now pass; `make migrate`, `make rlscheck`, `go test -race -count=1 ./...` (local PostgreSQL 16) and `make check` pass. Rulings: `INSERT` on `restaurants` is column-level (`id, slug, display_name, kind, assigned_to, created_by`) so a tenant never inserts `status` or `dashboard_access`; the T4 test `TestTenantCannotWriteOtherRestaurantsEvents` now tries `status` for its "no UPDATE grant" case, because `display_name` is now granted; `restaurants_slug_rules` also refuses a slug another restaurant holds now (`slug_taken`), so a rename racing a retirement fails cleanly instead of deadlocking on the unique index | see `git log` |
 
 ## Handoff
 

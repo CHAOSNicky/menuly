@@ -74,6 +74,11 @@ type RecoveryCode struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type ReservedSlug struct {
+	Slug   string
+	Reason pgtype.Text
+}
+
 type Restaurant struct {
 	ID                    uuid.UUID
 	Slug                  string
@@ -87,6 +92,8 @@ type Restaurant struct {
 	DashboardAccessReason pgtype.Text
 	ChurnedAt             pgtype.Timestamptz
 	ChurnReason           pgtype.Text
+	AssignedTo            uuid.NullUUID
+	CreatedBy             uuid.NullUUID
 }
 
 type RestaurantMembership struct {
@@ -101,6 +108,21 @@ type RestaurantMembership struct {
 	UpdatedAt    pgtype.Timestamptz
 	Version      int32
 	InvitedName  pgtype.Text
+}
+
+type RestaurantProfile struct {
+	RestaurantID uuid.UUID
+	Phone        pgtype.Text
+	Whatsapp     pgtype.Text
+	Email        pgtype.Text
+	AddressLine1 pgtype.Text
+	AddressLine2 pgtype.Text
+	Locality     pgtype.Text
+	City         string
+	Pincode      pgtype.Text
+	MapsUrl      pgtype.Text
+	UpdatedAt    pgtype.Timestamptz
+	Version      int32
 }
 
 type RestaurantSlugHistory struct {
