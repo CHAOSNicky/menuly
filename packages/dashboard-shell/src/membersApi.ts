@@ -10,12 +10,20 @@ export interface Outcome<T = undefined> {
   ok: boolean;
   status: number;
   code: string | undefined;
+  // Field name to error code of a 422 `validation` answer.
+  errors: Record<string, string> | undefined;
   data: T | undefined;
 }
 
-function outcome<T>(r: { response: Response; data?: T; error?: unknown }): Outcome<T> {
-  const error = r.error as { code?: string } | undefined;
-  return { ok: r.response.ok, status: r.response.status, code: error?.code, data: r.data };
+export function outcome<T>(r: { response: Response; data?: T; error?: unknown }): Outcome<T> {
+  const error = r.error as { code?: string; errors?: Record<string, string> } | undefined;
+  return {
+    ok: r.response.ok,
+    status: r.response.status,
+    code: error?.code,
+    errors: error?.errors,
+    data: r.data,
+  };
 }
 
 export async function listMembers(client: ApiClient, api: MemberApi, rid: string) {

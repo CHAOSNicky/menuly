@@ -5,7 +5,8 @@
   "description": "Bootstrap, layout, navigation, account screen and member screens shared by the two dashboards (T6).",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testkit.tsx"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

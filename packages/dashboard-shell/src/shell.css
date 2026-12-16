@@ -98,6 +98,22 @@
 
 .shell-details dd {
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.shell-detail {
+  display: contents;
+}
+
+.shell-list {
+  margin: 0 0 1rem;
+  padding-left: 1.25rem;
+}
+
+@media (max-width: 480px) {
+  .shell-details {
+    grid-template-columns: 1fr;
+  }
 }
 
 .shell-table-wrap {

@@ -65,7 +65,9 @@ export function ShellLayout({ routes, children }: { routes: ShellRoute[]; childr
           <ul className="shell-nav">
             {items.map(({ to, route }) => (
               <li key={route.path}>
-                <NavLink to={to}>{t(route.navKey as NonNullable<ShellRoute["navKey"]>)}</NavLink>
+                <NavLink to={to} end>
+                  {t(route.navKey as NonNullable<ShellRoute["navKey"]>)}
+                </NavLink>
               </li>
             ))}
           </ul>
