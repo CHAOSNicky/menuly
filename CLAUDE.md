@@ -64,6 +64,8 @@ Test first. Evidence before "done": a check that was not run is reported as "not
 
 ## Efficiency
 
+- Replies to the founder are concise: the result, what is left and any question, in a few lines. No long explanations unless asked.
+
 - No subagent unless needed: a review that needs its own context, a side question, or a large independent task.
 - Rerun a review only over code changed since the last one.
 - Parallel agents only for independent work on different files.
