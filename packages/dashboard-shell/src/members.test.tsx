@@ -166,6 +166,43 @@ describe("changes", () => {
     await waitFor(() => expect(seen.some((s) => s.method === "DELETE")).toBe(true));
   });
 
+  it("only the admin panel ends a pending Owner invitation, never an active Owner", async () => {
+    const PENDING = "00000000-0000-0000-0000-00000000c004";
+    const withPending = {
+      body: { members: [...members, member(PENDING, "Penny Pending", "owner", "invited")] },
+    };
+    const adminList = `GET /api/admin/restaurants/${restA}/members`;
+    const seen = panel(
+      {
+        [adminList]: withPending,
+        [`DELETE /api/admin/restaurants/${restA}/members/m-${PENDING}`]: { status: 204 },
+      },
+      { api: "admin" },
+    );
+    const ownerRow = within((await screen.findByText("Olive Owner")).closest("tr") as HTMLElement);
+    expect(ownerRow.queryByRole("button")).toBeNull();
+    const pendingRow = within(screen.getByText("Penny Pending").closest("tr") as HTMLElement);
+    expect(pendingRow.queryByRole("combobox")).toBeNull();
+    fireEvent.click(pendingRow.getByRole("button", { name: "Remove" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, remove" }));
+    await waitFor(() =>
+      expect(
+        seen.some(
+          (s) =>
+            s.method === "DELETE" &&
+            s.path === `/api/admin/restaurants/${restA}/members/m-${PENDING}`,
+        ),
+      ).toBe(true),
+    );
+    cleanup();
+
+    panel({ [listPath]: withPending });
+    const restaurantRow = within(
+      (await screen.findByText("Penny Pending")).closest("tr") as HTMLElement,
+    );
+    expect(restaurantRow.queryByRole("button")).toBeNull();
+  });
+
   it("shows a refused change of the Owner by its code", async () => {
     panel({
       [listPath]: list,

@@ -57,7 +57,7 @@ func TestConcurrentOwnerChangesKeepOneOwner(t *testing.T) {
 				_, err := members.ChangeRole(ctx, restA, actor, ownerM, "staff", 1)
 				results <- result{false, err}
 			case 3: // a removal of the original Owner
-				results <- result{false, members.Remove(ctx, restA, actor, ownerM)}
+				results <- result{false, members.Remove(ctx, restA, actor, ownerM, false)}
 			}
 		}()
 	}
@@ -132,7 +132,7 @@ func TestChangeRoleAndRemoveRefuseTheOwnerAtTheService(t *testing.T) {
 	for name, err := range map[string]error{
 		"ChangeRole to manager": changeRole("manager"),
 		"ChangeRole to owner":   changeRole("owner"),
-		"Remove":                members.Remove(ctx, restA, actor, ownerM),
+		"Remove":                members.Remove(ctx, restA, actor, ownerM, false),
 	} {
 		var ae *apperr.Error
 		if name == "ChangeRole to owner" {

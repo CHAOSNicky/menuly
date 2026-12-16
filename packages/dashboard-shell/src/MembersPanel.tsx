@@ -13,6 +13,13 @@ type Load = { status: "loading" } | { status: "error" } | { status: "ready"; mem
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ROLES: AssignableRole[] = ["manager", "staff"];
 
+// The Owner is never removed from this panel; the team (the admin api) may end
+// a pending Owner invitation, for example one left behind once another Owner
+// became active.
+function removable(m: Member, api: MemberApi): boolean {
+  return !m.is_owner || (api === "admin" && m.status === "invited");
+}
+
 // The message for a refused change, by the problem code. The member list is read again
 // after a conflict or a vanished member, so the next try starts from the truth.
 function refusal(result: Outcome<unknown>): { key: MessageKey; reload: boolean } {
@@ -200,7 +207,7 @@ export function MembersPanel({
                   {t(m.status === "invited" ? "members.status.invited" : "members.status.active")}
                 </td>
                 <td>
-                  {m.is_owner ? null : removing === m.id ? (
+                  {!removable(m, api) ? null : removing === m.id ? (
                     <div className="shell-confirm">
                       <span>{t("members.remove.confirm", { name: m.full_name })}</span>
                       <button

@@ -1001,7 +1001,10 @@ paths:
       description: |
         Ends the membership; the user's sessions for this restaurant stop
         working at their next request, and a pending invitation link dies.
-        Removing the Owner is refused with 403 `owner_protected`. Needs
+        Removing the active Owner is refused with 403 `owner_protected`; a
+        pending Owner invitation (an invited membership with the Owner flag)
+        is ended and loses the flag, for example one left behind once another
+        Owner became active. Records `membership.removed`. Needs
         `restaurants.members.manage` (Platform Owner, Menuly Admin) and a restaurant the user's access mode shows (D-08).
       tags: [members]
       security:

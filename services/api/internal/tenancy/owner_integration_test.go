@@ -198,6 +198,11 @@ func TestInviteOwnerAgainReplacesToken(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM auth_tokens WHERE purpose = 'invitation' AND user_id = $1 AND expires_at > now()`, first.UserID); n != 0 {
 		t.Error("the replaced person's link still works")
 	}
+	// The replacement removed a membership: membership.removed records it.
+	if ev := e.eventRows("membership.removed", restA); len(ev) != 1 || ev[0].Actor != "internal" || ev[0].Source != "admin" ||
+		ev[0].Target != first.MembershipID || ev[0].Payload["membership_id"] != first.MembershipID.String() {
+		t.Errorf("membership.removed after a replaced Owner invitation: %+v", ev)
+	}
 	// Cut short, not lapsed: the expiry job records nothing for any of them.
 	if _, err := identity.ExpireInvitations(context.Background(), e.d.Pools.Platform, time.Now().Add(time.Minute)); err != nil {
 		t.Fatal(err)
@@ -264,6 +269,34 @@ func TestOwnerInvitationAcceptWithActiveOwnerRefused(t *testing.T) {
 	}
 	if e.activeOwners(restA) != 1 {
 		t.Errorf("%d active Owners after accept", e.activeOwners(restA))
+	}
+}
+
+// A pending Owner invitation left behind once another Owner became active can
+// be ended by the team (restaurants.members.manage), never by the Owner or a
+// Manager: the Owner changes only through Menuly.
+func TestTeamEndsPendingOwnerInvitation(t *testing.T) {
+	e := newMemberEnv(t)
+	_, admin := e.internalUserID("menuly_admin")
+	_, pending, token := e.invitedOwner(restA)
+	_, ownerM, owner := e.restaurantUser(restA, "owner")
+	_, _, manager := e.restaurantUser(restA, "manager")
+
+	expect(t, "owner ends it", e.send(owner, http.MethodDelete, memberPath(restA, pending), nil), http.StatusForbidden, "owner_protected")
+	expect(t, "manager ends it", e.send(manager, http.MethodDelete, memberPath(restA, pending), nil), http.StatusForbidden, "owner_protected")
+	expect(t, "team ends it", e.send(admin, http.MethodDelete, adminMemberPath(restA, pending), nil), http.StatusNoContent, "")
+
+	if _, isOwner, status := e.membershipState(pending); isOwner || status != "removed" {
+		t.Errorf("ended Owner invitation: owner %v status %q, want removed and no Owner flag", isOwner, status)
+	}
+	expect(t, "old link", e.accept(token), http.StatusBadRequest, "invalid_token")
+	if ev := e.eventRows("membership.removed", restA); len(ev) != 1 || ev[0].Actor != "internal" || ev[0].Target != pending {
+		t.Errorf("membership.removed: %+v", ev)
+	}
+	// The active Owner stays protected from the team too.
+	expect(t, "team removes the active Owner", e.send(admin, http.MethodDelete, adminMemberPath(restA, ownerM), nil), http.StatusForbidden, "owner_protected")
+	if e.activeOwners(restA) != 1 {
+		t.Errorf("%d active Owners", e.activeOwners(restA))
 	}
 }
 

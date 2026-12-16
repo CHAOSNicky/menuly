@@ -274,6 +274,9 @@ func (m *Members) inviteIn(ctx context.Context, tx pgx.Tx, rid, actor uuid.UUID,
 			if err := q.ExpireMembershipInvitations(ctx, store.ExpireMembershipInvitationsParams{Now: ts(now), MembershipID: p.ID}); err != nil {
 				return Invitation{}, fmt.Errorf("end earlier invitations: %w", err)
 			}
+			if err := recordRemoved(ctx, tx, rid, actor, p.ID); err != nil {
+				return Invitation{}, err
+			}
 		}
 	}
 
@@ -379,19 +382,32 @@ func (m *Members) ChangeRole(ctx context.Context, rid, actor, membershipID uuid.
 // Remove ends a member's membership who is not the Owner. The user's
 // sessions for this restaurant end at their next request, which checks the
 // membership; a pending invitation link stops working.
-func (m *Members) Remove(ctx context.Context, rid, actor, membershipID uuid.UUID) error {
+// The Owner's membership is never removed here. The one exception is a
+// pending Owner invitation, which the team (team is true: an internal user on
+// the admin route, holding restaurants.members.manage) may end, for example
+// one left behind once another Owner became active; it loses its Owner flag.
+func (m *Members) Remove(ctx context.Context, rid, actor, membershipID uuid.UUID, team bool) error {
 	now := m.now()
 	return db.InRestaurantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockRestaurantMembers(ctx, rid); err != nil {
 			return fmt.Errorf("lock members: %w", err)
 		}
-		if _, err := m.target(ctx, q, rid, membershipID); err != nil {
-			return err
-		}
-		n, err := q.RemoveMember(ctx, store.RemoveMemberParams{Now: ts(now), ID: membershipID, RestaurantID: rid})
-		if err != nil {
-			return fmt.Errorf("remove member: %w", err)
+		var n int64
+		cur, err := q.MemberByID(ctx, store.MemberByIDParams{ID: membershipID, RestaurantID: rid})
+		if team && err == nil && cur.IsOwner && cur.Status == "invited" {
+			n, err = q.RemovePendingOwner(ctx, store.RemovePendingOwnerParams{Now: ts(now), ID: membershipID, RestaurantID: rid})
+			if err != nil {
+				return fmt.Errorf("end pending owner invitation: %w", err)
+			}
+		} else {
+			if _, err := m.target(ctx, q, rid, membershipID); err != nil {
+				return err
+			}
+			n, err = q.RemoveMember(ctx, store.RemoveMemberParams{Now: ts(now), ID: membershipID, RestaurantID: rid})
+			if err != nil {
+				return fmt.Errorf("remove member: %w", err)
+			}
 		}
 		if n != 1 {
 			return errMemberNotFound
@@ -399,10 +415,15 @@ func (m *Members) Remove(ctx context.Context, rid, actor, membershipID uuid.UUID
 		if err := q.ExpireMembershipInvitations(ctx, store.ExpireMembershipInvitationsParams{Now: ts(now), MembershipID: membershipID}); err != nil {
 			return fmt.Errorf("end invitations: %w", err)
 		}
-		_, err = audit.Record(audit.WithActor(ctx, actorOf(ctx, actor)), tx, audit.Event{Name: "membership.removed", RestaurantID: rid,
-			TargetType: "membership", TargetID: membershipID, Payload: map[string]any{"membership_id": membershipID.String()}})
-		return err
+		return recordRemoved(ctx, tx, rid, actor, membershipID)
 	})
+}
+
+// recordRemoved records membership.removed in the transaction of the removal.
+func recordRemoved(ctx context.Context, tx pgx.Tx, rid, actor, membershipID uuid.UUID) error {
+	_, err := audit.Record(audit.WithActor(ctx, actorOf(ctx, actor)), tx, audit.Event{Name: "membership.removed", RestaurantID: rid,
+		TargetType: "membership", TargetID: membershipID, Payload: map[string]any{"membership_id": membershipID.String()}})
+	return err
 }
 
 // target loads the membership a role change or a removal acts on: it must
