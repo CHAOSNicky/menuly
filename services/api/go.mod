@@ -6,7 +6,7 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.49.1
 	github.com/aws/aws-sdk-go-v2/config v1.33.30
 	github.com/aws/aws-sdk-go-v2/service/sesv2 v1.81.0
-	github.com/aws/smithy-go v1.29.0
+	github.com/aws/smithy-go v1.30.1
 	github.com/boombuler/barcode v1.1.1
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/go-chi/chi/v5 v5.5.0
