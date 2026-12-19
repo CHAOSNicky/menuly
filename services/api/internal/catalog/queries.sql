@@ -1,0 +1,83 @@
+-- Queries of the catalog module (doc 03 §5: a module queries only its own
+-- tables). Every statement runs in a transaction scoped to one restaurant
+-- (db.InRestaurantTx), so row-level security applies; the restaurant_id
+-- conditions are the second layer, not the only one.
+
+-- name: InsertDefaultMenu :exec
+-- The menu is created by the first catalog write (D-15). A concurrent first
+-- write waits for the first commit and then does nothing.
+INSERT INTO menus (id, restaurant_id) VALUES (@id, @restaurant_id)
+ON CONFLICT (restaurant_id) WHERE is_default DO NOTHING;
+
+-- name: LockDefaultMenu :one
+-- The menu row is the lock that serializes the writes of a restaurant's
+-- categories, so a new category's position is never taken twice.
+SELECT id FROM menus WHERE restaurant_id = @restaurant_id AND is_default FOR UPDATE;
+
+-- name: NextCategoryOrder :one
+SELECT (coalesce(max(sort_order), 0) + 1)::int AS sort_order
+FROM menu_categories
+WHERE restaurant_id = @restaurant_id AND menu_id = @menu_id AND archived_at IS NULL;
+
+-- name: InsertCategory :one
+INSERT INTO menu_categories (id, restaurant_id, menu_id, name_en, sort_order, created_at, updated_at)
+VALUES (@id, @restaurant_id, @menu_id, @name_en, @sort_order, @now, @now)
+RETURNING id, name_en, sort_order, visibility, version;
+
+-- name: CategoryForUpdate :one
+-- An unarchived category of the restaurant, locked until the transaction ends.
+SELECT id, menu_id, name_en, sort_order, visibility, version
+FROM menu_categories
+WHERE restaurant_id = @restaurant_id AND id = @id AND archived_at IS NULL
+FOR UPDATE;
+
+-- name: RenameCategory :exec
+UPDATE menu_categories
+SET name_en = @name_en, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: SetCategoryVisibility :exec
+UPDATE menu_categories
+SET visibility = @visibility, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: ArchiveCategory :exec
+UPDATE menu_categories
+SET archived_at = @now, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: CountCategoryItems :one
+SELECT count(*) FROM menu_items
+WHERE restaurant_id = @restaurant_id AND category_id = @category_id AND archived_at IS NULL;
+
+-- name: LockCategoryOrder :many
+-- The unarchived categories in order, each locked until the transaction ends.
+SELECT id, sort_order FROM menu_categories
+WHERE restaurant_id = @restaurant_id AND menu_id = @menu_id AND archived_at IS NULL
+ORDER BY sort_order, id
+FOR UPDATE;
+
+-- name: SetCategoryOrder :exec
+-- A new position does not change the category's version: that version guards
+-- the name and the visibility, which a reorder does not touch.
+UPDATE menu_categories SET sort_order = @sort_order, updated_at = @now
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: ListMenuCategories :many
+SELECT id, name_en, sort_order, visibility, version
+FROM menu_categories
+WHERE restaurant_id = @restaurant_id AND archived_at IS NULL
+ORDER BY sort_order, id;
+
+-- name: ListMenuItems :many
+SELECT id, category_id, sort_order, price_mode, availability, unavailable_display, visibility, version
+FROM menu_items
+WHERE restaurant_id = @restaurant_id AND archived_at IS NULL
+ORDER BY sort_order, id;
+
+-- name: ListMenuPriceEntries :many
+SELECT e.id, e.item_id, e.label_code, e.label_custom, e.amount_paise
+FROM menu_item_price_entries e
+JOIN menu_items i ON i.restaurant_id = e.restaurant_id AND i.id = e.item_id
+WHERE e.restaurant_id = @restaurant_id AND i.archived_at IS NULL
+ORDER BY e.item_id, e.sort_order;

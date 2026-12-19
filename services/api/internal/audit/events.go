@@ -425,6 +425,94 @@ var definitions = []Definition{
   }
 }`,
 	},
+	{
+		// doc 09 §4.5: a category was added. The target is the category.
+		Name: "category.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fields_changed"],
+  "properties": {
+    "fields_changed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name"]}}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: a category's name or its visibility (a fast-update
+		// field, D-44, D-106) changed. Field names only.
+		Name: "category.updated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fields_changed"],
+  "properties": {
+    "fields_changed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name", "visibility"]}}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: a category was archived; fields_changed is empty.
+		Name: "category.archived", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fields_changed"],
+  "properties": {
+    "fields_changed": {"type": "array", "maxItems": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: the categories were put in a new order; moved_count is
+		// the number of categories whose position changed. The target is the menu.
+		Name: "category.reordered", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["moved_count"],
+  "properties": {
+    "moved_count": {"type": "integer", "minimum": 1}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: class B, logged when a save carries a version that is
+		// no longer the row's (FR-4.12). Nothing is overwritten.
+		Name: "edit.conflict_detected", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["target_type", "target_id", "expected_version", "actual_version"],
+  "properties": {
+    "target_type": {"enum": ["category", "item", "revision", "restaurant"]},
+    "target_id": {"type": "string", "format": "uuid"},
+    "expected_version": {"type": "integer"},
+    "actual_version": {"type": "integer"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: class B, logged when a save fails validation. Field
+		// names and codes only, never a value.
+		Name: "edit.validation_failed", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["target_type", "field_errors"],
+  "properties": {
+    "target_type": {"enum": ["category", "item", "revision", "restaurant"]},
+    "field_errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["field", "code"],
+        "properties": {"field": {"type": "string", "maxLength": 100}, "code": {"type": "string", "maxLength": 100}}
+      }
+    }
+  }
+}`,
+	},
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's

@@ -908,6 +908,312 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the menu
+         * @description The restaurant's settings and its unarchived categories in order, each with its unarchived items,
+         *     their price entries and fast-update fields. A restaurant without a menu reads as an empty one.
+         *     Needs ``dashboard.view` (every role).`.
+         */
+        get: operations["getMenu"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a category
+         * @description Adds a category at the end of the menu and creates the restaurant's one menu on the first write (D-15).
+         *     Basic structure (D-44): no approval.
+         *     Needs ``catalog.structure.manage``.
+         */
+        post: operations["postCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/categories/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the category order
+         * @description `ids` must be exactly the menu's unarchived categories, each once; otherwise 409 `order_stale`.
+         *     Records one `category.reordered` when a position changed.
+         *     Needs ``catalog.structure.manage``.
+         */
+        put: operations["putCategoryOrder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/categories/{cid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a category
+         * @description A name the category already has changes nothing and returns the current `version`.
+         *     Needs ``catalog.structure.manage``.
+         */
+        patch: operations["patchCategory"];
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/categories/{cid}/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hide or show a category
+         * @description A fast-update field (D-44, D-106): it reaches the public menu by a fast update. Not for Staff.
+         *     Needs ``catalog.visibility.update` (Owner, Manager).`.
+         */
+        put: operations["putCategoryVisibility"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/categories/{cid}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a category
+         * @description Only a category without unarchived items; otherwise 409 `category_not_empty`.
+         *     Needs ``catalog.structure.manage``.
+         */
+        post: operations["postCategoryArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/menu": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the menu
+         * @description The restaurant's settings and its unarchived categories in order, each with its unarchived items,
+         *     their price entries and fast-update fields. A restaurant without a menu reads as an empty one.
+         *     Needs `restaurants.access_all`.
+         */
+        get: operations["getAdminMenu"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a category
+         * @description Adds a category at the end of the menu and creates the restaurant's one menu on the first write (D-15).
+         *     Basic structure (D-44): no approval.
+         *     Needs `restaurants.draft.edit`.
+         */
+        post: operations["postAdminCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/categories/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the category order
+         * @description `ids` must be exactly the menu's unarchived categories, each once; otherwise 409 `order_stale`.
+         *     Records one `category.reordered` when a position changed.
+         *     Needs `restaurants.draft.edit`.
+         */
+        put: operations["putAdminCategoryOrder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/categories/{cid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a category
+         * @description A name the category already has changes nothing and returns the current `version`.
+         *     Needs `restaurants.draft.edit`.
+         */
+        patch: operations["patchAdminCategory"];
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/categories/{cid}/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hide or show a category
+         * @description A fast-update field (D-44, D-106): it reaches the public menu by a fast update. Not for Staff.
+         *     Needs `restaurants.visibility.update`.
+         */
+        put: operations["putAdminCategoryVisibility"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/categories/{cid}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a category
+         * @description Only a category without unarchived items; otherwise 409 `category_not_empty`.
+         *     Needs `restaurants.draft.edit`.
+         */
+        post: operations["postAdminCategoryArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1286,6 +1592,81 @@ export interface components {
                 [key: string]: "ok" | "unavailable";
             };
         };
+        CategoryNameRequest: {
+            name: string;
+        };
+        CategoryRenameRequest: {
+            name: string;
+            version: number;
+        };
+        CategoryVisibilityRequest: {
+            /** @enum {string} */
+            visibility: "visible" | "hidden";
+            version: number;
+        };
+        VersionRequest: {
+            version: number;
+        };
+        OrderRequest: {
+            ids: string[];
+        };
+        Category: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            sort_order: number;
+            /** @enum {string} */
+            visibility: "visible" | "hidden";
+            version: number;
+        };
+        PriceEntry: {
+            /** Format: uuid */
+            id: string;
+            label_code: string | null;
+            label_custom: string | null;
+            amount_paise: number;
+        };
+        MenuItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            category_id: string;
+            /** @enum {string} */
+            price_mode: "listed" | "on_request";
+            prices: components["schemas"]["PriceEntry"][];
+            /** @enum {string} */
+            availability: "available" | "unavailable";
+            /**
+             * @description `null` follows the restaurant's `unavailable_default`.
+             * @enum {string|null}
+             */
+            unavailable_display: "hide" | "show_as_unavailable" | null;
+            /** @enum {string} */
+            visibility: "visible" | "hidden";
+            version: number;
+        };
+        MenuCategory: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            sort_order: number;
+            /** @enum {string} */
+            visibility: "visible" | "hidden";
+            version: number;
+            items: components["schemas"]["MenuItem"][];
+        };
+        MenuSettings: {
+            /** @enum {string} */
+            tax_display: "inclusive" | "exclusive" | "not_specified";
+            /** @enum {string} */
+            unavailable_default: "hide" | "show_as_unavailable";
+            /** @description The restaurant's version, which guards both settings. */
+            version: number;
+        };
+        Menu: {
+            settings: components["schemas"]["MenuSettings"];
+            categories: components["schemas"]["MenuCategory"][];
+        };
     };
     responses: {
         /**
@@ -1419,6 +1800,22 @@ export interface components {
                 };
             };
         };
+        /**
+         * @description `version_conflict`: the row changed since it was read; `order_stale`:
+         *     the list of IDs is not the current set; `category_not_empty`: the
+         *     category still has items.
+         */
+        CatalogConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "version_conflict" | "order_stale" | "category_not_empty";
+                };
+            };
+        };
         /** @description `not_found`: the path is not served on this host, or the user has no access to the restaurant. */
         NotFound: {
             headers: {
@@ -1467,6 +1864,8 @@ export interface components {
     parameters: {
         /** @description The restaurant ID. */
         RestaurantID: string;
+        /** @description The category ID. */
+        CategoryID: string;
         /** @description The user ID. */
         UserID: string;
         /** @description `1` on a request without a session; the exact `Origin` is also required. */
@@ -3024,6 +3423,416 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    getMenu: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The menu. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Menu"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryNameRequest"];
+            };
+        };
+        responses: {
+            /** @description The category. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putCategoryOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderRequest"];
+            };
+        };
+        responses: {
+            /** @description The order is saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+        };
+    };
+    patchCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description The category's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putCategoryVisibility: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryVisibilityRequest"];
+            };
+        };
+        responses: {
+            /** @description The category's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postCategoryArchive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description The category is archived. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+        };
+    };
+    getAdminMenu: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The menu. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Menu"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postAdminCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryNameRequest"];
+            };
+        };
+        responses: {
+            /** @description The category. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putAdminCategoryOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderRequest"];
+            };
+        };
+        responses: {
+            /** @description The order is saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+        };
+    };
+    patchAdminCategory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description The category's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putAdminCategoryVisibility: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryVisibilityRequest"];
+            };
+        };
+        responses: {
+            /** @description The category's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postAdminCategoryArchive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description The category is archived. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
         };
     };
 }

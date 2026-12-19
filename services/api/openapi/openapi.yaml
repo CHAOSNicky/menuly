@@ -39,6 +39,11 @@ tags:
       The Menuly team's accounts: invitations, roles, disabling and second-factor
       resets. Held by the Platform Owner only; at least two active Platform
       Owners always remain (D-50).
+  - name: catalog
+    description: |
+      A restaurant's one menu: categories, items, price entries and the
+      fast-update fields. Structure and fast-update fields need no approval
+      (D-44); governed item content is saved as a draft.
 paths:
   /health/live:
     get:
@@ -1762,6 +1767,430 @@ paths:
                         enum: [own_factor, csrf, forbidden_capability, restaurant_access_closed]
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/menu:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getMenu
+      summary: Read the menu
+      description: |
+        The restaurant's settings and its unarchived categories in order, each with its unarchived items,
+        their price entries and fast-update fields. A restaurant without a menu reads as an empty one.
+        Needs ``dashboard.view` (every role).`.
+      tags: [catalog]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: The menu.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Menu"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/categories:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postCategory
+      summary: Add a category
+      description: |
+        Adds a category at the end of the menu and creates the restaurant's one menu on the first write (D-15).
+        Basic structure (D-44): no approval.
+        Needs ``catalog.structure.manage``.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryNameRequest"
+      responses:
+        "201":
+          description: The category.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/categories/order:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    put:
+      operationId: putCategoryOrder
+      summary: Set the category order
+      description: |
+        `ids` must be exactly the menu's unarchived categories, each once; otherwise 409 `order_stale`.
+        Records one `category.reordered` when a position changed.
+        Needs ``catalog.structure.manage``.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderRequest"
+      responses:
+        "204":
+          description: The order is saved.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+  /api/restaurants/{rid}/categories/{cid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/CategoryID"
+    patch:
+      operationId: patchCategory
+      summary: Rename a category
+      description: |
+        A name the category already has changes nothing and returns the current `version`.
+        Needs ``catalog.structure.manage``.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryRenameRequest"
+      responses:
+        "200":
+          description: The category's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/categories/{cid}/visibility:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/CategoryID"
+    put:
+      operationId: putCategoryVisibility
+      summary: Hide or show a category
+      description: |
+        A fast-update field (D-44, D-106): it reaches the public menu by a fast update. Not for Staff.
+        Needs ``catalog.visibility.update` (Owner, Manager).`.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryVisibilityRequest"
+      responses:
+        "200":
+          description: The category's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/categories/{cid}/archive:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/CategoryID"
+    post:
+      operationId: postCategoryArchive
+      summary: Archive a category
+      description: |
+        Only a category without unarchived items; otherwise 409 `category_not_empty`.
+        Needs ``catalog.structure.manage``.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VersionRequest"
+      responses:
+        "204":
+          description: The category is archived.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+  /api/admin/restaurants/{rid}/menu:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminMenu
+      summary: Read the menu
+      description: |
+        The restaurant's settings and its unarchived categories in order, each with its unarchived items,
+        their price entries and fast-update fields. A restaurant without a menu reads as an empty one.
+        Needs `restaurants.access_all`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The menu.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Menu"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/categories:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminCategory
+      summary: Add a category
+      description: |
+        Adds a category at the end of the menu and creates the restaurant's one menu on the first write (D-15).
+        Basic structure (D-44): no approval.
+        Needs `restaurants.draft.edit`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryNameRequest"
+      responses:
+        "201":
+          description: The category.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Category"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/categories/order:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    put:
+      operationId: putAdminCategoryOrder
+      summary: Set the category order
+      description: |
+        `ids` must be exactly the menu's unarchived categories, each once; otherwise 409 `order_stale`.
+        Records one `category.reordered` when a position changed.
+        Needs `restaurants.draft.edit`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderRequest"
+      responses:
+        "204":
+          description: The order is saved.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+  /api/admin/restaurants/{rid}/categories/{cid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/CategoryID"
+    patch:
+      operationId: patchAdminCategory
+      summary: Rename a category
+      description: |
+        A name the category already has changes nothing and returns the current `version`.
+        Needs `restaurants.draft.edit`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryRenameRequest"
+      responses:
+        "200":
+          description: The category's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/categories/{cid}/visibility:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/CategoryID"
+    put:
+      operationId: putAdminCategoryVisibility
+      summary: Hide or show a category
+      description: |
+        A fast-update field (D-44, D-106): it reaches the public menu by a fast update. Not for Staff.
+        Needs `restaurants.visibility.update`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryVisibilityRequest"
+      responses:
+        "200":
+          description: The category's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/categories/{cid}/archive:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/CategoryID"
+    post:
+      operationId: postAdminCategoryArchive
+      summary: Archive a category
+      description: |
+        Only a category without unarchived items; otherwise 409 `category_not_empty`.
+        Needs `restaurants.draft.edit`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VersionRequest"
+      responses:
+        "204":
+          description: The category is archived.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
 components:
   securitySchemes:
     appSession:
@@ -1780,6 +2209,14 @@ components:
       in: path
       required: true
       description: The restaurant ID.
+      schema:
+        type: string
+        format: uuid
+    CategoryID:
+      name: cid
+      in: path
+      required: true
+      description: The category ID.
       schema:
         type: string
         format: uuid
@@ -1915,6 +2352,19 @@ components:
               - properties:
                   code:
                     enum: [version_conflict]
+    CatalogConflict:
+      description: |
+        `version_conflict`: the row changed since it was read; `order_stale`:
+        the list of IDs is not the current set; `category_not_empty`: the
+        category still has items.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [version_conflict, order_stale, category_not_empty]
     NotFound:
       description: "`not_found`: the path is not served on this host, or the user has no access to the restaurant."
       content:
@@ -2668,3 +3118,154 @@ components:
           additionalProperties:
             type: string
             enum: [ok, unavailable]
+
+    CategoryNameRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+    CategoryRenameRequest:
+      type: object
+      additionalProperties: false
+      required: [name, version]
+      properties:
+        name:
+          type: string
+        version:
+          type: integer
+    CategoryVisibilityRequest:
+      type: object
+      additionalProperties: false
+      required: [visibility, version]
+      properties:
+        visibility:
+          type: string
+          enum: [visible, hidden]
+        version:
+          type: integer
+    VersionRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          type: integer
+    OrderRequest:
+      type: object
+      additionalProperties: false
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+    Category:
+      type: object
+      additionalProperties: false
+      required: [id, name, sort_order, visibility, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        sort_order:
+          type: integer
+        visibility:
+          type: string
+          enum: [visible, hidden]
+        version:
+          type: integer
+    PriceEntry:
+      type: object
+      additionalProperties: false
+      required: [id, label_code, label_custom, amount_paise]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label_code:
+          type: [string, "null"]
+        label_custom:
+          type: [string, "null"]
+        amount_paise:
+          type: integer
+    MenuItem:
+      type: object
+      additionalProperties: false
+      required: [id, category_id, price_mode, prices, availability, unavailable_display, visibility, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+        category_id:
+          type: string
+          format: uuid
+        price_mode:
+          type: string
+          enum: [listed, on_request]
+        prices:
+          type: array
+          items:
+            $ref: "#/components/schemas/PriceEntry"
+        availability:
+          type: string
+          enum: [available, unavailable]
+        unavailable_display:
+          type: [string, "null"]
+          enum: [hide, show_as_unavailable, null]
+          description: "`null` follows the restaurant's `unavailable_default`."
+        visibility:
+          type: string
+          enum: [visible, hidden]
+        version:
+          type: integer
+    MenuCategory:
+      type: object
+      additionalProperties: false
+      required: [id, name, sort_order, visibility, version, items]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        sort_order:
+          type: integer
+        visibility:
+          type: string
+          enum: [visible, hidden]
+        version:
+          type: integer
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuItem"
+    MenuSettings:
+      type: object
+      additionalProperties: false
+      required: [tax_display, unavailable_default, version]
+      properties:
+        tax_display:
+          type: string
+          enum: [inclusive, exclusive, not_specified]
+        unavailable_default:
+          type: string
+          enum: [hide, show_as_unavailable]
+        version:
+          type: integer
+          description: The restaurant's version, which guards both settings.
+    Menu:
+      type: object
+      additionalProperties: false
+      required: [settings, categories]
+      properties:
+        settings:
+          $ref: "#/components/schemas/MenuSettings"
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuCategory"

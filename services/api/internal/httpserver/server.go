@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
+	"github.com/chaosnicky/menuly/services/api/internal/catalog"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
@@ -123,11 +124,14 @@ func APIRoutes(d Deps) (Routes, error) {
 	restaurants := &tenancy.RestaurantHandlers{Restaurants: &tenancy.Restaurants{Pool: cfg.Pool, Members: members.Members},
 		Members: members.Members, Keys: d.Keys, Domain: d.Config.Domain}
 	restaurantRoutes(routes.App, restaurants)
+	menu := &catalog.Handlers{Service: &catalog.Service{Pool: cfg.Pool, Logger: d.Logger}}
+	catalogRoutes(routes.App, menu)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
 	ownershipRoutes(routes.Admin, members)
 	adminRestaurantRoutes(routes.Admin, restaurants)
+	adminCatalogRoutes(routes.Admin, menu)
 	adminMemberRoutes(routes.Admin, members)
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
@@ -180,6 +184,40 @@ func adminRestaurantRoutes(rs *authz.Routes, h *tenancy.RestaurantHandlers) {
 		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsCreate}, http.HandlerFunc(h.InviteOwner))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/slug",
 		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.TenancySlugChange}, http.HandlerFunc(h.ChangeSlug))
+}
+
+// catalogRoutes declares the menu endpoints of the restaurant dashboard
+// (T7). The structure routes (categories, items, order) need
+// catalog.structure.manage; hiding or showing a category is a fast update
+// held by the Owner and Managers (D-44, D-106). Reading the menu follows
+// dashboard.view, so Staff read it for the quick screen.
+func catalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
+	rule := func(c authz.Capability) authz.Rule { return authz.Rule{Access: authz.Restaurant, Capability: c} }
+	structure := rule(authz.CatalogStructureManage)
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/menu", rule(authz.DashboardView), http.HandlerFunc(h.Menu))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/categories", structure, http.HandlerFunc(h.CreateCategory))
+	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/categories/order", structure, http.HandlerFunc(h.ReorderCategories))
+	rs.Handle(http.MethodPatch, "/api/restaurants/{rid}/categories/{cid}", structure, http.HandlerFunc(h.RenameCategory))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/categories/{cid}/archive", structure, http.HandlerFunc(h.ArchiveCategory))
+	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/categories/{cid}/visibility", rule(authz.CatalogVisibilityUpdate),
+		http.HandlerFunc(h.SetCategoryVisibility))
+}
+
+// adminCatalogRoutes declares the same menu endpoints for the Menuly team:
+// each under the matching restaurants.* capability, on a restaurant the
+// user's access mode shows (D-08, D-101).
+func adminCatalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
+	rule := func(c authz.Capability) authz.Rule {
+		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
+	}
+	structure := rule(authz.RestaurantsDraftEdit)
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/menu", rule(authz.RestaurantsAccessAll), http.HandlerFunc(h.Menu))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/categories", structure, http.HandlerFunc(h.CreateCategory))
+	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/categories/order", structure, http.HandlerFunc(h.ReorderCategories))
+	rs.Handle(http.MethodPatch, "/api/admin/restaurants/{rid}/categories/{cid}", structure, http.HandlerFunc(h.RenameCategory))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/categories/{cid}/archive", structure, http.HandlerFunc(h.ArchiveCategory))
+	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/categories/{cid}/visibility", rule(authz.RestaurantsVisibilityUpdate),
+		http.HandlerFunc(h.SetCategoryVisibility))
 }
 
 // adminMemberRoutes declares the member endpoints of the admin dashboard: the

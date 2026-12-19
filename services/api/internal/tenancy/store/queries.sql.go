@@ -119,6 +119,24 @@ func (q *Queries) ExpireMembershipInvitations(ctx context.Context, arg ExpireMem
 	return err
 }
 
+const getMenuSettings = `-- name: GetMenuSettings :one
+SELECT tax_display, unavailable_default, version FROM restaurants WHERE id = $1
+`
+
+type GetMenuSettingsRow struct {
+	TaxDisplay         string
+	UnavailableDefault string
+	Version            int32
+}
+
+// The restaurant's two menu settings (doc 05 §3.2) and the version that guards them.
+func (q *Queries) GetMenuSettings(ctx context.Context, id uuid.UUID) (GetMenuSettingsRow, error) {
+	row := q.db.QueryRow(ctx, getMenuSettings, id)
+	var i GetMenuSettingsRow
+	err := row.Scan(&i.TaxDisplay, &i.UnavailableDefault, &i.Version)
+	return i, err
+}
+
 const getProfile = `-- name: GetProfile :one
 SELECT phone, whatsapp, email, address_line1, address_line2, locality, city, pincode, maps_url, version
 FROM restaurant_profiles WHERE restaurant_id = $1

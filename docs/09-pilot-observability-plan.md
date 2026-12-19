@@ -133,7 +133,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
-| `category.created` / `category.updated` / `category.archived` | A | `fields_changed[]` | ME-3 |
+| `category.created` / `category.updated` / `category.archived` | A | `fields_changed[]` (`name`, `visibility`; empty for `archived`) | ME-3 |
 | `category.reordered` | A | `moved_count` | |
 | `item.created` | A | `category_id`, `price_mode`, `created_via` (`manual`) | ME-3 |
 | `item.prices_updated` | A | `before` and `after` lists of `{label, amount_paise}`, `price_mode` before/after, `in_published_baseline` (bool) | UP-3, UP-4, PB-6 |
