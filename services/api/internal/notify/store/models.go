@@ -9,6 +9,25 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Approval struct {
+	ID                     uuid.UUID
+	RestaurantID           uuid.UUID
+	TargetType             string
+	TargetID               uuid.UUID
+	TargetContentSha256    []byte
+	ApproverUserID         uuid.UUID
+	ApproverCapacity       string
+	ApprovedAt             pgtype.Timestamptz
+	Channel                string
+	RecordedByUserID       uuid.NullUUID
+	RecordedAt             pgtype.Timestamptz
+	EvidenceMethod         pgtype.Text
+	EvidenceAgreedByUserID uuid.NullUUID
+	EvidenceAgreedAt       pgtype.Timestamptz
+	EvidenceNote           pgtype.Text
+	ReviewTargetID         uuid.NullUUID
+}
+
 type AuditLog struct {
 	ID            int64
 	EventID       uuid.UUID
@@ -133,6 +152,14 @@ type MenuItemRevision struct {
 	Version           int32
 	SubmittedAt       pgtype.Timestamptz
 	CreatedAt         pgtype.Timestamptz
+	ReviewComment     pgtype.Text
+}
+
+type MenuItemRevisionOffer struct {
+	RestaurantID     uuid.UUID
+	RevisionID       uuid.UUID
+	PriceEntryID     uuid.UUID
+	OfferAmountPaise int64
 }
 
 type PlatformSetting struct {
@@ -205,6 +232,38 @@ type RestaurantSlugHistory struct {
 	RestaurantID uuid.UUID
 	Slug         string
 	RetiredAt    pgtype.Timestamptz
+}
+
+type ReviewRequest struct {
+	ID                    uuid.UUID
+	RestaurantID          uuid.UUID
+	Title                 string
+	State                 string
+	CreatedBy             uuid.UUID
+	AssignedTo            uuid.NullUUID
+	SentAt                pgtype.Timestamptz
+	FirstViewedAt         pgtype.Timestamptz
+	ClosedAt              pgtype.Timestamptz
+	Version               int32
+	TargetCount           int32
+	PendingCount          int32
+	ApprovedCount         int32
+	ChangesRequestedCount int32
+	CreatedAt             pgtype.Timestamptz
+}
+
+type ReviewTarget struct {
+	ID                  uuid.UUID
+	RestaurantID        uuid.UUID
+	ReviewRequestID     uuid.UUID
+	TargetType          string
+	TargetID            uuid.UUID
+	TargetContentSha256 []byte
+	Decision            string
+	ApprovalID          uuid.NullUUID
+	Comment             pgtype.Text
+	DecidedAt           pgtype.Timestamptz
+	DecidedBy           uuid.NullUUID
 }
 
 type Role struct {
