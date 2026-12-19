@@ -590,7 +590,12 @@ func (e *env) snapshot() string {
 		(SELECT coalesce(json_agg(u ORDER BY id), '[]')::text FROM users u
 		   WHERE u.id IN (SELECT user_id FROM restaurant_memberships WHERE restaurant_id = $1)),
 		(SELECT coalesce(json_agg(h), '[]')::text FROM restaurant_slug_history h WHERE restaurant_id = $1),
-		(SELECT coalesce(json_agg(i ORDER BY user_id), '[]')::text FROM internal_restaurant_assignments i WHERE restaurant_id = $1))`, restB).Scan(&s)
+		(SELECT coalesce(json_agg(i ORDER BY user_id), '[]')::text FROM internal_restaurant_assignments i WHERE restaurant_id = $1),
+		(SELECT coalesce(json_agg(m ORDER BY id), '[]')::text FROM menus m WHERE restaurant_id = $1),
+		(SELECT coalesce(json_agg(c ORDER BY id), '[]')::text FROM menu_categories c WHERE restaurant_id = $1),
+		(SELECT coalesce(json_agg(i ORDER BY id), '[]')::text FROM menu_items i WHERE restaurant_id = $1),
+		(SELECT coalesce(json_agg(p ORDER BY id), '[]')::text FROM menu_item_price_entries p WHERE restaurant_id = $1),
+		(SELECT coalesce(json_agg(r ORDER BY id), '[]')::text FROM menu_item_revisions r WHERE restaurant_id = $1))`, restB).Scan(&s)
 	if err != nil {
 		e.t.Fatal(err)
 	}

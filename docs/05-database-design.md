@@ -69,7 +69,7 @@ The API opens a transaction per request and runs `SET LOCAL app.restaurant_id = 
 | `internal_read` (SELECT, `app_tenant`) | `restaurants` | `app_internal_user_sees(id)` |
 | `internal_read` (SELECT, `app_tenant`) | `restaurant_slug_history`, `restaurant_profiles` | `app_internal_user_sees(restaurant_id)` |
 
-`app_internal_user_sees(rid uuid)` (`STABLE`, `SECURITY INVOKER`) returns true when `app.internal_access` is `all_restaurants`, or when it is `assigned_restaurants` and `internal_restaurant_assignments` holds `(app_current_user(), rid)`; otherwise false. The access middleware sets `app.internal_access` only after loading an internal user's session with completed TOTP and only when the user holds `restaurants.access_all`. Policies of one table are permissive and combine with OR, so these add to `tenant_isolation`. A CI check (`rlscheck`) asserts every table with a `restaurant_id` column, and `restaurants`, has RLS enabled and forced, a policy, and the `migrator_all` policy.
+`app_internal_user_sees(rid uuid)` (`STABLE`, `SECURITY INVOKER`) returns true when `app.internal_access` is `all_restaurants`, or when it is `assigned_restaurants` and `internal_restaurant_assignments` holds `(app_current_user(), rid)`; otherwise false. The access middleware sets `app.internal_access` only after loading an internal user's session with completed TOTP and only when the user holds `restaurants.access_all`. Policies of one table are permissive and combine with OR, so these add to `tenant_isolation`. The catalog tables of §3.3 have no `internal_read` policy: the admin routes open a restaurant transaction for the restaurant in the path, so an ID from a request never finds a row of another restaurant. A CI check (`rlscheck`) asserts every table with a `restaurant_id` column, and `restaurants`, has RLS enabled and forced, a policy, and the `migrator_all` policy.
 
 ## 3. Schema
 
@@ -213,10 +213,11 @@ CREATE TABLE restaurants (
 -- Tenant root: RLS policy uses id = app_current_restaurant(). A trigger rejects changing first_published_at once set.
 -- The built table holds id, slug, display_name, kind, status, created_at, updated_at and version, plus
 -- dashboard_access, dashboard_access_reason, churned_at, churn_reason, assigned_to and created_by and the
--- three table checks above; each other column is added by an expand migration in the step that first uses it.
+-- three table checks above, plus unavailable_default and tax_display (T7); each other column is added by an
+-- expand migration in the step that first uses it.
 -- Policies for app_tenant: tenant_isolation (id = app_current_restaurant()), member_read and internal_read (§2).
 -- Grants for app_tenant: SELECT; INSERT on (id, slug, display_name, kind, assigned_to, created_by); UPDATE on
--- (slug, kind, assigned_to, updated_at, version). Never status or dashboard_access: the trial and billing steps
+-- (slug, kind, assigned_to, updated_at, version, unavailable_default, tax_display). Never status or dashboard_access: the trial and billing steps
 -- change those; display_name changes only with approval (D-105 (b)), which adds its grant.
 -- Trigger restaurants_slug_rules (BEFORE INSERT or UPDATE OF slug) rejects a slug in reserved_slugs
 -- ('slug_reserved') and a slug that is in restaurant_slug_history or held by another restaurant ('slug_taken').
@@ -344,6 +345,7 @@ CREATE TABLE menu_categories (
   UNIQUE (restaurant_id, id),
   FOREIGN KEY (restaurant_id, menu_id) REFERENCES menus (restaurant_id, id)
 );
+-- Category visibility is a fast-update field, like item visibility (D-44).
 
 CREATE TABLE menu_items (
   id                 uuid PRIMARY KEY,
@@ -382,9 +384,10 @@ CREATE TABLE menu_item_price_entries (
 CREATE INDEX ON menu_item_price_entries (item_id, sort_order);
 -- Fast updates [R]: an edit changes amount, label or sort_order in place and keeps the entry id; only an entry
 -- the user removes is deleted, and a new entry gets a new id. Offers depend on stable ids (menu_item_revision_offers).
--- Service rule + deferred constraint trigger (D-43 [C]): price_mode = 'listed' requires 1..6 entries; 'on_request' requires none.
+-- Deferred constraint trigger price_entries_rule (D-43 [C]), on menu_items and on the entries: price_mode = 'listed'
+-- requires 1..6 entries; 'on_request' requires none (price_entries_count).
 -- D-43 [C] label rule (same trigger): a single entry may be unlabelled; with 2–6 entries every entry has
--- label_code or label_custom.
+-- label_code or label_custom (price_entries_label). label_custom is trimmed, 1–30 characters.
 
 -- Platform vocabularies (no RLS)
 CREATE TABLE vocab_terms (
@@ -428,16 +431,22 @@ CREATE TABLE menu_item_revisions (               -- governed content (D-10)
   state            text NOT NULL DEFAULT 'draft' CHECK (state IN
                    ('draft','internal_review','awaiting_approval','changes_requested','approved','superseded','discarded')),
   created_by       uuid NOT NULL REFERENCES users(id),
+  editors          uuid[] NOT NULL DEFAULT '{}',  -- every user who saved the revision, once each: an approval on behalf of the restaurant is refused for an editor (D-101)
+  version          int NOT NULL DEFAULT 1,        -- optimistic concurrency of a draft save (FR-4.12)
   submitted_at     timestamptz,
   created_at       timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id),
   UNIQUE (item_id, revision_no),
   FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id),
-  CHECK ((allergen_state = 'contains') = (cardinality(allergen_codes) > 0))
+  FOREIGN KEY (restaurant_id, based_on_revision_id) REFERENCES menu_item_revisions (restaurant_id, id),
+  CHECK ((allergen_state = 'contains') = (cardinality(allergen_codes) > 0)),
+  CHECK (octet_length(content_sha256) = 32)
 );
 CREATE UNIQUE INDEX one_open_draft_per_item ON menu_item_revisions (item_id)
   WHERE state IN ('draft','internal_review','awaiting_approval','changes_requested');
--- Content fields are immutable once state leaves 'draft' (trigger).
+-- Content fields are immutable once state leaves 'draft' (trigger revision_content_immutable, which compares OLD.state):
+-- when the row was not a draft before or is not one after the UPDATE, no content column and no editors change; state,
+-- submitted_at and version still do, so one UPDATE cannot change content and leave 'draft' together.
 
 ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_revision_id)
   REFERENCES menu_item_revisions (restaurant_id, id);
@@ -481,6 +490,8 @@ CREATE TABLE featured_section_items (
   FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id)
 );
 ```
+
+**Built tables (T7).** `menus`, `menu_categories`, `menu_items`, `menu_item_price_entries`, `menu_item_revisions`, `vocab_terms` and `vocab_labels`, seeded with the `dietary`, `allergen` and `price_label` terms and their English labels. `menu_items.approved_photo_version_id` arrives with T9 and `menu_item_revision_offers` with T8. The five tenant tables have RLS enabled and forced with `tenant_isolation`, `migrator_all` and `readonly_read`, and no `internal_read` (§2). `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on them and `DELETE` on `menu_item_price_entries` only; `app_readonly` has `SELECT`; `app_public` has nothing until the public read path (T11). `app_tenant`, `app_platform` and `app_readonly` have `SELECT` on the vocabularies; only `app_migrator` writes them. Further indexes: `menu_categories (restaurant_id, menu_id, sort_order) WHERE archived_at IS NULL`.
 
 ### 3.4 Translations (thin release; D-53, D-64, D-17, D-18, D-51 confirmed)
 

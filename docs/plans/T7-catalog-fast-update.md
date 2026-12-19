@@ -259,6 +259,17 @@ Journeys (axe on every screen, WCAG 2.1 A and AA, desktop and 360 px):
 | Task | State | Commit |
 |---|---|---|
 | Plan | written 2026-12-19; design note 1 decided by the founder; spec review done (2 High, 6 Medium, 12 Low: all applied; the CLAUDE.md finding was already fixed in `f44db17`); approved by the founder (2026-12-19) | `5e91a34`, `f44db17`, `46f9e3e`, `aab0f88` |
+| 1 Catalog migration | done 2026-12-19. `TestCatalogIsolation`, `TestNoInternalReadOnCatalog`, `TestPriceEntriesRuleTrigger` (19 cases), `TestRevisionContentImmutableAfterDraft`, `TestOneOpenDraftPerItem`, `TestAllergenCodesOnlyWithContains`, `TestVocabSeed`, `TestTenantMenuSettingsGrants`, `TestCatalogGrants`, `TestCatalogMigrationDownAndUp` RED (relation missing) then GREEN; `TestIsolationSuite` green with the catalog tables in its snapshot; `make migrate`, `make rlscheck` OK on a fresh database; `make check` exit 0 with `MENULY_TEST_DATABASE_URL` set | this commit |
+
+### Rulings
+
+- **Task 1: offers table.** Design notes say offers are created by T8 and Task 1's interface list names no offers table, so `menu_item_revision_offers` and the immutability of its rows come with T8's migration; `offer_valid_from` and `offer_valid_to` are in the revision now. Cost if wrong: T8 adds one table and one trigger.
+- **Task 1: `approved_photo_version_id`.** The column is left out until T9 (doc 05 §3.3 lists it; the plan names only its foreign key). Cost if wrong: T9 adds one nullable column.
+- **Task 1: extra checks.** `label_custom` must be trimmed and 1–30 characters, `content_sha256` 32 bytes, `based_on_revision_id` a composite foreign key into the same restaurant's revisions, so a stored value is never malformed or a cross-link. Cost if wrong: none for T7 callers, which already validate the same rules.
+- **Task 1: immutability trigger.** The trigger rejects a content change when the row was not a draft before **or** is not one after the UPDATE (the plan words it as `OLD.state <> 'draft'`, and also requires that one UPDATE cannot change content while leaving `draft`). Both rules hold. `version`, `state` and `submitted_at` stay changeable.
+- **Task 1: D-106.** The migration and doc 05 call category visibility a fast-update field under D-44; D-106 is written to the register in Task 3 and referenced from then on, so no document points to a missing entry.
+- **Task 1: sqlc models.** `make sqlc-check` failed once the migration landed because every package's generated `models.go` lists all tables; they are regenerated and committed here (no query changed).
+- **Task 1: local test database.** The cloud container has PostgreSQL 16 installed but stopped; it was started with `pg_ctlcluster 16 main start` and a throwaway superuser for `MENULY_TEST_DATABASE_URL` (not committed).
 
 ## Handoff
 
