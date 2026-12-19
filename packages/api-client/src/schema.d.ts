@@ -923,7 +923,7 @@ export interface paths {
          * @description The restaurant's settings and its unarchived categories in order, each with its unarchived items,
          *     their price entries and fast-update fields. A restaurant without a menu reads as an empty one.
          *     Each item carries its `name` for every role. The open drafts come only with `content.draft.edit` (Owner, Manager); every other role reads `draft: null`.
-         *     Needs ``dashboard.view` (every role).`.
+         *     Needs `dashboard.view` (every role).
          */
         get: operations["getMenu"];
         put?: never;
@@ -950,7 +950,7 @@ export interface paths {
          * Add a category
          * @description Adds a category at the end of the menu and creates the restaurant's one menu on the first write (D-15).
          *     Basic structure (D-44): no approval.
-         *     Needs ``catalog.structure.manage``.
+         *     Needs `catalog.structure.manage`.
          */
         post: operations["postCategory"];
         delete?: never;
@@ -974,7 +974,7 @@ export interface paths {
          * Set the category order
          * @description `ids` must be exactly the menu's unarchived categories, each once; otherwise 409 `order_stale`.
          *     Records one `category.reordered` when a position changed.
-         *     Needs ``catalog.structure.manage``.
+         *     Needs `catalog.structure.manage`.
          */
         put: operations["putCategoryOrder"];
         post?: never;
@@ -1005,7 +1005,7 @@ export interface paths {
         /**
          * Rename a category
          * @description A name the category already has changes nothing and returns the current `version`.
-         *     Needs ``catalog.structure.manage``.
+         *     Needs `catalog.structure.manage`.
          */
         patch: operations["patchCategory"];
         trace?: never;
@@ -1026,7 +1026,7 @@ export interface paths {
         /**
          * Hide or show a category
          * @description A fast-update field (D-44, D-106): it reaches the public menu by a fast update. Not for Staff.
-         *     Needs ``catalog.visibility.update` (Owner, Manager).`.
+         *     Needs `catalog.visibility.update` (Owner, Manager).
          */
         put: operations["putCategoryVisibility"];
         post?: never;
@@ -1053,7 +1053,7 @@ export interface paths {
         /**
          * Archive a category
          * @description Only a category without unarchived items; otherwise 409 `category_not_empty`.
-         *     Needs ``catalog.structure.manage``.
+         *     Needs `catalog.structure.manage`.
          */
         post: operations["postCategoryArchive"];
         delete?: never;
@@ -1232,7 +1232,7 @@ export interface paths {
          * Add an item
          * @description Adds an item at the end of a category with its price entries and its first draft, in one step. Structure and
          *     prices need no approval (D-44); the governed content waits in the draft (D-10). Needs the draft capability too.
-         *     Needs ``catalog.item.create` and `content.draft.edit` (Owner, Manager)`.
+         *     Needs `catalog.item.create` and `content.draft.edit` (Owner, Manager).
          */
         post: operations["postItem"];
         delete?: never;
@@ -1263,7 +1263,7 @@ export interface paths {
          * Move an item to another category
          * @description Puts the item at the end of the target category. A category that is not the restaurant's is a field error
          *     (`category_id: category_unknown`). The same category changes nothing.
-         *     Needs ``catalog.structure.manage``.
+         *     Needs `catalog.structure.manage`.
          */
         patch: operations["patchItem"];
         trace?: never;
@@ -1284,7 +1284,7 @@ export interface paths {
         /**
          * Set the item order of a category
          * @description `ids` must be exactly the category's unarchived items, each once; otherwise 409 `order_stale`.
-         *     Needs ``catalog.structure.manage``.
+         *     Needs `catalog.structure.manage`.
          */
         put: operations["putItemOrder"];
         post?: never;
@@ -1311,7 +1311,7 @@ export interface paths {
         /**
          * Archive an item
          * @description The item leaves every read of the menu; its open draft stays.
-         *     Needs ``catalog.structure.manage``.
+         *     Needs `catalog.structure.manage`.
          */
         post: operations["postItemArchive"];
         delete?: never;
@@ -1339,7 +1339,7 @@ export interface paths {
          * @description `action` is `save_draft`. With an open draft the request carries its `draft_id` and `version` and the draft is saved
          *     in place; with none it carries neither and a new revision is made. Anything else is 409 `version_conflict`. A save
          *     that changes nothing returns the draft as it is.
-         *     Needs ``content.draft.edit` (Owner, Manager)`.
+         *     Needs `content.draft.edit` (Owner, Manager).
          */
         post: operations["postItemRevision"];
         delete?: never;
@@ -1499,7 +1499,7 @@ export interface paths {
          *     without one is new; a stored entry that is not listed is deleted. An `id` that is not this item's is
          *     `prices[i].id: entry_unknown`. `listed` has 1 to 6 entries, `on_request` none; with two or more entries each
          *     needs a label. A request that changes nothing returns the item as it is. The item's draft is not touched.
-         *     Needs ``catalog.price.update` (every role)`.
+         *     Needs `catalog.price.update` (every role).
          */
         put: operations["putItemPrices"];
         post?: never;
@@ -1530,7 +1530,7 @@ export interface paths {
         /**
          * Mark an item available or unavailable
          * @description A fast-update field. A value the item already has changes nothing.
-         *     Needs ``catalog.availability.update` (every role)`.
+         *     Needs `catalog.availability.update` (every role).
          */
         patch: operations["patchItemAvailability"];
         trace?: never;
@@ -1551,7 +1551,7 @@ export interface paths {
         /**
          * Set what an unavailable item does
          * @description `hide`, `show_as_unavailable`, or `null` to follow the restaurant's default (`unavailable_default`).
-         *     Needs ``catalog.unavailable_rule.update` (every role)`.
+         *     Needs `catalog.unavailable_rule.update` (every role).
          */
         put: operations["putItemUnavailableDisplay"];
         post?: never;
@@ -1577,7 +1577,7 @@ export interface paths {
         /**
          * Hide or show an item
          * @description A fast-update field and the restaurant's emergency path (D-94). Not for Staff.
-         *     Needs ``catalog.visibility.update` (Owner, Manager)`.
+         *     Needs `catalog.visibility.update` (Owner, Manager).
          */
         put: operations["putItemVisibility"];
         post?: never;
@@ -1601,7 +1601,7 @@ export interface paths {
         /**
          * Set how prices show tax
          * @description A fast-update field (D-44). `version` is the restaurant's, as the menu read's `settings.version` shows it.
-         *     Needs ``catalog.tax_display.update` (Owner, Manager)`.
+         *     Needs `catalog.tax_display.update` (Owner, Manager).
          */
         put: operations["putTaxDisplay"];
         post?: never;
@@ -1626,7 +1626,7 @@ export interface paths {
          * Set what unavailable items do by default
          * @description The restaurant's default of the item rule, held with tax display, so not for Staff (each item's own rule
          *     stays with Staff). `version` is the restaurant's.
-         *     Needs ``catalog.tax_display.update` (Owner, Manager)`.
+         *     Needs `catalog.tax_display.update` (Owner, Manager).
          */
         put: operations["putUnavailableDefault"];
         post?: never;

@@ -59,6 +59,8 @@ export const routes: ShellRoute[] = [
   },
   {
     path: "/r/:rid/menu/settings",
+    // Staff see only availability and price screens (doc 03 §13, D-41).
+    capability: "catalog.tax_display.update",
     element: (
       <RestaurantRoute>
         <SettingsRoute />

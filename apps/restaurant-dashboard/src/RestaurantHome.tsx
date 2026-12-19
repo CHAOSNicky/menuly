@@ -36,9 +36,11 @@ export function RestaurantHome() {
               <Link to={`${base}/menu`}>{t("menu.link.edit")}</Link>
             </li>
           ) : null}
-          <li>
-            <Link to={`${base}/menu/settings`}>{t("menu.link.settings")}</Link>
-          </li>
+          {held.includes("catalog.tax_display.update") ? (
+            <li>
+              <Link to={`${base}/menu/settings`}>{t("menu.link.settings")}</Link>
+            </li>
+          ) : null}
         </ul>
       </nav>
       <TwoStepLink />

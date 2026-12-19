@@ -436,6 +436,7 @@ describe("menu routes", () => {
     const quick = await screen.findByRole("link", { name: "Update availability and prices" });
     expect(quick.getAttribute("href")).toBe(`/r/${restA}/quick`);
     expect(screen.queryByRole("link", { name: "Edit the menu" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Menu settings" })).toBeNull();
   });
 
   it("the Owner's home also leads to the menu and its settings", async () => {
@@ -461,13 +462,16 @@ describe("menu routes", () => {
     ).toBeDefined();
   });
 
-  it("Staff open the quick screen and read the settings", async () => {
+  // Staff see only availability and price screens (doc 03 §13, D-41).
+  it("Staff open the quick screen and not the settings", async () => {
     mountMenu(MENU_STAFF_CAPS, `/r/${restA}/quick`);
     expect(await screen.findByRole("switch", { name: "Available: Masala Dosa" })).toBeDefined();
     cleanup();
     mountMenu(MENU_STAFF_CAPS, `/r/${restA}/menu/settings`);
-    expect(await screen.findByText("Tax not specified")).toBeDefined();
-    expect(screen.queryByRole("radio")).toBeNull();
+    expect(
+      await screen.findByRole("heading", { name: "You are not allowed to open this page" }),
+    ).toBeDefined();
+    expect(screen.queryByText("Tax not specified")).toBeNull();
   });
 });
 

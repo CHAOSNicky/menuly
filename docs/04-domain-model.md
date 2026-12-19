@@ -185,8 +185,8 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Update availability | ✓ | ✓ | ✓ |
 | Unavailable display rule (fast update, D-44) | ✓ | ✓ | ✓ |
 | Update price entries and price on request | ✓ | ✓ | ✓ (D-41) |
-| Tax display setting and the restaurant's unavailable default (fast update, D-44) | ✓ | ✓ | ✗ |
-| Hide or show categories and items already in the published baseline (fast update, D-44, D-106; emergency path D-94) | ✓ | ✓ | ✗ [R] |
+| Tax display setting and the restaurant's unavailable default (fast update, D-44, D-107) | ✓ | ✓ | ✗ |
+| Hide or show categories and items already in the published baseline (fast update, D-44, D-106; emergency path D-94) | ✓ | ✓ | ✗ (categories **[C]** D-106; items [R], D-94) |
 | Reorder items/categories, manage categories | ✓ | ✓ | ✗ |
 | Create items (structure) | ✓ | ✓ | ✗ |
 | Edit governed content (incl. offers, D-20): "Save as Draft" / submit for approval | ✓ | ✓ | ✗ |
