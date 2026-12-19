@@ -460,7 +460,8 @@ func TestReorderItemsNeedsExactSet(t *testing.T) {
 	cid := e.seedCategory(restA, menu, "Breakfast", 1)
 	other := e.seedCategory(restA, menu, "Mains", 2)
 	menuB := e.seedMenu(restB)
-	foreign := e.seedItem(restB, e.seedCategory(restB, menuB, "Foreign", 1), 1, 5000)
+	foreignCategory := e.seedCategory(restB, menuB, "Foreign", 1)
+	foreign := e.seedItem(restB, foreignCategory, 1, 5000)
 	owner := e.restaurantUser(restA, "owner")
 	a, _ := e.item(owner, restA, cid)
 	b, _ := e.item(owner, restA, cid)
@@ -492,8 +493,117 @@ func TestReorderItemsNeedsExactSet(t *testing.T) {
 	if n := len(e.events("item.structure_updated", restA)); n != 3 {
 		t.Errorf("%d events after a reorder that moved nothing", n)
 	}
-	expect(t, "another restaurant's category", e.send(owner, http.MethodPut, appPath(restA, "/categories/"+uuid.NewString()+"/items/order"),
+	expect(t, "another restaurant's category", e.send(owner, http.MethodPut, appPath(restA, "/categories/"+foreignCategory.String()+"/items/order"),
+		map[string]any{"ids": []uuid.UUID{foreign}}), http.StatusNotFound, "")
+	expect(t, "an unknown category", e.send(owner, http.MethodPut, appPath(restA, "/categories/"+uuid.NewString()+"/items/order"),
 		map[string]any{"ids": []uuid.UUID{a}}), http.StatusNotFound, "")
+}
+
+// A category or item ID of restaurant B in a path under restaurant A is an
+// unknown row (404) on every route, for a restaurant user and for the Menuly
+// team, and B's rows stay as they were.
+func TestForeignIDsInPathAreNotFound(t *testing.T) {
+	e := newEnv(t)
+	menuA := e.seedMenu(restA)
+	catA := e.seedCategory(restA, menuA, "Breakfast", 1)
+	menuB := e.seedMenu(restB)
+	catB := e.seedCategory(restB, menuB, "Foreign", 1)
+	itemB := e.seedItem(restB, catB, 1, 5000)
+	owner := e.restaurantUser(restA, "owner")
+	admin := e.internalUser("menuly_admin")
+	cat, item := "/categories/"+catB.String(), "/items/"+itemB.String()
+
+	routes := []struct {
+		method, tail string
+		body         any
+	}{
+		{http.MethodPatch, cat, map[string]any{"name": "Renamed", "version": 1}},
+		{http.MethodPut, cat + "/visibility", map[string]any{"visibility": "hidden", "version": 1}},
+		{http.MethodPost, cat + "/archive", map[string]any{"version": 1}},
+		{http.MethodPut, cat + "/items/order", map[string]any{"ids": []uuid.UUID{itemB}}},
+		{http.MethodPatch, item, map[string]any{"category_id": catA, "version": 1}},
+		{http.MethodPost, item + "/archive", map[string]any{"version": 1}},
+		{http.MethodPost, item + "/revisions", saveBody(nil, dosa())},
+		{http.MethodPut, item + "/prices", map[string]any{"price_mode": "listed", "prices": []map[string]any{{"amount_paise": 9900}}, "version": 1}},
+		{http.MethodPatch, item + "/availability", map[string]any{"availability": "unavailable", "version": 1}},
+		{http.MethodPut, item + "/unavailable-display", map[string]any{"unavailable_display": "hide", "version": 1}},
+		{http.MethodPut, item + "/visibility", map[string]any{"visibility": "hidden", "version": 1}},
+	}
+	for _, who := range []struct {
+		name string
+		c    *client
+		path func(uuid.UUID, string) string
+	}{{"owner", owner, appPath}, {"menuly_admin", admin, adminPath}} {
+		for _, r := range routes {
+			expect(t, who.name+" "+r.method+" "+r.tail, e.send(who.c, r.method, who.path(restA, r.tail), r.body), http.StatusNotFound, "")
+		}
+		// A body that names B's category is a field error, not a write.
+		rec := e.send(who.c, http.MethodPost, who.path(restA, "/items"), map[string]any{"category_id": catB, "price_mode": "listed",
+			"prices": []map[string]any{{"amount_paise": 9900}}, "content": dosa()})
+		if rec.Code != http.StatusUnprocessableEntity || fieldErrors(t, rec)["category_id"] != "category_unknown" {
+			t.Errorf("%s: create in B's category: %d %s", who.name, rec.Code, rec.Body)
+		}
+	}
+
+	if n := e.count(`SELECT count(*) FROM menu_categories WHERE id = $1 AND name_en = 'Foreign' AND visibility = 'visible' AND version = 1
+		AND archived_at IS NULL`, catB); n != 1 {
+		t.Error("restaurant B's category changed")
+	}
+	if n := e.count(`SELECT count(*) FROM menu_items WHERE id = $1 AND category_id = $2 AND availability = 'available'
+		AND unavailable_display IS NULL AND visibility = 'visible' AND version = 1 AND archived_at IS NULL`, itemB, catB); n != 1 {
+		t.Error("restaurant B's item changed")
+	}
+	if n := e.count(`SELECT count(*) FROM menu_item_price_entries WHERE item_id = $1 AND amount_paise = 5000`, itemB); n != 1 {
+		t.Error("restaurant B's prices changed")
+	}
+	if n := e.count(`SELECT count(*) FROM menu_item_revisions WHERE item_id = $1`, itemB); n != 0 {
+		t.Error("a draft was saved on restaurant B's item")
+	}
+	if n := e.count(`SELECT count(*) FROM menu_items WHERE restaurant_id = $1`, restA); n != 0 {
+		t.Error("an item was created in restaurant A")
+	}
+	// Positive control: the same bodies on A's own rows are accepted.
+	itemA := e.seedItem(restA, catA, 1, 5000)
+	for _, r := range routes[len(routes)-3:] {
+		tail := strings.Replace(r.tail, itemB.String(), itemA.String(), 1)
+		if rec := e.send(owner, r.method, appPath(restA, tail), r.body); rec.Code != http.StatusOK {
+			t.Errorf("own item %s %s: %d %s", r.method, tail, rec.Code, rec.Body)
+		}
+		e.exec(`UPDATE menu_items SET version = 1 WHERE id = $1`, itemA)
+	}
+}
+
+// Stored positions have gaps after an archive (and the seed starts at 0): a
+// reorder gives the requested order whatever the stored values were.
+func TestReorderWithGappedPositions(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	ca := e.seedCategory(restA, menu, "A", 0)
+	cb := e.seedCategory(restA, menu, "B", 5)
+	cc := e.seedCategory(restA, menu, "C", 6)
+	ia := e.seedItem(restA, ca, 1, 1000)
+	ib := e.seedItem(restA, ca, 5, 2000)
+	ic := e.seedItem(restA, ca, 6, 3000)
+	owner := e.restaurantUser(restA, "owner")
+
+	expect(t, "categories", e.send(owner, http.MethodPut, appPath(restA, "/categories/order"),
+		map[string]any{"ids": []uuid.UUID{cc, cb, ca}}), http.StatusNoContent, "")
+	expect(t, "items", e.send(owner, http.MethodPut, appPath(restA, "/categories/"+ca.String()+"/items/order"),
+		map[string]any{"ids": []uuid.UUID{ic, ib, ia}}), http.StatusNoContent, "")
+
+	menuRead := decode(t, e.send(owner, http.MethodGet, appPath(restA, "/menu"), nil))
+	if got := categoryNames(t, menuRead); !slices.Equal(got, []string{"C", "B", "A"}) {
+		t.Errorf("category order %v, want [C B A]", got)
+	}
+	var got []string
+	for _, c := range menuRead["categories"].([]any) {
+		for _, it := range c.(map[string]any)["items"].([]any) {
+			got = append(got, it.(map[string]any)["id"].(string))
+		}
+	}
+	if !slices.Equal(got, []string{ic.String(), ib.String(), ia.String()}) {
+		t.Errorf("item order %v, want [C B A]", got)
+	}
 }
 
 func TestArchivedItemLeavesMenuRead(t *testing.T) {

@@ -375,8 +375,10 @@ func (s *Service) ReorderCategories(ctx context.Context, rid uuid.UUID, a Actor,
 			return errOrderStale
 		}
 		position := make(map[uuid.UUID]int, len(cur))
+		stored := make(map[uuid.UUID]int32, len(cur))
 		for i, c := range cur {
 			position[c.ID] = i + 1
+			stored[c.ID] = c.SortOrder
 		}
 		seen := make(map[uuid.UUID]bool, len(order))
 		for _, id := range order {
@@ -385,13 +387,19 @@ func (s *Service) ReorderCategories(ctx context.Context, rid uuid.UUID, a Actor,
 			}
 			seen[id] = true
 		}
+		// moved counts the categories whose place in the order changed; every
+		// stored position that is not its place is rewritten, so gaps left by an
+		// archive (or a seed that starts at 0) never mix with the new places.
 		moved := 0
 		for i, id := range order {
-			if position[id] == i+1 {
+			if position[id] != i+1 {
+				moved++
+			}
+			place := int32(i + 1) //nolint:gosec // G115: a menu has far fewer categories than 2^31.
+			if stored[id] == place {
 				continue
 			}
-			moved++
-			if err := q.SetCategoryOrder(ctx, store.SetCategoryOrderParams{RestaurantID: rid, ID: id, SortOrder: int32(i + 1), Now: ts(s.now())}); err != nil {
+			if err := q.SetCategoryOrder(ctx, store.SetCategoryOrderParams{RestaurantID: rid, ID: id, SortOrder: place, Now: ts(s.now())}); err != nil {
 				return fmt.Errorf("set category position: %w", err)
 			}
 		}

@@ -205,11 +205,17 @@ ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_revision_id)
 -- Content is immutable once a revision leaves 'draft': when the row was not a
 -- draft before, or is not one after, no content column and no editor changes,
 -- so one UPDATE cannot change content and leave 'draft' in the same stroke.
--- state, submitted_at and version still change.
+-- state, submitted_at and version still change, but a revision returns to
+-- 'draft' only from 'internal_review' (the team returns it, doc 04 §5.1):
+-- otherwise two UPDATEs, back to 'draft' and then a content change, would
+-- rewrite content an approval references (D-11).
 -- +goose StatementBegin
 CREATE FUNCTION revision_content_immutable() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
+  IF NEW.state = 'draft' AND OLD.state NOT IN ('draft','internal_review') THEN
+    RAISE EXCEPTION 'revision_content_immutable' USING ERRCODE = 'check_violation';
+  END IF;
   IF (OLD.state <> 'draft' OR NEW.state <> 'draft') AND (
        ROW(NEW.restaurant_id, NEW.item_id, NEW.revision_no, NEW.based_on_revision_id, NEW.name_en,
            NEW.description_en, NEW.ingredients_en, NEW.dietary_class, NEW.jain_friendly, NEW.vegan,

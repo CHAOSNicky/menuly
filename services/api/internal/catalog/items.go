@@ -218,8 +218,10 @@ func (s *Service) ReorderItems(ctx context.Context, rid, cid uuid.UUID, a Actor,
 			return errOrderStale
 		}
 		position := make(map[uuid.UUID]int, len(cur))
+		stored := make(map[uuid.UUID]int32, len(cur))
 		for i, it := range cur {
 			position[it.ID] = i + 1
+			stored[it.ID] = it.SortOrder
 		}
 		seen := make(map[uuid.UUID]bool, len(order))
 		for _, id := range order {
@@ -229,12 +231,18 @@ func (s *Service) ReorderItems(ctx context.Context, rid, cid uuid.UUID, a Actor,
 			seen[id] = true
 		}
 		actx := auditCtx(ctx, a)
+		// An item whose place changed records an event; every stored position
+		// that is not its place is rewritten, so gaps left by an archive never mix
+		// with the new places.
 		for i, id := range order {
+			place := int32(i + 1) //nolint:gosec // G115: a menu has far fewer items than 2^31.
+			if stored[id] != place {
+				if err := q.SetItemOrder(ctx, store.SetItemOrderParams{RestaurantID: rid, ID: id, SortOrder: place, Now: ts(s.now())}); err != nil {
+					return fmt.Errorf("set item position: %w", err)
+				}
+			}
 			if position[id] == i+1 {
 				continue
-			}
-			if err := q.SetItemOrder(ctx, store.SetItemOrderParams{RestaurantID: rid, ID: id, SortOrder: int32(i + 1), Now: ts(s.now())}); err != nil { //nolint:gosec // G115: a menu has far fewer items than 2^31.
-				return fmt.Errorf("set item position: %w", err)
 			}
 			if _, err := audit.Record(actx, tx, audit.Event{Name: "item.structure_updated", RestaurantID: rid, TargetType: "item", TargetID: id,
 				Payload: map[string]any{"changes": []string{"order"}}}); err != nil {

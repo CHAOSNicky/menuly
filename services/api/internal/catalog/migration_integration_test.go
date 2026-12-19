@@ -454,6 +454,30 @@ func TestRevisionContentImmutableAfterDraft(t *testing.T) {
 		})
 	}
 
+	// Two steps must not do what one cannot: back to draft, then a content change.
+	for _, from := range []string{"awaiting_approval", "changes_requested", "approved", "superseded", "discarded"} {
+		t.Run("not draft: back to draft from "+from, func(t *testing.T) {
+			if err := f.migrator(`UPDATE menu_item_revisions SET state = $2 WHERE id = $1`, s.draft, from); err != nil {
+				t.Fatalf("set state %s: %v", from, err)
+			}
+			err := f.migrator(`UPDATE menu_item_revisions SET state = 'draft' WHERE id = $1`, s.draft)
+			if err == nil || !strings.Contains(err.Error(), "revision_content_immutable") {
+				t.Errorf("%s -> draft: %v, want revision_content_immutable", from, err)
+			}
+		})
+	}
+	t.Run("not draft: the team returns internal_review to draft", func(t *testing.T) {
+		if err := f.migrator(`UPDATE menu_item_revisions SET state = 'internal_review' WHERE id = $1`, s.draft); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.migrator(`UPDATE menu_item_revisions SET state = 'draft' WHERE id = $1`, s.draft); err != nil {
+			t.Errorf("internal_review -> draft (doc 04 §5.1): %v", err)
+		}
+		if err := f.migrator(`UPDATE menu_item_revisions SET state = 'awaiting_approval' WHERE id = $1`, s.draft); err != nil {
+			t.Fatal(err)
+		}
+	})
+
 	t.Run("not draft: the tenant role is refused too", func(t *testing.T) {
 		err := f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `UPDATE menu_item_revisions SET name_en = 'Changed' WHERE id = $1`, s.draft)

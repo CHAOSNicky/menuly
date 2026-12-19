@@ -446,7 +446,8 @@ CREATE UNIQUE INDEX one_open_draft_per_item ON menu_item_revisions (item_id)
   WHERE state IN ('draft','internal_review','awaiting_approval','changes_requested');
 -- Content fields are immutable once state leaves 'draft' (trigger revision_content_immutable, which compares OLD.state):
 -- when the row was not a draft before or is not one after the UPDATE, no content column and no editors change; state,
--- submitted_at and version still do, so one UPDATE cannot change content and leave 'draft' together.
+-- submitted_at and version still do, so one UPDATE cannot change content and leave 'draft' together. A revision returns
+-- to 'draft' only from 'internal_review' (the team returns it, doc 04 §5.1), so two UPDATEs cannot do it either.
 
 ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_revision_id)
   REFERENCES menu_item_revisions (restaurant_id, id);
