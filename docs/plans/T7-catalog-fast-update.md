@@ -263,6 +263,13 @@ Journeys (axe on every screen, WCAG 2.1 A and AA, desktop and 360 px):
 ## Handoff
 
 - **Goal:** T7 catalog and fast-update fields (doc 06 row T7).
-- **Status:** plan written, spec-reviewed and approved by the founder (2026-12-19). No build task started. For the founder's eye: the restaurant-wide unavailable default under Staff's `catalog.unavailable_rule.update` (**[R]**), Jain-friendly and Vegan only with Veg, Vegan refused with milk or eggs, no unarchive in T7, the ₹10,00,000 typing guard.
-- **For T8 (carried):** approving a revision that sets `jain_friendly` or `vegan` requires `content.dietary_attributes.set` or, on the restaurant's behalf with evidence, `restaurants.dietary_attributes.set` (D-16, D-101 (f)), because T7 lets any draft editor propose them; an on-behalf approver must not be in the revision's `editors`.
-- **Next action:** the build on Sonnet 5.5 at each task's effort (Task 1: `high`), round A (`/start T7`).
+- **Status:** plan phase complete: plan `5e91a34`, spec-review fixes `46f9e3e`, `aab0f88`, approved by the founder `563cc36` (2026-12-19). No build task started; next is Task 1 (catalog migration), round A.
+- **Files changed (plan phase):** `docs/plans/T7-catalog-fast-update.md` (new); the effort rule (`f44db17`): `docs/13-development-workflow-and-tooling.md` §2 table row and §6.6, `CLAUDE.md` workflow table, `.claude/skills/start/SKILL.md` item 4.
+- **Decisions made:** founder: category visibility is a fast-update field (design note 1; written to the register as D-106 in Task 3, not yet); every build task runs on Sonnet 5.5 at the effort its plan task names, `high` or `medium` (doc 13 §6.6; in T5, T8, T9, T11 passed to the implementer subagent). Plan calls (**[R]**) listed in the design notes; the ones for the founder's eye: the restaurant-wide unavailable default under Staff's `catalog.unavailable_rule.update`, Jain-friendly and Vegan only with Veg, Vegan refused with milk or eggs, no unarchive in T7, the ₹10,00,000 typing guard.
+- **Questions for the founder:** none blocking. Optional: restrict the restaurant-wide unavailable default to the Owner and Managers.
+- **Commands and tests run:** read-only checks only (`git status`, check runs of `a982ef3`: all success; Node 24, `tofu`, `gopls` on the path); `prettier --check` and `--write` on `CLAUDE.md`. No Go, front-end or database test run (no code changed). `make check`: not run.
+- **Review results:** spec-reviewer on the plan: 2 High (draft editors not recorded; `internal_read` on catalog tables), 6 Medium, 12 Low: all applied; the `CLAUDE.md` effort finding was already fixed in `f44db17`. No open finding.
+- **Open issues and known limits:** D-106 and the doc 02, 03, 04, 05, 09 changes are planned in Tasks 1–5, not made yet. CI on this branch's pushes not checked (docs only).
+- **Traps found:** `CLAUDE.md` tables are Prettier-padded: run `prettier --write` after editing them. The spec reviewer read `CLAUDE.md` before a parallel commit landed and reported it stale; check a finding against `HEAD` before applying it.
+- **Lessons:** none proposed.
+- **Next action:** `/clear`, `/model sonnet`, `/effort high`, `/start T7`: build round A (Tasks 1–2, both `high`).
