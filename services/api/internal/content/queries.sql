@@ -58,6 +58,20 @@ JOIN menu_items i ON i.restaurant_id = r.restaurant_id AND i.id = r.item_id
 WHERE r.restaurant_id = @restaurant_id AND i.archived_at IS NULL
   AND r.state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested');
 
+-- name: ListApprovedRevisions :many
+-- The approved revision of every unarchived item of the restaurant that has one,
+-- for the menu read, with its offers as two arrays in entry ID order.
+SELECT r.id, r.item_id, r.revision_no, r.name_en, r.description_en, r.ingredients_en, r.dietary_class,
+       r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to,
+       r.content_sha256,
+       ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
+       ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+FROM menu_items i
+JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
+WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL;
+
 -- name: DeleteRevisionOffers :exec
 -- A draft save replaces the revision's offers: app_tenant has no UPDATE on them.
 DELETE FROM menu_item_revision_offers WHERE restaurant_id = @restaurant_id AND revision_id = @revision_id;

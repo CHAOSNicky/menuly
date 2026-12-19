@@ -3,7 +3,9 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -62,37 +64,73 @@ type itemJSON struct {
 	Version            int32            `json:"version"`
 	Name               *string          `json:"name"`
 	Draft              *draftJSON       `json:"draft"`
+	Approved           *approvedJSON    `json:"approved"`
 }
 
 // contentJSON is the governed content of an item in a response.
 type contentJSON struct {
-	NameEN        string   `json:"name_en"`
-	DescriptionEN *string  `json:"description_en"`
-	IngredientsEN []string `json:"ingredients_en"`
-	PortionEN     *string  `json:"portion_en"`
-	DietaryClass  *string  `json:"dietary_class"`
-	JainFriendly  bool     `json:"jain_friendly"`
-	Vegan         bool     `json:"vegan"`
-	AllergenState string   `json:"allergen_state"`
-	AllergenCodes []string `json:"allergen_codes"`
+	NameEN        string      `json:"name_en"`
+	DescriptionEN *string     `json:"description_en"`
+	IngredientsEN []string    `json:"ingredients_en"`
+	PortionEN     *string     `json:"portion_en"`
+	DietaryClass  *string     `json:"dietary_class"`
+	JainFriendly  bool        `json:"jain_friendly"`
+	Vegan         bool        `json:"vegan"`
+	AllergenState string      `json:"allergen_state"`
+	AllergenCodes []string    `json:"allergen_codes"`
+	Offers        []offerJSON `json:"offers"`
+	// OfferValidFrom and OfferValidTo are RFC 3339 in UTC with seconds, or null.
+	OfferValidFrom *string `json:"offer_valid_from"`
+	OfferValidTo   *string `json:"offer_valid_to"`
 }
 
-// draftJSON is an open draft of an item: the revision's ID, number and
-// version, its content and who entered each field.
+type offerJSON struct {
+	PriceEntryID uuid.UUID `json:"price_entry_id"`
+	AmountPaise  int64     `json:"amount_paise"`
+}
+
+// draftJSON is an open revision of an item: the revision's ID, number, version
+// and state, its content, the hash an approver names, who entered each field and
+// the comment of the last return or changes-requested decision.
 type draftJSON struct {
-	RevisionID uuid.UUID         `json:"revision_id"`
-	RevisionNo int32             `json:"revision_no"`
-	Version    int32             `json:"version"`
-	Content    contentJSON       `json:"content"`
-	Provenance map[string]string `json:"provenance"`
+	RevisionID    uuid.UUID         `json:"revision_id"`
+	RevisionNo    int32             `json:"revision_no"`
+	Version       int32             `json:"version"`
+	State         string            `json:"state"`
+	ReviewComment *string           `json:"review_comment"`
+	ContentSHA256 string            `json:"content_sha256"`
+	Content       contentJSON       `json:"content"`
+	Provenance    map[string]string `json:"provenance"`
+}
+
+// approvedJSON is the approved revision of an item.
+type approvedJSON struct {
+	RevisionID uuid.UUID   `json:"revision_id"`
+	RevisionNo int32       `json:"revision_no"`
+	Content    contentJSON `json:"content"`
+}
+
+func toContentJSON(c content.ItemContent) contentJSON {
+	offers := make([]offerJSON, 0, len(c.Offers))
+	for _, o := range c.Offers {
+		offers = append(offers, offerJSON{PriceEntryID: o.PriceEntryID, AmountPaise: o.AmountPaise})
+	}
+	return contentJSON{NameEN: c.NameEN, DescriptionEN: orNil(c.DescriptionEN), IngredientsEN: nonNil(c.IngredientsEN), PortionEN: orNil(c.PortionEN),
+		DietaryClass: orNil(c.DietaryClass), JainFriendly: c.JainFriendly, Vegan: c.Vegan, AllergenState: c.AllergenState,
+		AllergenCodes: nonNil(c.AllergenCodes), Offers: offers, OfferValidFrom: rfc3339(c.OfferValidFrom), OfferValidTo: rfc3339(c.OfferValidTo)}
+}
+
+func rfc3339(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.UTC().Format(time.RFC3339)
+	return &s
 }
 
 func toDraftJSON(d content.Draft) draftJSON {
-	c := d.Content
-	return draftJSON{RevisionID: d.ID, RevisionNo: d.RevisionNo, Version: d.Version, Provenance: d.Provenance,
-		Content: contentJSON{NameEN: c.NameEN, DescriptionEN: orNil(c.DescriptionEN), IngredientsEN: nonNil(c.IngredientsEN), PortionEN: orNil(c.PortionEN),
-			DietaryClass: orNil(c.DietaryClass), JainFriendly: c.JainFriendly, Vegan: c.Vegan, AllergenState: c.AllergenState,
-			AllergenCodes: nonNil(c.AllergenCodes)}}
+	return draftJSON{RevisionID: d.ID, RevisionNo: d.RevisionNo, Version: d.Version, State: d.State, ReviewComment: orNil(d.ReviewComment),
+		ContentSHA256: fmt.Sprintf("%x", d.SHA256), Provenance: d.Provenance, Content: toContentJSON(d.Content)}
 }
 
 func nonNil(s []string) []string {
@@ -110,12 +148,12 @@ func toItemJSON(i MenuItem) itemJSON {
 	out := itemJSON{ID: i.ID, CategoryID: i.CategoryID, PriceMode: i.PriceMode, Prices: prices, Availability: i.Availability,
 		UnavailableDisplay: i.UnavailableDisplay, Visibility: i.Visibility, Version: i.Version}
 	out.Name = i.Name
+	if i.Approved != nil {
+		out.Approved = &approvedJSON{RevisionID: i.Approved.ID, RevisionNo: i.Approved.RevisionNo, Content: toContentJSON(i.Approved.Content)}
+	}
 	if i.Draft != nil {
 		d := toDraftJSON(*i.Draft)
 		out.Draft = &d
-		if out.Name == nil {
-			out.Name = &d.Content.NameEN
-		}
 	}
 	return out
 }
@@ -300,6 +338,12 @@ type contentRequest struct {
 	Vegan         bool     `json:"vegan"`
 	AllergenState *string  `json:"allergen_state"`
 	AllergenCodes []string `json:"allergen_codes"`
+	Offers        []struct {
+		PriceEntryID uuid.UUID `json:"price_entry_id"`
+		AmountPaise  int64     `json:"amount_paise"`
+	} `json:"offers"`
+	OfferValidFrom *time.Time `json:"offer_valid_from"`
+	OfferValidTo   *time.Time `json:"offer_valid_to"`
 }
 
 func str(s *string) string {
@@ -310,8 +354,13 @@ func str(s *string) string {
 }
 
 func (c contentRequest) content() content.ItemContent {
+	var offers []content.Offer
+	for _, o := range c.Offers {
+		offers = append(offers, content.Offer{PriceEntryID: o.PriceEntryID, AmountPaise: o.AmountPaise})
+	}
 	return content.ItemContent{NameEN: str(c.NameEN), DescriptionEN: str(c.DescriptionEN), PortionEN: str(c.PortionEN), IngredientsEN: c.IngredientsEN,
-		DietaryClass: str(c.DietaryClass), JainFriendly: c.JainFriendly, Vegan: c.Vegan, AllergenState: str(c.AllergenState), AllergenCodes: c.AllergenCodes}
+		DietaryClass: str(c.DietaryClass), JainFriendly: c.JainFriendly, Vegan: c.Vegan, AllergenState: str(c.AllergenState), AllergenCodes: c.AllergenCodes,
+		Offers: offers, OfferValidFrom: c.OfferValidFrom, OfferValidTo: c.OfferValidTo}
 }
 
 // CreateItem adds an item with its prices and first draft (POST …/items). The
@@ -354,7 +403,11 @@ func (h *Handlers) CreateItem(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, toItemJSON(item))
 }
 
-// SaveDraft saves an item's governed content as a draft (POST …/items/{iid}/revisions).
+// SaveDraft saves an item's governed content (POST …/items/{iid}/revisions):
+// as a draft (save_draft), or as a draft that is approved in the same step
+// (save_and_approve). The route holds content.draft.edit (restaurants.draft.edit
+// for the team); Save Changes & Approve also needs content.approve, or for the
+// team restaurants.own_edit.approve, which only the Platform Owner holds (D-101 (h), D-109).
 func (h *Handlers) SaveDraft(w http.ResponseWriter, r *http.Request) {
 	rid, a, ok := actor(w, r)
 	if !ok {
@@ -365,29 +418,53 @@ func (h *Handlers) SaveDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Action  *string         `json:"action"`
-		DraftID *uuid.UUID      `json:"draft_id"`
-		Version *int32          `json:"version"`
-		Content *contentRequest `json:"content"`
+		Action   *string                  `json:"action"`
+		DraftID  *uuid.UUID               `json:"draft_id"`
+		Version  *int32                   `json:"version"`
+		Content  *contentRequest          `json:"content"`
+		Evidence *content.EvidenceRequest `json:"evidence"`
 	}
 	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Action == nil || in.Content == nil || (in.DraftID != nil && in.Version == nil) {
 		httpx.BadRequest(w, r)
-		return
-	}
-	if *in.Action != DraftAction {
-		httpx.WriteError(w, r, apperr.Invalid("validation", map[string]string{"action": "action_invalid"}))
 		return
 	}
 	var version int32
 	if in.Version != nil {
 		version = *in.Version
 	}
-	d, err := h.Service.SaveItemDraft(r.Context(), rid, iid, a, DraftInput{DraftID: in.DraftID, Version: version, Content: in.Content.content()})
-	if err != nil {
-		httpx.WriteError(w, r, err)
-		return
+	di := DraftInput{DraftID: in.DraftID, Version: version, Content: in.Content.content()}
+	switch *in.Action {
+	case DraftAction:
+		if in.Evidence != nil {
+			httpx.WriteError(w, r, apperr.Invalid("validation", map[string]string{"evidence": "evidence_not_allowed"}))
+			return
+		}
+		d, err := h.Service.SaveItemDraft(r.Context(), rid, iid, a, di)
+		if err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, toDraftJSON(d))
+	case SaveAndApproveAction:
+		p, _ := authz.PrincipalFrom(r.Context())
+		ap := Approval{Capacity: content.CapacityRestaurantApprover, HasDietary: p.Has(authz.ContentDietaryAttributesSet), Evidence: in.Evidence.Evidence()}
+		need := authz.ContentApprove
+		if a.Internal {
+			ap.Capacity, ap.HasDietary, need = content.CapacityOwnEdit, p.Has(authz.RestaurantsDietaryAttributesSet), authz.RestaurantsOwnEditApprove
+		}
+		if !p.Has(need) {
+			httpx.WriteStatus(w, r, http.StatusForbidden, "forbidden_capability")
+			return
+		}
+		d, approval, err := h.Service.SaveAndApprove(r.Context(), rid, iid, a, di, ap)
+		if err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"approval_id": approval, "revision": toDraftJSON(d)})
+	default:
+		httpx.WriteError(w, r, apperr.Invalid("validation", map[string]string{"action": "action_invalid"}))
 	}
-	httpx.WriteJSON(w, http.StatusOK, toDraftJSON(d))
 }
 
 // MoveItem moves an item to another category (PATCH …/items/{iid}).

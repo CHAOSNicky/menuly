@@ -369,3 +369,27 @@ func OpenDrafts(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (map[uuid.UUID]Dr
 	}
 	return out, nil
 }
+
+// Approved is the approved revision of an item as the menu read gives it.
+type Approved struct {
+	ID         uuid.UUID
+	RevisionNo int32
+	Content    ItemContent
+	SHA256     [32]byte
+}
+
+// ApprovedRevisions returns the approved revision of every unarchived item of
+// the restaurant that has one, keyed by item, in one query: the menu read's sixth.
+func ApprovedRevisions(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (map[uuid.UUID]Approved, error) {
+	rows, err := store.New(tx).ListApprovedRevisions(ctx, rid)
+	if err != nil {
+		return nil, fmt.Errorf("list approved revisions: %w", err)
+	}
+	out := make(map[uuid.UUID]Approved, len(rows))
+	for _, r := range rows {
+		out[r.ItemID] = Approved{ID: r.ID, RevisionNo: r.RevisionNo, SHA256: toArray(r.ContentSha256),
+			Content: contentOf(storedContent{r.NameEn, r.DescriptionEn, r.DietaryClass, r.IngredientsEn, r.AllergenCodes, r.JainFriendly, r.Vegan,
+				r.AllergenState, r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts})}
+	}
+	return out, nil
+}

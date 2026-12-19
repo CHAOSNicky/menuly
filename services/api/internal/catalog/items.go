@@ -18,9 +18,11 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
 )
 
-// DraftAction is the only action of the revisions route in T7; T8 adds
-// save_and_approve.
-const DraftAction = "save_draft"
+// Actions of the revisions route: save as a draft, or save and approve in one step.
+const (
+	DraftAction          = "save_draft"
+	SaveAndApproveAction = "save_and_approve"
+)
 
 var errItemNotFound = apperr.New(apperr.NotFound, "not_found", "No such item.")
 
@@ -307,59 +309,107 @@ func (s *Service) SaveItemDraft(ctx context.Context, rid, iid uuid.UUID, a Actor
 	}
 	var out content.Draft
 	err = db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
-		q := store.New(tx)
-		item, err := lockItem(ctx, q, rid, iid)
-		if err != nil {
-			return err
-		}
-		actx := auditCtx(ctx, a)
-		open, err := content.OpenDraft(ctx, tx, rid, iid)
-		if err != nil {
-			return err
-		}
-		// A locked revision is refused before anything about the content is checked.
-		if open != nil && (open.State == content.StateInternalReview || open.State == content.StateAwaitingApproval) {
-			return content.ErrRevisionLocked
-		}
-		if err := s.checkOffers(ctx, q, rid, iid, item.PriceMode, in.Content.Offers, c); err != nil {
-			return err
-		}
-		if open == nil {
-			if in.DraftID != nil {
-				return s.conflict(ctx, "revision", *in.DraftID, in.Version, 0)
-			}
-			var based *uuid.UUID
-			if item.ApprovedRevisionID.Valid {
-				based = &item.ApprovedRevisionID.UUID
-			}
-			out, err = content.CreateDraft(actx, tx, rid, iid, editorOf(a), c, based, s.now())
-			if isRevisionRace(err) {
-				// The item lock makes this unreachable; if another writer
-				// still got in, the save is a conflict, never a 500.
-				return s.conflict(ctx, "revision", iid, in.Version, 0)
-			}
-			return err
-		}
-		if in.DraftID == nil || *in.DraftID != open.ID || in.Version != open.Version {
-			return s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
-		}
-		if open.State == content.StateChangesRequested {
-			out, err = content.ReviseDraft(actx, tx, rid, iid, editorOf(a), *open, c, s.now())
-			if errors.Is(err, content.ErrStale) {
-				return s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
-			}
-			return err
-		}
-		out, err = content.SaveDraft(actx, tx, rid, iid, editorOf(a), *open, c)
-		if errors.Is(err, content.ErrStale) {
-			return s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
-		}
+		var err error
+		out, err = s.saveInTx(ctx, tx, rid, iid, a, in, c)
 		return err
 	})
 	if err != nil {
 		return content.Draft{}, err
 	}
 	return out, nil
+}
+
+// Approval is how a Save Changes & Approve is approved: the capacity of the
+// approver (the restaurant's approver, or the Platform Owner for their own
+// edit), whether they hold the dietary attribute capability, and the evidence
+// of the restaurant's agreement when the capacity needs it.
+type Approval struct {
+	Capacity   string
+	HasDietary bool
+	Evidence   *content.Evidence
+}
+
+// SaveAndApprove saves the item's governed content as SaveItemDraft does and
+// approves the saved revision in the same transaction (action save_and_approve,
+// D-10, D-101, D-109). An approval that is refused (evidence, dietary capability,
+// the editors rule) rolls the save back too. It returns the approved revision
+// and the approval's ID.
+func (s *Service) SaveAndApprove(ctx context.Context, rid, iid uuid.UUID, a Actor, in DraftInput, ap Approval) (content.Draft, uuid.UUID, error) {
+	c, err := content.Validate(in.Content)
+	if err != nil {
+		return content.Draft{}, uuid.Nil, s.invalid(ctx, "revision", err)
+	}
+	var out content.Draft
+	var approval uuid.UUID
+	err = db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+		var err error
+		if out, err = s.saveInTx(ctx, tx, rid, iid, a, in, c); err != nil {
+			return err
+		}
+		approval, err = content.Approve(auditCtx(ctx, a), tx, rid, content.ApproveInput{Revision: out.ID, SHA256: out.SHA256,
+			Approver: content.Approver{UserID: a.UserID, Internal: a.Internal, HasDietary: ap.HasDietary}, Capacity: ap.Capacity,
+			Channel: content.ChannelSaveAndApprove, Evidence: ap.Evidence}, s.now())
+		return s.invalid(ctx, "revision", err)
+	})
+	if err != nil {
+		return content.Draft{}, uuid.Nil, err
+	}
+	out.State = content.StateApproved
+	return out, approval, nil
+}
+
+// saveInTx is the save of SaveItemDraft inside the caller's transaction: c is
+// the validated content of in. It takes the item lock first.
+func (s *Service) saveInTx(ctx context.Context, tx pgx.Tx, rid, iid uuid.UUID, a Actor, in DraftInput, c content.ItemContent) (content.Draft, error) {
+	var out content.Draft
+	q := store.New(tx)
+	item, err := lockItem(ctx, q, rid, iid)
+	if err != nil {
+		return out, err
+	}
+	actx := auditCtx(ctx, a)
+	open, err := content.OpenDraft(ctx, tx, rid, iid)
+	if err != nil {
+		return out, err
+	}
+	// A locked revision is refused before anything about the content is checked.
+	if open != nil && (open.State == content.StateInternalReview || open.State == content.StateAwaitingApproval) {
+		return out, content.ErrRevisionLocked
+	}
+	if err := s.checkOffers(ctx, q, rid, iid, item.PriceMode, in.Content.Offers, c); err != nil {
+		return out, err
+	}
+	if open == nil {
+		if in.DraftID != nil {
+			return out, s.conflict(ctx, "revision", *in.DraftID, in.Version, 0)
+		}
+		var based *uuid.UUID
+		if item.ApprovedRevisionID.Valid {
+			based = &item.ApprovedRevisionID.UUID
+		}
+		out, err = content.CreateDraft(actx, tx, rid, iid, editorOf(a), c, based, s.now())
+		if isRevisionRace(err) {
+			// The item lock makes this unreachable; if another writer
+			// still got in, the save is a conflict, never a 500.
+			return out, s.conflict(ctx, "revision", iid, in.Version, 0)
+		}
+		return out, err
+	}
+	if in.DraftID == nil || *in.DraftID != open.ID || in.Version != open.Version {
+		return out, s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
+	}
+	if open.State == content.StateChangesRequested {
+		out, err = content.ReviseDraft(actx, tx, rid, iid, editorOf(a), *open, c, s.now())
+		if errors.Is(err, content.ErrStale) {
+			return out, s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
+		}
+		return out, err
+	}
+	out, err = content.SaveDraft(actx, tx, rid, iid, editorOf(a), *open, c)
+	if errors.Is(err, content.ErrStale) {
+		return out, s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
+	}
+	return out, err
 }
 
 // checkOffers checks the offers of validated content c against the item's price

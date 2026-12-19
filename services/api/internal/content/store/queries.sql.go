@@ -168,6 +168,79 @@ func (q *Queries) InsertRevisionOffer(ctx context.Context, arg InsertRevisionOff
 	return err
 }
 
+const listApprovedRevisions = `-- name: ListApprovedRevisions :many
+SELECT r.id, r.item_id, r.revision_no, r.name_en, r.description_en, r.ingredients_en, r.dietary_class,
+       r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to,
+       r.content_sha256,
+       ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
+       ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+FROM menu_items i
+JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
+WHERE i.restaurant_id = $1 AND i.archived_at IS NULL
+`
+
+type ListApprovedRevisionsRow struct {
+	ID             uuid.UUID
+	ItemID         uuid.UUID
+	RevisionNo     int32
+	NameEn         string
+	DescriptionEn  pgtype.Text
+	IngredientsEn  []string
+	DietaryClass   pgtype.Text
+	JainFriendly   bool
+	Vegan          bool
+	AllergenState  string
+	AllergenCodes  []string
+	PortionEn      pgtype.Text
+	OfferValidFrom pgtype.Timestamptz
+	OfferValidTo   pgtype.Timestamptz
+	ContentSha256  []byte
+	OfferEntryIds  []uuid.UUID
+	OfferAmounts   []int64
+}
+
+// The approved revision of every unarchived item of the restaurant that has one,
+// for the menu read, with its offers as two arrays in entry ID order.
+func (q *Queries) ListApprovedRevisions(ctx context.Context, restaurantID uuid.UUID) ([]ListApprovedRevisionsRow, error) {
+	rows, err := q.db.Query(ctx, listApprovedRevisions, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListApprovedRevisionsRow
+	for rows.Next() {
+		var i ListApprovedRevisionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemID,
+			&i.RevisionNo,
+			&i.NameEn,
+			&i.DescriptionEn,
+			&i.IngredientsEn,
+			&i.DietaryClass,
+			&i.JainFriendly,
+			&i.Vegan,
+			&i.AllergenState,
+			&i.AllergenCodes,
+			&i.PortionEn,
+			&i.OfferValidFrom,
+			&i.OfferValidTo,
+			&i.ContentSha256,
+			&i.OfferEntryIds,
+			&i.OfferAmounts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenDrafts = `-- name: ListOpenDrafts :many
 SELECT r.id, r.item_id, r.revision_no, r.version, r.state, r.name_en, r.description_en, r.ingredients_en, r.dietary_class,
        r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to,

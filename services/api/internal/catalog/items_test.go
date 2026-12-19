@@ -377,28 +377,6 @@ func TestConcurrentFirstDraftSaves(t *testing.T) {
 	}
 }
 
-func TestSaveAndApproveNotOffered(t *testing.T) {
-	e := newEnv(t)
-	menu := e.seedMenu(restA)
-	cid := e.seedCategory(restA, menu, "Breakfast", 1)
-	owner := e.restaurantUser(restA, "owner")
-	iid, draft := e.item(owner, restA, cid)
-	path := appPath(restA, "/items/"+iid.String()+"/revisions")
-
-	body := saveBody(draft, dosa())
-	body["action"] = "save_and_approve"
-	rec := e.send(owner, http.MethodPost, path, body)
-	expect(t, "save_and_approve", rec, http.StatusUnprocessableEntity, "validation")
-	if fieldErrors(t, rec)["action"] != "action_invalid" {
-		t.Errorf("errors %v", fieldErrors(t, rec))
-	}
-	delete(body, "action")
-	expect(t, "no action", e.send(owner, http.MethodPost, path, body), http.StatusBadRequest, "invalid_request")
-	if got := e.revisions(iid)[0]; got.State != "draft" || got.Version != 1 {
-		t.Errorf("revision %+v", got)
-	}
-}
-
 func TestMoveToForeignCategoryRefused(t *testing.T) {
 	e := newEnv(t)
 	menu := e.seedMenu(restA)
@@ -738,8 +716,8 @@ func TestMenuReadQueryCount(t *testing.T) {
 	if items != 300 {
 		t.Fatalf("%d items read, want 300", items)
 	}
-	if len(counter.data) != 5 {
-		t.Errorf("%d queries for a 300-item menu, want 5 (settings, categories, items, price entries, drafts):\n%s",
+	if len(counter.data) != 6 {
+		t.Errorf("%d queries for a 300-item menu, want 6 (settings, categories, items, price entries, drafts, approved revisions):\n%s",
 			len(counter.data), strings.Join(counter.data, "\n"))
 	}
 }

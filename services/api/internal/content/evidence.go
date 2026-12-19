@@ -69,3 +69,34 @@ func ValidateComment(s string) (string, error) {
 	}
 	return s, nil
 }
+
+// EvidenceRequest is the evidence object of a request body (doc 03 §5): the
+// service validates every field, so a missing one is a field error, not a bad
+// request.
+type EvidenceRequest struct {
+	Method         *string    `json:"method"`
+	AgreedByUserID *uuid.UUID `json:"agreed_by_user_id"`
+	AgreedAt       *time.Time `json:"agreed_at"`
+	Note           *string    `json:"note"`
+}
+
+// Evidence returns the request's evidence, nil when the request has none.
+func (r *EvidenceRequest) Evidence() *Evidence {
+	if r == nil {
+		return nil
+	}
+	e := &Evidence{}
+	if r.Method != nil {
+		e.Method = *r.Method
+	}
+	if r.AgreedByUserID != nil {
+		e.AgreedBy = *r.AgreedByUserID
+	}
+	if r.AgreedAt != nil {
+		e.AgreedAt = *r.AgreedAt
+	}
+	if r.Note != nil {
+		e.Note = *r.Note
+	}
+	return e
+}

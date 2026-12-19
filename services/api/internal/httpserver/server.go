@@ -20,6 +20,7 @@ import (
 
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/catalog"
+	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
@@ -126,12 +127,15 @@ func APIRoutes(d Deps) (Routes, error) {
 	restaurantRoutes(routes.App, restaurants)
 	menu := &catalog.Handlers{Service: &catalog.Service{Pool: cfg.Pool, Logger: d.Logger}}
 	catalogRoutes(routes.App, menu)
+	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger}
+	contentRoutes(routes.App, revisions)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
 	ownershipRoutes(routes.Admin, members)
 	adminRestaurantRoutes(routes.Admin, restaurants)
 	adminCatalogRoutes(routes.Admin, menu)
+	adminContentRoutes(routes.Admin, revisions)
 	adminMemberRoutes(routes.Admin, members)
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
@@ -242,6 +246,37 @@ func adminCatalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
 	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/items/{iid}/visibility", rule(authz.RestaurantsVisibilityUpdate), h.SetItemVisibility())
 	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/menu-settings/tax-display", rule(authz.RestaurantsTaxDisplayUpdate), h.SetTaxDisplay())
 	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/menu-settings/unavailable-default", rule(authz.RestaurantsTaxDisplayUpdate), h.SetUnavailableDefault())
+}
+
+// contentRoutes declares the revision workflow endpoints of the restaurant
+// dashboard (T8): the restaurant's users submit and withdraw drafts
+// (content.draft.edit) and the Owner and Managers decide (content.approve).
+// Approval never publishes (D-13).
+func contentRoutes(rs *authz.Routes, h *content.Handlers) {
+	rule := func(c authz.Capability) authz.Rule { return authz.Rule{Access: authz.Restaurant, Capability: c} }
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/submit", rule(authz.ContentDraftEdit), h.Submit())
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/withdraw", rule(authz.ContentDraftEdit), http.HandlerFunc(h.Withdraw))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/approve", rule(authz.ContentApprove), http.HandlerFunc(h.Approve))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/request-changes", rule(authz.ContentApprove), http.HandlerFunc(h.RequestChanges))
+}
+
+// adminContentRoutes declares the revision workflow endpoints of the admin
+// dashboard: the team's draft actions, internal review (content.review),
+// approvals on the restaurant's behalf and recorded external approvals, each
+// under its own capability (doc 04 §6.1, D-101).
+func adminContentRoutes(rs *authz.Routes, h *content.Handlers) {
+	rule := func(c authz.Capability) authz.Rule {
+		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
+	}
+	edit, review := rule(authz.RestaurantsDraftEdit), rule(authz.ContentReview)
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/submit", edit, h.Submit())
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/internal-review", edit, h.InternalReview())
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/return", review, http.HandlerFunc(h.Return))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/send", review, http.HandlerFunc(h.Send))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/withdraw", edit, http.HandlerFunc(h.Withdraw))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/approve-on-behalf", rule(authz.RestaurantsContentApprove), http.HandlerFunc(h.ApproveOnBehalf))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/request-changes", rule(authz.RestaurantsContentApprove), http.HandlerFunc(h.RequestChanges))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/external-approvals", rule(authz.ContentExternalApprovalRecord), http.HandlerFunc(h.ExternalApproval))
 }
 
 // adminMemberRoutes declares the member endpoints of the admin dashboard: the

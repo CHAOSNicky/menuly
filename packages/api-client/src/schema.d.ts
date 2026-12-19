@@ -1341,6 +1341,12 @@ export interface paths {
          *     that changes nothing returns the draft as it is. While the item's open revision has changes requested, a save that
          *     names it makes the next revision from the saved content and discards the old one; while it is in internal review or
          *     awaiting approval a save is 409 `revision_locked`.
+         *     `action` `save_and_approve` ("Save Changes & Approve") saves the same way and approves the saved revision in the
+         *     same step (channel `in_app_save_and_approve`); a refused approval writes nothing, the save included. It also needs
+         *     `content.approve` (403 `forbidden_capability`). It takes no `evidence` (422 `evidence_not_allowed`). Content that
+         *     sets or changes `jain_friendly` or `vegan` also needs `content.dietary_attributes.set`. The answer is the
+         *     approval and the approved revision. A 422 names the fields of the content, of `evidence` and of the offers
+         *     (`offers[i].price_entry_id`, `offers[i].amount_paise`, `offer_valid_from`, `offer_valid_to`).
          *     Needs `content.draft.edit` (Owner, Manager).
          */
         post: operations["postItemRevision"];
@@ -1475,6 +1481,12 @@ export interface paths {
          *     that changes nothing returns the draft as it is. While the item's open revision has changes requested, a save that
          *     names it makes the next revision from the saved content and discards the old one; while it is in internal review or
          *     awaiting approval a save is 409 `revision_locked`.
+         *     `action` `save_and_approve` is the Platform Owner's approval of their own edit (capacity `platform_owner_own_edit`):
+         *     it needs `restaurants.own_edit.approve` (403 `forbidden_capability` for everyone else, a Menuly Admin included),
+         *     and the Platform Owner must be the revision's only editor (409 `not_own_edit`). `evidence` is required (422
+         *     `evidence_required`) only when the revision sets or changes dietary or allergen data, with `agreed_by_user_id` an
+         *     active Owner or Manager (422 `agreed_by_invalid`) and `agreed_at` not in the future. A refused approval writes
+         *     nothing, the save included. The answer is the approval and the approved revision.
          *     Needs `restaurants.draft.edit`.
          */
         post: operations["postAdminItemRevision"];
@@ -1789,6 +1801,318 @@ export interface paths {
          */
         put: operations["putAdminUnavailableDefault"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/revisions/{rev}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a draft for approval
+         * @description Moves the draft to `awaiting_approval` (`submitted_at` is set) if `version` is the draft's current version; its content is immutable from here on. Another version is 409 `version_conflict`, a revision that is not a draft is 409 `revision_state`.
+         *     Needs `content.draft.edit`.
+         */
+        post: operations["postRevisionSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/revisions/{rev}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw an open revision
+         * @description Moves the revision to `discarded`. A restaurant user withdraws a `draft` or a revision with `changes_requested`; any other state is 409 `revision_state`. A revision that is a pending target of a sent review request is 409 `in_open_review`.
+         *     Needs `content.draft.edit`.
+         */
+        post: operations["postRevisionWithdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/revisions/{rev}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a revision awaiting approval
+         * @description The Owner or a Manager approves the revision in the app (channel `in_app_review`). `content_sha256` is the hash of the content they saw: a different current hash is 409 `content_changed` and nothing is written; a revision that is not awaiting approval is 409 `revision_state`. Approving content that sets or changes `jain_friendly` or `vegan` also needs `content.dietary_attributes.set` (403 `forbidden_capability`). Approval never publishes (D-13).
+         *     Needs `content.approve`.
+         */
+        post: operations["postRevisionApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/revisions/{rev}/request-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request changes on a revision awaiting approval
+         * @description The Owner or a Manager sends the revision back with a comment (1 to 1,000 characters, plain text: 422 `comment_required`, `comment_invalid`). The revision moves to `changes_requested`. A different current hash is 409 `content_changed`; a revision that is not awaiting approval is 409 `revision_state`.
+         *     Needs `content.approve`.
+         */
+        post: operations["postRevisionRequestChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/revisions/{rev}/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a draft for approval
+         * @description Moves the draft to `awaiting_approval` (`submitted_at` is set) if `version` is the draft's current version. Another version is 409 `version_conflict`, a revision that is not a draft is 409 `revision_state`.
+         *     Needs `restaurants.draft.edit`.
+         */
+        post: operations["postAdminRevisionSubmit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/revisions/{rev}/internal-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a draft into internal review
+         * @description Moves the draft to `internal_review` if `version` is the draft's current version (team only; the restaurant does not see it). While it stays there a save on the item is 409 `revision_locked`.
+         *     Needs `restaurants.draft.edit`.
+         */
+        post: operations["postRevisionInternalReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/revisions/{rev}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return a revision in internal review to its drafter
+         * @description Moves a revision in `internal_review` back to `draft`, with an optional comment (1 to 1,000 characters, plain text) kept as the revision's `review_comment`.
+         *     Needs `content.review`.
+         */
+        post: operations["postRevisionReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/revisions/{rev}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a revision in internal review to the restaurant
+         * @description Moves a revision in `internal_review` to `awaiting_approval` (`submitted_at` is set).
+         *     Needs `content.review`.
+         */
+        post: operations["postRevisionSend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/revisions/{rev}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw an open revision
+         * @description Moves the revision to `discarded`. The team withdraws a revision in any open state (`draft`, `internal_review`, `awaiting_approval`, `changes_requested`); a revision that is a pending target of a sent review request is 409 `in_open_review`.
+         *     Needs `restaurants.draft.edit`.
+         */
+        post: operations["postAdminRevisionWithdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/revisions/{rev}/approve-on-behalf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a revision on the restaurant's behalf
+         * @description The Platform Owner or a Menuly Admin approves the revision awaiting approval on the restaurant's behalf, with evidence of the restaurant's agreement (`evidence.agreed_by_user_id` is an active Owner or Manager of the restaurant). Capacity `menuly_on_behalf`, channel `internal_on_behalf`. Dietary and allergen data are allowed here. `content_sha256` is the hash they saw (409 `content_changed`). 409 `own_edit` when the approver is among the revision's editors. Changes to `jain_friendly` or `vegan` also need `restaurants.dietary_attributes.set` (403 `forbidden_capability`).
+         *     Needs `restaurants.content.approve`.
+         */
+        post: operations["postRevisionApproveOnBehalf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/revisions/{rev}/request-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request changes on the restaurant's behalf
+         * @description The team sends the revision awaiting approval back with a comment, on the restaurant's behalf and with evidence that the restaurant asked for the change. 409 `own_edit` when the decider is among the revision's editors; a different current hash is 409 `content_changed`.
+         *     Needs `restaurants.content.approve`.
+         */
+        post: operations["postAdminRevisionRequestChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/revisions/{rev}/external-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record an approval given outside the app
+         * @description The team records that an Owner or Manager (`approver_user_id`) approved the revision outside the app, with evidence (`evidence.agreed_by_user_id` is not sent: the approver is who agreed; sending it is 400). Capacity `restaurant_approver`, channel `external_recorded`; the recorder is the signed-in internal user, who is never the approver (422 `approver_invalid`) or one of the revision's editors (409 `own_edit`). A revision that sets or changes dietary or allergen data cannot be approved this way (422 `external_not_allowed_dietary`). `evidence.agreed_at` is not before the revision's `submitted_at` and not in the future.
+         *     Needs `content.external_approval.record`.
+         */
+        post: operations["postRevisionExternalApproval"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2226,10 +2550,12 @@ export interface components {
             /** @enum {string} */
             visibility: "visible" | "hidden";
             version: number;
-            /** @description The item's name from its open draft, for every role; `null` without a draft. The rest of the draft is `draft`. */
+            /** @description The name in the item's open revision, otherwise in its approved revision, otherwise `null`; the same for every role. The rest of the revisions is `draft` and `approved`. */
             name: string | null;
-            /** @description The item's open draft of its governed content, or `null` without one or for a role that does not edit drafts. */
+            /** @description The item's open revision (a draft, in internal review, awaiting approval or with changes requested), or `null` without one or for a role that does not edit drafts. */
             draft: components["schemas"]["Draft"] | null;
+            /** @description The item's approved revision, or `null` without one or for a role that does not edit drafts. */
+            approved: components["schemas"]["ApprovedRevision"] | null;
         };
         MenuCategory: {
             /** Format: uuid */
@@ -2268,6 +2594,18 @@ export interface components {
              */
             allergen_state: "contains" | "none_confirmed" | "not_provided";
             allergen_codes: ("gluten_cereals" | "crustaceans" | "milk" | "eggs" | "fish" | "peanuts" | "tree_nuts" | "soybeans" | "sulphites")[];
+            /** @description At most one offer per price entry (D-20), in price entry ID order. Display-only. */
+            offers: components["schemas"]["Offer"][];
+            /**
+             * Format: date-time
+             * @description RFC 3339 in UTC with seconds, or `null`.
+             */
+            offer_valid_from: string | null;
+            /**
+             * Format: date-time
+             * @description RFC 3339 in UTC with seconds, or `null`; after `offer_valid_from` when both are set.
+             */
+            offer_valid_to: string | null;
         };
         ItemContentRequest: {
             name_en?: string | null;
@@ -2284,17 +2622,105 @@ export interface components {
              */
             allergen_state?: "contains" | "none_confirmed" | "not_provided" | null;
             allergen_codes?: ("gluten_cereals" | "crustaceans" | "milk" | "eggs" | "fish" | "peanuts" | "tree_nuts" | "soybeans" | "sulphites")[];
+            offers?: components["schemas"]["Offer"][];
+            /** Format: date-time */
+            offer_valid_from?: string | null;
+            /** Format: date-time */
+            offer_valid_to?: string | null;
         };
         Draft: {
             /** Format: uuid */
             revision_id: string;
             revision_no: number;
             version: number;
+            /**
+             * @description `approved` only in the answer of a Save Changes & Approve.
+             * @enum {string}
+             */
+            state: "draft" | "internal_review" | "awaiting_approval" | "changes_requested" | "approved";
+            /** @description The comment of the last return or changes-requested decision on this revision. */
+            review_comment: string | null;
+            /** @description The hash of the content, which an approval names (D-11). */
+            content_sha256: string;
             content: components["schemas"]["ItemContent"];
             /** @description Who entered each field that holds a value. */
             provenance: {
                 [key: string]: "team_entered" | "restaurant_provided" | "ai_extracted";
             };
+        };
+        Offer: {
+            /**
+             * Format: uuid
+             * @description A price entry of the item; the offer follows the entry when the entries are reordered.
+             */
+            price_entry_id: string;
+            /** @description Above 0 and below the entry's amount at save. */
+            amount_paise: number;
+        };
+        ApprovedRevision: {
+            /** Format: uuid */
+            revision_id: string;
+            revision_no: number;
+            content: components["schemas"]["ItemContent"];
+        };
+        /**
+         * @description The restaurant's agreement, given outside the app (D-108). Every field is checked by the service
+         *     (a missing one is a 422 field error): `method` is one of `whatsapp`, `phone`, `in_person`, `email`; `note` is 1 to
+         *     2,000 characters of plain text; `agreed_at` is not in the future. `agreed_by_user_id` is an active Owner or
+         *     Manager of the restaurant; it is not sent with an external approval.
+         */
+        Evidence: {
+            /** @enum {string} */
+            method?: "whatsapp" | "phone" | "in_person" | "email";
+            /** Format: uuid */
+            agreed_by_user_id?: string;
+            /** Format: date-time */
+            agreed_at?: string;
+            note?: string;
+        };
+        ApprovalResult: {
+            /** Format: uuid */
+            approval_id: string;
+        };
+        SaveAndApproveResult: {
+            /** Format: uuid */
+            approval_id: string;
+            revision: components["schemas"]["Draft"];
+        };
+        RevisionSubmitRequest: {
+            /** @description The draft's current version. */
+            version: number;
+        };
+        RevisionReturnRequest: {
+            comment?: string | null;
+        };
+        RevisionDecisionRequest: {
+            /** @description The hash of the content the approver saw, 64 lowercase hexadecimal characters (400 otherwise). */
+            content_sha256: string;
+        };
+        RevisionRequestChangesRequest: {
+            content_sha256: string;
+            /** @description 1 to 1,000 characters of plain text. */
+            comment: string;
+        };
+        RevisionOnBehalfRequest: {
+            content_sha256: string;
+            evidence: components["schemas"]["Evidence"];
+        };
+        RevisionRequestChangesOnBehalfRequest: {
+            content_sha256: string;
+            /** @description 1 to 1,000 characters of plain text. */
+            comment: string;
+            evidence: components["schemas"]["Evidence"];
+        };
+        RevisionExternalApprovalRequest: {
+            content_sha256: string;
+            /**
+             * Format: uuid
+             * @description An active Owner or Manager of the restaurant (422 `approver_invalid` otherwise).
+             */
+            approver_user_id: string;
+            evidence: components["schemas"]["Evidence"];
         };
         PriceEntryRequest: {
             /** @enum {string|null} */
@@ -2317,7 +2743,7 @@ export interface components {
         };
         DraftSaveRequest: {
             /**
-             * @description `save_draft` only until the approval step; any other value is a 422.
+             * @description Any other value is a 422.
              * @enum {string}
              */
             action: "save_draft" | "save_and_approve";
@@ -2325,6 +2751,8 @@ export interface components {
             draft_id?: string | null;
             version?: number | null;
             content: components["schemas"]["ItemContentRequest"];
+            /** @description Only for `save_and_approve` of the Platform Owner's own edit that sets or changes dietary or allergen data. */
+            evidence?: components["schemas"]["Evidence"];
         };
         PriceUpdateEntry: {
             /** Format: uuid */
@@ -2503,7 +2931,8 @@ export interface components {
          * @description `version_conflict`: the row changed since it was read; `order_stale`:
          *     the list of IDs is not the current set; `category_not_empty`: the
          *     category still has items; `revision_locked`: the item's open revision is
-         *     in internal review or awaiting approval and cannot be saved.
+         *     in internal review or awaiting approval and cannot be saved; the codes of
+         *     `RevisionConflict` for a Save Changes & Approve.
          */
         CatalogConflict: {
             headers: {
@@ -2512,7 +2941,47 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
-                    code?: "version_conflict" | "order_stale" | "category_not_empty" | "revision_locked";
+                    code?: "version_conflict" | "order_stale" | "category_not_empty" | "revision_locked" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review";
+                };
+            };
+        };
+        /**
+         * @description `version_conflict`: the draft changed since it was read; `revision_state`:
+         *     the revision is not in a state that allows this; `content_changed`: the
+         *     content differs from the hash the caller saw; `own_edit`: the approver
+         *     or recorder is one of the revision's editors; `not_own_edit`: only the
+         *     Platform Owner's own edit, with no other editor, is approved this way;
+         *     `in_open_review`: the revision is a pending target of a sent review
+         *     request.
+         */
+        RevisionConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "version_conflict" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review";
+                };
+            };
+        };
+        /**
+         * @description `validation`: `errors` names the fields. Evidence: `evidence`
+         *     (`evidence_required`, `external_not_allowed_dietary`,
+         *     `evidence_not_allowed`), `evidence.method` (`method_invalid`),
+         *     `evidence.note` (`note_invalid`), `evidence.agreed_at`
+         *     (`agreed_at_invalid`), `evidence.agreed_by_user_id`
+         *     (`agreed_by_invalid`); `approver_user_id` (`approver_invalid`);
+         *     `comment` (`comment_required`, `comment_invalid`).
+         */
+        RevisionValidationFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "validation";
                 };
             };
         };
@@ -2568,6 +3037,8 @@ export interface components {
         CategoryID: string;
         /** @description The item ID. */
         ItemID: string;
+        /** @description The revision ID. */
+        RevisionID: string;
         /** @description The user ID. */
         UserID: string;
         /** @description `1` on a request without a session; the exact `Origin` is also required. */
@@ -4701,13 +5172,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The draft. */
+            /** @description The draft (`save_draft`), or the approval with the approved revision (`save_and_approve`). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Draft"];
+                    "application/json": components["schemas"]["Draft"] | components["schemas"]["SaveAndApproveResult"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -4882,13 +5353,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The draft. */
+            /** @description The draft (`save_draft`), or the approval with the approved revision (`save_and_approve`). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Draft"];
+                    "application/json": components["schemas"]["Draft"] | components["schemas"]["SaveAndApproveResult"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -5345,6 +5816,426 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["CatalogConflict"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postRevisionSubmit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionSubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RevisionConflict"];
+        };
+    };
+    postRevisionWithdraw: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RevisionConflict"];
+        };
+    };
+    postRevisionApprove: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description The approval. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RevisionConflict"];
+            422: components["responses"]["RevisionValidationFailed"];
+        };
+    };
+    postRevisionRequestChanges: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionRequestChangesRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RevisionConflict"];
+            422: components["responses"]["RevisionValidationFailed"];
+        };
+    };
+    postAdminRevisionSubmit: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionSubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RevisionConflict"];
+        };
+    };
+    postRevisionInternalReview: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionSubmitRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RevisionConflict"];
+        };
+    };
+    postRevisionReturn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionReturnRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RevisionConflict"];
+            422: components["responses"]["RevisionValidationFailed"];
+        };
+    };
+    postRevisionSend: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RevisionConflict"];
+        };
+    };
+    postAdminRevisionWithdraw: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RevisionConflict"];
+        };
+    };
+    postRevisionApproveOnBehalf: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionOnBehalfRequest"];
+            };
+        };
+        responses: {
+            /** @description The approval. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RevisionConflict"];
+            422: components["responses"]["RevisionValidationFailed"];
+        };
+    };
+    postAdminRevisionRequestChanges: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionRequestChangesOnBehalfRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RevisionConflict"];
+            422: components["responses"]["RevisionValidationFailed"];
+        };
+    };
+    postRevisionExternalApproval: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The revision ID. */
+                rev: components["parameters"]["RevisionID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionExternalApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description The approval. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RevisionConflict"];
+            422: components["responses"]["RevisionValidationFailed"];
         };
     };
 }
