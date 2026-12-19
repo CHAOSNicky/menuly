@@ -1,0 +1,122 @@
+import { membership, sessionOf } from "@menuly/dashboard-shell/testing";
+import type { Reply } from "@menuly/auth-ui/testing";
+
+// Test helpers for the menu editor: a session that holds the given capabilities and a
+// menu read. Values are placeholders.
+export const rid = "00000000-0000-0000-0000-0000000000a1";
+export const base = `/api/restaurants/${rid}`;
+
+export const OWNER_CAPS = [
+  "dashboard.view",
+  "content.draft.edit",
+  "catalog.structure.manage",
+  "catalog.item.create",
+  "catalog.visibility.update",
+  "catalog.price.update",
+  "catalog.availability.update",
+  "catalog.unavailable_rule.update",
+  "catalog.tax_display.update",
+];
+export const STAFF_CAPS = [
+  "dashboard.view",
+  "catalog.price.update",
+  "catalog.availability.update",
+  "catalog.unavailable_rule.update",
+];
+
+export function session(capabilities: string[], locale: "en" | "kn" = "en"): Reply {
+  const reply = sessionOf({
+    kind: "restaurant",
+    memberships: [membership(rid, "E2E Cafe", capabilities)],
+  });
+  const body = reply.body as { user: object };
+  return { body: { ...body, user: { ...body.user, ui_locale: locale } } };
+}
+
+export const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
+export const cat = { breakfast: id(11), beverages: id(12) };
+export const item = { dosa: id(21), coffee: id(22), special: id(23) };
+
+function draft(name: string, over: Record<string, unknown> = {}) {
+  return {
+    revision_id: id(900),
+    revision_no: 1,
+    version: 1,
+    content: {
+      name_en: name,
+      description_en: null,
+      ingredients_en: [],
+      portion_en: null,
+      dietary_class: null,
+      jain_friendly: false,
+      vegan: false,
+      allergen_state: "not_provided",
+      allergen_codes: [],
+      ...over,
+    },
+    provenance: { name_en: "team_entered" },
+  };
+}
+
+function menuItem(
+  iid: string,
+  categoryId: string,
+  name: string,
+  over: Record<string, unknown> = {},
+  content: Record<string, unknown> = {},
+) {
+  return {
+    id: iid,
+    category_id: categoryId,
+    price_mode: "listed",
+    prices: [{ id: id(300), label_code: null, label_custom: null, amount_paise: 3000 }],
+    availability: "available",
+    unavailable_display: null,
+    visibility: "visible",
+    version: 1,
+    draft: draft(name, content),
+    ...over,
+  };
+}
+
+export function menu(over: Record<string, unknown> = {}) {
+  return {
+    settings: { tax_display: "not_specified", unavailable_default: "hide", version: 1 },
+    categories: [
+      {
+        id: cat.breakfast,
+        name: "Breakfast",
+        sort_order: 0,
+        visibility: "visible",
+        version: 1,
+        items: [
+          menuItem(
+            item.dosa,
+            cat.breakfast,
+            "Masala Dosa",
+            {
+              prices: [
+                { id: id(301), label_code: "half", label_custom: null, amount_paise: 6000 },
+                { id: id(302), label_code: "full", label_custom: null, amount_paise: 10000 },
+              ],
+            },
+            { dietary_class: "veg", allergen_state: "contains", allergen_codes: ["milk"] },
+          ),
+          menuItem(item.special, cat.breakfast, "Chef's Special", {
+            price_mode: "on_request",
+            prices: [],
+          }),
+        ],
+      },
+      {
+        id: cat.beverages,
+        name: "Beverages",
+        sort_order: 1,
+        visibility: "visible",
+        version: 1,
+        items: [menuItem(item.coffee, cat.beverages, "Filter Coffee")],
+      },
+    ],
+    ...over,
+  };
+}
