@@ -6,6 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 )
@@ -296,13 +299,24 @@ func TestVocabularies(t *testing.T) {
 }
 
 func FuzzValidateContent(f *testing.F) {
-	f.Add("Masala Dosa", "Crisp", "2 pieces", "Rice", "veg", true, false, "contains", "milk", "eggs")
-	f.Add("", "", "", "", "x", true, true, "maybe", "lupin", "")
-	f.Add(strings.Repeat("ಅ", 101), strings.Repeat("a", 501), "a\nb", "a\xff", "egg", false, true, "contains", "eggs", "eggs")
-	f.Add(" Tea ", "", "", " Tea", "", false, false, "none_confirmed", "milk", "")
-	f.Fuzz(func(t *testing.T, name, desc, portion, ingredient, class string, jain, vegan bool, state, code1, code2 string) {
+	f.Add("Masala Dosa", "Crisp", "2 pieces", "Rice", "veg", true, false, "contains", "milk", "eggs", []byte{1}, []byte{2}, int64(100), int64(0), int64(0))
+	f.Add("", "", "", "", "x", true, true, "maybe", "lupin", "", []byte{}, []byte{}, int64(-1), int64(1), int64(0))
+	f.Add(strings.Repeat("ಅ", 101), strings.Repeat("a", 501), "a\nb", "a\xff", "egg", false, true, "contains", "eggs", "eggs", []byte{1}, []byte{1}, int64(0), int64(1e9), int64(1e9))
+	f.Add(" Tea ", "", "", " Tea", "", false, false, "none_confirmed", "milk", "", []byte{9, 9}, []byte{3}, int64(5), int64(1e9), int64(1e9+1))
+	f.Add("Tea", "", "", "", "", false, false, "", "", "", []byte{2}, []byte{1}, int64(7), int64(-62135596800), int64(253402300799))
+	f.Fuzz(func(t *testing.T, name, desc, portion, ingredient, class string, jain, vegan bool, state, code1, code2 string, entry1, entry2 []byte, amount, fromUnix, toUnix int64) {
 		in := ItemContent{NameEN: name, DescriptionEN: desc, PortionEN: portion, IngredientsEN: []string{ingredient, strings.ToUpper(ingredient)},
 			DietaryClass: class, JainFriendly: jain, Vegan: vegan, AllergenState: state, AllergenCodes: []string{code1, code2}}
+		var e1, e2 uuid.UUID
+		copy(e1[:], entry1)
+		copy(e2[:], entry2)
+		in.Offers = []Offer{{e1, amount}, {e2, amount / 2}}
+		if fromUnix != 0 {
+			in.OfferValidFrom = ptr(time.Unix(fromUnix, amount).In(time.FixedZone("x", 19800)))
+		}
+		if toUnix != 0 {
+			in.OfferValidTo = ptr(time.Unix(toUnix, 0))
+		}
 		got, err := Validate(in)
 		if err != nil {
 			return
@@ -325,10 +339,325 @@ func FuzzValidateContent(f *testing.F) {
 		if got.Vegan && (slices.Contains(got.AllergenCodes, "milk") || slices.Contains(got.AllergenCodes, "eggs")) {
 			t.Errorf("Vegan with %v passed", got.AllergenCodes)
 		}
+		// Offers are sorted, unique, UTC to the second, and dates need an offer.
+		for i, o := range got.Offers {
+			if i > 0 && got.Offers[i-1].PriceEntryID.String() >= o.PriceEntryID.String() {
+				t.Errorf("offers not sorted and unique: %v", got.Offers)
+			}
+		}
+		for _, d := range []*time.Time{got.OfferValidFrom, got.OfferValidTo} {
+			if d != nil && (d.Location() != time.UTC || d.Nanosecond() != 0 || len(got.Offers) == 0) {
+				t.Errorf("date %v passed with %d offers", d, len(got.Offers))
+			}
+		}
+		if got.OfferValidFrom != nil && got.OfferValidTo != nil && !got.OfferValidTo.After(*got.OfferValidFrom) {
+			t.Errorf("window %v to %v passed", got.OfferValidFrom, got.OfferValidTo)
+		}
 		// Validating what passed changes nothing, and the hash is stable.
 		again, err := Validate(got)
 		if err != nil || len(ChangedFields(got, again)) != 0 || Hash(got) != Hash(again) {
 			t.Errorf("revalidating changed the content: %v", err)
+		}
+	})
+}
+
+// ids are fixed so the sort order of offers is known: id1 < id2 < id3.
+var (
+	id1 = uuid.MustParse("00000000-0000-4000-8000-000000000001")
+	id2 = uuid.MustParse("00000000-0000-4000-8000-000000000002")
+	id3 = uuid.MustParse("00000000-0000-4000-8000-000000000003")
+)
+
+func at(s string) *time.Time {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		panic(err)
+	}
+	return &t
+}
+
+func TestHashOfferLessUnchanged(t *testing.T) {
+	// The T7 golden hex: an offer-less revision keeps its hash (design note 12).
+	// Offer-less content writes the same keys as T7: "offers":[] and the two
+	// validity times as null.
+	h := Hash(golden())
+	if got := hex.EncodeToString(h[:]); got != goldenHash {
+		t.Fatalf("hash %s, want %s", got, goldenHash)
+	}
+	c := golden()
+	c.Offers = []Offer{}
+	if got := string(canonicalJSON(c)); got != goldenJSON {
+		t.Errorf("an empty offer list changes the canonical JSON: %s", got)
+	}
+}
+
+func TestHashOffers(t *testing.T) {
+	hexOf := func(c ItemContent) string { h := Hash(c); return hex.EncodeToString(h[:]) }
+	withOffers := func(offers []Offer, from, to *time.Time) ItemContent {
+		c := golden()
+		c.Offers, c.OfferValidFrom, c.OfferValidTo = offers, from, to
+		return c
+	}
+	a := withOffers([]Offer{{id1, 9900}, {id2, 12900}}, nil, nil)
+
+	t.Run("canonical JSON", func(t *testing.T) {
+		c := withOffers([]Offer{{id2, 12900}, {id1, 9900}}, at("2026-12-20T05:30:00+05:30"), at("2026-12-31T23:59:59Z"))
+		want := `"offer_valid_from":"2026-12-20T00:00:00Z","offer_valid_to":"2026-12-31T23:59:59Z","offers":[{"amount_paise":9900,"price_entry_id":"00000000-0000-4000-8000-000000000001"},{"amount_paise":12900,"price_entry_id":"00000000-0000-4000-8000-000000000002"}]`
+		if got := string(canonicalJSON(c)); !strings.Contains(got, want) {
+			t.Errorf("canonical JSON %s\n want it to contain %s", got, want)
+		}
+	})
+	t.Run("offers change the hash", func(t *testing.T) {
+		if hexOf(a) == goldenHash {
+			t.Error("offers are not in the hash")
+		}
+	})
+	t.Run("offer order does not change the hash", func(t *testing.T) {
+		b := withOffers([]Offer{{id2, 12900}, {id1, 9900}}, nil, nil)
+		if hexOf(a) != hexOf(b) {
+			t.Error("offer order changed the hash")
+		}
+		if b.Offers[0].PriceEntryID != id2 {
+			t.Error("Hash sorted the caller's slice")
+		}
+	})
+	t.Run("the time zone does not change the hash", func(t *testing.T) {
+		x := withOffers(a.Offers, at("2026-12-20T00:00:00Z"), nil)
+		y := withOffers(a.Offers, at("2026-12-20T05:30:00+05:30"), nil)
+		if hexOf(x) != hexOf(y) {
+			t.Error("the same instant in two zones hashes differently")
+		}
+	})
+	t.Run("amount, entry and dates change the hash", func(t *testing.T) {
+		for name, c := range map[string]ItemContent{
+			"amount": withOffers([]Offer{{id1, 9901}, {id2, 12900}}, nil, nil),
+			"entry":  withOffers([]Offer{{id1, 9900}, {id3, 12900}}, nil, nil),
+			"fewer":  withOffers([]Offer{{id1, 9900}}, nil, nil),
+			"from":   withOffers(a.Offers, at("2026-12-20T00:00:00Z"), nil),
+			"to":     withOffers(a.Offers, nil, at("2026-12-20T00:00:00Z")),
+		} {
+			if hexOf(c) == hexOf(a) {
+				t.Errorf("%s does not change the hash", name)
+			}
+		}
+		x := withOffers(a.Offers, at("2026-12-20T00:00:00Z"), nil)
+		y := withOffers(a.Offers, at("2026-12-20T00:00:01Z"), nil)
+		if hexOf(x) == hexOf(y) {
+			t.Error("a second does not change the hash")
+		}
+	})
+}
+
+func TestValidateOfferDates(t *testing.T) {
+	cases := []struct {
+		name     string
+		offers   []Offer
+		from, to *time.Time
+		want     map[string]string // nil = valid
+	}{
+		{name: "offer without dates", offers: []Offer{{id1, 100}}},
+		{name: "both dates", offers: []Offer{{id1, 100}}, from: at("2026-12-20T00:00:00Z"), to: at("2026-12-21T00:00:00Z")},
+		{name: "only from", offers: []Offer{{id1, 100}}, from: at("2026-12-20T00:00:00Z")},
+		{name: "only to", offers: []Offer{{id1, 100}}, to: at("2026-12-20T00:00:00Z")},
+		{name: "to equals from", offers: []Offer{{id1, 100}}, from: at("2026-12-20T00:00:00Z"), to: at("2026-12-20T00:00:00Z"), want: map[string]string{"offer_valid_to": "offer_dates_invalid"}},
+		{name: "to before from", offers: []Offer{{id1, 100}}, from: at("2026-12-21T00:00:00Z"), to: at("2026-12-20T00:00:00Z"), want: map[string]string{"offer_valid_to": "offer_dates_invalid"}},
+		{name: "to is from within the same second", offers: []Offer{{id1, 100}}, from: at("2026-12-20T00:00:00Z"), to: ptr(at("2026-12-20T00:00:00Z").Add(900 * time.Millisecond)), want: map[string]string{"offer_valid_to": "offer_dates_invalid"}},
+		{name: "dates without an offer", from: at("2026-12-20T00:00:00Z"), to: at("2026-12-21T00:00:00Z"), want: map[string]string{"offer_valid_from": "offer_dates_without_offer", "offer_valid_to": "offer_dates_without_offer"}},
+		{name: "from without an offer", from: at("2026-12-20T00:00:00Z"), want: map[string]string{"offer_valid_from": "offer_dates_without_offer"}},
+		{name: "year beyond RFC 3339", offers: []Offer{{id1, 100}}, to: ptr(time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)), want: map[string]string{"offer_valid_to": "offer_dates_invalid"}},
+		{name: "year before RFC 3339", offers: []Offer{{id1, 100}}, from: ptr(time.Date(0, 1, 1, 0, 0, 0, 0, time.UTC)), want: map[string]string{"offer_valid_from": "offer_dates_invalid"}},
+		{name: "duplicate entry", offers: []Offer{{id2, 100}, {id1, 100}, {id2, 50}}, want: map[string]string{"offers[2].price_entry_id": "offer_duplicate"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			in := base()
+			in.Offers, in.OfferValidFrom, in.OfferValidTo = c.offers, c.from, c.to
+			_, err := Validate(in)
+			f := fields(t, err)
+			if len(f) != len(c.want) {
+				t.Fatalf("errors %v, want %v", f, c.want)
+			}
+			for k, v := range c.want {
+				if f[k] != v {
+					t.Errorf("errors %v, want %v", f, c.want)
+				}
+			}
+		})
+	}
+
+	t.Run("offers are sorted and times are UTC to the second", func(t *testing.T) {
+		in := base()
+		from := at("2026-12-20T05:30:00.987+05:30")
+		in.Offers, in.OfferValidFrom = []Offer{{id3, 3}, {id1, 1}, {id2, 2}}, from
+		got, err := Validate(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Offers[0].PriceEntryID != id1 || got.Offers[1].PriceEntryID != id2 || got.Offers[2].PriceEntryID != id3 {
+			t.Errorf("offers not sorted: %v", got.Offers)
+		}
+		if got.OfferValidFrom == nil || got.OfferValidFrom.Location() != time.UTC || got.OfferValidFrom.Nanosecond() != 0 || got.OfferValidFrom.Format(time.RFC3339) != "2026-12-20T00:00:00Z" {
+			t.Errorf("from = %v", got.OfferValidFrom)
+		}
+		if in.Offers[0].PriceEntryID != id3 || in.OfferValidFrom != from || from.Nanosecond() == 0 {
+			t.Error("the input was modified")
+		}
+		if got.OfferValidTo != nil {
+			t.Error("an absent date became set")
+		}
+	})
+	t.Run("offers are never nil", func(t *testing.T) {
+		got, err := Validate(base())
+		if err != nil || got.Offers == nil || len(got.Offers) != 0 {
+			t.Errorf("offers %#v, err %v", got.Offers, err)
+		}
+	})
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestValidateOffers(t *testing.T) {
+	entries := map[uuid.UUID]int64{id1: 12000, id2: 15000}
+	cases := []struct {
+		name   string
+		mode   string
+		offers []Offer
+		want   map[string]string // nil = valid
+	}{
+		{name: "no offers", mode: "single"},
+		{name: "one offer below the price", mode: "single", offers: []Offer{{id1, 9900}}},
+		{name: "an offer on each entry", mode: "multiple", offers: []Offer{{id1, 1}, {id2, 14999}}},
+		{name: "one paisa below", mode: "single", offers: []Offer{{id1, 11999}}},
+		{name: "equal to the price", mode: "single", offers: []Offer{{id1, 12000}}, want: map[string]string{"offers[0].amount_paise": "offer_not_below_price"}},
+		{name: "above the price", mode: "single", offers: []Offer{{id1, 12001}}, want: map[string]string{"offers[0].amount_paise": "offer_not_below_price"}},
+		{name: "zero", mode: "single", offers: []Offer{{id1, 0}}, want: map[string]string{"offers[0].amount_paise": "offer_amount_invalid"}},
+		{name: "negative", mode: "single", offers: []Offer{{id1, -5}}, want: map[string]string{"offers[0].amount_paise": "offer_amount_invalid"}},
+		{name: "entry of another item", mode: "single", offers: []Offer{{id3, 100}}, want: map[string]string{"offers[0].price_entry_id": "offer_entry_unknown"}},
+		{name: "entry is the nil UUID", mode: "single", offers: []Offer{{uuid.Nil, 100}}, want: map[string]string{"offers[0].price_entry_id": "offer_entry_unknown"}},
+		{name: "several errors, by index", mode: "multiple", offers: []Offer{{id1, 100}, {id3, 100}, {id2, 15000}},
+			want: map[string]string{"offers[1].price_entry_id": "offer_entry_unknown", "offers[2].amount_paise": "offer_not_below_price"}},
+		{name: "price on request", mode: "on_request", offers: []Offer{{id1, 100}}, want: map[string]string{"offers": "offers_not_allowed"}},
+		{name: "price on request without offers", mode: "on_request"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			in := base()
+			in.Offers = c.offers
+			err := ValidateOffers(in, entries, c.mode)
+			f := fields(t, err)
+			if len(f) != len(c.want) {
+				t.Fatalf("errors %v, want %v", f, c.want)
+			}
+			for k, v := range c.want {
+				if f[k] != v {
+					t.Errorf("errors %v, want %v", f, c.want)
+				}
+			}
+		})
+	}
+
+	t.Run("reordered entries keep each offer on its entry", func(t *testing.T) {
+		// The entries swap positions and amounts in the item; the offers are
+		// keyed on IDs, so the check follows the entry, not the position.
+		in := base()
+		in.Offers = []Offer{{id1, 11000}, {id2, 14000}}
+		swapped := map[uuid.UUID]int64{id2: 15000, id1: 12000}
+		if err := ValidateOffers(in, swapped, "multiple"); err != nil {
+			t.Fatalf("unexpected error %v", err)
+		}
+		// An amount that was below the other entry's price is checked against its own.
+		in.Offers = []Offer{{id1, 13000}}
+		if f := fields(t, ValidateOffers(in, swapped, "multiple")); f["offers[0].amount_paise"] != "offer_not_below_price" {
+			t.Errorf("errors %v", f)
+		}
+	})
+}
+
+func TestDietaryChanged(t *testing.T) {
+	approved := func(mutate func(c *ItemContent)) *ItemContent {
+		c := golden()
+		if mutate != nil {
+			mutate(&c)
+		}
+		return &c
+	}
+	cases := []struct {
+		name     string
+		approved *ItemContent
+		mutate   func(c *ItemContent)
+		want     bool
+	}{
+		{name: "no approved revision, only Jain-friendly", approved: nil, mutate: func(c *ItemContent) { *c = ItemContent{NameEN: "Tea", DietaryClass: "veg", JainFriendly: true} }, want: true},
+		{name: "no approved revision, only vegan", approved: nil, mutate: func(c *ItemContent) { *c = ItemContent{NameEN: "Tea", Vegan: true} }, want: true},
+		{name: "no approved revision, only a class", approved: nil, mutate: func(c *ItemContent) { *c = ItemContent{NameEN: "Tea", DietaryClass: "veg"} }, want: true},
+		{name: "no approved revision, only allergen codes", approved: nil, mutate: func(c *ItemContent) {
+			*c = ItemContent{NameEN: "Tea", AllergenState: "contains", AllergenCodes: []string{"milk"}}
+		}, want: true},
+		{name: "no approved revision, none confirmed", approved: nil, mutate: func(c *ItemContent) { *c = ItemContent{NameEN: "Tea", AllergenState: "none_confirmed"} }, want: true},
+		{name: "no approved revision, empty dietary data", approved: nil, mutate: func(c *ItemContent) { *c = ItemContent{NameEN: "Tea"} }, want: false},
+		{name: "no approved revision, not_provided spelled out", approved: nil, mutate: func(c *ItemContent) { *c = ItemContent{NameEN: "Tea", AllergenState: "not_provided"} }, want: false},
+		{name: "no approved revision, offers and prices only", approved: nil, mutate: func(c *ItemContent) { *c = ItemContent{NameEN: "Tea", Offers: []Offer{{id1, 5}}} }, want: false},
+		{name: "same content", approved: approved(nil), mutate: func(c *ItemContent) {}, want: false},
+		{name: "codes reordered", approved: approved(nil), mutate: func(c *ItemContent) { c.AllergenCodes = []string{"gluten_cereals", "milk"} }, want: false},
+		{name: "name change only", approved: approved(nil), mutate: func(c *ItemContent) { c.NameEN = "Plain Dosa" }, want: false},
+		{name: "description, portion, ingredients only", approved: approved(nil), mutate: func(c *ItemContent) {
+			c.DescriptionEN, c.PortionEN, c.IngredientsEN = "x", "y", []string{"z"}
+		}, want: false},
+		{name: "offer only", approved: approved(nil), mutate: func(c *ItemContent) { c.Offers, c.OfferValidFrom = []Offer{{id1, 5}}, at("2026-12-20T00:00:00Z") }, want: false},
+		{name: "contains to none confirmed", approved: approved(nil), mutate: func(c *ItemContent) { c.AllergenState, c.AllergenCodes = "none_confirmed", nil }, want: true},
+		{name: "contains to not provided", approved: approved(nil), mutate: func(c *ItemContent) { c.AllergenState, c.AllergenCodes = "not_provided", nil }, want: true},
+		{name: "one code added", approved: approved(nil), mutate: func(c *ItemContent) { c.AllergenCodes = []string{"milk", "gluten_cereals", "eggs"} }, want: true},
+		{name: "one code swapped", approved: approved(nil), mutate: func(c *ItemContent) { c.AllergenCodes = []string{"milk", "eggs"} }, want: true},
+		{name: "class changed", approved: approved(nil), mutate: func(c *ItemContent) { c.DietaryClass = "non_veg" }, want: true},
+		{name: "class cleared", approved: approved(nil), mutate: func(c *ItemContent) { c.DietaryClass = "" }, want: true},
+		{name: "Jain-friendly set", approved: approved(nil), mutate: func(c *ItemContent) { c.JainFriendly = true }, want: true},
+		{name: "vegan set", approved: approved(nil), mutate: func(c *ItemContent) { c.Vegan = true }, want: true},
+		{name: "Jain-friendly cleared", approved: approved(func(c *ItemContent) { c.JainFriendly = true }), mutate: func(c *ItemContent) { c.JainFriendly = false }, want: true},
+		{name: "empty state equals not provided", approved: approved(func(c *ItemContent) { c.AllergenState, c.AllergenCodes = "not_provided", nil }), mutate: func(c *ItemContent) { c.AllergenState, c.AllergenCodes = "", nil }, want: false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			in := golden()
+			c.mutate(&in)
+			if got := DietaryChanged(c.approved, in); got != c.want {
+				t.Errorf("DietaryChanged = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestChangedFieldsOffers(t *testing.T) {
+	a := golden()
+	a.Offers = []Offer{{id1, 100}, {id2, 200}}
+	cases := []struct {
+		name   string
+		mutate func(c *ItemContent)
+		want   []string
+	}{
+		{name: "same offers in another order", mutate: func(c *ItemContent) { c.Offers = []Offer{{id2, 200}, {id1, 100}} }, want: nil},
+		{name: "amount", mutate: func(c *ItemContent) { c.Offers = []Offer{{id1, 101}, {id2, 200}} }, want: []string{"offers"}},
+		{name: "offer removed", mutate: func(c *ItemContent) { c.Offers = []Offer{{id1, 100}} }, want: []string{"offers"}},
+		{name: "from set", mutate: func(c *ItemContent) { c.OfferValidFrom = at("2026-12-20T00:00:00Z") }, want: []string{"offer_valid_from"}},
+		{name: "to set", mutate: func(c *ItemContent) { c.OfferValidTo = at("2026-12-20T00:00:00Z") }, want: []string{"offer_valid_to"}},
+		{name: "after allergen codes, in field order", mutate: func(c *ItemContent) {
+			c.AllergenCodes, c.Offers, c.OfferValidFrom, c.OfferValidTo = []string{"milk"}, nil, at("2026-12-20T00:00:00Z"), at("2026-12-21T00:00:00Z")
+		}, want: []string{"allergen_codes", "offers", "offer_valid_from", "offer_valid_to"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			b := a
+			b.Offers = slices.Clone(a.Offers)
+			c.mutate(&b)
+			if got := ChangedFields(a, b); !slices.Equal(got, c.want) {
+				t.Errorf("ChangedFields = %v, want %v", got, c.want)
+			}
+		})
+	}
+	t.Run("the same instant in two zones is no change", func(t *testing.T) {
+		x, y := a, a
+		x.OfferValidFrom, y.OfferValidFrom = at("2026-12-20T00:00:00Z"), at("2026-12-20T05:30:00+05:30")
+		if got := ChangedFields(x, y); got != nil {
+			t.Errorf("ChangedFields = %v", got)
 		}
 	})
 }

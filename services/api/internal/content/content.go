@@ -12,7 +12,10 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/plaintext"
@@ -41,9 +44,17 @@ var AllergenCodes = []string{"gluten_cereals", "crustaceans", "milk", "eggs", "f
 // DietaryClasses are the dietary classes (vocabulary dietary, D-16 [C]).
 var DietaryClasses = []string{"veg", "non_veg", "egg"}
 
+// Offer is the offer price of one price entry of the item (D-20): display-only,
+// keyed by the entry's ID so reordering the entries keeps it on its entry.
+type Offer struct {
+	PriceEntryID uuid.UUID
+	AmountPaise  int64
+}
+
 // ItemContent is the governed content of one revision of an item. Empty
 // optional text is absent. Jain-friendly and Vegan are the restaurant's own
-// statements, confirmed at approval (D-16).
+// statements, confirmed at approval (D-16). The offers and their optional
+// validity window are governed content too (D-20).
 type ItemContent struct {
 	NameEN, DescriptionEN, PortionEN string
 	IngredientsEN                    []string
@@ -51,6 +62,8 @@ type ItemContent struct {
 	JainFriendly, Vegan              bool
 	AllergenState                    string // one of the three states; empty is not_provided
 	AllergenCodes                    []string
+	Offers                           []Offer
+	OfferValidFrom, OfferValidTo     *time.Time
 }
 
 // Validate checks content and returns it normalized: text trimmed, the
@@ -83,10 +96,109 @@ func Validate(c ItemContent) (ItemContent, error) {
 		errs["vegan"] = "vegan_conflict"
 	}
 
+	out.Offers, out.OfferValidFrom, out.OfferValidTo = offers(errs, c)
+
 	if len(errs) != 0 {
 		return ItemContent{}, apperr.Invalid("validation", errs)
 	}
 	return out, nil
+}
+
+// offers returns the offers of c sorted by price entry ID and the validity
+// times in UTC to the second (copies; the caller's values are not touched), and
+// records the date and duplicate errors. The amounts are checked against the
+// item's price entries by ValidateOffers, which needs them.
+func offers(errs map[string]string, c ItemContent) ([]Offer, *time.Time, *time.Time) {
+	out := slices.Clone(c.Offers)
+	if out == nil {
+		out = []Offer{}
+	}
+	seen := map[uuid.UUID]bool{}
+	for i, o := range out {
+		if seen[o.PriceEntryID] {
+			errs[fmt.Sprintf("offers[%d].price_entry_id", i)] = "offer_duplicate"
+		}
+		seen[o.PriceEntryID] = true
+	}
+	slices.SortStableFunc(out, func(a, b Offer) int { return bytes.Compare(a.PriceEntryID[:], b.PriceEntryID[:]) })
+
+	from, to := offerTime(c.OfferValidFrom), offerTime(c.OfferValidTo)
+	for field, t := range map[string]*time.Time{"offer_valid_from": from, "offer_valid_to": to} {
+		switch {
+		case t == nil:
+		case len(out) == 0:
+			errs[field] = "offer_dates_without_offer"
+		case t.Year() < 1 || t.Year() > 9999: // RFC 3339 has four-digit years
+			errs[field] = "offer_dates_invalid"
+		}
+	}
+	if from != nil && to != nil && errs["offer_valid_from"] == "" && errs["offer_valid_to"] == "" && !to.After(*from) {
+		errs["offer_valid_to"] = "offer_dates_invalid"
+	}
+	return out, from, to
+}
+
+// offerTime is a copy of t in UTC without fractions of a second, as the hash
+// and the stored value hold it; nil stays nil.
+func offerTime(t *time.Time) *time.Time {
+	if t == nil {
+		return nil
+	}
+	u := t.UTC().Truncate(time.Second)
+	return &u
+}
+
+// ValidateOffers checks the offers of c against the item's price entries
+// (entry ID to its current amount in paise) and its price mode: an offer
+// belongs to an entry of the item, is above zero and below the entry's price,
+// and an item with its price on request has none (D-20, doc 04 invariant 19).
+// Field names are "offers[i].amount_paise" and "offers[i].price_entry_id", i
+// the index in c.Offers.
+func ValidateOffers(c ItemContent, entries map[uuid.UUID]int64, priceMode string) error {
+	errs := map[string]string{}
+	if len(c.Offers) > 0 && priceMode == "on_request" {
+		errs["offers"] = "offers_not_allowed"
+	} else {
+		for i, o := range c.Offers {
+			amount, field := fmt.Sprintf("offers[%d].amount_paise", i), fmt.Sprintf("offers[%d].price_entry_id", i)
+			price, known := entries[o.PriceEntryID]
+			if !known {
+				errs[field] = "offer_entry_unknown"
+			}
+			switch {
+			case o.AmountPaise <= 0:
+				errs[amount] = "offer_amount_invalid"
+			case known && o.AmountPaise >= price:
+				errs[amount] = "offer_not_below_price"
+			}
+		}
+	}
+	if len(errs) != 0 {
+		return apperr.Invalid("validation", errs)
+	}
+	return nil
+}
+
+// allergenState reads the empty state as not_provided, as Validate does.
+func allergenState(s string) string {
+	if s == "" {
+		return AllergenNotProvided
+	}
+	return s
+}
+
+// DietaryChanged reports whether c sets or changes dietary or allergen data
+// compared with the item's approved revision, or, with none, with empty content
+// (no class, Jain-friendly and Vegan off, allergens not provided, no codes):
+// the fields that never go through an external approval (D-12, D-16, D-101).
+func DietaryChanged(approved *ItemContent, c ItemContent) bool {
+	a := ItemContent{AllergenState: AllergenNotProvided}
+	if approved != nil {
+		a = *approved
+	}
+	return a.DietaryClass != c.DietaryClass || a.JainFriendly != c.JainFriendly || a.Vegan != c.Vegan ||
+		allergenState(a.AllergenState) != allergenState(c.AllergenState) ||
+		!slices.Equal(slices.Sorted(slices.Values(a.AllergenCodes)), slices.Sorted(slices.Values(c.AllergenCodes)))
 }
 
 // text trims s and records control_character or too_long under field.
@@ -156,21 +268,37 @@ func allergens(errs map[string]string, state string, codes []string) (string, []
 
 // canonical is the content as it is hashed. Its fields are declared in
 // alphabetical order of their JSON names, so encoding/json writes the keys
-// sorted. Offers are in the form now, empty, so T8 does not change the hash of
-// a revision without offers (T7 plan, content hash).
+// sorted. The offer keys were written since T7 as "offers":[] and two nulls, so
+// the hash of a revision without offers does not change (design note 12).
 type canonical struct {
-	AllergenCodes  []string   `json:"allergen_codes"`
-	AllergenState  string     `json:"allergen_state"`
-	DescriptionEN  *string    `json:"description_en"`
-	DietaryClass   *string    `json:"dietary_class"`
-	IngredientsEN  []string   `json:"ingredients_en"`
-	JainFriendly   bool       `json:"jain_friendly"`
-	NameEN         string     `json:"name_en"`
-	OfferValidFrom *string    `json:"offer_valid_from"`
-	OfferValidTo   *string    `json:"offer_valid_to"`
-	Offers         []struct{} `json:"offers"`
-	PortionEN      *string    `json:"portion_en"`
-	Vegan          bool       `json:"vegan"`
+	AllergenCodes  []string         `json:"allergen_codes"`
+	AllergenState  string           `json:"allergen_state"`
+	DescriptionEN  *string          `json:"description_en"`
+	DietaryClass   *string          `json:"dietary_class"`
+	IngredientsEN  []string         `json:"ingredients_en"`
+	JainFriendly   bool             `json:"jain_friendly"`
+	NameEN         string           `json:"name_en"`
+	OfferValidFrom *string          `json:"offer_valid_from"`
+	OfferValidTo   *string          `json:"offer_valid_to"`
+	Offers         []canonicalOffer `json:"offers"`
+	PortionEN      *string          `json:"portion_en"`
+	Vegan          bool             `json:"vegan"`
+}
+
+// canonicalOffer is an offer as it is hashed: the amount in paise and the
+// entry's ID in lower-case hyphenated form.
+type canonicalOffer struct {
+	AmountPaise  int64  `json:"amount_paise"`
+	PriceEntryID string `json:"price_entry_id"`
+}
+
+// canonicalTime is t as RFC 3339 in UTC with seconds, or nil.
+func canonicalTime(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	s := t.UTC().Truncate(time.Second).Format(time.RFC3339)
+	return &s
 }
 
 func nullable(s string) *string {
@@ -192,14 +320,19 @@ func canonicalJSON(c ItemContent) []byte {
 	if ing == nil {
 		ing = []string{}
 	}
+	offers := make([]canonicalOffer, 0, len(c.Offers))
+	for _, o := range slices.SortedStableFunc(slices.Values(c.Offers), func(a, b Offer) int { return bytes.Compare(a.PriceEntryID[:], b.PriceEntryID[:]) }) {
+		offers = append(offers, canonicalOffer{AmountPaise: o.AmountPaise, PriceEntryID: o.PriceEntryID.String()})
+	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(canonical{
 		AllergenCodes: codes, AllergenState: c.AllergenState, DescriptionEN: nullable(c.DescriptionEN),
 		DietaryClass: nullable(c.DietaryClass), IngredientsEN: ing, JainFriendly: c.JainFriendly, NameEN: c.NameEN,
-		Offers: []struct{}{}, PortionEN: nullable(c.PortionEN), Vegan: c.Vegan,
-	}) // a struct of strings, booleans and slices always encodes
+		OfferValidFrom: canonicalTime(c.OfferValidFrom), OfferValidTo: canonicalTime(c.OfferValidTo), Offers: offers,
+		PortionEN: nullable(c.PortionEN), Vegan: c.Vegan,
+	}) // a struct of strings, numbers, booleans and slices always encodes
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 }
 
@@ -209,8 +342,9 @@ func Hash(c ItemContent) [32]byte { return sha256.Sum256(canonicalJSON(c)) }
 
 // ChangedFields names the fields in which a and b differ, in the order of the
 // form: name_en, description_en, ingredients_en, portion_en, dietary_class,
-// jain_friendly, vegan, allergen_state, allergen_codes. The order of the
-// allergen codes does not count.
+// jain_friendly, vegan, allergen_state, allergen_codes, offers,
+// offer_valid_from, offer_valid_to. The order of the allergen codes and of the
+// offers does not count, nor does the time zone of a validity time.
 func ChangedFields(a, b ItemContent) []string {
 	var out []string
 	for _, f := range []struct {
@@ -226,10 +360,27 @@ func ChangedFields(a, b ItemContent) []string {
 		{"vegan", a.Vegan == b.Vegan},
 		{"allergen_state", a.AllergenState == b.AllergenState},
 		{"allergen_codes", slices.Equal(slices.Sorted(slices.Values(a.AllergenCodes)), slices.Sorted(slices.Values(b.AllergenCodes)))},
+		{"offers", sameOffers(a.Offers, b.Offers)},
+		{"offer_valid_from", slices.Equal(canonicalTimes(a.OfferValidFrom), canonicalTimes(b.OfferValidFrom))},
+		{"offer_valid_to", slices.Equal(canonicalTimes(a.OfferValidTo), canonicalTimes(b.OfferValidTo))},
 	} {
 		if !f.same {
 			out = append(out, f.name)
 		}
 	}
 	return out
+}
+
+func sameOffers(a, b []Offer) bool {
+	cmp := func(x, y Offer) int { return bytes.Compare(x.PriceEntryID[:], y.PriceEntryID[:]) }
+	return slices.Equal(slices.SortedStableFunc(slices.Values(a), cmp), slices.SortedStableFunc(slices.Values(b), cmp))
+}
+
+// canonicalTimes is the hashed form of t as a slice, so two times compare with
+// slices.Equal: empty for nil.
+func canonicalTimes(t *time.Time) []string {
+	if s := canonicalTime(t); s != nil {
+		return []string{*s}
+	}
+	return nil
 }
