@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
@@ -30,7 +32,31 @@ type seedRestaurant struct {
 	slug, name string
 	retired    []string // slugs the restaurant held before (the host check redirects them)
 	assignee   string   // email of the internal user it is assigned to (D-40); empty for none
+	menu       []seedCategory
 }
+
+// seedCategory, seedItem and seedEntry describe a seeded menu (T7): every item
+// gets one open draft entered by the Menuly Admin, so the dashboards show
+// "Draft, not yet approved" and the quick screen has prices to edit.
+type seedCategory struct {
+	name  string
+	items []seedItem
+}
+
+type seedItem struct {
+	name      string
+	onRequest bool
+	entries   []seedEntry
+	content   content.ItemContent
+}
+
+type seedEntry struct {
+	label string // a price label code; empty for an unlabelled entry
+	paise int64
+}
+
+// seedMenuAuthor is the internal user who "entered" the seeded drafts.
+const seedMenuAuthor = "admin@example.test"
 
 type seedUser struct {
 	email, name string
@@ -40,7 +66,18 @@ type seedUser struct {
 }
 
 var seedRestaurants = []seedRestaurant{
-	{slug: "e2e-cafe", name: "E2E Cafe", assignee: "admin@example.test"},
+	{slug: "e2e-cafe", name: "E2E Cafe", assignee: "admin@example.test", menu: []seedCategory{
+		{name: "Breakfast", items: []seedItem{
+			{name: "Masala Dosa", entries: []seedEntry{{"half", 6000}, {"full", 10000}},
+				content: content.ItemContent{NameEN: "Masala Dosa", DietaryClass: "veg", AllergenState: content.AllergenContains, AllergenCodes: []string{"milk"}}},
+			{name: "Chef's Special", onRequest: true,
+				content: content.ItemContent{NameEN: "Chef's Special", AllergenState: content.AllergenNotProvided}},
+		}},
+		{name: "Beverages", items: []seedItem{
+			{name: "Filter Coffee", entries: []seedEntry{{"", 3000}},
+				content: content.ItemContent{NameEN: "Filter Coffee", AllergenState: content.AllergenNoneConfirmed}},
+		}},
+	}},
 	{slug: "e2e-bistro", name: "E2E Bistro", retired: []string{"e2e-bistro-old"}},
 }
 
@@ -161,7 +198,97 @@ func seedRestaurantDetails(ctx context.Context, tx pgx.Tx, r seedRestaurant, rid
 	if _, err := tx.Exec(ctx, `INSERT INTO restaurant_profiles (restaurant_id) VALUES ($1) ON CONFLICT DO NOTHING`, rid); err != nil {
 		return fmt.Errorf("insert profile: %w", err)
 	}
+	return seedMenu(ctx, tx, r, rid)
+}
+
+// seedMenu creates the restaurant's menu, categories, items, price entries and
+// one draft per item, only while the restaurant has no menu: a second run, or a
+// menu someone has since edited, is left alone. An item and its entries are
+// inserted in one transaction because the price rule is checked at commit.
+func seedMenu(ctx context.Context, tx pgx.Tx, r seedRestaurant, rid uuid.UUID) error {
+	if len(r.menu) == 0 {
+		return nil
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM menus WHERE restaurant_id = $1)`, rid).Scan(&exists); err != nil {
+		return fmt.Errorf("find menu: %w", err)
+	}
+	if exists {
+		return nil
+	}
+	var author uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE email = $1 AND kind = 'internal'`, seedMenuAuthor).Scan(&author); err != nil {
+		return fmt.Errorf("find the seed menu author: %w", err)
+	}
+	menu := ids.New()
+	if _, err := tx.Exec(ctx, `INSERT INTO menus (id, restaurant_id) VALUES ($1, $2)`, menu, rid); err != nil {
+		return fmt.Errorf("insert menu: %w", err)
+	}
+	for ci, c := range r.menu {
+		cat := ids.New()
+		if _, err := tx.Exec(ctx, `INSERT INTO menu_categories (id, restaurant_id, menu_id, name_en, sort_order) VALUES ($1, $2, $3, $4, $5)`,
+			cat, rid, menu, c.name, ci); err != nil {
+			return fmt.Errorf("insert category %s: %w", c.name, err)
+		}
+		for ii, it := range c.items {
+			if err := seedItemRow(ctx, tx, rid, cat, ii, it, author); err != nil {
+				return fmt.Errorf("seed item %s: %w", it.name, err)
+			}
+		}
+	}
 	return nil
+}
+
+func seedItemRow(ctx context.Context, tx pgx.Tx, rid, cat uuid.UUID, order int, it seedItem, author uuid.UUID) error {
+	mode := "listed"
+	if it.onRequest {
+		mode = "on_request"
+	}
+	item := ids.New()
+	if _, err := tx.Exec(ctx, `INSERT INTO menu_items (id, restaurant_id, category_id, sort_order, price_mode) VALUES ($1, $2, $3, $4, $5)`,
+		item, rid, cat, order, mode); err != nil {
+		return err
+	}
+	for i, e := range it.entries {
+		var label any
+		if e.label != "" {
+			label = e.label
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO menu_item_price_entries (id, restaurant_id, item_id, label_code, amount_paise, sort_order)
+			VALUES ($1, $2, $3, $4, $5, $6)`, ids.New(), rid, item, label, e.paise, i); err != nil {
+			return err
+		}
+	}
+	c, err := content.Validate(it.content)
+	if err != nil {
+		return err
+	}
+	hash := content.Hash(c)
+	// Provenance: the fields present, entered by the Menuly team (D-10).
+	prov := map[string]string{"name_en": content.ProvenanceTeam, "allergen_state": content.ProvenanceTeam}
+	if c.DietaryClass != "" {
+		prov["dietary_class"] = content.ProvenanceTeam
+	}
+	if len(c.AllergenCodes) > 0 {
+		prov["allergen_codes"] = content.ProvenanceTeam
+	}
+	rawProv, err := json.Marshal(prov)
+	if err != nil {
+		return err
+	}
+	var dietary any
+	if c.DietaryClass != "" {
+		dietary = c.DietaryClass
+	}
+	codes := c.AllergenCodes
+	if codes == nil {
+		codes = []string{}
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO menu_item_revisions (id, restaurant_id, item_id, revision_no, name_en, ingredients_en, dietary_class,
+		jain_friendly, vegan, allergen_state, allergen_codes, provenance, content_sha256, created_by, editors)
+		VALUES ($1, $2, $3, 1, $4, '{}', $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+		ids.New(), rid, item, c.NameEN, dietary, c.JainFriendly, c.Vegan, c.AllergenState, codes, rawProv, hash[:], author, []uuid.UUID{author})
+	return err
 }
 
 // seedUserRow creates an active user with the placeholder password and the
