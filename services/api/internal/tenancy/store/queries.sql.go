@@ -631,6 +631,24 @@ func (q *Queries) MemberByUser(ctx context.Context, arg MemberByUserParams) (Mem
 	return i, err
 }
 
+const menuSettingsForUpdate = `-- name: MenuSettingsForUpdate :one
+SELECT tax_display, unavailable_default, version FROM restaurants WHERE id = $1 FOR UPDATE
+`
+
+type MenuSettingsForUpdateRow struct {
+	TaxDisplay         string
+	UnavailableDefault string
+	Version            int32
+}
+
+// The restaurant's menu settings, locked until the transaction ends.
+func (q *Queries) MenuSettingsForUpdate(ctx context.Context, id uuid.UUID) (MenuSettingsForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, menuSettingsForUpdate, id)
+	var i MenuSettingsForUpdateRow
+	err := row.Scan(&i.TaxDisplay, &i.UnavailableDefault, &i.Version)
+	return i, err
+}
+
 const pendingOwnerInvitations = `-- name: PendingOwnerInvitations :many
 SELECT id, user_id FROM restaurant_memberships
 WHERE restaurant_id = $1 AND is_owner AND status = 'invited'
@@ -947,6 +965,34 @@ func (q *Queries) SetMemberRole(ctx context.Context, arg SetMemberRoleParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setTaxDisplay = `-- name: SetTaxDisplay :exec
+UPDATE restaurants SET tax_display = $1, version = version + 1, updated_at = now() WHERE id = $2
+`
+
+type SetTaxDisplayParams struct {
+	TaxDisplay string
+	ID         uuid.UUID
+}
+
+func (q *Queries) SetTaxDisplay(ctx context.Context, arg SetTaxDisplayParams) error {
+	_, err := q.db.Exec(ctx, setTaxDisplay, arg.TaxDisplay, arg.ID)
+	return err
+}
+
+const setUnavailableDefault = `-- name: SetUnavailableDefault :exec
+UPDATE restaurants SET unavailable_default = $1, version = version + 1, updated_at = now() WHERE id = $2
+`
+
+type SetUnavailableDefaultParams struct {
+	UnavailableDefault string
+	ID                 uuid.UUID
+}
+
+func (q *Queries) SetUnavailableDefault(ctx context.Context, arg SetUnavailableDefaultParams) error {
+	_, err := q.db.Exec(ctx, setUnavailableDefault, arg.UnavailableDefault, arg.ID)
+	return err
 }
 
 const slugHistory = `-- name: SlugHistory :many

@@ -595,6 +595,80 @@ var definitions = []Definition{
   }
 }`,
 	},
+	{
+		// doc 09 §4.5: an item's price mode or price entries changed (a
+		// fast-update field). before and after list the entries as
+		// {label, amount_paise}; label is the standard label's code or the
+		// custom text, null for an unlabelled single entry.
+		Name: "item.prices_updated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["before", "after", "price_mode_before", "price_mode_after", "in_published_baseline"],
+  "properties": {
+    "before": {"$ref": "#/$defs/entries"},
+    "after": {"$ref": "#/$defs/entries"},
+    "price_mode_before": {"enum": ["listed", "on_request"]},
+    "price_mode_after": {"enum": ["listed", "on_request"]},
+    "in_published_baseline": {"type": "boolean"}
+  },
+  "$defs": {
+    "entries": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "amount_paise"],
+        "properties": {"label": {"type": ["string", "null"], "maxLength": 30}, "amount_paise": {"type": "integer", "minimum": 1}}
+      }
+    }
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: an item's availability or its unavailable display
+		// rule changed (a rule change has from equal to to). unavailable_display
+		// is the item's own rule, null for the restaurant's default.
+		Name: "item.availability_updated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to", "unavailable_display", "in_published_baseline"],
+  "properties": {
+    "from": {"enum": ["available", "unavailable"]},
+    "to": {"enum": ["available", "unavailable"]},
+    "unavailable_display": {"enum": ["hide", "show_as_unavailable", null]},
+    "in_published_baseline": {"type": "boolean"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: how prices show tax changed (a fast-update field).
+		Name: "restaurant.tax_display_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"enum": ["inclusive", "exclusive", "not_specified"]},
+    "to": {"enum": ["inclusive", "exclusive", "not_specified"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: the restaurant's default for unavailable items changed.
+		Name: "restaurant.unavailable_default_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"enum": ["hide", "show_as_unavailable"]},
+    "to": {"enum": ["hide", "show_as_unavailable"]}
+  }
+}`,
+	},
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's

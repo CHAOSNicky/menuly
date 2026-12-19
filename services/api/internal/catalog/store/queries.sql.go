@@ -99,6 +99,21 @@ func (q *Queries) CountCategoryItems(ctx context.Context, arg CountCategoryItems
 	return count, err
 }
 
+const deletePriceEntry = `-- name: DeletePriceEntry :exec
+DELETE FROM menu_item_price_entries WHERE restaurant_id = $1 AND item_id = $2 AND id = $3
+`
+
+type DeletePriceEntryParams struct {
+	RestaurantID uuid.UUID
+	ItemID       uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) DeletePriceEntry(ctx context.Context, arg DeletePriceEntryParams) error {
+	_, err := q.db.Exec(ctx, deletePriceEntry, arg.RestaurantID, arg.ItemID, arg.ID)
+	return err
+}
+
 const insertCategory = `-- name: InsertCategory :one
 INSERT INTO menu_categories (id, restaurant_id, menu_id, name_en, sort_order, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $6)
@@ -267,6 +282,52 @@ func (q *Queries) ItemForUpdate(ctx context.Context, arg ItemForUpdateParams) (I
 		&i.Version,
 	)
 	return i, err
+}
+
+const listItemPriceEntries = `-- name: ListItemPriceEntries :many
+SELECT id, label_code, label_custom, amount_paise, sort_order
+FROM menu_item_price_entries
+WHERE restaurant_id = $1 AND item_id = $2
+ORDER BY sort_order, id
+`
+
+type ListItemPriceEntriesParams struct {
+	RestaurantID uuid.UUID
+	ItemID       uuid.UUID
+}
+
+type ListItemPriceEntriesRow struct {
+	ID          uuid.UUID
+	LabelCode   pgtype.Text
+	LabelCustom pgtype.Text
+	AmountPaise int64
+	SortOrder   int32
+}
+
+func (q *Queries) ListItemPriceEntries(ctx context.Context, arg ListItemPriceEntriesParams) ([]ListItemPriceEntriesRow, error) {
+	rows, err := q.db.Query(ctx, listItemPriceEntries, arg.RestaurantID, arg.ItemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListItemPriceEntriesRow
+	for rows.Next() {
+		var i ListItemPriceEntriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.LabelCode,
+			&i.LabelCustom,
+			&i.AmountPaise,
+			&i.SortOrder,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listMenuCategories = `-- name: ListMenuCategories :many
@@ -620,6 +681,28 @@ func (q *Queries) SetCategoryVisibility(ctx context.Context, arg SetCategoryVisi
 	return err
 }
 
+const setItemAvailability = `-- name: SetItemAvailability :exec
+UPDATE menu_items SET availability = $1, updated_at = $2, version = version + 1
+WHERE restaurant_id = $3 AND id = $4
+`
+
+type SetItemAvailabilityParams struct {
+	Availability string
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetItemAvailability(ctx context.Context, arg SetItemAvailabilityParams) error {
+	_, err := q.db.Exec(ctx, setItemAvailability,
+		arg.Availability,
+		arg.Now,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
 const setItemOrder = `-- name: SetItemOrder :exec
 UPDATE menu_items SET sort_order = $1, updated_at = $2
 WHERE restaurant_id = $3 AND id = $4
@@ -639,6 +722,101 @@ func (q *Queries) SetItemOrder(ctx context.Context, arg SetItemOrderParams) erro
 		arg.SortOrder,
 		arg.Now,
 		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
+const setItemPriceMode = `-- name: SetItemPriceMode :exec
+UPDATE menu_items SET price_mode = $1, updated_at = $2, version = version + 1
+WHERE restaurant_id = $3 AND id = $4
+`
+
+type SetItemPriceModeParams struct {
+	PriceMode    string
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetItemPriceMode(ctx context.Context, arg SetItemPriceModeParams) error {
+	_, err := q.db.Exec(ctx, setItemPriceMode,
+		arg.PriceMode,
+		arg.Now,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
+const setItemUnavailableDisplay = `-- name: SetItemUnavailableDisplay :exec
+UPDATE menu_items SET unavailable_display = $1, updated_at = $2, version = version + 1
+WHERE restaurant_id = $3 AND id = $4
+`
+
+type SetItemUnavailableDisplayParams struct {
+	UnavailableDisplay pgtype.Text
+	Now                pgtype.Timestamptz
+	RestaurantID       uuid.UUID
+	ID                 uuid.UUID
+}
+
+func (q *Queries) SetItemUnavailableDisplay(ctx context.Context, arg SetItemUnavailableDisplayParams) error {
+	_, err := q.db.Exec(ctx, setItemUnavailableDisplay,
+		arg.UnavailableDisplay,
+		arg.Now,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
+const setItemVisibility = `-- name: SetItemVisibility :exec
+UPDATE menu_items SET visibility = $1, updated_at = $2, version = version + 1
+WHERE restaurant_id = $3 AND id = $4
+`
+
+type SetItemVisibilityParams struct {
+	Visibility   string
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetItemVisibility(ctx context.Context, arg SetItemVisibilityParams) error {
+	_, err := q.db.Exec(ctx, setItemVisibility,
+		arg.Visibility,
+		arg.Now,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
+const updatePriceEntry = `-- name: UpdatePriceEntry :exec
+UPDATE menu_item_price_entries
+SET label_code = $1, label_custom = $2, amount_paise = $3, sort_order = $4
+WHERE restaurant_id = $5 AND item_id = $6 AND id = $7
+`
+
+type UpdatePriceEntryParams struct {
+	LabelCode    pgtype.Text
+	LabelCustom  pgtype.Text
+	AmountPaise  int64
+	SortOrder    int32
+	RestaurantID uuid.UUID
+	ItemID       uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) UpdatePriceEntry(ctx context.Context, arg UpdatePriceEntryParams) error {
+	_, err := q.db.Exec(ctx, updatePriceEntry,
+		arg.LabelCode,
+		arg.LabelCustom,
+		arg.AmountPaise,
+		arg.SortOrder,
+		arg.RestaurantID,
+		arg.ItemID,
 		arg.ID,
 	)
 	return err

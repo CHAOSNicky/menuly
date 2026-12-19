@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -452,4 +454,147 @@ func (h *Handlers) ArchiveItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// UpdatePrices replaces an item's price mode and entries (PUT …/items/{iid}/prices).
+func (h *Handlers) UpdatePrices(w http.ResponseWriter, r *http.Request) {
+	rid, a, ok := actor(w, r)
+	if !ok {
+		return
+	}
+	iid, ok := pathID(w, r, "iid")
+	if !ok {
+		return
+	}
+	var in struct {
+		PriceMode *string `json:"price_mode"`
+		Prices    *[]struct {
+			ID          *uuid.UUID `json:"id"`
+			LabelCode   *string    `json:"label_code"`
+			LabelCustom *string    `json:"label_custom"`
+			AmountPaise int64      `json:"amount_paise"`
+		} `json:"prices"`
+		Version *int32 `json:"version"`
+	}
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.PriceMode == nil || in.Prices == nil || in.Version == nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	entries := make([]PriceEntry, 0, len(*in.Prices))
+	for _, p := range *in.Prices {
+		entries = append(entries, PriceEntry{ID: p.ID, LabelCode: str(p.LabelCode), LabelCustom: str(p.LabelCustom), AmountPaise: p.AmountPaise})
+	}
+	item, err := h.Service.UpdatePrices(r.Context(), rid, iid, a, *in.PriceMode, entries, *in.Version)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	out := toItemJSON(item)
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"version": out.Version, "price_mode": out.PriceMode, "prices": out.Prices})
+}
+
+// versionRequest decodes a body of one string field and a version; field is
+// the JSON name of the string.
+func versionRequest(w http.ResponseWriter, r *http.Request, field string) (value *string, version int32, ok bool) {
+	var raw map[string]json.RawMessage
+	if err := httpx.DecodeJSON(w, r, &raw); err != nil || len(raw) != 2 {
+		httpx.BadRequest(w, r)
+		return nil, 0, false
+	}
+	v, hasValue := raw[field]
+	ver, hasVersion := raw["version"]
+	if !hasValue || !hasVersion || json.Unmarshal(ver, &version) != nil || json.Unmarshal(v, &value) != nil {
+		httpx.BadRequest(w, r)
+		return nil, 0, false
+	}
+	return value, version, true
+}
+
+// setItemField serves the item routes that set one string field with a version.
+func (h *Handlers) setItemField(field string, set func(ctx context.Context, rid, iid uuid.UUID, a Actor, value string, version int32) (int32, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rid, a, ok := actor(w, r)
+		if !ok {
+			return
+		}
+		iid, ok := pathID(w, r, "iid")
+		if !ok {
+			return
+		}
+		value, version, ok := versionRequest(w, r, field)
+		if !ok || value == nil {
+			httpx.BadRequest(w, r)
+			return
+		}
+		v, err := set(r.Context(), rid, iid, a, *value, version)
+		if err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"version": v})
+	}
+}
+
+// SetAvailability is PATCH …/items/{iid}/availability.
+func (h *Handlers) SetAvailability() http.HandlerFunc {
+	return h.setItemField("availability", h.Service.SetAvailability)
+}
+
+// SetItemVisibility is PUT …/items/{iid}/visibility.
+func (h *Handlers) SetItemVisibility() http.HandlerFunc {
+	return h.setItemField("visibility", h.Service.SetItemVisibility)
+}
+
+// SetUnavailableDisplay is PUT …/items/{iid}/unavailable-display; the rule
+// may be null, which follows the restaurant's default.
+func (h *Handlers) SetUnavailableDisplay(w http.ResponseWriter, r *http.Request) {
+	rid, a, ok := actor(w, r)
+	if !ok {
+		return
+	}
+	iid, ok := pathID(w, r, "iid")
+	if !ok {
+		return
+	}
+	rule, version, ok := versionRequest(w, r, "unavailable_display")
+	if !ok {
+		return
+	}
+	v, err := h.Service.SetUnavailableDisplay(r.Context(), rid, iid, a, rule, version)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"version": v})
+}
+
+// setSetting serves the two restaurant-wide menu settings.
+func (h *Handlers) setSetting(field string, set func(ctx context.Context, rid uuid.UUID, a Actor, value string, version int32) (int32, error)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rid, a, ok := actor(w, r)
+		if !ok {
+			return
+		}
+		value, version, ok := versionRequest(w, r, field)
+		if !ok || value == nil {
+			httpx.BadRequest(w, r)
+			return
+		}
+		v, err := set(r.Context(), rid, a, *value, version)
+		if err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"version": v})
+	}
+}
+
+// SetTaxDisplay is PUT …/menu-settings/tax-display.
+func (h *Handlers) SetTaxDisplay() http.HandlerFunc {
+	return h.setSetting("tax_display", h.Service.SetTaxDisplay)
+}
+
+// SetUnavailableDefault is PUT …/menu-settings/unavailable-default.
+func (h *Handlers) SetUnavailableDefault() http.HandlerFunc {
+	return h.setSetting("unavailable_default", h.Service.SetUnavailableDefault)
 }

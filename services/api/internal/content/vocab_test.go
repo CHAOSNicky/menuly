@@ -14,8 +14,8 @@ import (
 
 // TestVocabListsMatch: the Go code lists are the seeded vocabulary terms, so
 // a code the code accepts is a code the database knows; the OpenAPI enums of
-// the dietary classes and the allergen codes are the same sets (the price
-// labels join in T7 Task 5).
+// the dietary classes, the allergen codes and the price labels are the same
+// sets.
 func TestVocabListsMatch(t *testing.T) {
 	d := dbtest.New(t)
 	for kind, goList := range map[string][]string{
@@ -46,6 +46,17 @@ func TestVocabListsMatch(t *testing.T) {
 	}
 	for _, v := range props["allergen_codes"].Value.Items.Value.Enum {
 		allergens = append(allergens, v.(string))
+	}
+	for _, schema := range []string{"PriceEntry", "PriceEntryRequest", "PriceUpdateEntry"} {
+		var labels []string
+		for _, v := range doc.Components.Schemas[schema].Value.Properties["label_code"].Value.Enum {
+			if s, ok := v.(string); ok {
+				labels = append(labels, s)
+			}
+		}
+		if got := slices.Sorted(slices.Values(labels)); !slices.Equal(got, slices.Sorted(slices.Values(catalog.PriceLabelCodes))) {
+			t.Errorf("%s.label_code: OpenAPI enum %v, Go list %v", schema, got, catalog.PriceLabelCodes)
+		}
 	}
 	if got := slices.Sorted(slices.Values(dietary)); !slices.Equal(got, slices.Sorted(slices.Values(content.DietaryClasses))) {
 		t.Errorf("dietary_class: OpenAPI enum %v, Go list %v", got, content.DietaryClasses)

@@ -68,6 +68,11 @@ func TestRegisteredEvents(t *testing.T) {
 		"revision.created":            ClassAudit,
 		"revision.saved":              ClassAudit,
 		"revision.allergen_state_set": ClassAudit,
+		// T7 Task 5 (doc 09 §4.5)
+		"item.prices_updated":                    ClassAudit,
+		"item.availability_updated":              ClassAudit,
+		"restaurant.tax_display_changed":         ClassAudit,
+		"restaurant.unavailable_default_changed": ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

@@ -1478,6 +1478,316 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/items/{iid}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace an item's prices
+         * @description A fast-update field (D-44, D-63). An entry with an `id` of this item is updated in place and keeps the ID; an entry
+         *     without one is new; a stored entry that is not listed is deleted. An `id` that is not this item's is
+         *     `prices[i].id: entry_unknown`. `listed` has 1 to 6 entries, `on_request` none; with two or more entries each
+         *     needs a label. A request that changes nothing returns the item as it is. The item's draft is not touched.
+         *     Needs ``catalog.price.update` (every role)`.
+         */
+        put: operations["putItemPrices"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/items/{iid}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mark an item available or unavailable
+         * @description A fast-update field. A value the item already has changes nothing.
+         *     Needs ``catalog.availability.update` (every role)`.
+         */
+        patch: operations["patchItemAvailability"];
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/items/{iid}/unavailable-display": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set what an unavailable item does
+         * @description `hide`, `show_as_unavailable`, or `null` to follow the restaurant's default (`unavailable_default`).
+         *     Needs ``catalog.unavailable_rule.update` (every role)`.
+         */
+        put: operations["putItemUnavailableDisplay"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/items/{iid}/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hide or show an item
+         * @description A fast-update field and the restaurant's emergency path (D-94). Not for Staff.
+         *     Needs ``catalog.visibility.update` (Owner, Manager)`.
+         */
+        put: operations["putItemVisibility"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/menu-settings/tax-display": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set how prices show tax
+         * @description A fast-update field (D-44). `version` is the restaurant's, as the menu read's `settings.version` shows it.
+         *     Needs ``catalog.tax_display.update` (Owner, Manager)`.
+         */
+        put: operations["putTaxDisplay"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/menu-settings/unavailable-default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set what unavailable items do by default
+         * @description The restaurant's default of the item rule. `version` is the restaurant's.
+         *     Needs ``catalog.unavailable_rule.update` (every role)`.
+         */
+        put: operations["putUnavailableDefault"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/items/{iid}/prices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace an item's prices
+         * @description A fast-update field (D-44, D-63). An entry with an `id` of this item is updated in place and keeps the ID; an entry
+         *     without one is new; a stored entry that is not listed is deleted. An `id` that is not this item's is
+         *     `prices[i].id: entry_unknown`. `listed` has 1 to 6 entries, `on_request` none; with two or more entries each
+         *     needs a label. A request that changes nothing returns the item as it is. The item's draft is not touched.
+         *     Needs `restaurants.price.update`.
+         */
+        put: operations["putAdminItemPrices"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/items/{iid}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mark an item available or unavailable
+         * @description A fast-update field. A value the item already has changes nothing.
+         *     Needs `restaurants.availability.update`.
+         */
+        patch: operations["patchAdminItemAvailability"];
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/items/{iid}/unavailable-display": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set what an unavailable item does
+         * @description `hide`, `show_as_unavailable`, or `null` to follow the restaurant's default (`unavailable_default`).
+         *     Needs `restaurants.unavailable_rule.update`.
+         */
+        put: operations["putAdminItemUnavailableDisplay"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/items/{iid}/visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Hide or show an item
+         * @description A fast-update field and the restaurant's emergency path (D-94). Not for Staff.
+         *     Needs `restaurants.visibility.update`.
+         */
+        put: operations["putAdminItemVisibility"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/menu-settings/tax-display": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set how prices show tax
+         * @description A fast-update field (D-44). `version` is the restaurant's, as the menu read's `settings.version` shows it.
+         *     Needs `restaurants.tax_display.update`.
+         */
+        put: operations["putAdminTaxDisplay"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/menu-settings/unavailable-default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set what unavailable items do by default
+         * @description The restaurant's default of the item rule. `version` is the restaurant's.
+         *     Needs `restaurants.unavailable_rule.update`.
+         */
+        put: operations["putAdminUnavailableDefault"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1886,7 +2196,8 @@ export interface components {
         PriceEntry: {
             /** Format: uuid */
             id: string;
-            label_code: string | null;
+            /** @enum {string|null} */
+            label_code: "half" | "full" | "regular" | "large" | "plate" | "single" | "double" | null;
             label_custom: string | null;
             amount_paise: number;
         };
@@ -1977,7 +2288,8 @@ export interface components {
             };
         };
         PriceEntryRequest: {
-            label_code?: string | null;
+            /** @enum {string|null} */
+            label_code?: "half" | "full" | "regular" | "large" | "plate" | "single" | "double" | null;
             label_custom?: string | null;
             amount_paise: number;
         };
@@ -2004,6 +2316,46 @@ export interface components {
             draft_id?: string | null;
             version?: number | null;
             content: components["schemas"]["ItemContentRequest"];
+        };
+        PriceUpdateEntry: {
+            /** Format: uuid */
+            id?: string | null;
+            /** @enum {string|null} */
+            label_code?: "half" | "full" | "regular" | "large" | "plate" | "single" | "double" | null;
+            label_custom?: string | null;
+            amount_paise: number;
+        };
+        PriceUpdateRequest: {
+            /** @enum {string} */
+            price_mode: "listed" | "on_request";
+            prices: components["schemas"]["PriceUpdateEntry"][];
+            version: number;
+        };
+        PriceUpdateResult: {
+            version: number;
+            /** @enum {string} */
+            price_mode: "listed" | "on_request";
+            prices: components["schemas"]["PriceEntry"][];
+        };
+        AvailabilityRequest: {
+            /** @enum {string} */
+            availability: "available" | "unavailable";
+            version: number;
+        };
+        UnavailableDisplayRequest: {
+            /** @enum {string|null} */
+            unavailable_display: "hide" | "show_as_unavailable" | null;
+            version: number;
+        };
+        TaxDisplayRequest: {
+            /** @enum {string} */
+            tax_display: "inclusive" | "exclusive" | "not_specified";
+            version: number;
+        };
+        UnavailableDefaultRequest: {
+            /** @enum {string} */
+            unavailable_default: "hide" | "show_as_unavailable";
+            version: number;
         };
     };
     responses: {
@@ -4527,6 +4879,454 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Draft"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putItemPrices: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The prices and the item's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceUpdateResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    patchItemAvailability: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvailabilityRequest"];
+            };
+        };
+        responses: {
+            /** @description The item's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putItemUnavailableDisplay: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnavailableDisplayRequest"];
+            };
+        };
+        responses: {
+            /** @description The item's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putItemVisibility: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryVisibilityRequest"];
+            };
+        };
+        responses: {
+            /** @description The item's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putTaxDisplay: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxDisplayRequest"];
+            };
+        };
+        responses: {
+            /** @description The restaurant's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putUnavailableDefault: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnavailableDefaultRequest"];
+            };
+        };
+        responses: {
+            /** @description The restaurant's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putAdminItemPrices: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description The prices and the item's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceUpdateResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    patchAdminItemAvailability: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvailabilityRequest"];
+            };
+        };
+        responses: {
+            /** @description The item's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putAdminItemUnavailableDisplay: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnavailableDisplayRequest"];
+            };
+        };
+        responses: {
+            /** @description The item's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putAdminItemVisibility: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryVisibilityRequest"];
+            };
+        };
+        responses: {
+            /** @description The item's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putAdminTaxDisplay: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxDisplayRequest"];
+            };
+        };
+        responses: {
+            /** @description The restaurant's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putAdminUnavailableDefault: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UnavailableDefaultRequest"];
+            };
+        };
+        responses: {
+            /** @description The restaurant's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
                 };
             };
             400: components["responses"]["BadRequest"];

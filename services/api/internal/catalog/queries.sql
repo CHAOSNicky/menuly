@@ -127,3 +127,33 @@ WHERE restaurant_id = @restaurant_id AND id = @id;
 UPDATE menu_items
 SET archived_at = @now, updated_at = @now, version = version + 1
 WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: ListItemPriceEntries :many
+SELECT id, label_code, label_custom, amount_paise, sort_order
+FROM menu_item_price_entries
+WHERE restaurant_id = @restaurant_id AND item_id = @item_id
+ORDER BY sort_order, id;
+
+-- name: UpdatePriceEntry :exec
+UPDATE menu_item_price_entries
+SET label_code = @label_code, label_custom = @label_custom, amount_paise = @amount_paise, sort_order = @sort_order
+WHERE restaurant_id = @restaurant_id AND item_id = @item_id AND id = @id;
+
+-- name: DeletePriceEntry :exec
+DELETE FROM menu_item_price_entries WHERE restaurant_id = @restaurant_id AND item_id = @item_id AND id = @id;
+
+-- name: SetItemPriceMode :exec
+UPDATE menu_items SET price_mode = @price_mode, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: SetItemAvailability :exec
+UPDATE menu_items SET availability = @availability, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: SetItemUnavailableDisplay :exec
+UPDATE menu_items SET unavailable_display = @unavailable_display, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: SetItemVisibility :exec
+UPDATE menu_items SET visibility = @visibility, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;

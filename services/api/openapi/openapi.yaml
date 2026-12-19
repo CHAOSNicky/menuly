@@ -2569,6 +2569,488 @@ paths:
           $ref: "#/components/responses/CatalogConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/items/{iid}/prices:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ItemID"
+    put:
+      operationId: putItemPrices
+      summary: Replace an item's prices
+      description: |
+        A fast-update field (D-44, D-63). An entry with an `id` of this item is updated in place and keeps the ID; an entry
+        without one is new; a stored entry that is not listed is deleted. An `id` that is not this item's is
+        `prices[i].id: entry_unknown`. `listed` has 1 to 6 entries, `on_request` none; with two or more entries each
+        needs a label. A request that changes nothing returns the item as it is. The item's draft is not touched.
+        Needs ``catalog.price.update` (every role)`.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PriceUpdateRequest"
+      responses:
+        "200":
+          description: The prices and the item's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriceUpdateResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/items/{iid}/availability:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ItemID"
+    patch:
+      operationId: patchItemAvailability
+      summary: Mark an item available or unavailable
+      description: |
+        A fast-update field. A value the item already has changes nothing.
+        Needs ``catalog.availability.update` (every role)`.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AvailabilityRequest"
+      responses:
+        "200":
+          description: The item's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/items/{iid}/unavailable-display:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ItemID"
+    put:
+      operationId: putItemUnavailableDisplay
+      summary: Set what an unavailable item does
+      description: |
+        `hide`, `show_as_unavailable`, or `null` to follow the restaurant's default (`unavailable_default`).
+        Needs ``catalog.unavailable_rule.update` (every role)`.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnavailableDisplayRequest"
+      responses:
+        "200":
+          description: The item's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/items/{iid}/visibility:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ItemID"
+    put:
+      operationId: putItemVisibility
+      summary: Hide or show an item
+      description: |
+        A fast-update field and the restaurant's emergency path (D-94). Not for Staff.
+        Needs ``catalog.visibility.update` (Owner, Manager)`.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryVisibilityRequest"
+      responses:
+        "200":
+          description: The item's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/menu-settings/tax-display:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    put:
+      operationId: putTaxDisplay
+      summary: Set how prices show tax
+      description: |
+        A fast-update field (D-44). `version` is the restaurant's, as the menu read's `settings.version` shows it.
+        Needs ``catalog.tax_display.update` (Owner, Manager)`.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaxDisplayRequest"
+      responses:
+        "200":
+          description: The restaurant's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/menu-settings/unavailable-default:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    put:
+      operationId: putUnavailableDefault
+      summary: Set what unavailable items do by default
+      description: |
+        The restaurant's default of the item rule. `version` is the restaurant's.
+        Needs ``catalog.unavailable_rule.update` (every role)`.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnavailableDefaultRequest"
+      responses:
+        "200":
+          description: The restaurant's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/items/{iid}/prices:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ItemID"
+    put:
+      operationId: putAdminItemPrices
+      summary: Replace an item's prices
+      description: |
+        A fast-update field (D-44, D-63). An entry with an `id` of this item is updated in place and keeps the ID; an entry
+        without one is new; a stored entry that is not listed is deleted. An `id` that is not this item's is
+        `prices[i].id: entry_unknown`. `listed` has 1 to 6 entries, `on_request` none; with two or more entries each
+        needs a label. A request that changes nothing returns the item as it is. The item's draft is not touched.
+        Needs `restaurants.price.update`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PriceUpdateRequest"
+      responses:
+        "200":
+          description: The prices and the item's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriceUpdateResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/items/{iid}/availability:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ItemID"
+    patch:
+      operationId: patchAdminItemAvailability
+      summary: Mark an item available or unavailable
+      description: |
+        A fast-update field. A value the item already has changes nothing.
+        Needs `restaurants.availability.update`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AvailabilityRequest"
+      responses:
+        "200":
+          description: The item's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/items/{iid}/unavailable-display:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ItemID"
+    put:
+      operationId: putAdminItemUnavailableDisplay
+      summary: Set what an unavailable item does
+      description: |
+        `hide`, `show_as_unavailable`, or `null` to follow the restaurant's default (`unavailable_default`).
+        Needs `restaurants.unavailable_rule.update`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnavailableDisplayRequest"
+      responses:
+        "200":
+          description: The item's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/items/{iid}/visibility:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ItemID"
+    put:
+      operationId: putAdminItemVisibility
+      summary: Hide or show an item
+      description: |
+        A fast-update field and the restaurant's emergency path (D-94). Not for Staff.
+        Needs `restaurants.visibility.update`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CategoryVisibilityRequest"
+      responses:
+        "200":
+          description: The item's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/menu-settings/tax-display:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    put:
+      operationId: putAdminTaxDisplay
+      summary: Set how prices show tax
+      description: |
+        A fast-update field (D-44). `version` is the restaurant's, as the menu read's `settings.version` shows it.
+        Needs `restaurants.tax_display.update`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaxDisplayRequest"
+      responses:
+        "200":
+          description: The restaurant's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/menu-settings/unavailable-default:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    put:
+      operationId: putAdminUnavailableDefault
+      summary: Set what unavailable items do by default
+      description: |
+        The restaurant's default of the item rule. `version` is the restaurant's.
+        Needs `restaurants.unavailable_rule.update`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnavailableDefaultRequest"
+      responses:
+        "200":
+          description: The restaurant's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
 components:
   securitySchemes:
     appSession:
@@ -3575,6 +4057,7 @@ components:
           format: uuid
         label_code:
           type: [string, "null"]
+          enum: [half, full, regular, large, plate, single, double, null]
         label_custom:
           type: [string, "null"]
         amount_paise:
@@ -3754,6 +4237,7 @@ components:
       properties:
         label_code:
           type: [string, "null"]
+          enum: [half, full, regular, large, plate, single, double, null]
         label_custom:
           type: [string, "null"]
         amount_paise:
@@ -3801,3 +4285,87 @@ components:
           type: [integer, "null"]
         content:
           $ref: "#/components/schemas/ItemContentRequest"
+
+    PriceUpdateEntry:
+      type: object
+      additionalProperties: false
+      required: [amount_paise]
+      properties:
+        id:
+          type: [string, "null"]
+          format: uuid
+        label_code:
+          type: [string, "null"]
+          enum: [half, full, regular, large, plate, single, double, null]
+        label_custom:
+          type: [string, "null"]
+        amount_paise:
+          type: integer
+    PriceUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [price_mode, prices, version]
+      properties:
+        price_mode:
+          type: string
+          enum: [listed, on_request]
+        prices:
+          type: array
+          items:
+            $ref: "#/components/schemas/PriceUpdateEntry"
+        version:
+          type: integer
+    PriceUpdateResult:
+      type: object
+      additionalProperties: false
+      required: [version, price_mode, prices]
+      properties:
+        version:
+          type: integer
+        price_mode:
+          type: string
+          enum: [listed, on_request]
+        prices:
+          type: array
+          items:
+            $ref: "#/components/schemas/PriceEntry"
+    AvailabilityRequest:
+      type: object
+      additionalProperties: false
+      required: [availability, version]
+      properties:
+        availability:
+          type: string
+          enum: [available, unavailable]
+        version:
+          type: integer
+    UnavailableDisplayRequest:
+      type: object
+      additionalProperties: false
+      required: [unavailable_display, version]
+      properties:
+        unavailable_display:
+          type: [string, "null"]
+          enum: [hide, show_as_unavailable, null]
+        version:
+          type: integer
+    TaxDisplayRequest:
+      type: object
+      additionalProperties: false
+      required: [tax_display, version]
+      properties:
+        tax_display:
+          type: string
+          enum: [inclusive, exclusive, not_specified]
+        version:
+          type: integer
+    UnavailableDefaultRequest:
+      type: object
+      additionalProperties: false
+      required: [unavailable_default, version]
+      properties:
+        unavailable_default:
+          type: string
+          enum: [hide, show_as_unavailable]
+        version:
+          type: integer
