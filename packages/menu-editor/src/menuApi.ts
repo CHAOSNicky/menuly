@@ -14,6 +14,9 @@ export type AllergenCode = ItemContent["allergen_codes"][number];
 export type DietaryClass = NonNullable<ItemContent["dietary_class"]>;
 export type AllergenState = ItemContent["allergen_state"];
 export type MenuApiKind = "restaurant" | "admin";
+export type MenuSettingsValue = components["schemas"]["MenuSettings"];
+export type TaxDisplay = MenuSettingsValue["tax_display"];
+export type UnavailableRule = MenuSettingsValue["unavailable_default"];
 
 // The standard price labels and allergen groups, in the order the screens list them. The
 // API contract holds the same sets (the Go test TestVocabListsMatch compares them).
@@ -124,6 +127,82 @@ export function menuApi(client: ApiClient, api: MenuApiKind, rid: string) {
               body,
             })
           : await client.POST("/api/restaurants/{rid}/items/{iid}/revisions", { params, body }),
+      );
+    },
+    setAvailability: async (
+      iid: string,
+      availability: "available" | "unavailable",
+      version: number,
+    ) => {
+      const params = { path: { rid, iid } };
+      const body = { availability, version };
+      return outcome(
+        admin
+          ? await client.PATCH("/api/admin/restaurants/{rid}/items/{iid}/availability", {
+              params,
+              body,
+            })
+          : await client.PATCH("/api/restaurants/{rid}/items/{iid}/availability", { params, body }),
+      );
+    },
+    // `null` follows the restaurant's default.
+    setUnavailableDisplay: async (
+      iid: string,
+      unavailableDisplay: "hide" | "show_as_unavailable" | null,
+      version: number,
+    ) => {
+      const params = { path: { rid, iid } };
+      const body = { unavailable_display: unavailableDisplay, version };
+      return outcome(
+        admin
+          ? await client.PUT("/api/admin/restaurants/{rid}/items/{iid}/unavailable-display", {
+              params,
+              body,
+            })
+          : await client.PUT("/api/restaurants/{rid}/items/{iid}/unavailable-display", {
+              params,
+              body,
+            }),
+      );
+    },
+    setItemVisibility: async (iid: string, visibility: "visible" | "hidden", version: number) => {
+      const params = { path: { rid, iid } };
+      const body = { visibility, version };
+      return outcome(
+        admin
+          ? await client.PUT("/api/admin/restaurants/{rid}/items/{iid}/visibility", {
+              params,
+              body,
+            })
+          : await client.PUT("/api/restaurants/{rid}/items/{iid}/visibility", { params, body }),
+      );
+    },
+    setTaxDisplay: async (taxDisplay: TaxDisplay, version: number) => {
+      const body = { tax_display: taxDisplay, version };
+      return outcome(
+        admin
+          ? await client.PUT("/api/admin/restaurants/{rid}/menu-settings/tax-display", {
+              params: { path },
+              body,
+            })
+          : await client.PUT("/api/restaurants/{rid}/menu-settings/tax-display", {
+              params: { path },
+              body,
+            }),
+      );
+    },
+    setUnavailableDefault: async (value: UnavailableRule, version: number) => {
+      const body = { unavailable_default: value, version };
+      return outcome(
+        admin
+          ? await client.PUT("/api/admin/restaurants/{rid}/menu-settings/unavailable-default", {
+              params: { path },
+              body,
+            })
+          : await client.PUT("/api/restaurants/{rid}/menu-settings/unavailable-default", {
+              params: { path },
+              body,
+            }),
       );
     },
     putPrices: async (iid: string, body: PriceUpdateRequest) => {

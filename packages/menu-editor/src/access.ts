@@ -9,6 +9,9 @@ const ACTIONS = {
   visibility: ["catalog.visibility.update", "restaurants.visibility.update"],
   draft: ["content.draft.edit", "restaurants.draft.edit"],
   price: ["catalog.price.update", "restaurants.price.update"],
+  availability: ["catalog.availability.update", "restaurants.availability.update"],
+  rule: ["catalog.unavailable_rule.update", "restaurants.unavailable_rule.update"],
+  tax: ["catalog.tax_display.update", "restaurants.tax_display.update"],
 } as const;
 
 export type Action = keyof typeof ACTIONS;

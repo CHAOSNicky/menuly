@@ -1,0 +1,169 @@
+import { useId, useState } from "react";
+import { useT } from "@menuly/i18n";
+import type { MessageKey } from "@menuly/i18n";
+import { useAuth } from "@menuly/auth-ui";
+import { menuApi } from "./menuApi";
+import type { MenuApiKind, MenuSettingsValue, TaxDisplay, UnavailableRule } from "./menuApi";
+import { useCan } from "./access";
+import { useMenu } from "./useMenu";
+import { LoadGate } from "./LoadGate";
+
+const TAX: TaxDisplay[] = ["inclusive", "exclusive", "not_specified"];
+const RULES: UnavailableRule[] = ["hide", "show_as_unavailable"];
+
+type Notice = { kind: "saved" } | { kind: "error"; key: MessageKey } | null;
+
+// The restaurant's two menu settings (FR-4.5, D-44): how prices show tax, and what an
+// unavailable item does unless it has its own rule. Each is saved on its own, guarded by the
+// restaurant's version; a control appears only for the person who holds its capability.
+export function MenuSettings({ rid, api }: { rid: string; api: MenuApiKind }) {
+  const t = useT();
+  const { load, reload, retry } = useMenu(api, rid);
+  return (
+    <div className="menu-screen">
+      <h2>{t("settings.title")}</h2>
+      <LoadGate load={load} retry={retry}>
+        {(menu) => <SettingsForm rid={rid} api={api} settings={menu.settings} reload={reload} />}
+      </LoadGate>
+    </div>
+  );
+}
+
+function SettingsForm({
+  rid,
+  api,
+  settings,
+  reload,
+}: {
+  rid: string;
+  api: MenuApiKind;
+  settings: MenuSettingsValue;
+  reload: () => void;
+}) {
+  const t = useT();
+  const { client } = useAuth();
+  const can = useCan(api, rid);
+  const calls = menuApi(client, api, rid);
+  const group = useId();
+  // What the person chose, until it is saved or the server's values come back after a 409.
+  const [taxChoice, setTax] = useState<TaxDisplay | null>(null);
+  const [ruleChoice, setRule] = useState<UnavailableRule | null>(null);
+  const tax = taxChoice ?? settings.tax_display;
+  const rule = ruleChoice ?? settings.unavailable_default;
+  const [tell, setTell] = useState<{ tax: Notice; rule: Notice }>({ tax: null, rule: null });
+  const [busy, setBusy] = useState(false);
+  // The restaurant's version guards both settings: a save raises it, and the next save must
+  // carry the raised one even before the menu is read again. Versions only grow.
+  const [known, setKnown] = useState(0);
+  const version = Math.max(known, settings.version);
+
+  async function save(
+    which: "tax" | "rule",
+    change: () => Promise<{ ok: boolean; status: number; data?: { version: number } | undefined }>,
+  ) {
+    setBusy(true);
+    setTell({ tax: null, rule: null });
+    try {
+      const result = await change();
+      if (result.ok) {
+        if (result.data) setKnown(result.data.version);
+        setTell({ tax: null, rule: null, [which]: { kind: "saved" } });
+        reload();
+      } else {
+        const key: MessageKey =
+          result.status === 409
+            ? "settings.error.version_conflict"
+            : result.status === 403
+              ? "quick.error.forbidden"
+              : "auth.error.generic";
+        setTell({ tax: null, rule: null, [which]: { kind: "error", key } });
+        if (result.status === 409) {
+          // The other editor's values replace what was chosen.
+          setTax(null);
+          setRule(null);
+          reload();
+        }
+      }
+    } catch {
+      setTell({ tax: null, rule: null, [which]: { kind: "error", key: "auth.error.generic" } });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const notice = (n: Notice, savedKey: MessageKey) =>
+    n === null ? null : n.kind === "saved" ? (
+      <p role="status" className="shell-ok">
+        {t(savedKey)}
+      </p>
+    ) : (
+      <p role="alert" className="auth-error">
+        {t(n.key)}
+      </p>
+    );
+
+  return (
+    <div className="menu-settings">
+      {can("tax") ? (
+        <fieldset className="menu-prices">
+          <legend>{t("settings.tax.legend")}</legend>
+          {TAX.map((value) => (
+            <label key={value} className="menu-choice">
+              <input
+                type="radio"
+                name={`${group}-tax`}
+                checked={tax === value}
+                onChange={() => setTax(value)}
+              />
+              {t(`settings.tax.${value}` as MessageKey)}
+            </label>
+          ))}
+          {notice(tell.tax, "settings.tax.saved")}
+          <button
+            type="button"
+            className="auth-primary"
+            disabled={busy}
+            onClick={() => void save("tax", () => calls.setTaxDisplay(tax, version))}
+          >
+            {t("settings.tax.save")}
+          </button>
+        </fieldset>
+      ) : (
+        <dl className="menu-readonly">
+          <dt>{t("settings.tax.legend")}</dt>
+          <dd>{t(`settings.tax.${settings.tax_display}` as MessageKey)}</dd>
+        </dl>
+      )}
+      {can("rule") ? (
+        <fieldset className="menu-prices">
+          <legend>{t("settings.default.legend")}</legend>
+          {RULES.map((value) => (
+            <label key={value} className="menu-choice">
+              <input
+                type="radio"
+                name={`${group}-rule`}
+                checked={rule === value}
+                onChange={() => setRule(value)}
+              />
+              {t(`rule.${value}` as MessageKey)}
+            </label>
+          ))}
+          {notice(tell.rule, "settings.default.saved")}
+          <button
+            type="button"
+            className="auth-primary"
+            disabled={busy}
+            onClick={() => void save("rule", () => calls.setUnavailableDefault(rule, version))}
+          >
+            {t("settings.default.save")}
+          </button>
+        </fieldset>
+      ) : (
+        <dl className="menu-readonly">
+          <dt>{t("settings.default.legend")}</dt>
+          <dd>{t(`rule.${settings.unavailable_default}` as MessageKey)}</dd>
+        </dl>
+      )}
+    </div>
+  );
+}

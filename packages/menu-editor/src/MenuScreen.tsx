@@ -4,26 +4,13 @@ import { Link } from "react-router";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { Field, useAuth } from "@menuly/auth-ui";
-import { formatRupees } from "./rupees";
+import { PriceLine } from "./PriceLine";
 import { menuApi } from "./menuApi";
-import type { MenuApiKind, MenuCategory, MenuItem } from "./menuApi";
+import type { MenuApiKind, MenuCategory } from "./menuApi";
 import { useCan } from "./access";
 import { useMenu } from "./useMenu";
 
 type Editing = { kind: "add" } | { kind: "rename"; cid: string; name: string } | null;
-
-// The prices of an item as one line: "₹60 Half · ₹100 Full".
-function PriceLine({ item }: { item: MenuItem }) {
-  const t = useT();
-  if (item.price_mode === "on_request") return <span>{t("menu.item.price_on_request")}</span>;
-  const text = item.prices
-    .map((p) => {
-      const label = p.label_code ? t(`label.${p.label_code}` as MessageKey) : p.label_custom;
-      return label ? `${formatRupees(p.amount_paise)} ${label}` : formatRupees(p.amount_paise);
-    })
-    .join(" · ");
-  return <span>{text}</span>;
-}
 
 // The menu: categories in order, each with its items and prices (FR-4.1 to FR-4.4). The
 // structure controls follow the capabilities of the person; the server checks every request.
