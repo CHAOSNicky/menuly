@@ -84,7 +84,7 @@ function QuickRow({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [saved, setSaved] = useState(false);
-  const name = item.draft?.content.name_en || t("menu.item.untitled");
+  const name = item.name || t("menu.item.untitled");
   const vars = { name };
   const unavailable = item.availability === "unavailable";
   const hidden = item.visibility === "hidden";

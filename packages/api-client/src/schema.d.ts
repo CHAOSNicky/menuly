@@ -922,7 +922,7 @@ export interface paths {
          * Read the menu
          * @description The restaurant's settings and its unarchived categories in order, each with its unarchived items,
          *     their price entries and fast-update fields. A restaurant without a menu reads as an empty one.
-         *     The open drafts come only with `content.draft.edit` (Owner, Manager); every other role reads `draft: null`.
+         *     Each item carries its `name` for every role. The open drafts come only with `content.draft.edit` (Owner, Manager); every other role reads `draft: null`.
          *     Needs ``dashboard.view` (every role).`.
          */
         get: operations["getMenu"];
@@ -1076,7 +1076,7 @@ export interface paths {
          * Read the menu
          * @description The restaurant's settings and its unarchived categories in order, each with its unarchived items,
          *     their price entries and fast-update fields. A restaurant without a menu reads as an empty one.
-         *     The open drafts come only with `restaurants.draft.edit`; every other role reads `draft: null`.
+         *     Each item carries its `name` for every role. The open drafts come only with `restaurants.draft.edit`; every other role reads `draft: null`.
          *     Needs `restaurants.access_all`.
          */
         get: operations["getAdminMenu"];
@@ -2222,6 +2222,8 @@ export interface components {
             /** @enum {string} */
             visibility: "visible" | "hidden";
             version: number;
+            /** @description The item's name from its open draft, for every role; `null` without a draft. The rest of the draft is `draft`. */
+            name: string | null;
             /** @description The item's open draft of its governed content, or `null` without one or for a role that does not edit drafts. */
             draft: components["schemas"]["Draft"] | null;
         };

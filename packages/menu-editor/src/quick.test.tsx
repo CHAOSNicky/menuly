@@ -262,12 +262,11 @@ describe("quick screen", () => {
   });
 
   it("Staff see no visibility control", async () => {
-    // Staff read the menu without drafts: the live fields only.
+    // Staff read the menu without drafts: the live fields and each item's name.
     quick({ [`GET ${base}/menu`]: { body: menuWithoutDrafts() } }, STAFF_CAPS);
-    expect(await screen.findAllByRole("switch", { name: "Available: Untitled item" })).toHaveLength(
-      3,
-    );
-    expect(screen.getAllByRole("button", { name: "Edit prices: Untitled item" })).toHaveLength(3);
+    expect(await screen.findByRole("switch", { name: "Available: Masala Dosa" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Edit prices: Masala Dosa" })).toBeDefined();
+    expect(screen.queryByText("Untitled item")).toBeNull();
     expect(screen.queryByRole("button", { name: /^Hide / })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Show / })).toBeNull();
     // No menu editor controls either: no links to the item form, no structure buttons.
@@ -275,6 +274,13 @@ describe("quick screen", () => {
     expect(screen.queryByRole("button", { name: "Add category" })).toBeNull();
     // The prices are still there to read and to change.
     expect(screen.getByText("₹60 Half · ₹100 Full")).toBeDefined();
+  });
+
+  it("an item without a name reads as untitled", async () => {
+    const m = menuWithoutDrafts();
+    (m.categories[1]?.items[0] as { name: string | null }).name = null;
+    quick({ [`GET ${base}/menu`]: { body: m } }, STAFF_CAPS);
+    expect(await screen.findByRole("switch", { name: "Available: Untitled item" })).toBeDefined();
   });
 
   it("a role without the capability gets no switch, rule or price button", async () => {

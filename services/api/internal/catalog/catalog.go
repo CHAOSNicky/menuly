@@ -150,7 +150,8 @@ type MenuItem struct {
 	UnavailableDisplay *string // nil: the restaurant's default
 	Visibility         string
 	Version            int32
-	Draft              *content.Draft // the open draft of the governed content, nil without one
+	Name               *string        // the name in the open draft, for every role; nil without a draft
+	Draft              *content.Draft // the open draft of the governed content, nil without one or for a role that does not edit drafts
 }
 
 // Menu reads the menu of restaurant rid in five queries (settings,
@@ -176,13 +177,11 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts b
 		if err != nil {
 			return fmt.Errorf("list price entries: %w", err)
 		}
-		// The drafts are governed content with allergen data: only a person who edits
-		// drafts gets them, and the query is not run for anyone else.
-		var drafts map[uuid.UUID]content.Draft
-		if withDrafts {
-			if drafts, err = content.OpenDrafts(ctx, tx, rid); err != nil {
-				return err
-			}
+		// The drafts are governed content with allergen data: every role reads an item's name
+		// (the quick screen needs it), only a person who edits drafts gets the draft itself.
+		drafts, err := content.OpenDrafts(ctx, tx, rid)
+		if err != nil {
+			return err
 		}
 		prices := map[uuid.UUID][]PriceEntry{}
 		for _, e := range entries {
@@ -208,7 +207,11 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts b
 				it.Prices = []PriceEntry{}
 			}
 			if d, ok := drafts[i.ID]; ok {
-				it.Draft = &d
+				name := d.Content.NameEN
+				it.Name = &name
+				if withDrafts {
+					it.Draft = &d
+				}
 			}
 			byCategory[i.CategoryID] = append(byCategory[i.CategoryID], it)
 		}

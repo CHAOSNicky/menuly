@@ -290,7 +290,7 @@ function CategorySection({
       {category.items.length === 0 ? <p className="auth-hint">{t("menu.item.none")}</p> : null}
       <ul className="menu-items">
         {category.items.map((item) => {
-          const itemName = item.draft?.content.name_en || t("menu.item.untitled");
+          const itemName = item.name || t("menu.item.untitled");
           return (
             <li key={item.id} className="menu-item">
               {can("draft") ? (

@@ -636,7 +636,7 @@ func TestMenuReadQueryCount(t *testing.T) {
 
 // Drafts are governed content with allergen data, so the menu read carries them only
 // for people who edit drafts (founder, 2026-12-19): Owner, Manager and the team members
-// who hold restaurants.draft.edit. Staff and Support get the live fields only.
+// who hold restaurants.draft.edit. Staff and Support get the live fields and the name.
 func TestMenuReadCarriesDraftsOnlyForDraftEditors(t *testing.T) {
 	e := newEnv(t)
 	menu := e.seedMenu(restA)
@@ -655,6 +655,10 @@ func TestMenuReadCarriesDraftsOnlyForDraftEditors(t *testing.T) {
 		item := items[0].(map[string]any)
 		if item["price_mode"] != "listed" || len(item["prices"].([]any)) != 2 || item["availability"] != "available" {
 			t.Errorf("%s: the live fields are missing: %v", name, item)
+		}
+		// Every role reads the item's name; the rest of a draft stays with the editors.
+		if item["name"] != "Masala Dosa" {
+			t.Errorf("%s: name %v, want Masala Dosa", name, item["name"])
 		}
 		return item["draft"]
 	}

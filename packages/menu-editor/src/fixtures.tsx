@@ -74,6 +74,7 @@ function menuItem(
     unavailable_display: null,
     visibility: "visible",
     version: 1,
+    name,
     draft: draft(name, content),
     ...over,
   };
@@ -121,7 +122,8 @@ export function menu(over: Record<string, unknown> = {}) {
   };
 }
 
-// The menu read of a role that does not edit drafts (Staff, Support): every `draft` is null.
+// The menu read of a role that does not edit drafts (Staff, Support): every `draft` is null,
+// the item's `name` is still there.
 export function menuWithoutDrafts() {
   const m = menu();
   for (const category of m.categories) {

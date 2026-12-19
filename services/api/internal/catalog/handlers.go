@@ -60,6 +60,7 @@ type itemJSON struct {
 	UnavailableDisplay *string          `json:"unavailable_display"`
 	Visibility         string           `json:"visibility"`
 	Version            int32            `json:"version"`
+	Name               *string          `json:"name"`
 	Draft              *draftJSON       `json:"draft"`
 }
 
@@ -108,9 +109,13 @@ func toItemJSON(i MenuItem) itemJSON {
 	}
 	out := itemJSON{ID: i.ID, CategoryID: i.CategoryID, PriceMode: i.PriceMode, Prices: prices, Availability: i.Availability,
 		UnavailableDisplay: i.UnavailableDisplay, Visibility: i.Visibility, Version: i.Version}
+	out.Name = i.Name
 	if i.Draft != nil {
 		d := toDraftJSON(*i.Draft)
 		out.Draft = &d
+		if out.Name == nil {
+			out.Name = &d.Content.NameEN
+		}
 	}
 	return out
 }
