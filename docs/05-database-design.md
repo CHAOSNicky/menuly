@@ -478,6 +478,8 @@ CREATE TABLE menu_item_revision_offers (
 -- menu_item_revisions (UPDATE OF state): at commit, a non-null approved_revision_id names a revision with the same
 -- item_id and restaurant_id and state = 'approved' (doc 04 invariant 2). It re-reads the item's pointer at commit, so the
 -- order of the statements of an approval does not matter: supersede the old revision, approve the new one, move the pointer.
+-- Both triggers read the parent revision (offers) or the item and the pointed revision (the rule) with FOR SHARE, so a
+-- concurrent transaction that has not committed makes the check wait and one that has is seen.
 
 -- Featured sections: later stage (Phase 1, after pilot validation). The thin-release offers section (D-20) is
 -- derived from items with a current offer and needs no table.

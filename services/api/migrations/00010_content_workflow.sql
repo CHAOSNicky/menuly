@@ -27,8 +27,10 @@ CREATE TABLE menu_item_revision_offers (
 );
 
 -- Offer rows follow the rule of the revision's content: they change only
--- while the revision is a draft. The parent is read as the caller (RLS), and a
--- parent that is gone (a cascade delete) is not an offer change.
+-- while the revision is a draft. The parent is read as the caller (RLS) with
+-- FOR SHARE, so an offer change that starts while another transaction submits
+-- the revision waits for it, then reads the committed state and is refused.
+-- A parent that is gone (a cascade delete) is not an offer change.
 -- +goose StatementBegin
 CREATE FUNCTION revision_offer_immutable() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
@@ -41,7 +43,7 @@ BEGIN
       WHEN 'DELETE' THEN ARRAY[OLD.revision_id]
       ELSE ARRAY[OLD.revision_id, NEW.revision_id] END
   LOOP
-    SELECT state INTO parent_state FROM menu_item_revisions WHERE id = rev;
+    SELECT state INTO parent_state FROM menu_item_revisions WHERE id = rev FOR SHARE;
     IF FOUND AND parent_state <> 'draft' THEN
       RAISE EXCEPTION 'revision_content_immutable' USING ERRCODE = 'check_violation';
     END IF;
@@ -66,8 +68,12 @@ CREATE UNIQUE INDEX one_approved_revision_per_item ON menu_item_revisions (item_
 -- of the same item and restaurant. The trigger runs on the item (a pointer is
 -- set) and on a revision (its state changes), re-reads the item's pointer as it
 -- is at commit and checks it, so the order of the statements in a transaction
--- does not matter. It runs as the caller: the rows belong to the caller's
--- restaurant.
+-- does not matter. Both rows are read with FOR SHARE: a concurrent transaction
+-- that changes the item's pointer or the pointed revision's state and commits
+-- first is seen, and one that has not committed makes this commit wait (or one
+-- of the two fail on a deadlock), so two transactions cannot both commit a
+-- pointer at a revision the other one left. It runs as the caller: the rows
+-- belong to the caller's restaurant.
 -- +goose StatementBegin
 CREATE FUNCTION approved_revision_rule() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
@@ -81,12 +87,13 @@ BEGIN
   ELSE
     target := NEW.item_id;
   END IF;
-  SELECT approved_revision_id, restaurant_id INTO pointer, rid FROM menu_items WHERE id = target;
+  SELECT approved_revision_id, restaurant_id INTO pointer, rid FROM menu_items WHERE id = target FOR SHARE;
   IF NOT FOUND OR pointer IS NULL THEN
     RETURN NULL;
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM menu_item_revisions
-                 WHERE id = pointer AND item_id = target AND restaurant_id = rid AND state = 'approved') THEN
+  PERFORM 1 FROM menu_item_revisions
+    WHERE id = pointer AND item_id = target AND restaurant_id = rid AND state = 'approved' FOR SHARE;
+  IF NOT FOUND THEN
     RAISE EXCEPTION 'approved_revision_rule' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NULL;

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -193,8 +194,7 @@ func TestApprovedRevisionRule(t *testing.T) {
 
 	t.Run("moving the pointed revision out of approved", func(t *testing.T) {
 		for _, to := range []string{"superseded", "discarded"} {
-			item, revs := f.item(f.a, 0, "approved")
-			_ = item
+			_, revs := f.item(f.a, 0, "approved")
 			err := f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
 				_, err := tx.Exec(ctx, `UPDATE menu_item_revisions SET state = $1 WHERE id = $2`, to, revs[0])
 				return err
@@ -549,7 +549,7 @@ func TestRecorderNeverApprover(t *testing.T) {
 	}
 }
 
-// wfRows seeds, as the superuser, one review request with one target, one
+// workflowRows seeds, as the superuser, one review request with one target, one
 // approval and (for a revision of the restaurant) one offer, for rid.
 func (f *wfFx) workflowRows(rid uuid.UUID) (request, target, approval, revision uuid.UUID) {
 	f.t.Helper()
@@ -634,7 +634,7 @@ func TestReviewRequestsInternalRead(t *testing.T) {
 // own at one of A's.
 func TestContentWorkflowIsolation(t *testing.T) {
 	f := newWfFx(t)
-	ra, ta, aa, rev := f.workflowRows(f.a)
+	ra, ta, _, rev := f.workflowRows(f.a)
 	f.workflowRows(f.b)
 	tables := []string{"review_requests", "review_targets", "approvals", "menu_item_revision_offers"}
 
@@ -661,7 +661,6 @@ func TestContentWorkflowIsolation(t *testing.T) {
 				t.Errorf("%s changed %d rows of restaurant A", q, tag.RowsAffected())
 			}
 		}
-		_ = aa
 		return nil
 	})
 	if err != nil {
@@ -669,17 +668,24 @@ func TestContentWorkflowIsolation(t *testing.T) {
 	}
 
 	t.Run("B cannot write a row for A", func(t *testing.T) {
-		for name, q := range map[string]string{
-			"request": `INSERT INTO review_requests (id, restaurant_id, title, created_by) VALUES (gen_random_uuid(), $1, 'X', $2)`,
-			"approval": `INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at, channel)
-				VALUES (gen_random_uuid(), $1, 'item_revision', gen_random_uuid(), decode(repeat('ab', 32), 'hex'), $2, 'restaurant_approver', now(), 'in_app_review')`,
+		for _, c := range []struct {
+			name, sql string
+			args      []any
+		}{
+			{"request", `INSERT INTO review_requests (id, restaurant_id, title, created_by) VALUES (gen_random_uuid(), $1, 'X', $2)`, []any{f.a, f.owner}},
+			{"target", `INSERT INTO review_targets (id, restaurant_id, review_request_id, target_type, target_id, target_content_sha256)
+				VALUES (gen_random_uuid(), $1, $2, 'item_revision', gen_random_uuid(), decode(repeat('ab', 32), 'hex'))`, []any{f.a, ra}},
+			{"approval", `INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at, channel)
+				VALUES (gen_random_uuid(), $1, 'item_revision', gen_random_uuid(), decode(repeat('ab', 32), 'hex'), $2, 'restaurant_approver', now(), 'in_app_review')`, []any{f.a, f.owner}},
+			{"offer", `INSERT INTO menu_item_revision_offers (restaurant_id, revision_id, price_entry_id, offer_amount_paise)
+				VALUES ($1, $2, gen_random_uuid(), 100)`, []any{f.a, rev}},
 		} {
 			err := f.tenant(f.b, func(ctx context.Context, tx pgx.Tx) error {
-				_, err := tx.Exec(ctx, q, f.a, f.owner)
+				_, err := tx.Exec(ctx, c.sql, c.args...)
 				return err
 			})
 			if wfState(err) != "42501" {
-				t.Errorf("%s with A's restaurant_id: %v, want 42501 (row-level security)", name, err)
+				t.Errorf("%s with A's restaurant_id: %v, want 42501 (row-level security)", c.name, err)
 			}
 		}
 	})
@@ -793,4 +799,141 @@ func TestContentWorkflowMigrationDownAndUp(t *testing.T) {
 		t.Fatalf("up again: %v", err)
 	}
 	f.workflowRows(f.b)
+}
+
+// waitBlocked polls pg_stat_activity until a backend waits on a lock while
+// running a statement that matches like, or fails when done delivers first
+// (the statement was not blocked) or the deadline passes.
+func (f *wfFx) waitBlocked(like string, done <-chan error) {
+	f.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case err := <-done:
+			f.t.Fatalf("the statement %q was not blocked by the concurrent transaction (finished with %v)", like, err)
+		default:
+		}
+		var n int
+		if err := f.d.Admin.QueryRow(context.Background(),
+			`SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND lower(query) LIKE $1 AND datname = current_database()`, like).Scan(&n); err != nil {
+			f.t.Fatal(err)
+		}
+		if n > 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	f.t.Fatalf("no backend ran %q while waiting on a lock before the deadline", like)
+}
+
+// TestOfferInsertWaitsForConcurrentSubmit: an offer insert that starts while
+// another transaction submits the revision waits for it (the trigger reads the
+// parent with FOR SHARE), then sees the committed state and is refused. Without
+// the lock the insert reads the draft state, commits, and an offer lands on a
+// revision that left draft.
+func TestOfferInsertWaitsForConcurrentSubmit(t *testing.T) {
+	f := newWfFx(t)
+	_, revs := f.item(f.a, -1, "draft")
+	draft := revs[0]
+
+	submitted, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	closeRelease := func() { releaseOnce.Do(func() { close(release) }) }
+	defer closeRelease() // a failed test must not leave the transaction open
+	submitDone := make(chan error, 1)
+	go func() {
+		submitDone <- f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `UPDATE menu_item_revisions SET state = 'awaiting_approval', submitted_at = now() WHERE id = $1`, draft); err != nil {
+				return err
+			}
+			close(submitted)
+			<-release
+			return nil
+		})
+	}()
+	select {
+	case <-submitted:
+	case err := <-submitDone:
+		t.Fatalf("the submit failed: %v", err)
+	}
+
+	insertDone := make(chan error, 1)
+	go func() {
+		insertDone <- f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `INSERT INTO menu_item_revision_offers (restaurant_id, revision_id, price_entry_id, offer_amount_paise) VALUES ($1, $2, $3, 5000)`,
+				f.a, draft, uuid.New())
+			return err
+		})
+	}()
+	f.waitBlocked("insert into menu_item_revision_offers%", insertDone)
+
+	closeRelease()
+	if err := <-submitDone; err != nil {
+		t.Fatalf("the submit: %v", err)
+	}
+	if err := <-insertDone; err == nil || !strings.Contains(err.Error(), "revision_content_immutable") {
+		t.Errorf("offer insert after the concurrent submit: %v, want revision_content_immutable", err)
+	}
+	var n int
+	if err := f.d.Admin.QueryRow(context.Background(), `SELECT count(*) FROM menu_item_revision_offers WHERE revision_id = $1`, draft).Scan(&n); err != nil || n != 0 {
+		t.Errorf("offers on the submitted revision: %d, %v; want 0", n, err)
+	}
+}
+
+// TestApprovedRevisionRuleUnderConcurrentSupersede: one transaction points an
+// item at an approved revision while another supersedes that revision. The
+// triggers lock the row they check (FOR SHARE), so the second commit waits for
+// the first and the two cannot both commit: the item never ends up pointing at
+// a superseded revision. A deadlock between them is a refusal too.
+func TestApprovedRevisionRuleUnderConcurrentSupersede(t *testing.T) {
+	f := newWfFx(t)
+	item, revs := f.item(f.a, -1, "approved")
+	rev := revs[0]
+
+	pointed, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	closeRelease := func() { releaseOnce.Do(func() { close(release) }) }
+	defer closeRelease() // a failed test must not leave the transaction open
+	pointDone := make(chan error, 1)
+	go func() {
+		pointDone <- f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `UPDATE menu_items SET approved_revision_id = $1 WHERE id = $2`, rev, item); err != nil {
+				return err
+			}
+			close(pointed)
+			<-release
+			return nil
+		})
+	}()
+	select {
+	case <-pointed:
+	case err := <-pointDone:
+		t.Fatalf("the pointer update failed: %v", err)
+	}
+
+	supersedeDone := make(chan error, 1)
+	go func() {
+		supersedeDone <- f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE menu_item_revisions SET state = 'superseded' WHERE id = $1`, rev)
+			return err
+		})
+	}()
+	f.waitBlocked("commit", supersedeDone)
+
+	closeRelease()
+	errs := []error{<-pointDone, <-supersedeDone}
+	if errs[0] != nil && errs[1] != nil {
+		t.Logf("both transactions failed: %v; %v", errs[0], errs[1])
+	}
+	var ok bool
+	if err := f.d.Admin.QueryRow(context.Background(), `SELECT i.approved_revision_id IS NULL OR r.state = 'approved'
+		FROM menu_items i JOIN menu_item_revisions r ON r.item_id = i.id AND r.id = $2 WHERE i.id = $1`, item, rev).Scan(&ok); err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		t.Errorf("the item points at a revision that is no longer approved (errors: %v; %v)", errs[0], errs[1])
+	}
+	if errs[0] == nil && errs[1] == nil {
+		t.Error("both transactions committed")
+	}
 }
