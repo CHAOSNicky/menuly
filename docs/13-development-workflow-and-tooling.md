@@ -404,6 +404,8 @@ A finding that appears twice becomes a deterministic check: a test, a lint rule,
 Standing checks:
 
 - **Plan pre-flight scan:** before its first task, a plan's Interfaces blocks are scanned for a task that consumes something a later task produces. Each such consumer is listed with its producer, and the plan moves one of them or names the stand-in.
+- **One unit per figure:** a plan's Global Constraints state each figure in one unit only (for example paise or rupees, not both).
+- **Database tests ran:** the database tests skip without `MENULY_TEST_DATABASE_URL`; a task that changes them checks with `go test -v` that they ran, not skipped.
 
 ## 9. Supply-chain safety for AI tooling
 
