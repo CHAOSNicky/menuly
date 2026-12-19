@@ -35,6 +35,7 @@ var t0 = time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC)
 type apFx struct {
 	*wfFx
 	removed, foreign      uuid.UUID
+	noDietary             bool // saveAndApprove acts without the dietary attribute capability
 	platformOwner, adminB uuid.UUID
 	roles                 map[string]uuid.UUID
 }
@@ -255,7 +256,7 @@ func (f *apFx) saveAndApprove(item, by uuid.UUID, internal bool, c content.ItemC
 			return err
 		}
 		approval, err = content.Approve(ctx, tx, f.a, content.ApproveInput{Revision: d.ID, SHA256: d.SHA256,
-			Approver: content.Approver{UserID: by, Internal: internal, HasDietary: true}, Capacity: capacity, Channel: content.ChannelSaveAndApprove, Evidence: ev}, t0.Add(time.Hour))
+			Approver: content.Approver{UserID: by, Internal: internal, HasDietary: !f.noDietary}, Capacity: capacity, Channel: content.ChannelSaveAndApprove, Evidence: ev}, t0.Add(time.Hour))
 		return err
 	})
 	return d, approval, err
@@ -717,9 +718,7 @@ func TestExternalRefusedForEditorRecorder(t *testing.T) {
 	// A recorder who is also the named approver is refused by the database
 	// check too; the service answers first.
 	_, err = f.external(f.manager, f.manager, d, ev)
-	if err == nil {
-		t.Error("a recorder who is the approver was accepted")
-	}
+	wantField(t, "recorder is the approver", err, "approver_user_id", "approver_invalid")
 }
 
 // TestExternalOfAdminEditByOtherRecorder: D-110: the team may record the
@@ -889,17 +888,38 @@ func TestJainVeganNeedsDietaryCapability(t *testing.T) {
 			t.Errorf("%s with the capability: %v", name, err)
 		}
 	}
-	// Removing the attribute is a change too; leaving it as approved is not.
+	// The same rule binds the internal approvers, on behalf and for an own edit.
 	item, _ := f.listed()
+	d := f.awaiting(item, f.manager, false, jain)
+	_, err := f.decide(f.admin, true, content.ApproveInput{Revision: d.ID, SHA256: d.SHA256, Approver: content.Approver{UserID: f.admin, Internal: true, HasDietary: false},
+		Capacity: content.CapacityOnBehalf, Channel: content.ChannelOnBehalf, Evidence: f.evidence(f.owner, t0.Add(time.Hour))}, t0.Add(2*time.Hour))
+	wantApp(t, "on behalf without the capability", err, apperr.Forbidden, "forbidden_capability")
+	if f.state(d.ID) != "awaiting_approval" {
+		t.Errorf("state %s", f.state(d.ID))
+	}
+	item, _ = f.listed()
+	f.noDietary = true
+	_, _, err = f.ownEdit(item, jain, f.evidence(f.owner, t0))
+	f.noDietary = false
+	wantApp(t, "own edit without the capability", err, apperr.Forbidden, "forbidden_capability")
+	if n := f.n(`SELECT count(*) FROM menu_item_revisions WHERE item_id = $1`, item); n != 0 {
+		t.Errorf("%d revisions written by a refused own edit", n)
+	}
+	if _, _, err := f.ownEdit(item, jain, f.evidence(f.owner, t0)); err != nil {
+		t.Errorf("own edit with the capability: %v", err)
+	}
+
+	// Removing the attribute is a change too; leaving it as approved is not.
+	item, _ = f.listed()
 	f.baseline(item, jain)
 	same := jain
 	same.PortionEN = "2 pieces"
-	d := f.awaiting(item, f.manager, false, same)
+	d = f.awaiting(item, f.manager, false, same)
 	if _, err := f.review(f.owner, d, false); err != nil {
 		t.Errorf("Jain-friendly unchanged and no capability: %v", err)
 	}
 	d2 := f.awaiting(item, f.manager, false, content.ItemContent{NameEN: "Masala Dosa", DietaryClass: "veg", PortionEN: "2 pieces"})
-	_, err := f.review(f.owner, d2, false)
+	_, err = f.review(f.owner, d2, false)
 	wantApp(t, "removing Jain-friendly without the capability", err, apperr.Forbidden, "forbidden_capability")
 }
 
@@ -1361,4 +1381,26 @@ func toStrings(v any) []string {
 		out = append(out, x.(string))
 	}
 	return out
+}
+
+// TestReviseDraftOfAnotherStateIsStale: a revision that does not have changes
+// requested any more cannot be revised; the catalog turns ErrStale into a 409.
+func TestReviseDraftOfAnotherStateIsStale(t *testing.T) {
+	f := newApFx(t)
+	item, _ := f.listed()
+	d := f.draft(item, f.manager, false, plain)
+	d.State = content.StateChangesRequested // what a stale reader believes
+	err := f.as(f.manager, false, func(ctx context.Context, tx pgx.Tx) error {
+		if err := lockItem(ctx, tx, item); err != nil {
+			return err
+		}
+		_, err := content.ReviseDraft(ctx, tx, f.a, item, content.Editor{UserID: f.manager}, d, valid(t, plain), t0)
+		return err
+	})
+	if !errors.Is(err, content.ErrStale) {
+		t.Errorf("error %v, want ErrStale", err)
+	}
+	if f.state(d.ID) != "draft" || f.n(`SELECT count(*) FROM menu_item_revisions WHERE item_id = $1`, item) != 1 {
+		t.Errorf("a refused revise wrote: state %s", f.state(d.ID))
+	}
 }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -273,6 +274,12 @@ func TestSaveOnLockedRevisionConflicts(t *testing.T) {
 		if !errors.As(err, &ae) || ae.Code != "revision_locked" || !errors.Is(err, content.ErrRevisionLocked) {
 			t.Errorf("%s: service error %v", state, err)
 		}
+		// A save with bad offers on a locked revision is locked first, not invalid.
+		c.Offers = []content.Offer{{PriceEntryID: uuid.New(), AmountPaise: 100}}
+		_, err = e.saveDraft(owner, restA, item, d, c)
+		if !errors.Is(err, content.ErrRevisionLocked) {
+			t.Errorf("%s: a save with an unknown offer entry: %v, want revision_locked", state, err)
+		}
 		if got := e.revisions(item); len(got) != 1 || got[0].State != state || got[0].Version != 1 {
 			t.Errorf("%s: revisions after the refused save %+v", state, got)
 		}
@@ -326,4 +333,99 @@ func TestRequestChangesThenRevise(t *testing.T) {
 	if revs = e.revisions(item); !slices.Equal(revs[1].Editors, []uuid.UUID{manager.user, owner.user}) {
 		t.Errorf("editors %v", revs[1].Editors)
 	}
+}
+
+// TestApprovalRacesDraftSave (Review Focus 4): an approval of the item's
+// awaiting revision and a save on the same item run together. The item lock
+// serializes them: the approval always wins its revision, the item points at
+// exactly one approved revision, and the save either lands on a new revision
+// made from the approved one or gets a 409 (no draft yet, so a save without a
+// draft ID conflicts with the open revision; one with its ID finds it locked
+// or gone).
+func TestApprovalRacesDraftSave(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	owner := e.restaurantUser(restA, "owner")
+	manager := e.restaurantUser(restA, "manager")
+	landed, refused := 0, 0
+	for round := 0; round < 12; round++ {
+		item, _ := e.item(manager, restA, cid)
+		d := e.moveOpen(manager, restA, item, content.StateAwaitingApproval)
+		type result struct {
+			name string
+			err  error
+		}
+		start := make(chan struct{})
+		results := make(chan result, 2)
+		var wg sync.WaitGroup
+		run := func(name string, work func() error) {
+			wg.Add(1)
+			go func() {
+				// The sentinel: the goroutine always reports, so a failure cannot hang the test.
+				res := result{name: name, err: errors.New("the goroutine did not finish")}
+				defer func() { results <- res; wg.Done() }()
+				<-start
+				res.err = work()
+			}()
+		}
+		run("approve", func() error {
+			ctx := audit.WithActor(context.Background(), audit.Actor{Kind: "restaurant", UserID: owner.user})
+			return db.InRestaurantTx(ctx, e.d.Pools.Tenant, db.Scope{RestaurantID: restA, UserID: owner.user}, func(tx pgx.Tx) error {
+				if err := content.LockForDecision(ctx, tx, restA, d.ID); err != nil {
+					return err
+				}
+				_, err := content.Approve(ctx, tx, restA, content.ApproveInput{Revision: d.ID, SHA256: d.SHA256, Approver: content.Approver{UserID: owner.user, HasDietary: true},
+					Capacity: content.CapacityRestaurantApprover, Channel: content.ChannelReview}, time.Now())
+				return err
+			})
+		})
+		run("save", func() error {
+			c := dosaContent()
+			c.PortionEN = "2 pieces"
+			var draft *content.Draft // even rounds: a client that thinks there is no draft; odd rounds: one that names the revision
+			if round%2 == 1 {
+				draft = d
+			}
+			_, err := e.saveDraft(manager, restA, item, draft, c)
+			return err
+		})
+		close(start)
+		wg.Wait()
+		close(results)
+		var saveErr error
+		for r := range results {
+			switch r.name {
+			case "approve":
+				if r.err != nil {
+					t.Errorf("round %d: the approval failed: %v", round, r.err)
+				}
+			case "save":
+				saveErr = r.err
+			}
+		}
+		revs := e.revisions(item)
+		var ae *apperr.Error
+		switch {
+		case saveErr == nil:
+			landed++
+			if len(revs) != 2 || revs[0].State != "approved" || revs[1].State != "draft" || revs[1].BasedOn == nil || *revs[1].BasedOn != revs[0].ID {
+				t.Errorf("round %d: the save landed but the revisions are %+v", round, revs)
+			}
+		case errors.As(saveErr, &ae) && ae.Kind == apperr.Conflict && (ae.Code == "version_conflict" || ae.Code == "revision_locked"):
+			refused++
+			if len(revs) != 1 || revs[0].State != "approved" {
+				t.Errorf("round %d: the save was refused but the revisions are %+v", round, revs)
+			}
+		default:
+			t.Errorf("round %d: the save failed with %v, want success or a 409", round, saveErr)
+		}
+		if n := e.count(`SELECT count(*) FROM menu_item_revisions WHERE item_id = $1 AND state = 'approved'`, item); n != 1 {
+			t.Errorf("round %d: %d approved revisions", round, n)
+		}
+		if n := e.count(`SELECT count(*) FROM menu_items i JOIN menu_item_revisions r ON r.id = i.approved_revision_id WHERE i.id = $1 AND r.state = 'approved' AND r.id = $2`, item, d.ID); n != 1 {
+			t.Errorf("round %d: the item does not point at the approved revision", round)
+		}
+	}
+	t.Logf("saves that landed on a new revision: %d, refused with 409: %d", landed, refused)
 }

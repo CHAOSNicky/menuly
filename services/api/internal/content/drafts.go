@@ -238,7 +238,9 @@ func insertRevision(ctx context.Context, tx pgx.Tx, rid, item, createdBy uuid.UU
 // holds the item row lock; a revision that is not changes_requested any more
 // is ErrStale.
 func ReviseDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, e Editor, from Draft, c ItemContent, now time.Time) (Draft, error) {
-	if err := moveRevision(ctx, tx, rid, from.ID, StateChangesRequested, StateDiscarded); err != nil {
+	if err := moveRevision(ctx, tx, rid, from.ID, StateChangesRequested, StateDiscarded); errors.Is(err, errRevisionState) {
+		return Draft{}, ErrStale
+	} else if err != nil {
 		return Draft{}, err
 	}
 	editors := slices.Clone(from.Editors)

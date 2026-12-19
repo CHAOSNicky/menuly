@@ -300,15 +300,21 @@ func (s *sentRequest) payload(now time.Time) (any, any) {
 	return s.ID.String(), int64(now.Sub(s.SentAt).Seconds())
 }
 
-// prefixed adds the evidence errors of ValidateEvidence into the names
-// of the API's nested object ("evidence.note").
-func prefixed(err error, errs map[string]string) {
-	var ae *apperr.Error
-	if errors.As(err, &ae) {
-		for f, c := range ae.Fields {
-			errs["evidence."+f] = c
-		}
+// prefixed adds the field errors of ValidateEvidence to errs under the names
+// of the API's nested object ("evidence.note"). An error that is not a
+// validation error is returned as it is.
+func prefixed(err error, errs map[string]string) error {
+	if err == nil {
+		return nil
 	}
+	var ae *apperr.Error
+	if !errors.As(err, &ae) {
+		return err
+	}
+	for f, c := range ae.Fields {
+		errs["evidence."+f] = c
+	}
+	return nil
 }
 
 // checkEvidence validates evidence and, with agreedBy, that the person who
@@ -316,7 +322,9 @@ func prefixed(err error, errs map[string]string) {
 func checkEvidence(ctx context.Context, tx pgx.Tx, rid uuid.UUID, e Evidence, notBefore *time.Time, now time.Time, agreedBy bool) (Evidence, error) {
 	errs := map[string]string{}
 	out, err := ValidateEvidence(e, notBefore, now)
-	prefixed(err, errs)
+	if err := prefixed(err, errs); err != nil {
+		return Evidence{}, err
+	}
 	if agreedBy {
 		ok, err := tenancy.ActiveApprover(ctx, tx, rid, e.AgreedBy)
 		if err != nil {

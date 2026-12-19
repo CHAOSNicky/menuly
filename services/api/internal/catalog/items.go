@@ -312,12 +312,16 @@ func (s *Service) SaveItemDraft(ctx context.Context, rid, iid uuid.UUID, a Actor
 		if err != nil {
 			return err
 		}
-		if err := s.checkOffers(ctx, q, rid, iid, item.PriceMode, in.Content.Offers, c); err != nil {
-			return err
-		}
 		actx := auditCtx(ctx, a)
 		open, err := content.OpenDraft(ctx, tx, rid, iid)
 		if err != nil {
+			return err
+		}
+		// A locked revision is refused before anything about the content is checked.
+		if open != nil && (open.State == content.StateInternalReview || open.State == content.StateAwaitingApproval) {
+			return content.ErrRevisionLocked
+		}
+		if err := s.checkOffers(ctx, q, rid, iid, item.PriceMode, in.Content.Offers, c); err != nil {
 			return err
 		}
 		if open == nil {
@@ -335,9 +339,6 @@ func (s *Service) SaveItemDraft(ctx context.Context, rid, iid uuid.UUID, a Actor
 				return s.conflict(ctx, "revision", iid, in.Version, 0)
 			}
 			return err
-		}
-		if open.State == content.StateInternalReview || open.State == content.StateAwaitingApproval {
-			return content.ErrRevisionLocked
 		}
 		if in.DraftID == nil || *in.DraftID != open.ID || in.Version != open.Version {
 			return s.conflict(ctx, "revision", open.ID, in.Version, open.Version)

@@ -707,3 +707,19 @@ func TestValidateOffersAsSent(t *testing.T) {
 		t.Errorf("price on request: %v", err)
 	}
 }
+
+// TestPrefixedKeepsPlainErrors: an error of ValidateEvidence that is not a
+// validation error is returned as it is, never read as "no field errors".
+func TestPrefixedKeepsPlainErrors(t *testing.T) {
+	errs := map[string]string{}
+	plain := errors.New("a plain error")
+	if err := prefixed(plain, errs); !errors.Is(err, plain) || len(errs) != 0 {
+		t.Errorf("plain error: got %v, fields %v", err, errs)
+	}
+	if err := prefixed(apperr.Invalid("validation", map[string]string{"note": "note_invalid"}), errs); err != nil || errs["evidence.note"] != "note_invalid" {
+		t.Errorf("validation error: got %v, fields %v", err, errs)
+	}
+	if err := prefixed(nil, errs); err != nil {
+		t.Errorf("nil: %v", err)
+	}
+}
