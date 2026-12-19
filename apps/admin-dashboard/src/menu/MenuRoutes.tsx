@@ -1,4 +1,4 @@
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useT } from "@menuly/i18n";
 import { ItemForm, MenuScreen, MenuSettings, QuickScreen } from "@menuly/menu-editor";
 
@@ -32,6 +32,7 @@ export function AdminMenuRoute() {
 export function AdminItemRoute() {
   const { rid = "", iid } = useParams();
   const [search] = useSearchParams();
+  const navigate = useNavigate();
   const category = search.get("category") ?? undefined;
   return (
     <>
@@ -41,6 +42,7 @@ export function AdminItemRoute() {
         rid={rid}
         api="admin"
         backTo={`/restaurants/${rid}/menu`}
+        onSaved={() => void navigate(`/restaurants/${rid}/menu`)}
         {...(iid !== undefined ? { itemId: iid } : {})}
         {...(category !== undefined ? { categoryId: category } : {})}
       />

@@ -555,3 +555,27 @@ describe("menu routes", () => {
     expect(screen.queryByRole("link", { name: "Edit the menu" })).toBeNull();
   });
 });
+
+describe("creating an item as the team", () => {
+  it("returns to the menu after the item is created", async () => {
+    const seen = mount(
+      ADMIN_MENU_CAPS,
+      {
+        ...withMenu(),
+        [`POST /api/admin/restaurants/${RID}/items`]: {
+          status: 201,
+          body: menuBody.categories[0]?.items[0],
+        },
+      },
+      `/restaurants/${RID}/menu/items/new?category=${breakfast}`,
+    );
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Idli" } });
+    fireEvent.change(screen.getByLabelText("Amount in rupees for price 1"), {
+      target: { value: "40" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create item" }));
+    expect(await screen.findByRole("link", { name: "Masala Dosa" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Create item" })).toBeNull();
+    expect(seen.filter((r) => r.method === "POST")).toHaveLength(1);
+  });
+});

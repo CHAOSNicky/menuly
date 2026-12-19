@@ -1,4 +1,4 @@
-import { cleanup, configure, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DashboardApp } from "@menuly/dashboard-shell";
 import { membership, restA, restB, sessionOf } from "@menuly/dashboard-shell/testing";
@@ -468,5 +468,37 @@ describe("menu routes", () => {
     mountMenu(MENU_STAFF_CAPS, `/r/${restA}/menu/settings`);
     expect(await screen.findByText("Tax not specified")).toBeDefined();
     expect(screen.queryByRole("radio")).toBeNull();
+  });
+});
+
+describe("creating an item", () => {
+  it("returns to the menu after the item is created", async () => {
+    let created = false;
+    const { client, seen } = scripted({
+      "GET /api/auth/session": sessionOf({
+        kind: "restaurant",
+        memberships: [membership(restA, "Cafe A", MENU_OWNER_CAPS)],
+      }),
+      [`GET /api/restaurants/${restA}`]: { body: restaurantBody(restA, "Cafe A") },
+      [`GET /api/restaurants/${restA}/menu`]: () => ({ body: menuBody }),
+      [`POST /api/restaurants/${restA}/items`]: () => {
+        created = true;
+        return { status: 201, body: menuBody.categories[0]?.items[0] };
+      },
+    });
+    renderAt(
+      <DashboardApp app="restaurant" routes={routes} client={client} />,
+      `/r/${restA}/menu/items/new?category=${breakfast}`,
+    );
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Idli" } });
+    fireEvent.change(screen.getByLabelText("Amount in rupees for price 1"), {
+      target: { value: "40" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create item" }));
+    // Back on the menu screen, where the new item is listed; no second Create button.
+    expect(await screen.findByRole("link", { name: "Masala Dosa" })).toBeDefined();
+    expect(created).toBe(true);
+    expect(screen.queryByRole("button", { name: "Create item" })).toBeNull();
+    expect(seen.filter((r) => r.method === "POST")).toHaveLength(1);
   });
 });
