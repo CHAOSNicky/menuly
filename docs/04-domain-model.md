@@ -29,7 +29,7 @@
 - **Restaurant** — the tenant; one outlet. **[C]**
 - **Capability** — a single permitted action checked by the backend. **[C]** D-07
 - **Role** — a named set of capabilities: restaurant roles Owner, Manager, Staff; internal roles Platform Owner, Menuly Admin, Photographer, Support. **[C]** D-41, D-41a
-- **Fast-update field** — price entries, availability, unavailable display mode, visibility of baseline items and tax display; public through fast updates. **[C]** D-63, D-44
+- **Fast-update field** — price entries, availability, unavailable display mode, visibility of baseline items and categories and tax display; public through fast updates. **[C]** D-63, D-44, D-106
 - **Offer** — a display-only discount on an item: original price, offer price, optional validity dates; governed content; hidden automatically after it expires. **[C]** D-20. An offer is attached to one price entry by that entry's ID, not by its position **[R]**.
 - **Dietary class and attributes** — veg, non-veg or egg; plus "Jain-friendly" and "Vegan" attributes set only on restaurant confirmation, recorded by the restaurant's approval or by an internal approval on its behalf with evidence. **[C]** D-16, D-101
 - **Governed content** — content needing approval before publication: item name, description, ingredients, dietary/allergen information, portion, photographs, translations, branding. The Owner or a Manager approves, or the Platform Owner or a Menuly Admin on their behalf with evidence of the restaurant's agreement; translations in languages the restaurant did not select are approved by Menuly. **[C]** D-10, D-51, D-101
@@ -154,7 +154,7 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Edit item drafts, categories, structure | ✓ | ✓ | ✗ | ✗ |
 | Update prices/availability on a restaurant's request (audited) | ✓ | ✓ | ✗ | ✓ |
 | Prepare branding drafts | ✓ | ✓ | ✗ | ✗ |
-| Fast updates on a restaurant: unavailable display rule (including hide), item visibility, tax display (D-44, D-101) | ✓ | ✓ | ✗ | ✗ |
+| Fast updates on a restaurant: unavailable display rule (including hide), item and category visibility, tax display (D-44, D-101, D-106) | ✓ | ✓ | ✗ | ✗ |
 | Manage a restaurant's members (invite, change roles, remove; never the Owner, D-41, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Approve governed content on a restaurant's behalf, including dietary and allergen data, and approve or request changes on reviews, with evidence (D-101) | ✓ | ✓ | ✗ | ✗ |
 | Approve translations in restaurant-selected languages on a restaurant's behalf, with evidence (D-101) | ✓ | ✓ | ✗ | ✗ |
@@ -185,8 +185,8 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Update availability | ✓ | ✓ | ✓ |
 | Unavailable display rule (fast update, D-44) | ✓ | ✓ | ✓ |
 | Update price entries and price on request | ✓ | ✓ | ✓ (D-41) |
-| Tax display setting (fast update, D-44) | ✓ | ✓ | ✗ |
-| Hide or show items already in the published baseline (fast update, D-44; emergency path D-94) | ✓ | ✓ | ✗ [R] |
+| Tax display setting and the restaurant's unavailable default (fast update, D-44, D-107) | ✓ | ✓ | ✗ |
+| Hide or show categories and items already in the published baseline (fast update, D-44, D-106; emergency path D-94) | ✓ | ✓ | ✗ (categories **[C]** D-106; items [R], D-94) |
 | Reorder items/categories, manage categories | ✓ | ✓ | ✗ |
 | Create items (structure) | ✓ | ✓ | ✗ |
 | Edit governed content (incl. offers, D-20): "Save as Draft" / submit for approval | ✓ | ✓ | ✗ |
@@ -218,7 +218,7 @@ Invariants: exactly one Owner per restaurant; a Manager cannot remove, demote or
 2. `approved_revision_id` references an `approved` revision of the same item.
 3. A public snapshot contains only content referenced by its baseline; no draft, `awaiting_approval`, `changes_requested`, or approved-but-not-in-baseline revision ever appears.
 4. A fast-update render never changes governed fields relative to its baseline.
-5. Hidden, archived, and `hide`-when-unavailable items are absent from the public snapshot.
+5. Hidden and archived categories, hidden and archived items, and `hide`-when-unavailable items are absent from the public snapshot.
 6. `allergen_state = not_provided` is never rendered as "none"; codes exist only with `contains`.
 7. Every approval has an approver; an external approval has evidence and a recorder different from the approver; a revision that sets or changes dietary or allergen data is approved by the Owner or a Manager, or on their behalf by the Platform Owner or Menuly Admin with evidence (D-12, D-101); an internal approval without evidence is refused; an approval on behalf is by a Platform Owner or Menuly Admin other than the editor of the revision, and a Platform Owner's own edit needs none (D-101).
 8. Published images are only renditions of photo versions referenced by some baseline.

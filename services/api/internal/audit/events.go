@@ -425,6 +425,250 @@ var definitions = []Definition{
   }
 }`,
 	},
+	{
+		// doc 09 §4.5: a category was added. The target is the category.
+		Name: "category.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fields_changed"],
+  "properties": {
+    "fields_changed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name"]}}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: a category's name or its visibility (a fast-update
+		// field, D-44, D-106) changed. Field names only.
+		Name: "category.updated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fields_changed"],
+  "properties": {
+    "fields_changed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name", "visibility"]}}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: a category was archived; fields_changed is empty.
+		Name: "category.archived", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fields_changed"],
+  "properties": {
+    "fields_changed": {"type": "array", "maxItems": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: the categories were put in a new order; moved_count is
+		// the number of categories whose position changed. The target is the menu.
+		Name: "category.reordered", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["moved_count"],
+  "properties": {
+    "moved_count": {"type": "integer", "minimum": 1}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: class B, logged when a save carries a version that is
+		// no longer the row's (FR-4.12). Nothing is overwritten.
+		Name: "edit.conflict_detected", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["target_type", "target_id", "expected_version", "actual_version"],
+  "properties": {
+    "target_type": {"enum": ["category", "item", "revision", "restaurant"]},
+    "target_id": {"type": "string", "format": "uuid"},
+    "expected_version": {"type": "integer"},
+    "actual_version": {"type": "integer"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: class B, logged when a save fails validation. Field
+		// names and codes only, never a value.
+		Name: "edit.validation_failed", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["target_type", "field_errors"],
+  "properties": {
+    "target_type": {"enum": ["category", "item", "revision", "restaurant"]},
+    "field_errors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["field", "code"],
+        "properties": {"field": {"type": "string", "maxLength": 100}, "code": {"type": "string", "maxLength": 100}}
+      }
+    }
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: an item was added with its first price entries and
+		// draft. The target is the item. Creating prices is not a price
+		// change, so there is no item.prices_updated for it.
+		Name: "item.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["category_id", "price_mode", "created_via"],
+  "properties": {
+    "category_id": {"type": "string", "format": "uuid"},
+    "price_mode": {"enum": ["listed", "on_request"]},
+    "created_via": {"enum": ["manual"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: an item's category, position or visibility changed
+		// (D-44). One event per item.
+		Name: "item.structure_updated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["changes"],
+  "properties": {
+    "changes": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["category", "order", "visibility"]}}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: an item was archived (FR-4.13).
+		Name: "item.archived", Class: ClassAudit, Version: 1,
+		Schema: `{"type": "object", "additionalProperties": false, "properties": {}}`,
+	},
+	{
+		// doc 09 §4.5: a revision of an item's governed content was created
+		// as a draft. provenance names, for each field present, who entered it.
+		Name: "revision.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision_no", "based_on_revision_id", "fields_present", "provenance"],
+  "properties": {
+    "revision_no": {"type": "integer", "minimum": 1},
+    "based_on_revision_id": {"type": ["string", "null"], "format": "uuid"},
+    "fields_present": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes"]}},
+    "provenance": {
+      "type": "object",
+      "propertyNames": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes"]},
+      "additionalProperties": {"enum": ["team_entered", "restaurant_provided", "ai_extracted"]}
+    }
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: an explicit save of a draft; save_seq is the draft's
+		// version after the save. Field names only, never a value.
+		Name: "revision.saved", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["save_seq", "fields_changed"],
+  "properties": {
+    "save_seq": {"type": "integer", "minimum": 2},
+    "fields_changed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes"]}}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: a draft's allergen state or codes were set or changed
+		// (D-16). Only the state and the number of codes are recorded.
+		Name: "revision.allergen_state_set", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["state", "codes_count"],
+  "properties": {
+    "state": {"enum": ["contains", "none_confirmed", "not_provided"]},
+    "codes_count": {"type": "integer", "minimum": 0, "maximum": 9}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: an item's price mode or price entries changed (a
+		// fast-update field). before and after list the entries as
+		// {label, amount_paise}; label is the standard label's code or the
+		// custom text, null for an unlabelled single entry.
+		Name: "item.prices_updated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["before", "after", "price_mode_before", "price_mode_after", "in_published_baseline"],
+  "properties": {
+    "before": {"$ref": "#/$defs/entries"},
+    "after": {"$ref": "#/$defs/entries"},
+    "price_mode_before": {"enum": ["listed", "on_request"]},
+    "price_mode_after": {"enum": ["listed", "on_request"]},
+    "in_published_baseline": {"type": "boolean"}
+  },
+  "$defs": {
+    "entries": {
+      "type": "array",
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "amount_paise"],
+        "properties": {"label": {"type": ["string", "null"], "maxLength": 30}, "amount_paise": {"type": "integer", "minimum": 1}}
+      }
+    }
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: an item's availability or its unavailable display
+		// rule changed (a rule change has from equal to to). unavailable_display
+		// is the item's own rule, null for the restaurant's default.
+		Name: "item.availability_updated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to", "unavailable_display", "in_published_baseline"],
+  "properties": {
+    "from": {"enum": ["available", "unavailable"]},
+    "to": {"enum": ["available", "unavailable"]},
+    "unavailable_display": {"enum": ["hide", "show_as_unavailable", null]},
+    "in_published_baseline": {"type": "boolean"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: how prices show tax changed (a fast-update field).
+		Name: "restaurant.tax_display_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"enum": ["inclusive", "exclusive", "not_specified"]},
+    "to": {"enum": ["inclusive", "exclusive", "not_specified"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: the restaurant's default for unavailable items changed.
+		Name: "restaurant.unavailable_default_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"enum": ["hide", "show_as_unavailable"]},
+    "to": {"enum": ["hide", "show_as_unavailable"]}
+  }
+}`,
+	},
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's

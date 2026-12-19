@@ -18,20 +18,38 @@ function psql(sql: string): string {
 export function snapshotSeed(): void {
   psql(`
     CREATE TABLE e2e_seed AS SELECT id, password_hash FROM users;
-    CREATE TABLE e2e_seed_restaurants AS SELECT id, slug, kind, assigned_to FROM restaurants;
+    CREATE TABLE e2e_seed_restaurants AS
+      SELECT id, slug, kind, assigned_to, tax_display, unavailable_default, version FROM restaurants;
     CREATE TABLE e2e_seed_slug_history AS SELECT restaurant_id, slug FROM restaurant_slug_history;
     CREATE TABLE e2e_seed_memberships AS SELECT id FROM restaurant_memberships;
     CREATE TABLE e2e_seed_profiles AS SELECT * FROM restaurant_profiles;
     CREATE TABLE e2e_seed_internal_roles AS SELECT user_id, role_id FROM internal_role_assignments;
+    CREATE TABLE e2e_snap_menus AS SELECT * FROM menus;
+    CREATE TABLE e2e_snap_menu_categories AS SELECT * FROM menu_categories;
+    CREATE TABLE e2e_snap_menu_items AS SELECT * FROM menu_items;
+    CREATE TABLE e2e_snap_menu_item_price_entries AS SELECT * FROM menu_item_price_entries;
+    CREATE TABLE e2e_snap_menu_item_revisions AS SELECT * FROM menu_item_revisions;
   `);
 }
 
 // Back to the seeded state: no sessions, tokens, factors, throttle counters, extra
-// users or restaurants; internal roles; seeded passwords, languages, slugs, kinds, assignees and
-// contact details restored. The slug rules (triggers) are switched off while the
+// users or restaurants; internal roles; seeded passwords, languages, slugs, kinds, assignees,
+// menu settings and contact details restored; the menus, categories, items, price entries and
+// revisions put back as seeded. The slug rules (triggers) are switched off while the
 // slugs are put back: a restored slug was retired by the journey that renamed it.
 export function resetState(): void {
   psql(`
+    UPDATE menu_items SET approved_revision_id = NULL;
+    DELETE FROM menu_item_revisions;
+    DELETE FROM menu_item_price_entries;
+    DELETE FROM menu_items;
+    DELETE FROM menu_categories;
+    DELETE FROM menus;
+    INSERT INTO menus SELECT * FROM e2e_snap_menus;
+    INSERT INTO menu_categories SELECT * FROM e2e_snap_menu_categories;
+    INSERT INTO menu_items SELECT * FROM e2e_snap_menu_items;
+    INSERT INTO menu_item_price_entries SELECT * FROM e2e_snap_menu_item_price_entries;
+    INSERT INTO menu_item_revisions SELECT * FROM e2e_snap_menu_item_revisions;
     DELETE FROM sessions;
     DELETE FROM auth_tokens;
     DELETE FROM auth_failures;
@@ -56,7 +74,8 @@ export function resetState(): void {
     DELETE FROM restaurant_slug_history h
       WHERE NOT EXISTS (SELECT 1 FROM e2e_seed_slug_history s
                         WHERE s.restaurant_id = h.restaurant_id AND s.slug = h.slug);
-    UPDATE restaurants r SET slug = s.slug, kind = s.kind, assigned_to = s.assigned_to
+    UPDATE restaurants r SET slug = s.slug, kind = s.kind, assigned_to = s.assigned_to,
+        tax_display = s.tax_display, unavailable_default = s.unavailable_default, version = s.version
       FROM e2e_seed_restaurants s WHERE s.id = r.id;
     DELETE FROM restaurants WHERE id NOT IN (SELECT id FROM e2e_seed_restaurants);
     ALTER TABLE restaurants ENABLE TRIGGER USER;

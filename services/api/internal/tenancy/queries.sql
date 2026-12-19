@@ -242,3 +242,17 @@ UPDATE restaurant_memberships
 SET status = 'invited', role_id = @role_id, is_owner = true, invited_by = @invited_by, invited_name = @invited_name,
     version = version + 1, updated_at = @now
 WHERE id = @id AND restaurant_id = @restaurant_id AND status IN ('invited', 'removed');
+
+-- name: GetMenuSettings :one
+-- The restaurant's two menu settings (doc 05 §3.2) and the version that guards them.
+SELECT tax_display, unavailable_default, version FROM restaurants WHERE id = @id;
+
+-- name: MenuSettingsForUpdate :one
+-- The restaurant's menu settings, locked until the transaction ends.
+SELECT tax_display, unavailable_default, version FROM restaurants WHERE id = @id FOR UPDATE;
+
+-- name: SetTaxDisplay :exec
+UPDATE restaurants SET tax_display = @tax_display, version = version + 1, updated_at = now() WHERE id = @id;
+
+-- name: SetUnavailableDefault :exec
+UPDATE restaurants SET unavailable_default = @unavailable_default, version = version + 1, updated_at = now() WHERE id = @id;

@@ -187,3 +187,19 @@
   align-items: center;
   gap: 0.5rem;
 }
+
+/* Links to the menu screens on the restaurant home and the team's restaurant page. */
+.shell-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shell-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}

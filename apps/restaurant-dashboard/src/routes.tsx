@@ -1,12 +1,14 @@
 import type { ShellRoute } from "@menuly/dashboard-shell";
 import { ContactsRoute } from "./ContactsRoute";
+import { ItemRoute, MenuRoute, QuickRoute, SettingsRoute } from "./MenuRoutes";
 import { MembersRoute } from "./MembersRoute";
 import { RestaurantHome } from "./RestaurantHome";
 import { RestaurantRoute } from "./RestaurantRoute";
 import { Start } from "./Start";
 
-// The restaurant dashboard's route table (T6 design notes). Every screen under /r/:rid
-// opens the restaurant first; the navigation lists Members only with `members.manage`.
+// The restaurant dashboard's route table (T6 and T7 design notes). Every screen under /r/:rid
+// opens the restaurant first; the navigation lists Members only with `members.manage` and the
+// menu editor only with `content.draft.edit`. The quick screen is for every role.
 export const routes: ShellRoute[] = [
   { path: "/", element: <Start /> },
   {
@@ -15,6 +17,53 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <RestaurantHome />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/quick",
+    navKey: "quick.title",
+    element: (
+      <RestaurantRoute>
+        <QuickRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/menu",
+    navKey: "menu.title",
+    capability: "content.draft.edit",
+    element: (
+      <RestaurantRoute>
+        <MenuRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/menu/items/new",
+    capability: "content.draft.edit",
+    element: (
+      <RestaurantRoute>
+        <ItemRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/menu/items/:iid",
+    capability: "content.draft.edit",
+    element: (
+      <RestaurantRoute>
+        <ItemRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/menu/settings",
+    // Staff see only availability and price screens (doc 03 §13, D-41).
+    capability: "catalog.tax_display.update",
+    element: (
+      <RestaurantRoute>
+        <SettingsRoute />
       </RestaurantRoute>
     ),
   },

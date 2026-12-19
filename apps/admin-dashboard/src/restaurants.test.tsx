@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { problem } from "@menuly/auth-ui/testing";
 import {
@@ -449,5 +449,133 @@ describe("owner section", () => {
     fireEvent.change(screen.getByLabelText("Owner's name"), { target: { value: "Olive Owner" } });
     fireEvent.click(screen.getByRole("button", { name: "Invite Owner" }));
     expect(await screen.findByText("This restaurant already has an Owner.")).toBeDefined();
+  });
+});
+
+// The menu screens of the team (T7): the menu editor needs restaurants.draft.edit; the quick
+// screen and the settings need only restaurants.access_all.
+const dosa = "00000000-0000-0000-0000-000000000021";
+const breakfast = "00000000-0000-0000-0000-000000000011";
+const menuBody = {
+  settings: { tax_display: "not_specified", unavailable_default: "hide", version: 1 },
+  categories: [
+    {
+      id: breakfast,
+      name: "Breakfast",
+      sort_order: 0,
+      visibility: "visible",
+      version: 1,
+      items: [
+        {
+          id: dosa,
+          category_id: breakfast,
+          price_mode: "listed",
+          prices: [
+            {
+              id: "00000000-0000-0000-0000-000000000301",
+              label_code: null,
+              label_custom: null,
+              amount_paise: 6000,
+            },
+          ],
+          availability: "available",
+          unavailable_display: null,
+          visibility: "visible",
+          version: 1,
+          name: "Masala Dosa",
+          draft: null,
+        },
+      ],
+    },
+  ],
+};
+const SUPPORT_CAPS = [
+  "restaurants.access_all",
+  "restaurants.price.update",
+  "restaurants.availability.update",
+];
+const ADMIN_MENU_CAPS = [
+  ...TEAM_CAPS,
+  "restaurants.draft.edit",
+  "restaurants.price.update",
+  "restaurants.availability.update",
+  "restaurants.unavailable_rule.update",
+  "restaurants.visibility.update",
+  "restaurants.tax_display.update",
+];
+const withMenu = () => ({
+  ...detailRoutes(),
+  [`GET /api/admin/restaurants/${RID}/menu`]: { body: menuBody },
+});
+
+describe("menu routes", () => {
+  it("admin restaurant page links to the menu", async () => {
+    mount(ADMIN_MENU_CAPS, withMenu(), `/restaurants/${RID}`);
+    await screen.findByRole("heading", { level: 1, name: "Cafe Detail" });
+    expect(screen.getByRole("link", { name: "Edit the menu" }).getAttribute("href")).toBe(
+      `/restaurants/${RID}/menu`,
+    );
+    expect(
+      screen.getByRole("link", { name: "Update availability and prices" }).getAttribute("href"),
+    ).toBe(`/restaurants/${RID}/quick`);
+    expect(screen.getByRole("link", { name: "Menu settings" }).getAttribute("href")).toBe(
+      `/restaurants/${RID}/menu/settings`,
+    );
+  });
+
+  it("admin routes open the menu, item, quick and settings screens", async () => {
+    mount(ADMIN_MENU_CAPS, withMenu(), `/restaurants/${RID}/menu`);
+    expect((await screen.findByRole("link", { name: "Masala Dosa" })).getAttribute("href")).toBe(
+      `/restaurants/${RID}/menu/items/${dosa}`,
+    );
+    cleanup();
+    mount(ADMIN_MENU_CAPS, withMenu(), `/restaurants/${RID}/menu/items/new?category=${breakfast}`);
+    expect(await screen.findByRole("heading", { name: "New item" })).toBeDefined();
+    cleanup();
+    mount(ADMIN_MENU_CAPS, withMenu(), `/restaurants/${RID}/quick`);
+    expect(await screen.findByRole("switch", { name: "Available: Masala Dosa" })).toBeDefined();
+    cleanup();
+    mount(ADMIN_MENU_CAPS, withMenu(), `/restaurants/${RID}/menu/settings`);
+    expect(await screen.findByRole("radio", { name: "Prices include tax" })).toBeDefined();
+  });
+
+  it("Support reaches the quick screen but not the menu editor controls", async () => {
+    mount(SUPPORT_CAPS, withMenu(), `/restaurants/${RID}/quick`);
+    expect(await screen.findByRole("switch", { name: "Available: Masala Dosa" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: /^Hide / })).toBeNull();
+    cleanup();
+    mount(SUPPORT_CAPS, withMenu(), `/restaurants/${RID}/menu`);
+    expect(
+      await screen.findByRole("heading", { name: "You are not allowed to open this page" }),
+    ).toBeDefined();
+    cleanup();
+    mount(SUPPORT_CAPS, withMenu(), `/restaurants/${RID}`);
+    await screen.findByRole("heading", { level: 1, name: "Cafe Detail" });
+    expect(screen.getByRole("link", { name: "Update availability and prices" })).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Edit the menu" })).toBeNull();
+  });
+});
+
+describe("creating an item as the team", () => {
+  it("returns to the menu after the item is created", async () => {
+    const seen = mount(
+      ADMIN_MENU_CAPS,
+      {
+        ...withMenu(),
+        [`POST /api/admin/restaurants/${RID}/items`]: {
+          status: 201,
+          body: menuBody.categories[0]?.items[0],
+        },
+      },
+      `/restaurants/${RID}/menu/items/new?category=${breakfast}`,
+    );
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Idli" } });
+    fireEvent.change(screen.getByLabelText("Amount in rupees for price 1"), {
+      target: { value: "40" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create item" }));
+    expect(await screen.findByRole("link", { name: "Masala Dosa" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Create item" })).toBeNull();
+    expect(seen.filter((r) => r.method === "POST")).toHaveLength(1);
   });
 });

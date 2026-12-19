@@ -76,7 +76,7 @@ Menuly settings, written in `CLAUDE.md` (its skills follow the user's stated pre
 | A git worktree per plan | No worktrees; work on the branch the cloud session was given |
 | Finishing offers merge, pull request or keep | Push to the session's branch and stop; never merge; open a pull request only when the founder asks |
 | Execution style chosen per plan | `subagent-driven-development` for T5, T8, T9 and T11 (security and data-integrity critical); `executing-plans` for the other steps |
-| Model selection: the least capable model that fits each task, always passed explicitly | In T5, T8, T9 and T11, implementer subagents use Sonnet 5.5 or better, never Haiku; `security-reviewer` and `spec-reviewer` are started without a model, so they run on the session's model (§6.6) |
+| Model selection: the least capable model that fits each task, always passed explicitly | In T5, T8, T9 and T11, implementer subagents use Sonnet 5.5 at the effort the plan task names, never Haiku; `security-reviewer` and `spec-reviewer` are started without a model, so they run on the session's model (§6.6) |
 | Telemetry (a logo fetched by an optional feature) | Off: `SUPERPOWERS_DISABLE_TELEMETRY=1` |
 
 **Alternative:** addyosmani/agent-skills (MIT) gives explicit commands with checkpoints (`/spec`, `/plan`, `/build`, `/review`, `/ship`) and built-in security, performance and accessibility skills. It is not in the official marketplace, so cloud sessions would need its files copied into the repository. Install one framework, not both.
@@ -341,16 +341,17 @@ At the start of each phase, set the model and effort of §6.6 where they change,
 
 ### 6.6 Model, effort and usage
 
-The plan carries the decisions, so the build of most steps runs on Sonnet 5.5 at `high`, which costs half as much per token as Opus 5.5 (API prices, 2026-11). Plan, review and close stay on Opus 5.5, so a stronger model reviews the code it did not write. The founder sets model and effort per phase:
+The plan carries the decisions, so every build task runs on Sonnet 5.5, at `high` or `medium` as its plan task names, which costs half as much per token as Opus 5.5 (API prices, 2026-11). Plan, review and close stay on Opus 5.5, so a stronger model reviews the code it did not write. The founder sets model and effort per phase:
 
 | Step | Plan | Build | Review | Close |
 |---|---|---|---|---|
-| T5, T8, T9, T11 | Opus, high | Opus, medium (implementer subagents on Sonnet 5.5, §2.1) | Opus, high | Opus, medium |
-| T12 | Opus, high | Sonnet, high | Opus, high | Opus, medium |
-| All other steps | Opus, medium | Sonnet, high | Opus, medium | Opus, medium |
+| T5, T8, T9, T11 | Opus, high | Opus, medium (implementer subagents on Sonnet 5.5 at each task's effort, §2.1) | Opus, high | Opus, medium |
+| T12 | Opus, high | Sonnet, each task's effort | Opus, high | Opus, medium |
+| All other steps | Opus, medium | Sonnet, each task's effort | Opus, medium | Opus, medium |
 
+- **Effort per build task:** each task of a plan file names its model and effort on a `**Model:**` line. `high` for a task with tenant isolation, permissions, sessions, database rules (RLS, triggers, grants), concurrency, money or a pattern the code does not have yet; `medium` for a task that follows an existing pattern (seed data, route wiring, a screen like an existing one, journeys). The founder types `/effort <level>` before a task whose level differs from the previous one; `/start` names the next task's level. In T5, T8, T9 and T11 Claude passes the task's effort to the implementer subagent.
 - T5, T8, T9 and T11 keep the build session on Opus: their implementer subagents already write the code on Sonnet 5.5, and the Opus session reviews each task before the next.
-- Claude cannot change the session's model or effort itself. After `/clear` and before `/start <step>`, the founder types the phase's model and effort where they change: `/model sonnet` and `/effort high` before a Sonnet build; `/model opus` and the review level (`/effort high` or `/effort medium`) before the review. In cloud sessions, in the desktop and mobile apps alike, `/model` and `/effort` take their value as typed text. `/start` names the model and effort its phase needs, reports the session's model and warns when they differ (§3.5). A new cloud session starts on Opus 5.5 at its default level, `medium`.
+- Claude cannot change the session's model or effort itself. After `/clear` and before `/start <step>`, the founder types the phase's model and effort where they change: `/model sonnet` and the task's `/effort` before a Sonnet build; `/model opus` and the review level (`/effort high` or `/effort medium`) before the review. In cloud sessions, in the desktop and mobile apps alike, `/model` and `/effort` take their value as typed text. `/start` names the model and effort its phase needs, reports the session's model and warns when they differ (§3.5). A new cloud session starts on Opus 5.5 at its default level, `medium`.
 - Within a level, thinking is adaptive: Claude thinks longer on harder steps by itself.
 - Only for one specific hard problem does the founder choose a higher level (`xhigh`, `max`) or Fable 5.2 (`/model fable`, then `/model opus` afterwards). At API prices Fable 5.2 costs about twice as much per token as Opus 5.5, and it runs longer turns, so it uses the plan's limits faster.
 - `opusplan` is not used: it switches to Sonnet for execution after Claude Code's plan mode, which this workflow does not use for its plan phase. The founder switches the build's model by hand instead, so the critical steps keep their Opus session.
@@ -399,6 +400,12 @@ A plan file lives while its step is open. In the step's closing commit its lasti
 ## 8. Quality ratchet
 
 A finding that appears twice becomes a deterministic check: a test, a lint rule, a hook or a line in `.claude/rules/` or `REVIEW.md`. `/handoff` lists the candidates; the founder approves rule changes. Over the steps, fewer defects reach the review and fewer reach the founder.
+
+Standing checks:
+
+- **Plan pre-flight scan:** before its first task, a plan's Interfaces blocks are scanned for a task that consumes something a later task produces. Each such consumer is listed with its producer, and the plan moves one of them or names the stand-in.
+- **One unit per figure:** a plan's Global Constraints state each figure in one unit only (for example paise or rupees, not both).
+- **Database tests ran:** the database tests skip without `MENULY_TEST_DATABASE_URL`; a task that changes them checks with `go test -v` that they ran, not skipped.
 
 ## 9. Supply-chain safety for AI tooling
 

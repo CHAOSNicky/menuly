@@ -54,6 +54,25 @@ func TestRegisteredEvents(t *testing.T) {
 		"profile.updated":             ClassAudit,
 		// T6 Task 5 (doc 09 §4.8)
 		"public.host_not_found": ClassLog,
+		// T7 Task 3 (doc 09 §4.5)
+		"category.created":       ClassAudit,
+		"category.updated":       ClassAudit,
+		"category.archived":      ClassAudit,
+		"category.reordered":     ClassAudit,
+		"edit.conflict_detected": ClassLog,
+		"edit.validation_failed": ClassLog,
+		// T7 Task 4 (doc 09 §4.5)
+		"item.created":                ClassAudit,
+		"item.structure_updated":      ClassAudit,
+		"item.archived":               ClassAudit,
+		"revision.created":            ClassAudit,
+		"revision.saved":              ClassAudit,
+		"revision.allergen_state_set": ClassAudit,
+		// T7 Task 5 (doc 09 §4.5)
+		"item.prices_updated":                    ClassAudit,
+		"item.availability_updated":              ClassAudit,
+		"restaurant.tax_display_changed":         ClassAudit,
+		"restaurant.unavailable_default_changed": ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

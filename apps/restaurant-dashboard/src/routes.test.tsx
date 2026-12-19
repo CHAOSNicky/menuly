@@ -1,4 +1,4 @@
-import { cleanup, configure, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DashboardApp } from "@menuly/dashboard-shell";
 import { membership, restA, restB, sessionOf } from "@menuly/dashboard-shell/testing";
@@ -306,5 +306,203 @@ describe("members route", () => {
     );
     expect(await screen.findByText("There are no members yet.")).toBeDefined();
     expect(seen.some((s) => s.path === `/api/restaurants/${restA}/members`)).toBe(true);
+  });
+});
+
+// The menu screens (T7). Staff hold only the fast-update capabilities; the Owner everything.
+const MENU_OWNER_CAPS = [
+  ...OWNER_CAPS,
+  "content.draft.edit",
+  "catalog.structure.manage",
+  "catalog.item.create",
+  "catalog.visibility.update",
+  "catalog.price.update",
+  "catalog.availability.update",
+  "catalog.unavailable_rule.update",
+  "catalog.tax_display.update",
+];
+const MENU_STAFF_CAPS = [
+  "dashboard.view",
+  "catalog.price.update",
+  "catalog.availability.update",
+  "catalog.unavailable_rule.update",
+];
+const dosa = "00000000-0000-0000-0000-000000000021";
+const breakfast = "00000000-0000-0000-0000-000000000011";
+const menuBody = {
+  settings: { tax_display: "not_specified", unavailable_default: "hide", version: 1 },
+  categories: [
+    {
+      id: breakfast,
+      name: "Breakfast",
+      sort_order: 0,
+      visibility: "visible",
+      version: 1,
+      items: [
+        {
+          id: dosa,
+          category_id: breakfast,
+          price_mode: "listed",
+          prices: [
+            {
+              id: "00000000-0000-0000-0000-000000000301",
+              label_code: null,
+              label_custom: null,
+              amount_paise: 6000,
+            },
+          ],
+          availability: "available",
+          unavailable_display: null,
+          visibility: "visible",
+          version: 1,
+          name: "Masala Dosa",
+          draft: {
+            revision_id: "00000000-0000-0000-0000-000000000900",
+            revision_no: 1,
+            version: 1,
+            provenance: {},
+            content: {
+              name_en: "Masala Dosa",
+              description_en: null,
+              ingredients_en: [],
+              portion_en: null,
+              dietary_class: null,
+              jain_friendly: false,
+              vegan: false,
+              allergen_state: "not_provided",
+              allergen_codes: [],
+            },
+          },
+        },
+      ],
+    },
+  ],
+};
+
+function mountMenu(caps: string[], path: string) {
+  return mount(
+    sessionOf({ kind: "restaurant", memberships: [membership(restA, "Cafe A", caps)] }),
+    {
+      [`GET /api/restaurants/${restA}`]: { body: restaurantBody(restA, "Cafe A") },
+      [`GET /api/restaurants/${restA}/menu`]: { body: menuBody },
+    },
+    path,
+  );
+}
+
+describe("menu routes", () => {
+  it("restaurant routes open the menu, item, quick and settings screens", async () => {
+    mountMenu(MENU_OWNER_CAPS, `/r/${restA}/menu`);
+    const link = await screen.findByRole("link", { name: "Masala Dosa" });
+    expect(link.getAttribute("href")).toBe(`/r/${restA}/menu/items/${dosa}`);
+    expect(screen.getByRole("link", { name: "Add item" }).getAttribute("href")).toBe(
+      `/r/${restA}/menu/items/new?category=${breakfast}`,
+    );
+    cleanup();
+
+    mountMenu(MENU_OWNER_CAPS, `/r/${restA}/menu/items/${dosa}`);
+    expect(await screen.findByRole("heading", { name: "Edit item" })).toBeDefined();
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Masala Dosa");
+    cleanup();
+
+    mountMenu(MENU_OWNER_CAPS, `/r/${restA}/menu/items/new?category=${breakfast}`);
+    expect(await screen.findByRole("heading", { name: "New item" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Create item" })).toBeDefined();
+    cleanup();
+
+    mountMenu(MENU_OWNER_CAPS, `/r/${restA}/quick`);
+    expect(await screen.findByRole("switch", { name: "Available: Masala Dosa" })).toBeDefined();
+    cleanup();
+
+    mountMenu(MENU_OWNER_CAPS, `/r/${restA}/menu/settings`);
+    expect(await screen.findByRole("radio", { name: "Prices include tax" })).toBeDefined();
+  });
+
+  it("the navigation lists the menu for the Owner and not for Staff", async () => {
+    mountMenu(MENU_OWNER_CAPS, `/r/${restA}`);
+    const nav = await screen.findByRole("navigation", { name: "Main navigation" });
+    expect(within(nav).getByRole("link", { name: "Menu" })).toBeDefined();
+    expect(within(nav).getByRole("link", { name: "Availability and prices" })).toBeDefined();
+    cleanup();
+
+    mountMenu(MENU_STAFF_CAPS, `/r/${restA}`);
+    const staffNav = await screen.findByRole("navigation", { name: "Main navigation" });
+    expect(within(staffNav).getByRole("link", { name: "Availability and prices" })).toBeDefined();
+    expect(within(staffNav).queryByRole("link", { name: "Menu" })).toBeNull();
+  });
+
+  it("Staff home leads to the quick screen", async () => {
+    mountMenu(MENU_STAFF_CAPS, `/r/${restA}`);
+    const quick = await screen.findByRole("link", { name: "Update availability and prices" });
+    expect(quick.getAttribute("href")).toBe(`/r/${restA}/quick`);
+    expect(screen.queryByRole("link", { name: "Edit the menu" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Menu settings" })).toBeNull();
+  });
+
+  it("the Owner's home also leads to the menu and its settings", async () => {
+    mountMenu(MENU_OWNER_CAPS, `/r/${restA}`);
+    expect((await screen.findByRole("link", { name: "Edit the menu" })).getAttribute("href")).toBe(
+      `/r/${restA}/menu`,
+    );
+    expect(screen.getByRole("link", { name: "Menu settings" }).getAttribute("href")).toBe(
+      `/r/${restA}/menu/settings`,
+    );
+  });
+
+  it("Staff cannot open the menu screen", async () => {
+    mountMenu(MENU_STAFF_CAPS, `/r/${restA}/menu`);
+    expect(
+      await screen.findByRole("heading", { name: "You are not allowed to open this page" }),
+    ).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Masala Dosa" })).toBeNull();
+    cleanup();
+    mountMenu(MENU_STAFF_CAPS, `/r/${restA}/menu/items/new`);
+    expect(
+      await screen.findByRole("heading", { name: "You are not allowed to open this page" }),
+    ).toBeDefined();
+  });
+
+  // Staff see only availability and price screens (doc 03 §13, D-41).
+  it("Staff open the quick screen and not the settings", async () => {
+    mountMenu(MENU_STAFF_CAPS, `/r/${restA}/quick`);
+    expect(await screen.findByRole("switch", { name: "Available: Masala Dosa" })).toBeDefined();
+    cleanup();
+    mountMenu(MENU_STAFF_CAPS, `/r/${restA}/menu/settings`);
+    expect(
+      await screen.findByRole("heading", { name: "You are not allowed to open this page" }),
+    ).toBeDefined();
+    expect(screen.queryByText("Tax not specified")).toBeNull();
+  });
+});
+
+describe("creating an item", () => {
+  it("returns to the menu after the item is created", async () => {
+    let created = false;
+    const { client, seen } = scripted({
+      "GET /api/auth/session": sessionOf({
+        kind: "restaurant",
+        memberships: [membership(restA, "Cafe A", MENU_OWNER_CAPS)],
+      }),
+      [`GET /api/restaurants/${restA}`]: { body: restaurantBody(restA, "Cafe A") },
+      [`GET /api/restaurants/${restA}/menu`]: () => ({ body: menuBody }),
+      [`POST /api/restaurants/${restA}/items`]: () => {
+        created = true;
+        return { status: 201, body: menuBody.categories[0]?.items[0] };
+      },
+    });
+    renderAt(
+      <DashboardApp app="restaurant" routes={routes} client={client} />,
+      `/r/${restA}/menu/items/new?category=${breakfast}`,
+    );
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Idli" } });
+    fireEvent.change(screen.getByLabelText("Amount in rupees for price 1"), {
+      target: { value: "40" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create item" }));
+    // Back on the menu screen, where the new item is listed; no second Create button.
+    expect(await screen.findByRole("link", { name: "Masala Dosa" })).toBeDefined();
+    expect(created).toBe(true);
+    expect(screen.queryByRole("button", { name: "Create item" })).toBeNull();
+    expect(seen.filter((r) => r.method === "POST")).toHaveLength(1);
   });
 });

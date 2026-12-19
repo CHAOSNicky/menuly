@@ -133,13 +133,14 @@ Offline onboarding milestones (first contact, menu source received, missing info
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
-| `category.created` / `category.updated` / `category.archived` | A | `fields_changed[]` | ME-3 |
+| `category.created` / `category.updated` / `category.archived` | A | `fields_changed[]` (`name`, `visibility`; empty for `archived`) | ME-3 |
 | `category.reordered` | A | `moved_count` | |
 | `item.created` | A | `category_id`, `price_mode`, `created_via` (`manual`) | ME-3 |
 | `item.prices_updated` | A | `before` and `after` lists of `{label, amount_paise}`, `price_mode` before/after, `in_published_baseline` (bool) | UP-3, UP-4, PB-6 |
-| `item.availability_updated` | A | `from`, `to`, `unavailable_display`, `in_published_baseline` | UP-3, UP-4, PB-6 |
+| `item.availability_updated` | A | `from`, `to`, `unavailable_display` (the item's own rule, null for the restaurant's default), `in_published_baseline`; a change of the display rule records it with `from` equal to `to` | UP-3, UP-4, PB-6 |
 | `item.structure_updated` | A | `changes` (category, order, visibility; per D-44) | ME-3 |
 | `restaurant.tax_display_changed` | A | `from`, `to` | D-14 |
+| `restaurant.unavailable_default_changed` | A | `from`, `to` (`hide`, `show_as_unavailable`) | |
 | `item.archived` | A | — | |
 | `revision.created` | A | `revision_no`, `based_on_revision_id`, `fields_present[]`, `provenance` | ME-4, ME-5 |
 | `revision.saved` | A | `save_seq`, `fields_changed[]` (explicit saves only, no autosave noise) | ME-6 friction |

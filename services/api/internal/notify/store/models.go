@@ -61,6 +61,80 @@ type InternalRoleAssignment struct {
 	GrantedAt pgtype.Timestamptz
 }
 
+type Menu struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	Name         string
+	IsDefault    bool
+	CreatedAt    pgtype.Timestamptz
+}
+
+type MenuCategory struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	MenuID       uuid.UUID
+	NameEn       string
+	SortOrder    int32
+	Visibility   string
+	ArchivedAt   pgtype.Timestamptz
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	Version      int32
+}
+
+type MenuItem struct {
+	ID                 uuid.UUID
+	RestaurantID       uuid.UUID
+	CategoryID         uuid.UUID
+	SortOrder          int32
+	PriceMode          string
+	Availability       string
+	UnavailableDisplay pgtype.Text
+	Visibility         string
+	ApprovedRevisionID uuid.NullUUID
+	ArchivedAt         pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+	Version            int32
+}
+
+type MenuItemPriceEntry struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	ItemID       uuid.UUID
+	LabelCode    pgtype.Text
+	LabelCustom  pgtype.Text
+	AmountPaise  int64
+	SortOrder    int32
+}
+
+type MenuItemRevision struct {
+	ID                uuid.UUID
+	RestaurantID      uuid.UUID
+	ItemID            uuid.UUID
+	RevisionNo        int32
+	BasedOnRevisionID uuid.NullUUID
+	NameEn            string
+	DescriptionEn     pgtype.Text
+	IngredientsEn     []string
+	DietaryClass      pgtype.Text
+	JainFriendly      bool
+	Vegan             bool
+	AllergenState     string
+	AllergenCodes     []string
+	OfferValidFrom    pgtype.Timestamptz
+	OfferValidTo      pgtype.Timestamptz
+	PortionEn         pgtype.Text
+	Provenance        []byte
+	ContentSha256     []byte
+	State             string
+	CreatedBy         uuid.UUID
+	Editors           []uuid.UUID
+	Version           int32
+	SubmittedAt       pgtype.Timestamptz
+	CreatedAt         pgtype.Timestamptz
+}
+
 type PlatformSetting struct {
 	ID                 bool
 	InternalAccessMode string
@@ -94,6 +168,8 @@ type Restaurant struct {
 	ChurnReason           pgtype.Text
 	AssignedTo            uuid.NullUUID
 	CreatedBy             uuid.NullUUID
+	UnavailableDefault    string
+	TaxDisplay            string
 }
 
 type RestaurantMembership struct {
@@ -178,4 +254,20 @@ type User struct {
 	LastLoginAt     pgtype.Timestamptz
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
+}
+
+type VocabLabel struct {
+	Kind       string
+	Code       string
+	Locale     string
+	Label      string
+	ReviewedBy uuid.NullUUID
+	ReviewedAt pgtype.Timestamptz
+}
+
+type VocabTerm struct {
+	Kind      string
+	Code      string
+	SortOrder int32
+	Active    bool
 }

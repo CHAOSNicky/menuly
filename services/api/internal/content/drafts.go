@@ -1,0 +1,264 @@
+package content
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/content/store"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
+)
+
+// Provenance values (FR-4.8): who entered a field. A restaurant user's entry
+// is restaurant_provided; an entry by an internal user, on a restaurant's
+// behalf, is team_entered. Photos and extraction add their own values later.
+const (
+	ProvenanceTeam       = "team_entered"
+	ProvenanceRestaurant = "restaurant_provided"
+)
+
+// ErrStale is returned by SaveDraft when the draft is no longer the open
+// draft at the version the caller read: another save, or a state change, came
+// first. Nothing was written.
+var ErrStale = errors.New("content: the draft changed since it was read")
+
+// Editor is the user who saves a draft: a restaurant user, or an internal
+// user acting for the restaurant.
+type Editor struct {
+	UserID   uuid.UUID
+	Internal bool
+}
+
+func (e Editor) provenance() string {
+	if e.Internal {
+		return ProvenanceTeam
+	}
+	return ProvenanceRestaurant
+}
+
+// Draft is an open revision of an item: its content, who entered each field,
+// and everyone who saved it. SHA256 is the content hash approvals will
+// reference (D-11).
+type Draft struct {
+	ID         uuid.UUID
+	RevisionNo int32
+	Version    int32
+	Content    ItemContent
+	Provenance map[string]string
+	Editors    []uuid.UUID
+	SHA256     [32]byte
+}
+
+// fieldOrder is the order of the fields in the item form, in events and in
+// provenance lists; ChangedFields uses the same order.
+var fieldOrder = []string{"name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan",
+	"allergen_state", "allergen_codes"}
+
+// presentFields names the fields of c that hold a value, in form order. The
+// name and the allergen state always do: not_provided is a state, not an
+// absent field.
+func presentFields(c ItemContent) []string {
+	has := map[string]bool{
+		"name_en": true, "description_en": c.DescriptionEN != "", "ingredients_en": len(c.IngredientsEN) > 0, "portion_en": c.PortionEN != "",
+		"dietary_class": c.DietaryClass != "", "jain_friendly": c.JainFriendly, "vegan": c.Vegan, "allergen_state": true,
+		"allergen_codes": len(c.AllergenCodes) > 0,
+	}
+	var out []string
+	for _, f := range fieldOrder {
+		if has[f] {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+func pgText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// contentOf rebuilds the content of a stored revision.
+func contentOf(name string, description pgtype.Text, ingredients []string, dietary pgtype.Text, jain, vegan bool, state string,
+	codes []string, portion pgtype.Text) ItemContent {
+	return ItemContent{NameEN: name, DescriptionEN: description.String, PortionEN: portion.String, IngredientsEN: nonNil(ingredients),
+		DietaryClass: dietary.String, JainFriendly: jain, Vegan: vegan, AllergenState: state, AllergenCodes: nonNil(codes)}
+}
+
+func hashBytes(c ItemContent) []byte {
+	h := Hash(c)
+	return h[:]
+}
+
+func toArray(b []byte) [32]byte {
+	var a [32]byte
+	copy(a[:], b)
+	return a
+}
+
+func provenanceOf(raw []byte) (map[string]string, error) {
+	p := map[string]string{}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, fmt.Errorf("read provenance: %w", err)
+	}
+	return p, nil
+}
+
+// CreateDraft makes the item's next revision, a draft, from content that has
+// passed Validate. The caller holds the item row lock, so the revision number
+// and the one-open-draft rule cannot race. basedOn is the item's approved
+// revision, nil before the first approval. It records revision.created and
+// revision.allergen_state_set; the actor of those events is the one in ctx.
+func CreateDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, e Editor, c ItemContent, basedOn *uuid.UUID, now time.Time) (Draft, error) {
+	q := store.New(tx)
+	no, err := q.NextRevisionNo(ctx, store.NextRevisionNoParams{RestaurantID: rid, ItemID: item})
+	if err != nil {
+		return Draft{}, fmt.Errorf("next revision number: %w", err)
+	}
+	present := presentFields(c)
+	prov := make(map[string]string, len(present))
+	for _, f := range present {
+		prov[f] = e.provenance()
+	}
+	rawProv, err := json.Marshal(prov)
+	if err != nil {
+		return Draft{}, fmt.Errorf("encode provenance: %w", err)
+	}
+	var based uuid.NullUUID
+	if basedOn != nil {
+		based = uuid.NullUUID{UUID: *basedOn, Valid: true}
+	}
+	row, err := q.InsertDraft(ctx, store.InsertDraftParams{
+		ID: ids.New(), RestaurantID: rid, ItemID: item, RevisionNo: no, BasedOnRevisionID: based,
+		NameEn: c.NameEN, DescriptionEn: pgText(c.DescriptionEN), IngredientsEn: nonNil(c.IngredientsEN), DietaryClass: pgText(c.DietaryClass),
+		JainFriendly: c.JainFriendly, Vegan: c.Vegan, AllergenState: c.AllergenState, AllergenCodes: nonNil(c.AllergenCodes),
+		PortionEn: pgText(c.PortionEN), Provenance: rawProv, ContentSha256: hashBytes(c), CreatedBy: e.UserID,
+		Editors: []uuid.UUID{e.UserID}, Now: pgtype.Timestamptz{Time: now, Valid: true},
+	})
+	if err != nil {
+		return Draft{}, fmt.Errorf("insert draft: %w", err)
+	}
+	var basedID any
+	if basedOn != nil {
+		basedID = basedOn.String()
+	}
+	if _, err := audit.Record(ctx, tx, audit.Event{Name: "revision.created", RestaurantID: rid, TargetType: "revision", TargetID: row.ID,
+		Payload: map[string]any{"revision_no": no, "based_on_revision_id": basedID, "fields_present": present, "provenance": prov}}); err != nil {
+		return Draft{}, err
+	}
+	if err := allergenEvent(ctx, tx, rid, row.ID, c); err != nil {
+		return Draft{}, err
+	}
+	return Draft{ID: row.ID, RevisionNo: row.RevisionNo, Version: row.Version, Content: c, Provenance: prov,
+		Editors: []uuid.UUID{e.UserID}, SHA256: Hash(c)}, nil
+}
+
+func allergenEvent(ctx context.Context, tx pgx.Tx, rid, revision uuid.UUID, c ItemContent) error {
+	_, err := audit.Record(ctx, tx, audit.Event{Name: "revision.allergen_state_set", RestaurantID: rid, TargetType: "revision", TargetID: revision,
+		Payload: map[string]any{"state": c.AllergenState, "codes_count": len(c.AllergenCodes)}})
+	return err
+}
+
+// OpenDraft returns the item's open draft, or nil when it has none, and locks
+// it until the transaction ends. The caller holds the item row lock.
+func OpenDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID) (*Draft, error) {
+	row, err := store.New(tx).OpenDraftForUpdate(ctx, store.OpenDraftForUpdateParams{RestaurantID: rid, ItemID: item})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load open draft: %w", err)
+	}
+	prov, err := provenanceOf(row.Provenance)
+	if err != nil {
+		return nil, err
+	}
+	return &Draft{ID: row.ID, RevisionNo: row.RevisionNo, Version: row.Version, Provenance: prov, Editors: row.Editors, SHA256: toArray(row.ContentSha256),
+		Content: contentOf(row.NameEn, row.DescriptionEn, row.IngredientsEn, row.DietaryClass, row.JainFriendly, row.Vegan, row.AllergenState,
+			row.AllergenCodes, row.PortionEn)}, nil
+}
+
+// SaveDraft saves content that has passed Validate into the item's open draft
+// draftID, which the caller has loaded with OpenDraft under the item lock. A
+// save that changes nothing returns the draft as it is: no new version, no
+// event. Otherwise the version goes up by one, the changed fields take the
+// editor's provenance, the editor joins the draft's editors once, and the
+// save records revision.saved (and revision.allergen_state_set when the state
+// or the codes changed). A draft that is not at version is ErrStale.
+func SaveDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, e Editor, cur Draft, c ItemContent) (Draft, error) {
+	changed := ChangedFields(cur.Content, c)
+	if len(changed) == 0 {
+		return cur, nil
+	}
+	prov := map[string]string{}
+	for _, f := range presentFields(c) {
+		switch {
+		case slices.Contains(changed, f) || cur.Provenance[f] == "":
+			prov[f] = e.provenance()
+		default:
+			prov[f] = cur.Provenance[f]
+		}
+	}
+	rawProv, err := json.Marshal(prov)
+	if err != nil {
+		return Draft{}, fmt.Errorf("encode provenance: %w", err)
+	}
+	editors := slices.Clone(cur.Editors)
+	if !slices.Contains(editors, e.UserID) {
+		editors = append(editors, e.UserID)
+	}
+	n, err := store.New(tx).SaveDraft(ctx, store.SaveDraftParams{
+		RestaurantID: rid, ID: cur.ID, Version: cur.Version,
+		NameEn: c.NameEN, DescriptionEn: pgText(c.DescriptionEN), IngredientsEn: nonNil(c.IngredientsEN), DietaryClass: pgText(c.DietaryClass),
+		JainFriendly: c.JainFriendly, Vegan: c.Vegan, AllergenState: c.AllergenState, AllergenCodes: nonNil(c.AllergenCodes),
+		PortionEn: pgText(c.PortionEN), Provenance: rawProv, ContentSha256: hashBytes(c), Editors: editors,
+	})
+	if err != nil {
+		return Draft{}, fmt.Errorf("save draft: %w", err)
+	}
+	if n != 1 {
+		return Draft{}, ErrStale
+	}
+	next := Draft{ID: cur.ID, RevisionNo: cur.RevisionNo, Version: cur.Version + 1, Content: c, Provenance: prov, Editors: editors, SHA256: Hash(c)}
+	if _, err := audit.Record(ctx, tx, audit.Event{Name: "revision.saved", RestaurantID: rid, TargetType: "revision", TargetID: cur.ID,
+		Payload: map[string]any{"save_seq": next.Version, "fields_changed": changed}}); err != nil {
+		return Draft{}, err
+	}
+	if slices.Contains(changed, "allergen_state") || slices.Contains(changed, "allergen_codes") {
+		if err := allergenEvent(ctx, tx, rid, cur.ID, c); err != nil {
+			return Draft{}, err
+		}
+	}
+	return next, nil
+}
+
+// OpenDrafts returns the open draft of every unarchived item of the
+// restaurant, keyed by item, in one query: the menu read's fifth.
+func OpenDrafts(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (map[uuid.UUID]Draft, error) {
+	rows, err := store.New(tx).ListOpenDrafts(ctx, rid)
+	if err != nil {
+		return nil, fmt.Errorf("list open drafts: %w", err)
+	}
+	out := make(map[uuid.UUID]Draft, len(rows))
+	for _, r := range rows {
+		prov, err := provenanceOf(r.Provenance)
+		if err != nil {
+			return nil, err
+		}
+		out[r.ItemID] = Draft{ID: r.ID, RevisionNo: r.RevisionNo, Version: r.Version, Provenance: prov, SHA256: toArray(r.ContentSha256),
+			Content: contentOf(r.NameEn, r.DescriptionEn, r.IngredientsEn, r.DietaryClass, r.JainFriendly, r.Vegan, r.AllergenState,
+				r.AllergenCodes, r.PortionEn)}
+	}
+	return out, nil
+}

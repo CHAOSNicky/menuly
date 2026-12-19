@@ -1,0 +1,341 @@
+package catalog
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/catalog/store"
+	"github.com/chaosnicky/menuly/services/api/internal/content"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
+)
+
+// DraftAction is the only action of the revisions route in T7; T8 adds
+// save_and_approve.
+const DraftAction = "save_draft"
+
+var errItemNotFound = apperr.New(apperr.NotFound, "not_found", "No such item.")
+
+func editorOf(a Actor) content.Editor { return content.Editor{UserID: a.UserID, Internal: a.Internal} }
+
+// mergeInvalid joins the field errors of several validation errors into one;
+// it returns nil when none failed and the first error that is not a
+// validation error.
+func mergeInvalid(errs ...error) error {
+	fields := map[string]string{}
+	for _, err := range errs {
+		if err == nil {
+			continue
+		}
+		var ae *apperr.Error
+		if !errors.As(err, &ae) || ae.Kind != apperr.Validation {
+			return err
+		}
+		for f, c := range ae.Fields {
+			fields[f] = c
+		}
+	}
+	if len(fields) == 0 {
+		return nil
+	}
+	return apperr.Invalid(codeValidation, fields)
+}
+
+func unknownCategory() error {
+	return apperr.Invalid(codeValidation, map[string]string{"category_id": "category_unknown"})
+}
+
+// ItemInput is a new item: its structure, its prices and its first draft.
+type ItemInput struct {
+	CategoryID uuid.UUID
+	PriceMode  string
+	Prices     []PriceEntry
+	Content    content.ItemContent
+}
+
+func priceParams(rid, item uuid.UUID, e PriceEntry, order int) store.InsertPriceEntryParams {
+	p := store.InsertPriceEntryParams{ID: ids.New(), RestaurantID: rid, ItemID: item, AmountPaise: e.AmountPaise, SortOrder: int32(order)} //nolint:gosec // G115: at most 6 entries.
+	if e.LabelCode != "" {
+		p.LabelCode = pgtype.Text{String: e.LabelCode, Valid: true}
+	}
+	if e.LabelCustom != "" {
+		p.LabelCustom = pgtype.Text{String: e.LabelCustom, Valid: true}
+	}
+	return p
+}
+
+// CreateItem adds an item at the end of a category with its price entries and
+// its first draft, in one transaction (structure and prices need no approval;
+// the governed content waits in the draft, D-44, D-10). It records
+// item.created and the draft's events; creating prices is not a price change,
+// so no item.prices_updated (UP-3 and UP-4 count changes).
+func (s *Service) CreateItem(ctx context.Context, rid uuid.UUID, a Actor, in ItemInput) (MenuItem, error) {
+	for i, e := range in.Prices {
+		if e.ID != nil {
+			return MenuItem{}, s.invalid(ctx, "item", apperr.Invalid(codeValidation, map[string]string{fmt.Sprintf("prices[%d].id", i): "entry_unknown"}))
+		}
+	}
+	prices, perr := ValidatePrices(in.PriceMode, in.Prices)
+	c, cerr := content.Validate(in.Content)
+	if err := mergeInvalid(perr, cerr); err != nil {
+		return MenuItem{}, s.invalid(ctx, "item", err)
+	}
+	var out MenuItem
+	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+		q := store.New(tx)
+		// The category row lock keeps a concurrent archive from emptying and
+		// archiving it between this check and the insert.
+		if _, err := q.CategoryForUpdate(ctx, store.CategoryForUpdateParams{RestaurantID: rid, ID: in.CategoryID}); errors.Is(err, pgx.ErrNoRows) {
+			return s.invalid(ctx, "item", unknownCategory())
+		} else if err != nil {
+			return fmt.Errorf("lock category: %w", err)
+		}
+		order, err := q.NextItemOrder(ctx, store.NextItemOrderParams{RestaurantID: rid, CategoryID: in.CategoryID})
+		if err != nil {
+			return fmt.Errorf("next item position: %w", err)
+		}
+		row, err := q.InsertItem(ctx, store.InsertItemParams{ID: ids.New(), RestaurantID: rid, CategoryID: in.CategoryID, SortOrder: order,
+			PriceMode: in.PriceMode, Now: ts(s.now())})
+		if err != nil {
+			return fmt.Errorf("insert item: %w", err)
+		}
+		out = MenuItem{ID: row.ID, CategoryID: in.CategoryID, SortOrder: order, PriceMode: in.PriceMode, Availability: "available",
+			Visibility: VisibilityVisible, Version: row.Version, Prices: make([]PriceEntry, 0, len(prices))}
+		for i, e := range prices {
+			p := priceParams(rid, row.ID, e, i)
+			if err := q.InsertPriceEntry(ctx, p); err != nil {
+				return fmt.Errorf("insert price entry: %w", err)
+			}
+			id := p.ID
+			e.ID = &id
+			out.Prices = append(out.Prices, e)
+		}
+		actx := auditCtx(ctx, a)
+		if _, err := audit.Record(actx, tx, audit.Event{Name: "item.created", RestaurantID: rid, TargetType: "item", TargetID: row.ID,
+			Payload: map[string]any{"category_id": in.CategoryID.String(), "price_mode": in.PriceMode, "created_via": "manual"}}); err != nil {
+			return err
+		}
+		d, err := content.CreateDraft(actx, tx, rid, row.ID, editorOf(a), c, nil, s.now())
+		if err != nil {
+			return err
+		}
+		out.Draft = &d
+		return nil
+	})
+	if err != nil {
+		return MenuItem{}, err
+	}
+	return out, nil
+}
+
+// lockItem loads and locks an unarchived item of the restaurant.
+func lockItem(ctx context.Context, q *store.Queries, rid, iid uuid.UUID) (store.ItemForUpdateRow, error) {
+	cur, err := q.ItemForUpdate(ctx, store.ItemForUpdateParams{RestaurantID: rid, ID: iid})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.ItemForUpdateRow{}, errItemNotFound
+	}
+	if err != nil {
+		return store.ItemForUpdateRow{}, fmt.Errorf("load item: %w", err)
+	}
+	return cur, nil
+}
+
+// lockItemVersion is lockItem that also checks the caller's version.
+func (s *Service) lockItemVersion(ctx context.Context, q *store.Queries, rid, iid uuid.UUID, version int32) (store.ItemForUpdateRow, error) {
+	cur, err := lockItem(ctx, q, rid, iid)
+	if err != nil {
+		return cur, err
+	}
+	if cur.Version != version {
+		return cur, s.conflict(ctx, "item", iid, version, cur.Version)
+	}
+	return cur, nil
+}
+
+// MoveItem puts an item at the end of another category of the restaurant
+// (basic structure, D-44). A category that is not the restaurant's, or is
+// archived, is a field error. Moving to the item's own category changes
+// nothing. It returns the item's version.
+func (s *Service) MoveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, category uuid.UUID, version int32) (int32, error) {
+	newVersion := version
+	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+		q := store.New(tx)
+		cur, err := s.lockItemVersion(ctx, q, rid, iid, version)
+		if err != nil {
+			return err
+		}
+		if cur.CategoryID == category {
+			return nil
+		}
+		if _, err := q.CategoryForUpdate(ctx, store.CategoryForUpdateParams{RestaurantID: rid, ID: category}); errors.Is(err, pgx.ErrNoRows) {
+			return s.invalid(ctx, "item", unknownCategory())
+		} else if err != nil {
+			return fmt.Errorf("lock category: %w", err)
+		}
+		order, err := q.NextItemOrder(ctx, store.NextItemOrderParams{RestaurantID: rid, CategoryID: category})
+		if err != nil {
+			return fmt.Errorf("next item position: %w", err)
+		}
+		if err := q.MoveItem(ctx, store.MoveItemParams{RestaurantID: rid, ID: iid, CategoryID: category, SortOrder: order, Now: ts(s.now())}); err != nil {
+			return fmt.Errorf("move item: %w", err)
+		}
+		newVersion = version + 1
+		_, err = audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.structure_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
+			Payload: map[string]any{"changes": []string{"category"}}})
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return newVersion, nil
+}
+
+// ReorderItems puts the items of a category in the order of ids, which must
+// be exactly the category's unarchived items, each once (409 order_stale
+// otherwise). It records item.structure_updated {changes: ["order"]} for each
+// item whose position changed, and nothing when none did.
+func (s *Service) ReorderItems(ctx context.Context, rid, cid uuid.UUID, a Actor, order []uuid.UUID) error {
+	return db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+		q := store.New(tx)
+		if _, err := q.CategoryForUpdate(ctx, store.CategoryForUpdateParams{RestaurantID: rid, ID: cid}); errors.Is(err, pgx.ErrNoRows) {
+			return errCategoryNotFound
+		} else if err != nil {
+			return fmt.Errorf("lock category: %w", err)
+		}
+		cur, err := q.LockItemOrder(ctx, store.LockItemOrderParams{RestaurantID: rid, CategoryID: cid})
+		if err != nil {
+			return fmt.Errorf("lock items: %w", err)
+		}
+		if len(cur) != len(order) {
+			return errOrderStale
+		}
+		position := make(map[uuid.UUID]int, len(cur))
+		stored := make(map[uuid.UUID]int32, len(cur))
+		for i, it := range cur {
+			position[it.ID] = i + 1
+			stored[it.ID] = it.SortOrder
+		}
+		seen := make(map[uuid.UUID]bool, len(order))
+		for _, id := range order {
+			if _, ok := position[id]; !ok || seen[id] {
+				return errOrderStale
+			}
+			seen[id] = true
+		}
+		actx := auditCtx(ctx, a)
+		// An item whose place changed records an event; every stored position
+		// that is not its place is rewritten, so gaps left by an archive never mix
+		// with the new places.
+		for i, id := range order {
+			place := int32(i + 1) //nolint:gosec // G115: a menu has far fewer items than 2^31.
+			if stored[id] != place {
+				if err := q.SetItemOrder(ctx, store.SetItemOrderParams{RestaurantID: rid, ID: id, SortOrder: place, Now: ts(s.now())}); err != nil {
+					return fmt.Errorf("set item position: %w", err)
+				}
+			}
+			if position[id] == i+1 {
+				continue
+			}
+			if _, err := audit.Record(actx, tx, audit.Event{Name: "item.structure_updated", RestaurantID: rid, TargetType: "item", TargetID: id,
+				Payload: map[string]any{"changes": []string{"order"}}}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// ArchiveItem archives an item at any time (FR-4.13): it leaves every read of
+// the menu; its open draft stays. There is no unarchive in T7.
+func (s *Service) ArchiveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, version int32) error {
+	return db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+		q := store.New(tx)
+		if _, err := s.lockItemVersion(ctx, q, rid, iid, version); err != nil {
+			return err
+		}
+		if err := q.ArchiveItem(ctx, store.ArchiveItemParams{RestaurantID: rid, ID: iid, Now: ts(s.now())}); err != nil {
+			return fmt.Errorf("archive item: %w", err)
+		}
+		_, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.archived", RestaurantID: rid, TargetType: "item", TargetID: iid,
+			Payload: map[string]any{}})
+		return err
+	})
+}
+
+// DraftInput is one save of an item's governed content. With an open draft
+// DraftID and Version name it; with none both are empty and the save makes a
+// new revision.
+type DraftInput struct {
+	DraftID *uuid.UUID
+	Version int32
+	Content content.ItemContent
+}
+
+// isRevisionRace reports a unique violation of the one-open-draft index or of
+// the revision number: two creators of the first draft met.
+func isRevisionRace(err error) bool {
+	var pe *pgconn.PgError
+	return errors.As(err, &pe) && pe.Code == "23505" &&
+		(pe.ConstraintName == "one_open_draft_per_item" || pe.ConstraintName == "menu_item_revisions_item_id_revision_no_key")
+}
+
+// SaveItemDraft saves the governed content of an item as a draft (action
+// save_draft). It locks the item row first, so two first saves run one after
+// the other: with an open draft the request must carry its ID and version,
+// and the draft is saved in place; with none, a new revision is created from
+// the item's approved revision. A save that does not fit the open draft (no
+// ID, another draft's ID, a stale version) is a 409 and writes nothing.
+func (s *Service) SaveItemDraft(ctx context.Context, rid, iid uuid.UUID, a Actor, in DraftInput) (content.Draft, error) {
+	c, err := content.Validate(in.Content)
+	if err != nil {
+		return content.Draft{}, s.invalid(ctx, "revision", err)
+	}
+	var out content.Draft
+	err = db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+		item, err := lockItem(ctx, store.New(tx), rid, iid)
+		if err != nil {
+			return err
+		}
+		actx := auditCtx(ctx, a)
+		open, err := content.OpenDraft(ctx, tx, rid, iid)
+		if err != nil {
+			return err
+		}
+		if open == nil {
+			if in.DraftID != nil {
+				return s.conflict(ctx, "revision", *in.DraftID, in.Version, 0)
+			}
+			var based *uuid.UUID
+			if item.ApprovedRevisionID.Valid {
+				based = &item.ApprovedRevisionID.UUID
+			}
+			out, err = content.CreateDraft(actx, tx, rid, iid, editorOf(a), c, based, s.now())
+			if isRevisionRace(err) {
+				// The item lock makes this unreachable; if another writer
+				// still got in, the save is a conflict, never a 500.
+				return s.conflict(ctx, "revision", iid, in.Version, 0)
+			}
+			return err
+		}
+		if in.DraftID == nil || *in.DraftID != open.ID || in.Version != open.Version {
+			return s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
+		}
+		out, err = content.SaveDraft(actx, tx, rid, iid, editorOf(a), *open, c)
+		if errors.Is(err, content.ErrStale) {
+			return s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
+		}
+		return err
+	})
+	if err != nil {
+		return content.Draft{}, err
+	}
+	return out, nil
+}

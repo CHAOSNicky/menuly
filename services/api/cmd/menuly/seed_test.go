@@ -48,6 +48,11 @@ const seedStateSQL = `SELECT coalesce(string_agg(x, E'\n' ORDER BY x), '') FROM 
   UNION ALL SELECT 'a|' || user_id || '|' || role_id FROM internal_role_assignments
   UNION ALL SELECT 'f|' || user_id FROM totp_factors
   UNION ALL SELECT 'l|' || event_name FROM audit_logs
+  UNION ALL SELECT 'M|' || id || '|' || restaurant_id FROM menus
+  UNION ALL SELECT 'C|' || id || '|' || name_en || '|' || sort_order || '|' || version FROM menu_categories
+  UNION ALL SELECT 'I|' || id || '|' || category_id || '|' || sort_order || '|' || price_mode || '|' || version FROM menu_items
+  UNION ALL SELECT 'E|' || id || '|' || item_id || '|' || coalesce(label_code, '') || '|' || amount_paise || '|' || sort_order FROM menu_item_price_entries
+  UNION ALL SELECT 'D|' || id || '|' || item_id || '|' || revision_no || '|' || state || '|' || version || '|' || encode(content_sha256, 'hex') FROM menu_item_revisions
 ) s`
 
 func TestSeedIdempotent(t *testing.T) {
@@ -120,6 +125,66 @@ func TestSeedIdempotent(t *testing.T) {
 	}
 	if n := e.count(`SELECT count(*) FROM restaurant_profiles`); n != 2 {
 		t.Errorf("profiles = %d, want 2", n)
+	}
+
+	// The E2E Cafe menu (T7): two categories, three items, each with one draft.
+	if n := e.count(`SELECT count(*) FROM menus`); n != 1 {
+		t.Errorf("menus = %d, want 1 (E2E Cafe only)", n)
+	}
+	for i, name := range []string{"Breakfast", "Beverages"} {
+		if n := e.count(`SELECT count(*) FROM menu_categories c JOIN restaurants r ON r.id = c.restaurant_id
+			WHERE r.slug = 'e2e-cafe' AND c.name_en = $1 AND c.sort_order = $2 AND c.visibility = 'visible'`, name, i); n != 1 {
+			t.Errorf("category %s at %d = %d rows, want 1", name, i, n)
+		}
+	}
+	if n := e.count(`SELECT count(*) FROM menu_categories`); n != 2 {
+		t.Errorf("categories = %d, want 2", n)
+	}
+	type wantItem struct {
+		name, category, mode, state, dietary string
+		codes                                int
+		entries                              []string // "label:paise"
+	}
+	for _, w := range []wantItem{
+		{"Masala Dosa", "Breakfast", "listed", "contains", "veg", 1, []string{"half:6000", "full:10000"}},
+		{"Filter Coffee", "Beverages", "listed", "none_confirmed", "", 0, []string{":3000"}},
+		{"Chef's Special", "Breakfast", "on_request", "not_provided", "", 0, nil},
+	} {
+		if n := e.count(`SELECT count(*) FROM menu_item_revisions v
+			JOIN menu_items i ON i.id = v.item_id AND i.restaurant_id = v.restaurant_id
+			JOIN menu_categories c ON c.id = i.category_id AND c.restaurant_id = i.restaurant_id
+			WHERE v.name_en = $1 AND c.name_en = $2 AND i.price_mode = $3 AND v.state = 'draft' AND v.revision_no = 1
+			  AND v.allergen_state = $4 AND coalesce(v.dietary_class, '') = $5 AND cardinality(v.allergen_codes) = $6
+			  AND i.approved_revision_id IS NULL AND v.provenance ->> 'name_en' = 'team_entered'`,
+			w.name, w.category, w.mode, w.state, w.dietary, w.codes); n != 1 {
+			t.Errorf("item %s = %d rows, want 1 with its draft", w.name, n)
+		}
+		var got []string
+		rows, err := e.d.Admin.Query(context.Background(), `SELECT coalesce(p.label_code, '') || ':' || p.amount_paise FROM menu_item_price_entries p
+			JOIN menu_item_revisions v ON v.item_id = p.item_id WHERE v.name_en = $1 ORDER BY p.sort_order`, w.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var s string
+			if err := rows.Scan(&s); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, s)
+		}
+		rows.Close()
+		if strings.Join(got, ",") != strings.Join(w.entries, ",") {
+			t.Errorf("entries of %s = %v, want %v", w.name, got, w.entries)
+		}
+	}
+	if n := e.count(`SELECT count(*) FROM menu_items`); n != 3 {
+		t.Errorf("items = %d, want 3", n)
+	}
+	if n := e.count(`SELECT count(*) FROM menu_item_revisions`); n != 3 {
+		t.Errorf("revisions = %d, want 3 (one draft per item)", n)
+	}
+	if n := e.count(`SELECT count(*) FROM menu_item_revisions v JOIN restaurants r ON r.id = v.restaurant_id WHERE r.slug <> 'e2e-cafe'`); n != 0 {
+		t.Errorf("E2E Bistro holds %d drafts, want 0 (it stays empty)", n)
 	}
 
 	rows, err := e.d.Admin.Query(context.Background(), `SELECT password_hash FROM users`)

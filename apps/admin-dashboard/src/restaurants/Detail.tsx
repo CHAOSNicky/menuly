@@ -47,6 +47,23 @@ function OpenRestaurant({ rid }: { rid: string }) {
         <Link to="/restaurants">{t("admin.detail.back")}</Link>
       </p>
       <h1>{restaurant.display_name}</h1>
+      <nav aria-label={t("menu.title")}>
+        <ul className="shell-links">
+          <li>
+            <Link to={`/restaurants/${restaurant.id}/quick`}>{t("menu.link.quick")}</Link>
+          </li>
+          {caps.includes("restaurants.draft.edit") ? (
+            <li>
+              <Link to={`/restaurants/${restaurant.id}/menu`}>{t("menu.link.edit")}</Link>
+            </li>
+          ) : null}
+          <li>
+            <Link to={`/restaurants/${restaurant.id}/menu/settings`}>
+              {t("menu.link.settings")}
+            </Link>
+          </li>
+        </ul>
+      </nav>
       <DetailsSection restaurant={restaurant} canEdit={canInvite} onChanged={reload} />
       <SlugSection
         restaurant={restaurant}

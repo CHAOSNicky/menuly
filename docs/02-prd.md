@@ -58,7 +58,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 | Field | Class | Reason |
 |---|---|---|
 | Unavailable display mode (hide vs show as unavailable) | Fast update | Part of availability behaviour; never reveals unpublished content |
-| Visibility (hide/show an item) | Fast update for items already in the published baseline | Hiding only removes content; showing only reveals already-published content |
+| Visibility (hide/show an item or a category) | Fast update for items and categories already in the published baseline (D-106) | Hiding only removes content; showing only reveals already-published content |
 | Tax display (inclusive / exclusive / not specified) | Fast update | Affects how prices read; changes rarely |
 | Category names, category order, item order, moving items between categories | Basic: no Owner or Manager approval, goes public at next internal publish | Structural; low risk |
 | Featured sections and their items | Basic | Presentation choice |
