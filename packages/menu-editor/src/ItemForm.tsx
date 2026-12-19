@@ -12,6 +12,7 @@ import type {
   Menu,
   MenuApiKind,
   MenuItem,
+  PriceEntry,
 } from "./menuApi";
 import { useCan } from "./access";
 import { useMenu } from "./useMenu";
@@ -233,6 +234,13 @@ function ItemFormBody({
     () => (item ? { priceMode: item.price_mode, prices: item.prices } : null),
     [item],
   );
+  // A price save answers with the item's version and stored entries: the next save carries
+  // them, so kept entries keep their IDs. Reading the menu again would reset the draft
+  // fields being typed above.
+  const [savedPrices, setSavedPrices] = useState<{
+    value: { priceMode: PriceMode; prices: PriceEntry[] };
+    version: number;
+  } | null>(null);
   const creating = item === undefined;
   const mayEdit = creating ? can("create_item") : can("draft");
   const set = (patch: Partial<Values>) => setValues((v) => ({ ...v, ...patch }));
@@ -438,9 +446,19 @@ function ItemFormBody({
       )}
       {item && priceValue && can("price") ? (
         <PriceEditor
-          value={priceValue}
+          value={savedPrices?.value ?? priceValue}
           onConflict={reload}
-          onSave={(body) => calls.putPrices(item.id, { ...body, version: item.version })}
+          onSave={async (body) => {
+            const result = await calls.putPrices(item.id, {
+              ...body,
+              version: savedPrices?.version ?? item.version,
+            });
+            if (result.ok && result.data) {
+              const { price_mode, prices, version } = result.data;
+              setSavedPrices({ value: { priceMode: price_mode, prices }, version });
+            }
+            return result;
+          }}
         />
       ) : null}
     </>

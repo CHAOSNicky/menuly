@@ -11,7 +11,7 @@ import { PriceLine } from "./PriceLine";
 import { PriceEditor } from "./PriceEditor";
 
 type Calls = ReturnType<typeof menuApi>;
-type Result = { ok: boolean; status: number };
+type Result = { ok: boolean; status: number; data?: { version: number } | undefined };
 
 // The quick screen (FR-4.11): one row per item with the fast-update fields the person may
 // change, each saved at once. Staff use it on a phone. The server checks every request.
@@ -84,6 +84,10 @@ function QuickRow({
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [saved, setSaved] = useState(false);
+  // A save raises the item's version; the next change must carry the raised one even
+  // before the menu is read again. Versions only grow.
+  const [known, setKnown] = useState(0);
+  const version = Math.max(known, item.version);
   const name = item.name || t("menu.item.untitled");
   const vars = { name };
   const unavailable = item.availability === "unavailable";
@@ -107,6 +111,7 @@ function QuickRow({
     try {
       const result = await change();
       if (result.ok) {
+        if (result.data) setKnown(result.data.version);
         setSaved(true);
         reload();
       } else {
@@ -150,7 +155,7 @@ function QuickRow({
                   calls.setAvailability(
                     item.id,
                     unavailable ? "available" : "unavailable",
-                    item.version,
+                    version,
                   ),
                 )
               }
@@ -172,7 +177,7 @@ function QuickRow({
                     event.target.value === "default"
                       ? null
                       : (event.target.value as UnavailableRule),
-                    item.version,
+                    version,
                   ),
                 )
               }
@@ -204,7 +209,7 @@ function QuickRow({
             aria-label={t(hidden ? "menu.category.show" : "menu.category.hide", vars)}
             onClick={() =>
               void run(() =>
-                calls.setItemVisibility(item.id, hidden ? "visible" : "hidden", item.version),
+                calls.setItemVisibility(item.id, hidden ? "visible" : "hidden", version),
               )
             }
           >
@@ -226,8 +231,11 @@ function QuickRow({
         <PriceEditor
           value={priceValue}
           onSave={async (body) => {
-            const result = await calls.putPrices(item.id, { ...body, version: item.version });
-            if (result.ok) reload();
+            const result = await calls.putPrices(item.id, { ...body, version });
+            if (result.ok) {
+              if (result.data) setKnown(result.data.version);
+              reload();
+            }
             return result;
           }}
           onConflict={reload}

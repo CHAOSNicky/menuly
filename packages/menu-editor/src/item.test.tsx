@@ -184,6 +184,46 @@ describe("item form", () => {
     });
   });
 
+  it("saves the prices twice in a row with the version and IDs the first save returned", async () => {
+    let puts = 0;
+    const seen = form(
+      {
+        [`PUT ${base}/items/${item.coffee}/prices`]: () => {
+          puts += 1;
+          return {
+            body: {
+              version: puts + 1,
+              price_mode: "listed",
+              prices: [
+                {
+                  id: "new-entry",
+                  label_code: null,
+                  label_custom: null,
+                  amount_paise: 3500 * puts,
+                },
+              ],
+            },
+          };
+        },
+      },
+      { itemId: item.coffee },
+    );
+    const amount = await screen.findByLabelText("Amount in rupees for price 1");
+    fireEvent.change(amount, { target: { value: "35" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save prices" }));
+    expect(await screen.findByText("Prices saved.")).toBeDefined();
+    fireEvent.change(screen.getByLabelText("Amount in rupees for price 1"), {
+      target: { value: "70" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save prices" }));
+    await waitFor(() => expect(seen.filter((s) => s.method === "PUT")).toHaveLength(2));
+    expect(seen.filter((s) => s.method === "PUT")[1]?.body).toEqual({
+      price_mode: "listed",
+      prices: [{ id: "new-entry", label_code: null, label_custom: null, amount_paise: 7000 }],
+      version: 2,
+    });
+  });
+
   it("a user without draft rights sees no form fields", async () => {
     form({}, { itemId: item.dosa, caps: ["dashboard.view", "catalog.price.update"] });
     expect(

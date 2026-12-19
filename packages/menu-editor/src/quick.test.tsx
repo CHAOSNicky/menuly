@@ -261,6 +261,24 @@ describe("quick screen", () => {
     });
   });
 
+  it("a second change right after a save carries the version the save returned", async () => {
+    // The menu read still says version 1 (the reload has not landed yet).
+    const seen = quick({
+      [`GET ${base}/menu`]: { body: menu() },
+      [`PATCH ${base}/items/${item.coffee}/availability`]: { body: { version: 2 } },
+      [`PUT ${base}/items/${item.coffee}/visibility`]: { body: { version: 3 } },
+    });
+    fireEvent.click(await screen.findByRole("switch", { name: "Available: Filter Coffee" }));
+    await waitFor(() => expect(seen.some((s) => s.method === "PATCH")).toBe(true));
+    await screen.findByText("Saved.");
+    fireEvent.click(screen.getByRole("button", { name: "Hide Filter Coffee" }));
+    await waitFor(() => expect(seen.some((s) => s.method === "PUT")).toBe(true));
+    expect(seen.find((s) => s.method === "PUT")?.body).toEqual({
+      visibility: "hidden",
+      version: 2,
+    });
+  });
+
   it("Staff see no visibility control", async () => {
     // Staff read the menu without drafts: the live fields and each item's name.
     quick({ [`GET ${base}/menu`]: { body: menuWithoutDrafts() } }, STAFF_CAPS);
