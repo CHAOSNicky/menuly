@@ -1,0 +1,362 @@
+# T8 Governed content and approvals: implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (CLAUDE.md: T8 is a subagent-driven step). The session runs on Opus at `medium`; each task's implementer subagent runs on Sonnet 5.5 at the effort its **Model** line names (doc 13 §6.6), never Haiku; the session reviews each task before the next. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** governed item content goes through approval. Owners and Managers choose "Save Changes & Approve" or "Save as Draft" and submit drafts for approval. The Menuly team sends review requests with an assignee; the Owner and every Manager are emailed and decide each item. The team records external approvals with evidence (never for dietary or allergen changes), and the Platform Owner or a Menuly Admin approves on the restaurant's behalf with evidence. Offers (offer price per price entry, optional validity dates) are governed revision content. The database checks that an item's approved revision is an approved revision of that item. Nothing is public until T11; approval never publishes (D-13).
+
+**Architecture:** the `content` module owns the revision state machine, approvals, review requests and offers, on the rows T7 created; every write runs in the catalog's `db.InRestaurantTx` with the item row locked, as T7's draft saves do. `tenancy` answers "is this user an active Owner or Manager of the restaurant" through a function that takes the caller's `pgx.Tx`. Emails go through River jobs in `notify`, like the auth emails. Every endpoint exists in the restaurant group and the admin group where both apply, with shared handlers. The front ends get a new package `@menuly/approvals` (review screen, revision diff, evidence fields); the item form in `@menuly/menu-editor` gains offers and the approval actions; the admin dashboard gets the review queue and the request builder.
+
+**Tech stack:** as T7; no new dependency is expected. Go, `chi` v5, `pgx/v5`, `sqlc`, `goose`, River; React 19 + TypeScript, `react-router`, `@menuly/api-client`, `@menuly/i18n`, `@menuly/dashboard-shell`, `@menuly/menu-editor`; Playwright with `@axe-core/playwright`, Mailpit.
+
+**Spec:** doc 06 row T8 (with the items required from T5 and T7); doc 02 §4.2, §4.3, E4 FR-4.15, E6 (FR-6.1 to FR-6.9 and AC); doc 03 §5, §7, the routes table ("Content"), the jobs table (`notify.email`); doc 04 §2, §4 items 2, 3, 7, §5.1, §5.3, §6.1, §6.2, §7 invariants 2, 7, 11, 12, 17, 19; doc 05 §2, §3.3 (revisions, offers), §3.5; doc 09 §4.5, §4.6; D-10, D-11, D-12, D-13, D-16, D-20, D-35, D-40, D-41, D-41a, D-43, D-44, D-101, D-103, D-28, D-104; design notes 1 and 2 below (founder, 2026-12-19).
+
+## Global Constraints
+
+- The repository is public: test values are placeholders (`owner@example.test`, `Masala Dosa`); no real names, emails or phone numbers.
+- **Approval never publishes (D-13):** nothing in T8 touches a public path; `menu_items.approved_revision_id` says what is approved, nothing else.
+- **Revision states (doc 04 §5.1, with design note 4):** `draft`, `internal_review`, `awaiting_approval`, `changes_requested`, `approved`, `superseded`, `discarded`. Allowed transitions, and nothing else:
+  - `draft → internal_review` (team), `draft → awaiting_approval` (submit), `draft → approved` (Save Changes & Approve);
+  - `internal_review → draft` (team returns), `internal_review → awaiting_approval` (team sends);
+  - `awaiting_approval → approved`, `awaiting_approval → changes_requested`;
+  - `approved → superseded` (a newer revision of the item is approved);
+  - `draft | internal_review | awaiting_approval | changes_requested → discarded` (withdraw).
+- **Content is immutable once a revision leaves `draft`** (T7 trigger); offer rows follow the same rule (Task 1).
+- **Approval references revision ID and content hash (D-11):** every approval request carries the `content_sha256` the approver saw (hex); a different current hash is 409 `content_changed`, nothing written.
+- **Who approves (D-11, D-12, D-41, D-101):**
+  - an Owner or Manager in the app: capacity `restaurant_approver`, channel `in_app_save_and_approve` or `in_app_review`;
+  - an external approval recorded by the team: the Owner or Manager is the approver, the internal user is `recorded_by_user_id`, channel `external_recorded`, evidence required; refused (422 `external_not_allowed_dietary`) when the revision sets or changes dietary or allergen data;
+  - an approval on the restaurant's behalf by the Platform Owner or a Menuly Admin: the internal user is the approver, capacity `menuly_on_behalf`, channel `internal_on_behalf`, evidence required (dietary and allergen data included); refused (409 `own_edit`) when the approver is in the revision's `editors` (a Menuly Admin never approves their own edit);
+  - a Platform Owner's own edit: "Save Changes & Approve" with capacity `platform_owner_own_edit`, only when the Platform Owner is the revision's only editor (otherwise 409 `not_own_edit`); evidence required (422 `evidence_required`) only when the revision sets or changes dietary or allergen data (design note 2).
+- **Dietary or allergen change:** the revision differs from the item's approved revision (or, with none, from empty content: no class, `jain_friendly` and `vegan` false, `not_provided`, no codes) in `dietary_class`, `jain_friendly`, `vegan`, `allergen_state` or `allergen_codes`.
+- **Jain-friendly and Vegan (D-16):** approving a revision with `jain_friendly` or `vegan` true also needs `content.dietary_attributes.set` (restaurant) or `restaurants.dietary_attributes.set` (internal); without it 403.
+- **Evidence (design note 1):** `method` ∈ `whatsapp`, `phone`, `in_person`, `email`; `agreed_by_user_id` an active Owner or Manager of the restaurant (422 `agreed_by_invalid`); `agreed_at` not after now and not before the revision's `created_at` (422 `agreed_at_invalid`); `note` trimmed, 1–2,000 characters, the plain-text rule (422 `note_invalid`). For an external approval `agreed_by_user_id` is the approver. `evidence_asset_id` stays null until T9.
+- **Offers (D-20, doc 04 §2, invariant 19):** at most one offer per price entry, keyed by the entry's ID; the entry belongs to the item (422 `offer_entry_unknown`); `offer_amount_paise > 0` and below the entry's current amount at save (422 `offer_not_below_price`); an item with `price_mode = on_request` has none; `offer_valid_from` and `offer_valid_to` optional, `to > from` (422 `offer_dates_invalid`), dates without an offer are 422 `offer_dates_without_offer`. Display-only: no customer selection.
+- **Comments:** a changes-requested comment is required, trimmed, 1–1,000 characters, plain-text rule (422 `comment_required`, `comment_invalid`).
+- **Review requests:** title trimmed 1–100; 1–300 targets, item revisions of the restaurant only (other target types arrive in T8a, T9, T10); `assigned_to` null or an active internal user holding `content.review` (422 `assignee_invalid`); a revision is a pending target of at most one sent request (409 `target_in_open_review`).
+- **Emails are English only (D-103):** a sent request is emailed to the Owner and every active Manager (D-35); changes requested are emailed to the revision's editors other than the decider (FR-6.7). Emails carry the restaurant's display name and a link, never item content.
+- **Capabilities:** every check is by capability, never by role name (invariant 12). One new capability, `restaurants.own_edit.approve` (Platform Owner only, Task 4). Every other capability was seeded in T5.
+- Restaurant routes answer 404 without access, 403 without the capability, 403 `restaurant_read_only` on unsafe methods while `dashboard_access = 'read_only'`; admin routes use `InternalRestaurant`, the cross-restaurant queue uses `Internal`.
+- **Optimistic concurrency (FR-4.12):** draft saves and submits carry the draft's `version`; review requests carry their `version`; a stale one is 409 `version_conflict` with `edit.conflict_detected`.
+- **Lock order** (no deadlock between saves, approvals and review decisions): review request row, then item rows in ascending ID order, then their revisions.
+- **Field errors:** 422 problem `validation` with the `errors` map; `edit.validation_failed` carries field names and codes only.
+- Every new endpoint is in `openapi.yaml`, declared through `authz.Routes` with a rule, and every handler test checks responses with `openapitest.Check`. Every new event is registered in `internal/audit/events.go` with a closed schema and listed in doc 09.
+- Every new dashboard string exists in English and Kannada; Claude writes the Kannada (D-28, D-104). Every view has loading, empty and error states; journeys run axe.
+- Migrations are expand-only (D-75); the T7 release stays a working switch-back target.
+- Never touch `.github/workflows/release.yml` or `deploy.yml`; no `tofu`, no AWS command, no deploy.
+
+## Review Focus
+
+1. **Approving what was not seen:** the Owner opens a review, the team edits the draft in another tab (before send) or a second approval lands first: the approval names the hash it saw, and a different hash or a non-`awaiting_approval` state is 409, never an approval of other content. Tests: Task 3 `TestApproveStaleHashConflicts`, Task 5 `TestDecisionOnChangedTargetConflicts`.
+2. **Recorder or editor becomes approver:** an internal user records an external approval naming themselves, approves on behalf a revision they edited, or a Platform Owner "approves own edit" on a revision a Menuly Admin also edited: refused every time. Tests: Task 1 `TestRecorderNeverApprover` (table check), Task 3 `TestOnBehalfRefusedForEditor`, `TestOwnEditOnlyWhenSoleEditor`.
+3. **Dietary and allergen safety:** a WhatsApp approval recorded for a revision that changes `allergen_state` from `contains` to `none_confirmed` is refused; the same on behalf without evidence is refused; a first revision that only sets `jain_friendly` counts as a change. Tests: Task 2 `TestDietaryChanged` table, Task 3 `TestExternalRefusedForDietaryChange`, `TestOnBehalfNeedsEvidence`.
+4. **Two approvals race:** two Managers approve two revisions of one item, or an approval and a draft save run together: the item lock serializes them, exactly one approved revision is pointed to, the older is `superseded`, and the database trigger refuses any pointer to a non-approved revision. Tests: Task 1 `TestApprovedRevisionRule`, Task 3 `TestConcurrentApprovalsLeaveOneApproved`.
+5. **Offers keyed on entry IDs:** an offer for another item's entry, an offer not below the price, an offer on a price-on-request item, dates without an offer: all 422; reordering entries keeps each offer on its entry. Tests: Task 2 `TestValidateOffers`, Task 3 `TestOfferFollowsEntryAfterReorder`.
+
+---
+
+## Design notes
+
+Decisions of the founder in the plan phase (2026-12-19), recorded in the register in Task 1:
+
+1. **Evidence is text in T8 (D-108):** an external approval and an approval on the restaurant's behalf carry structured evidence: who agreed (an active Owner or Manager), how (WhatsApp, phone, in person, email), when, and a note of up to 2,000 characters. T9 adds an optional screenshot (`evidence_asset_id`). Doc 05 §3.5 changes from a required asset to the evidence columns.
+2. **A Platform Owner's own edit (D-109):** the Platform Owner has "Save Changes & Approve" on their own edit, with no evidence, except when the edit sets or changes dietary class, Jain-friendly, Vegan or allergen data: then the restaurant's agreement is recorded as evidence (D-12, D-16, D-101 (h)).
+
+Calls made in the plan **[R]** (the founder may override):
+
+3. **Approval columns:** `approver_capacity` gains `menuly_on_behalf` and `platform_owner_own_edit` (doc 06 row T8 asks for the on-behalf value); `channel` gains `internal_on_behalf`. Evidence columns `evidence_method`, `evidence_agreed_by_user_id`, `evidence_agreed_at`, `evidence_note`; a table check requires all four when `channel IN ('external_recorded','internal_on_behalf')` and `recorded_by_user_id` when `external_recorded`. `approved_at` is `evidence_agreed_at` for an external approval, otherwise the recording time.
+4. **Revising after changes requested:** the submitted revision stays immutable. A save (draft or Save Changes & Approve) on an item whose open revision is `changes_requested` creates a new revision from the request's content, `based_on_revision_id` = the `changes_requested` revision, and moves that revision to `discarded` in the same transaction. A save on an item whose open revision is `internal_review` or `awaiting_approval` is 409 `revision_locked`. Withdraw moves any open revision to `discarded`; it is refused (409 `in_open_review`) while the revision is a pending target of a sent request. Doc 04 §5.1 adds `awaiting_approval → discarded` and `changes_requested → discarded`.
+5. **Changes-requested comment:** stored on the revision as `review_comment` (not content: the immutability trigger ignores it) and, through a review request, also on the target.
+6. **One decision path:** approving or requesting changes on a revision, inside a review request or not, decides every pending target of a sent request on that revision; a request closes when no target is pending: `completed` when all are approved, otherwise `partially_completed`.
+7. **Who can act on a revision outside a review request:** the Owner and Managers approve or request changes on any `awaiting_approval` revision (channel `in_app_review`, `review_target_id` null); the team does the same on behalf with evidence.
+8. **Review request lifecycle:** `draft` (title, assignee and targets editable, targets may be `draft`, `internal_review` or `awaiting_approval`), `sent_to_owner` on send (each `draft` or `internal_review` target moves to `awaiting_approval` with `submitted_at`; each target's hash is frozen then; a target that is no longer open, or is a pending target of another sent request, makes the send 409 `target_not_open` or `target_in_open_review` and nothing changes), `completed`, `partially_completed`, `cancelled` (from `draft` or `sent_to_owner`; targets keep their state, pending targets stay pending and are no longer shown to the restaurant). The restaurant sees sent and closed requests only. The first open by a restaurant user with `content.approve` sets `first_viewed_at`.
+9. **Notifications:** one River job per recipient, `notify.review_email {review_request_id, user_id}` and `notify.changes_requested_email {revision_id, user_id}`, unique by args, enqueued in the transaction that sends or decides. The worker checks at send time that the request is still `sent_to_owner` (or the revision still `changes_requested`) and the user still qualifies, then records `email.sent`. Templates `review_requested.txt` (link `{app origin}/r/{rid}/reviews/{id}`) and `changes_requested.txt` (link to the item in the dashboard of the recipient's kind).
+10. **The menu read:** each item gains `approved` (`revision_id`, `revision_no`, `content`, for draft editors only, like `draft`) and the open revision gains `state` and `review_comment`; `name` is the open revision's name, otherwise the approved revision's, otherwise `null`. Offers appear in `content`.
+11. **Hash of offers:** `offers` in the canonical JSON is `[{"amount_paise": n, "price_entry_id": "<uuid>"}]` sorted by `price_entry_id`; `offer_valid_from` and `offer_valid_to` are RFC 3339 in UTC with seconds (`2026-12-20T00:00:00Z`) or `null`. An offer-less revision keeps its T7 hash (Task 2 golden test).
+12. **Cross-restaurant queue:** `review_requests` gets an `internal_read` policy (`app_internal_user_sees(restaurant_id)`), so `GET /api/admin/review-requests` lists every restaurant's requests with `assignee=me|unassigned|any` and `state=open|closed`; the other new tables have none (doc 05 §2).
+13. **The approver check:** `tenancy.ActiveApprover(ctx, tx, rid, uid) (bool, error)` is true when the user has an `active` membership of the restaurant whose role holds `content.approve`. The approval of a restaurant user is also checked by the route capability; the function guards external approvals and evidence.
+
+**Routes** (paths relative to `/api/restaurants/{rid}` in the app group and `/api/admin/restaurants/{rid}` in the admin group; "—": no such route in that group):
+
+| Method and path | Restaurant capability | Internal capability |
+|---|---|---|
+| `POST /items/{iid}/revisions` `action: save_and_approve` (`content`, `draft_id`, `version`, optional `evidence`) | route `content.draft.edit`; handler `content.approve` | route `restaurants.draft.edit`; handler `restaurants.own_edit.approve` |
+| `POST /revisions/{rev}/submit` (`version`): `draft → awaiting_approval` | `content.draft.edit` | `restaurants.draft.edit` |
+| `POST /revisions/{rev}/internal-review` (`version`) | — | `restaurants.draft.edit` |
+| `POST /revisions/{rev}/return` (`comment` optional), `POST /revisions/{rev}/send` | — | `content.review` |
+| `POST /revisions/{rev}/withdraw` | `content.draft.edit` | `restaurants.draft.edit` |
+| `POST /revisions/{rev}/approve` (`content_sha256`) | `content.approve` | — |
+| `POST /revisions/{rev}/approve-on-behalf` (`content_sha256`, `evidence`) | — | `restaurants.content.approve` |
+| `POST /revisions/{rev}/request-changes` (`content_sha256`, `comment`; admin: plus `evidence`) | `content.approve` | `restaurants.content.approve` |
+| `POST /revisions/{rev}/external-approvals` (`content_sha256`, `approver_user_id`, `evidence`) | — | `content.external_approval.record` |
+| `GET /review-requests`, `GET /review-requests/{id}` | `content.approve` | `restaurants.access_all` |
+| `POST /review-requests`, `PATCH /review-requests/{id}`, `POST /review-requests/{id}/send`, `POST /review-requests/{id}/cancel` | — | `review.request.send` |
+| `POST /review-requests/{id}/decisions` (admin: plus `evidence`) | `content.approve` | `restaurants.content.approve` |
+| `GET /api/admin/review-requests` (all restaurants) | — | `content.review` (`Internal`) |
+| `GET /api/admin/review-assignees` | — | `review.request.send` (`Internal`) |
+
+The handler adds the dietary attribute capability when the approved content has `jain_friendly` or `vegan` true. The external approval form lists approvers from the existing `GET /api/admin/restaurants/{rid}/members`.
+
+**Screens and what they must know** (session: `memberships[].capabilities`, `internal_capabilities`, user ID; endpoints as above):
+
+| Screen | Needs |
+|---|---|
+| Item form (both dashboards) | the menu read's `draft` (with `state`, `review_comment`, `content.offers`) and `approved`; the item's price entries with IDs and amounts; capabilities `content.approve` / `restaurants.own_edit.approve`, the dietary attribute capabilities, `content.review`, `restaurants.content.approve`, `content.external_approval.record` |
+| Evidence fields (admin) | the restaurant's members with role and status (existing members endpoint) |
+| Review request (restaurant; admin read and on-behalf decide) | `GET /review-requests/{id}`: request state, targets with `target_id`, `decision`, `comment`, item ID, the target revision's content and hash, the approved content or `null`, `changed_fields`, the item's price entries (label, amount) for offers |
+| Reviews list (restaurant) | `GET /review-requests`: sent and closed requests with title, state, `sent_at`, pending count |
+| Review queue (admin) | `GET /api/admin/review-requests`: restaurant ID and display name, title, state, assignee, counts, `sent_at` |
+| Request builder (admin) | the menu read (items with open revisions and their state), `GET /api/admin/review-assignees` |
+
+Landing pages changed: the restaurant home gains a "Reviews" link (Task 8): journeys `restaurant-invitation` and `menu-entry` land there and are rerun. The item form's buttons change (Task 7): `menu-entry` is rerun.
+
+## File structure
+
+```text
+services/api/migrations/00010_content_workflow.sql   # review_requests, review_targets, approvals, offers, review_comment, triggers, RLS, grants
+services/api/internal/content/                       # content.go (+offers, DietaryChanged), evidence.go, states.go, workflow.go (submit, withdraw,
+                                                     # approve, request changes), reviews.go (review requests), handlers.go, queries.sql, store/
+services/api/internal/catalog/                       # items.go (save path), handlers.go (menu read, save_and_approve), queries
+services/api/internal/tenancy/approver.go            # ActiveApprover
+services/api/internal/notify/                        # review_job.go, templates/{review_requested,changes_requested}.txt
+services/api/internal/authz/{capabilities,roles}.go  # restaurants.own_edit.approve
+services/api/internal/httpserver/server.go           # contentRoutes, adminContentRoutes, reviewQueueRoutes; worker registration in cmd/menuly
+services/api/internal/audit/events.go
+services/api/openapi/openapi.yaml
+packages/approvals/                                  # ReviewScreen, RevisionDiff, EvidenceFields, ReviewList, approvalsApi
+packages/menu-editor/src/                            # ItemForm (offers, actions), OfferEditor.tsx, RevisionActions.tsx, MenuScreen (status)
+apps/restaurant-dashboard/src/                       # routes.tsx, RestaurantHome.tsx, ReviewRoutes.tsx
+apps/admin-dashboard/src/reviews/                    # Queue.tsx, RequestBuilder.tsx; routes.tsx
+packages/i18n/src/en.ts, kn.ts
+e2e/journeys/approval.spec.ts, e2e/lib/db.ts
+docs 02, 03, 04, 05, 06, 07 (D-108, D-109), 09
+```
+
+## Tasks
+
+Rounds for the build (`/handoff` between rounds): **A** Tasks 1–3, **B** Tasks 4–6, **C** Tasks 7–9, **D** Task 10 and the build-phase end checks.
+
+### Task 1: Content workflow migration
+
+**Model:** Sonnet 5.5, `high` (RLS, triggers and grants).
+
+**Files:** Create `services/api/migrations/00010_content_workflow.sql`, `services/api/internal/content/migration_integration_test.go`. Modify `services/api/internal/authz/access_test.go` (`snapshot()` adds the four new tables of restaurant B), doc 05 §2 (the `internal_read` row for `review_requests`), §3.3 (offers built, `review_comment`, the approved-revision rule), §3.5 (as built: evidence columns, capacities, channels), doc 07 (D-108, D-109 from design notes 1 and 2, "Last updated").
+
+**Interfaces:** Produces (SQL):
+- `menu_item_revisions.review_comment text CHECK (char_length(review_comment) <= 1000)`.
+- `menu_item_revision_offers` (doc 05 §3.3) with trigger `revision_offer_immutable`: INSERT, UPDATE and DELETE only while the parent revision is `draft` (`check_violation` `revision_content_immutable`).
+- `review_requests` (doc 05 §3.5, plus `version int NOT NULL DEFAULT 1`, `title` trimmed 1–100), `review_targets` (plus `decided_at timestamptz`, `decided_by uuid`), `approvals` per design notes 1 and 3; `CHECK (recorded_by_user_id IS NULL OR recorded_by_user_id <> approver_user_id)` stays.
+- Deferred constraint trigger `approved_revision_rule`, on `menu_items` (INSERT or UPDATE of `approved_revision_id`) and on `menu_item_revisions` (UPDATE of `state`): at commit, every non-null `approved_revision_id` names a revision with the same `item_id` and `restaurant_id` and `state = 'approved'`, raising `check_violation` `approved_revision_rule` (doc 04 invariant 2; doc 06 row T8, required from T7).
+- RLS enabled and forced with `tenant_isolation`, `migrator_all`, `readonly_read` on the four tables; `internal_read` (SELECT, `app_tenant`) on `review_requests` only.
+- Grants: `app_tenant` and `app_platform`: `SELECT, INSERT, UPDATE` on `review_requests`, `review_targets`; `SELECT, INSERT` on `approvals` (append-only, no UPDATE or DELETE); `SELECT, INSERT, DELETE` on `menu_item_revision_offers`; `UPDATE (review_comment)` is covered by the existing table grant. `app_readonly`: `SELECT` on all four.
+- Indexes: `approvals (restaurant_id, target_type, target_id)`; `review_targets (restaurant_id, target_type, target_id) WHERE decision = 'pending'`; `review_requests (assigned_to, state)`.
+
+- [ ] **Step 1: failing tests.**
+  - `TestApprovedRevisionRule`: pointing an item at a `draft` revision, at an approved revision of another item, or moving the pointed revision to `superseded` without moving the pointer fails at commit; approving B, superseding A and moving the pointer in one transaction passes.
+  - `TestOfferRowsImmutableAfterDraft`: insert, update and delete of an offer row fail when the revision is `awaiting_approval`; they pass on a `draft`.
+  - `TestApprovalsAppendOnly`: `app_tenant` cannot UPDATE or DELETE an approval.
+  - `TestApprovalEvidenceCheck`: `external_recorded` or `internal_on_behalf` without any one evidence column fails; `external_recorded` without `recorded_by_user_id` fails.
+  - `TestRecorderNeverApprover`: `recorded_by_user_id = approver_user_id` fails.
+  - `TestReviewRequestsInternalRead`: a transaction with `app.internal_access = 'all_restaurants'` and no restaurant reads review requests of A and B, and no `review_targets`, `approvals` or offers.
+  - `TestContentWorkflowIsolation`: a tenant transaction for B reads and writes none of A's rows in the four tables.
+- [ ] **Step 2–3:** write the migration → `make migrate`, `make rlscheck`, the tests PASS.
+- [ ] **Step 4:** `make check`; commit `feat(db): approvals, review requests, offers and the approved-revision rule (D-11, D-12, D-20, D-108)`; push.
+
+### Task 2: Content rules: offers, dietary change, evidence, states (pure Go)
+
+**Model:** Sonnet 5.5, `high` (the canonical hash and money).
+
+**Files:** Modify `services/api/internal/content/content.go`, `content_test.go`. Create `services/api/internal/content/evidence.go`, `states.go`, `evidence_test.go`, `states_test.go`.
+
+**Interfaces:**
+- Consumes: T7 `content.ItemContent`, `Validate`, `Hash`, `ChangedFields`.
+- Produces:
+  - `content.Offer{PriceEntryID uuid.UUID; AmountPaise int64}`; `ItemContent` gains `Offers []Offer`, `OfferValidFrom, OfferValidTo *time.Time`. `Validate` normalizes offers (sorted by `PriceEntryID`, times truncated to the second in UTC) and checks dates (`offer_dates_invalid`, `offer_dates_without_offer`, `offer_duplicate`).
+  - `content.ValidateOffers(c ItemContent, entries map[uuid.UUID]int64, priceMode string) error`: `offer_entry_unknown`, `offer_not_below_price`, `offer_amount_invalid`, `offers_not_allowed` (on request); field names `offers[i].amount_paise`, `offers[i].price_entry_id`.
+  - `ChangedFields` adds `offers`, `offer_valid_from`, `offer_valid_to` after `allergen_codes`.
+  - `content.DietaryChanged(approved *ItemContent, c ItemContent) bool` (Global Constraints definition).
+  - `content.Evidence{Method string; AgreedBy uuid.UUID; AgreedAt time.Time; Note string}`; `content.ValidateEvidence(e Evidence, revisionCreated, now time.Time) (Evidence, error)` (codes of the Global Constraints except `agreed_by_invalid`, which needs the database).
+  - `content.CanTransition(from, to string) bool` over the Global Constraints list; state constants `StateDraft` … `StateDiscarded`.
+  - `content.ValidateComment(string) (string, error)`.
+
+- [ ] **Step 1: failing tests.** `TestHashOfferLessUnchanged` (the T7 golden hex of `TestHashCanonical` still holds); `TestHashOffers` (offer order and time zone do not change the hash; amount does); `TestValidateOffers` (table: each code above; reordered entries keep offers on their IDs); `TestDietaryChanged` (table: no approved and only `jain_friendly` → true; no approved and empty dietary → false; codes reordered → false; `contains` to `none_confirmed` → true; name change only → false); `TestValidateEvidence` (each method; agreed in the future or before creation; empty or 2,001-character note; control character); `TestCanTransition` (every pair of the seven states against the list); `TestValidateComment`; extend `FuzzValidateContent` with offers.
+- [ ] **Step 2–3:** implement → `go test -race ./internal/content/...` PASS; fuzz 15 s clean.
+- [ ] **Step 4:** commit `feat(api): offer, evidence and revision state rules (D-16, D-20, D-108)`; push.
+
+### Task 3: Revision workflow service
+
+**Model:** Sonnet 5.5, `high` (approval rules, concurrency, a pattern the code does not have yet).
+
+**Files:** Create `services/api/internal/content/workflow.go`, `workflow_integration_test.go`, `services/api/internal/tenancy/approver.go`, `approver_integration_test.go`. Modify `services/api/internal/content/drafts.go` (offers in `CreateDraft` and `SaveDraft`, the `changes_requested` path), `queries.sql`, `store/` (regenerate), `services/api/internal/catalog/items.go` (`SaveItemDraft` passes entries for `ValidateOffers`, handles `revision_locked`), `services/api/internal/audit/events.go`, doc 04 §5.1 (design note 4), doc 09 §4.5, §4.6.
+
+**Interfaces:**
+- Consumes: Task 2 functions; T7 `content.OpenDraft`, `CreateDraft`, `SaveDraft`; `catalog.lockItem`.
+- Produces:
+  - `tenancy.ActiveApprover(ctx context.Context, tx pgx.Tx, rid, uid uuid.UUID) (bool, error)` (design note 13).
+  - `content.Approver{UserID uuid.UUID; Internal bool; HasDietary bool}`.
+  - `content.ApproveInput{Revision uuid.UUID; SHA256 [32]byte; Approver Approver; Capacity, Channel string; RecordedBy *uuid.UUID; Evidence *Evidence; ReviewTarget *uuid.UUID}`.
+  - `content.Approve(ctx, tx, rid uuid.UUID, in ApproveInput, now time.Time) (approvalID uuid.UUID, err error)`: the caller holds the item lock; checks state, hash, the capacity rules of the Global Constraints, evidence (with `ActiveApprover` for `agreed_by`), the editor rule, dietary capability; inserts the approval; supersedes the previous approved revision; sets `menu_items.approved_revision_id`; decides pending targets (design note 6, through a function Task 5 fills in; in this task a no-op hook `decideTargets`); records `revision.state_changed` and `approval.recorded`.
+  - `content.RequestChanges(ctx, tx, rid uuid.UUID, rev uuid.UUID, sha [32]byte, by Approver, comment string, ev *Evidence, now time.Time) error`.
+  - `content.Submit(ctx, tx, rid, rev uuid.UUID, version int32, to string, now time.Time) error` (`to` is `awaiting_approval` or `internal_review`), `content.Return(ctx, tx, rid, rev uuid.UUID, comment string) error`, `content.Send(ctx, tx, rid, rev uuid.UUID, now time.Time) error`, `content.Withdraw(ctx, tx, rid, rev uuid.UUID) error`.
+  - Errors (`apperr`): 409 `content_changed`, `revision_state`, `revision_locked`, `own_edit`, `not_own_edit`, `in_open_review`; 422 `external_not_allowed_dietary`, `evidence_required`, `agreed_by_invalid`, `approver_invalid`; 403 `forbidden_capability` for the dietary attribute rule.
+  - Events: `revision.state_changed {from, to, comment_present}`; `approval.recorded` with doc 09's fields, `evidence_asset_id` null, plus `approval_id`, `evidence_method` (null without evidence), `agreed_by_user_id` (null without evidence); no evidence note in the event.
+
+- [ ] **Step 1: failing tests** (integration, both restaurant and internal approvers where they apply):
+  - `TestSaveAndApproveByOwner` (no draft and with a draft; previous approved becomes `superseded`; pointer moves); `TestApproveStaleHashConflicts`; `TestApproveWrongStateConflicts`.
+  - `TestExternalRecordedApproval` (approver = the named Manager, recorder = the internal user, `approved_at` = `agreed_at`); `TestExternalRefusedForDietaryChange`; `TestExternalApproverMustBeActiveOwnerOrManager` (Staff, removed Manager, internal user → 422).
+  - `TestOnBehalfNeedsEvidence`; `TestOnBehalfRefusedForEditor` (Menuly Admin who saved the draft → 409 `own_edit`).
+  - `TestOwnEditOnlyWhenSoleEditor` (Platform Owner alone: approved without evidence; Admin also in `editors` → 409 `not_own_edit`); `TestOwnEditDietaryNeedsEvidence`.
+  - `TestJainVeganNeedsDietaryCapability`.
+  - `TestRequestChangesThenRevise` (comment stored; next save creates revision n+1 based on it; old one `discarded`); `TestSaveOnLockedRevisionConflicts` (`awaiting_approval`, `internal_review`).
+  - `TestWithdraw`; `TestInternalReviewReturnAndSend`.
+  - `TestOfferFollowsEntryAfterReorder`; `TestOfferNotBelowPriceRefused`.
+  - `TestConcurrentApprovalsLeaveOneApproved` (two goroutines; one wins, the other 409 or `revision_state`; trigger never fires).
+- [ ] **Step 2–3:** implement → `go test -race ./internal/content/... ./internal/catalog/... ./internal/tenancy/...` PASS (with `MENULY_TEST_DATABASE_URL`; check with `-v` that the database tests ran).
+- [ ] **Step 4:** `make check`; commit `feat(content): revision approval, changes requested, external and on-behalf approvals (D-11, D-12, D-101)`; push.
+
+### Task 4: Revision workflow endpoints, capability and menu read
+
+**Model:** Sonnet 5.5, `high` (permissions in both route groups, a new capability).
+
+**Files:** Create `services/api/internal/content/handlers.go`, `handlers_test.go`. Modify `services/api/internal/authz/capabilities.go`, `roles.go`, `authz_test.go` (permission suite rows), `services/api/internal/catalog/handlers.go` (`save_and_approve`, offers in `contentRequest`, the menu read of design note 10), `catalog.go`, `services/api/internal/httpserver/server.go`, `services/api/openapi/openapi.yaml`, `packages/api-client/src/schema.d.ts` (`pnpm api-client:generate`), doc 04 §6.1 (new row "Approve their own edit without a separate approval; dietary and allergen data with evidence (D-101 (h), D-109)": Platform Owner ✓, Menuly Admin ✗, Photographer ✗, Support ✗), doc 03 routes table ("Content", "Catalog").
+
+**Interfaces:**
+- Consumes: Task 3 functions.
+- Produces: `authz.RestaurantsOwnEditApprove Capability = "restaurants.own_edit.approve"` (scope internal, Platform Owner only); `content.Handlers{Pool; Now; Logger}` with methods for each revision route of the routes table; request field `evidence` = `{method, agreed_by_user_id, agreed_at, note}`; `content_sha256` as 64 lowercase hex characters (400 otherwise); menu read fields of design note 10 (`draft.state`, `draft.review_comment`, `approved`, `content.offers[] {price_entry_id, amount_paise}`, `content.offer_valid_from`, `content.offer_valid_to`).
+
+- [ ] **Step 1: failing tests** (each with `openapitest.Check`): `TestSaveAndApproveCapability` (Owner, Manager 200; Staff 403; Menuly Admin 403; Platform Owner 200); `TestRevisionRoutesPermissionMatrix` (every route of the table × Owner, Manager, Staff, Platform Owner, Menuly Admin, Photographer, Support); `TestForeignRevisionIsNotFound` (B's revision through A's path, both groups, with a positive control); `TestReadOnlyRestaurantRefusesApproval`; `TestMenuReadApprovedAndName` (name from draft, else approved, else null; `approved` null for Staff); `TestContentHashFormat`; `TestEveryCapabilityHasMatrixRow` and `TestPermissionSuite` pass with the new capability.
+- [ ] **Step 2–3:** implement → tests PASS; `pnpm api-client:generate`; `make check`.
+- [ ] **Step 4:** commit `feat(api): revision approval endpoints and the Platform Owner's own-edit approval (D-101, D-109)`; push.
+
+### Task 5: Review requests
+
+**Model:** Sonnet 5.5, `high` (cross-restaurant read, batch decisions, concurrency).
+
+**Files:** Create `services/api/internal/content/reviews.go`, `reviews_integration_test.go`, `reviews_handlers_test.go`. Modify `content/queries.sql`, `store/`, `workflow.go` (`decideTargets`), `handlers.go`, `httpserver/server.go`, `openapi.yaml`, `schema.d.ts`, `audit/events.go`, doc 09 §4.6 (`review_request.assignee_changed {from, to}`; `review_request.closed` with `state` `cancelled`), doc 03 routes table.
+
+**Interfaces:**
+- Consumes: Task 3 `Approve`, `RequestChanges`; Task 4 handlers and `evidence` shape.
+- Produces:
+  - `content.CreateReview(ctx, tx, rid uuid.UUID, by uuid.UUID, title string, assignee *uuid.UUID, revisions []uuid.UUID) (ReviewRequest, error)`, `UpdateReview(…, version int32, …)`, `SendReview(ctx, tx, rid, id uuid.UUID, version int32, now time.Time) (recipients []uuid.UUID, err error)`, `CancelReview`, `DecideReview(ctx, tx, rid, id uuid.UUID, by Approver, ev *Evidence, decisions []Decision, now time.Time) error` with `content.Decision{TargetID uuid.UUID; Decision string; SHA256 [32]byte; Comment string}`; `ListReviews`, `GetReview` (targets with approved content, revision content and `changed_fields`), `ListReviewQueue(ctx, tx, viewer uuid.UUID, assignee, state string)`, `ReviewAssignees`.
+  - `SendReview` returns the Owner and active Managers; `DecideReview` returns the editors to notify; the handlers enqueue the Task 6 jobs through an interface `content.Notifier{ReviewSent(ctx, tx, rid, id uuid.UUID, users []uuid.UUID) error; ChangesRequested(ctx, tx, rid, rev uuid.UUID, users []uuid.UUID) error}` (a no-op in this task's tests).
+  - Events: `review_request.created`, `review_request.sent`, `review_request.viewed`, `review.changes_requested`, `review_request.assignee_changed`, `review_request.closed`.
+
+- [ ] **Step 1: failing tests:** `TestReviewLifecycle` (create with draft targets, send moves them to `awaiting_approval` and freezes hashes, decide all → `completed`); `TestPartialCompletion`; `TestDecisionOnChangedTargetConflicts`; `TestDecisionsAreAtomic` (one invalid decision → nothing written); `TestApproveOutsideRequestDecidesTarget` (design note 6); `TestTargetInOneOpenRequestOnly`; `TestSendRefusesWithdrawnTarget`; `TestCancelHidesFromRestaurant`; `TestFirstViewRecordedOnceByRestaurantUser` (internal open does not set it); `TestAssigneeMustHoldContentReview`; `TestReviewQueueAcrossRestaurants` (assignee filters `me`, `unassigned`, `any`; Support and Photographer 403); `TestOnBehalfDecisionsNeedEvidence`; `TestReviewRoutesPermissionMatrix`; `TestForeignReviewRequestIsNotFound`; `TestStaleReviewVersionConflicts`.
+- [ ] **Step 2–3:** implement → tests PASS; regenerate the client; `make check`.
+- [ ] **Step 4:** commit `feat(content): review requests with assignee and per-target decisions (D-35, D-40)`; push.
+
+### Task 6: Review emails
+
+**Model:** Sonnet 5.5, `medium` (follows the auth email job).
+
+**Files:** Create `services/api/internal/notify/review_job.go`, `review_job_test.go`, `templates/review_requested.txt`, `templates/changes_requested.txt`. Modify `notify/templates.go` (template data gains `RestaurantName`, `Count`), `notify/queries.sql`, `store/`, the worker registration in `services/api/cmd/menuly`, `httpserver/server.go` (the `content.Notifier` implementation that enqueues), doc 03 jobs table (`notify.review_email`, `notify.changes_requested_email`).
+
+**Interfaces:**
+- Consumes: Task 5 `content.Notifier`.
+- Produces: River args `ReviewEmailArgs{ReviewRequestID, UserID uuid.UUID}` (kind `notify.review_email`) and `ChangesRequestedEmailArgs{RevisionID, UserID uuid.UUID}` (kind `notify.changes_requested_email`), unique by args; workers skip (logged reason, no error) when the request is no longer `sent_to_owner`, the revision no longer `changes_requested`, or the user is no longer an active Owner or Manager (review email) or is disabled; on send they record `email.sent {template, provider_message_id}` with the user as target.
+
+- [ ] **Step 1: failing tests:** `TestReviewEmailSentToOwnerAndManagers` (Staff and a removed Manager get none); `TestReviewEmailSkippedAfterCancel`; `TestChangesRequestedEmailToEditors` (the decider excluded); `TestReviewTemplatesRender` (English, subject line, link to `/r/{rid}/reviews/{id}`, no item content); `TestReviewEmailJobUniqueByArgs` (sending twice in one transaction enqueues one job per recipient). A retry after a send whose record failed may send twice, as for the auth emails (accepted).
+- [ ] **Step 2–3:** implement → tests PASS; `make check`.
+- [ ] **Step 4:** commit `feat(notify): review request and changes-requested emails (D-35, D-103)`; push.
+
+### Task 7: Item form: offers and approval actions
+
+**Model:** Sonnet 5.5, `medium` (screens like T7's; the evidence fields are shared with Task 8).
+
+**Files:** Create `packages/menu-editor/src/OfferEditor.tsx`, `RevisionActions.tsx`, `offers.test.tsx`, `actions.test.tsx`. Modify `ItemForm.tsx`, `MenuScreen.tsx` (status per item: Draft, In internal review, Awaiting approval, Changes requested, Approved), `access.ts` (actions `approve`, `own_approve`, `on_behalf`, `external`, `review`, `dietary`), `menuApi.ts`, `fixtures.tsx`, `packages/i18n/src/en.ts`, `kn.ts`. Create `packages/approvals/` (package skeleton like `packages/menu-editor`) with `EvidenceFields.tsx`, `evidence.test.tsx`, exported for Tasks 7–9.
+
+**Interfaces:**
+- Consumes: Task 4 endpoints and menu read.
+- Produces: `<EvidenceFields value onChange members />` (`method`, `agreed_by_user_id`, `agreed_at` as `datetime-local` in Asia/Kolkata, `note`) with `toEvidence(value): EvidenceRequest | FieldErrors`; `<RevisionActions item api rid onDone />`.
+
+Behaviour: a `draft` or no open revision shows the form with "Save as Draft", "Save Changes & Approve" (`approve`, or `own_approve` on admin, with the evidence fields shown when `DietaryChanged` on the client is true; the server decides) and "Submit for approval" (enabled when the form has no unsaved change). `changes_requested` shows the comment above an editable form. `internal_review` and `awaiting_approval` show the content read-only with the actions the user holds: Approve / Request changes (restaurant), Approve on behalf / Request changes on behalf / Record external approval (admin, evidence required), Send to Owner / Return (admin, `content.review`), Withdraw. The offer editor shows one optional offer price per price entry (rupee input as T7) and optional start and end in IST; "Price on request" hides it.
+
+- [ ] **Step 1: failing tests:** `offer must be below the price`; `offers hidden for price on request`; `submit disabled with unsaved changes`; `save and approve sends the content hash`; `evidence fields appear for a dietary change on own approval`; `locked revision shows actions, not the form`; `changes requested shows the comment`; `stale hash reloads the item` (409 `content_changed`); `every new string has a Kannada entry` (existing i18n test); label-in-name tests for the new buttons in both languages.
+- [ ] **Step 2–3:** implement → `pnpm --filter @menuly/menu-editor test`, `pnpm --filter @menuly/approvals test` PASS; `pnpm check`.
+- [ ] **Step 4:** commit `feat(web): offers and approval actions in the item form (D-11, D-20)`; push.
+
+### Task 8: Review screens in the restaurant dashboard
+
+**Model:** Sonnet 5.5, `medium`.
+
+**Files:** Create `packages/approvals/src/{ReviewScreen,RevisionDiff,ReviewList,approvalsApi}.tsx`, `review.test.tsx`; `apps/restaurant-dashboard/src/ReviewRoutes.tsx`. Modify `apps/restaurant-dashboard/src/routes.tsx` (`/r/:rid/reviews`, `/r/:rid/reviews/:id`, capability `content.approve`, nav key `reviews.title`), `RestaurantHome.tsx` (link with the pending count), `routes.test.tsx`, i18n.
+
+**Interfaces:**
+- Consumes: Task 5 `GET /review-requests`, `GET /review-requests/{id}`, `POST /review-requests/{id}/decisions`; Task 7 `EvidenceFields`.
+- Produces: `<ReviewScreen api rid id />` (used by Task 9 with `api="admin"`, which adds the evidence fields); `<RevisionDiff approved revision entries />` (changed fields marked; allergens never shown as "none" for `not_provided`; offers as "₹120 → ₹99, until 31 Dec").
+
+Behaviour: each pending item shows its changes against the approved content (or "New item"), with Approve and Request changes (comment box); "Approve all" sends one request with every pending item; decided items show their decision; a 409 reloads the request and says which item changed.
+
+- [ ] **Step 1: failing tests:** `shows only changed fields for an edited item`; `new item shows all fields`; `not provided is never shown as none`; `approve all sends every pending target with its hash`; `request changes needs a comment`; `reloads on 409`; route test `reviews hidden without content.approve` (Staff); `home shows waiting reviews`.
+- [ ] **Step 2–3:** implement → tests PASS; `pnpm check`.
+- [ ] **Step 4:** commit `feat(web): review requests in the restaurant dashboard (D-35, FR-6.4)`; push.
+
+### Task 9: Review queue and request builder in the admin dashboard
+
+**Model:** Sonnet 5.5, `medium`.
+
+**Files:** Create `apps/admin-dashboard/src/reviews/{Queue,RequestBuilder,ReviewRoutes}.tsx`, `reviews.test.tsx`. Modify `apps/admin-dashboard/src/routes.tsx` (`/reviews` with capability `content.review`; `/restaurants/:rid/reviews/new`, `/restaurants/:rid/reviews/:id` with `review.request.send`), `restaurants/Detail.tsx` (link to the restaurant's requests), i18n.
+
+**Interfaces:** Consumes Task 5 endpoints, Task 8 `ReviewScreen`, Task 7 `EvidenceFields`.
+
+Behaviour: the queue filters by assignee (Me, Unassigned, Everyone) and state (Open, Closed), newest first; the builder lists the restaurant's items with an open revision and their state, with checkboxes, a title, an assignee picker, Save and Send; a sent request shows its targets read-only with on-behalf decisions; Cancel asks for confirmation.
+
+- [ ] **Step 1: failing tests:** `queue filters by assignee`; `builder lists only items with an open revision`; `send needs at least one item`; `stale version reloads`; `on-behalf decision needs evidence`; route tests for Support and Photographer (no link, 403 screen).
+- [ ] **Step 2–3:** implement → tests PASS; `pnpm check`.
+- [ ] **Step 4:** commit `feat(admin): review queue by assignee and review request builder (D-40)`; push.
+
+### Task 10: Approval journeys and documents
+
+**Model:** Sonnet 5.5, `medium`.
+
+**Files:** Create `e2e/journeys/approval.spec.ts`. Modify `e2e/lib/db.ts` (helpers to read approvals), `menu-entry.spec.ts` if the new buttons need it; doc 02 E6 (FR-6.5 channels and capacities as built, FR-4.15 offers), doc 04 §2 ("External approval", "Approval": evidence fields), doc 06 row T8 status line (at the close).
+
+- [ ] **Step 1: journeys (desktop and 360 px, axe WCAG 2.1 A and AA):**
+  - `team request, owner approves by email link`: a Menuly Admin creates two items, builds and sends a review request; Mailpit holds one email for the Owner and one for the Manager; the Owner opens the link, approves one item and requests changes on the other with a comment; the admin queue shows the request `partially_completed`; the menu read shows the approved name.
+  - `owner saves and approves`: the Owner edits an approved item's description and chooses Save Changes & Approve; the item shows Approved.
+  - `external approval refused for allergens, on behalf with evidence accepted`: a Menuly Admin's allergen change cannot be recorded as a WhatsApp approval (the error is shown); a second Menuly Admin approves it on behalf with evidence; the approval names that admin as approver.
+  - `offer on a price entry`: the Owner adds an offer below the Full price with an end date and approves.
+- [ ] **Step 2:** run the journeys with the local stack (T7 handoff "Traps" for the environment) → PASS; rerun `menu-entry` and `restaurant-invitation`.
+- [ ] **Step 3:** docs as listed; `make check`.
+- [ ] **Step 4:** commit `test(e2e): approval journeys; docs for T8`; push.
+
+### Build-phase end checks
+
+- [ ] `make check` with `MENULY_TEST_DATABASE_URL` (check with `go test -v` that the database tests ran); `make migrate` and `make rlscheck` on a fresh database; the journeys of Task 10 plus `menu-entry`, `restaurant-invitation` and `quick-update`; record results and anything not run in Progress.
+
+## Exit check (doc 06 T8) and evidence
+
+| Item | Evidence |
+|---|---|
+| Item revisions with content hashes | `TestHashOfferLessUnchanged`, `TestHashOffers`, `TestApproveStaleHashConflicts` |
+| Owner or Manager "Save Changes & Approve" / "Save as Draft" | `TestSaveAndApproveByOwner`, `TestSaveAndApproveCapability`; journey `owner saves and approves` |
+| Submit for approval | `TestInternalReviewReturnAndSend`, `TestReviewLifecycle`; `submit disabled with unsaved changes` |
+| Review requests with assignee | `TestReviewLifecycle`, `TestAssigneeMustHoldContentReview`, `TestReviewQueueAcrossRestaurants`; journey `team request, owner approves by email link` |
+| Per-target decisions | `TestPartialCompletion`, `TestDecisionsAreAtomic`, `TestApproveOutsideRequestDecidesTarget` |
+| External approval with evidence, recorder ≠ approver, refused for dietary and allergen changes (D-12) | `TestExternalRecordedApproval`, `TestRecorderNeverApprover`, `TestExternalRefusedForDietaryChange`, `TestApprovalEvidenceCheck`; journey `external approval refused …` |
+| Email notifications (D-35) | `TestReviewEmailSentToOwnerAndManagers`, `TestChangesRequestedEmailToEditors`; journey (Mailpit) |
+| Offers as governed revision content | `TestValidateOffers`, `TestOfferRowsImmutableAfterDraft`, `TestOfferFollowsEntryAfterReorder`; journey `offer on a price entry` |
+| From T5: approval on behalf (D-101 (f)), its `approver_capacity`, refused without evidence | `TestOnBehalfNeedsEvidence`, `TestOnBehalfRefusedForEditor`, `TestOnBehalfDecisionsNeedEvidence` |
+| From T7: `approved_revision_id` names an approved revision of the same item | `TestApprovedRevisionRule`, `TestConcurrentApprovalsLeaveOneApproved` |
+| Platform Owner's own edit (D-101 (h), D-109) | `TestOwnEditOnlyWhenSoleEditor`, `TestOwnEditDietaryNeedsEvidence` |
+| Isolation and permission suites green | `TestIsolationSuite`, `TestContentWorkflowIsolation`, `TestPermissionSuite`, `TestForeignRevisionIsNotFound`, `TestForeignReviewRequestIsNotFound` |
+
+## Progress
+
+| Task | State | Commit |
+|---|---|---|
+| 1 Content workflow migration | not started | |
+| 2 Content rules | not started | |
+| 3 Revision workflow service | not started | |
+| 4 Revision endpoints, capability, menu read | not started | |
+| 5 Review requests | not started | |
+| 6 Review emails | not started | |
+| 7 Item form | not started | |
+| 8 Restaurant review screens | not started | |
+| 9 Admin queue and builder | not started | |
+| 10 Journeys and documents | not started | |
+
+## Handoff
+
+- **Goal:** T8 governed content and approvals (doc 06 row T8).
+- **Status:** plan phase. The founder answered the two open points on 2026-12-19 (design notes 1 and 2) and approved the design. `spec-reviewer` checks this plan next; then the founder approves it.
+- **Next action:** after the founder's approval, `/handoff`, `/clear`, `/model opus`, `/effort medium`, `/start T8`; Task 1 runs on a Sonnet 5.5 implementer subagent at `high`.
