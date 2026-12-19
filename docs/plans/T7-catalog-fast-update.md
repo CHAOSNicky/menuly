@@ -258,11 +258,11 @@ Journeys (axe on every screen, WCAG 2.1 A and AA, desktop and 360 px):
 
 | Task | State | Commit |
 |---|---|---|
-| Plan | written 2026-12-19; design note 1 decided by the founder; spec review done (2 High, 6 Medium, 12 Low: all applied; the CLAUDE.md finding was already fixed in `f44db17`); founder approval pending | `5e91a34`, `f44db17` |
+| Plan | written 2026-12-19; design note 1 decided by the founder; spec review done (2 High, 6 Medium, 12 Low: all applied; the CLAUDE.md finding was already fixed in `f44db17`); approved by the founder (2026-12-19) | `5e91a34`, `f44db17`, `46f9e3e`, `aab0f88` |
 
 ## Handoff
 
 - **Goal:** T7 catalog and fast-update fields (doc 06 row T7).
-- **Status:** plan written and spec-reviewed; the founder's approval pending. No build task started. For the founder's eye: the restaurant-wide unavailable default under Staff's `catalog.unavailable_rule.update` (**[R]**), Jain-friendly and Vegan only with Veg, Vegan refused with milk or eggs, no unarchive in T7, the ₹10,00,000 typing guard.
+- **Status:** plan written, spec-reviewed and approved by the founder (2026-12-19). No build task started. For the founder's eye: the restaurant-wide unavailable default under Staff's `catalog.unavailable_rule.update` (**[R]**), Jain-friendly and Vegan only with Veg, Vegan refused with milk or eggs, no unarchive in T7, the ₹10,00,000 typing guard.
 - **For T8 (carried):** approving a revision that sets `jain_friendly` or `vegan` requires `content.dietary_attributes.set` or, on the restaurant's behalf with evidence, `restaurants.dietary_attributes.set` (D-16, D-101 (f)), because T7 lets any draft editor propose them; an on-behalf approver must not be in the revision's `editors`.
-- **Next action:** the founder approves; then the build on Sonnet 5.5 at each task's effort (Task 1: `high`), round A (`/start T7`).
+- **Next action:** the build on Sonnet 5.5 at each task's effort (Task 1: `high`), round A (`/start T7`).
