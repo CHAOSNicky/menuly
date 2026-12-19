@@ -440,4 +440,8 @@ export const kn: Record<keyof typeof en, string> = {
   "settings.default.saved": "ಡೀಫಾಲ್ಟ್ ಉಳಿಸಲಾಗಿದೆ.",
   "settings.error.version_conflict":
     "ಬೇರೊಬ್ಬರು ಸೆಟ್ಟಿಂಗ್‌ಗಳನ್ನು ಬದಲಿಸಿದ್ದಾರೆ. ಇತ್ತೀಚಿನ ಮೌಲ್ಯಗಳನ್ನು ತೋರಿಸಲಾಗಿದೆ; ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "menu.link.quick": "ಲಭ್ಯತೆ ಮತ್ತು ಬೆಲೆಗಳನ್ನು ಬದಲಿಸಿ",
+  "menu.link.edit": "ಮೆನು ಸಂಪಾದಿಸಿ",
+  "menu.link.settings": "ಮೆನು ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
+  "admin.detail.back_to_restaurant": "ರೆಸ್ಟೋರೆಂಟ್‌ಗೆ ಹಿಂತಿರುಗಿ",
 };

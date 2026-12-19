@@ -71,6 +71,9 @@ importers:
       '@menuly/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@menuly/menu-editor':
+        specifier: workspace:*
+        version: link:../../packages/menu-editor
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -108,6 +111,9 @@ importers:
       '@menuly/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@menuly/menu-editor':
+        specifier: workspace:*
+        version: link:../../packages/menu-editor
       react:
         specifier: 19.3.1
         version: 19.3.1

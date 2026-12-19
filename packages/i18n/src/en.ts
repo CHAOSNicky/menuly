@@ -442,4 +442,8 @@ export const en = {
   "settings.default.saved": "Default saved.",
   "settings.error.version_conflict":
     "Someone else changed the settings. The latest values are shown; try again.",
+  "menu.link.quick": "Update availability and prices",
+  "menu.link.edit": "Edit the menu",
+  "menu.link.settings": "Menu settings",
+  "admin.detail.back_to_restaurant": "Back to the restaurant",
 } as const;
