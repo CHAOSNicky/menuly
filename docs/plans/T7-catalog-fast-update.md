@@ -1,0 +1,243 @@
+# T7 Catalog and fast-update fields: implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (CLAUDE.md: T7 is not a subagent-driven step). The founder runs the build on Sonnet 5.5 at `high` (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** the Menuly team, the Owner and Managers build a restaurant's one menu (categories, items, price entries, price on request, the governed item content as drafts, dietary class with Jain-friendly and Vegan, allergens in three states), and every role with the capability changes the fast-update fields (prices, availability, unavailable display rule, item and category visibility, tax display, the restaurant's unavailable default); Staff get a mobile-first quick screen for availability and prices. Nothing is public until T11.
+
+**Architecture:** a new Go module `catalog` owns menus, categories, items, price entries and the restaurant's two menu settings; a new module `content` owns `menu_item_revisions`, which T7 uses in the `draft` state only (create, save in place, content hash), so T8 adds submit and approval on the same rows. Every write runs in `db.InRestaurantTx` and records its event in the same transaction. Each endpoint exists twice, as in T6: in the restaurant group under a restaurant capability and in the admin group under the matching `restaurants.*` capability; the handlers are shared. The front ends share one new package `@menuly/menu-editor` (menu screen, item form, price editor, quick screen, menu settings).
+
+**Tech stack:** as T6; no new dependency is expected. Go, `chi` v5, `pgx/v5`, `sqlc`, `goose`; React 19 + TypeScript, `react-router`, `@menuly/api-client`, `@menuly/i18n`, `@menuly/dashboard-shell`; Playwright with `@axe-core/playwright`.
+
+**Spec:** doc 06 row T7; doc 02 §4.1, §4.2, E4 (FR-4.1 to FR-4.13 and AC), E6 FR-6.1 and FR-6.2 (the draft part); doc 03 §5 (module layout), the routes table ("Catalog", "Content"); doc 04 §1, §2, §4 items 1, 2, 5, §5.1 (`draft` only), §6.1, §6.2, §7 invariants 1, 6, 14, 17; doc 05 §1, §2, §3.2 (`unavailable_default`, `tax_display`), §3.3; doc 09 §4.5; D-14, D-15, D-16, D-41, D-41a, D-43, D-44, D-63, D-94, D-101, D-28, D-104; design note 1 below (founder, 2026-12-19).
+
+## Global Constraints
+
+- The repository is public: test values are placeholders (`owner@example.test`, item names such as `Masala Dosa`); no real names, emails or phone numbers.
+- **One menu per restaurant (D-15 [C]):** the `menus` row is created on the first catalog write (`INSERT … ON CONFLICT DO NOTHING` on `one_default_menu`); no endpoint creates or deletes a menu.
+- **Price entries (D-14, D-43 [C]):** `price_mode` `listed` has 1–6 entries, `on_request` has none; every `amount_paise > 0`; a single entry may be unlabelled; with 2–6 entries every entry has `label_code` or `label_custom`, never both. Standard labels (vocabulary `price_label`): `half`, `full`, `regular`, `large`, `plate`, `single`, `double` (shown as Half, Full, Regular, Large, Plate, Single, Double). Custom labels trimmed, 1–30 characters, shown as entered. Display-only: no customer selection anywhere.
+- **Allergens (D-16 [C]):** `allergen_state` ∈ `contains`, `none_confirmed`, `not_provided` (default); codes only with `contains`, at least one then. Codes (vocabulary `allergen`, the FSSAI groups): `gluten_cereals`, `crustaceans`, `milk`, `eggs`, `fish`, `peanuts`, `tree_nuts`, `soybeans`, `sulphites`. `not_provided` is shown as "Allergen information not provided" in the dashboards, never as "none" or an empty list.
+- **Dietary (D-16 [C]):** `dietary_class` ∈ `veg`, `non_veg`, `egg` or not set; `jain_friendly` and `vegan` booleans, confirmed by the restaurant only at approval (T8).
+- **Fast-update fields (D-44 [C], design note 1):** price entries and price mode, availability, item unavailable display rule, item visibility, category visibility, tax display, the restaurant's unavailable default. Category names, order, moving items and creating items or categories are basic structure. Governed: everything in the revision.
+- **Capabilities** (all seeded in T5, no new one): see the route table in the design notes. Every capability check is by capability, never by role name (invariant 12).
+- Restaurant routes answer 404 without access, 403 without the capability, 403 `restaurant_read_only` on unsafe methods while `dashboard_access = 'read_only'` (T5 R2); admin routes use `InternalRestaurant`.
+- **Optimistic concurrency (FR-4.12):** every change carries the `version` of the row it changes (category, item, draft revision, restaurant for the settings); a stale one → 409 `version_conflict` and `edit.conflict_detected`; nothing is overwritten.
+- **Field errors:** 422 problem `validation` with the `errors` map (`errors["prices[1].label"] = "label_required"`), as T6 ruling 4(1); `edit.validation_failed` carries field names and codes only.
+- **Restaurant scope:** every store call runs in `db.InRestaurantTx`; an ID from the request (category, item, entry, draft) that does not belong to the restaurant is 404 (or 422 inside a list), never a cross-link; composite foreign keys `(restaurant_id, id)` back it.
+- Every new endpoint is in `openapi.yaml`, declared through `authz.Routes` with a rule, and every handler test checks responses with `openapitest.Check`. Every new event is registered in `internal/audit/events.go` with a closed schema; doc 09 §4.5 lists it.
+- `in_published_baseline` is `false` in every T7 event (no baseline exists before T11); the field is there so T11 does not change the schemas.
+- Every new dashboard string exists in English and Kannada; Claude writes the Kannada (D-28, D-104). Every view has loading, empty and error states; tables scroll inside `TableRegion`; journeys run axe.
+- Migrations are expand-only (D-75); the T6 release stays a working switch-back target.
+- Never touch `.github/workflows/release.yml` or `deploy.yml`; no `tofu`, no AWS command, no deploy.
+
+## Review Focus
+
+1. **Lost updates between two editors:** Staff change a price on the quick screen while a Manager saves the same item's prices, or two people save one draft: the second gets 409 and the screen reloads that row, never a silent overwrite. Tests: Task 5 `TestStalePriceUpdateConflicts`, Task 4 `TestStaleDraftSaveConflicts`; front end `price editor reloads the row on 409`.
+2. **Price entry IDs (T8 offers key on them):** editing an amount or label or reordering keeps an entry's ID; a removed entry is deleted and a new one gets a new ID; an ID of another item or restaurant in the request is refused (422 `entry_unknown`), never moved over. Test: Task 5 `TestPriceEntryIDsAreStable`, `TestForeignPriceEntryIDRefused`.
+3. **References into another restaurant:** moving an item to a category of restaurant B, reordering with B's IDs, saving a draft of B's item through A's path: 404 or 422, nothing written. Tests: Task 3 `TestReorderNeedsExactSet`, Task 4 `TestMoveToForeignCategoryRefused`, the isolation suite.
+4. **Allergen states:** switching `contains` to `not_provided` or `none_confirmed` clears the codes; `contains` with no code is 422; the item form and quick screen never render `not_provided` as "none". Tests: Task 2 `TestValidateContentAllergens`, Task 7 `not provided is never shown as none`.
+5. **Rupee input:** `120`, `120.5`, `120.50` → 12000, 12050, 12050 paise; `0`, `-5`, `1.234`, `1,200`, `₹120`, empty, over ₹10,00,000 → a field error, never a wrong amount. Tests: Task 7 `parseRupees` table, Go `TestValidatePrices` (amount bounds).
+
+---
+
+## Design notes
+
+Decision of the founder in the plan phase (2026-12-19):
+
+1. **Category visibility is a fast-update field**, like item visibility (D-44): hiding or showing a category reaches the public menu by a fast update (from T11), held by the Owner and Managers (`catalog.visibility.update`) and the Platform Owner and Menuly Admin (`restaurants.visibility.update`), not Staff. Recorded in the register as D-106 (Task 3), and in doc 02 §4.2, doc 04 §2 ("Fast-update field") and doc 05 §3.3.
+
+Calls made in the plan **[R]** (the founder may override):
+
+- **Drafts in T7, approval in T8:** `menu_item_revisions` is created whole (doc 05 §3.3, plus `version int NOT NULL DEFAULT 1` for concurrency and `save_seq` in events), with the open-draft index and the trigger that makes content immutable once the state leaves `draft`. T7 writes only `draft` rows. `POST …/items/{iid}/revisions` accepts `action: "save_draft"` only (doc 03 routes table; T8 adds `save_and_approve`). With an open draft the request must carry its `draft_id` and `version`, and the draft is saved in place (`revision.saved`); with none, a new revision is created with `revision_no = max + 1` and `based_on_revision_id = menu_items.approved_revision_id` (`revision.created`). Offers (`menu_item_revision_offers`, validity dates) are created by T8.
+- **Jain-friendly and Vegan in a draft:** anyone who edits drafts may propose them; the restaurant's confirmation is the Owner's or Manager's approval of the revision in T8 (D-16), so `content.dietary_attributes.set` and `restaurants.dietary_attributes.set` are not used in T7. Both need `dietary_class = veg` (422 `dietary_conflict`); `vegan` with `contains` `milk` or `eggs` is 422 `vegan_conflict`.
+- **Content hash:** `content_sha256` = SHA-256 of the canonical JSON of `{name_en, description_en, ingredients_en, portion_en, dietary_class, jain_friendly, vegan, allergen_state, allergen_codes (sorted), offers: [] , offer_valid_from: null, offer_valid_to: null}` with keys sorted, no insignificant whitespace, absent optional text as `null`. Offers are in the form now so T8 does not change the hash of an offer-less revision. Recomputed on every save.
+- **Content limits:** `name_en` trimmed 1–100; `description_en` ≤ 500; `portion_en` ≤ 80; `ingredients_en` ≤ 30 entries, each trimmed 1–60, no duplicates (case-insensitive); no control characters in any text. Category `name_en` trimmed 1–80. Amount ≤ 1,00,00,000 paise (₹10,00,000) as a typing guard. Custom labels unique per item (case-insensitive, also against the English text of a standard label: 422 `label_duplicate`).
+- **Provenance (FR-4.8):** each saved field records `team_entered` (internal actor) or `restaurant_provided` (restaurant actor) in `provenance`; unchanged fields keep theirs.
+- **Item visibility** on an item that is not yet published uses the same capability as on a published one; there is no separate path.
+- **Archive (FR-4.13):** item archive at any time (its open draft stays; archived items are excluded from every read); category archive only when it has no unarchived item (409 `category_not_empty`). No unarchive in T7.
+- **Order:** a new category or item goes to the end (`max(sort_order) + 1`); `PUT …/categories/order` and `PUT …/categories/{cid}/items/order` take the full list of IDs, which must equal the current unarchived set (409 `order_stale` otherwise), and record one `category.reordered {moved_count}` for categories, or one `item.structure_updated {changes: ["order"]}` for each item whose position changed.
+- **Moving an item** (`PATCH …/items/{iid} {category_id, version}`) puts it at the end of the target category.
+- **Menu settings:** `restaurants.unavailable_default` and `restaurants.tax_display` are added (doc 05 §3.2), with `UPDATE` grants for `app_tenant` on those two columns only; their changes bump `restaurants.version`. Events `restaurant.tax_display_changed {from, to}` and the new `restaurant.unavailable_default_changed {from, to}`.
+- **Vocabularies:** `vocab_terms` and `vocab_labels` (doc 05 §3.3) seeded with `dietary`, `allergen` and `price_label` and their English labels; Kannada, Hindi and Tamil public labels arrive with translations (T8a). The dashboards show the labels from `@menuly/i18n` (English and Kannada); a Go test checks that the OpenAPI enums, the Go code lists and the seeded terms are the same sets.
+- **Events (doc 09 §4.5):** `category.created`, `category.updated {fields_changed}` (name, visibility), `category.archived`, `category.reordered`, `item.created {category_id, price_mode, created_via: "manual"}`, `item.prices_updated {before, after, price_mode_before, price_mode_after, in_published_baseline}` (label = the code or the custom text), `item.availability_updated {from, to, unavailable_display, in_published_baseline}` (also for an unavailable display rule change, with `from = to`), `item.structure_updated {changes}` (category, order, visibility), `item.archived`, `revision.created`, `revision.saved {save_seq, fields_changed}`, `revision.allergen_state_set {state, codes_count}` (when the state or codes change), `edit.conflict_detected`, `edit.validation_failed` (class B).
+- **One read for the dashboards:** `GET …/menu` returns settings, unarchived categories in order, each with its unarchived items in order, each with prices, fast-update fields, `version` and its open draft (`revision_id`, `revision_no`, `version`, `content`, `provenance`) or `null`; four queries, no N+1 (300 items, doc 08 QR-4).
+
+**Routes** (paths relative to `/api/restaurants/{rid}` in the app group and `/api/admin/restaurants/{rid}` in the admin group):
+
+| Method and path | Restaurant capability | Internal capability |
+|---|---|---|
+| `GET /menu` | `dashboard.view` | `restaurants.access_all` |
+| `POST /categories`, `PATCH /categories/{cid}` (name), `PUT /categories/order`, `POST /categories/{cid}/archive` | `catalog.structure.manage` | `restaurants.draft.edit` |
+| `PUT /categories/{cid}/visibility` | `catalog.visibility.update` | `restaurants.visibility.update` |
+| `POST /items` (structure, prices and first draft) | `catalog.item.create` + `content.draft.edit` (handler) | `restaurants.draft.edit` |
+| `PATCH /items/{iid}` (category), `PUT /categories/{cid}/items/order`, `POST /items/{iid}/archive` | `catalog.structure.manage` | `restaurants.draft.edit` |
+| `POST /items/{iid}/revisions` (`save_draft`) | `content.draft.edit` | `restaurants.draft.edit` |
+| `PUT /items/{iid}/prices` | `catalog.price.update` | `restaurants.price.update` |
+| `PUT /items/{iid}/availability` | `catalog.availability.update` | `restaurants.availability.update` |
+| `PUT /items/{iid}/unavailable-display` | `catalog.unavailable_rule.update` | `restaurants.unavailable_rule.update` |
+| `PUT /items/{iid}/visibility` | `catalog.visibility.update` | `restaurants.visibility.update` |
+| `PUT /menu-settings/tax-display` | `catalog.tax_display.update` | `restaurants.tax_display.update` |
+| `PUT /menu-settings/unavailable-default` | `catalog.unavailable_rule.update` | `restaurants.unavailable_rule.update` |
+
+**Screens:** restaurant dashboard `/r/:rid/menu` (Owner, Manager: structure and drafts; everyone: read), `/r/:rid/menu/items/new`, `/r/:rid/menu/items/:iid`, `/r/:rid/quick` (every role; Staff's Home links here first), `/r/:rid/menu/settings`. Admin dashboard `/restaurants/:rid/menu`, `…/menu/items/new`, `…/menu/items/:iid`, `…/quick`, `…/menu/settings`, linked from the restaurant page. The item form has one button, "Save as Draft", and shows "Draft, not yet approved" until T8. The quick screen: one row per item, grouped by category, with name, an availability switch, the prices with "Edit prices" opening the shared price editor inline, and, when unavailable, the display rule (restaurant default, hide, show as unavailable); usable at 360 px. Each control is shown only with its capability (`holds`); the server checks every request.
+
+## File structure
+
+```text
+services/api/migrations/00009_catalog.sql            # tables, vocab seed, triggers, restaurant columns, RLS, grants
+services/api/internal/catalog/                       # validate.go, catalog.go (service), handlers.go, queries.sql, store/
+services/api/internal/content/                       # content.go (ItemContent, Validate, Hash), drafts.go, queries.sql, store/
+services/api/internal/httpserver/server.go           # catalogRoutes, adminCatalogRoutes
+services/api/internal/audit/events.go
+services/api/cmd/menuly/seed.go                      # e2e menu for E2E Cafe
+services/api/openapi/openapi.yaml
+packages/menu-editor/                                # MenuScreen, ItemForm, PriceEditor, AllergenField, QuickScreen, MenuSettings, menuApi, rupees
+apps/restaurant-dashboard/src/routes.tsx, RestaurantHome.tsx
+apps/admin-dashboard/src/routes.tsx, restaurants/Detail.tsx
+packages/i18n/src/en.ts, kn.ts
+e2e/journeys/{menu-entry,quick-update}.spec.ts, e2e/lib/db.ts
+docs 02, 03, 04, 05, 06, 07 (D-106), 09
+```
+
+## Tasks
+
+Rounds for the build (`/handoff` between rounds): **A** Tasks 1–2, **B** Tasks 3–5, **C** Tasks 6–7, **D** Tasks 8–10, then the build-phase end checks.
+
+### Task 1: Catalog migration
+
+**Files:** Create `services/api/migrations/00009_catalog.sql`, `services/api/internal/catalog/migration_integration_test.go`. Modify doc 05 §3.2 (built columns), §3.3 (version column, category visibility note, built tables).
+
+**Interfaces:** Produces (SQL): doc 05 §3.3 `menus`, `menu_categories`, `menu_items` (without the `approved_photo_version_id` foreign key: T9), `menu_item_price_entries`, `vocab_terms`, `vocab_labels`, `menu_item_revisions` (+ `version`), the `approved_revision_id` foreign key; seed of the three vocabularies with English labels; deferred constraint trigger `price_entries_rule` (on `menu_items` and `menu_item_price_entries`, raising `price_entries_count` or `price_entries_label`); trigger `revision_content_immutable`; `restaurants.unavailable_default`, `restaurants.tax_display`; RLS enabled and forced with `tenant_isolation`, `internal_read` (`app_internal_user_sees(restaurant_id)`), `migrator_all`, `readonly_read` on every tenant table; grants to `app_tenant`: `SELECT, INSERT, UPDATE` on the catalog and revision tables, `DELETE` on `menu_item_price_entries` only, `UPDATE (unavailable_default, tax_display)` on `restaurants`, `SELECT` on the vocabularies (also `app_public`, `app_readonly`).
+
+- [ ] **Step 1: failing tests.**
+  - `TestCatalogIsolation`: a tenant transaction for B reads and writes none of A's categories, items, entries or revisions; `internal_read` follows the access mode.
+  - `TestPriceEntriesRuleTrigger`: at commit, `listed` with 0 or 7 entries fails; `on_request` with one fails; two entries with one unlabelled fails; a single unlabelled entry passes; `label_code` and `label_custom` together fail; `amount_paise = 0` fails.
+  - `TestRevisionContentImmutableAfterDraft`: updating `name_en` of a row whose state is not `draft` fails (state set by `app_migrator` in the test); a draft updates.
+  - `TestOneOpenDraftPerItem`, `TestAllergenCodesOnlyWithContains` (the table check).
+  - `TestVocabSeed`: allergen codes equal the nine FSSAI codes of the Global Constraints, price labels the seven, dietary the three.
+  - `TestTenantMenuSettingsGrants`: `app_tenant` updates `tax_display` and `unavailable_default`, still not `status` or `display_name`.
+- [ ] **Step 2–3:** write the migration → `make migrate`, `make rlscheck`, the tests PASS.
+- [ ] **Step 4:** `make check`; commit `feat(db): catalog, price entries, vocabularies and item revisions (D-14, D-16, D-43)`; push.
+
+### Task 2: Catalog and content rules (pure Go)
+
+**Files:** Create `services/api/internal/catalog/validate.go`, `validate_test.go`, `services/api/internal/content/content.go`, `content_test.go`, `vocab_test.go` (integration).
+
+**Interfaces:** Produces:
+- `catalog.PriceEntry{ID *uuid.UUID; LabelCode, LabelCustom string; AmountPaise int64}`; `catalog.ValidatePrices(mode string, entries []PriceEntry) ([]PriceEntry, error)` (trims, returns `*apperr.Error` with field codes `price_mode_invalid`, `entries_count`, `amount_invalid`, `label_required`, `label_both`, `label_unknown`, `label_invalid`, `label_duplicate`); `catalog.PriceLabelCodes`, `catalog.ValidateCategoryName(string) (string, error)`.
+- `content.ItemContent{NameEN, DescriptionEN, PortionEN string; IngredientsEN []string; DietaryClass string; JainFriendly, Vegan bool; AllergenState string; AllergenCodes []string}`; `content.Validate(ItemContent) (ItemContent, error)` (normalized; codes `name_required`, `too_long`, `ingredient_invalid`, `ingredient_duplicate`, `dietary_invalid`, `dietary_conflict`, `vegan_conflict`, `allergen_state_invalid`, `allergen_codes_required`, `allergen_codes_not_allowed`, `allergen_unknown`, `control_character`); `content.Hash(ItemContent) [32]byte`; `content.ChangedFields(a, b ItemContent) []string`; `content.AllergenCodes`, `content.DietaryClasses`.
+- [ ] **Step 1: failing tests.** `TestValidatePrices` (table: each rule of the Global Constraints and the calls, entry IDs kept, ₹10,00,000 bound); `TestValidateContentAllergens` (contains→codes required; none_confirmed and not_provided with codes refused; codes sorted and de-duplicated); `TestValidateContent` (limits, trimming, dietary conflicts); `TestHashCanonical` (field order and code order do not change the hash; a golden hex for one fixed content, kept in the test so T8 sees any change); `TestVocabListsMatch` (integration: Go lists = seeded terms = OpenAPI enums); `FuzzValidatePrices`, `FuzzValidateContent`.
+- [ ] **Step 2–3:** implement → `go test -race ./internal/catalog/... ./internal/content/...` PASS; fuzz 15 s each clean.
+- [ ] **Step 4:** commit `feat(api): price entry and item content rules (D-16, D-43)`; push.
+
+### Task 3: Categories and the menu read
+
+**Files:** Create `services/api/internal/catalog/catalog.go`, `handlers.go`, `queries.sql`, `store/`, `catalog_integration_test.go`, `handlers_test.go`. Modify `httpserver/server.go`, `openapi.yaml`, `audit/events.go`, doc 07 (D-106), doc 02 §4.2, doc 04 §2, doc 09 §4.5, doc 03 routes table.
+
+**Interfaces:**
+- Consumes: `ValidateCategoryName` (Task 2), `db.InRestaurantTx`.
+- Produces `catalog.Service{Pool *pgxpool.Pool; Now func() time.Time}` and `catalog.Actor{UserID uuid.UUID; Internal bool}` with `Menu(ctx, rid uuid.UUID, a Actor) (Menu, error)`, `CreateCategory(ctx, rid, a, name string) (Category, error)`, `RenameCategory(ctx, rid, cid, a, name string, version int32) (int32, error)`, `SetCategoryVisibility(ctx, rid, cid, a, visibility string, version int32) (int32, error)`, `ReorderCategories(ctx, rid, a, ids []uuid.UUID) error`, `ArchiveCategory(ctx, rid, cid, a, version int32) error`; `catalog.Handlers{Service *Service}` with one method per route; `catalogRoutes(rs, h)` and `adminCatalogRoutes(rs, h)` in `server.go` per the route table (the item and fast-update rows are added by Tasks 4–5).
+- [ ] **Step 1: failing tests.** `TestCreateAndRenameCategory` (end placement, events, menu row created once under concurrency of 5 first writes); `TestCategoryVisibilityIsFastUpdate` (Owner, Manager, Menuly Admin allowed; Staff, Support → 403; `category.updated {fields_changed: ["visibility"]}`); `TestReorderNeedsExactSet` (a missing, extra or B's ID → 409 `order_stale`); `TestArchiveCategoryNeedsNoItems`; `TestStaleCategoryRenameConflicts`; `TestMenuReadForEveryRole` (Staff 200; user of B → 404); `TestReadOnlyRestaurantRefusesCatalogWrites`; the permission and isolation suites include the new routes.
+- [ ] **Step 2–4:** PASS; `make go-lint`; sqlc; `pnpm openapi:lint`; record D-106 and the doc changes.
+- [ ] **Step 5:** commit `feat(api): categories and the menu read (D-15, D-44, D-106)`; push.
+
+### Task 4: Items and drafts
+
+**Files:** Create `services/api/internal/content/drafts.go`, `queries.sql`, `store/`, `drafts_integration_test.go`; `services/api/internal/catalog/items.go`, `items_integration_test.go`. Modify `catalog/handlers.go`, `server.go`, `openapi.yaml`, `audit/events.go`, doc 09 §4.5.
+
+**Interfaces:**
+- Consumes: `ValidatePrices`, `content.Validate`, `content.Hash`, `ChangedFields` (Task 2), `catalog.Service` (Task 3).
+- Produces `content.Drafts` functions used inside a catalog transaction: `content.CreateDraft(ctx, q *store.Queries, rid, item uuid.UUID, a Actor, c ItemContent, basedOn *uuid.UUID) (Draft, error)`, `content.SaveDraft(ctx, q, rid, item, a, draftID uuid.UUID, version int32, c ItemContent) (Draft, error)`; `content.Draft{ID uuid.UUID; RevisionNo, Version int32; Content ItemContent; Provenance map[string]string; SHA256 [32]byte}`. Service methods: `CreateItem(ctx, rid, a, in ItemInput) (Item, error)` with `ItemInput{CategoryID uuid.UUID; PriceMode string; Prices []PriceEntry; Content content.ItemContent}`; `MoveItem(ctx, rid, iid, a, category uuid.UUID, version int32) (int32, error)`; `ReorderItems(ctx, rid, cid, a, ids []uuid.UUID) error`; `ArchiveItem(ctx, rid, iid, a, version int32) error`; `SaveItemDraft(ctx, rid, iid, a, in DraftInput) (content.Draft, error)` with `DraftInput{DraftID *uuid.UUID; Version int32; Content content.ItemContent}`.
+- [ ] **Step 1: failing tests.** `TestCreateItem` (item, entries, revision 1 `draft`, hash stored, provenance per actor kind, events `item.created`, `revision.created`, `revision.allergen_state_set`); `TestCreateItemNeedsBothCapabilities` (a test role with `catalog.item.create` only → 403); `TestSaveDraftInPlaceAndNew` (open draft saved in place, `version` + 1, `revision.saved` lists only changed fields; with no open draft a new revision with `revision_no` 2 and `based_on_revision_id` null); `TestStaleDraftSaveConflicts` (stale version or another draft's ID → 409, `edit.conflict_detected`); `TestSaveAndApproveNotOffered` (`action: "save_and_approve"` → 422); `TestMoveToForeignCategoryRefused`; `TestReorderItemsNeedsExactSet`; `TestArchivedItemLeavesMenuRead`; `TestStaffCannotEditGovernedContent` (Staff and Support → 403 on create, revisions, move, archive); `TestMenuReadQueryCount` (300 items: 4 queries).
+- [ ] **Step 2–4:** PASS; lint; sqlc; OpenAPI lint.
+- [ ] **Step 5:** commit `feat(api): items and governed content drafts (D-10, D-14, D-16)`; push.
+
+### Task 5: Fast-update fields
+
+**Files:** Create `services/api/internal/catalog/fastupdate.go`, `fastupdate_integration_test.go`. Modify `catalog/handlers.go`, `server.go`, `openapi.yaml`, `audit/events.go`, doc 09 §4.5 (`restaurant.unavailable_default_changed`).
+
+**Interfaces:** Consumes Task 3–4. Produces `UpdatePrices(ctx, rid, iid, a, mode string, entries []PriceEntry, version int32) (Item, error)` (entries with an ID update in place, without an ID insert, missing ones delete, in one transaction, the deferred trigger as the last guard); `SetAvailability(ctx, rid, iid, a, availability string, version int32) (int32, error)`; `SetUnavailableDisplay(ctx, rid, iid, a, rule *string, version int32) (int32, error)` (null = restaurant default); `SetItemVisibility(ctx, rid, iid, a, visibility string, version int32) (int32, error)`; `SetTaxDisplay(ctx, rid, a, value string, version int32) (int32, error)`; `SetUnavailableDefault(ctx, rid, a, value string, version int32) (int32, error)`.
+- [ ] **Step 1: failing tests.** `TestStaffUpdatesPricesAndAvailability` (Staff, Owner, Manager, Support through admin, Menuly Admin: 200; Photographer → 404 or 403); `TestPriceEntryIDsAreStable`; `TestForeignPriceEntryIDRefused`; `TestSwitchToPriceOnRequestRemovesEntries`; `TestStalePriceUpdateConflicts`; `TestPricesEventBeforeAfter` (labels as code or custom text, `in_published_baseline: false`); `TestUnavailableDisplayRule` (Staff allowed; null back to default; event); `TestItemVisibilityNotForStaff`; `TestTaxDisplayAndUnavailableDefault` (Staff → 403 for tax display, allowed for the default per `catalog.unavailable_rule.update`; events); `TestFastUpdateLeavesDraftUntouched` (a price change does not change the open draft's hash or version).
+- [ ] **Step 2–4:** PASS; lint; OpenAPI lint; `make check`.
+- [ ] **Step 5:** commit `feat(api): fast-update fields for prices, availability, visibility and tax display (D-44, D-63, D-106)`; push.
+
+### Task 6: Seed data
+
+**Files:** Modify `services/api/cmd/menuly/seed.go`, `seed_test.go`.
+
+**Interfaces:** Produces for E2E Cafe: categories `Breakfast` and `Beverages`; items `Masala Dosa` (two entries, Half ₹60 and Full ₹100, veg, `contains` `milk`), `Filter Coffee` (one unlabelled ₹30, `none_confirmed`), `Chef's Special` (`on_request`, `not_provided`), each with a draft revision; idempotent.
+- [ ] **Step 1: failing test.** `TestSeedIdempotent` extended: the categories, items, entries and one draft per item exist once after two runs.
+- [ ] **Step 2–3:** PASS; commit `feat(api): seed an e2e menu`; push.
+
+### Task 7: `@menuly/menu-editor`: menu screen, item form, price editor
+
+**Files:** Create `packages/menu-editor/{package.json,tsconfig.json,src/index.ts,src/menuApi.ts,src/rupees.ts,src/MenuScreen.tsx,src/ItemForm.tsx,src/PriceEditor.tsx,src/AllergenField.tsx,src/rupees.test.ts,src/menu.test.tsx,src/item.test.tsx,src/prices.test.tsx}`. Modify `packages/api-client` (regenerate), `packages/i18n/src/en.ts`, `kn.ts` (keys `menu.*`, `item.*`, `prices.*`, `allergen.*`, `dietary.*`, `label.*`), knip config.
+
+**Interfaces:** Consumes the Task 3–5 endpoints. Produces `parseRupees(s: string): {paise: number} | {error: "invalid" | "zero" | "too_large"}`, `formatRupees(paise: number): string`; `menuApi(api: "restaurant" | "admin", rid: string)` returning typed calls for every route; `<MenuScreen rid api />`, `<ItemForm rid api itemId? />`, `<PriceEditor value onSave />` (also used by Task 8), `<AllergenField value onChange />`.
+- [ ] **Step 1: failing tests.** `parseRupees` table (Review Focus 5); `menu screen lists categories and items in order`, `adds, renames, reorders (buttons, keyboard reachable), hides and archives a category`, `controls follow capabilities` (Staff sees no structure controls); `item form saves a draft and shows "Draft, not yet approved"`, `field errors map from the 422 errors map`, `not provided is never shown as none`, `Jain-friendly and Vegan need Veg`; `price editor enforces 1–6 entries and labels with two or more`, `price on request hides the entries`, `price editor reloads the row on 409`; Kannada keys complete (the existing i18n test).
+- [ ] **Step 2–3:** implement → `pnpm check` PASS.
+- [ ] **Step 4:** commit `feat(web): menu editor package with item form and price editor`; push.
+
+### Task 8: Quick screen and menu settings
+
+**Files:** Create `packages/menu-editor/src/{QuickScreen.tsx,MenuSettings.tsx,quick.test.tsx,settings.test.tsx}`. Modify `index.ts`, `en.ts`, `kn.ts` (`quick.*`, `settings.*`).
+
+**Interfaces:** Produces `<QuickScreen rid api />`, `<MenuSettings rid api />`.
+- [ ] **Step 1: failing tests.** `quick screen toggles availability and saves at once`, `shows the display rule only while unavailable`, `edits prices inline with the price editor`, `a 409 reloads the row and says so`, `Staff see no visibility control`; `settings change tax display and the unavailable default per capability`.
+- [ ] **Step 2–3:** implement → `pnpm check` PASS; look at the quick screen at 360 px in English and Kannada (screenshot, not committed).
+- [ ] **Step 4:** commit `feat(web): quick availability and price screen, menu settings (FR-4.11)`; push.
+
+### Task 9: Dashboard routes
+
+**Files:** Modify `apps/restaurant-dashboard/src/{routes.tsx,RestaurantHome.tsx,routes.test.tsx}`, `apps/admin-dashboard/src/{routes.tsx,restaurants/Detail.tsx,restaurants.test.tsx}`, both apps' `package.json` (`@menuly/menu-editor`), `pnpm-lock.yaml`.
+
+**Interfaces:** Consumes Task 7–8 components; routes per the design notes, each guarded by its capability.
+- [ ] **Step 1: failing tests.** `restaurant routes open the menu, item, quick and settings screens`, `Staff home leads to the quick screen`, `admin restaurant page links to the menu`, `Support reaches the quick screen but not the menu editor controls`.
+- [ ] **Step 2–3:** wire → `pnpm check` PASS.
+- [ ] **Step 4:** commit `feat(web): menu routes in both dashboards`; push.
+
+### Task 10: Journeys
+
+**Files:** Create `e2e/journeys/{menu-entry,quick-update}.spec.ts`. Modify `e2e/lib/db.ts` (`resetState` restores the seeded menu: deletes catalog rows of the seeded restaurants and re-runs the seed's menu part, or restores from a snapshot table).
+
+Journeys (axe on every screen, WCAG 2.1 A and AA, desktop and 360 px):
+- `menu-entry`: a Menuly Admin opens E2E Bistro's menu, adds `Starters`, adds `Paneer Tikka` with Half and Full prices, veg, Jain-friendly, `contains` `milk`; a second item with price on request; reorders the categories; the Owner opens the restaurant dashboard, sees both items as drafts, edits the description and saves, sets tax display to inclusive, hides the category.
+- `quick-update`: Staff of E2E Cafe at 360 px opens the quick screen from Home, marks `Masala Dosa` unavailable with "hide", changes `Filter Coffee` to ₹35, sees no menu editor controls and no visibility switch.
+- [ ] **Step 1:** write → `make e2e` FAIL where wiring is missing.
+- [ ] **Step 2:** wire until `make e2e` passes (Chromium here; Firefox and WebKit in CI, reported as such).
+- [ ] **Step 3:** commit `test(e2e): menu entry and quick update journeys`; push.
+
+### Build-phase end checks
+
+- [ ] `make check` (with `MENULY_TEST_DATABASE_URL`).
+- [ ] `make migrate` and `make rlscheck` on a fresh local database.
+- [ ] `make e2e` (Chromium; Firefox and WebKit on the pull request).
+- [ ] Docs 02, 03, 04, 05, 07, 09 updated in the tasks that change the behaviour; doc 00 §0 and doc 06 at the close.
+
+## Exit check (doc 06 T7) and evidence
+
+| Item | Evidence |
+|---|---|
+| One menu per restaurant | `TestCreateAndRenameCategory` (one menu row under concurrent first writes) |
+| Categories | Task 3 tests; journey `menu-entry` |
+| Items | `TestCreateItem`, `TestMoveToForeignCategoryRefused`, `TestArchivedItemLeavesMenuRead` |
+| Price entries 1–6, amount > ₹0, label rule, standard and custom labels | `TestPriceEntriesRuleTrigger`, `TestValidatePrices`, `TestPriceEntryIDsAreStable`; `price editor …` tests |
+| Price on request | `TestSwitchToPriceOnRequestRemovesEntries`; journey `menu-entry` |
+| Tax display | `TestTaxDisplayAndUnavailableDefault`; journey `menu-entry` |
+| Availability, unavailable display rule | `TestStaffUpdatesPricesAndAvailability`, `TestUnavailableDisplayRule`; journey `quick-update` |
+| Visibility (items, and categories per D-106) | `TestItemVisibilityNotForStaff`, `TestCategoryVisibilityIsFastUpdate` |
+| Dietary class with Jain-friendly and Vegan | `TestValidateContent`; `Jain-friendly and Vegan need Veg` |
+| Allergen three states with the FSSAI list | `TestValidateContentAllergens`, `TestVocabSeed`, `not provided is never shown as none` |
+| Quick availability and price screen for Staff | Task 8 tests; journey `quick-update` |
+| Isolation and permission suites green | `TestPermissionSuite`, `TestIsolationSuite`, `TestCatalogIsolation`, `TestStaffCannotEditGovernedContent` |
+
+## Progress
+
+| Task | State | Commit |
+|---|---|---|
+| Plan | written 2026-12-19; design note 1 decided by the founder; spec review pending | |
+
+## Handoff
+
+- **Goal:** T7 catalog and fast-update fields (doc 06 row T7).
+- **Status:** plan written; spec review and the founder's approval pending. No build task started.
+- **Next action:** spec-reviewer on this plan; the founder approves; then the build on Sonnet 5.5 at `high`, round A (`/start T7`).
