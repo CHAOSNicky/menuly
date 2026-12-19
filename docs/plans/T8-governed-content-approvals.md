@@ -351,7 +351,7 @@ Behaviour: the queue filters by assignee (Me, Unassigned, Everyone) and state (O
 
 | Task | State | Commit |
 |---|---|---|
-| 1 Content workflow migration | not started | |
+| 1 Content workflow migration | done 2026-12-19. `TestApprovedRevisionRule`, `TestOneApprovedRevisionPerItem`, `TestOfferRowsImmutableAfterDraft`, `TestApprovalsAppendOnly`, `TestApprovalEvidenceCheck`, `TestRecorderNeverApprover`, `TestReviewRequestsInternalRead`, `TestContentWorkflowIsolation`, a grants test and `TestContentWorkflowMigrationDownAndUp` RED (relation missing, no rule or index) then GREEN, no skips; after the task review the triggers lock rows `FOR SHARE`: `TestOfferInsertWaitsForConcurrentSubmit` and `TestApprovedRevisionRuleUnderConcurrentSupersede` RED (not blocked) then GREEN three runs in a row; `TestIsolationSuite` green with the new tables in its snapshot; `make migrate` (10 migrations) and `make rlscheck` OK on a fresh database; `make check` exit 0 with `MENULY_TEST_DATABASE_URL` set. For Task 3: every path that changes a revision's state or moves the pointer locks the item `FOR UPDATE` first (the rule's `FOR SHARE` on the item at commit otherwise deadlocks); the concurrent-supersede test does not yet check which error it gets | `7886e83`, `bb835c3` |
 | 2 Content rules | not started | |
 | 3 Revision workflow service | not started | |
 | 4 Revision endpoints, capability, menu read | not started | |
