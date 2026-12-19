@@ -1,6 +1,6 @@
 # T7 Catalog and fast-update fields: implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (CLAUDE.md: T7 is not a subagent-driven step). The founder runs the build on Sonnet 5.5 at `high` (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (CLAUDE.md: T7 is not a subagent-driven step). Every task runs on Sonnet 5.5 at the effort its **Model** line names (doc 13 §6.6); the founder types `/effort` before a task whose level differs from the previous one. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** the Menuly team, the Owner and Managers build a restaurant's one menu (categories, items, price entries, price on request, the governed item content as drafts, dietary class with Jain-friendly and Vegan, allergens in three states), and every role with the capability changes the fast-update fields (prices, availability, unavailable display rule, item and category visibility, tax display, the restaurant's unavailable default); Staff get a mobile-first quick screen for availability and prices. Nothing is public until T11.
 
@@ -104,6 +104,8 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–2, **B** Tasks
 
 ### Task 1: Catalog migration
 
+**Model:** Sonnet 5.5, `high` (RLS, triggers and grants).
+
 **Files:** Create `services/api/migrations/00009_catalog.sql`, `services/api/internal/catalog/migration_integration_test.go`. Modify doc 05 §3.2 (built columns), §3.3 (version column, category visibility note, built tables).
 
 **Interfaces:** Produces (SQL): doc 05 §3.3 `menus`, `menu_categories`, `menu_items` (without the `approved_photo_version_id` foreign key: T9), `menu_item_price_entries`, `vocab_terms`, `vocab_labels`, `menu_item_revisions` (+ `version`), the `approved_revision_id` foreign key; seed of the three vocabularies with English labels; deferred constraint trigger `price_entries_rule` (on `menu_items` and `menu_item_price_entries`, raising `price_entries_count` or `price_entries_label`); trigger `revision_content_immutable`; `restaurants.unavailable_default`, `restaurants.tax_display`; RLS enabled and forced with `tenant_isolation`, `internal_read` (`app_internal_user_sees(restaurant_id)`), `migrator_all`, `readonly_read` on every tenant table; grants to `app_tenant`: `SELECT, INSERT, UPDATE` on the catalog and revision tables, `DELETE` on `menu_item_price_entries` only, `UPDATE (unavailable_default, tax_display)` on `restaurants`, `SELECT` on the vocabularies (also `app_public`, `app_readonly`).
@@ -120,6 +122,8 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–2, **B** Tasks
 
 ### Task 2: Catalog and content rules (pure Go)
 
+**Model:** Sonnet 5.5, `medium` (pure validation functions with table tests and fuzz targets).
+
 **Files:** Create `services/api/internal/catalog/validate.go`, `validate_test.go`, `services/api/internal/content/content.go`, `content_test.go`, `vocab_test.go` (integration).
 
 **Interfaces:** Produces:
@@ -130,6 +134,8 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–2, **B** Tasks
 - [ ] **Step 4:** commit `feat(api): price entry and item content rules (D-16, D-43)`; push.
 
 ### Task 3: Categories and the menu read
+
+**Model:** Sonnet 5.5, `high` (first catalog routes in both groups, capabilities, isolation).
 
 **Files:** Create `services/api/internal/catalog/catalog.go`, `handlers.go`, `queries.sql`, `store/`, `catalog_integration_test.go`, `handlers_test.go`. Modify `httpserver/server.go`, `openapi.yaml`, `audit/events.go`, doc 07 (D-106), doc 02 §4.2, doc 04 §2, doc 09 §4.5, doc 03 routes table.
 
@@ -142,6 +148,8 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–2, **B** Tasks
 
 ### Task 4: Items and drafts
 
+**Model:** Sonnet 5.5, `high` (drafts, content hash and cross-restaurant references).
+
 **Files:** Create `services/api/internal/content/drafts.go`, `queries.sql`, `store/`, `drafts_integration_test.go`; `services/api/internal/catalog/items.go`, `items_integration_test.go`. Modify `catalog/handlers.go`, `server.go`, `openapi.yaml`, `audit/events.go`, doc 09 §4.5.
 
 **Interfaces:**
@@ -153,6 +161,8 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–2, **B** Tasks
 
 ### Task 5: Fast-update fields
 
+**Model:** Sonnet 5.5, `high` (concurrency and stable price entry IDs).
+
 **Files:** Create `services/api/internal/catalog/fastupdate.go`, `fastupdate_integration_test.go`. Modify `catalog/handlers.go`, `server.go`, `openapi.yaml`, `audit/events.go`, doc 09 §4.5 (`restaurant.unavailable_default_changed`).
 
 **Interfaces:** Consumes Task 3–4. Produces `UpdatePrices(ctx, rid, iid, a, mode string, entries []PriceEntry, version int32) (Item, error)` (entries with an ID update in place, without an ID insert, missing ones delete, in one transaction, the deferred trigger as the last guard); `SetAvailability(ctx, rid, iid, a, availability string, version int32) (int32, error)`; `SetUnavailableDisplay(ctx, rid, iid, a, rule *string, version int32) (int32, error)` (null = restaurant default); `SetItemVisibility(ctx, rid, iid, a, visibility string, version int32) (int32, error)`; `SetTaxDisplay(ctx, rid, a, value string, version int32) (int32, error)`; `SetUnavailableDefault(ctx, rid, a, value string, version int32) (int32, error)`.
@@ -162,6 +172,8 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–2, **B** Tasks
 
 ### Task 6: Seed data
 
+**Model:** Sonnet 5.5, `medium` (extends the existing seed).
+
 **Files:** Modify `services/api/cmd/menuly/seed.go`, `seed_test.go`.
 
 **Interfaces:** Produces for E2E Cafe: categories `Breakfast` and `Beverages`; items `Masala Dosa` (two entries, Half ₹60 and Full ₹100, veg, `contains` `milk`), `Filter Coffee` (one unlabelled ₹30, `none_confirmed`), `Chef's Special` (`on_request`, `not_provided`), each with a draft revision; idempotent.
@@ -169,6 +181,8 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–2, **B** Tasks
 - [ ] **Step 2–3:** PASS; commit `feat(api): seed an e2e menu`; push.
 
 ### Task 7: `@menuly/menu-editor`: menu screen, item form, price editor
+
+**Model:** Sonnet 5.5, `high` (a new package and the money input).
 
 **Files:** Create `packages/menu-editor/{package.json,tsconfig.json,src/index.ts,src/menuApi.ts,src/rupees.ts,src/MenuScreen.tsx,src/ItemForm.tsx,src/PriceEditor.tsx,src/AllergenField.tsx,src/rupees.test.ts,src/menu.test.tsx,src/item.test.tsx,src/prices.test.tsx}`. Modify `packages/api-client` (regenerate), `packages/i18n/src/en.ts`, `kn.ts` (keys `menu.*`, `item.*`, `prices.*`, `allergen.*`, `dietary.*`, `label.*`), knip config.
 
@@ -179,6 +193,8 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–2, **B** Tasks
 
 ### Task 8: Quick screen and menu settings
 
+**Model:** Sonnet 5.5, `medium` (screens on the Task 7 components).
+
 **Files:** Create `packages/menu-editor/src/{QuickScreen.tsx,MenuSettings.tsx,quick.test.tsx,settings.test.tsx}`. Modify `index.ts`, `en.ts`, `kn.ts` (`quick.*`, `settings.*`).
 
 **Interfaces:** Produces `<QuickScreen rid api />`, `<MenuSettings rid api />`.
@@ -188,6 +204,8 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–2, **B** Tasks
 
 ### Task 9: Dashboard routes
 
+**Model:** Sonnet 5.5, `medium` (route wiring like T6).
+
 **Files:** Modify `apps/restaurant-dashboard/src/{routes.tsx,RestaurantHome.tsx,routes.test.tsx}`, `apps/admin-dashboard/src/{routes.tsx,restaurants/Detail.tsx,restaurants.test.tsx}`, both apps' `package.json` (`@menuly/menu-editor`), `pnpm-lock.yaml`.
 
 **Interfaces:** Consumes Task 7–8 components; routes per the design notes, each guarded by its capability.
@@ -196,6 +214,8 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–2, **B** Tasks
 - [ ] **Step 4:** commit `feat(web): menu routes in both dashboards`; push.
 
 ### Task 10: Journeys
+
+**Model:** Sonnet 5.5, `medium` (journeys like T6's).
 
 **Files:** Create `e2e/journeys/{menu-entry,quick-update}.spec.ts`. Modify `e2e/lib/db.ts` (`resetState` restores the seeded menu: deletes catalog rows of the seeded restaurants and re-runs the seed's menu part, or restores from a snapshot table).
 
@@ -240,4 +260,4 @@ Journeys (axe on every screen, WCAG 2.1 A and AA, desktop and 360 px):
 
 - **Goal:** T7 catalog and fast-update fields (doc 06 row T7).
 - **Status:** plan written; spec review and the founder's approval pending. No build task started.
-- **Next action:** spec-reviewer on this plan; the founder approves; then the build on Sonnet 5.5 at `high`, round A (`/start T7`).
+- **Next action:** spec-reviewer on this plan; the founder approves; then the build on Sonnet 5.5 at each task's effort (Task 1: `high`), round A (`/start T7`).
