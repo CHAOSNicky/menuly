@@ -150,7 +150,7 @@ type MenuItem struct {
 	UnavailableDisplay *string // nil: the restaurant's default
 	Visibility         string
 	Version            int32
-	Name               *string           // the name in the open draft, for every role; nil without a draft
+	Name               *string           // the name in the open revision, else in the approved revision, else nil; the same for every role
 	Draft              *content.Draft    // the open draft of the governed content, nil without one or for a role that does not edit drafts
 	Approved           *content.Approved // the approved revision, nil without one or for a role that does not edit drafts
 }

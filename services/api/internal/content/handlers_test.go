@@ -338,8 +338,9 @@ func TestRevisionRoutesPermissionMatrix(t *testing.T) {
 }
 
 // TestForeignRevisionIsNotFound: a revision of restaurant B asked through restaurant A's
-// path is not found, whoever asks and on every route, and nothing of B changes; each
-// route works for B's own user on B's revision (the positive control).
+// path is not found, whoever asks and on every route, and nothing of B changes. The
+// positive control covers two routes: B's own Manager withdraws a B revision, and the
+// Platform Owner, who reaches both restaurants, approves one on B's path.
 func TestForeignRevisionIsNotFound(t *testing.T) {
 	x := newHx(t)
 	owner, po := x.restaurantClient(x.owner), x.adminClient(x.platformOwner)
@@ -537,6 +538,11 @@ func TestRequestChangesRoutes(t *testing.T) {
 			t.Errorf("%s: errors %v", name, hxFieldErrors(t, rec))
 		}
 	}
+	rec := x.send(owner, http.MethodPost, path, map[string]any{"content_sha256": hex(rev.SHA256), "comment": "Please add the portion size.", "evidence": hxEvidence(&x.owner)})
+	hxExpect(t, "evidence from a decider in the app", rec, http.StatusUnprocessableEntity, "validation")
+	if hxFieldErrors(t, rec)["evidence"] != "evidence_not_allowed" {
+		t.Errorf("errors %v", hxFieldErrors(t, rec))
+	}
 	hxExpect(t, "request changes", x.send(owner, http.MethodPost, path, map[string]any{"content_sha256": hex(rev.SHA256), "comment": "  Please add the portion size. "}),
 		http.StatusNoContent, "")
 	var state, comment string
@@ -549,7 +555,7 @@ func TestRequestChangesRoutes(t *testing.T) {
 	// On the restaurant's behalf: evidence required; an editor never decides.
 	_, rev2 := x.revisionOf(x.a, x.manager, false, plain, content.StateAwaitingApproval)
 	adminPath := hxAdmin(x.a, "/revisions/"+rev2.ID.String()+"/request-changes")
-	rec := x.send(po, http.MethodPost, adminPath, map[string]any{"content_sha256": hex(rev2.SHA256), "comment": "The Owner asked for a change."})
+	rec = x.send(po, http.MethodPost, adminPath, map[string]any{"content_sha256": hex(rev2.SHA256), "comment": "The Owner asked for a change."})
 	hxExpect(t, "on behalf without evidence", rec, http.StatusUnprocessableEntity, "validation")
 	if hxFieldErrors(t, rec)["evidence"] != "evidence_required" {
 		t.Errorf("errors %v", hxFieldErrors(t, rec))
@@ -740,6 +746,12 @@ func TestTeamDraftActionsRoutes(t *testing.T) {
 	hxExpect(t, "team submit", post(admin, d2.ID, true, "/submit", map[string]any{"version": d2.Version}), http.StatusNoContent, "")
 	if x.state(d2.ID) != content.StateAwaitingApproval {
 		t.Errorf("after team submit: %s", x.state(d2.ID))
+	}
+	// The comment of a return is optional: a request with no body at all returns the revision.
+	_, nb := x.revisionOf(x.a, x.manager, false, plain, content.StateInternalReview)
+	hxExpect(t, "return without a body", post(admin, nb.ID, true, "/return", nil), http.StatusNoContent, "")
+	if x.state(nb.ID) != content.StateDraft {
+		t.Errorf("after return without a body: %s", x.state(nb.ID))
 	}
 	// Bad bodies.
 	_, d3 := x.revisionOf(x.a, x.manager, false, plain, content.StateDraft)

@@ -13,6 +13,7 @@ package content
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"io"
 	"log/slog"
@@ -60,17 +61,10 @@ func ParseSHA256(s string) ([32]byte, bool) {
 	if !sha256Hex.MatchString(s) {
 		return out, false
 	}
-	for i := range out {
-		out[i] = hexValue(s[2*i])<<4 | hexValue(s[2*i+1])
+	if _, err := hex.Decode(out[:], []byte(s)); err != nil {
+		return out, false
 	}
 	return out, true
-}
-
-func hexValue(c byte) byte {
-	if c >= 'a' {
-		return c - 'a' + 10
-	}
-	return c - '0'
 }
 
 // request is who acts, from the principal the middleware put in the context.

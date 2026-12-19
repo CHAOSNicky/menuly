@@ -2358,12 +2358,23 @@ paths:
         that changes nothing returns the draft as it is. While the item's open revision has changes requested, a save that
         names it makes the next revision from the saved content and discards the old one; while it is in internal review or
         awaiting approval a save is 409 `revision_locked`.
+        A 422 names the fields of the content and of the offers, in the order the client sent them:
+        `offers[i].price_entry_id` (`offer_entry_unknown`: not a price entry of the item; `offer_duplicate`: a second offer
+        on the entry), `offers[i].amount_paise` (`offer_amount_invalid`: not above 0; `offer_not_below_price`: not below the
+        entry's current amount), `offers` (`offers_not_allowed`: the item is priced on request), `offer_valid_from` and
+        `offer_valid_to` (`offer_dates_invalid`: `offer_valid_to` is not after `offer_valid_from`, or a date is outside
+        years 1 to 9999; `offer_dates_without_offer`: dates without an offer).
         `action` `save_and_approve` ("Save Changes & Approve") saves the same way and approves the saved revision in the
         same step (channel `in_app_save_and_approve`); a refused approval writes nothing, the save included. It also needs
         `content.approve` (403 `forbidden_capability`). It takes no `evidence` (422 `evidence_not_allowed`). Content that
         sets or changes `jain_friendly` or `vegan` also needs `content.dietary_attributes.set`. The answer is the
-        approval and the approved revision. A 422 names the fields of the content, of `evidence` and of the offers
-        (`offers[i].price_entry_id`, `offers[i].amount_paise`, `offer_valid_from`, `offer_valid_to`).
+        approval and the approved revision. A 422 also names the fields of `evidence`.
+        A 422 names the fields of the content and of the offers, in the order the client sent them:
+        `offers[i].price_entry_id` (`offer_entry_unknown`: not a price entry of the item; `offer_duplicate`: a second offer
+        on the entry), `offers[i].amount_paise` (`offer_amount_invalid`: not above 0; `offer_not_below_price`: not below the
+        entry's current amount), `offers` (`offers_not_allowed`: the item is priced on request), `offer_valid_from` and
+        `offer_valid_to` (`offer_dates_invalid`: `offer_valid_to` is not after `offer_valid_from`, or a date is outside
+        years 1 to 9999; `offer_dates_without_offer`: dates without an offer).
         Needs `content.draft.edit` (Owner, Manager).
       tags: [catalog]
       security:
@@ -2557,12 +2568,19 @@ paths:
         that changes nothing returns the draft as it is. While the item's open revision has changes requested, a save that
         names it makes the next revision from the saved content and discards the old one; while it is in internal review or
         awaiting approval a save is 409 `revision_locked`.
+        A 422 names the fields of the content and of the offers, in the order the client sent them:
+        `offers[i].price_entry_id` (`offer_entry_unknown`: not a price entry of the item; `offer_duplicate`: a second offer
+        on the entry), `offers[i].amount_paise` (`offer_amount_invalid`: not above 0; `offer_not_below_price`: not below the
+        entry's current amount), `offers` (`offers_not_allowed`: the item is priced on request), `offer_valid_from` and
+        `offer_valid_to` (`offer_dates_invalid`: `offer_valid_to` is not after `offer_valid_from`, or a date is outside
+        years 1 to 9999; `offer_dates_without_offer`: dates without an offer).
         `action` `save_and_approve` is the Platform Owner's approval of their own edit (capacity `platform_owner_own_edit`):
         it needs `restaurants.own_edit.approve` (403 `forbidden_capability` for everyone else, a Menuly Admin included),
         and the Platform Owner must be the revision's only editor (409 `not_own_edit`). `evidence` is required (422
         `evidence_required`) only when the revision sets or changes dietary or allergen data, with `agreed_by_user_id` an
         active Owner or Manager (422 `agreed_by_invalid`) and `agreed_at` not in the future. A refused approval writes
-        nothing, the save included. The answer is the approval and the approved revision.
+        nothing, the save included. The answer is the approval and the approved revision. A 422 also names the fields of
+        `evidence`.
         Needs `restaurants.draft.edit`.
       tags: [catalog]
       security:
@@ -3149,7 +3167,7 @@ paths:
       operationId: postRevisionApprove
       summary: Approve a revision awaiting approval
       description: |
-        The Owner or a Manager approves the revision in the app (channel `in_app_review`). `content_sha256` is the hash of the content they saw: a different current hash is 409 `content_changed` and nothing is written; a revision that is not awaiting approval is 409 `revision_state`. Approving content that sets or changes `jain_friendly` or `vegan` also needs `content.dietary_attributes.set` (403 `forbidden_capability`). Approval never publishes (D-13).
+        The Owner or a Manager approves the revision in the app (channel `in_app_review`). `content_sha256` is the hash of the content they saw: a different current hash is 409 `content_changed` and nothing is written; a revision that is not awaiting approval is 409 `revision_state`. Approving content that sets or changes `jain_friendly` or `vegan` also needs `content.dietary_attributes.set` (403 `forbidden_capability`). An approver in the app gives no evidence: sending `evidence` is 422 `evidence_not_allowed`. Approval never publishes (D-13).
         Needs `content.approve`.
       tags: [content]
       security:
@@ -3189,7 +3207,7 @@ paths:
       operationId: postRevisionRequestChanges
       summary: Request changes on a revision awaiting approval
       description: |
-        The Owner or a Manager sends the revision back with a comment (1 to 1,000 characters, plain text: 422 `comment_required`, `comment_invalid`). The revision moves to `changes_requested`. A different current hash is 409 `content_changed`; a revision that is not awaiting approval is 409 `revision_state`.
+        The Owner or a Manager sends the revision back with a comment (1 to 1,000 characters, plain text: 422 `comment_required`, `comment_invalid`). The revision moves to `changes_requested`. A different current hash is 409 `content_changed`; a revision that is not awaiting approval is 409 `revision_state`. A decider in the app gives no evidence: sending `evidence` is 422 `evidence_not_allowed`.
         Needs `content.approve`.
       tags: [content]
       security:
@@ -3301,7 +3319,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -4844,17 +4862,23 @@ components:
           type: string
           pattern: "^[0-9a-f]{64}$"
           description: The hash of the content the approver saw, 64 lowercase hexadecimal characters (400 otherwise).
+        evidence:
+          $ref: "#/components/schemas/Evidence"
+          description: Never accepted from an approver in the app (422 `evidence_not_allowed`).
     RevisionRequestChangesRequest:
       type: object
       additionalProperties: false
-      required: [content_sha256, comment]
+      required: [content_sha256]
       properties:
         content_sha256:
           type: string
           pattern: "^[0-9a-f]{64}$"
         comment:
           type: string
-          description: 1 to 1,000 characters of plain text.
+          description: 1 to 1,000 characters of plain text; a missing or empty one is 422 `comment_required`.
+        evidence:
+          $ref: "#/components/schemas/Evidence"
+          description: Never accepted from a decider in the app (422 `evidence_not_allowed`).
     RevisionOnBehalfRequest:
       type: object
       additionalProperties: false

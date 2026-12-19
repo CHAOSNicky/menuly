@@ -257,3 +257,73 @@ func TestReadOnlyRestaurantRefusesSaveAndApprove(t *testing.T) {
 		t.Errorf("revisions %+v", got)
 	}
 }
+
+// The action of the revisions route: a missing one is a malformed request, an
+// unknown one is a field error, in both route groups; neither writes anything.
+func TestRevisionActionValidation(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	owner, admin := e.restaurantUser(restA, "owner"), e.internalUser("menuly_admin")
+	item, draft := e.item(owner, restA, cid)
+	for name, tc := range map[string]struct {
+		c    *client
+		path string
+	}{
+		"app":   {owner, appPath(restA, "/items/"+item.String()+"/revisions")},
+		"admin": {admin, adminPath(restA, "/items/"+item.String()+"/revisions")},
+	} {
+		body := saveBody(draft, dosa())
+		body["action"] = "approve_everything"
+		rec := e.send(tc.c, http.MethodPost, tc.path, body)
+		expect(t, name+": unknown action", rec, http.StatusUnprocessableEntity, "validation")
+		if fieldErrors(t, rec)["action"] != "action_invalid" {
+			t.Errorf("%s: errors %v", name, fieldErrors(t, rec))
+		}
+		delete(body, "action")
+		expect(t, name+": no action", e.send(tc.c, http.MethodPost, tc.path, body), http.StatusBadRequest, "invalid_request")
+	}
+	if got := e.revisions(item); len(got) != 1 || got[0].State != "draft" || got[0].Version != 1 || e.approvalsOf(item) != nil {
+		t.Errorf("revisions after the refused requests %+v", got)
+	}
+}
+
+// Content that sets or changes Jain-friendly or Vegan needs the dietary attribute
+// capability on Save Changes & Approve, as on every other approval (D-16): the
+// restaurant's content.dietary_attributes.set, the team's restaurants.dietary_attributes.set.
+func TestSaveAndApproveJainVeganNeedsDietaryCapability(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	owner, po := e.restaurantUser(restA, "owner"), e.internalUser("platform_owner")
+	jain := func() map[string]any {
+		c := plainDosa()
+		c["dietary_class"], c["jain_friendly"], c["allergen_state"] = "veg", true, "none_confirmed"
+		return c
+	}
+	agreed := map[string]any{"method": "whatsapp", "agreed_by_user_id": owner.user, "agreed_at": time.Now().Add(-time.Hour), "note": "Owner agreed."}
+
+	// A restaurant user who approves but lacks the dietary capability.
+	approver := e.restaurantUserWith(restA, "content.draft.edit", "content.approve", "catalog.item.create", "dashboard.view")
+	item, draft := e.item(approver, restA, cid)
+	path := appPath(restA, "/items/"+item.String()+"/revisions")
+	expect(t, "restaurant without the capability", e.send(approver, http.MethodPost, path, approveBody(draft, jain())), http.StatusForbidden, "forbidden_capability")
+	if got := e.revisions(item); len(got) != 1 || got[0].State != "draft" || got[0].Version != 1 || e.approvalsOf(item) != nil {
+		t.Errorf("a refused request wrote %+v", got)
+	}
+	// The Owner holds it: the same content is approved (positive control).
+	item2, draft2 := e.item(owner, restA, cid)
+	expect(t, "Owner", e.send(owner, http.MethodPost, appPath(restA, "/items/"+item2.String()+"/revisions"), approveBody(draft2, jain())), http.StatusOK, "")
+
+	// A Platform Owner without restaurants.dietary_attributes.set: the dietary change needs it, and evidence does not replace it.
+	pItem, pDraft := e.adminItem(po, restA, cid, plainDosa())
+	e.exec(`DELETE FROM role_capabilities WHERE role_id = $1 AND capability = 'restaurants.dietary_attributes.set'`, e.roles["platform_owner"])
+	b := approveBody(pDraft, jain())
+	b["evidence"] = agreed
+	expect(t, "Platform Owner without the capability", e.send(po, http.MethodPost, adminPath(restA, "/items/"+pItem.String()+"/revisions"), b), http.StatusForbidden, "forbidden_capability")
+	if got := e.revisions(pItem); len(got) != 1 || got[0].State != "draft" || got[0].Version != 1 || e.approvalsOf(pItem) != nil {
+		t.Errorf("a refused request wrote %+v", got)
+	}
+	e.exec(`INSERT INTO role_capabilities (role_id, capability) VALUES ($1, 'restaurants.dietary_attributes.set')`, e.roles["platform_owner"])
+	expect(t, "Platform Owner with the capability", e.send(po, http.MethodPost, adminPath(restA, "/items/"+pItem.String()+"/revisions"), b), http.StatusOK, "")
+}

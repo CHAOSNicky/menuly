@@ -334,6 +334,12 @@ type Approval struct {
 // D-10, D-101, D-109). An approval that is refused (evidence, dietary capability,
 // the editors rule) rolls the save back too. It returns the approved revision
 // and the approval's ID.
+//
+// It takes only the item lock, not content.LockForDecision: the revision it
+// approves is a draft (made or saved here), and a draft cannot be a pending
+// target of a sent_to_owner review request, so there is no request row to lock
+// first. Review requests must keep that true (targets of a sent request are
+// awaiting_approval).
 func (s *Service) SaveAndApprove(ctx context.Context, rid, iid uuid.UUID, a Actor, in DraftInput, ap Approval) (content.Draft, uuid.UUID, error) {
 	c, err := content.Validate(in.Content)
 	if err != nil {
