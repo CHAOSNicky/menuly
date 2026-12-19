@@ -85,7 +85,9 @@ func (s *Service) CreateItem(ctx context.Context, rid uuid.UUID, a Actor, in Ite
 	}
 	prices, perr := ValidatePrices(in.PriceMode, in.Prices)
 	c, cerr := content.Validate(in.Content)
-	if err := mergeInvalid(perr, cerr); err != nil {
+	// A new item has no price entry to key an offer on yet.
+	oerr := content.ValidateOffersAsSent(in.Content.Offers, c, nil, in.PriceMode)
+	if err := mergeInvalid(perr, cerr, oerr); err != nil {
 		return MenuItem{}, s.invalid(ctx, "item", err)
 	}
 	var out MenuItem
@@ -289,10 +291,15 @@ func isRevisionRace(err error) bool {
 
 // SaveItemDraft saves the governed content of an item as a draft (action
 // save_draft). It locks the item row first, so two first saves run one after
-// the other: with an open draft the request must carry its ID and version,
-// and the draft is saved in place; with none, a new revision is created from
-// the item's approved revision. A save that does not fit the open draft (no
-// ID, another draft's ID, a stale version) is a 409 and writes nothing.
+// the other. With an open draft the request must carry its ID and version, and
+// the draft is saved in place. With none, a new revision is created from the
+// item's approved revision. With an open revision that has changes requested,
+// the save makes the next revision from the saved content and discards the old
+// one (design note 5). An open revision in internal review or awaiting
+// approval is 409 revision_locked. A save that does not fit the open revision
+// (no ID, another draft's ID, a stale version) is a 409 and writes nothing.
+// The offers are checked against the item's price entries as they are at the
+// save, and their errors name the offers in the order the client sent them.
 func (s *Service) SaveItemDraft(ctx context.Context, rid, iid uuid.UUID, a Actor, in DraftInput) (content.Draft, error) {
 	c, err := content.Validate(in.Content)
 	if err != nil {
@@ -300,8 +307,12 @@ func (s *Service) SaveItemDraft(ctx context.Context, rid, iid uuid.UUID, a Actor
 	}
 	var out content.Draft
 	err = db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
-		item, err := lockItem(ctx, store.New(tx), rid, iid)
+		q := store.New(tx)
+		item, err := lockItem(ctx, q, rid, iid)
 		if err != nil {
+			return err
+		}
+		if err := s.checkOffers(ctx, q, rid, iid, item.PriceMode, in.Content.Offers, c); err != nil {
 			return err
 		}
 		actx := auditCtx(ctx, a)
@@ -325,8 +336,18 @@ func (s *Service) SaveItemDraft(ctx context.Context, rid, iid uuid.UUID, a Actor
 			}
 			return err
 		}
+		if open.State == content.StateInternalReview || open.State == content.StateAwaitingApproval {
+			return content.ErrRevisionLocked
+		}
 		if in.DraftID == nil || *in.DraftID != open.ID || in.Version != open.Version {
 			return s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
+		}
+		if open.State == content.StateChangesRequested {
+			out, err = content.ReviseDraft(actx, tx, rid, iid, editorOf(a), *open, c, s.now())
+			if errors.Is(err, content.ErrStale) {
+				return s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
+			}
+			return err
 		}
 		out, err = content.SaveDraft(actx, tx, rid, iid, editorOf(a), *open, c)
 		if errors.Is(err, content.ErrStale) {
@@ -338,4 +359,22 @@ func (s *Service) SaveItemDraft(ctx context.Context, rid, iid uuid.UUID, a Actor
 		return content.Draft{}, err
 	}
 	return out, nil
+}
+
+// checkOffers checks the offers of validated content c against the item's price
+// entries and price mode, as they are now. sent is the offers in the client's
+// order, for the error field names. The caller holds the item lock.
+func (s *Service) checkOffers(ctx context.Context, q *store.Queries, rid, iid uuid.UUID, priceMode string, sent []content.Offer, c content.ItemContent) error {
+	if len(c.Offers) == 0 {
+		return nil
+	}
+	rows, err := q.ListItemPriceEntries(ctx, store.ListItemPriceEntriesParams{RestaurantID: rid, ItemID: iid})
+	if err != nil {
+		return fmt.Errorf("list price entries: %w", err)
+	}
+	entries := make(map[uuid.UUID]int64, len(rows))
+	for _, r := range rows {
+		entries[r.ID] = r.AmountPaise
+	}
+	return s.invalid(ctx, "revision", content.ValidateOffersAsSent(sent, c, entries, priceMode))
 }

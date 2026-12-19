@@ -68,6 +68,10 @@ func TestRegisteredEvents(t *testing.T) {
 		"revision.created":            ClassAudit,
 		"revision.saved":              ClassAudit,
 		"revision.allergen_state_set": ClassAudit,
+		// T8 Task 3 (doc 09 §4.5, §4.6)
+		"revision.state_changed":   ClassAudit,
+		"approval.recorded":        ClassAudit,
+		"review.changes_requested": ClassAudit,
 		// T7 Task 5 (doc 09 §4.5)
 		"item.prices_updated":                    ClassAudit,
 		"item.availability_updated":              ClassAudit,

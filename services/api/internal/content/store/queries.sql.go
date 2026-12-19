@@ -12,17 +12,78 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteRevisionOffers = `-- name: DeleteRevisionOffers :exec
+DELETE FROM menu_item_revision_offers WHERE restaurant_id = $1 AND revision_id = $2
+`
+
+type DeleteRevisionOffersParams struct {
+	RestaurantID uuid.UUID
+	RevisionID   uuid.UUID
+}
+
+// A draft save replaces the revision's offers: app_tenant has no UPDATE on them.
+func (q *Queries) DeleteRevisionOffers(ctx context.Context, arg DeleteRevisionOffersParams) error {
+	_, err := q.db.Exec(ctx, deleteRevisionOffers, arg.RestaurantID, arg.RevisionID)
+	return err
+}
+
+const insertApproval = `-- name: InsertApproval :exec
+INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at,
+  channel, recorded_by_user_id, recorded_at, evidence_method, evidence_agreed_by_user_id, evidence_agreed_at, evidence_note, review_target_id)
+VALUES ($1, $2, 'item_revision', $3, $4, $5, $6, $7,
+  $8, $9, $10, $11, $12, $13, $14, $15)
+`
+
+type InsertApprovalParams struct {
+	ID                     uuid.UUID
+	RestaurantID           uuid.UUID
+	TargetID               uuid.UUID
+	TargetContentSha256    []byte
+	ApproverUserID         uuid.UUID
+	ApproverCapacity       string
+	ApprovedAt             pgtype.Timestamptz
+	Channel                string
+	RecordedByUserID       uuid.NullUUID
+	RecordedAt             pgtype.Timestamptz
+	EvidenceMethod         pgtype.Text
+	EvidenceAgreedByUserID uuid.NullUUID
+	EvidenceAgreedAt       pgtype.Timestamptz
+	EvidenceNote           pgtype.Text
+	ReviewTargetID         uuid.NullUUID
+}
+
+func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) error {
+	_, err := q.db.Exec(ctx, insertApproval,
+		arg.ID,
+		arg.RestaurantID,
+		arg.TargetID,
+		arg.TargetContentSha256,
+		arg.ApproverUserID,
+		arg.ApproverCapacity,
+		arg.ApprovedAt,
+		arg.Channel,
+		arg.RecordedByUserID,
+		arg.RecordedAt,
+		arg.EvidenceMethod,
+		arg.EvidenceAgreedByUserID,
+		arg.EvidenceAgreedAt,
+		arg.EvidenceNote,
+		arg.ReviewTargetID,
+	)
+	return err
+}
+
 const insertDraft = `-- name: InsertDraft :one
 INSERT INTO menu_item_revisions (
   id, restaurant_id, item_id, revision_no, based_on_revision_id,
   name_en, description_en, ingredients_en, dietary_class, jain_friendly, vegan,
-  allergen_state, allergen_codes, portion_en, provenance, content_sha256,
+  allergen_state, allergen_codes, portion_en, offer_valid_from, offer_valid_to, provenance, content_sha256,
   created_by, editors, created_at)
 VALUES (
   $1, $2, $3, $4, $5,
   $6, $7, $8, $9, $10, $11,
-  $12, $13, $14, $15, $16,
-  $17, $18, $19)
+  $12, $13, $14, $15, $16, $17, $18,
+  $19, $20, $21)
 RETURNING id, revision_no, version
 `
 
@@ -41,6 +102,8 @@ type InsertDraftParams struct {
 	AllergenState     string
 	AllergenCodes     []string
 	PortionEn         pgtype.Text
+	OfferValidFrom    pgtype.Timestamptz
+	OfferValidTo      pgtype.Timestamptz
 	Provenance        []byte
 	ContentSha256     []byte
 	CreatedBy         uuid.UUID
@@ -70,6 +133,8 @@ func (q *Queries) InsertDraft(ctx context.Context, arg InsertDraftParams) (Inser
 		arg.AllergenState,
 		arg.AllergenCodes,
 		arg.PortionEn,
+		arg.OfferValidFrom,
+		arg.OfferValidTo,
 		arg.Provenance,
 		arg.ContentSha256,
 		arg.CreatedBy,
@@ -81,9 +146,36 @@ func (q *Queries) InsertDraft(ctx context.Context, arg InsertDraftParams) (Inser
 	return i, err
 }
 
+const insertRevisionOffer = `-- name: InsertRevisionOffer :exec
+INSERT INTO menu_item_revision_offers (restaurant_id, revision_id, price_entry_id, offer_amount_paise)
+VALUES ($1, $2, $3, $4)
+`
+
+type InsertRevisionOfferParams struct {
+	RestaurantID     uuid.UUID
+	RevisionID       uuid.UUID
+	PriceEntryID     uuid.UUID
+	OfferAmountPaise int64
+}
+
+func (q *Queries) InsertRevisionOffer(ctx context.Context, arg InsertRevisionOfferParams) error {
+	_, err := q.db.Exec(ctx, insertRevisionOffer,
+		arg.RestaurantID,
+		arg.RevisionID,
+		arg.PriceEntryID,
+		arg.OfferAmountPaise,
+	)
+	return err
+}
+
 const listOpenDrafts = `-- name: ListOpenDrafts :many
-SELECT r.id, r.item_id, r.revision_no, r.version, r.name_en, r.description_en, r.ingredients_en, r.dietary_class,
-       r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.provenance, r.content_sha256
+SELECT r.id, r.item_id, r.revision_no, r.version, r.state, r.name_en, r.description_en, r.ingredients_en, r.dietary_class,
+       r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to,
+       r.provenance, r.content_sha256, r.review_comment,
+       ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
+       ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
 FROM menu_item_revisions r
 JOIN menu_items i ON i.restaurant_id = r.restaurant_id AND i.id = r.item_id
 WHERE r.restaurant_id = $1 AND i.archived_at IS NULL
@@ -91,24 +183,31 @@ WHERE r.restaurant_id = $1 AND i.archived_at IS NULL
 `
 
 type ListOpenDraftsRow struct {
-	ID            uuid.UUID
-	ItemID        uuid.UUID
-	RevisionNo    int32
-	Version       int32
-	NameEn        string
-	DescriptionEn pgtype.Text
-	IngredientsEn []string
-	DietaryClass  pgtype.Text
-	JainFriendly  bool
-	Vegan         bool
-	AllergenState string
-	AllergenCodes []string
-	PortionEn     pgtype.Text
-	Provenance    []byte
-	ContentSha256 []byte
+	ID             uuid.UUID
+	ItemID         uuid.UUID
+	RevisionNo     int32
+	Version        int32
+	State          string
+	NameEn         string
+	DescriptionEn  pgtype.Text
+	IngredientsEn  []string
+	DietaryClass   pgtype.Text
+	JainFriendly   bool
+	Vegan          bool
+	AllergenState  string
+	AllergenCodes  []string
+	PortionEn      pgtype.Text
+	OfferValidFrom pgtype.Timestamptz
+	OfferValidTo   pgtype.Timestamptz
+	Provenance     []byte
+	ContentSha256  []byte
+	ReviewComment  pgtype.Text
+	OfferEntryIds  []uuid.UUID
+	OfferAmounts   []int64
 }
 
-// Every open revision of the restaurant's unarchived items, for the menu read.
+// Every open revision of the restaurant's unarchived items, for the menu read,
+// with its offers as two arrays in entry ID order (no query per revision).
 func (q *Queries) ListOpenDrafts(ctx context.Context, restaurantID uuid.UUID) ([]ListOpenDraftsRow, error) {
 	rows, err := q.db.Query(ctx, listOpenDrafts, restaurantID)
 	if err != nil {
@@ -123,6 +222,7 @@ func (q *Queries) ListOpenDrafts(ctx context.Context, restaurantID uuid.UUID) ([
 			&i.ItemID,
 			&i.RevisionNo,
 			&i.Version,
+			&i.State,
 			&i.NameEn,
 			&i.DescriptionEn,
 			&i.IngredientsEn,
@@ -132,8 +232,13 @@ func (q *Queries) ListOpenDrafts(ctx context.Context, restaurantID uuid.UUID) ([
 			&i.AllergenState,
 			&i.AllergenCodes,
 			&i.PortionEn,
+			&i.OfferValidFrom,
+			&i.OfferValidTo,
 			&i.Provenance,
 			&i.ContentSha256,
+			&i.ReviewComment,
+			&i.OfferEntryIds,
+			&i.OfferAmounts,
 		); err != nil {
 			return nil, err
 		}
@@ -143,6 +248,129 @@ func (q *Queries) ListOpenDrafts(ctx context.Context, restaurantID uuid.UUID) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockItem = `-- name: LockItem :one
+SELECT id, approved_revision_id
+FROM menu_items
+WHERE restaurant_id = $1 AND id = $2 AND archived_at IS NULL
+FOR UPDATE
+`
+
+type LockItemParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+type LockItemRow struct {
+	ID                 uuid.UUID
+	ApprovedRevisionID uuid.NullUUID
+}
+
+// The item row, locked until the transaction ends: every change of a revision's
+// state or of the approved-revision pointer holds it (the deferred rule of
+// migration 00010 takes FOR SHARE locks on the item at commit).
+func (q *Queries) LockItem(ctx context.Context, arg LockItemParams) (LockItemRow, error) {
+	row := q.db.QueryRow(ctx, lockItem, arg.RestaurantID, arg.ID)
+	var i LockItemRow
+	err := row.Scan(&i.ID, &i.ApprovedRevisionID)
+	return i, err
+}
+
+const lockOpenRequestsOf = `-- name: LockOpenRequestsOf :many
+SELECT r.id
+FROM review_requests r
+WHERE r.restaurant_id = $1 AND r.state = 'sent_to_owner'
+  AND EXISTS (SELECT 1 FROM review_targets t
+              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id
+                AND t.target_type = 'item_revision' AND t.target_id = $2 AND t.decision = 'pending')
+ORDER BY r.id
+FOR UPDATE OF r
+`
+
+type LockOpenRequestsOfParams struct {
+	RestaurantID uuid.UUID
+	RevisionID   uuid.UUID
+}
+
+// The sent review requests that hold a pending target on the revision, locked
+// in ID order.
+func (q *Queries) LockOpenRequestsOf(ctx context.Context, arg LockOpenRequestsOfParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockOpenRequestsOf, arg.RestaurantID, arg.RevisionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const moveRevision = `-- name: MoveRevision :execrows
+UPDATE menu_item_revisions SET state = $1
+WHERE restaurant_id = $2 AND id = $3 AND state = $4
+`
+
+type MoveRevisionParams struct {
+	ToState      string
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+	FromState    string
+}
+
+// Moves a revision from one state to another (approve, supersede, discard).
+func (q *Queries) MoveRevision(ctx context.Context, arg MoveRevisionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, moveRevision,
+		arg.ToState,
+		arg.RestaurantID,
+		arg.ID,
+		arg.FromState,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const moveRevisionWith = `-- name: MoveRevisionWith :execrows
+UPDATE menu_item_revisions
+SET state = $1, submitted_at = coalesce($2::timestamptz, submitted_at), review_comment = $3::text
+WHERE restaurant_id = $4 AND id = $5 AND state = $6
+`
+
+type MoveRevisionWithParams struct {
+	ToState       string
+	SubmittedAt   pgtype.Timestamptz
+	ReviewComment pgtype.Text
+	RestaurantID  uuid.UUID
+	ID            uuid.UUID
+	FromState     string
+}
+
+// Moves a revision and sets its submission time (kept when null) and its
+// comment (replaced: a submit clears the earlier round's comment).
+func (q *Queries) MoveRevisionWith(ctx context.Context, arg MoveRevisionWithParams) (int64, error) {
+	result, err := q.db.Exec(ctx, moveRevisionWith,
+		arg.ToState,
+		arg.SubmittedAt,
+		arg.ReviewComment,
+		arg.RestaurantID,
+		arg.ID,
+		arg.FromState,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const nextRevisionNo = `-- name: NextRevisionNo :one
@@ -168,12 +396,16 @@ func (q *Queries) NextRevisionNo(ctx context.Context, arg NextRevisionNoParams) 
 }
 
 const openDraftForUpdate = `-- name: OpenDraftForUpdate :one
-SELECT id, revision_no, version, state, name_en, description_en, ingredients_en, dietary_class, jain_friendly, vegan,
-       allergen_state, allergen_codes, portion_en, provenance, content_sha256, editors
-FROM menu_item_revisions
-WHERE restaurant_id = $1 AND item_id = $2
-  AND state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested')
-FOR UPDATE
+SELECT r.id, r.revision_no, r.version, r.state, r.name_en, r.description_en, r.ingredients_en, r.dietary_class, r.jain_friendly, r.vegan,
+       r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to, r.provenance, r.content_sha256, r.editors, r.review_comment,
+       ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
+       ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+FROM menu_item_revisions r
+WHERE r.restaurant_id = $1 AND r.item_id = $2
+  AND r.state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested')
+FOR UPDATE OF r
 `
 
 type OpenDraftForUpdateParams struct {
@@ -182,26 +414,31 @@ type OpenDraftForUpdateParams struct {
 }
 
 type OpenDraftForUpdateRow struct {
-	ID            uuid.UUID
-	RevisionNo    int32
-	Version       int32
-	State         string
-	NameEn        string
-	DescriptionEn pgtype.Text
-	IngredientsEn []string
-	DietaryClass  pgtype.Text
-	JainFriendly  bool
-	Vegan         bool
-	AllergenState string
-	AllergenCodes []string
-	PortionEn     pgtype.Text
-	Provenance    []byte
-	ContentSha256 []byte
-	Editors       []uuid.UUID
+	ID             uuid.UUID
+	RevisionNo     int32
+	Version        int32
+	State          string
+	NameEn         string
+	DescriptionEn  pgtype.Text
+	IngredientsEn  []string
+	DietaryClass   pgtype.Text
+	JainFriendly   bool
+	Vegan          bool
+	AllergenState  string
+	AllergenCodes  []string
+	PortionEn      pgtype.Text
+	OfferValidFrom pgtype.Timestamptz
+	OfferValidTo   pgtype.Timestamptz
+	Provenance     []byte
+	ContentSha256  []byte
+	Editors        []uuid.UUID
+	ReviewComment  pgtype.Text
+	OfferEntryIds  []uuid.UUID
+	OfferAmounts   []int64
 }
 
 // The item's open revision (one at most: one_open_draft_per_item), locked until
-// the transaction ends.
+// the transaction ends, with its offers (entry IDs and amounts, in entry ID order).
 func (q *Queries) OpenDraftForUpdate(ctx context.Context, arg OpenDraftForUpdateParams) (OpenDraftForUpdateRow, error) {
 	row := q.db.QueryRow(ctx, openDraftForUpdate, arg.RestaurantID, arg.ItemID)
 	var i OpenDraftForUpdateRow
@@ -219,11 +456,133 @@ func (q *Queries) OpenDraftForUpdate(ctx context.Context, arg OpenDraftForUpdate
 		&i.AllergenState,
 		&i.AllergenCodes,
 		&i.PortionEn,
+		&i.OfferValidFrom,
+		&i.OfferValidTo,
 		&i.Provenance,
 		&i.ContentSha256,
 		&i.Editors,
+		&i.ReviewComment,
+		&i.OfferEntryIds,
+		&i.OfferAmounts,
 	)
 	return i, err
+}
+
+const pointItemAt = `-- name: PointItemAt :execrows
+UPDATE menu_items SET approved_revision_id = $1, updated_at = $2
+WHERE restaurant_id = $3 AND id = $4
+`
+
+type PointItemAtParams struct {
+	RevisionID   uuid.NullUUID
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) PointItemAt(ctx context.Context, arg PointItemAtParams) (int64, error) {
+	result, err := q.db.Exec(ctx, pointItemAt,
+		arg.RevisionID,
+		arg.Now,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revisionForUpdate = `-- name: RevisionForUpdate :one
+SELECT r.id, r.item_id, r.revision_no, r.version, r.state, r.name_en, r.description_en, r.ingredients_en, r.dietary_class,
+       r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to,
+       r.provenance, r.content_sha256, r.editors, r.submitted_at,
+       ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
+       ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+FROM menu_item_revisions r
+WHERE r.restaurant_id = $1 AND r.id = $2
+FOR UPDATE OF r
+`
+
+type RevisionForUpdateParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+type RevisionForUpdateRow struct {
+	ID             uuid.UUID
+	ItemID         uuid.UUID
+	RevisionNo     int32
+	Version        int32
+	State          string
+	NameEn         string
+	DescriptionEn  pgtype.Text
+	IngredientsEn  []string
+	DietaryClass   pgtype.Text
+	JainFriendly   bool
+	Vegan          bool
+	AllergenState  string
+	AllergenCodes  []string
+	PortionEn      pgtype.Text
+	OfferValidFrom pgtype.Timestamptz
+	OfferValidTo   pgtype.Timestamptz
+	Provenance     []byte
+	ContentSha256  []byte
+	Editors        []uuid.UUID
+	SubmittedAt    pgtype.Timestamptz
+	OfferEntryIds  []uuid.UUID
+	OfferAmounts   []int64
+}
+
+// A revision with its offers, locked until the transaction ends.
+func (q *Queries) RevisionForUpdate(ctx context.Context, arg RevisionForUpdateParams) (RevisionForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, revisionForUpdate, arg.RestaurantID, arg.ID)
+	var i RevisionForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.ItemID,
+		&i.RevisionNo,
+		&i.Version,
+		&i.State,
+		&i.NameEn,
+		&i.DescriptionEn,
+		&i.IngredientsEn,
+		&i.DietaryClass,
+		&i.JainFriendly,
+		&i.Vegan,
+		&i.AllergenState,
+		&i.AllergenCodes,
+		&i.PortionEn,
+		&i.OfferValidFrom,
+		&i.OfferValidTo,
+		&i.Provenance,
+		&i.ContentSha256,
+		&i.Editors,
+		&i.SubmittedAt,
+		&i.OfferEntryIds,
+		&i.OfferAmounts,
+	)
+	return i, err
+}
+
+const revisionItem = `-- name: RevisionItem :one
+SELECT item_id FROM menu_item_revisions WHERE restaurant_id = $1 AND id = $2
+`
+
+type RevisionItemParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+// The item of a revision, read without a lock: callers lock the requests and the
+// item first, then the revision (lock order, T8 plan).
+func (q *Queries) RevisionItem(ctx context.Context, arg RevisionItemParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, revisionItem, arg.RestaurantID, arg.ID)
+	var item_id uuid.UUID
+	err := row.Scan(&item_id)
+	return item_id, err
 }
 
 const saveDraft = `-- name: SaveDraft :execrows
@@ -231,27 +590,29 @@ UPDATE menu_item_revisions
 SET name_en = $1, description_en = $2, ingredients_en = $3,
     dietary_class = $4, jain_friendly = $5, vegan = $6,
     allergen_state = $7, allergen_codes = $8, portion_en = $9,
-    provenance = $10, content_sha256 = $11, editors = $12,
+    offer_valid_from = $10, offer_valid_to = $11, provenance = $12, content_sha256 = $13, editors = $14,
     version = version + 1
-WHERE restaurant_id = $13 AND id = $14 AND state = 'draft' AND version = $15
+WHERE restaurant_id = $15 AND id = $16 AND state = 'draft' AND version = $17
 `
 
 type SaveDraftParams struct {
-	NameEn        string
-	DescriptionEn pgtype.Text
-	IngredientsEn []string
-	DietaryClass  pgtype.Text
-	JainFriendly  bool
-	Vegan         bool
-	AllergenState string
-	AllergenCodes []string
-	PortionEn     pgtype.Text
-	Provenance    []byte
-	ContentSha256 []byte
-	Editors       []uuid.UUID
-	RestaurantID  uuid.UUID
-	ID            uuid.UUID
-	Version       int32
+	NameEn         string
+	DescriptionEn  pgtype.Text
+	IngredientsEn  []string
+	DietaryClass   pgtype.Text
+	JainFriendly   bool
+	Vegan          bool
+	AllergenState  string
+	AllergenCodes  []string
+	PortionEn      pgtype.Text
+	OfferValidFrom pgtype.Timestamptz
+	OfferValidTo   pgtype.Timestamptz
+	Provenance     []byte
+	ContentSha256  []byte
+	Editors        []uuid.UUID
+	RestaurantID   uuid.UUID
+	ID             uuid.UUID
+	Version        int32
 }
 
 func (q *Queries) SaveDraft(ctx context.Context, arg SaveDraftParams) (int64, error) {
@@ -265,6 +626,8 @@ func (q *Queries) SaveDraft(ctx context.Context, arg SaveDraftParams) (int64, er
 		arg.AllergenState,
 		arg.AllergenCodes,
 		arg.PortionEn,
+		arg.OfferValidFrom,
+		arg.OfferValidTo,
 		arg.Provenance,
 		arg.ContentSha256,
 		arg.Editors,
@@ -276,4 +639,37 @@ func (q *Queries) SaveDraft(ctx context.Context, arg SaveDraftParams) (int64, er
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const supersedeApproved = `-- name: SupersedeApproved :many
+UPDATE menu_item_revisions SET state = 'superseded'
+WHERE restaurant_id = $1 AND item_id = $2 AND state = 'approved'
+RETURNING id
+`
+
+type SupersedeApprovedParams struct {
+	RestaurantID uuid.UUID
+	ItemID       uuid.UUID
+}
+
+// Every approved revision of the item becomes superseded (one at most: the
+// one_approved_revision_per_item index), before the next one is approved.
+func (q *Queries) SupersedeApproved(ctx context.Context, arg SupersedeApprovedParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, supersedeApproved, arg.RestaurantID, arg.ItemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

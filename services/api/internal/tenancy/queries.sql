@@ -256,3 +256,13 @@ UPDATE restaurants SET tax_display = @tax_display, version = version + 1, update
 
 -- name: SetUnavailableDefault :exec
 UPDATE restaurants SET unavailable_default = @unavailable_default, version = version + 1, updated_at = now() WHERE id = @id;
+
+-- name: ActiveApprover :one
+-- Whether the user has an active membership of the restaurant whose role holds
+-- the capability (content.approve, D-11, D-12).
+SELECT EXISTS (
+  SELECT 1 FROM restaurant_memberships m
+  JOIN role_capabilities rc ON rc.role_id = m.role_id
+  WHERE m.restaurant_id = @restaurant_id AND m.user_id = @user_id AND m.status = 'active'
+    AND rc.capability = @capability::text
+)::boolean AS approver;

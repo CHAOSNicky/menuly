@@ -12,6 +12,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeApprover = `-- name: ActiveApprover :one
+SELECT EXISTS (
+  SELECT 1 FROM restaurant_memberships m
+  JOIN role_capabilities rc ON rc.role_id = m.role_id
+  WHERE m.restaurant_id = $1 AND m.user_id = $2 AND m.status = 'active'
+    AND rc.capability = $3::text
+)::boolean AS approver
+`
+
+type ActiveApproverParams struct {
+	RestaurantID uuid.UUID
+	UserID       uuid.UUID
+	Capability   string
+}
+
+// Whether the user has an active membership of the restaurant whose role holds
+// the capability (content.approve, D-11, D-12).
+func (q *Queries) ActiveApprover(ctx context.Context, arg ActiveApproverParams) (bool, error) {
+	row := q.db.QueryRow(ctx, activeApprover, arg.RestaurantID, arg.UserID, arg.Capability)
+	var approver bool
+	err := row.Scan(&approver)
+	return approver, err
+}
+
 const assigneeEligible = `-- name: AssigneeEligible :one
 SELECT EXISTS (
   SELECT 1 FROM users u

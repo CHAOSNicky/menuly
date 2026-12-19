@@ -558,10 +558,10 @@ var definitions = []Definition{
   "properties": {
     "revision_no": {"type": "integer", "minimum": 1},
     "based_on_revision_id": {"type": ["string", "null"], "format": "uuid"},
-    "fields_present": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes"]}},
+    "fields_present": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to"]}},
     "provenance": {
       "type": "object",
-      "propertyNames": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes"]},
+      "propertyNames": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to"]},
       "additionalProperties": {"enum": ["team_entered", "restaurant_provided", "ai_extracted"]}
     }
   }
@@ -577,7 +577,7 @@ var definitions = []Definition{
   "required": ["save_seq", "fields_changed"],
   "properties": {
     "save_seq": {"type": "integer", "minimum": 2},
-    "fields_changed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes"]}}
+    "fields_changed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to"]}}
   }
 }`,
 	},
@@ -592,6 +592,75 @@ var definitions = []Definition{
   "properties": {
     "state": {"enum": ["contains", "none_confirmed", "not_provided"]},
     "codes_count": {"type": "integer", "minimum": 0, "maximum": 9}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: a revision of an item's governed content changed state
+		// (submit, internal review, return, send, approve, supersede, request
+		// changes, withdraw). comment_present says whether a comment came with
+		// the move; the comment itself is never recorded.
+		Name: "revision.state_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to", "comment_present"],
+  "properties": {
+    "from": {"enum": ["draft", "internal_review", "awaiting_approval", "changes_requested", "approved", "superseded", "discarded"]},
+    "to": {"enum": ["draft", "internal_review", "awaiting_approval", "changes_requested", "approved", "superseded", "discarded"]},
+    "comment_present": {"type": "boolean"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: an approval of an item revision (D-11, D-12, D-101,
+		// D-108 to D-110). The evidence note is never recorded here; the
+		// approvals row holds it. review_request_id and seconds_since_sent are
+		// null outside a review request; evidence_method and agreed_by_user_id
+		// are null without evidence; evidence_asset_id is null until T9.
+		Name: "approval.recorded", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["approval_id", "target_type", "target_id", "target_content_sha256", "approver_user_id", "approver_capacity", "channel", "approved_at",
+               "recorded_by_user_id", "evidence_asset_id", "evidence_method", "agreed_by_user_id", "review_request_id", "seconds_since_sent"],
+  "properties": {
+    "approval_id": {"type": "string", "format": "uuid"},
+    "target_type": {"enum": ["item_revision"]},
+    "target_id": {"type": "string", "format": "uuid"},
+    "target_content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "approver_user_id": {"type": "string", "format": "uuid"},
+    "approver_capacity": {"enum": ["restaurant_approver", "menuly_on_behalf", "platform_owner_own_edit"]},
+    "channel": {"enum": ["in_app_save_and_approve", "in_app_review", "external_recorded", "internal_on_behalf"]},
+    "approved_at": {"type": "string", "format": "date-time"},
+    "recorded_by_user_id": {"type": ["string", "null"], "format": "uuid"},
+    "evidence_asset_id": {"type": "null"},
+    "evidence_method": {"enum": ["whatsapp", "phone", "in_person", "email", null]},
+    "agreed_by_user_id": {"type": ["string", "null"], "format": "uuid"},
+    "review_request_id": {"type": ["string", "null"], "format": "uuid"},
+    "seconds_since_sent": {"type": ["integer", "null"], "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: changes were requested on an item revision. Outside a
+		// review request review_request_id and seconds_since_sent are null. A
+		// decision on the restaurant's behalf (on_behalf) names how the
+		// restaurant asked (evidence_method) and who (agreed_by_user_id); the
+		// comment and the evidence note are never recorded.
+		Name: "review.changes_requested", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["review_request_id", "target_type", "target_id", "seconds_since_sent", "on_behalf", "evidence_method", "agreed_by_user_id"],
+  "properties": {
+    "review_request_id": {"type": ["string", "null"], "format": "uuid"},
+    "target_type": {"enum": ["item_revision"]},
+    "target_id": {"type": "string", "format": "uuid"},
+    "seconds_since_sent": {"type": ["integer", "null"], "minimum": 0},
+    "on_behalf": {"type": "boolean"},
+    "evidence_method": {"enum": ["whatsapp", "phone", "in_person", "email", null]},
+    "agreed_by_user_id": {"type": ["string", "null"], "format": "uuid"}
   }
 }`,
 	},

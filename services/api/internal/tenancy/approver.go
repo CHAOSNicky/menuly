@@ -1,0 +1,26 @@
+package tenancy
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/chaosnicky/menuly/services/api/internal/authz"
+	"github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
+)
+
+// ActiveApprover reports whether user uid has an active membership of
+// restaurant rid whose role holds content.approve: an Owner or a Manager.
+// Evidence of an agreement outside the app and an external approval name such
+// a user (D-11, D-12, D-108). It reads through the caller's transaction, so the
+// caller's restaurant scope and RLS apply; a user who is not a member, an
+// internal user or a removed member is not an approver.
+func ActiveApprover(ctx context.Context, tx pgx.Tx, rid, uid uuid.UUID) (bool, error) {
+	ok, err := store.New(tx).ActiveApprover(ctx, store.ActiveApproverParams{RestaurantID: rid, UserID: uid, Capability: string(authz.ContentApprove)})
+	if err != nil {
+		return false, fmt.Errorf("check approver: %w", err)
+	}
+	return ok, nil
+}

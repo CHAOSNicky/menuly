@@ -1338,7 +1338,9 @@ export interface paths {
          * Save an item's governed content as a draft
          * @description `action` is `save_draft`. With an open draft the request carries its `draft_id` and `version` and the draft is saved
          *     in place; with none it carries neither and a new revision is made. Anything else is 409 `version_conflict`. A save
-         *     that changes nothing returns the draft as it is.
+         *     that changes nothing returns the draft as it is. While the item's open revision has changes requested, a save that
+         *     names it makes the next revision from the saved content and discards the old one; while it is in internal review or
+         *     awaiting approval a save is 409 `revision_locked`.
          *     Needs `content.draft.edit` (Owner, Manager).
          */
         post: operations["postItemRevision"];
@@ -1470,7 +1472,9 @@ export interface paths {
          * Save an item's governed content as a draft
          * @description `action` is `save_draft`. With an open draft the request carries its `draft_id` and `version` and the draft is saved
          *     in place; with none it carries neither and a new revision is made. Anything else is 409 `version_conflict`. A save
-         *     that changes nothing returns the draft as it is.
+         *     that changes nothing returns the draft as it is. While the item's open revision has changes requested, a save that
+         *     names it makes the next revision from the saved content and discards the old one; while it is in internal review or
+         *     awaiting approval a save is 409 `revision_locked`.
          *     Needs `restaurants.draft.edit`.
          */
         post: operations["postAdminItemRevision"];
@@ -2498,7 +2502,8 @@ export interface components {
         /**
          * @description `version_conflict`: the row changed since it was read; `order_stale`:
          *     the list of IDs is not the current set; `category_not_empty`: the
-         *     category still has items.
+         *     category still has items; `revision_locked`: the item's open revision is
+         *     in internal review or awaiting approval and cannot be saved.
          */
         CatalogConflict: {
             headers: {
@@ -2507,7 +2512,7 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
-                    code?: "version_conflict" | "order_stale" | "category_not_empty";
+                    code?: "version_conflict" | "order_stale" | "category_not_empty" | "revision_locked";
                 };
             };
         };

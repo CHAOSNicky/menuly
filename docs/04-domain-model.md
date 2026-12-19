@@ -83,7 +83,7 @@ erDiagram
 4. **Fast updates use the baseline.** A public snapshot = render(current baseline, current fast-update fields of items in that baseline). **[C]** D-63
 5. **Allergen state has three explicit values**: `contains`, `none_confirmed`, `not_provided` (default). Codes only with `contains`. **[C]** D-16
 6. **Branding is revisioned** like item content (`branding_revisions`), approved by the Owner or a Manager and published by the team. **[C]** D-10
-7. **External approvals separate approver from recorder.** `approver_user_id` is the Owner or a Manager, an internal approver for translations the team approves, or the Platform Owner or Menuly Admin approving on the restaurant's behalf (D-101), never the editor of the revision; `recorded_by_user_id` is the employee; evidence is mandatory for every external or on-behalf approval. A Platform Owner's own edit needs no approval (D-101). **[C]** D-12, D-101
+7. **External approvals separate approver from recorder.** `approver_user_id` is the Owner or a Manager, an internal approver for translations the team approves, or the Platform Owner or Menuly Admin approving on the restaurant's behalf (D-101); `recorded_by_user_id` is the employee. An on-behalf approver and the recorder of an external approval are never one of the revision's editors (D-110); a revision made after changes were requested keeps the earlier editors. Evidence is mandatory for every external or on-behalf approval. A Platform Owner's own edit is approved by the Platform Owner with the capacity `platform_owner_own_edit`, only when they are the revision's only editor, and carries evidence only when it sets or changes dietary or allergen data (D-101 (h), D-109); "never the editor" does not apply to it. **[C]** D-12, D-101, D-109, D-110
 8. **Photo renditions are released at publish.** Approved renditions stay private until a baseline includes that photo version. **[R]** implementing D-62
 9. **Capabilities, not roles, in code.** **[C]** D-07
 10. **Every tenant row carries `restaurant_id`.**
@@ -101,14 +101,17 @@ stateDiagram-v2
   draft --> awaiting_approval: submit (Owner, Manager or team)
   internal_review --> draft: team returns
   internal_review --> awaiting_approval: team sends to Owner or Manager
-  draft --> approved: Owner or Manager "Save Changes & Approve"
+  draft --> approved: "Save Changes & Approve" (Owner or Manager; Platform Owner for their own edit, D-109)
   awaiting_approval --> approved: Owner or Manager approves in-app, or an external or on-behalf approval is recorded with evidence (D-101)
   awaiting_approval --> changes_requested: Owner or Manager requests changes (comment required)
-  changes_requested --> draft: preparer revises (new revision)
   approved --> superseded: newer revision of same item approved
-  draft --> discarded
-  internal_review --> discarded
+  draft --> discarded: withdraw
+  internal_review --> discarded: withdraw (team)
+  awaiting_approval --> discarded: withdraw (team)
+  changes_requested --> discarded: withdraw, or the next save makes a new revision
 ```
+
+A revision with changes requested is never edited: the next save makes a new revision from the saved content, based on it, with its editors plus the saver, and discards it. A save on a revision in `internal_review` or `awaiting_approval` is refused. The restaurant withdraws a `draft` or `changes_requested` revision, the team any open revision; neither while the revision is a pending target of a sent review request.
 
 There is no `published` state: a revision is published when the current baseline references it.
 
@@ -220,7 +223,7 @@ Invariants: exactly one Owner per restaurant; a Manager cannot remove, demote or
 4. A fast-update render never changes governed fields relative to its baseline.
 5. Hidden and archived categories, hidden and archived items, and `hide`-when-unavailable items are absent from the public snapshot.
 6. `allergen_state = not_provided` is never rendered as "none"; codes exist only with `contains`.
-7. Every approval has an approver; an external approval has evidence and a recorder different from the approver; a revision that sets or changes dietary or allergen data is approved by the Owner or a Manager, or on their behalf by the Platform Owner or Menuly Admin with evidence (D-12, D-101); an internal approval without evidence is refused; an approval on behalf is by a Platform Owner or Menuly Admin other than the editor of the revision, and a Platform Owner's own edit needs none (D-101).
+7. Every approval has an approver; an external approval has evidence and a recorder different from the approver; a revision that sets or changes dietary or allergen data is approved by the Owner or a Manager, or on their behalf by the Platform Owner or Menuly Admin with evidence (D-12, D-101); an internal approval without evidence is refused; an approval on behalf is by a Platform Owner or Menuly Admin other than any editor of the revision, the recorder of an external approval is not an editor either (D-110), and a Platform Owner's own edit is approved by the Platform Owner alone, with evidence only for dietary or allergen data (D-101, D-109).
 8. Published images are only renditions of photo versions referenced by some baseline.
 9. `first_published_at` is set once and never changes; trial end = `first_published_at + plan.trial_days`.
 10. One QR code per restaurant with `revoked_at IS NULL`; codes are never reassigned.

@@ -881,10 +881,12 @@ func TestOfferInsertWaitsForConcurrentSubmit(t *testing.T) {
 }
 
 // TestApprovedRevisionRuleUnderConcurrentSupersede: one transaction points an
-// item at an approved revision while another supersedes that revision. The
-// triggers lock the row they check (FOR SHARE), so the second commit waits for
-// the first and the two cannot both commit: the item never ends up pointing at
-// a superseded revision. A deadlock between them is a refusal too.
+// item at an approved revision while another supersedes that revision. Each
+// transaction holds an exclusive lock on the row it changed, and the deferred
+// rule takes FOR SHARE locks on the rows of both at commit, so the commits
+// block each other: Postgres ends the wait with a deadlock (40P01) in one of
+// them, or the rule refuses the one that commits second. The two never both
+// commit: the item never ends up pointing at a superseded revision.
 func TestApprovedRevisionRuleUnderConcurrentSupersede(t *testing.T) {
 	f := newWfFx(t)
 	item, revs := f.item(f.a, -1, "approved")
@@ -935,5 +937,14 @@ func TestApprovedRevisionRuleUnderConcurrentSupersede(t *testing.T) {
 	}
 	if errs[0] == nil && errs[1] == nil {
 		t.Error("both transactions committed")
+	}
+	refused := false
+	for _, err := range errs {
+		if err != nil && (wfState(err) == "40P01" || strings.Contains(err.Error(), "approved_revision_rule")) {
+			refused = true
+		}
+	}
+	if !refused {
+		t.Errorf("neither error is a deadlock (40P01) or approved_revision_rule: %v; %v", errs[0], errs[1])
 	}
 }

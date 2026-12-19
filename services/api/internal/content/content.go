@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -177,6 +178,36 @@ func ValidateOffers(c ItemContent, entries map[uuid.UUID]int64, priceMode string
 		return apperr.Invalid("validation", errs)
 	}
 	return nil
+}
+
+// ValidateOffersAsSent is ValidateOffers for a request: sent holds the offers in
+// the order the client sent them and c is the validated content (Validate sorts
+// the offers by entry ID). ValidateOffers numbers its errors by the sorted
+// position, and offer_duplicate by the client's order, so this maps every
+// "offers[i]" back to the row the client sent, by the entry ID.
+func ValidateOffersAsSent(sent []Offer, c ItemContent, entries map[uuid.UUID]int64, priceMode string) error {
+	err := ValidateOffers(c, entries, priceMode)
+	var ae *apperr.Error
+	if !errors.As(err, &ae) {
+		return err
+	}
+	clientIndex := make(map[uuid.UUID]int, len(sent))
+	for i, o := range sent {
+		clientIndex[o.PriceEntryID] = i
+	}
+	fields := make(map[string]string, len(ae.Fields))
+	for field, code := range ae.Fields {
+		var i int
+		var rest string
+		if n, _ := fmt.Sscanf(field, "offers[%d]", &i); n == 1 && i >= 0 && i < len(c.Offers) {
+			rest = field[strings.Index(field, "]")+1:]
+			if j, ok := clientIndex[c.Offers[i].PriceEntryID]; ok {
+				field = fmt.Sprintf("offers[%d]%s", j, rest)
+			}
+		}
+		fields[field] = code
+	}
+	return apperr.Invalid("validation", fields)
 }
 
 // allergenState reads the empty state as not_provided, as Validate does.

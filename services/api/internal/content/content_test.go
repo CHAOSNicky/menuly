@@ -661,3 +661,49 @@ func TestChangedFieldsOffers(t *testing.T) {
 		}
 	})
 }
+
+// TestValidateOffersAsSent: every offer error names the row the client sent,
+// whatever the order of the entry IDs (Task 2 parked item, Task 3 ruling 1).
+func TestValidateOffersAsSent(t *testing.T) {
+	entries := map[uuid.UUID]int64{id1: 12000, id2: 15000}
+	cases := []struct {
+		name string
+		sent []Offer
+		want map[string]string
+	}{
+		{name: "in entry order", sent: []Offer{{id1, 12000}, {id2, 100}}, want: map[string]string{"offers[0].amount_paise": "offer_not_below_price"}},
+		{name: "out of entry order", sent: []Offer{{id2, 100}, {id1, 12000}}, want: map[string]string{"offers[1].amount_paise": "offer_not_below_price"}},
+		{name: "unknown entry sent first", sent: []Offer{{id3, 100}, {id2, 15000}, {id1, 100}},
+			want: map[string]string{"offers[0].price_entry_id": "offer_entry_unknown", "offers[1].amount_paise": "offer_not_below_price"}},
+		{name: "valid, out of order", sent: []Offer{{id2, 100}, {id1, 100}}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			in := base()
+			in.Offers = slices.Clone(c.sent)
+			validated, err := Validate(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := fields(t, ValidateOffersAsSent(c.sent, validated, entries, "multiple"))
+			if len(got) != len(c.want) {
+				t.Fatalf("errors %v, want %v", got, c.want)
+			}
+			for f, code := range c.want {
+				if got[f] != code {
+					t.Errorf("errors %v, want %v", got, c.want)
+				}
+			}
+		})
+	}
+	// ValidateOffers alone numbers by the sorted position: the mapping is needed.
+	in := base()
+	in.Offers = []Offer{{id2, 100}, {id1, 12000}}
+	validated, _ := Validate(in)
+	if got := fields(t, ValidateOffers(validated, entries, "multiple")); got["offers[0].amount_paise"] != "offer_not_below_price" {
+		t.Errorf("ValidateOffers numbers %v by the sorted position", got)
+	}
+	if err := ValidateOffersAsSent(nil, validated, entries, "on_request"); fields(t, err)["offers"] != "offers_not_allowed" {
+		t.Errorf("price on request: %v", err)
+	}
+}
