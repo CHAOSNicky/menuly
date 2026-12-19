@@ -201,6 +201,11 @@ func catalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/categories/{cid}/archive", structure, http.HandlerFunc(h.ArchiveCategory))
 	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/categories/{cid}/visibility", rule(authz.CatalogVisibilityUpdate),
 		http.HandlerFunc(h.SetCategoryVisibility))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/items", rule(authz.CatalogItemCreate), http.HandlerFunc(h.CreateItem))
+	rs.Handle(http.MethodPatch, "/api/restaurants/{rid}/items/{iid}", structure, http.HandlerFunc(h.MoveItem))
+	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/categories/{cid}/items/order", structure, http.HandlerFunc(h.ReorderItems))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/items/{iid}/archive", structure, http.HandlerFunc(h.ArchiveItem))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/items/{iid}/revisions", rule(authz.ContentDraftEdit), http.HandlerFunc(h.SaveDraft))
 }
 
 // adminCatalogRoutes declares the same menu endpoints for the Menuly team:
@@ -218,6 +223,11 @@ func adminCatalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/categories/{cid}/archive", structure, http.HandlerFunc(h.ArchiveCategory))
 	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/categories/{cid}/visibility", rule(authz.RestaurantsVisibilityUpdate),
 		http.HandlerFunc(h.SetCategoryVisibility))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/items", structure, http.HandlerFunc(h.CreateItem))
+	rs.Handle(http.MethodPatch, "/api/admin/restaurants/{rid}/items/{iid}", structure, http.HandlerFunc(h.MoveItem))
+	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/categories/{cid}/items/order", structure, http.HandlerFunc(h.ReorderItems))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/items/{iid}/archive", structure, http.HandlerFunc(h.ArchiveItem))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/items/{iid}/revisions", structure, http.HandlerFunc(h.SaveDraft))
 }
 
 // adminMemberRoutes declares the member endpoints of the admin dashboard: the

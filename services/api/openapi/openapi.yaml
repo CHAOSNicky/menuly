@@ -2191,6 +2191,384 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/CatalogConflict"
+  /api/restaurants/{rid}/items:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postItem
+      summary: Add an item
+      description: |
+        Adds an item at the end of a category with its price entries and its first draft, in one step. Structure and
+        prices need no approval (D-44); the governed content waits in the draft (D-10). Needs the draft capability too.
+        Needs ``catalog.item.create` and `content.draft.edit` (Owner, Manager)`.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemCreateRequest"
+      responses:
+        "201":
+          description: The item with its draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/items/{iid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ItemID"
+    patch:
+      operationId: patchItem
+      summary: Move an item to another category
+      description: |
+        Puts the item at the end of the target category. A category that is not the restaurant's is a field error
+        (`category_id: category_unknown`). The same category changes nothing.
+        Needs ``catalog.structure.manage``.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemMoveRequest"
+      responses:
+        "200":
+          description: The item's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/categories/{cid}/items/order:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/CategoryID"
+    put:
+      operationId: putItemOrder
+      summary: Set the item order of a category
+      description: |
+        `ids` must be exactly the category's unarchived items, each once; otherwise 409 `order_stale`.
+        Needs ``catalog.structure.manage``.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderRequest"
+      responses:
+        "204":
+          description: The order is saved.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+  /api/restaurants/{rid}/items/{iid}/archive:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ItemID"
+    post:
+      operationId: postItemArchive
+      summary: Archive an item
+      description: |
+        The item leaves every read of the menu; its open draft stays.
+        Needs ``catalog.structure.manage``.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VersionRequest"
+      responses:
+        "204":
+          description: The item is archived.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+  /api/restaurants/{rid}/items/{iid}/revisions:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ItemID"
+    post:
+      operationId: postItemRevision
+      summary: Save an item's governed content as a draft
+      description: |
+        `action` is `save_draft`. With an open draft the request carries its `draft_id` and `version` and the draft is saved
+        in place; with none it carries neither and a new revision is made. Anything else is 409 `version_conflict`. A save
+        that changes nothing returns the draft as it is.
+        Needs ``content.draft.edit` (Owner, Manager)`.
+      tags: [catalog]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DraftSaveRequest"
+      responses:
+        "200":
+          description: The draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Draft"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/items:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminItem
+      summary: Add an item
+      description: |
+        Adds an item at the end of a category with its price entries and its first draft, in one step. Structure and
+        prices need no approval (D-44); the governed content waits in the draft (D-10). Needs the draft capability too.
+        Needs `restaurants.draft.edit`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemCreateRequest"
+      responses:
+        "201":
+          description: The item with its draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuItem"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/items/{iid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ItemID"
+    patch:
+      operationId: patchAdminItem
+      summary: Move an item to another category
+      description: |
+        Puts the item at the end of the target category. A category that is not the restaurant's is a field error
+        (`category_id: category_unknown`). The same category changes nothing.
+        Needs `restaurants.draft.edit`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ItemMoveRequest"
+      responses:
+        "200":
+          description: The item's version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VersionResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/categories/{cid}/items/order:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/CategoryID"
+    put:
+      operationId: putAdminItemOrder
+      summary: Set the item order of a category
+      description: |
+        `ids` must be exactly the category's unarchived items, each once; otherwise 409 `order_stale`.
+        Needs `restaurants.draft.edit`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderRequest"
+      responses:
+        "204":
+          description: The order is saved.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+  /api/admin/restaurants/{rid}/items/{iid}/archive:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ItemID"
+    post:
+      operationId: postAdminItemArchive
+      summary: Archive an item
+      description: |
+        The item leaves every read of the menu; its open draft stays.
+        Needs `restaurants.draft.edit`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VersionRequest"
+      responses:
+        "204":
+          description: The item is archived.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+  /api/admin/restaurants/{rid}/items/{iid}/revisions:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ItemID"
+    post:
+      operationId: postAdminItemRevision
+      summary: Save an item's governed content as a draft
+      description: |
+        `action` is `save_draft`. With an open draft the request carries its `draft_id` and `version` and the draft is saved
+        in place; with none it carries neither and a new revision is made. Anything else is 409 `version_conflict`. A save
+        that changes nothing returns the draft as it is.
+        Needs `restaurants.draft.edit`.
+      tags: [catalog]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DraftSaveRequest"
+      responses:
+        "200":
+          description: The draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Draft"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
 components:
   securitySchemes:
     appSession:
@@ -2217,6 +2595,14 @@ components:
       in: path
       required: true
       description: The category ID.
+      schema:
+        type: string
+        format: uuid
+    ItemID:
+      name: iid
+      in: path
+      required: true
+      description: The item ID.
       schema:
         type: string
         format: uuid
@@ -3196,7 +3582,7 @@ components:
     MenuItem:
       type: object
       additionalProperties: false
-      required: [id, category_id, price_mode, prices, availability, unavailable_display, visibility, version]
+      required: [id, category_id, price_mode, prices, availability, unavailable_display, visibility, version, draft]
       properties:
         id:
           type: string
@@ -3223,6 +3609,11 @@ components:
           enum: [visible, hidden]
         version:
           type: integer
+        draft:
+          anyOf:
+            - $ref: "#/components/schemas/Draft"
+            - type: "null"
+          description: The item's open draft of its governed content, or `null`.
     MenuCategory:
       type: object
       additionalProperties: false
@@ -3269,3 +3660,144 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/MenuCategory"
+
+    ItemContent:
+      type: object
+      additionalProperties: false
+      required: [name_en, description_en, ingredients_en, portion_en, dietary_class, jain_friendly, vegan, allergen_state, allergen_codes]
+      properties:
+        name_en:
+          type: string
+        description_en:
+          type: [string, "null"]
+        ingredients_en:
+          type: array
+          items:
+            type: string
+        portion_en:
+          type: [string, "null"]
+        dietary_class:
+          type: [string, "null"]
+          enum: ["veg", "non_veg", "egg", null]
+        jain_friendly:
+          type: boolean
+        vegan:
+          type: boolean
+        allergen_state:
+          type: string
+          enum: [contains, none_confirmed, not_provided]
+          description: "`not_provided` means the restaurant has not said; it is never shown as \"none\" (D-16)."
+        allergen_codes:
+          type: array
+          items:
+            type: string
+            enum: [gluten_cereals, crustaceans, milk, eggs, fish, peanuts, tree_nuts, soybeans, sulphites]
+
+    ItemContentRequest:
+      type: object
+      additionalProperties: false
+      required: []
+      properties:
+        name_en:
+          type: [string, "null"]
+        description_en:
+          type: [string, "null"]
+        ingredients_en:
+          type: array
+          items:
+            type: string
+        portion_en:
+          type: [string, "null"]
+        dietary_class:
+          type: [string, "null"]
+          enum: ["veg", "non_veg", "egg", null]
+        jain_friendly:
+          type: boolean
+        vegan:
+          type: boolean
+        allergen_state:
+          type: [string, "null"]
+          enum: [contains, none_confirmed, not_provided, null]
+          description: "`not_provided` means the restaurant has not said; it is never shown as \"none\" (D-16)."
+        allergen_codes:
+          type: array
+          items:
+            type: string
+            enum: [gluten_cereals, crustaceans, milk, eggs, fish, peanuts, tree_nuts, soybeans, sulphites]
+
+    Draft:
+      type: object
+      additionalProperties: false
+      required: [revision_id, revision_no, version, content, provenance]
+      properties:
+        revision_id:
+          type: string
+          format: uuid
+        revision_no:
+          type: integer
+        version:
+          type: integer
+        content:
+          $ref: "#/components/schemas/ItemContent"
+        provenance:
+          type: object
+          description: Who entered each field that holds a value.
+          propertyNames:
+            enum: [name_en, description_en, ingredients_en, portion_en, dietary_class, jain_friendly, vegan, allergen_state, allergen_codes]
+          additionalProperties:
+            type: string
+            enum: [team_entered, restaurant_provided, ai_extracted]
+    PriceEntryRequest:
+      type: object
+      additionalProperties: false
+      required: [amount_paise]
+      properties:
+        label_code:
+          type: [string, "null"]
+        label_custom:
+          type: [string, "null"]
+        amount_paise:
+          type: integer
+    ItemCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [category_id, price_mode, content]
+      properties:
+        category_id:
+          type: string
+          format: uuid
+        price_mode:
+          type: string
+          enum: [listed, on_request]
+        prices:
+          type: array
+          items:
+            $ref: "#/components/schemas/PriceEntryRequest"
+        content:
+          $ref: "#/components/schemas/ItemContentRequest"
+    ItemMoveRequest:
+      type: object
+      additionalProperties: false
+      required: [category_id, version]
+      properties:
+        category_id:
+          type: string
+          format: uuid
+        version:
+          type: integer
+    DraftSaveRequest:
+      type: object
+      additionalProperties: false
+      required: [action, content]
+      properties:
+        action:
+          type: string
+          enum: [save_draft, save_and_approve]
+          description: "`save_draft` only until the approval step; any other value is a 422."
+        draft_id:
+          type: [string, "null"]
+          format: uuid
+        version:
+          type: [integer, "null"]
+        content:
+          $ref: "#/components/schemas/ItemContentRequest"

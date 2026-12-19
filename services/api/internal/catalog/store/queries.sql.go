@@ -29,6 +29,23 @@ func (q *Queries) ArchiveCategory(ctx context.Context, arg ArchiveCategoryParams
 	return err
 }
 
+const archiveItem = `-- name: ArchiveItem :exec
+UPDATE menu_items
+SET archived_at = $1, updated_at = $1, version = version + 1
+WHERE restaurant_id = $2 AND id = $3
+`
+
+type ArchiveItemParams struct {
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) ArchiveItem(ctx context.Context, arg ArchiveItemParams) error {
+	_, err := q.db.Exec(ctx, archiveItem, arg.Now, arg.RestaurantID, arg.ID)
+	return err
+}
+
 const categoryForUpdate = `-- name: CategoryForUpdate :one
 SELECT id, menu_id, name_en, sort_order, visibility, version
 FROM menu_categories
@@ -145,6 +162,111 @@ type InsertDefaultMenuParams struct {
 func (q *Queries) InsertDefaultMenu(ctx context.Context, arg InsertDefaultMenuParams) error {
 	_, err := q.db.Exec(ctx, insertDefaultMenu, arg.ID, arg.RestaurantID)
 	return err
+}
+
+const insertItem = `-- name: InsertItem :one
+INSERT INTO menu_items (id, restaurant_id, category_id, sort_order, price_mode, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $6)
+RETURNING id, version
+`
+
+type InsertItemParams struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	CategoryID   uuid.UUID
+	SortOrder    int32
+	PriceMode    string
+	Now          pgtype.Timestamptz
+}
+
+type InsertItemRow struct {
+	ID      uuid.UUID
+	Version int32
+}
+
+func (q *Queries) InsertItem(ctx context.Context, arg InsertItemParams) (InsertItemRow, error) {
+	row := q.db.QueryRow(ctx, insertItem,
+		arg.ID,
+		arg.RestaurantID,
+		arg.CategoryID,
+		arg.SortOrder,
+		arg.PriceMode,
+		arg.Now,
+	)
+	var i InsertItemRow
+	err := row.Scan(&i.ID, &i.Version)
+	return i, err
+}
+
+const insertPriceEntry = `-- name: InsertPriceEntry :exec
+INSERT INTO menu_item_price_entries (id, restaurant_id, item_id, label_code, label_custom, amount_paise, sort_order)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type InsertPriceEntryParams struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	ItemID       uuid.UUID
+	LabelCode    pgtype.Text
+	LabelCustom  pgtype.Text
+	AmountPaise  int64
+	SortOrder    int32
+}
+
+func (q *Queries) InsertPriceEntry(ctx context.Context, arg InsertPriceEntryParams) error {
+	_, err := q.db.Exec(ctx, insertPriceEntry,
+		arg.ID,
+		arg.RestaurantID,
+		arg.ItemID,
+		arg.LabelCode,
+		arg.LabelCustom,
+		arg.AmountPaise,
+		arg.SortOrder,
+	)
+	return err
+}
+
+const itemForUpdate = `-- name: ItemForUpdate :one
+SELECT id, category_id, sort_order, price_mode, availability, unavailable_display, visibility, approved_revision_id, version
+FROM menu_items
+WHERE restaurant_id = $1 AND id = $2 AND archived_at IS NULL
+FOR UPDATE
+`
+
+type ItemForUpdateParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+type ItemForUpdateRow struct {
+	ID                 uuid.UUID
+	CategoryID         uuid.UUID
+	SortOrder          int32
+	PriceMode          string
+	Availability       string
+	UnavailableDisplay pgtype.Text
+	Visibility         string
+	ApprovedRevisionID uuid.NullUUID
+	Version            int32
+}
+
+// An unarchived item of the restaurant, locked until the transaction ends. The
+// lock serializes the item's price, availability and draft writes.
+func (q *Queries) ItemForUpdate(ctx context.Context, arg ItemForUpdateParams) (ItemForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, itemForUpdate, arg.RestaurantID, arg.ID)
+	var i ItemForUpdateRow
+	err := row.Scan(
+		&i.ID,
+		&i.CategoryID,
+		&i.SortOrder,
+		&i.PriceMode,
+		&i.Availability,
+		&i.UnavailableDisplay,
+		&i.Visibility,
+		&i.ApprovedRevisionID,
+		&i.Version,
+	)
+	return i, err
 }
 
 const listMenuCategories = `-- name: ListMenuCategories :many
@@ -328,6 +450,70 @@ func (q *Queries) LockDefaultMenu(ctx context.Context, restaurantID uuid.UUID) (
 	return id, err
 }
 
+const lockItemOrder = `-- name: LockItemOrder :many
+SELECT id, sort_order FROM menu_items
+WHERE restaurant_id = $1 AND category_id = $2 AND archived_at IS NULL
+ORDER BY sort_order, id
+FOR UPDATE
+`
+
+type LockItemOrderParams struct {
+	RestaurantID uuid.UUID
+	CategoryID   uuid.UUID
+}
+
+type LockItemOrderRow struct {
+	ID        uuid.UUID
+	SortOrder int32
+}
+
+// The unarchived items of a category in order, each locked until the
+// transaction ends.
+func (q *Queries) LockItemOrder(ctx context.Context, arg LockItemOrderParams) ([]LockItemOrderRow, error) {
+	rows, err := q.db.Query(ctx, lockItemOrder, arg.RestaurantID, arg.CategoryID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockItemOrderRow
+	for rows.Next() {
+		var i LockItemOrderRow
+		if err := rows.Scan(&i.ID, &i.SortOrder); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const moveItem = `-- name: MoveItem :exec
+UPDATE menu_items
+SET category_id = $1, sort_order = $2, updated_at = $3, version = version + 1
+WHERE restaurant_id = $4 AND id = $5
+`
+
+type MoveItemParams struct {
+	CategoryID   uuid.UUID
+	SortOrder    int32
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) MoveItem(ctx context.Context, arg MoveItemParams) error {
+	_, err := q.db.Exec(ctx, moveItem,
+		arg.CategoryID,
+		arg.SortOrder,
+		arg.Now,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
 const nextCategoryOrder = `-- name: NextCategoryOrder :one
 SELECT (coalesce(max(sort_order), 0) + 1)::int AS sort_order
 FROM menu_categories
@@ -341,6 +527,24 @@ type NextCategoryOrderParams struct {
 
 func (q *Queries) NextCategoryOrder(ctx context.Context, arg NextCategoryOrderParams) (int32, error) {
 	row := q.db.QueryRow(ctx, nextCategoryOrder, arg.RestaurantID, arg.MenuID)
+	var sort_order int32
+	err := row.Scan(&sort_order)
+	return sort_order, err
+}
+
+const nextItemOrder = `-- name: NextItemOrder :one
+SELECT (coalesce(max(sort_order), 0) + 1)::int AS sort_order
+FROM menu_items
+WHERE restaurant_id = $1 AND category_id = $2 AND archived_at IS NULL
+`
+
+type NextItemOrderParams struct {
+	RestaurantID uuid.UUID
+	CategoryID   uuid.UUID
+}
+
+func (q *Queries) NextItemOrder(ctx context.Context, arg NextItemOrderParams) (int32, error) {
+	row := q.db.QueryRow(ctx, nextItemOrder, arg.RestaurantID, arg.CategoryID)
 	var sort_order int32
 	err := row.Scan(&sort_order)
 	return sort_order, err
@@ -409,6 +613,30 @@ type SetCategoryVisibilityParams struct {
 func (q *Queries) SetCategoryVisibility(ctx context.Context, arg SetCategoryVisibilityParams) error {
 	_, err := q.db.Exec(ctx, setCategoryVisibility,
 		arg.Visibility,
+		arg.Now,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
+const setItemOrder = `-- name: SetItemOrder :exec
+UPDATE menu_items SET sort_order = $1, updated_at = $2
+WHERE restaurant_id = $3 AND id = $4
+`
+
+type SetItemOrderParams struct {
+	SortOrder    int32
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+// A new position does not change the item's version: that version guards the
+// fast-update fields, which a reorder does not touch.
+func (q *Queries) SetItemOrder(ctx context.Context, arg SetItemOrderParams) error {
+	_, err := q.db.Exec(ctx, setItemOrder,
+		arg.SortOrder,
 		arg.Now,
 		arg.RestaurantID,
 		arg.ID,

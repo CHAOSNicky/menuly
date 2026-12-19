@@ -348,3 +348,20 @@ func fieldErrors(t *testing.T, rec *httptest.ResponseRecorder) map[string]string
 	}
 	return p.Errors
 }
+
+// restaurantUserWith adds a restaurant user whose only role is a test role
+// holding exactly the given capabilities.
+func (e *env) restaurantUserWith(rest uuid.UUID, caps ...string) *client {
+	e.t.Helper()
+	e.n++
+	role := uuid.New()
+	e.exec(`INSERT INTO roles (id, key, scope, is_system, name) VALUES ($1, $2, 'restaurant', false, 'Test role')`,
+		role, fmt.Sprintf("test_role_%d", e.n))
+	for _, c := range caps {
+		e.exec(`INSERT INTO role_capabilities (role_id, capability) VALUES ($1, $2)`, role, c)
+	}
+	u := e.user("restaurant")
+	e.exec(`INSERT INTO restaurant_memberships (id, restaurant_id, user_id, role_id, is_owner, status) VALUES ($1, $2, $3, $4, false, 'active')`,
+		uuid.New(), rest, u, role)
+	return e.session(u, identity.AppRestaurant)
+}

@@ -1214,6 +1214,270 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an item
+         * @description Adds an item at the end of a category with its price entries and its first draft, in one step. Structure and
+         *     prices need no approval (D-44); the governed content waits in the draft (D-10). Needs the draft capability too.
+         *     Needs ``catalog.item.create` and `content.draft.edit` (Owner, Manager)`.
+         */
+        post: operations["postItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/items/{iid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Move an item to another category
+         * @description Puts the item at the end of the target category. A category that is not the restaurant's is a field error
+         *     (`category_id: category_unknown`). The same category changes nothing.
+         *     Needs ``catalog.structure.manage``.
+         */
+        patch: operations["patchItem"];
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/categories/{cid}/items/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the item order of a category
+         * @description `ids` must be exactly the category's unarchived items, each once; otherwise 409 `order_stale`.
+         *     Needs ``catalog.structure.manage``.
+         */
+        put: operations["putItemOrder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/items/{iid}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive an item
+         * @description The item leaves every read of the menu; its open draft stays.
+         *     Needs ``catalog.structure.manage``.
+         */
+        post: operations["postItemArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/items/{iid}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save an item's governed content as a draft
+         * @description `action` is `save_draft`. With an open draft the request carries its `draft_id` and `version` and the draft is saved
+         *     in place; with none it carries neither and a new revision is made. Anything else is 409 `version_conflict`. A save
+         *     that changes nothing returns the draft as it is.
+         *     Needs ``content.draft.edit` (Owner, Manager)`.
+         */
+        post: operations["postItemRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an item
+         * @description Adds an item at the end of a category with its price entries and its first draft, in one step. Structure and
+         *     prices need no approval (D-44); the governed content waits in the draft (D-10). Needs the draft capability too.
+         *     Needs `restaurants.draft.edit`.
+         */
+        post: operations["postAdminItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/items/{iid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Move an item to another category
+         * @description Puts the item at the end of the target category. A category that is not the restaurant's is a field error
+         *     (`category_id: category_unknown`). The same category changes nothing.
+         *     Needs `restaurants.draft.edit`.
+         */
+        patch: operations["patchAdminItem"];
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/categories/{cid}/items/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the item order of a category
+         * @description `ids` must be exactly the category's unarchived items, each once; otherwise 409 `order_stale`.
+         *     Needs `restaurants.draft.edit`.
+         */
+        put: operations["putAdminItemOrder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/items/{iid}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive an item
+         * @description The item leaves every read of the menu; its open draft stays.
+         *     Needs `restaurants.draft.edit`.
+         */
+        post: operations["postAdminItemArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/items/{iid}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save an item's governed content as a draft
+         * @description `action` is `save_draft`. With an open draft the request carries its `draft_id` and `version` and the draft is saved
+         *     in place; with none it carries neither and a new revision is made. Anything else is 409 `version_conflict`. A save
+         *     that changes nothing returns the draft as it is.
+         *     Needs `restaurants.draft.edit`.
+         */
+        post: operations["postAdminItemRevision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1644,6 +1908,8 @@ export interface components {
             /** @enum {string} */
             visibility: "visible" | "hidden";
             version: number;
+            /** @description The item's open draft of its governed content, or `null`. */
+            draft: components["schemas"]["Draft"] | null;
         };
         MenuCategory: {
             /** Format: uuid */
@@ -1666,6 +1932,78 @@ export interface components {
         Menu: {
             settings: components["schemas"]["MenuSettings"];
             categories: components["schemas"]["MenuCategory"][];
+        };
+        ItemContent: {
+            name_en: string;
+            description_en: string | null;
+            ingredients_en: string[];
+            portion_en: string | null;
+            /** @enum {string|null} */
+            dietary_class: "veg" | "non_veg" | "egg" | null;
+            jain_friendly: boolean;
+            vegan: boolean;
+            /**
+             * @description `not_provided` means the restaurant has not said; it is never shown as "none" (D-16).
+             * @enum {string}
+             */
+            allergen_state: "contains" | "none_confirmed" | "not_provided";
+            allergen_codes: ("gluten_cereals" | "crustaceans" | "milk" | "eggs" | "fish" | "peanuts" | "tree_nuts" | "soybeans" | "sulphites")[];
+        };
+        ItemContentRequest: {
+            name_en?: string | null;
+            description_en?: string | null;
+            ingredients_en?: string[];
+            portion_en?: string | null;
+            /** @enum {string|null} */
+            dietary_class?: "veg" | "non_veg" | "egg" | null;
+            jain_friendly?: boolean;
+            vegan?: boolean;
+            /**
+             * @description `not_provided` means the restaurant has not said; it is never shown as "none" (D-16).
+             * @enum {string|null}
+             */
+            allergen_state?: "contains" | "none_confirmed" | "not_provided" | null;
+            allergen_codes?: ("gluten_cereals" | "crustaceans" | "milk" | "eggs" | "fish" | "peanuts" | "tree_nuts" | "soybeans" | "sulphites")[];
+        };
+        Draft: {
+            /** Format: uuid */
+            revision_id: string;
+            revision_no: number;
+            version: number;
+            content: components["schemas"]["ItemContent"];
+            /** @description Who entered each field that holds a value. */
+            provenance: {
+                [key: string]: "team_entered" | "restaurant_provided" | "ai_extracted";
+            };
+        };
+        PriceEntryRequest: {
+            label_code?: string | null;
+            label_custom?: string | null;
+            amount_paise: number;
+        };
+        ItemCreateRequest: {
+            /** Format: uuid */
+            category_id: string;
+            /** @enum {string} */
+            price_mode: "listed" | "on_request";
+            prices?: components["schemas"]["PriceEntryRequest"][];
+            content: components["schemas"]["ItemContentRequest"];
+        };
+        ItemMoveRequest: {
+            /** Format: uuid */
+            category_id: string;
+            version: number;
+        };
+        DraftSaveRequest: {
+            /**
+             * @description `save_draft` only until the approval step; any other value is a 422.
+             * @enum {string}
+             */
+            action: "save_draft" | "save_and_approve";
+            /** Format: uuid */
+            draft_id?: string | null;
+            version?: number | null;
+            content: components["schemas"]["ItemContentRequest"];
         };
     };
     responses: {
@@ -1866,6 +2204,8 @@ export interface components {
         RestaurantID: string;
         /** @description The category ID. */
         CategoryID: string;
+        /** @description The item ID. */
+        ItemID: string;
         /** @description The user ID. */
         UserID: string;
         /** @description `1` on a request without a session; the exact `Origin` is also required. */
@@ -3833,6 +4173,368 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["CatalogConflict"];
+        };
+    };
+    postItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The item with its draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    patchItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description The item's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putItemOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderRequest"];
+            };
+        };
+        responses: {
+            /** @description The order is saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+        };
+    };
+    postItemArchive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description The item is archived. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+        };
+    };
+    postItemRevision: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Draft"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postAdminItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The item with its draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuItem"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    patchAdminItem: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description The item's version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putAdminItemOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The category ID. */
+                cid: components["parameters"]["CategoryID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderRequest"];
+            };
+        };
+        responses: {
+            /** @description The order is saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+        };
+    };
+    postAdminItemArchive: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VersionRequest"];
+            };
+        };
+        responses: {
+            /** @description The item is archived. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+        };
+    };
+    postAdminItemRevision: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The item ID. */
+                iid: components["parameters"]["ItemID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description The draft. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Draft"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
 }

@@ -513,6 +513,88 @@ var definitions = []Definition{
   }
 }`,
 	},
+	{
+		// doc 09 §4.5: an item was added with its first price entries and
+		// draft. The target is the item. Creating prices is not a price
+		// change, so there is no item.prices_updated for it.
+		Name: "item.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["category_id", "price_mode", "created_via"],
+  "properties": {
+    "category_id": {"type": "string", "format": "uuid"},
+    "price_mode": {"enum": ["listed", "on_request"]},
+    "created_via": {"enum": ["manual"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: an item's category, position or visibility changed
+		// (D-44). One event per item.
+		Name: "item.structure_updated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["changes"],
+  "properties": {
+    "changes": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["category", "order", "visibility"]}}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: an item was archived (FR-4.13).
+		Name: "item.archived", Class: ClassAudit, Version: 1,
+		Schema: `{"type": "object", "additionalProperties": false, "properties": {}}`,
+	},
+	{
+		// doc 09 §4.5: a revision of an item's governed content was created
+		// as a draft. provenance names, for each field present, who entered it.
+		Name: "revision.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision_no", "based_on_revision_id", "fields_present", "provenance"],
+  "properties": {
+    "revision_no": {"type": "integer", "minimum": 1},
+    "based_on_revision_id": {"type": ["string", "null"], "format": "uuid"},
+    "fields_present": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes"]}},
+    "provenance": {
+      "type": "object",
+      "propertyNames": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes"]},
+      "additionalProperties": {"enum": ["team_entered", "restaurant_provided", "ai_extracted"]}
+    }
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: an explicit save of a draft; save_seq is the draft's
+		// version after the save. Field names only, never a value.
+		Name: "revision.saved", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["save_seq", "fields_changed"],
+  "properties": {
+    "save_seq": {"type": "integer", "minimum": 2},
+    "fields_changed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes"]}}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: a draft's allergen state or codes were set or changed
+		// (D-16). Only the state and the number of codes are recorded.
+		Name: "revision.allergen_state_set", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["state", "codes_count"],
+  "properties": {
+    "state": {"enum": ["contains", "none_confirmed", "not_provided"]},
+    "codes_count": {"type": "integer", "minimum": 0, "maximum": 9}
+  }
+}`,
+	},
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's

@@ -15,6 +15,7 @@ import (
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/catalog/store"
+	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
@@ -149,10 +150,11 @@ type MenuItem struct {
 	UnavailableDisplay *string // nil: the restaurant's default
 	Visibility         string
 	Version            int32
+	Draft              *content.Draft // the open draft of the governed content, nil without one
 }
 
-// Menu reads the menu of restaurant rid in four queries (settings,
-// categories, items, price entries): no query per category or item. A
+// Menu reads the menu of restaurant rid in five queries (settings,
+// categories, items, price entries, open drafts): no query per category or item. A
 // restaurant that has no menu yet reads as an empty one; nothing is written.
 func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor) (Menu, error) {
 	var m Menu
@@ -173,6 +175,10 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor) (Menu, error
 		entries, err := q.ListMenuPriceEntries(ctx, rid)
 		if err != nil {
 			return fmt.Errorf("list price entries: %w", err)
+		}
+		drafts, err := content.OpenDrafts(ctx, tx, rid)
+		if err != nil {
+			return err
 		}
 		prices := map[uuid.UUID][]PriceEntry{}
 		for _, e := range entries {
@@ -196,6 +202,9 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor) (Menu, error
 			}
 			if it.Prices == nil {
 				it.Prices = []PriceEntry{}
+			}
+			if d, ok := drafts[i.ID]; ok {
+				it.Draft = &d
 			}
 			byCategory[i.CategoryID] = append(byCategory[i.CategoryID], it)
 		}

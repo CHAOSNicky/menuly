@@ -81,3 +81,49 @@ FROM menu_item_price_entries e
 JOIN menu_items i ON i.restaurant_id = e.restaurant_id AND i.id = e.item_id
 WHERE e.restaurant_id = @restaurant_id AND i.archived_at IS NULL
 ORDER BY e.item_id, e.sort_order;
+
+-- name: ItemForUpdate :one
+-- An unarchived item of the restaurant, locked until the transaction ends. The
+-- lock serializes the item's price, availability and draft writes.
+SELECT id, category_id, sort_order, price_mode, availability, unavailable_display, visibility, approved_revision_id, version
+FROM menu_items
+WHERE restaurant_id = @restaurant_id AND id = @id AND archived_at IS NULL
+FOR UPDATE;
+
+-- name: NextItemOrder :one
+SELECT (coalesce(max(sort_order), 0) + 1)::int AS sort_order
+FROM menu_items
+WHERE restaurant_id = @restaurant_id AND category_id = @category_id AND archived_at IS NULL;
+
+-- name: InsertItem :one
+INSERT INTO menu_items (id, restaurant_id, category_id, sort_order, price_mode, created_at, updated_at)
+VALUES (@id, @restaurant_id, @category_id, @sort_order, @price_mode, @now, @now)
+RETURNING id, version;
+
+-- name: InsertPriceEntry :exec
+INSERT INTO menu_item_price_entries (id, restaurant_id, item_id, label_code, label_custom, amount_paise, sort_order)
+VALUES (@id, @restaurant_id, @item_id, @label_code, @label_custom, @amount_paise, @sort_order);
+
+-- name: MoveItem :exec
+UPDATE menu_items
+SET category_id = @category_id, sort_order = @sort_order, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: LockItemOrder :many
+-- The unarchived items of a category in order, each locked until the
+-- transaction ends.
+SELECT id, sort_order FROM menu_items
+WHERE restaurant_id = @restaurant_id AND category_id = @category_id AND archived_at IS NULL
+ORDER BY sort_order, id
+FOR UPDATE;
+
+-- name: SetItemOrder :exec
+-- A new position does not change the item's version: that version guards the
+-- fast-update fields, which a reorder does not touch.
+UPDATE menu_items SET sort_order = @sort_order, updated_at = @now
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: ArchiveItem :exec
+UPDATE menu_items
+SET archived_at = @now, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;

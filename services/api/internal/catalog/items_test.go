@@ -1,0 +1,635 @@
+package catalog_test
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/chaosnicky/menuly/services/api/internal/catalog"
+	"github.com/chaosnicky/menuly/services/api/internal/content"
+)
+
+// dosa is the content of a new item as a request sends it.
+func dosa() map[string]any {
+	return map[string]any{
+		"name_en": "Masala Dosa", "description_en": "Crisp rice crêpe with a potato filling.",
+		"ingredients_en": []string{"rice", "urad dal", "potato"}, "dietary_class": "veg",
+		"allergen_state": "contains", "allergen_codes": []string{"milk", "gluten_cereals"},
+	}
+}
+
+func newItem(cid uuid.UUID, content map[string]any) map[string]any {
+	return map[string]any{"category_id": cid, "price_mode": "listed", "content": content,
+		"prices": []map[string]any{{"label_code": "half", "amount_paise": 7000}, {"label_custom": "Family pack", "amount_paise": 25000}}}
+}
+
+// item creates an item as c on the app route and returns its ID and draft.
+func (e *env) item(c *client, rest, cid uuid.UUID) (uuid.UUID, map[string]any) {
+	e.t.Helper()
+	rec := e.send(c, http.MethodPost, appPath(rest, "/items"), newItem(cid, dosa()))
+	expect(e.t, "create item", rec, http.StatusCreated, "")
+	body := decode(e.t, rec)
+	return idOf(e.t, body), body["draft"].(map[string]any)
+}
+
+type revisionRow struct {
+	ID         uuid.UUID
+	No         int
+	State      string
+	Version    int
+	BasedOn    *uuid.UUID
+	Hash       []byte
+	Editors    []uuid.UUID
+	Provenance map[string]any
+	Name       string
+}
+
+func (e *env) revisions(item uuid.UUID) []revisionRow {
+	e.t.Helper()
+	rows, err := e.d.Admin.Query(context.Background(),
+		`SELECT id, revision_no, state, version, based_on_revision_id, content_sha256, editors, provenance, name_en
+		 FROM menu_item_revisions WHERE item_id = $1 ORDER BY revision_no`, item)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []revisionRow
+	for rows.Next() {
+		var r revisionRow
+		if err := rows.Scan(&r.ID, &r.No, &r.State, &r.Version, &r.BasedOn, &r.Hash, &r.Editors, &r.Provenance, &r.Name); err != nil {
+			e.t.Fatal(err)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		e.t.Fatal(err)
+	}
+	return out
+}
+
+func TestCreateItem(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	owner := e.restaurantUser(restA, "owner")
+
+	rec := e.send(owner, http.MethodPost, appPath(restA, "/items"), newItem(cid, dosa()))
+	expect(t, "create", rec, http.StatusCreated, "")
+	body := decode(t, rec)
+	iid := idOf(t, body)
+	prices := body["prices"].([]any)
+	draft := body["draft"].(map[string]any)
+	if body["category_id"] != cid.String() || body["price_mode"] != "listed" || body["availability"] != "available" ||
+		body["visibility"] != "visible" || body["version"] != float64(1) || len(prices) != 2 ||
+		prices[0].(map[string]any)["label_code"] != "half" || prices[1].(map[string]any)["label_custom"] != "Family pack" ||
+		draft["revision_no"] != float64(1) || draft["version"] != float64(1) {
+		t.Errorf("created %v", body)
+	}
+	dc := draft["content"].(map[string]any)
+	if dc["name_en"] != "Masala Dosa" || !slices.Equal(toStrings(dc["allergen_codes"]), []string{"gluten_cereals", "milk"}) ||
+		dc["allergen_state"] != "contains" || dc["dietary_class"] != "veg" || dc["portion_en"] != nil {
+		t.Errorf("draft content %v", dc)
+	}
+
+	revs := e.revisions(iid)
+	want := content.Hash(content.ItemContent{NameEN: "Masala Dosa", DescriptionEN: "Crisp rice crêpe with a potato filling.",
+		IngredientsEN: []string{"rice", "urad dal", "potato"}, DietaryClass: "veg", AllergenState: "contains",
+		AllergenCodes: []string{"gluten_cereals", "milk"}})
+	if len(revs) != 1 || revs[0].No != 1 || revs[0].State != "draft" || revs[0].Version != 1 || revs[0].BasedOn != nil ||
+		!slices.Equal(revs[0].Hash, want[:]) {
+		t.Fatalf("revisions %+v", revs)
+	}
+	for _, field := range []string{"name_en", "description_en", "ingredients_en", "dietary_class", "allergen_state", "allergen_codes"} {
+		if revs[0].Provenance[field] != "restaurant_provided" {
+			t.Errorf("provenance of %s is %v", field, revs[0].Provenance[field])
+		}
+	}
+	if _, ok := revs[0].Provenance["portion_en"]; ok {
+		t.Errorf("provenance names an absent field: %v", revs[0].Provenance)
+	}
+	if n := e.count(`SELECT count(*) FROM menu_item_price_entries WHERE item_id = $1`, iid); n != 2 {
+		t.Errorf("%d price entries", n)
+	}
+
+	evs := e.events("item.created", restA)
+	if len(evs) != 1 || evs[0]["category_id"] != cid.String() || evs[0]["price_mode"] != "listed" || evs[0]["created_via"] != "manual" {
+		t.Errorf("item.created %v", evs)
+	}
+	evs = e.events("revision.created", restA)
+	if len(evs) != 1 || evs[0]["revision_no"] != float64(1) || evs[0]["based_on_revision_id"] != nil ||
+		!slices.Equal(toStrings(evs[0]["fields_present"]), []string{"name_en", "description_en", "ingredients_en", "dietary_class", "allergen_state", "allergen_codes"}) {
+		t.Errorf("revision.created %v", evs)
+	}
+	evs = e.events("revision.allergen_state_set", restA)
+	if len(evs) != 1 || evs[0]["state"] != "contains" || evs[0]["codes_count"] != float64(2) {
+		t.Errorf("revision.allergen_state_set %v", evs)
+	}
+	if n := len(e.events("item.prices_updated", restA)); n != 0 {
+		t.Errorf("%d item.prices_updated events at creation", n)
+	}
+
+	// An item the Menuly team enters records team provenance.
+	admin := e.internalUser("menuly_admin")
+	rec = e.send(admin, http.MethodPost, adminPath(restA, "/items"), newItem(cid, map[string]any{"name_en": "Idli"}))
+	expect(t, "admin create", rec, http.StatusCreated, "")
+	second := idOf(t, decode(t, rec))
+	revs = e.revisions(second)
+	if len(revs) != 1 || revs[0].Provenance["name_en"] != "team_entered" || revs[0].Provenance["allergen_state"] != "team_entered" {
+		t.Errorf("admin revision %+v", revs)
+	}
+	var order int
+	if err := e.d.Admin.QueryRow(t.Context(), `SELECT sort_order FROM menu_items WHERE id = $1`, second).Scan(&order); err != nil || order != 2 {
+		t.Errorf("second item position %d (%v), want 2", order, err)
+	}
+
+	// A request that breaks the rules writes nothing and names every field.
+	bad := newItem(cid, map[string]any{"name_en": "  ", "allergen_state": "contains"})
+	bad["prices"] = []map[string]any{}
+	rec = e.send(owner, http.MethodPost, appPath(restA, "/items"), bad)
+	expect(t, "invalid", rec, http.StatusUnprocessableEntity, "validation")
+	errs := fieldErrors(t, rec)
+	if errs["prices"] != "entries_count" || errs["name_en"] != "name_required" || errs["allergen_codes"] == "" {
+		t.Errorf("errors %v", errs)
+	}
+	menuB := e.seedMenu(restB)
+	foreign := e.seedCategory(restB, menuB, "Foreign", 1)
+	rec = e.send(owner, http.MethodPost, appPath(restA, "/items"), newItem(foreign, dosa()))
+	expect(t, "foreign category", rec, http.StatusUnprocessableEntity, "validation")
+	if fieldErrors(t, rec)["category_id"] != "category_unknown" {
+		t.Errorf("errors %v", fieldErrors(t, rec))
+	}
+	if n := e.count(`SELECT count(*) FROM menu_items WHERE restaurant_id = $1`, restA); n != 2 {
+		t.Errorf("%d items, want 2", n)
+	}
+	if n := e.count(`SELECT count(*) FROM menu_items WHERE restaurant_id = $1`, restB); n != 0 {
+		t.Errorf("%d items of B", n)
+	}
+}
+
+func TestCreateItemNeedsBothCapabilities(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	for name, caps := range map[string][]string{
+		"item create only": {"dashboard.view", "catalog.item.create"},
+		"draft edit only":  {"dashboard.view", "content.draft.edit"},
+		"neither":          {"dashboard.view", "catalog.structure.manage"},
+	} {
+		c := e.restaurantUserWith(restA, caps...)
+		expect(t, name, e.send(c, http.MethodPost, appPath(restA, "/items"), newItem(cid, dosa())), http.StatusForbidden, "forbidden_capability")
+	}
+	if n := e.count(`SELECT count(*) FROM menu_items WHERE restaurant_id = $1`, restA); n != 0 {
+		t.Errorf("%d items written", n)
+	}
+	both := e.restaurantUserWith(restA, "dashboard.view", "catalog.item.create", "content.draft.edit")
+	expect(t, "both", e.send(both, http.MethodPost, appPath(restA, "/items"), newItem(cid, dosa())), http.StatusCreated, "")
+}
+
+func saveBody(draft map[string]any, content map[string]any) map[string]any {
+	b := map[string]any{"action": "save_draft", "content": content}
+	if draft != nil {
+		b["draft_id"] = draft["revision_id"]
+		b["version"] = draft["version"]
+	}
+	return b
+}
+
+func TestSaveDraftInPlaceAndNew(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	owner := e.restaurantUser(restA, "owner")
+	iid, draft := e.item(owner, restA, cid)
+	path := appPath(restA, "/items/"+iid.String()+"/revisions")
+
+	changed := dosa()
+	changed["description_en"] = "Crisp rice crêpe."
+	changed["ingredients_en"] = []string{"rice", "urad dal"}
+	changed["allergen_codes"] = []string{"milk"}
+	rec := e.send(owner, http.MethodPost, path, saveBody(draft, changed))
+	expect(t, "save in place", rec, http.StatusOK, "")
+	saved := decode(t, rec)
+	if saved["revision_id"] != draft["revision_id"] || saved["version"] != float64(2) || saved["revision_no"] != float64(1) {
+		t.Errorf("saved %v", saved)
+	}
+	evs := e.events("revision.saved", restA)
+	if len(evs) != 1 || evs[0]["save_seq"] != float64(2) ||
+		!slices.Equal(toStrings(evs[0]["fields_changed"]), []string{"description_en", "ingredients_en", "allergen_codes"}) {
+		t.Errorf("revision.saved %v", evs)
+	}
+	evs = e.events("revision.allergen_state_set", restA)
+	if len(evs) != 2 || evs[1]["codes_count"] != float64(1) {
+		t.Errorf("revision.allergen_state_set %v", evs)
+	}
+	revs := e.revisions(iid)
+	want := content.Hash(content.ItemContent{NameEN: "Masala Dosa", DescriptionEN: "Crisp rice crêpe.", IngredientsEN: []string{"rice", "urad dal"},
+		DietaryClass: "veg", AllergenState: "contains", AllergenCodes: []string{"milk"}})
+	if len(revs) != 1 || !slices.Equal(revs[0].Hash, want[:]) || revs[0].Version != 2 {
+		t.Errorf("revisions after save %+v", revs)
+	}
+
+	// The same content again changes nothing: no new version, no event.
+	rec = e.send(owner, http.MethodPost, path, saveBody(saved, changed))
+	expect(t, "same content", rec, http.StatusOK, "")
+	if decode(t, rec)["version"] != float64(2) || len(e.events("revision.saved", restA)) != 1 {
+		t.Errorf("a save without a change answered %s", rec.Body.String())
+	}
+
+	// With no open draft a save makes a new revision.
+	e.exec(`UPDATE menu_item_revisions SET state = 'discarded' WHERE item_id = $1`, iid)
+	changed["name_en"] = "Plain Dosa"
+	rec = e.send(owner, http.MethodPost, path, saveBody(nil, changed))
+	expect(t, "new revision", rec, http.StatusOK, "")
+	fresh := decode(t, rec)
+	if fresh["revision_no"] != float64(2) || fresh["version"] != float64(1) || fresh["revision_id"] == draft["revision_id"] {
+		t.Errorf("new revision %v", fresh)
+	}
+	revs = e.revisions(iid)
+	if len(revs) != 2 || revs[1].BasedOn != nil || revs[1].State != "draft" || revs[1].Name != "Plain Dosa" {
+		t.Errorf("revisions %+v", revs)
+	}
+	evs = e.events("revision.created", restA)
+	if len(evs) != 2 || evs[1]["revision_no"] != float64(2) {
+		t.Errorf("revision.created %v", evs)
+	}
+	// A save that breaks a rule names the field and writes nothing.
+	changed["name_en"] = ""
+	rec = e.send(owner, http.MethodPost, path, saveBody(fresh, changed))
+	expect(t, "invalid", rec, http.StatusUnprocessableEntity, "validation")
+	if fieldErrors(t, rec)["name_en"] != "name_required" {
+		t.Errorf("errors %v", fieldErrors(t, rec))
+	}
+	if got := e.revisions(iid)[1]; got.Version != 1 || got.Name != "Plain Dosa" {
+		t.Errorf("a refused save changed the draft: %+v", got)
+	}
+	if !strings.Contains(e.logs.String(), "edit.validation_failed") {
+		t.Error("no edit.validation_failed log line")
+	}
+}
+
+func TestStaleDraftSaveConflicts(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	owner := e.restaurantUser(restA, "owner")
+	iid, draft := e.item(owner, restA, cid)
+	other, otherDraft := e.item(owner, restA, cid)
+	path := appPath(restA, "/items/"+iid.String()+"/revisions")
+
+	first := dosa()
+	first["portion_en"] = "2 pieces"
+	expect(t, "first editor", e.send(owner, http.MethodPost, path, saveBody(draft, first)), http.StatusOK, "")
+
+	second := dosa()
+	second["portion_en"] = "3 pieces"
+	expect(t, "stale version", e.send(owner, http.MethodPost, path, saveBody(draft, second)), http.StatusConflict, "version_conflict")
+	wrong := map[string]any{"revision_id": otherDraft["revision_id"], "version": 2}
+	expect(t, "another item's draft", e.send(owner, http.MethodPost, path, saveBody(wrong, second)), http.StatusConflict, "version_conflict")
+	expect(t, "no draft ID while a draft is open", e.send(owner, http.MethodPost, path, saveBody(nil, second)), http.StatusConflict, "version_conflict")
+	if got := e.revisions(iid)[0]; got.Version != 2 || len(e.revisions(iid)) != 1 {
+		t.Errorf("draft after refused saves %+v", got)
+	}
+	if got := e.revisions(other)[0]; got.Version != 1 {
+		t.Errorf("the other item's draft changed: %+v", got)
+	}
+	if !strings.Contains(e.logs.String(), "edit.conflict_detected") {
+		t.Error("no edit.conflict_detected log line")
+	}
+	// A draft ID with no open draft is stale too.
+	e.exec(`UPDATE menu_item_revisions SET state = 'discarded' WHERE item_id = $1`, iid)
+	expect(t, "draft ID without an open draft", e.send(owner, http.MethodPost, path, saveBody(draft, second)), http.StatusConflict, "version_conflict")
+}
+
+func TestDraftRecordsEveryEditor(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	owner := e.restaurantUser(restA, "owner")
+	admin := e.internalUser("menuly_admin")
+	iid, draft := e.item(owner, restA, cid)
+	path := func(group string) string {
+		if group == "admin" {
+			return adminPath(restA, "/items/"+iid.String()+"/revisions")
+		}
+		return appPath(restA, "/items/"+iid.String()+"/revisions")
+	}
+
+	c := dosa()
+	c["description_en"] = "Team wording."
+	rec := e.send(admin, http.MethodPost, path("admin"), saveBody(draft, c))
+	expect(t, "admin save", rec, http.StatusOK, "")
+	c["portion_en"] = "2 pieces"
+	rec = e.send(owner, http.MethodPost, path("app"), saveBody(decode(t, rec), c))
+	expect(t, "owner save", rec, http.StatusOK, "")
+
+	revs := e.revisions(iid)
+	if len(revs) != 1 || len(revs[0].Editors) != 2 || revs[0].Editors[0] != owner.user || revs[0].Editors[1] != admin.user {
+		t.Fatalf("editors %+v, want the Owner then the admin once each", revs)
+	}
+	prov := revs[0].Provenance
+	if prov["name_en"] != "restaurant_provided" || prov["description_en"] != "team_entered" || prov["portion_en"] != "restaurant_provided" {
+		t.Errorf("provenance %v", prov)
+	}
+}
+
+func TestConcurrentFirstDraftSaves(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	owner := e.restaurantUser(restA, "owner")
+	iid, _ := e.item(owner, restA, cid)
+	e.exec(`UPDATE menu_item_revisions SET state = 'discarded' WHERE item_id = $1`, iid)
+
+	var wg sync.WaitGroup
+	statuses := make([]int, 5)
+	for i := range statuses {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			c := dosa()
+			c["portion_en"] = fmt.Sprintf("%d pieces", i+1)
+			statuses[i] = e.send(owner, http.MethodPost, appPath(restA, "/items/"+iid.String()+"/revisions"), saveBody(nil, c)).Code
+		}()
+	}
+	wg.Wait()
+	ok, conflict := 0, 0
+	for _, s := range statuses {
+		switch s {
+		case http.StatusOK:
+			ok++
+		case http.StatusConflict:
+			conflict++
+		}
+	}
+	if ok != 1 || conflict != 4 {
+		t.Errorf("statuses %v, want one 200 and four 409", statuses)
+	}
+	if n := e.count(`SELECT count(*) FROM menu_item_revisions WHERE item_id = $1 AND state = 'draft'`, iid); n != 1 {
+		t.Errorf("%d open drafts", n)
+	}
+}
+
+func TestSaveAndApproveNotOffered(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	owner := e.restaurantUser(restA, "owner")
+	iid, draft := e.item(owner, restA, cid)
+	path := appPath(restA, "/items/"+iid.String()+"/revisions")
+
+	body := saveBody(draft, dosa())
+	body["action"] = "save_and_approve"
+	rec := e.send(owner, http.MethodPost, path, body)
+	expect(t, "save_and_approve", rec, http.StatusUnprocessableEntity, "validation")
+	if fieldErrors(t, rec)["action"] != "action_invalid" {
+		t.Errorf("errors %v", fieldErrors(t, rec))
+	}
+	delete(body, "action")
+	expect(t, "no action", e.send(owner, http.MethodPost, path, body), http.StatusBadRequest, "invalid_request")
+	if got := e.revisions(iid)[0]; got.State != "draft" || got.Version != 1 {
+		t.Errorf("revision %+v", got)
+	}
+}
+
+func TestMoveToForeignCategoryRefused(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	from := e.seedCategory(restA, menu, "Breakfast", 1)
+	to := e.seedCategory(restA, menu, "Mains", 2)
+	menuB := e.seedMenu(restB)
+	foreign := e.seedCategory(restB, menuB, "Foreign", 1)
+	foreignItem := e.seedItem(restB, foreign, 1, 5000)
+	owner := e.restaurantUser(restA, "owner")
+	admin := e.internalUser("menuly_admin")
+	iid, _ := e.item(owner, restA, from)
+	e.item(owner, restA, to)
+
+	for name, tc := range map[string]struct {
+		c    *client
+		path string
+	}{
+		"Owner": {owner, appPath(restA, "/items/"+iid.String())}, "Menuly Admin": {admin, adminPath(restA, "/items/"+iid.String())},
+	} {
+		rec := e.send(tc.c, http.MethodPatch, tc.path, map[string]any{"category_id": foreign, "version": 1})
+		expect(t, name+" to a foreign category", rec, http.StatusUnprocessableEntity, "validation")
+		if fieldErrors(t, rec)["category_id"] != "category_unknown" {
+			t.Errorf("%s errors %v", name, fieldErrors(t, rec))
+		}
+	}
+	rec := e.send(owner, http.MethodPatch, appPath(restA, "/items/"+foreignItem.String()), map[string]any{"category_id": to, "version": 1})
+	expect(t, "a foreign item", rec, http.StatusNotFound, "")
+	var cat uuid.UUID
+	if err := e.d.Admin.QueryRow(t.Context(), `SELECT category_id FROM menu_items WHERE id = $1`, iid).Scan(&cat); err != nil || cat != from {
+		t.Fatalf("item moved to %v (%v)", cat, err)
+	}
+
+	rec = e.send(owner, http.MethodPatch, appPath(restA, "/items/"+iid.String()), map[string]any{"category_id": to, "version": 1})
+	expect(t, "move", rec, http.StatusOK, "")
+	if decode(t, rec)["version"] != float64(2) {
+		t.Errorf("move answered %s", rec.Body.String())
+	}
+	var order int
+	if err := e.d.Admin.QueryRow(t.Context(), `SELECT sort_order FROM menu_items WHERE id = $1`, iid).Scan(&order); err != nil || order != 2 {
+		t.Errorf("position after move %d (%v), want the end of the category", order, err)
+	}
+	evs := e.events("item.structure_updated", restA)
+	if len(evs) != 1 || !slices.Equal(toStrings(evs[0]["changes"]), []string{"category"}) {
+		t.Errorf("item.structure_updated %v", evs)
+	}
+	expect(t, "stale version", e.send(owner, http.MethodPatch, appPath(restA, "/items/"+iid.String()),
+		map[string]any{"category_id": from, "version": 1}), http.StatusConflict, "version_conflict")
+	// The same category again changes nothing.
+	rec = e.send(owner, http.MethodPatch, appPath(restA, "/items/"+iid.String()), map[string]any{"category_id": to, "version": 2})
+	expect(t, "same category", rec, http.StatusOK, "")
+	if decode(t, rec)["version"] != float64(2) || len(e.events("item.structure_updated", restA)) != 1 {
+		t.Errorf("a move to the same category answered %s", rec.Body.String())
+	}
+}
+
+func TestReorderItemsNeedsExactSet(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	other := e.seedCategory(restA, menu, "Mains", 2)
+	menuB := e.seedMenu(restB)
+	foreign := e.seedItem(restB, e.seedCategory(restB, menuB, "Foreign", 1), 1, 5000)
+	owner := e.restaurantUser(restA, "owner")
+	a, _ := e.item(owner, restA, cid)
+	b, _ := e.item(owner, restA, cid)
+	c, _ := e.item(owner, restA, cid)
+	elsewhere, _ := e.item(owner, restA, other)
+	path := appPath(restA, "/categories/"+cid.String()+"/items/order")
+
+	for name, ids := range map[string][]uuid.UUID{
+		"missing": {a, b}, "extra": {a, b, c, uuid.New()}, "another restaurant's item": {a, b, foreign},
+		"another category's item": {a, b, elsewhere}, "duplicate": {a, a, b},
+	} {
+		expect(t, name, e.send(owner, http.MethodPut, path, map[string]any{"ids": ids}), http.StatusConflict, "order_stale")
+	}
+	expect(t, "reorder", e.send(owner, http.MethodPut, path, map[string]any{"ids": []uuid.UUID{c, a, b}}), http.StatusNoContent, "")
+	menuRead := decode(t, e.send(owner, http.MethodGet, appPath(restA, "/menu"), nil))
+	items := menuRead["categories"].([]any)[0].(map[string]any)["items"].([]any)
+	var got []string
+	for _, it := range items {
+		got = append(got, it.(map[string]any)["id"].(string))
+	}
+	if !slices.Equal(got, []string{c.String(), a.String(), b.String()}) {
+		t.Errorf("order %v", got)
+	}
+	evs := e.events("item.structure_updated", restA)
+	if len(evs) != 3 || !slices.Equal(toStrings(evs[0]["changes"]), []string{"order"}) {
+		t.Errorf("item.structure_updated %v", evs)
+	}
+	expect(t, "same order", e.send(owner, http.MethodPut, path, map[string]any{"ids": []uuid.UUID{c, a, b}}), http.StatusNoContent, "")
+	if n := len(e.events("item.structure_updated", restA)); n != 3 {
+		t.Errorf("%d events after a reorder that moved nothing", n)
+	}
+	expect(t, "another restaurant's category", e.send(owner, http.MethodPut, appPath(restA, "/categories/"+uuid.NewString()+"/items/order"),
+		map[string]any{"ids": []uuid.UUID{a}}), http.StatusNotFound, "")
+}
+
+func TestArchivedItemLeavesMenuRead(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	owner := e.restaurantUser(restA, "owner")
+	iid, _ := e.item(owner, restA, cid)
+	path := appPath(restA, "/items/"+iid.String()+"/archive")
+
+	expect(t, "stale", e.send(owner, http.MethodPost, path, map[string]any{"version": 4}), http.StatusConflict, "version_conflict")
+	expect(t, "archive", e.send(owner, http.MethodPost, path, map[string]any{"version": 1}), http.StatusNoContent, "")
+	expect(t, "archive again", e.send(owner, http.MethodPost, path, map[string]any{"version": 2}), http.StatusNotFound, "")
+	expect(t, "save a draft of an archived item", e.send(owner, http.MethodPost, appPath(restA, "/items/"+iid.String()+"/revisions"),
+		saveBody(nil, dosa())), http.StatusNotFound, "")
+	menuRead := decode(t, e.send(owner, http.MethodGet, appPath(restA, "/menu"), nil))
+	if items := menuRead["categories"].([]any)[0].(map[string]any)["items"].([]any); len(items) != 0 {
+		t.Errorf("menu items %v", items)
+	}
+	if revs := e.revisions(iid); len(revs) != 1 || revs[0].State != "draft" {
+		t.Errorf("the open draft did not stay: %+v", revs)
+	}
+	if n := len(e.events("item.archived", restA)); n != 1 {
+		t.Errorf("%d item.archived events", n)
+	}
+	// With its items archived, the category can go.
+	expect(t, "archive category", e.send(owner, http.MethodPost, appPath(restA, "/categories/"+cid.String()+"/archive"),
+		map[string]any{"version": 1}), http.StatusNoContent, "")
+}
+
+func TestStaffCannotEditGovernedContent(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	other := e.seedCategory(restA, menu, "Mains", 2)
+	owner := e.restaurantUser(restA, "owner")
+	iid, draft := e.item(owner, restA, cid)
+	staff := e.restaurantUser(restA, "staff")
+	support := e.internalUser("support")
+
+	for _, tc := range []struct {
+		method, tail string
+		body         any
+	}{
+		{http.MethodPost, "/items", newItem(cid, dosa())},
+		{http.MethodPost, "/items/" + iid.String() + "/revisions", saveBody(draft, dosa())},
+		{http.MethodPatch, "/items/" + iid.String(), map[string]any{"category_id": other, "version": 1}},
+		{http.MethodPut, "/categories/" + cid.String() + "/items/order", map[string]any{"ids": []uuid.UUID{iid}}},
+		{http.MethodPost, "/items/" + iid.String() + "/archive", map[string]any{"version": 1}},
+	} {
+		expect(t, "Staff "+tc.method+" "+tc.tail, e.send(staff, tc.method, appPath(restA, tc.tail), tc.body), http.StatusForbidden, "")
+		expect(t, "Support "+tc.method+" "+tc.tail, e.send(support, tc.method, adminPath(restA, tc.tail), tc.body), http.StatusForbidden, "")
+	}
+	if n := e.count(`SELECT count(*) FROM menu_items WHERE restaurant_id = $1`, restA); n != 1 {
+		t.Errorf("%d items, want 1", n)
+	}
+}
+
+// queryCounter counts the statements a pool runs, by the first word and
+// whether they read a menu table.
+type queryCounter struct {
+	mu   sync.Mutex
+	data []string
+}
+
+func (q *queryCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
+	if strings.Contains(d.SQL, "FROM menu_") || strings.Contains(d.SQL, "FROM restaurants") {
+		q.mu.Lock()
+		q.data = append(q.data, d.SQL)
+		q.mu.Unlock()
+	}
+	return ctx
+}
+
+func (q *queryCounter) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func TestMenuReadQueryCount(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	owner := e.restaurantUser(restA, "owner")
+	ctx := context.Background()
+	tx, err := e.d.Admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 6; i++ {
+		cid := uuid.New()
+		if _, err := tx.Exec(ctx, `INSERT INTO menu_categories (id, restaurant_id, menu_id, name_en, sort_order) VALUES ($1, $2, $3, $4, $5)`,
+			cid, restA, menu, fmt.Sprintf("Category %d", i), i); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO menu_items (id, restaurant_id, category_id, sort_order)
+			SELECT gen_random_uuid(), $1, $2, n FROM generate_series(1, 50) n`, restA, cid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO menu_item_price_entries (id, restaurant_id, item_id, amount_paise, sort_order)
+		SELECT gen_random_uuid(), restaurant_id, id, 10000, 0 FROM menu_items WHERE restaurant_id = $1`, restA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO menu_item_revisions (id, restaurant_id, item_id, revision_no, name_en, content_sha256, created_by)
+		SELECT gen_random_uuid(), restaurant_id, id, 1, 'Item', decode(repeat('00', 32), 'hex'), $2 FROM menu_items WHERE restaurant_id = $1`,
+		restA, owner.user); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := e.d.Pools.Tenant.Config()
+	counter := &queryCounter{}
+	cfg.ConnConfig.Tracer = counter
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	svc := &catalog.Service{Pool: pool}
+	m, err := svc.Menu(ctx, restA, catalog.Actor{UserID: owner.user})
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := 0
+	for _, c := range m.Categories {
+		items += len(c.Items)
+		for _, it := range c.Items {
+			if it.Draft == nil {
+				t.Fatal("an item without its draft")
+			}
+		}
+	}
+	if items != 300 {
+		t.Fatalf("%d items read, want 300", items)
+	}
+	if len(counter.data) != 5 {
+		t.Errorf("%d queries for a 300-item menu, want 5 (settings, categories, items, price entries, drafts):\n%s",
+			len(counter.data), strings.Join(counter.data, "\n"))
+	}
+}
