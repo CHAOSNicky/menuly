@@ -4,7 +4,16 @@ import { AuthGate } from "@menuly/auth-ui";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
 import { QuickScreen } from "./QuickScreen";
-import { base, item, menu, OWNER_CAPS, rid, session, STAFF_CAPS } from "./fixtures";
+import {
+  base,
+  item,
+  menu,
+  menuWithoutDrafts,
+  OWNER_CAPS,
+  rid,
+  session,
+  STAFF_CAPS,
+} from "./fixtures";
 
 configure({ asyncUtilTimeout: 4000 });
 
@@ -253,14 +262,19 @@ describe("quick screen", () => {
   });
 
   it("Staff see no visibility control", async () => {
-    quick({ [`GET ${base}/menu`]: { body: menu() } }, STAFF_CAPS);
-    expect(await screen.findByRole("switch", { name: "Available: Masala Dosa" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "Edit prices: Masala Dosa" })).toBeDefined();
+    // Staff read the menu without drafts: the live fields only.
+    quick({ [`GET ${base}/menu`]: { body: menuWithoutDrafts() } }, STAFF_CAPS);
+    expect(await screen.findAllByRole("switch", { name: "Available: Untitled item" })).toHaveLength(
+      3,
+    );
+    expect(screen.getAllByRole("button", { name: "Edit prices: Untitled item" })).toHaveLength(3);
     expect(screen.queryByRole("button", { name: /^Hide / })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Show / })).toBeNull();
     // No menu editor controls either: no links to the item form, no structure buttons.
     expect(screen.queryByRole("link")).toBeNull();
     expect(screen.queryByRole("button", { name: "Add category" })).toBeNull();
+    // The prices are still there to read and to change.
+    expect(screen.getByText("₹60 Half · ₹100 Full")).toBeDefined();
   });
 
   it("a role without the capability gets no switch, rule or price button", async () => {

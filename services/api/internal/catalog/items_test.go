@@ -612,7 +612,7 @@ func TestMenuReadQueryCount(t *testing.T) {
 	}
 	defer pool.Close()
 	svc := &catalog.Service{Pool: pool}
-	m, err := svc.Menu(ctx, restA, catalog.Actor{UserID: owner.user})
+	m, err := svc.Menu(ctx, restA, catalog.Actor{UserID: owner.user}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -631,5 +631,47 @@ func TestMenuReadQueryCount(t *testing.T) {
 	if len(counter.data) != 5 {
 		t.Errorf("%d queries for a 300-item menu, want 5 (settings, categories, items, price entries, drafts):\n%s",
 			len(counter.data), strings.Join(counter.data, "\n"))
+	}
+}
+
+// Drafts are governed content with allergen data, so the menu read carries them only
+// for people who edit drafts (founder, 2026-12-19): Owner, Manager and the team members
+// who hold restaurants.draft.edit. Staff and Support get the live fields only.
+func TestMenuReadCarriesDraftsOnlyForDraftEditors(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	owner := e.restaurantUser(restA, "owner")
+	iid := idOf(t, decode(t, e.send(owner, http.MethodPost, appPath(restA, "/items"), newItem(cid, dosa()))))
+
+	draftOf := func(name string, c *client, path string) any {
+		t.Helper()
+		rec := e.send(c, http.MethodGet, path, nil)
+		expect(t, name, rec, http.StatusOK, "")
+		items := decode(t, rec)["categories"].([]any)[0].(map[string]any)["items"].([]any)
+		if len(items) != 1 || items[0].(map[string]any)["id"] != iid.String() {
+			t.Fatalf("%s: items %v", name, items)
+		}
+		item := items[0].(map[string]any)
+		if item["price_mode"] != "listed" || len(item["prices"].([]any)) != 2 || item["availability"] != "available" {
+			t.Errorf("%s: the live fields are missing: %v", name, item)
+		}
+		return item["draft"]
+	}
+	for name, c := range map[string]*client{"Owner": owner, "Manager": e.restaurantUser(restA, "manager")} {
+		if draftOf(name, c, appPath(restA, "/menu")) == nil {
+			t.Errorf("%s gets no draft", name)
+		}
+	}
+	for _, role := range []string{"menuly_admin", "platform_owner"} {
+		if draftOf(role, e.internalUser(role), adminPath(restA, "/menu")) == nil {
+			t.Errorf("%s gets no draft", role)
+		}
+	}
+	if d := draftOf("Staff", e.restaurantUser(restA, "staff"), appPath(restA, "/menu")); d != nil {
+		t.Errorf("Staff read a draft: %v", d)
+	}
+	if d := draftOf("Support", e.internalUser("support"), adminPath(restA, "/menu")); d != nil {
+		t.Errorf("Support read a draft: %v", d)
 	}
 }

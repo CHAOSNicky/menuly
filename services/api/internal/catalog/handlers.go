@@ -142,7 +142,10 @@ func (h *Handlers) Menu(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	m, err := h.Service.Menu(r.Context(), rid, a)
+	// The open drafts go to people who edit drafts: content.draft.edit in a restaurant,
+	// restaurants.draft.edit in the team. Staff and Support get the live fields only.
+	p, _ := authz.PrincipalFrom(r.Context())
+	m, err := h.Service.Menu(r.Context(), rid, a, p.Has(authz.ContentDraftEdit) || p.Has(authz.RestaurantsDraftEdit))
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return

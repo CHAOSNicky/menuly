@@ -134,7 +134,7 @@ function SettingsForm({
           <dd>{t(`settings.tax.${settings.tax_display}` as MessageKey)}</dd>
         </dl>
       )}
-      {can("rule") ? (
+      {can("default") ? (
         <fieldset className="menu-prices">
           <legend>{t("settings.default.legend")}</legend>
           {RULES.map((value) => (

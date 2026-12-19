@@ -120,3 +120,12 @@ export function menu(over: Record<string, unknown> = {}) {
     ...over,
   };
 }
+
+// The menu read of a role that does not edit drafts (Staff, Support): every `draft` is null.
+export function menuWithoutDrafts() {
+  const m = menu();
+  for (const category of m.categories) {
+    for (const item of category.items as { draft: unknown }[]) item.draft = null;
+  }
+  return m;
+}

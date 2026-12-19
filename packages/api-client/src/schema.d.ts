@@ -922,6 +922,7 @@ export interface paths {
          * Read the menu
          * @description The restaurant's settings and its unarchived categories in order, each with its unarchived items,
          *     their price entries and fast-update fields. A restaurant without a menu reads as an empty one.
+         *     The open drafts come only with `content.draft.edit` (Owner, Manager); every other role reads `draft: null`.
          *     Needs ``dashboard.view` (every role).`.
          */
         get: operations["getMenu"];
@@ -1075,6 +1076,7 @@ export interface paths {
          * Read the menu
          * @description The restaurant's settings and its unarchived categories in order, each with its unarchived items,
          *     their price entries and fast-update fields. A restaurant without a menu reads as an empty one.
+         *     The open drafts come only with `restaurants.draft.edit`; every other role reads `draft: null`.
          *     Needs `restaurants.access_all`.
          */
         get: operations["getAdminMenu"];
@@ -1622,8 +1624,9 @@ export interface paths {
         get?: never;
         /**
          * Set what unavailable items do by default
-         * @description The restaurant's default of the item rule. `version` is the restaurant's.
-         *     Needs ``catalog.unavailable_rule.update` (every role)`.
+         * @description The restaurant's default of the item rule, held with tax display, so not for Staff (each item's own rule
+         *     stays with Staff). `version` is the restaurant's.
+         *     Needs ``catalog.tax_display.update` (Owner, Manager)`.
          */
         put: operations["putUnavailableDefault"];
         post?: never;
@@ -1777,8 +1780,8 @@ export interface paths {
         get?: never;
         /**
          * Set what unavailable items do by default
-         * @description The restaurant's default of the item rule. `version` is the restaurant's.
-         *     Needs `restaurants.unavailable_rule.update`.
+         * @description The restaurant's default of the item rule, held with tax display. `version` is the restaurant's.
+         *     Needs `restaurants.tax_display.update`.
          */
         put: operations["putAdminUnavailableDefault"];
         post?: never;
@@ -2219,7 +2222,7 @@ export interface components {
             /** @enum {string} */
             visibility: "visible" | "hidden";
             version: number;
-            /** @description The item's open draft of its governed content, or `null`. */
+            /** @description The item's open draft of its governed content, or `null` without one or for a role that does not edit drafts. */
             draft: components["schemas"]["Draft"] | null;
         };
         MenuCategory: {

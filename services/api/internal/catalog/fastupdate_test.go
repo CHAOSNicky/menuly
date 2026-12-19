@@ -409,9 +409,14 @@ func TestTaxDisplayAndUnavailableDefault(t *testing.T) {
 	expect(t, "Menuly Admin tax display", e.send(e.internalUser("menuly_admin"), http.MethodPut, adminPath(restA, "/menu-settings/tax-display"),
 		map[string]any{"tax_display": "exclusive", "version": v + 1}), http.StatusOK, "")
 
-	// The restaurant's unavailable default is held with the item rule, so Staff may set it.
+	// The restaurant's unavailable default is held with tax display (founder, 2026-12-19):
+	// Owner and Manager, not Staff. Staff still set the rule of each item.
 	v = e.restaurantVersion(restA)
-	expect(t, "Staff default", e.send(staff, http.MethodPut, def, map[string]any{"unavailable_default": "hide", "version": v}), http.StatusOK, "")
+	expect(t, "Staff default", e.send(staff, http.MethodPut, def, map[string]any{"unavailable_default": "hide", "version": v}), http.StatusForbidden, "")
+	if read("unavailable_default") != "show_as_unavailable" {
+		t.Errorf("a refused request changed unavailable_default to %q", read("unavailable_default"))
+	}
+	expect(t, "Owner default", e.send(owner, http.MethodPut, def, map[string]any{"unavailable_default": "hide", "version": v}), http.StatusOK, "")
 	if read("unavailable_default") != "hide" {
 		t.Errorf("unavailable_default %q", read("unavailable_default"))
 	}
@@ -423,9 +428,9 @@ func TestTaxDisplayAndUnavailableDefault(t *testing.T) {
 		map[string]any{"unavailable_default": "show_as_unavailable", "version": v + 1}), http.StatusForbidden, "")
 	expect(t, "Menuly Admin default", e.send(e.internalUser("menuly_admin"), http.MethodPut, adminPath(restA, "/menu-settings/unavailable-default"),
 		map[string]any{"unavailable_default": "show_as_unavailable", "version": v + 1}), http.StatusOK, "")
-	expect(t, "stale default", e.send(staff, http.MethodPut, def, map[string]any{"unavailable_default": "hide", "version": v}), http.StatusConflict, "version_conflict")
+	expect(t, "stale default", e.send(owner, http.MethodPut, def, map[string]any{"unavailable_default": "hide", "version": v}), http.StatusConflict, "version_conflict")
 	if len(e.events("restaurant.unavailable_default_changed", restA)) != 2 {
-		t.Error("expected the Staff change and the Menuly Admin change")
+		t.Error("expected the Owner change and the Menuly Admin change")
 	}
 	// The menu read shows both.
 	menuRead := decode(t, e.send(owner, http.MethodGet, appPath(restA, "/menu"), nil))

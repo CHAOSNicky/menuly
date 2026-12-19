@@ -120,7 +120,7 @@ var registry = []CapabilityInfo{
 	{CatalogAvailabilityUpdate, ScopeRestaurant, "Update availability"},
 	{CatalogUnavailableRuleUpdate, ScopeRestaurant, "Unavailable display rule (fast update, D-44)"},
 	{CatalogPriceUpdate, ScopeRestaurant, "Update price entries and price on request"},
-	{CatalogTaxDisplayUpdate, ScopeRestaurant, "Tax display setting (fast update, D-44)"},
+	{CatalogTaxDisplayUpdate, ScopeRestaurant, "Tax display setting and the restaurant's unavailable default (fast update, D-44)"},
 	{CatalogVisibilityUpdate, ScopeRestaurant, "Hide or show categories and items already in the published baseline (fast update, D-44, D-106; emergency path D-94)"},
 	{CatalogStructureManage, ScopeRestaurant, "Reorder items/categories, manage categories"},
 	{CatalogItemCreate, ScopeRestaurant, "Create items (structure)"},

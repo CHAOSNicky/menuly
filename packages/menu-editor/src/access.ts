@@ -12,6 +12,9 @@ const ACTIONS = {
   availability: ["catalog.availability.update", "restaurants.availability.update"],
   rule: ["catalog.unavailable_rule.update", "restaurants.unavailable_rule.update"],
   tax: ["catalog.tax_display.update", "restaurants.tax_display.update"],
+  // The restaurant-wide unavailable default is held with the tax display, not with the rule
+  // of each item (founder, 2026-12-19).
+  default: ["catalog.tax_display.update", "restaurants.tax_display.update"],
 } as const;
 
 export type Action = keyof typeof ACTIONS;

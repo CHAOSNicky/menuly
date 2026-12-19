@@ -212,7 +212,7 @@ func catalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
 		http.HandlerFunc(h.SetUnavailableDisplay))
 	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/items/{iid}/visibility", rule(authz.CatalogVisibilityUpdate), h.SetItemVisibility())
 	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/menu-settings/tax-display", rule(authz.CatalogTaxDisplayUpdate), h.SetTaxDisplay())
-	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/menu-settings/unavailable-default", rule(authz.CatalogUnavailableRuleUpdate), h.SetUnavailableDefault())
+	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/menu-settings/unavailable-default", rule(authz.CatalogTaxDisplayUpdate), h.SetUnavailableDefault())
 }
 
 // adminCatalogRoutes declares the same menu endpoints for the Menuly team:
@@ -241,7 +241,7 @@ func adminCatalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
 		http.HandlerFunc(h.SetUnavailableDisplay))
 	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/items/{iid}/visibility", rule(authz.RestaurantsVisibilityUpdate), h.SetItemVisibility())
 	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/menu-settings/tax-display", rule(authz.RestaurantsTaxDisplayUpdate), h.SetTaxDisplay())
-	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/menu-settings/unavailable-default", rule(authz.RestaurantsUnavailableRuleUpdate), h.SetUnavailableDefault())
+	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/menu-settings/unavailable-default", rule(authz.RestaurantsTaxDisplayUpdate), h.SetUnavailableDefault())
 }
 
 // adminMemberRoutes declares the member endpoints of the admin dashboard: the

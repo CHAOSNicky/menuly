@@ -1776,6 +1776,7 @@ paths:
       description: |
         The restaurant's settings and its unarchived categories in order, each with its unarchived items,
         their price entries and fast-update fields. A restaurant without a menu reads as an empty one.
+        The open drafts come only with `content.draft.edit` (Owner, Manager); every other role reads `draft: null`.
         Needs ``dashboard.view` (every role).`.
       tags: [catalog]
       security:
@@ -1988,6 +1989,7 @@ paths:
       description: |
         The restaurant's settings and its unarchived categories in order, each with its unarchived items,
         their price entries and fast-update fields. A restaurant without a menu reads as an empty one.
+        The open drafts come only with `restaurants.draft.edit`; every other role reads `draft: null`.
         Needs `restaurants.access_all`.
       tags: [catalog]
       security:
@@ -2778,8 +2780,9 @@ paths:
       operationId: putUnavailableDefault
       summary: Set what unavailable items do by default
       description: |
-        The restaurant's default of the item rule. `version` is the restaurant's.
-        Needs ``catalog.unavailable_rule.update` (every role)`.
+        The restaurant's default of the item rule, held with tax display, so not for Staff (each item's own rule
+        stays with Staff). `version` is the restaurant's.
+        Needs ``catalog.tax_display.update` (Owner, Manager)`.
       tags: [catalog]
       security:
         - appSession: []
@@ -3019,8 +3022,8 @@ paths:
       operationId: putAdminUnavailableDefault
       summary: Set what unavailable items do by default
       description: |
-        The restaurant's default of the item rule. `version` is the restaurant's.
-        Needs `restaurants.unavailable_rule.update`.
+        The restaurant's default of the item rule, held with tax display. `version` is the restaurant's.
+        Needs `restaurants.tax_display.update`.
       tags: [catalog]
       security:
         - adminSession: []
@@ -4096,7 +4099,7 @@ components:
           anyOf:
             - $ref: "#/components/schemas/Draft"
             - type: "null"
-          description: The item's open draft of its governed content, or `null`.
+          description: The item's open draft of its governed content, or `null` without one or for a role that does not edit drafts.
     MenuCategory:
       type: object
       additionalProperties: false

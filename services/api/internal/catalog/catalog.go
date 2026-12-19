@@ -156,7 +156,7 @@ type MenuItem struct {
 // Menu reads the menu of restaurant rid in five queries (settings,
 // categories, items, price entries, open drafts): no query per category or item. A
 // restaurant that has no menu yet reads as an empty one; nothing is written.
-func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor) (Menu, error) {
+func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts bool) (Menu, error) {
 	var m Menu
 	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
 		var err error
@@ -176,9 +176,13 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor) (Menu, error
 		if err != nil {
 			return fmt.Errorf("list price entries: %w", err)
 		}
-		drafts, err := content.OpenDrafts(ctx, tx, rid)
-		if err != nil {
-			return err
+		// The drafts are governed content with allergen data: only a person who edits
+		// drafts gets them, and the query is not run for anyone else.
+		var drafts map[uuid.UUID]content.Draft
+		if withDrafts {
+			if drafts, err = content.OpenDrafts(ctx, tx, rid); err != nil {
+				return err
+			}
 		}
 		prices := map[uuid.UUID][]PriceEntry{}
 		for _, e := range entries {

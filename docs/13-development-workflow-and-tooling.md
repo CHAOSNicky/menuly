@@ -401,6 +401,10 @@ A plan file lives while its step is open. In the step's closing commit its lasti
 
 A finding that appears twice becomes a deterministic check: a test, a lint rule, a hook or a line in `.claude/rules/` or `REVIEW.md`. `/handoff` lists the candidates; the founder approves rule changes. Over the steps, fewer defects reach the review and fewer reach the founder.
 
+Standing checks:
+
+- **Plan pre-flight scan:** before its first task, a plan's Interfaces blocks are scanned for a task that consumes something a later task produces. Each such consumer is listed with its producer, and the plan moves one of them or names the stand-in.
+
 ## 9. Supply-chain safety for AI tooling
 
 1. Prefer Anthropic's official marketplace: it pins third-party plugins to a specific commit.

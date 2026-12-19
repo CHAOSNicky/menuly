@@ -68,26 +68,23 @@ describe("menu settings", () => {
     ]);
   });
 
-  it("Staff can set the unavailable default but not the tax display", async () => {
-    const seen = settings(
-      {
-        [`GET ${base}/menu`]: { body: menu() },
-        [`PUT ${base}/menu-settings/unavailable-default`]: { body: { version: 2 } },
-      },
-      STAFF_CAPS,
-    );
-    expect(await screen.findByRole("radio", { name: "Show as unavailable" })).toBeDefined();
-    // The tax display is shown as text: no radio, no save button.
-    expect(screen.queryByRole("radio", { name: "Prices include tax" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Save tax display" })).toBeNull();
-    expect(screen.getByText("Tax not specified")).toBeDefined();
-    fireEvent.click(screen.getByRole("radio", { name: "Show as unavailable" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save default" }));
-    await waitFor(() => expect(seen.some((s) => s.method === "PUT")).toBe(true));
-    expect(seen.find((s) => s.method === "PUT")?.body).toEqual({
-      unavailable_default: "show_as_unavailable",
-      version: 1,
-    });
+  it("Staff read both settings as text and change neither", async () => {
+    settings({ [`GET ${base}/menu`]: { body: menu() } }, STAFF_CAPS);
+    // The restaurant-wide default is held with the tax display (Owner and Manager); Staff
+    // keep the rule of each item, which is on the quick screen.
+    expect(await screen.findByText("Tax not specified")).toBeDefined();
+    expect(screen.getByText("Hide from the menu")).toBeDefined();
+    expect(screen.queryByRole("radio")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Save/ })).toBeNull();
+  });
+
+  it("a person who holds only the item rule cannot change the restaurant default", async () => {
+    settings({ [`GET ${base}/menu`]: { body: menu() } }, [
+      "dashboard.view",
+      "catalog.unavailable_rule.update",
+    ]);
+    expect(await screen.findByText("Hide from the menu")).toBeDefined();
+    expect(screen.queryByRole("radio")).toBeNull();
   });
 
   it("a role with neither capability only reads the settings", async () => {
