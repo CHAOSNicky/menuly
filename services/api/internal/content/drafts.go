@@ -85,9 +85,9 @@ func presentFields(c ItemContent) []string {
 
 func pgText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
 
-func nonNil(s []string) []string {
+func nonNil[T any](s []T) []T {
 	if s == nil {
-		return []string{}
+		return []T{}
 	}
 	return s
 }

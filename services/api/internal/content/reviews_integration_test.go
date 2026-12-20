@@ -1316,3 +1316,104 @@ func TestSendWaitsForDecisionLocks(t *testing.T) {
 		})
 	}
 }
+
+// queueRow reads one request from the team's queue.
+func (f *rvFx) queueRow(id uuid.UUID) content.QueueRow {
+	f.t.Helper()
+	for _, state := range []string{"open", "closed"} {
+		var found *content.QueueRow
+		err := f.queue(f.admin, func(ctx context.Context, tx pgx.Tx) error {
+			rows, err := content.ListReviewQueue(ctx, tx, f.admin, "any", state)
+			for _, r := range rows {
+				if r.ID == id {
+					found = &r
+				}
+			}
+			return err
+		})
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		if found != nil {
+			return *found
+		}
+	}
+	f.t.Fatalf("request %s is not in the queue", id)
+	return content.QueueRow{}
+}
+
+// TestQueueCountsMatchTargets: the counts the queue shows are what the
+// request's targets say, at every step of a request's life (design note 7).
+func TestQueueCountsMatchTargets(t *testing.T) {
+	f := newRvFx(t)
+	a, b, c := f.target("draft"), f.target("internal_review"), f.target("awaiting_approval")
+	r := f.mustCreate("Menu review", a.ID, b.ID, c.ID)
+	check := func(stage, state string, target, pending, approved, changes int32) {
+		t.Helper()
+		row := f.queueRow(r.ID)
+		if row.State != state || row.TargetCount != target || row.PendingCount != pending || row.ApprovedCount != approved || row.ChangesRequestedCount != changes {
+			t.Errorf("%s: queue row state %s, counts %d/%d/%d/%d; want %s, %d/%d/%d/%d", stage, row.State, row.TargetCount, row.PendingCount, row.ApprovedCount,
+				row.ChangesRequestedCount, state, target, pending, approved, changes)
+		}
+		var n [4]int32
+		if err := f.d.Admin.QueryRow(context.Background(), `SELECT count(*), count(*) FILTER (WHERE decision = 'pending'), count(*) FILTER (WHERE decision = 'approved'),
+			count(*) FILTER (WHERE decision = 'changes_requested') FROM review_targets WHERE review_request_id = $1`, r.ID).Scan(&n[0], &n[1], &n[2], &n[3]); err != nil {
+			t.Fatal(err)
+		}
+		if n != [4]int32{row.TargetCount, row.PendingCount, row.ApprovedCount, row.ChangesRequestedCount} {
+			t.Errorf("%s: the queue shows %d/%d/%d/%d, the targets say %v", stage, row.TargetCount, row.PendingCount, row.ApprovedCount, row.ChangesRequestedCount, n)
+		}
+		f.countsMatchTargets()
+	}
+	check("created", "draft", 3, 3, 0, 0)
+	if _, err := f.update(r.ID, 1, content.ReviewPatch{Revisions: &[]uuid.UUID{a.ID, b.ID, c.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	check("edited", "draft", 3, 3, 0, 0)
+	f.mustSend(r, t0.Add(time.Hour))
+	check("sent", "sent_to_owner", 3, 3, 0, 0)
+	if _, err := f.decideAsOwner(r.ID, []content.Decision{f.approve(r.ID, a)}, t0.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	check("one approved", "sent_to_owner", 3, 2, 1, 0)
+	if _, err := f.review(f.owner, c, true); err != nil { // outside the request
+		t.Fatal(err)
+	}
+	check("one approved outside", "sent_to_owner", 3, 1, 2, 0)
+	if _, err := f.decideAsOwner(r.ID, []content.Decision{f.changes(r.ID, b, "Add the portion.")}, t0.Add(3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	check("completed", "partially_completed", 3, 0, 2, 1)
+
+	// A request cancelled with pending targets keeps what it had.
+	d, e := f.target("awaiting_approval"), f.target("awaiting_approval")
+	r2 := f.mustCreate("Cancelled review", d.ID, e.ID)
+	f.mustSend(r2, t0.Add(time.Hour))
+	if _, err := f.decideAsOwner(r2.ID, []content.Decision{f.approve(r2.ID, d)}, t0.Add(2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.cancel(r2.ID, t0.Add(3*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	row := f.queueRow(r2.ID)
+	if row.State != "cancelled" || row.TargetCount != 2 || row.PendingCount != 1 || row.ApprovedCount != 1 || row.ChangesRequestedCount != 0 {
+		t.Errorf("cancelled: queue row %+v", row.ReviewRequest)
+	}
+	f.countsMatchTargets()
+}
+
+// TestDecisionOnArchivedItemConflicts: a target whose item was archived since the
+// send is 409 target_not_open for the whole batch (not a 404 of the request),
+// and nothing is written.
+func TestDecisionOnArchivedItemConflicts(t *testing.T) {
+	f := newRvFx(t)
+	a, b := f.target("awaiting_approval"), f.target("awaiting_approval")
+	r := f.mustCreate("Menu review", a.ID, b.ID)
+	f.mustSend(r, t0.Add(time.Hour))
+	f.exec(`UPDATE menu_items SET archived_at = now() WHERE id = (SELECT item_id FROM menu_item_revisions WHERE id = $1)`, b.ID)
+	_, err := f.decideAsOwner(r.ID, []content.Decision{f.approve(r.ID, a), f.approve(r.ID, b)}, t0.Add(2*time.Hour))
+	wantApp(t, "decision on an archived item", err, apperr.Conflict, "target_not_open")
+	if row := f.row(r.ID); row.Pending != 2 || f.state(a.ID) != "awaiting_approval" || f.n(`SELECT count(*) FROM approvals`) != 0 {
+		t.Errorf("a refused batch wrote something: %+v", row)
+	}
+}

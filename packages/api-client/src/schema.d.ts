@@ -3137,7 +3137,7 @@ export interface components {
             title: string;
             /** Format: uuid */
             assigned_to?: string | null;
-            /** @description 1 to 300 revisions of the restaurant (422 otherwise). */
+            /** @description 1 to 300 revisions of the restaurant (422 otherwise); the schema allows 301 so that 301 reaches the service and gets the 422 `too_many_revisions` answer, not a 400. */
             revision_ids: string[];
         };
         ReviewUpdateRequest: {
@@ -3148,6 +3148,7 @@ export interface components {
              * @description Absent: unchanged; `null`: cleared.
              */
             assigned_to?: string | null;
+            /** @description Replaces the targets; 1 to 300 (the schema allows 301 so that 301 gets the 422 `too_many_revisions` answer, not a 400). */
             revision_ids?: string[];
         };
         ReviewVersionRequest: {
@@ -3164,6 +3165,7 @@ export interface components {
             comment?: string;
         };
         ReviewDecisionsRequest: {
+            /** @description 1 to 300 decisions (the schema allows 301 so that 301 gets the 422 `too_many_decisions` answer, not a 400). */
             decisions: components["schemas"]["ReviewDecision"][];
             /** @description Required from the team (one for all the decisions); never accepted from a restaurant user (422 `evidence_not_allowed`). */
             evidence?: components["schemas"]["Evidence"];
@@ -3415,7 +3417,7 @@ export interface components {
          * @description `version_conflict`: the request changed since it was read; `review_state`:
          *     the request is not in a state that allows this; `review_closed`: a
          *     decision on a request that is not sent; `target_not_open`: a target was
-         *     decided or withdrawn before the send; `target_in_open_review`: a target is
+         *     decided, withdrawn or archived before the send or the decision; `target_in_open_review`: a target is
          *     a pending target of another sent request; `target_decided`: a decided
          *     target; the other codes are those of a decision on a revision
          *     (`RevisionConflict`).

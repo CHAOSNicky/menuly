@@ -292,6 +292,16 @@ func TestCancelHidesFromRestaurant(t *testing.T) {
 		t.Error("a refused read marked the draft viewed")
 	}
 
+	// A request cancelled while it was still a draft was never shown: the restaurant's
+	// decision on it is 404, as for a draft, and does not tell it exists.
+	if err := x.f.cancel(draft.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	hxExpect(t, "decision on a request cancelled as a draft", x.send(owner, http.MethodPost, rrPath(x.a, false, "/"+draft.ID.String()+"/decisions"),
+		map[string]any{"decisions": []any{map[string]any{"target_id": x.f.targetID(draft.ID, d.ID), "decision": "approved", "content_sha256": hex(d.SHA256)}}}), http.StatusNotFound, "not_found")
+	hxExpect(t, "read of a request cancelled as a draft", x.send(owner, http.MethodGet, rrPath(x.a, false, "/"+draft.ID.String()), nil), http.StatusNotFound, "not_found")
+	hxExpect(t, "team read of it", x.send(po, http.MethodGet, rrPath(x.a, true, "/"+draft.ID.String()), nil), http.StatusOK, "")
+
 	// Cancel the sent request through the route.
 	hxExpect(t, "cancel", x.send(po, http.MethodPost, rrPath(x.a, true, "/"+sent.ID.String()+"/cancel"), map[string]any{"version": sent.Version}), http.StatusNoContent, "")
 	if got := ids(owner, false); len(got) != 0 {

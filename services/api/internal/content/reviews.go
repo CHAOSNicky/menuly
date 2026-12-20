@@ -58,7 +58,7 @@ var (
 	errReviewNotFound     = apperr.New(apperr.NotFound, "not_found", "No such review request.")
 	errReviewState        = apperr.New(apperr.Conflict, "review_state", "The review request is not in a state that allows this.")
 	errReviewClosed       = apperr.New(apperr.Conflict, "review_closed", "The review request is not open for decisions.")
-	errTargetNotOpen      = apperr.New(apperr.Conflict, "target_not_open", "An item in the request can no longer be sent: it was decided or withdrawn.")
+	errTargetNotOpen      = apperr.New(apperr.Conflict, "target_not_open", "An item in the request is no longer open: it was decided, withdrawn or archived.")
 	errTargetInOpenReview = apperr.New(apperr.Conflict, "target_in_open_review", "An item in the request is already in another review request that was sent.")
 	errTargetDecided      = apperr.New(apperr.Conflict, "target_decided", "An item was decided since you opened the request; reload it.")
 
@@ -540,9 +540,10 @@ func DecideReview(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, by Approver
 			c, err := ValidateComment(d.Comment)
 			if err != nil {
 				var ae *apperr.Error
-				if errors.As(err, &ae) {
-					errs[field+".comment"] = ae.Fields["comment"]
+				if !errors.As(err, &ae) {
+					return nil, err
 				}
+				errs[field+".comment"] = ae.Fields["comment"]
 			}
 			comments[i] = c
 		default:
@@ -553,8 +554,10 @@ func DecideReview(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, by Approver
 		return nil, apperr.Invalid("validation", errs)
 	}
 	revisions := make([]uuid.UUID, 0, len(decisions))
+	items := map[uuid.UUID]bool{}
 	for _, d := range decisions {
 		t := byTarget[d.TargetID]
+		items[t.ItemID] = true
 		if t.Decision != "pending" {
 			return nil, errTargetDecided
 		}
@@ -564,8 +567,12 @@ func DecideReview(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, by Approver
 		revisions = append(revisions, t.RevisionID)
 	}
 	// The items in ascending ID order, whatever the order of the decisions.
-	if _, err := q.LockItemsOfRevisions(ctx, store.LockItemsOfRevisionsParams{RestaurantID: rid, Ids: revisions}); err != nil {
+	locked, err := q.LockItemsOfRevisions(ctx, store.LockItemsOfRevisionsParams{RestaurantID: rid, Ids: revisions})
+	if err != nil {
 		return nil, fmt.Errorf("lock items: %w", err)
+	}
+	if len(locked) != len(items) { // an item was archived since the send
+		return nil, errTargetNotOpen
 	}
 
 	var notices []ChangesNotice

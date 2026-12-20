@@ -67,77 +67,30 @@ type itemJSON struct {
 	Approved           *approvedJSON    `json:"approved"`
 }
 
-// contentJSON is the governed content of an item in a response.
-type contentJSON struct {
-	NameEN        string      `json:"name_en"`
-	DescriptionEN *string     `json:"description_en"`
-	IngredientsEN []string    `json:"ingredients_en"`
-	PortionEN     *string     `json:"portion_en"`
-	DietaryClass  *string     `json:"dietary_class"`
-	JainFriendly  bool        `json:"jain_friendly"`
-	Vegan         bool        `json:"vegan"`
-	AllergenState string      `json:"allergen_state"`
-	AllergenCodes []string    `json:"allergen_codes"`
-	Offers        []offerJSON `json:"offers"`
-	// OfferValidFrom and OfferValidTo are RFC 3339 in UTC with seconds, or null.
-	OfferValidFrom *string `json:"offer_valid_from"`
-	OfferValidTo   *string `json:"offer_valid_to"`
-}
-
-type offerJSON struct {
-	PriceEntryID uuid.UUID `json:"price_entry_id"`
-	AmountPaise  int64     `json:"amount_paise"`
-}
-
 // draftJSON is an open revision of an item: the revision's ID, number, version
 // and state, its content, the hash an approver names, who entered each field and
 // the comment of the last return or changes-requested decision.
 type draftJSON struct {
-	RevisionID    uuid.UUID         `json:"revision_id"`
-	RevisionNo    int32             `json:"revision_no"`
-	Version       int32             `json:"version"`
-	State         string            `json:"state"`
-	ReviewComment *string           `json:"review_comment"`
-	ContentSHA256 string            `json:"content_sha256"`
-	Content       contentJSON       `json:"content"`
-	Provenance    map[string]string `json:"provenance"`
+	RevisionID    uuid.UUID               `json:"revision_id"`
+	RevisionNo    int32                   `json:"revision_no"`
+	Version       int32                   `json:"version"`
+	State         string                  `json:"state"`
+	ReviewComment *string                 `json:"review_comment"`
+	ContentSHA256 string                  `json:"content_sha256"`
+	Content       content.ItemContentJSON `json:"content"`
+	Provenance    map[string]string       `json:"provenance"`
 }
 
 // approvedJSON is the approved revision of an item.
 type approvedJSON struct {
-	RevisionID uuid.UUID   `json:"revision_id"`
-	RevisionNo int32       `json:"revision_no"`
-	Content    contentJSON `json:"content"`
-}
-
-func toContentJSON(c content.ItemContent) contentJSON {
-	offers := make([]offerJSON, 0, len(c.Offers))
-	for _, o := range c.Offers {
-		offers = append(offers, offerJSON{PriceEntryID: o.PriceEntryID, AmountPaise: o.AmountPaise})
-	}
-	return contentJSON{NameEN: c.NameEN, DescriptionEN: orNil(c.DescriptionEN), IngredientsEN: nonNil(c.IngredientsEN), PortionEN: orNil(c.PortionEN),
-		DietaryClass: orNil(c.DietaryClass), JainFriendly: c.JainFriendly, Vegan: c.Vegan, AllergenState: c.AllergenState,
-		AllergenCodes: nonNil(c.AllergenCodes), Offers: offers, OfferValidFrom: rfc3339(c.OfferValidFrom), OfferValidTo: rfc3339(c.OfferValidTo)}
-}
-
-func rfc3339(t *time.Time) *string {
-	if t == nil {
-		return nil
-	}
-	s := t.UTC().Format(time.RFC3339)
-	return &s
+	RevisionID uuid.UUID               `json:"revision_id"`
+	RevisionNo int32                   `json:"revision_no"`
+	Content    content.ItemContentJSON `json:"content"`
 }
 
 func toDraftJSON(d content.Draft) draftJSON {
 	return draftJSON{RevisionID: d.ID, RevisionNo: d.RevisionNo, Version: d.Version, State: d.State, ReviewComment: orNil(d.ReviewComment),
-		ContentSHA256: fmt.Sprintf("%x", d.SHA256), Provenance: d.Provenance, Content: toContentJSON(d.Content)}
-}
-
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return s
+		ContentSHA256: fmt.Sprintf("%x", d.SHA256), Provenance: d.Provenance, Content: content.ToItemContentJSON(d.Content)}
 }
 
 func toItemJSON(i MenuItem) itemJSON {
@@ -149,7 +102,7 @@ func toItemJSON(i MenuItem) itemJSON {
 		UnavailableDisplay: i.UnavailableDisplay, Visibility: i.Visibility, Version: i.Version}
 	out.Name = i.Name
 	if i.Approved != nil {
-		out.Approved = &approvedJSON{RevisionID: i.Approved.ID, RevisionNo: i.Approved.RevisionNo, Content: toContentJSON(i.Approved.Content)}
+		out.Approved = &approvedJSON{RevisionID: i.Approved.ID, RevisionNo: i.Approved.RevisionNo, Content: content.ToItemContentJSON(i.Approved.Content)}
 	}
 	if i.Draft != nil {
 		d := toDraftJSON(*i.Draft)

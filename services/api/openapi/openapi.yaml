@@ -4106,7 +4106,7 @@ components:
         `version_conflict`: the request changed since it was read; `review_state`:
         the request is not in a state that allows this; `review_closed`: a
         decision on a request that is not sent; `target_not_open`: a target was
-        decided or withdrawn before the send; `target_in_open_review`: a target is
+        decided, withdrawn or archived before the send or the decision; `target_in_open_review`: a target is
         a pending target of another sent request; `target_decided`: a decided
         target; the other codes are those of a decision on a revision
         (`RevisionConflict`).
@@ -5578,7 +5578,7 @@ components:
         revision_ids:
           type: array
           maxItems: 301
-          description: 1 to 300 revisions of the restaurant (422 otherwise).
+          description: 1 to 300 revisions of the restaurant (422 otherwise); the schema allows 301 so that 301 reaches the service and gets the 422 `too_many_revisions` answer, not a 400.
           items:
             type: string
             format: uuid
@@ -5598,6 +5598,7 @@ components:
         revision_ids:
           type: array
           maxItems: 301
+          description: Replaces the targets; 1 to 300 (the schema allows 301 so that 301 gets the 422 `too_many_revisions` answer, not a 400).
           items:
             type: string
             format: uuid
@@ -5634,6 +5635,7 @@ components:
         decisions:
           type: array
           maxItems: 301
+          description: 1 to 300 decisions (the schema allows 301 so that 301 gets the 422 `too_many_decisions` answer, not a 400).
           items:
             $ref: "#/components/schemas/ReviewDecision"
         evidence:

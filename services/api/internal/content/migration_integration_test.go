@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -971,5 +972,67 @@ func TestReviewTargetDeleteOnlyInDraftRequest(t *testing.T) {
 		case state != "draft" && (wfState(err) != "23514" || left != 1):
 			t.Errorf("deleting a target of a %s request: %v, %d rows left; want 23514 and the row kept", state, err, left)
 		}
+	}
+}
+
+// TestReviewTargetDeleteMigrationDownAndUp: migration 00011 reverses on its own
+// (the grant, the trigger and its function are gone, review_targets and its
+// rows stay) and applies again.
+func TestReviewTargetDeleteMigrationDownAndUp(t *testing.T) {
+	f := newWfFx(t)
+	_, target, _, _ := f.workflowRows(f.a)
+	ctx := context.Background()
+	url, err := f.d.Config.DatabaseURLFor(config.RoleMigrator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sqlDB.Close() }()
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := func() (grants int, trigger, function bool) {
+		for _, role := range []string{"app_tenant", "app_platform"} {
+			var ok bool
+			if err := f.d.Admin.QueryRow(ctx, `SELECT has_table_privilege($1, 'review_targets', 'DELETE')`, role).Scan(&ok); err != nil {
+				t.Fatal(err)
+			}
+			if ok {
+				grants++
+			}
+		}
+		if err := f.d.Admin.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'review_targets_delete_rule' AND NOT tgisinternal),
+			EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'review_targets_delete_rule')`).Scan(&trigger, &function); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if g, tr, fn := state(); g != 2 || !tr || !fn {
+		t.Fatalf("after up: %d DELETE grants, trigger %v, function %v", g, tr, fn)
+	}
+	var config []string
+	if err := f.d.Admin.QueryRow(ctx, `SELECT coalesce(proconfig, '{}') FROM pg_proc WHERE proname = 'review_targets_delete_rule'`).Scan(&config); err != nil ||
+		!slices.Contains(config, "search_path=pg_catalog, public") {
+		t.Errorf("the trigger function's settings %v, %v; want search_path=pg_catalog, public like the 00010 functions", config, err)
+	}
+	if _, err := provider.DownTo(ctx, 10); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	if g, tr, fn := state(); g != 0 || tr || fn {
+		t.Errorf("after down: %d DELETE grants, trigger %v, function %v; want none", g, tr, fn)
+	}
+	var rows int
+	if err := f.d.Admin.QueryRow(ctx, `SELECT count(*) FROM review_targets WHERE id = $1`, target).Scan(&rows); err != nil || rows != 1 {
+		t.Errorf("down lost the target row: %d, %v", rows, err)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+	if g, tr, fn := state(); g != 2 || !tr || !fn {
+		t.Errorf("after up again: %d DELETE grants, trigger %v, function %v", g, tr, fn)
 	}
 }

@@ -12,7 +12,7 @@ GRANT DELETE ON review_targets TO app_tenant, app_platform;
 
 -- +goose StatementBegin
 CREATE FUNCTION review_targets_delete_rule() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public AS $$
 BEGIN
   IF (SELECT state FROM review_requests WHERE restaurant_id = OLD.restaurant_id AND id = OLD.review_request_id) IS DISTINCT FROM 'draft' THEN
     RAISE EXCEPTION 'review target % belongs to a request that is not a draft', OLD.id USING ERRCODE = '23514';
