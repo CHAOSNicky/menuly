@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@menuly/api-client": "workspace:*",
+    "@menuly/approvals": "workspace:*",
     "@menuly/dashboard-shell": "workspace:*",
     "@menuly/i18n": "workspace:*",
     "@menuly/menu-editor": "workspace:*",

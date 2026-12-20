@@ -4,6 +4,7 @@ import { ItemRoute, MenuRoute, QuickRoute, SettingsRoute } from "./MenuRoutes";
 import { MembersRoute } from "./MembersRoute";
 import { RestaurantHome } from "./RestaurantHome";
 import { RestaurantRoute } from "./RestaurantRoute";
+import { ReviewRoute, ReviewsRoute } from "./ReviewRoutes";
 import { Start } from "./Start";
 
 // The restaurant dashboard's route table (T6 and T7 design notes). Every screen under /r/:rid
@@ -64,6 +65,25 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <SettingsRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/reviews",
+    navKey: "reviews.title",
+    capability: "content.approve",
+    element: (
+      <RestaurantRoute>
+        <ReviewsRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/reviews/:id",
+    capability: "content.approve",
+    element: (
+      <RestaurantRoute>
+        <ReviewRoute />
       </RestaurantRoute>
     ),
   },
