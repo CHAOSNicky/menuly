@@ -76,7 +76,12 @@ export function pending(mfa: "required" | "enrolment_required"): Reply {
   return { body: { mfa, csrf_token: "CHANGE_ME_token" } };
 }
 
-export function renderAt(ui: ReactNode, path: string, locale: "en" | "kn" = "en") {
+// `path` may carry router state, as a redirect from another page does.
+export function renderAt(
+  ui: ReactNode,
+  path: string | { pathname: string; state: unknown },
+  locale: "en" | "kn" = "en",
+) {
   return render(
     <LocaleProvider locale={locale}>
       <MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>

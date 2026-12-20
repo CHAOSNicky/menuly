@@ -71,9 +71,9 @@ async function approvedNames(page: Page): Promise<Record<string, string | null>>
   return out;
 }
 
-// The Menuly team sends two new items for approval; the Owner and the Manager (not Staff)
-// are emailed; the Owner approves one and asks for changes on the other (D-35, D-40).
-test("team request, owner approves by email link", async ({ page }) => {
+// A Menuly Admin adds two items to E2E Cafe and sends them to the Owner in one review request,
+// titled "New breakfast items".
+async function sendBreakfastReview(page: Page): Promise<void> {
   await loginInternal(page, "admin@example.test");
   await adminCafeMenu(page);
   await addItem(page, "Idli", "40");
@@ -102,30 +102,38 @@ test("team request, owner approves by email link", async ({ page }) => {
   await expect(page.getByText("New breakfast items").first()).toBeVisible();
   await expect(page.getByText(en["review.state.sent_to_owner"]).first()).toBeVisible();
   await expectAccessible(page);
+}
+
+// The review link of the Owner's email.
+async function ownerReviewLink(): Promise<string> {
+  const ownerMail = await waitForMail(USERS.owner);
+  const link = /https:\/\/[^\s"<>]+\/r\/[^\s"<>]+\/reviews\/[^\s"<>]+/.exec(ownerMail.text)?.[0];
+  expect(link, "the review link in the email").toBeTruthy();
+  expect(link).toContain(APP_ORIGIN);
+  return link ?? "";
+}
+
+// The Menuly team sends two new items for approval; the Owner and the Manager (not Staff)
+// are emailed; the Owner approves one and asks for changes on the other (D-35, D-40).
+test("team request, owner approves by email link", async ({ page }) => {
+  await sendBreakfastReview(page);
 
   // One email for the Owner and one for the Manager; none for Staff or anyone else.
-  const ownerMail = await waitForMail(USERS.owner);
+  const link = await ownerReviewLink();
   await waitForMail(MANAGER);
   expect(await subjectsFor(USERS.owner)).toHaveLength(1);
   expect(await subjectsFor(MANAGER)).toHaveLength(1);
   expect(await subjectsFor(USERS.staff)).toHaveLength(0);
   expect(await mailCount()).toBe(2);
-  const link = /https:\/\/[^\s"<>]+\/r\/[^\s"<>]+\/reviews\/[^\s"<>]+/.exec(ownerMail.text)?.[0];
-  expect(link, "the review link in the email").toBeTruthy();
-  expect(link).toContain(APP_ORIGIN);
 
-  // The Owner opens the link, signs in, approves Idli and asks for changes on Vada.
-  await page.goto(link ?? "");
+  // The Owner opens the link signed out, signs in, lands on the review, approves Idli and asks
+  // for changes on Vada.
+  await page.goto(link);
   await expect(page.getByRole("heading", { name: en["auth.login.title"] })).toBeVisible();
   await page.getByLabel(en["auth.email.label"]).fill(USERS.owner);
   await page.getByLabel(en["auth.password.label"]).fill("CHANGE_ME_E2E_PASSWORD");
   await page.getByRole("button", { name: en["auth.login.submit"] }).click();
-  // Known limit: the link does not survive login. The login lands on the home page (AuthGate
-  // has no return path; raised with the founder), which shows the waiting review, so the
-  // journey opens the link again. The fixme test below states the expected behaviour.
-  await expectHome(page, "restaurant");
-  await expect(page.getByRole("link", { name: "Reviews (2 waiting)" }).last()).toBeVisible();
-  await page.goto(link ?? "");
+  await expect(page).toHaveURL(link);
   await expect(page.getByRole("button", { name: "Approve: Idli" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Request changes: Vada" })).toBeVisible();
   await expectAccessible(page);
@@ -299,13 +307,11 @@ test("offer on a price entry", async ({ page }) => {
   expect(approvalsOf("Masala Dosa")).toHaveLength(1);
 });
 
-// Expected behaviour, not built yet: the emailed review link opened signed out, then login,
-// lands on that review. AuthGate keeps no return path today (see the comment in the first
-// journey), so this stays fixme until it does.
-test.fixme("the review link survives login", async ({ page }) => {
-  // Setup as in the first journey: a sent review request with the item "Idli"; `link` is the
-  // review link of the Owner's email.
-  const link = "";
+// The emailed review link, opened signed out, survives login: the Owner lands on that review.
+test("the review link survives login", async ({ page }) => {
+  await sendBreakfastReview(page);
+  const link = await ownerReviewLink();
+  // The Owner has no session at the restaurant app: the admin session is a separate cookie.
   await page.goto(link);
   await expect(page.getByRole("heading", { name: en["auth.login.title"] })).toBeVisible();
   await page.getByLabel(en["auth.email.label"]).fill(USERS.owner);
@@ -313,4 +319,5 @@ test.fixme("the review link survives login", async ({ page }) => {
   await page.getByRole("button", { name: en["auth.login.submit"] }).click();
   await expect(page).toHaveURL(link);
   await expect(page.getByRole("button", { name: "Approve: Idli" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve: Vada" })).toBeVisible();
 });
