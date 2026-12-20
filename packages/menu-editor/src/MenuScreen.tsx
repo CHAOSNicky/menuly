@@ -5,6 +5,7 @@ import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { Field, useAuth } from "@menuly/auth-ui";
 import { PriceLine } from "./PriceLine";
+import { StateBadge } from "./StateBadge";
 import { menuApi } from "./menuApi";
 import type { MenuApiKind, MenuCategory } from "./menuApi";
 import { useCan } from "./access";
@@ -305,7 +306,7 @@ function CategorySection({
               {item.visibility === "hidden" ? (
                 <span className="menu-badge">{t("menu.item.hidden")}</span>
               ) : null}
-              {item.draft ? <span className="menu-badge">{t("menu.item.draft")}</span> : null}
+              <StateBadge item={item} />
             </li>
           );
         })}
