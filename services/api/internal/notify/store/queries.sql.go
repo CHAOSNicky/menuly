@@ -56,24 +56,35 @@ const changesRequestedEmailTarget = `-- name: ChangesRequestedEmailTarget :one
 SELECT v.state, v.item_id, r.display_name, u.email, u.kind, u.status,
        EXISTS (
          SELECT 1 FROM restaurant_memberships m
+         JOIN role_capabilities rc ON rc.role_id = m.role_id
          WHERE m.restaurant_id = v.restaurant_id AND m.user_id = u.id AND m.status = 'active'
+           AND rc.capability = $1::text
        )::boolean AS member,
-       EXISTS (
-         SELECT 1 FROM internal_role_assignments ira
-         JOIN role_capabilities rc ON rc.role_id = ira.role_id
-         WHERE ira.user_id = u.id AND rc.capability = $1::text
+       (EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = $2::text)
+        AND EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = $3::text)
+        AND ((SELECT internal_access_mode FROM platform_settings) = 'all_restaurants'
+             OR EXISTS (SELECT 1 FROM internal_restaurant_assignments a
+                        WHERE a.user_id = u.id AND a.restaurant_id = v.restaurant_id))
        )::boolean AS can_edit
 FROM menu_item_revisions v
 JOIN restaurants r ON r.id = v.restaurant_id
-JOIN users u ON u.id = $2
-WHERE v.restaurant_id = $3 AND v.id = $4
+JOIN users u ON u.id = $4
+WHERE v.restaurant_id = $5 AND v.id = $6
 `
 
 type ChangesRequestedEmailTargetParams struct {
-	Capability   string
-	UserID       uuid.UUID
-	RestaurantID uuid.UUID
-	ID           uuid.UUID
+	RestaurantCapability string
+	InternalCapability   string
+	AccessCapability     string
+	UserID               uuid.UUID
+	RestaurantID         uuid.UUID
+	ID                   uuid.UUID
 }
 
 type ChangesRequestedEmailTargetRow struct {
@@ -88,12 +99,17 @@ type ChangesRequestedEmailTargetRow struct {
 }
 
 // The revision of a changes-requested email with its item, the restaurant's
-// name and the user. member is true for a user with an active membership of
-// the restaurant; can_edit for a user holding a role with the capability
-// (restaurants.draft.edit).
+// name and the user. member is true for a restaurant user with an active
+// membership whose role holds restaurant_capability (content.draft.edit);
+// can_edit for an internal user who holds internal_capability
+// (restaurants.draft.edit) and access_capability (restaurants.access_all) and
+// sees the restaurant under the access mode (D-08: every restaurant, or the
+// restaurants assigned to them), as the admin routes require.
 func (q *Queries) ChangesRequestedEmailTarget(ctx context.Context, arg ChangesRequestedEmailTargetParams) (ChangesRequestedEmailTargetRow, error) {
 	row := q.db.QueryRow(ctx, changesRequestedEmailTarget,
-		arg.Capability,
+		arg.RestaurantCapability,
+		arg.InternalCapability,
+		arg.AccessCapability,
 		arg.UserID,
 		arg.RestaurantID,
 		arg.ID,

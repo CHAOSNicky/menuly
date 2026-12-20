@@ -369,3 +369,37 @@ func TestReviewEmailJobUniqueByArgs(t *testing.T) {
 		t.Errorf("a rolled-back send left %d jobs", n)
 	}
 }
+
+// TestChangesRequestedEmailFollowsAccess (review finding R7): the email goes
+// only to an editor who can still open the item: a restaurant user whose role
+// holds content.draft.edit (not one moved to Staff), an internal user who holds
+// restaurants.draft.edit and sees the restaurant under the access mode (D-08:
+// assigned to it when the mode is assigned_restaurants).
+func TestChangesRequestedEmailFollowsAccess(t *testing.T) {
+	r := newRvEnv(t)
+	manager := r.member("manager@example.com", "manager", "active")
+	staff := r.member("staff@example.com", "staff", "active") // a Manager who was moved to Staff
+	assigned := r.user("assigned@example.com", "internal", "active", "en")
+	unassigned := r.user("unassigned@example.com", "internal", "active", "en")
+	for _, u := range []uuid.UUID{assigned, unassigned} {
+		r.exec(`INSERT INTO internal_role_assignments (user_id, role_id) VALUES ($1, $2)`, u, r.roles["menuly_admin"])
+	}
+	r.exec(`INSERT INTO internal_restaurant_assignments (user_id, restaurant_id) VALUES ($1, $2)`, assigned, r.rid)
+	r.exec(`UPDATE platform_settings SET internal_access_mode = 'assigned_restaurants'`)
+	r.revision("changes_requested", manager, staff, assigned, unassigned)
+	if err := r.tenantTx(manager, func(tx pgx.Tx) error {
+		return r.queue.ChangesRequested(r.t.Context(), tx, r.rid, r.rev, []uuid.UUID{manager, staff, assigned, unassigned})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.runChangesJobs()
+	got := r.recipients(r.sender.all())
+	_, toManager := got["manager@example.com"]
+	_, toAssigned := got["assigned@example.com"]
+	if len(got) != 2 || !toManager || !toAssigned {
+		t.Errorf("sent to %v; want the Manager and the assigned team member only", got)
+	}
+	if !strings.Contains(r.logs.String(), "not_a_member") || !strings.Contains(r.logs.String(), "not_an_editor") {
+		t.Errorf("no skip reasons in the log:\n%s", r.logs.String())
+	}
+}

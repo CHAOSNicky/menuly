@@ -181,8 +181,10 @@ func (w *ReviewEmailWorker) Work(ctx context.Context, job *river.Job[ReviewEmail
 
 // ChangesRequestedEmailWorker runs notify.changes_requested_email. It sends
 // the link of the item only while the revision is still changes_requested and
-// the user is active: a restaurant user a member of the restaurant, an internal
-// user still holding a role with restaurants.draft.edit.
+// the user is active and can still open the item: a restaurant user whose role
+// in the restaurant holds content.draft.edit, an internal user holding
+// restaurants.draft.edit and restaurants.access_all who sees the restaurant
+// under the access mode (D-08).
 type ChangesRequestedEmailWorker struct {
 	river.WorkerDefaults[ChangesRequestedEmailArgs]
 	ReviewMailer
@@ -196,7 +198,8 @@ func (w *ChangesRequestedEmailWorker) Work(ctx context.Context, job *river.Job[C
 	}
 	return w.run(ctx, ChangesRequestedEmailKind, a.UserID, func(ctx context.Context, tx pgx.Tx) (Message, string, string, error) {
 		t, err := store.New(tx).ChangesRequestedEmailTarget(ctx, store.ChangesRequestedEmailTargetParams{
-			RestaurantID: a.RestaurantID, ID: a.RevisionID, UserID: a.UserID, Capability: string(authz.RestaurantsDraftEdit)})
+			RestaurantID: a.RestaurantID, ID: a.RevisionID, UserID: a.UserID, RestaurantCapability: string(authz.ContentDraftEdit),
+			InternalCapability: string(authz.RestaurantsDraftEdit), AccessCapability: string(authz.RestaurantsAccessAll)})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return Message{}, "", "unknown_revision", nil
