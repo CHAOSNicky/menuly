@@ -38,12 +38,18 @@ WHERE rr.restaurant_id = @restaurant_id AND rr.id = @id;
 -- name: ChangesRequestedEmailTarget :one
 -- The revision of a changes-requested email with its item, the restaurant's
 -- name and the user. member is true for a user with an active membership of
--- the restaurant.
+-- the restaurant; can_edit for a user holding a role with the capability
+-- (restaurants.draft.edit).
 SELECT v.state, v.item_id, r.display_name, u.email, u.kind, u.status,
        EXISTS (
          SELECT 1 FROM restaurant_memberships m
          WHERE m.restaurant_id = v.restaurant_id AND m.user_id = u.id AND m.status = 'active'
-       )::boolean AS member
+       )::boolean AS member,
+       EXISTS (
+         SELECT 1 FROM internal_role_assignments ira
+         JOIN role_capabilities rc ON rc.role_id = ira.role_id
+         WHERE ira.user_id = u.id AND rc.capability = @capability::text
+       )::boolean AS can_edit
 FROM menu_item_revisions v
 JOIN restaurants r ON r.id = v.restaurant_id
 JOIN users u ON u.id = @user_id

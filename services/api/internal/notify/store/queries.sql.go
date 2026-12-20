@@ -57,14 +57,20 @@ SELECT v.state, v.item_id, r.display_name, u.email, u.kind, u.status,
        EXISTS (
          SELECT 1 FROM restaurant_memberships m
          WHERE m.restaurant_id = v.restaurant_id AND m.user_id = u.id AND m.status = 'active'
-       )::boolean AS member
+       )::boolean AS member,
+       EXISTS (
+         SELECT 1 FROM internal_role_assignments ira
+         JOIN role_capabilities rc ON rc.role_id = ira.role_id
+         WHERE ira.user_id = u.id AND rc.capability = $1::text
+       )::boolean AS can_edit
 FROM menu_item_revisions v
 JOIN restaurants r ON r.id = v.restaurant_id
-JOIN users u ON u.id = $1
-WHERE v.restaurant_id = $2 AND v.id = $3
+JOIN users u ON u.id = $2
+WHERE v.restaurant_id = $3 AND v.id = $4
 `
 
 type ChangesRequestedEmailTargetParams struct {
+	Capability   string
 	UserID       uuid.UUID
 	RestaurantID uuid.UUID
 	ID           uuid.UUID
@@ -78,13 +84,20 @@ type ChangesRequestedEmailTargetRow struct {
 	Kind        string
 	Status      string
 	Member      bool
+	CanEdit     bool
 }
 
 // The revision of a changes-requested email with its item, the restaurant's
 // name and the user. member is true for a user with an active membership of
-// the restaurant.
+// the restaurant; can_edit for a user holding a role with the capability
+// (restaurants.draft.edit).
 func (q *Queries) ChangesRequestedEmailTarget(ctx context.Context, arg ChangesRequestedEmailTargetParams) (ChangesRequestedEmailTargetRow, error) {
-	row := q.db.QueryRow(ctx, changesRequestedEmailTarget, arg.UserID, arg.RestaurantID, arg.ID)
+	row := q.db.QueryRow(ctx, changesRequestedEmailTarget,
+		arg.Capability,
+		arg.UserID,
+		arg.RestaurantID,
+		arg.ID,
+	)
 	var i ChangesRequestedEmailTargetRow
 	err := row.Scan(
 		&i.State,
@@ -94,6 +107,7 @@ func (q *Queries) ChangesRequestedEmailTarget(ctx context.Context, arg ChangesRe
 		&i.Kind,
 		&i.Status,
 		&i.Member,
+		&i.CanEdit,
 	)
 	return i, err
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
+	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx/openapitest"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
@@ -269,6 +270,24 @@ func TestAPIRoutesFailsWithoutAuthEmailQueue(t *testing.T) {
 	orig := newAuthEmailQueue
 	t.Cleanup(func() { newAuthEmailQueue = orig })
 	newAuthEmailQueue = func(*pgxpool.Pool) (identity.EnqueueAuthEmail, error) { return nil, queueErr }
+	_, err := APIRoutes(Deps{
+		Config: config.Config{Env: config.EnvTest, Domain: "menuly.co.in"},
+		Pools:  &db.Pools{Tenant: &pgxpool.Pool{}},
+		Logger: discard,
+	})
+	if !errors.Is(err, queueErr) {
+		t.Fatalf("APIRoutes returned %v, want %v", err, queueErr)
+	}
+}
+
+// A review email queue that cannot be built stops the route table too: the
+// review and decision routes would otherwise commit without emailing anyone.
+func TestAPIRoutesFailsWithoutReviewQueue(t *testing.T) {
+	queueErr := errors.New("river client refused")
+	origAuth, origReview := newAuthEmailQueue, newReviewQueue
+	t.Cleanup(func() { newAuthEmailQueue, newReviewQueue = origAuth, origReview })
+	newAuthEmailQueue = func(*pgxpool.Pool) (identity.EnqueueAuthEmail, error) { return nil, nil }
+	newReviewQueue = func(*pgxpool.Pool) (content.Notifier, error) { return nil, queueErr }
 	_, err := APIRoutes(Deps{
 		Config: config.Config{Env: config.EnvTest, Domain: "menuly.co.in"},
 		Pools:  &db.Pools{Tenant: &pgxpool.Pool{}},

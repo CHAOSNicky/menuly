@@ -36,56 +36,31 @@ func (x *hx) jobUsers(kind string) map[uuid.UUID]int {
 	return out
 }
 
-// TestReviewEmailsEndToEnd runs the real routes with the enqueuing notifier:
-// sending a request enqueues one email per Owner and active Manager (not Staff,
-// not a removed Manager); a stale send enqueues nothing; a decider who is also
-// an editor of the revision is left out of the changes-requested emails; the
-// workers then send to exactly those users.
-func TestReviewEmailsEndToEnd(t *testing.T) {
-	x := newHxWith(t, func(x *hx) content.Notifier {
+// newEmailHx is the HTTP fixture with the real enqueuing notifier.
+func newEmailHx(t *testing.T) *hx {
+	t.Helper()
+	return newHxWith(t, func(x *hx) content.Notifier {
 		q, err := notify.NewReviewQueue(x.d.Pools.Tenant)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return q
 	})
-	_, rev := x.revisionOf(x.a, x.manager, false, plain, content.StateAwaitingApproval)
-	f := &rvFx{apFx: x.apFx, support: x.support}
-	req := f.mustCreate("Lunch menu", rev.ID)
-	admin := x.adminClient(x.admin)
-	path := rrPath(x.a, true, "/"+req.ID.String()+"/send")
+}
 
-	hxExpect(t, "stale send", x.send(admin, http.MethodPost, path, map[string]any{"version": req.Version + 5}), http.StatusConflict, "version_conflict")
-	if n := len(x.jobUsers(notify.ReviewEmailKind)); n != 0 {
-		t.Fatalf("a refused send enqueued %d jobs", n)
-	}
-	hxExpect(t, "send", x.send(admin, http.MethodPost, path, map[string]any{"version": req.Version}), http.StatusNoContent, "")
-	got := x.jobUsers(notify.ReviewEmailKind)
-	if len(got) != 2 || got[x.owner] != 1 || got[x.manager] != 1 {
-		t.Fatalf("review email jobs %v: want the Owner and the Manager once each (Staff %s, removed %s)", got, x.other, x.removed)
-	}
-
-	// The Owner also edited the revision: when the Owner sends it back, only the
-	// Manager is emailed.
-	x.exec(`SET session_replication_role = replica`) // the editors of a submitted revision are immutable
-	x.exec(`UPDATE menu_item_revisions SET editors = $2 WHERE id = $1`, rev.ID, []uuid.UUID{x.manager, x.owner})
-	x.exec(`SET session_replication_role = DEFAULT`)
-	hxExpect(t, "request changes", x.send(x.restaurantClient(x.owner), http.MethodPost, hxApp(x.a, "/revisions/"+rev.ID.String()+"/request-changes"),
-		map[string]any{"content_sha256": hex(rev.SHA256), "comment": "Please add the portion size."}), http.StatusNoContent, "")
-	got = x.jobUsers(notify.ChangesRequestedEmailKind)
-	if len(got) != 1 || got[x.manager] != 1 {
-		t.Fatalf("changes requested jobs %v: want the Manager only, not the decider", got)
-	}
-
-	// The workers send to those users.
+// runEmailJobs works every queued review email job with the real workers and
+// returns what they sent.
+func (x *hx) runEmailJobs() []notify.Message {
+	x.t.Helper()
 	sender := &recorder{}
 	log := logging.New(x.logs, "test", "v1")
 	ctx := audit.WithSource(context.Background(), "worker")
-	rw := &notify.ReviewEmailWorker{Pool: x.d.Pools.Platform, Sender: sender, Domain: hxDomain, Logger: log}
-	cw := &notify.ChangesRequestedEmailWorker{Pool: x.d.Pools.Platform, Sender: sender, Domain: hxDomain, Logger: log}
+	mailer := notify.ReviewMailer{Pool: x.d.Pools.Platform, Sender: sender, Domain: hxDomain, Logger: log}
+	rw := &notify.ReviewEmailWorker{ReviewMailer: mailer}
+	cw := &notify.ChangesRequestedEmailWorker{ReviewMailer: mailer}
 	rows, err := x.d.Admin.Query(ctx, `SELECT kind, args FROM river.river_job ORDER BY id`)
 	if err != nil {
-		t.Fatal(err)
+		x.t.Fatal(err)
 	}
 	type job struct {
 		kind string
@@ -95,7 +70,7 @@ func TestReviewEmailsEndToEnd(t *testing.T) {
 	for rows.Next() {
 		var j job
 		if err := rows.Scan(&j.kind, &j.args); err != nil {
-			t.Fatal(err)
+			x.t.Fatal(err)
 		}
 		jobs = append(jobs, j)
 	}
@@ -113,21 +88,82 @@ func TestReviewEmailsEndToEnd(t *testing.T) {
 			err = cw.Work(ctx, &river.Job[notify.ChangesRequestedEmailArgs]{JobRow: row, Args: a})
 		}
 		if err != nil {
-			t.Fatalf("%s: %v", j.kind, err)
+			x.t.Fatalf("%s: %v", j.kind, err)
 		}
 	}
-	// The request was sent and the revision then decided: the Owner and the
-	// Manager get the review email only while the request is sent_to_owner, and
-	// the request-changes decision closed it, so the worker skips them.
-	if n := len(sender.msgs); n != 1 {
-		t.Fatalf("sent %d emails: %v", n, sender.msgs)
+	return sender.msgs
+}
+
+func (x *hx) emailOf(u uuid.UUID) string {
+	x.t.Helper()
+	var e string
+	if err := x.d.Admin.QueryRow(context.Background(), `SELECT email FROM users WHERE id = $1`, u).Scan(&e); err != nil {
+		x.t.Fatal(err)
 	}
-	var managerEmail string
-	if err := x.d.Admin.QueryRow(ctx, `SELECT email FROM users WHERE id = $1`, x.manager).Scan(&managerEmail); err != nil {
-		t.Fatal(err)
+	return e
+}
+
+// TestReviewEmailsEndToEnd runs the real routes with the enqueuing notifier:
+// sending a request enqueues one email per Owner and active Manager (not Staff,
+// not a removed Manager); a stale send enqueues nothing; the workers send to
+// exactly those two users, with no item content.
+func TestReviewEmailsEndToEnd(t *testing.T) {
+	x := newEmailHx(t)
+	_, rev := x.revisionOf(x.a, x.manager, false, plain, content.StateAwaitingApproval)
+	f := &rvFx{apFx: x.apFx, support: x.support}
+	req := f.mustCreate("Lunch menu", rev.ID)
+	admin := x.adminClient(x.admin)
+	path := rrPath(x.a, true, "/"+req.ID.String()+"/send")
+
+	hxExpect(t, "stale send", x.send(admin, http.MethodPost, path, map[string]any{"version": req.Version + 5}), http.StatusConflict, "version_conflict")
+	if n := len(x.jobUsers(notify.ReviewEmailKind)); n != 0 {
+		t.Fatalf("a refused send enqueued %d jobs", n)
 	}
-	if m := sender.msgs[0]; m.To != managerEmail || !strings.Contains(m.Subject, "changes requested") {
-		t.Errorf("message %+v", m)
+	hxExpect(t, "send", x.send(admin, http.MethodPost, path, map[string]any{"version": req.Version}), http.StatusNoContent, "")
+	got := x.jobUsers(notify.ReviewEmailKind)
+	if len(got) != 2 || got[x.owner] != 1 || got[x.manager] != 1 {
+		t.Fatalf("review email jobs %v: want the Owner and the Manager once each (Staff %s, removed %s)", got, x.other, x.removed)
+	}
+	msgs := x.runEmailJobs()
+	if len(msgs) != 2 {
+		t.Fatalf("sent %d emails: %v", len(msgs), msgs)
+	}
+	to := map[string]bool{}
+	for _, m := range msgs {
+		to[m.To] = true
+		if strings.Contains(m.Subject+m.Text, plain.NameEN) {
+			t.Errorf("the email carries the item name:\n%s", m.Text)
+		}
+	}
+	if !to[x.emailOf(x.owner)] || !to[x.emailOf(x.manager)] {
+		t.Errorf("sent to %v", to)
+	}
+}
+
+// TestChangesRequestedEmailToEditors: the Owner, who also edited the revision,
+// requests changes: only the other editor (the Manager) is emailed, the decider
+// is not, and the email names no item content.
+func TestChangesRequestedEmailToEditors(t *testing.T) {
+	x := newEmailHx(t)
+	_, rev := x.revisionOf(x.a, x.manager, false, plain, content.StateAwaitingApproval)
+	// The editors of a submitted revision are immutable; the Owner is added with
+	// the triggers off because a real save by the Owner would also change the
+	// revision's state and content, which this test is not about.
+	x.exec(`SET session_replication_role = replica`)
+	x.exec(`UPDATE menu_item_revisions SET editors = $2 WHERE id = $1`, rev.ID, []uuid.UUID{x.manager, x.owner})
+	x.exec(`SET session_replication_role = DEFAULT`)
+	hxExpect(t, "request changes", x.send(x.restaurantClient(x.owner), http.MethodPost, hxApp(x.a, "/revisions/"+rev.ID.String()+"/request-changes"),
+		map[string]any{"content_sha256": hex(rev.SHA256), "comment": "Please add the portion size."}), http.StatusNoContent, "")
+	got := x.jobUsers(notify.ChangesRequestedEmailKind)
+	if len(got) != 1 || got[x.manager] != 1 {
+		t.Fatalf("changes requested jobs %v: want the Manager only, not the decider", got)
+	}
+	msgs := x.runEmailJobs()
+	if len(msgs) != 1 || msgs[0].To != x.emailOf(x.manager) || !strings.Contains(msgs[0].Subject, "changes requested") {
+		t.Fatalf("messages %+v", msgs)
+	}
+	if strings.Contains(msgs[0].Subject+msgs[0].Text, plain.NameEN) {
+		t.Errorf("the email carries the item name:\n%s", msgs[0].Text)
 	}
 }
 

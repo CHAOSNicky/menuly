@@ -95,9 +95,9 @@ func (q *ReviewQueue) ChangesRequested(ctx context.Context, tx pgx.Tx, rid, rev 
 	return nil
 }
 
-// reviewMailer is what both workers share: the platform pool, the sender and
-// the origins of the links.
-type reviewMailer struct {
+// ReviewMailer is what both review email workers share: the platform pool, the
+// sender and the origins of the links.
+type ReviewMailer struct {
 	Pool       *pgxpool.Pool // app_platform
 	Sender     Sender
 	Domain     string // MENULY_DOMAIN
@@ -110,7 +110,7 @@ type reviewMailer struct {
 type prepare func(ctx context.Context, tx pgx.Tx) (msg Message, template, skip string, err error)
 
 // run prepares, sends and records one email to user.
-func (m *reviewMailer) run(ctx context.Context, kind string, user uuid.UUID, p prepare) error {
+func (m *ReviewMailer) run(ctx context.Context, kind string, user uuid.UUID, p prepare) error {
 	log := m.Logger.With(slog.String("kind", kind), slog.String("user_id", user.String()))
 	var (
 		msg      Message
@@ -149,11 +149,7 @@ func (m *reviewMailer) run(ctx context.Context, kind string, user uuid.UUID, p p
 // an active Owner or Manager of the restaurant; otherwise it skips.
 type ReviewEmailWorker struct {
 	river.WorkerDefaults[ReviewEmailArgs]
-	Pool       *pgxpool.Pool // app_platform
-	Sender     Sender
-	Domain     string // MENULY_DOMAIN
-	OriginPort string // MENULY_ORIGIN_PORT (local only)
-	Logger     *slog.Logger
+	ReviewMailer
 }
 
 // Work sends the email of the job's request to the job's user.
@@ -162,8 +158,7 @@ func (w *ReviewEmailWorker) Work(ctx context.Context, job *river.Job[ReviewEmail
 	if a.RestaurantID == uuid.Nil || a.ReviewRequestID == uuid.Nil || a.UserID == uuid.Nil {
 		return river.JobCancel(jobs.Coded("invalid_args", errors.New("restaurant_id, review_request_id or user_id is missing")))
 	}
-	m := reviewMailer{Pool: w.Pool, Sender: w.Sender, Domain: w.Domain, OriginPort: w.OriginPort, Logger: w.Logger}
-	return m.run(ctx, ReviewEmailKind, a.UserID, func(ctx context.Context, tx pgx.Tx) (Message, string, string, error) {
+	return w.run(ctx, ReviewEmailKind, a.UserID, func(ctx context.Context, tx pgx.Tx) (Message, string, string, error) {
 		t, err := store.New(tx).ReviewEmailTarget(ctx, store.ReviewEmailTargetParams{
 			RestaurantID: a.RestaurantID, ID: a.ReviewRequestID, UserID: a.UserID, Capability: string(authz.ContentApprove)})
 		switch {
@@ -186,14 +181,11 @@ func (w *ReviewEmailWorker) Work(ctx context.Context, job *river.Job[ReviewEmail
 
 // ChangesRequestedEmailWorker runs notify.changes_requested_email. It sends
 // the link of the item only while the revision is still changes_requested and
-// the user is active, and for a restaurant user a member of the restaurant.
+// the user is active: a restaurant user a member of the restaurant, an internal
+// user still holding a role with restaurants.draft.edit.
 type ChangesRequestedEmailWorker struct {
 	river.WorkerDefaults[ChangesRequestedEmailArgs]
-	Pool       *pgxpool.Pool // app_platform
-	Sender     Sender
-	Domain     string // MENULY_DOMAIN
-	OriginPort string // MENULY_ORIGIN_PORT (local only)
-	Logger     *slog.Logger
+	ReviewMailer
 }
 
 // Work sends the email of the job's revision to the job's user.
@@ -202,10 +194,9 @@ func (w *ChangesRequestedEmailWorker) Work(ctx context.Context, job *river.Job[C
 	if a.RestaurantID == uuid.Nil || a.RevisionID == uuid.Nil || a.UserID == uuid.Nil {
 		return river.JobCancel(jobs.Coded("invalid_args", errors.New("restaurant_id, revision_id or user_id is missing")))
 	}
-	m := reviewMailer{Pool: w.Pool, Sender: w.Sender, Domain: w.Domain, OriginPort: w.OriginPort, Logger: w.Logger}
-	return m.run(ctx, ChangesRequestedEmailKind, a.UserID, func(ctx context.Context, tx pgx.Tx) (Message, string, string, error) {
+	return w.run(ctx, ChangesRequestedEmailKind, a.UserID, func(ctx context.Context, tx pgx.Tx) (Message, string, string, error) {
 		t, err := store.New(tx).ChangesRequestedEmailTarget(ctx, store.ChangesRequestedEmailTargetParams{
-			RestaurantID: a.RestaurantID, ID: a.RevisionID, UserID: a.UserID})
+			RestaurantID: a.RestaurantID, ID: a.RevisionID, UserID: a.UserID, Capability: string(authz.RestaurantsDraftEdit)})
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return Message{}, "", "unknown_revision", nil
@@ -217,6 +208,8 @@ func (w *ChangesRequestedEmailWorker) Work(ctx context.Context, job *river.Job[C
 			return Message{}, "", "user_not_active", nil
 		case t.Kind == "restaurant" && !t.Member:
 			return Message{}, "", "not_a_member", nil
+		case t.Kind == "internal" && !t.CanEdit:
+			return Message{}, "", "not_an_editor", nil
 		}
 		rid, iid := a.RestaurantID.String(), t.ItemID.String()
 		var link string

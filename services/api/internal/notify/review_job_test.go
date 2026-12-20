@@ -62,8 +62,8 @@ func newRvEnv(t *testing.T) *rvEnv {
 		t.Fatal(err)
 	}
 	log := logging.New(e.logs, "test", "v1")
-	r.review = &notify.ReviewEmailWorker{Pool: e.d.Pools.Platform, Sender: e.sender, Domain: domain, Logger: log}
-	r.changes = &notify.ChangesRequestedEmailWorker{Pool: e.d.Pools.Platform, Sender: e.sender, Domain: domain, Logger: log}
+	r.review = &notify.ReviewEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: e.d.Pools.Platform, Sender: e.sender, Domain: domain, Logger: log}}
+	r.changes = &notify.ChangesRequestedEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: e.d.Pools.Platform, Sender: e.sender, Domain: domain, Logger: log}}
 
 	e.exec(`INSERT INTO restaurants (id, slug, display_name) VALUES ($1, 'bistro-a', 'Bistro A')`, r.rid)
 	menu, cat := uuid.New(), uuid.New()
@@ -166,6 +166,7 @@ func TestReviewEmailSentToOwnerAndManagers(t *testing.T) {
 	staff := r.member("staff@example.com", "staff", "active")
 	removed := r.member("removed@example.com", "manager", "removed")
 	r.request("sent_to_owner")
+	r.revision("awaiting_approval")
 	// The API enqueues the recipients it computed; the worker checks them again,
 	// so Staff and a removed Manager get nothing even when named.
 	if err := r.tenantTx(owner, func(tx pgx.Tx) error {
@@ -184,6 +185,11 @@ func TestReviewEmailSentToOwnerAndManagers(t *testing.T) {
 	}
 	if !strings.Contains(m.Subject, "Bistro A") {
 		t.Errorf("subject %q", m.Subject)
+	}
+	for _, sent := range r.sender.all() { // D-103: no item content
+		if strings.Contains(sent.Subject+sent.Text, "Secret Special Dish") {
+			t.Errorf("the email carries an item name:\n%s\n%s", sent.Subject, sent.Text)
+		}
 	}
 	if want := "https://app." + domain + "/r/" + r.rid.String() + "/reviews/" + r.req.String(); !strings.Contains(m.Text, want) {
 		t.Errorf("body has no link %s:\n%s", want, m.Text)
@@ -242,8 +248,11 @@ func TestChangesRequestedEmailToEditors(t *testing.T) {
 	if err := r.d.Admin.QueryRow(r.t.Context(), `SELECT created_by FROM menu_item_revisions WHERE id = $1`, r.rev).Scan(&teamEditor); err != nil {
 		t.Fatal(err)
 	}
+	r.exec(`INSERT INTO internal_role_assignments (user_id, role_id) VALUES ($1, $2)`, teamEditor, r.roles["menuly_admin"])
+	// An active internal editor whose roles were all removed no longer qualifies.
+	noRole := r.user("norole@example.com", "internal", "active", "en")
 	if err := r.tenantTx(manager, func(tx pgx.Tx) error {
-		return r.queue.ChangesRequested(r.t.Context(), tx, r.rid, r.rev, []uuid.UUID{manager, teamEditor, left, disabled})
+		return r.queue.ChangesRequested(r.t.Context(), tx, r.rid, r.rev, []uuid.UUID{manager, teamEditor, noRole, left, disabled})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -251,6 +260,9 @@ func TestChangesRequestedEmailToEditors(t *testing.T) {
 	got := r.recipients(r.sender.all())
 	if len(r.sender.all()) != 2 {
 		t.Fatalf("sent to %v", got)
+	}
+	if _, ok := got["norole@example.com"]; ok || !strings.Contains(r.logs.String(), "not_an_editor") {
+		t.Errorf("an internal editor without a role was emailed or no reason was logged:\n%s", r.logs.String())
 	}
 	item := r.item.String()
 	if m := got["manager@example.com"]; !strings.Contains(m.Text, "https://app."+domain+"/r/"+r.rid.String()+"/menu/items/"+item) {
