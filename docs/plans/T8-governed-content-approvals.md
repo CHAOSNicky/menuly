@@ -369,13 +369,74 @@ Follow-up, the founder's decision of 2026-12-20 (login return path): after login
 ## Handoff
 
 - **Goal:** T8 governed content and approvals (doc 06 row T8).
-- **Status:** build round A done (Tasks 1–3), each reviewed and pushed: Task 1 content workflow migration `7886e83`, `bb835c3`; Task 2 content rules `08e8d70`; Task 3 revision workflow service `92309c9`, `276dece`; progress commits `8ab2de4`, `76b1f83`, `a75b03f`. Next: round B, Task 4 (revision workflow endpoints, capability and menu read), not started.
-- **Files changed (round A):** `services/api/migrations/00010_content_workflow.sql`; `services/api/internal/content/` (`content.go`, `evidence.go`, `states.go`, `workflow.go`, `drafts.go`, `queries.sql`, `store/`, tests); `services/api/internal/tenancy/approver.go`, `queries.sql`, `store/`; `services/api/internal/catalog/items.go`, `workflow_test.go`; `services/api/internal/audit/events.go`; `services/api/internal/authz/access_test.go`; the regenerated sqlc `models.go` of every module; `openapi.yaml` (`revision_locked`, offer field names) and `packages/api-client/src/schema.d.ts`; docs 02, 03, 04, 05, 07 (D-108 to D-110), 09; `.prettierignore` (`.superpowers/`).
-- **Decisions made:** the founder's D-108, D-109 and D-110 are in the register. Calls made in the build (record here; the founder may override): the database triggers `revision_offer_immutable` and `approved_revision_rule` lock rows `FOR SHARE`, so every path that changes a revision's state or moves the approved pointer locks the item `FOR UPDATE` first; `app_tenant` has no UPDATE on offer rows (a save deletes and re-inserts them); composite foreign keys on `review_targets.approval_id` and `approvals.review_target_id`; `Withdraw` takes the actor; `LockForDecision` locks the requests, then the item; the Jain-friendly and Vegan capability is needed when either flag differs from the approved revision (Global Constraints wording); offer errors name rows in the client's order; evidence errors are `evidence.*` fields; `review.changes_requested` carries `on_behalf`, `evidence_method` and `agreed_by_user_id`.
-- **Questions for the founder:** none open.
-- **Commands and tests run:** with `MENULY_TEST_DATABASE_URL` set (local PostgreSQL 16, database tests ran, no skips): the Task 1 migration tests and two concurrency tests, RED then GREEN; `make migrate` (10 migrations) and `make rlscheck` on a fresh database, `schema "public" OK`; `go test -race -v` on content, catalog and tenancy, 175 passed; `FuzzValidateContent` 15 s and `FuzzValidateEvidenceAndComment` 10 s clean; `make check` exit 0 after each task. Not run: the Playwright journeys (no screen changed yet), CI (GitHub shows no check runs for this branch's commits).
-- **Review results:** a task review after each task (spec compliant, approved) and a scoped re-review of each fix round (approved). Fixed: unlocked trigger reads (Task 1); test gaps, an error dropped by `prefixed`, the `ReviseDraft` error mapping, the order of the `revision_locked` and offer checks (Task 3). Open findings, carried in the Progress table: Task 4 answers 400 when an external approval carries `agreed_by_user_id` and lists the 422 field codes in OpenAPI; Task 5 re-checks pending targets after the item lock, since a request sent while a withdraw or decision waits on that lock is missed by `LockOpenRequestsOf`. Minor, kept: evidence `agreed_at` is not truncated to the second; `DietaryChanged` expects validated content.
-- **Open issues and known limits:** as in the plan phase (an email may be sent twice after a River retry; a fast price update below an offer is not blocked until T11; journeys on Chromium only here). `make check` hit the known menu-editor flake `item.test.tsx` "saves the prices twice in a row" in two of three full runs during Task 1 (passes alone).
-- **Traps found:** the database tests skip silently without `MENULY_TEST_DATABASE_URL` (start PostgreSQL with `pg_ctlcluster 16 main start`, throwaway superuser, nothing committed); a deferred trigger that reads another row needs `FOR SHARE` or two transactions both pass it; with that lock, a transaction that changes a revision without first locking its item can deadlock (`40P01`); `make sqlc` regenerates every module's `models.go` after a migration; after an `openapi.yaml` change run `pnpm api-client:generate` or `make check` fails on `schema.d.ts`; prettier read the git-ignored `.superpowers/` files until it was added to `.prettierignore`.
-- **Lessons:** a candidate `REVIEW.md` line for the founder: "A trigger that checks another row at commit locks that row `FOR SHARE`, and a concurrency test proves it." Not added (rule changes need the founder's approval).
-- **Next action:** `/clear`, `/model opus`, `/effort medium`, `/start T8`; Task 4 runs on a Sonnet 5.5 implementer subagent at `high`.
+- **Status:** build phase done; every task reviewed and pushed:
+  - Tasks 1–3 (round A): `7886e83`, `bb835c3`, `08e8d70`, `92309c9`, `276dece`.
+  - Task 4, revision endpoints, capability and menu read: `6d6f491`, `2c15917`.
+  - Task 5, review requests: `e0f7b69`, `467f561`.
+  - Task 6, review emails: `a260819`, `b3569da`.
+  - Task 7, item form: `6255d66`, `a362c46`.
+  - Task 8, restaurant review screens: `f360ea8`, `beb6ae6`.
+  - Task 9, admin queue and builder: `f5c7216`, `f249ad5`.
+  - Task 10, journeys and documents: `97f8c5a`, `1ce5d2c`.
+  - Login return path follow-up: `5ccd73f`, `3d5918b`.
+  - Progress commits are listed in the table above.
+
+  Next phase: review.
+- **Files changed (round B onward):**
+  - Go: `services/api/internal/content/` (`handlers.go`, `reviews.go`, `reviews_handlers.go`, `contentjson.go`, tests), `catalog/`, `authz/` (`restaurants.own_edit.approve`), `tenancy/` (`review_support.go`, approver lookups), `notify/` (`review_job.go`, two templates), `httpserver/server.go`, `audit/events.go`, `cmd/menuly`.
+  - Migration `00011_review_target_delete.sql`.
+  - API contract: `openapi.yaml` and `packages/api-client/src/schema.d.ts`.
+  - Web: `packages/menu-editor` (offers, approval actions), the new `packages/approvals`, `packages/auth-ui` (`returnPath.ts`, `AuthGate.tsx`, `TOTPEnrolScreen.tsx`), `packages/i18n` (English and Kannada), `apps/restaurant-dashboard` (reviews), `apps/admin-dashboard` (reviews, Detail link).
+  - E2E: `e2e/journeys/approval.spec.ts`, `e2e/lib/db.ts`, `e2e/lib/mail.ts`.
+  - Docs 02, 03, 04, 05, 09.
+- **Decisions made:**
+  - The founder's decision (2026-12-20): the review link survives login, fixed in T8.
+  - Calls made in the build (the Progress rows list them; the founder may override):
+    - Photographer gets 404 on the menu read.
+    - Migration 00011 grants `DELETE` on `review_targets` only for a draft request.
+    - The send race is closed in two halves: `SendReview` locks the items, and the decision paths re-check after the item lock.
+    - The email jobs carry `restaurant_id`.
+    - An admin action "Send to internal review".
+    - Neutral wording on decided items.
+    - The Kannada term ಪರಿಶೀಲನೆ for review.
+    - The assignee field is `assigned_to`.
+    - The return path travels in router state only.
+- **Questions for the founder:** none open. One known limit to accept or schedule, below: send conflicts name no item.
+- **Commands and tests run:**
+  - With `MENULY_TEST_DATABASE_URL` set: `make check` exit 0 after each task. `go test -race -v` on the touched Go packages ran the database tests; the only skip is `TestSMTPToMailpit`, which needs a Mailpit server.
+  - Build-phase end checks on a fresh database: `make migrate` (11 migrations, River, 7 system roles) and `make rlscheck` (`schema "public" OK`).
+  - Journeys on Chromium, desktop and 360 px, with axe:
+    - `approval` 10 passed, including "the review link survives login".
+    - The "Landing pages changed" list passed: `restaurant-invitation`, `restaurant-onboarding`, `password-reset`, `restaurant-optional-totp`, `ui-language`, `menu-entry`, `internal-first-login`.
+    - `quick-update` 2 passed.
+    - auth-ui 102 tests.
+  - Not run: Firefox, WebKit and CI. GitHub shows no check runs for this branch's commits; CI runs on the pull request.
+- **Review results:**
+  - Each task got a task review, and each fix round a scoped re-review; all approved.
+  - The login return path got a security review (three Low findings, all fixed) and a security re-review (approved).
+  - Not run yet: the review phase (`security-reviewer` and `spec-reviewer` on the whole diff), and a whole-branch review.
+  - Minor findings kept for the review phase:
+    - Task 4: the permission matrix checks each route against its own group's roles; the app `postItemRevision` description repeats the offer codes.
+    - Task 5: `UpdateReview` raises `version` for a patch that changes nothing, and each restaurant decision raises it; `TestDecisionsLockItemsInOrder` adds little contention.
+    - Task 8: an unknown 409 on the review screen has no test.
+    - Task 9: one extra read at load chooses between the builder and the review screen.
+    - Login return path: no test of signed in → error → retry → signed out; the `/` branch could also drop a path after a lost session.
+- **Open issues and known limits:**
+  - A send that fails with `target_not_open` or `target_in_open_review` names no item. The builder reloads and asks the admin to check; naming the item needs the problem to carry revision IDs.
+  - The review screens do not show the read-only dashboard state; T11 owns that.
+  - The handler tests of Task 5 and the code of Task 6 were written before their tests. Mutation checks stood in for the failing-first run.
+  - Still as in the plan phase: an email may be sent twice after a River retry, and a fast price update below an offer is not blocked until T11.
+  - Known flakes in `make check`: menu-editor `item.test.tsx` "saves the prices twice in a row", and an auth-ui `window.location.hash` test.
+- **Traps found:**
+  - `/security-review` fails in this checkout, because `origin/HEAD` is not set. Use the `security-reviewer` subagent on a written diff instead.
+  - The e2e environment needs PostgreSQL 16 (`pg_ctlcluster 16 main start`), the three `*.menuly.localhost` hosts in `/etc/hosts`, a Mailpit binary (`E2E_MAILPIT_BIN`), `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromium-1243/…/chrome` (it works, although Playwright expects build 1259), `E2E_BROWSERS=chromium` and a superuser `DATABASE_URL`. A reset container loses the hosts and the cluster.
+  - A review decision is checked against the hash frozen at send, so a 409 after a decision is `target_decided`, never a changed hash.
+  - Every decision raises the request's `version`, so a screen that keeps an old read gets a false `version_conflict`.
+  - The `river_job` tenant policy refuses a job whose args lack `restaurant_id`.
+  - A subagent stopped by a usage limit can be resumed; one stopped by the founder cannot, and needs a new dispatch.
+- **Lessons** (candidates; the founder approves rule changes):
+  1. A `REVIEW.md` line: "A trigger that checks another row at commit locks that row `FOR SHARE`, and a concurrency test proves it" (from round A).
+  2. A `REVIEW.md` line: "A screen that shows a record another actor can change takes its version from its latest read, and a 409 test scripts the conflict the server can really produce" (Tasks 8 and 9).
+  3. A doc 13 §8 check: "Every emailed link is opened signed out in a journey" (the lost review link).
+  4. A plan check: "Every state transition the routes table offers has a screen that triggers it" (Task 7's missing internal-review action).
+- **Next action:** `/clear`, `/model opus`, `/effort high`, `/start T8`: the review phase.
