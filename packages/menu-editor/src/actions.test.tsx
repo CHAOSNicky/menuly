@@ -41,6 +41,7 @@ const MEMBERS = {
       status: "active",
       version: 1,
       created_at: "2026-12-01T00:00:00Z",
+      can_approve: true,
     },
     {
       id: id(702),
@@ -52,6 +53,21 @@ const MEMBERS = {
       status: "active",
       version: 1,
       created_at: "2026-12-01T00:00:00Z",
+      can_approve: true,
+    },
+    {
+      // An active Manager whose account cannot approve (the server says so):
+      // never offered as the person who approved or agreed.
+      id: id(703),
+      user_id: id(803),
+      email: "manager3@example.test",
+      full_name: "Manager Three",
+      role: "manager",
+      is_owner: false,
+      status: "active",
+      version: 1,
+      created_at: "2026-12-01T00:00:00Z",
+      can_approve: false,
     },
   ],
 };
@@ -313,6 +329,7 @@ describe("approval actions on the item form", () => {
     expect(posts(seen)).toHaveLength(0);
     fireEvent.change(screen.getByLabelText("How it was agreed"), { target: { value: "whatsapp" } });
     await screen.findByRole("option", { name: "Manager Two (manager@example.test)" });
+    expect(screen.queryByRole("option", { name: /Manager Three/ })).toBeNull();
     fireEvent.change(screen.getByLabelText("Who agreed"), { target: { value: id(802) } });
     fireEvent.change(screen.getByLabelText("When it was agreed (India time)"), {
       target: { value: "2026-12-20T10:30" },
@@ -352,6 +369,7 @@ describe("approval actions on the item form", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Record external approval" }));
     expect(screen.queryByLabelText("Who agreed")).toBeNull();
     await screen.findByRole("option", { name: "Owner One (owner@example.test)" });
+    expect(screen.queryByRole("option", { name: /Manager Three/ })).toBeNull();
     fireEvent.change(screen.getByLabelText("Who approved"), { target: { value: id(801) } });
     fireEvent.change(screen.getByLabelText("How it was agreed"), { target: { value: "email" } });
     fireEvent.change(screen.getByLabelText("When it was agreed (India time)"), {

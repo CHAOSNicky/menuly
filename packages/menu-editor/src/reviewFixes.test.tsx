@@ -27,6 +27,7 @@ const MEMBERS = {
     status: "active",
     version: 1,
     created_at: "2026-12-01T00:00:00Z",
+    can_approve: true,
   })),
 };
 const awaiting = () => setDraft(menu(), item.dosa, { state: "awaiting_approval" });

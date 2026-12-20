@@ -15,7 +15,12 @@ import type { EvidenceMember, EvidenceValue } from ".";
 
 afterEach(() => cleanup());
 
-const member = (n: number, role: string, status: "active" | "invited"): EvidenceMember => ({
+const member = (
+  n: number,
+  role: string,
+  status: "active" | "invited",
+  canApprove = status === "active" && role !== "staff",
+): EvidenceMember => ({
   id: `00000000-0000-0000-0000-00000000010${n}`,
   user_id: `00000000-0000-0000-0000-00000000020${n}`,
   email: `person${n}@example.test`,
@@ -25,12 +30,15 @@ const member = (n: number, role: string, status: "active" | "invited"): Evidence
   status,
   version: 1,
   created_at: "2026-12-01T00:00:00Z",
+  can_approve: canApprove,
 });
 const MEMBERS = [
   member(1, "owner", "active"),
   member(2, "manager", "active"),
   member(3, "staff", "active"),
   member(4, "manager", "invited"),
+  // An active Manager whose account the server says cannot approve (for example a disabled account).
+  member(5, "manager", "active", false),
 ];
 
 const FILLED: EvidenceValue = {
@@ -140,7 +148,7 @@ describe("toEvidence", () => {
 });
 
 describe("EvidenceFields", () => {
-  it("lists only active Owners and Managers as who agreed, and fills the value", () => {
+  it("lists only active members the server says can approve as who agreed, and fills the value", () => {
     render(<Harness />);
     const by = screen.getByLabelText("Who agreed") as HTMLSelectElement;
     expect(Array.from(by.options).map((o) => o.text)).toEqual([

@@ -506,33 +506,43 @@ func (q *Queries) ListAssignees(ctx context.Context, capability string) ([]ListA
 const listMembers = `-- name: ListMembers :many
 SELECT m.id, m.user_id, u.email,
        (CASE WHEN m.status = 'invited' THEN coalesce(m.invited_name, u.email::text) ELSE u.full_name END)::text AS full_name,
-       ro.key AS role, m.is_owner, m.status, m.version, m.created_at
+       ro.key AS role, m.is_owner, m.status, m.version, m.created_at,
+       (m.status = 'active' AND u.status = 'active' AND EXISTS (
+          SELECT 1 FROM role_capabilities rc WHERE rc.role_id = m.role_id AND rc.capability = $1::text))::boolean AS can_approve
 FROM restaurant_memberships m
 JOIN users u ON u.id = m.user_id
 JOIN roles ro ON ro.id = m.role_id
-WHERE m.restaurant_id = $1 AND m.status <> 'removed'
+WHERE m.restaurant_id = $2 AND m.status <> 'removed'
 ORDER BY m.is_owner DESC, u.full_name, m.id
 `
 
+type ListMembersParams struct {
+	ApproveCapability string
+	RestaurantID      uuid.UUID
+}
+
 type ListMembersRow struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	Email     string
-	FullName  string
-	Role      string
-	IsOwner   bool
-	Status    string
-	Version   int32
-	CreatedAt pgtype.Timestamptz
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	Email      string
+	FullName   string
+	Role       string
+	IsOwner    bool
+	Status     string
+	Version    int32
+	CreatedAt  pgtype.Timestamptz
+	CanApprove bool
 }
 
 // The members of a restaurant that are active or invited. An invited member
 // is listed with the name the inviter typed (invited_name): the user row may
 // belong to an account of another restaurant, whose name this one must not
 // see. Once active, the user's own name is shown. A membership invited before
-// invited_name existed shows the email.
-func (q *Queries) ListMembers(ctx context.Context, restaurantID uuid.UUID) ([]ListMembersRow, error) {
-	rows, err := q.db.Query(ctx, listMembers, restaurantID)
+// invited_name existed shows the email. can_approve is true for an active
+// account with an active membership whose role holds approve_capability
+// (content.approve), as ActiveApprover answers.
+func (q *Queries) ListMembers(ctx context.Context, arg ListMembersParams) ([]ListMembersRow, error) {
+	rows, err := q.db.Query(ctx, listMembers, arg.ApproveCapability, arg.RestaurantID)
 	if err != nil {
 		return nil, err
 	}
@@ -550,6 +560,7 @@ func (q *Queries) ListMembers(ctx context.Context, restaurantID uuid.UUID) ([]Li
 			&i.Status,
 			&i.Version,
 			&i.CreatedAt,
+			&i.CanApprove,
 		); err != nil {
 			return nil, err
 		}

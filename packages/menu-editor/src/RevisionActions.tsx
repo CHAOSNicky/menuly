@@ -285,9 +285,7 @@ export function RevisionActions({
               >
                 <option value="">{t("actions.approver.choose")}</option>
                 {active
-                  .filter(
-                    (m) => m.status === "active" && (m.role === "owner" || m.role === "manager"),
-                  )
+                  .filter((m) => m.status === "active" && m.can_approve)
                   .map((m) => (
                     <option key={m.user_id} value={m.user_id}>
                       {`${m.full_name} (${m.email})`}

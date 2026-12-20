@@ -193,7 +193,9 @@ describe("review screen", () => {
       [DECIDE]: { status: 204 },
     });
     expect(
-      await screen.findByText("Archived: this item was removed from the menu and needs no decision."),
+      await screen.findByText(
+        "Archived: this item was removed from the menu and needs no decision.",
+      ),
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "Approve: Plain Dosa" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Approve all (2)" }));
@@ -342,6 +344,7 @@ describe("review screen for the Menuly team", () => {
         status: "active",
         version: 1,
         created_at: "2026-12-01T00:00:00Z",
+        can_approve: true,
       },
     ],
   };

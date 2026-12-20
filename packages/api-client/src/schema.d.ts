@@ -2614,6 +2614,12 @@ export interface components {
             version: number;
             /** Format: date-time */
             created_at: string;
+            /**
+             * @description The member may approve content and be named as having agreed to an
+             *     approval: an active account with an active membership whose role
+             *     holds `content.approve` (D-11, D-108).
+             */
+            can_approve: boolean;
         };
         InternalUser: {
             /** Format: uuid */

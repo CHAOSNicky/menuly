@@ -4,11 +4,10 @@ import type { MessageKey } from "@menuly/i18n";
 import { EVIDENCE_METHODS, MAX_NOTE } from "./evidence";
 import type { EvidenceMember, EvidenceMethod, EvidenceValue, FieldErrors } from "./evidence";
 
-// Who may be named as having agreed: an active Owner or Manager of the restaurant.
+// Who may be named as having agreed: an active member whose account the server
+// says can approve (an active Owner or Manager with an active account).
 function agreeing(members: EvidenceMember[]): EvidenceMember[] {
-  return members.filter(
-    (m) => m.status === "active" && (m.role === "owner" || m.role === "manager"),
-  );
+  return members.filter((m) => m.status === "active" && m.can_approve);
 }
 
 function FieldError({ id, message }: { id: string; message: MessageKey | undefined }) {
