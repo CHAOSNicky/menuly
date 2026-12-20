@@ -615,9 +615,9 @@ export const en = {
     "Someone else changed this request. The latest version is shown; check it and try again.",
   "reviews.builder.error.review_state": "This request can no longer be changed.",
   "reviews.builder.error.target_not_open":
-    "An item in this request is no longer open for review. The list is refreshed; remove it and send again.",
+    "An item is no longer open for review. The list was refreshed; check the items and send again.",
   "reviews.builder.error.target_in_open_review":
-    "An item in this request is already waiting in another request that was sent.",
+    "An item is already waiting in another request that was sent. The list was refreshed; check the items and send again.",
   "reviews.cancel": "Cancel request",
   "reviews.cancel.confirm":
     "Cancel this review request? Items still waiting stay as they are, but the restaurant no longer sees them.",

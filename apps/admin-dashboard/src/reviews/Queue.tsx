@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import type { components } from "@menuly/api-client";
 import { Link } from "react-router";
 import { formatIst } from "@menuly/approvals";
 import { useAuth } from "@menuly/auth-ui";
@@ -8,6 +9,14 @@ import { LoadError } from "../LoadError";
 import { useLoad } from "../useLoad";
 import { getQueue } from "./reviewsApi";
 import type { AssigneeFilter, StateFilter } from "./reviewsApi";
+
+const STATE_LABEL: Record<components["schemas"]["ReviewQueueRow"]["state"], MessageKey> = {
+  draft: "review.state.draft",
+  sent_to_owner: "review.state.sent_to_owner",
+  completed: "review.state.completed",
+  partially_completed: "review.state.partially_completed",
+  cancelled: "review.state.cancelled",
+};
 
 const ASSIGNEE_LABEL: Record<AssigneeFilter, MessageKey> = {
   me: "admin.assignee.me",
@@ -71,7 +80,7 @@ export function Queue() {
             <li key={r.id} className="review-list-item">
               <Link to={`/restaurants/${r.restaurant_id}/reviews/${r.id}`}>{r.title}</Link>
               <span>{r.restaurant_name}</span>
-              <span className="menu-badge">{t(`review.state.${r.state}` as MessageKey)}</span>
+              <span className="menu-badge">{t(STATE_LABEL[r.state])}</span>
               <span>{r.assignee_name ?? t("admin.assignee.none")}</span>
               <span>
                 {t("reviews.queue.counts", {

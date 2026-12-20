@@ -80,7 +80,7 @@ export const routes: ShellRoute[] = [
   {
     path: "/restaurants/:rid/reviews",
     scope: "internal",
-    capability: "restaurants.access_all",
+    capability: "review.request.send",
     element: <RestaurantReviewsRoute />,
   },
   {

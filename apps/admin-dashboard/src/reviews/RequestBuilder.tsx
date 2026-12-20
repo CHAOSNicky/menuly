@@ -1,6 +1,5 @@
 import { useCallback, useState } from "react";
-import type { FormEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import type { ApiClient, components } from "@menuly/api-client";
 import type { Outcome } from "@menuly/dashboard-shell";
 import { Field, useAuth } from "@menuly/auth-ui";
@@ -56,6 +55,12 @@ const FIELD_KEY: Record<string, MessageKey> = {
 
 type BuilderData = { rows: Row[]; assignees: { id: string; full_name: string }[] };
 
+// A message the builder before this page left in the navigation state (a send that failed).
+function navigationFlash(state: unknown): Notice {
+  const flash = (state as { flash?: Notice } | null)?.flash;
+  return flash && (flash.kind === "ok" || flash.kind === "error") ? flash : null;
+}
+
 async function loadBuilder(client: ApiClient, rid: string): Promise<Outcome<BuilderData>> {
   const [menu, assignees] = await Promise.all([
     getAdminMenu(client, rid),
@@ -102,7 +107,11 @@ export function RequestBuilder({
   const fetcher = useCallback(() => loadBuilder(client, rid), [client, rid]);
   const { state, retry, reload } = useLoad(fetcher);
   // A message that outlives the form: the form is built again when the request is read again.
-  const [flash, setFlash] = useState<Notice>(null);
+  const location = useLocation();
+  const [flash, setFlash] = useState<{ notice: Notice; n: number }>(() => ({
+    notice: navigationFlash(location.state),
+    n: 0,
+  }));
 
   if (state.status === "loading") return <p role="status">{t("common.loading")}</p>;
   if (state.status === "error") {
@@ -110,15 +119,15 @@ export function RequestBuilder({
   }
   return (
     <BuilderForm
-      key={request ? `${request.id}-${request.version}` : "new"}
+      key={request ? `${request.id}-${request.version}-${flash.n}` : "new"}
       rid={rid}
       request={request}
       rows={state.data.rows}
       assignees={state.data.assignees}
-      flash={flash}
+      flash={flash.notice}
       refresh={reload}
       onReread={(message) => {
-        setFlash(message);
+        setFlash((was) => ({ notice: message, n: was.n + 1 }));
         onStale?.();
       }}
     />
@@ -169,7 +178,7 @@ function BuilderForm({
   // Only items that are still listed go in: a revision that stopped being open drops out.
   const listed = rows.filter((row) => chosen.has(row.revisionId)).map((row) => row.revisionId);
 
-  async function submit(event: FormEvent, send: boolean) {
+  async function submit(event: { preventDefault(): void }, send: boolean) {
     event.preventDefault();
     setNotice(null);
     const next: typeof errors = {};
@@ -192,17 +201,14 @@ function BuilderForm({
         ? await updateReview(client, rid, request.id, { version: request.version, ...body })
         : await createReview(client, rid, body);
       if (!saved.ok || !saved.data) {
-        await fail(saved.status, saved.code, saved.errors);
+        fail(saved.status, saved.code, saved.errors);
         return;
       }
       const id = saved.data.id;
       if (send) {
         const sent = await sendReview(client, rid, id, saved.data.version);
         if (!sent.ok) {
-          // The draft is saved; the request is now read from the server.
-          // The save raised the version, so an existing request is read again.
-          if (!request) void navigate(`/restaurants/${rid}/reviews/${id}`);
-          await fail(sent.status, sent.code, sent.errors, request !== undefined);
+          fail(sent.status, sent.code, sent.errors, { newId: request ? null : id });
           return;
         }
         void navigate(`/restaurants/${rid}/reviews/${id}`);
@@ -218,23 +224,25 @@ function BuilderForm({
     }
   }
 
-  async function fail(
+  // `after` is set when the request was saved and the send failed: a new request moves to its
+  // page with the message; an existing one is read again (the save raised its version).
+  function fail(
     status: number,
     code: string | undefined,
     fields?: Record<string, string>,
-    saved = false,
+    after?: { newId: string | null },
   ) {
+    const show = (message: Notice, reread = false) => {
+      if (after?.newId) {
+        void navigate(`/restaurants/${rid}/reviews/${after.newId}`, { state: { flash: message } });
+      } else if (reread || after) onReread(message);
+      else setNotice(message);
+    };
     if (status === 409) {
-      const message: Notice = {
-        kind: "error",
-        message: ERROR_KEY[code ?? ""] ?? "reviews.builder.error.version_conflict",
-      };
-      if (saved || code === "version_conflict" || code === "review_state") onReread(message);
-      else {
-        setNotice(message);
-        if (code === "target_not_open" || code === "target_in_open_review") refresh();
-      }
-    } else if (status === 422) {
+      const key = ERROR_KEY[code ?? ""] ?? "reviews.builder.error.version_conflict";
+      if (code === "target_not_open" || code === "target_in_open_review") refresh();
+      show({ kind: "error", message: key }, code === "version_conflict" || code === "review_state");
+    } else if (status === 422 && !after) {
       const next: typeof errors = {};
       let revisionsChanged = false;
       for (const [field, value] of Object.entries(fields ?? {})) {
@@ -252,7 +260,7 @@ function BuilderForm({
         setNotice({ kind: "error", message: "auth.error.generic" });
       }
     } else {
-      setNotice({
+      show({
         kind: "error",
         message: status === 403 ? "item.error.forbidden" : "auth.error.generic",
       });
@@ -339,7 +347,7 @@ function BuilderForm({
           type="button"
           className="auth-primary"
           disabled={busy}
-          onClick={(event) => void submit(event as unknown as FormEvent, true)}
+          onClick={(event) => void submit(event, true)}
         >
           {t("reviews.builder.send")}
         </button>

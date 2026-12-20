@@ -1,7 +1,7 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { problem } from "@menuly/auth-ui/testing";
-import { ME, OTHER, RID, TEAM_CAPS, member, mount, setup } from "../testkit";
+import { ME, OTHER, RID, TEAM_CAPS, detailRoutes, member, mount, setup } from "../testkit";
 
 setup();
 
@@ -137,22 +137,29 @@ describe("review queue", () => {
     const seen = mount(
       CAPS,
       {
-        "GET /api/admin/review-requests": { body: { review_requests: [queueRow()] } },
+        "GET /api/admin/review-requests": ({ search }) => ({
+          body: {
+            review_requests: search.includes("assignee=unassigned")
+              ? [queueRow({ id: id(901), title: "Nobody's request", assignee_name: null })]
+              : [queueRow({ assignee_name: "Other Admin", assigned_to: OTHER })],
+          },
+        }),
       },
       "/reviews",
     );
     const link = await screen.findByRole("link", { name: "December menu" });
     expect(link.getAttribute("href")).toBe(`/restaurants/${RID}/reviews/${REQ}`);
     expect(screen.getByText("Cafe Detail")).toBeDefined();
+    expect(screen.getByText("Other Admin")).toBeDefined();
     expect(screen.getByText("1 waiting, 0 approved, 0 with changes requested")).toBeDefined();
     const first = seen.find((s) => s.path === "/api/admin/review-requests");
     expect(first?.search).toContain("assignee=me");
     expect(first?.search).toContain("state=open");
 
     fireEvent.change(screen.getByLabelText("Assigned to"), { target: { value: "unassigned" } });
-    await waitFor(() =>
-      expect(seen.some((s) => s.search.includes("assignee=unassigned"))).toBe(true),
-    );
+    expect(await screen.findByRole("link", { name: "Nobody's request" })).toBeDefined();
+    expect(screen.queryByRole("link", { name: "December menu" })).toBeNull();
+    expect(seen.some((s) => s.search.includes("assignee=unassigned"))).toBe(true);
     fireEvent.change(screen.getByLabelText("Assigned to"), { target: { value: "any" } });
     await waitFor(() => expect(seen.some((s) => s.search.includes("assignee=any"))).toBe(true));
     fireEvent.change(screen.getByLabelText("State"), { target: { value: "closed" } });
@@ -234,6 +241,35 @@ describe("request builder", () => {
     expect(await screen.findByText("Waiting for a decision")).toBeDefined();
   });
 
+  it.each([
+    ["target_not_open", "An item is no longer open for review. The list was refreshed;"],
+    ["target_in_open_review", "An item is already waiting in another request that was sent."],
+    ["internal", "Something went wrong. Try again."],
+  ])("keeps the message of a send that failed (%s) on the new draft", async (code, text) => {
+    mount(
+      CAPS,
+      {
+        ...builderRoutes,
+        [`POST ${ADMIN}/review-requests`]: { status: 201, body: summary({ version: 0 }) },
+        [`POST ${ADMIN}/review-requests/${REQ}/send`]: problem(
+          code === "internal" ? 500 : 409,
+          code,
+        ),
+        [`GET ${ADMIN}/review-requests/${REQ}`]: {
+          body: { ...summary({ version: 1 }), targets: [target(1)] },
+        },
+      },
+      NEW,
+    );
+    fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "December" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Masala Dosa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send to the restaurant" }));
+    expect(
+      await screen.findByText(new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))),
+    ).toBeDefined();
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("December menu");
+  });
+
   it("maps the field errors of the server", async () => {
     mount(
       CAPS,
@@ -311,6 +347,103 @@ describe("a saved request", () => {
     expect(seen.filter((s) => s.method === "POST")).toHaveLength(0);
   });
 
+  it("reloads the items when a send finds one no longer open", async () => {
+    let menuReads = 0;
+    mount(
+      CAPS,
+      {
+        "GET /api/admin/review-assignees": ASSIGNEES,
+        [`GET ${ADMIN}/menu`]: () => {
+          menuReads += 1;
+          return { body: MENU };
+        },
+        [GET]: { body: { ...summary(), targets: [target(1)] } },
+        [`PATCH ${ADMIN}/review-requests/${REQ}`]: { body: summary({ version: 4 }) },
+        [`POST ${ADMIN}/review-requests/${REQ}/send`]: problem(409, "target_not_open"),
+      },
+      PAGE,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Send to the restaurant" }));
+    expect(
+      await screen.findByText(/An item is no longer open for review\. The list was refreshed;/),
+    ).toBeDefined();
+    await waitFor(() => expect(menuReads).toBe(2));
+  });
+
+  function decidable(after: (decided: boolean) => Record<string, unknown>) {
+    let decided = false;
+    const seen = mount(
+      [...CAPS, "restaurants.content.approve"],
+      {
+        [GET]: () => ({ body: after(decided) }),
+        [`GET ${ADMIN}/members`]: {
+          body: { members: [member(id(801), "Owner One", "owner", "active")] },
+        },
+        [`POST ${ADMIN}/review-requests/${REQ}/decisions`]: () => {
+          decided = true;
+          return { status: 204 };
+        },
+        [`POST ${ADMIN}/review-requests/${REQ}/cancel`]: { status: 204 },
+      },
+      PAGE,
+    );
+    return seen;
+  }
+
+  async function agree() {
+    fireEvent.change(await screen.findByLabelText("How it was agreed"), {
+      target: { value: "phone" },
+    });
+    fireEvent.change(await screen.findByLabelText("Who agreed"), { target: { value: id(801) } });
+    fireEvent.change(screen.getByLabelText("When it was agreed (India time)"), {
+      target: { value: "2026-12-20T10:30" },
+    });
+    fireEvent.change(screen.getByLabelText("Note on what was agreed"), {
+      target: { value: "Agreed by phone" },
+    });
+  }
+
+  it("cancels with the version a decision raised", async () => {
+    const seen = decidable((decided) => ({
+      ...summary({ state: "sent_to_owner", version: decided ? 4 : 3 }),
+      targets: [{ ...target(1), ...(decided ? { decision: "approved" } : {}) }, target(2)],
+    }));
+    await agree();
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: /^Approve: / }))[0] as HTMLElement,
+    );
+    await waitFor(() => expect(seen.some((s) => s.path.endsWith("/decisions"))).toBe(true));
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: /^Approve: / })).toHaveLength(1),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Cancel request" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel the request" }));
+    await waitFor(() => expect(seen.some((s) => s.path.endsWith("/cancel"))).toBe(true));
+    const cancels = seen.filter((s) => s.path.endsWith("/cancel"));
+    expect(cancels).toHaveLength(1);
+    expect(cancels[0]?.body).toEqual({ version: 4 });
+    expect(screen.queryByText(/Someone else changed this request/)).toBeNull();
+  });
+
+  it("hides Cancel when the last decision closes the request", async () => {
+    decidable((decided) => ({
+      ...summary({
+        state: decided ? "completed" : "sent_to_owner",
+        version: decided ? 4 : 3,
+        pending_count: decided ? 0 : 1,
+        approved_count: decided ? 1 : 0,
+      }),
+      targets: [{ ...target(1), ...(decided ? { decision: "approved" } : {}) }],
+    }));
+    await agree();
+    expect(await screen.findByRole("button", { name: "Cancel request" })).toBeDefined();
+    fireEvent.click(await screen.findByRole("button", { name: "Approve: Masala Dosa" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Cancel request" })).toBeNull(),
+    );
+    expect(screen.queryByRole("button", { name: "Approve: Masala Dosa" })).toBeNull();
+  });
+
   it("asks before cancelling a request", async () => {
     let cancelled = false;
     const seen = mount(
@@ -343,27 +476,47 @@ describe("a saved request", () => {
   });
 });
 
-describe("reviews for Support and Photographer", () => {
-  const without = ["restaurants.access_all"];
+// The capabilities of the system roles Support and Photographer (authz/roles.go).
+const SUPPORT = [
+  "restaurants.access_all",
+  "restaurants.price.update",
+  "restaurants.availability.update",
+  "billing.records.view",
+  "audit.view",
+];
+const PHOTOGRAPHER = ["photography.job.work", "photography.version.upload"];
 
-  it("has no link and shows the 403 screen", async () => {
-    mount(without, {}, "/reviews");
-    expect(
-      await screen.findByRole("heading", { name: "You are not allowed to open this page" }),
-    ).toBeDefined();
+describe.each([
+  ["Support", SUPPORT],
+  ["Photographer", PHOTOGRAPHER],
+])("reviews for %s", (_name, caps) => {
+  const FORBIDDEN = "You are not allowed to open this page";
+
+  it.each([
+    ["the queue", "/reviews"],
+    ["the restaurant's requests", `/restaurants/${RID}/reviews`],
+    ["the builder", `/restaurants/${RID}/reviews/new`],
+    ["a request", `/restaurants/${RID}/reviews/${REQ}`],
+  ])("shows the 403 screen for %s and no link", async (_what, path) => {
+    mount(caps, {}, path);
+    expect(await screen.findByRole("heading", { name: FORBIDDEN })).toBeDefined();
     expect(screen.queryByRole("link", { name: "Reviews" })).toBeNull();
   });
+});
 
-  it("shows the 403 screen for the builder", async () => {
-    mount(["content.review"], {}, `/restaurants/${RID}/reviews/new`);
-    expect(
-      await screen.findByRole("heading", { name: "You are not allowed to open this page" }),
-    ).toBeDefined();
-  });
-
+describe("reviews navigation and links", () => {
   it("lists Reviews in the navigation for the team", async () => {
     mount(CAPS, { "GET /api/admin/review-requests": { body: { review_requests: [] } } }, "/");
     const link = await screen.findByRole("link", { name: "Reviews" });
     expect(link.getAttribute("href")).toBe("/reviews");
+  });
+
+  it("links the restaurant's requests only with review.request.send", async () => {
+    mount(SUPPORT, detailRoutes(), `/restaurants/${RID}`);
+    expect(await screen.findByRole("heading", { name: "Cafe Detail" })).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Review requests" })).toBeNull();
+    cleanup();
+    mount(CAPS, detailRoutes(), `/restaurants/${RID}`);
+    expect(await screen.findByRole("link", { name: "Review requests" })).toBeDefined();
   });
 });

@@ -32,11 +32,14 @@ export function ReviewScreen({
   rid,
   id,
   backTo,
+  onLoaded,
 }: {
   api: ReviewApiKind;
   rid: string;
   id: string;
   backTo: string;
+  // Called with every read of the request, so a parent holds its latest state and version.
+  onLoaded?: (request: ReviewRequest) => void;
 }) {
   const t = useT();
   const { locale } = useLocale();
@@ -55,6 +58,11 @@ export function ReviewScreen({
   const [evidenceErrors, setEvidenceErrors] = useState<EvidenceErrors>({});
   const [members, setMembers] = useState<EvidenceMember[]>([]);
   const [membersFailed, setMembersFailed] = useState(false);
+  const [membersTick, setMembersTick] = useState(0);
+  const loaded = useRef(onLoaded);
+  useEffect(() => {
+    loaded.current = onLoaded;
+  });
   const current = useRef<ReviewRequest | null>(null);
 
   const admin = api === "admin";
@@ -76,6 +84,7 @@ export function ReviewScreen({
           if (result.ok && result.data) {
             current.current = result.data;
             setLoad({ status: "ready", request: result.data });
+            loaded.current?.(result.data);
           } else setLoad({ status: result.status === 404 ? "not_found" : "error" });
         },
         () => {
@@ -103,7 +112,7 @@ export function ReviewScreen({
     return () => {
       live = false;
     };
-  }, [client, rid, needsMembers]);
+  }, [client, rid, needsMembers, membersTick]);
 
   function retry() {
     setLoad({ status: "loading" });
@@ -121,6 +130,7 @@ export function ReviewScreen({
     const after = result.data;
     current.current = after;
     setLoad({ status: "ready", request: after });
+    loaded.current?.(after);
     // The hash of a target is frozen at the send, so what changes under the person is a
     // decision: another Manager, the team or the item path decided the target first.
     const decided = after.targets
@@ -271,9 +281,21 @@ export function ReviewScreen({
         </p>
       ) : null}
       {admin && deciding && pending.length > 0 && membersFailed ? (
-        <p role="alert" className="auth-error">
-          {t("actions.members_failed")}
-        </p>
+        <>
+          <p role="alert" className="auth-error">
+            {t("actions.members_failed")}
+          </p>
+          <button
+            type="button"
+            className="auth-link-button"
+            onClick={() => {
+              setMembersFailed(false);
+              setMembersTick((n) => n + 1);
+            }}
+          >
+            {t("common.retry")}
+          </button>
+        </>
       ) : null}
       {admin && deciding && pending.length > 0 ? (
         <EvidenceFields

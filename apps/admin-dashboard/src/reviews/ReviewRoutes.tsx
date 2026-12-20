@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import { ReviewList, ReviewScreen, approvalsApi } from "@menuly/approvals";
+import type { ReviewRequest } from "@menuly/approvals";
 import { useAuth } from "@menuly/auth-ui";
-import { useSession } from "@menuly/dashboard-shell";
 import { useT } from "@menuly/i18n";
 import { LoadError } from "../LoadError";
 import { useLoad } from "../useLoad";
@@ -17,18 +17,15 @@ export function ReviewQueueRoute() {
 export function RestaurantReviewsRoute() {
   const t = useT();
   const { rid = "" } = useParams();
-  const { session } = useSession();
   return (
     <>
       <p>
         <Link to={`/restaurants/${rid}`}>{t("admin.detail.back_to_restaurant")}</Link>
       </p>
       <h1>{t("reviews.restaurant.title")}</h1>
-      {session.internal_capabilities.includes("review.request.send") ? (
-        <p>
-          <Link to={`/restaurants/${rid}/reviews/new`}>{t("reviews.new")}</Link>
-        </p>
-      ) : null}
+      <p>
+        <Link to={`/restaurants/${rid}/reviews/new`}>{t("reviews.new")}</Link>
+      </p>
       <ReviewList
         key={rid}
         api="admin"
@@ -66,30 +63,56 @@ function OpenReview({ rid, id }: { rid: string; id: string }) {
       </>
     );
   }
-  const request = state.data;
+  return <Request rid={rid} id={id} first={state.data} reread={reload} />;
+}
+
+// The request as the screen last read it: a decision raises its version and can close it, so the
+// state and the version of Cancel come from ReviewScreen's reads. `epoch` makes the screen read
+// again after a cancel or a stale cancel.
+function Request({
+  rid,
+  id,
+  first,
+  reread,
+}: {
+  rid: string;
+  id: string;
+  first: ReviewRequest;
+  reread: () => void;
+}) {
+  const [latest, setLatest] = useState<ReviewRequest | null>(null);
+  const [epoch, setEpoch] = useState(0);
+  const request = latest ?? first;
+  const t = useT();
+  const changed = () => {
+    setLatest(null);
+    setEpoch((n) => n + 1);
+    reread();
+  };
   if (request.state === "draft") {
     return (
       <>
-        <RequestBuilder rid={rid} request={request} onStale={reload} />
-        <CancelRequest rid={rid} id={id} version={request.version} onChanged={reload} />
+        <RequestBuilder rid={rid} request={request} onStale={changed} />
+        <CancelRequest rid={rid} id={id} version={request.version} onChanged={changed} />
       </>
     );
   }
   return (
     <>
-      <ReviewScreen api="admin" rid={rid} id={id} backTo={`/restaurants/${rid}/reviews`} />
+      <ReviewScreen
+        key={epoch}
+        api="admin"
+        rid={rid}
+        id={id}
+        backTo={`/restaurants/${rid}/reviews`}
+        onLoaded={setLatest}
+      />
       {request.state === "sent_to_owner" ? (
-        <CancelRequest rid={rid} id={id} version={request.version} onChanged={reload} />
-      ) : (
-        <Done request={request.state} />
-      )}
+        <CancelRequest rid={rid} id={id} version={request.version} onChanged={changed} />
+      ) : null}
+      {request.state === "cancelled" ? <p role="status">{t("reviews.cancel.done")}</p> : null}
     </>
   );
-}
-
-function Done({ request }: { request: string }) {
-  const t = useT();
-  return request === "cancelled" ? <p role="status">{t("reviews.cancel.done")}</p> : null;
 }
 
 // Cancel asks first; the request's version guards it (a stale version reads the request again).
@@ -106,7 +129,6 @@ function CancelRequest({
 }) {
   const t = useT();
   const { client } = useAuth();
-  const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<
@@ -121,7 +143,6 @@ function CancelRequest({
       if (result.ok) {
         setAsking(false);
         onChanged();
-        void navigate(`/restaurants/${rid}/reviews/${id}`);
       } else {
         setError(
           result.code === "version_conflict" || result.code === "review_state"

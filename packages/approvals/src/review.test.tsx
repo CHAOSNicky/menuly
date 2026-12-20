@@ -359,6 +359,26 @@ describe("review screen for the Menuly team", () => {
     });
   });
 
+  it("retries the read of the restaurant's people", async () => {
+    let reads = 0;
+    renderReview(
+      {
+        [AGET]: { body: request([target(1)]) },
+        [`GET ${adminBase}/members`]: () => {
+          reads += 1;
+          return reads === 1 ? problem(500, "internal") : { body: MEMBERS };
+        },
+      },
+      { api: "admin", caps: ["restaurants.access_all", "restaurants.content.approve"] },
+    );
+    expect(await screen.findByText("The restaurant's people could not be loaded.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByRole("option", { name: "Owner One (owner@example.test)" }),
+    ).toBeDefined();
+    expect(screen.queryByText("The restaurant's people could not be loaded.")).toBeNull();
+  });
+
   it("keeps the evidence between decisions", async () => {
     let reads = 0;
     const seen = renderReview(
