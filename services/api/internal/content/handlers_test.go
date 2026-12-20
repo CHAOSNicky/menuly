@@ -54,7 +54,10 @@ type hxClient struct {
 	csrf string
 }
 
-func newHx(t *testing.T) *hx {
+func newHx(t *testing.T) *hx { return newHxWith(t, nil) }
+
+// newHxWith is newHx with notifier as the API's review notifier; nil: the recorder.
+func newHxWith(t *testing.T, notifier func(*hx) content.Notifier) *hx {
 	t.Helper()
 	x := &hx{apFx: newApFx(t), sessions: &identity.Sessions{}, logs: &bytes.Buffer{}, notes: &noteRecorder{},
 		keys: identity.DeriveKeys("CHANGE_ME_TEST_SESSION_KEY", "CHANGE_ME_TEST_TOTP_KEY")}
@@ -65,8 +68,12 @@ func newHx(t *testing.T) *hx {
 	}
 	x.exec(`UPDATE users SET status = 'active'`)
 	logger := logging.New(x.logs, "test", "v1")
+	var notes content.Notifier = x.notes
+	if notifier != nil {
+		notes = notifier(x)
+	}
 	routes, err := httpserver.APIRoutes(httpserver.Deps{Config: config.Config{Env: config.EnvTest, Domain: hxDomain}, Pools: x.d.Pools,
-		Keys: x.keys, Sessions: x.sessions, Logger: logger, AuthBucket: identity.NewBucket(1e6, 1e6), ReviewNotifier: x.notes})
+		Keys: x.keys, Sessions: x.sessions, Logger: logger, AuthBucket: identity.NewBucket(1e6, 1e6), ReviewNotifier: notes})
 	if err != nil {
 		t.Fatal(err)
 	}

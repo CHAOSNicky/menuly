@@ -52,6 +52,52 @@ func (q *Queries) AuthEmailToken(ctx context.Context, id uuid.UUID) (AuthEmailTo
 	return i, err
 }
 
+const changesRequestedEmailTarget = `-- name: ChangesRequestedEmailTarget :one
+SELECT v.state, v.item_id, r.display_name, u.email, u.kind, u.status,
+       EXISTS (
+         SELECT 1 FROM restaurant_memberships m
+         WHERE m.restaurant_id = v.restaurant_id AND m.user_id = u.id AND m.status = 'active'
+       )::boolean AS member
+FROM menu_item_revisions v
+JOIN restaurants r ON r.id = v.restaurant_id
+JOIN users u ON u.id = $1
+WHERE v.restaurant_id = $2 AND v.id = $3
+`
+
+type ChangesRequestedEmailTargetParams struct {
+	UserID       uuid.UUID
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+type ChangesRequestedEmailTargetRow struct {
+	State       string
+	ItemID      uuid.UUID
+	DisplayName string
+	Email       string
+	Kind        string
+	Status      string
+	Member      bool
+}
+
+// The revision of a changes-requested email with its item, the restaurant's
+// name and the user. member is true for a user with an active membership of
+// the restaurant.
+func (q *Queries) ChangesRequestedEmailTarget(ctx context.Context, arg ChangesRequestedEmailTargetParams) (ChangesRequestedEmailTargetRow, error) {
+	row := q.db.QueryRow(ctx, changesRequestedEmailTarget, arg.UserID, arg.RestaurantID, arg.ID)
+	var i ChangesRequestedEmailTargetRow
+	err := row.Scan(
+		&i.State,
+		&i.ItemID,
+		&i.DisplayName,
+		&i.Email,
+		&i.Kind,
+		&i.Status,
+		&i.Member,
+	)
+	return i, err
+}
+
 const markTokenSent = `-- name: MarkTokenSent :execrows
 UPDATE auth_tokens SET sent_at = $1
 WHERE id = $2 AND sent_at IS NULL AND token_hash = $3
@@ -70,6 +116,58 @@ func (q *Queries) MarkTokenSent(ctx context.Context, arg MarkTokenSentParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const reviewEmailTarget = `-- name: ReviewEmailTarget :one
+SELECT rr.state, rr.pending_count, r.display_name, u.email, u.status,
+       EXISTS (
+         SELECT 1 FROM restaurant_memberships m
+         JOIN role_capabilities rc ON rc.role_id = m.role_id
+         WHERE m.restaurant_id = rr.restaurant_id AND m.user_id = u.id
+           AND m.status = 'active' AND rc.capability = $1::text
+       )::boolean AS approver
+FROM review_requests rr
+JOIN restaurants r ON r.id = rr.restaurant_id
+JOIN users u ON u.id = $2
+WHERE rr.restaurant_id = $3 AND rr.id = $4
+`
+
+type ReviewEmailTargetParams struct {
+	Capability   string
+	UserID       uuid.UUID
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+type ReviewEmailTargetRow struct {
+	State        string
+	PendingCount int32
+	DisplayName  string
+	Email        string
+	Status       string
+	Approver     bool
+}
+
+// The request of a review email with the restaurant's name, and the user and
+// whether the user is still an active Owner or Manager of the restaurant (an
+// active membership whose role holds the capability, content.approve).
+func (q *Queries) ReviewEmailTarget(ctx context.Context, arg ReviewEmailTargetParams) (ReviewEmailTargetRow, error) {
+	row := q.db.QueryRow(ctx, reviewEmailTarget,
+		arg.Capability,
+		arg.UserID,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	var i ReviewEmailTargetRow
+	err := row.Scan(
+		&i.State,
+		&i.PendingCount,
+		&i.DisplayName,
+		&i.Email,
+		&i.Status,
+		&i.Approver,
+	)
+	return i, err
 }
 
 const setTokenHash = `-- name: SetTokenHash :execrows

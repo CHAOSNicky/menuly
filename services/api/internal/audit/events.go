@@ -127,14 +127,15 @@ var definitions = []Definition{
 	},
 	{
 		// doc 09 §4.4: the worker sent the email of an auth token
-		// (notify.auth_email); a platform event of the system.
+		// (notify.auth_email) or a review email (notify.review_email,
+		// notify.changes_requested_email); a platform event of the system.
 		Name: "email.sent", Class: ClassAudit, Platform: true, Version: 1,
 		Schema: `{
   "type": "object",
   "additionalProperties": false,
   "required": ["template", "provider_message_id"],
   "properties": {
-    "template": {"enum": ["invitation", "password_reset"]},
+    "template": {"enum": ["invitation", "password_reset", "review_requested", "changes_requested"]},
     "provider_message_id": {"type": "string", "minLength": 1, "maxLength": 256}
   }
 }`,

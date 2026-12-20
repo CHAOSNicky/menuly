@@ -1,0 +1,10 @@
+Menuly: changes requested for an item of {{.RestaurantName}}
+
+Hello,
+
+Changes were requested for an item you edited at {{.RestaurantName}}.
+Open the item in your dashboard to read the comment and revise it:
+
+{{.Link}}
+
+Menuly

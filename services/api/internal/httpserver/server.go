@@ -83,7 +83,8 @@ type Deps struct {
 	// with a burst of AuthRequestBurst.
 	AuthBucket *identity.Bucket
 	// ReviewNotifier enqueues the emails of sent review requests and of changes
-	// requested (T8 Task 6); nil: none are sent.
+	// requested; nil: the enqueuing queue on the tenant pool, or none without
+	// a database.
 	ReviewNotifier content.Notifier
 }
 
@@ -95,6 +96,12 @@ var newAuthEmailQueue = func(pool *pgxpool.Pool) (identity.EnqueueAuthEmail, err
 		return nil, err
 	}
 	return q.Enqueue, nil
+}
+
+// newReviewQueue builds the enqueue path of the review emails; tests replace
+// it to see APIRoutes fail.
+var newReviewQueue = func(pool *pgxpool.Pool) (content.Notifier, error) {
+	return notify.NewReviewQueue(pool)
 }
 
 // APIRoutes returns the API's route table: the TLS check and every /api route
@@ -130,7 +137,14 @@ func APIRoutes(d Deps) (Routes, error) {
 	restaurantRoutes(routes.App, restaurants)
 	menu := &catalog.Handlers{Service: &catalog.Service{Pool: cfg.Pool, Logger: d.Logger}}
 	catalogRoutes(routes.App, menu)
-	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: d.ReviewNotifier}
+	notifier := d.ReviewNotifier
+	if notifier == nil && d.Pools != nil && d.Pools.Tenant != nil {
+		var err error
+		if notifier, err = newReviewQueue(d.Pools.Tenant); err != nil {
+			return Routes{}, fmt.Errorf("review email queue: %w", err)
+		}
+	}
+	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}
 	contentRoutes(routes.App, revisions)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
