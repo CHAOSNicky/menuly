@@ -874,12 +874,7 @@ describe("return to the requested page after login", () => {
     ["a protocol-relative address", "//evil.example"],
     ["a backslash address", "/\\evil.example"],
     ["an absolute address", "https://evil.example"],
-    ["the login path", "/login"],
-    ["the login path with a query", "/login?x=1"],
-    ["the code path", "/totp"],
-    ["the enrolment path", "/totp/enrol"],
-    ["the reset path", "/reset"],
-    ["the invitation path", "/invite"],
+    ["a doubled slash after a dot segment", "/.//evil.example"],
     ["a path with a control character", "/r/abc\u0000/reviews"],
     ["a path with a line break", "/r/abc\n/reviews"],
     ["a path with a backslash", "/r/a\\b"],
@@ -911,6 +906,57 @@ describe("return to the requested page after login", () => {
     });
     renderAt(gate("restaurant", client), "/login");
     await screen.findByRole("heading", { name: "Log in" });
+    logIn();
+    await screen.findByText("at /");
+  });
+
+  it.each([
+    ["a doubled slash after a dot segment", "/.//evil.example"],
+    ["a doubled slash after a parent segment", "/x/..//evil.example"],
+    ["a doubled slash before the login path", "/.//login"],
+    ["the login path after a dot segment", "/./login"],
+    ["the login path with a slash", "/login/"],
+  ])("a visit to %s keeps nothing and lands on the home page after login", async (_name, path) => {
+    let signed = false;
+    const { client } = scripted({
+      "GET /api/auth/session": () => (signed ? signedIn : unauthenticated),
+      "POST /api/auth/login": () => {
+        signed = true;
+        return loginReply;
+      },
+    });
+    renderAt(gate("restaurant", client), path);
+    await screen.findByRole("heading", { name: "Log in" });
+    logIn();
+    await screen.findByText("at /");
+  });
+
+  it("logout from the closed screen does not return to the page left", async () => {
+    let step: "closed" | "anonymous" | "signed" = "closed";
+    const { client } = scripted({
+      "GET /api/auth/session": () =>
+        step === "signed"
+          ? signedIn
+          : step === "closed"
+            ? {
+                ...problem(403, "restaurant_access_closed"),
+                body: { code: "restaurant_access_closed", csrf_token: "CHANGE_ME_token" },
+              }
+            : unauthenticated,
+      "POST /api/auth/logout": () => {
+        step = "anonymous";
+        return { status: 204 };
+      },
+      "POST /api/auth/login": () => {
+        step = "signed";
+        return loginReply;
+      },
+    });
+    renderAt(gate("restaurant", client), deep);
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Log out" }));
+    // The closed screen has the same title: wait for the form.
+    await screen.findByLabelText("Email");
     logIn();
     await screen.findByText("at /");
   });

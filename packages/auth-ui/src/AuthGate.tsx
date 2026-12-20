@@ -12,11 +12,9 @@ import { LogoutButton } from "./LogoutButton";
 import { ResetRoute } from "./ResetRoute";
 import { TOTPEnrolScreen } from "./TOTPEnrolScreen";
 import { TOTPVerifyScreen } from "./TOTPVerifyScreen";
-import { returnPathOf, safeReturnPath } from "./returnPath";
+import { AUTH_PATHS, returnPathOf, safeReturnPath } from "./returnPath";
 import type { ReturnState } from "./returnPath";
 import { storeLocale } from "./strings";
-
-const AUTH_PATHS = ["/login", "/totp", "/totp/enrol", "/reset", "/invite"];
 
 // Where a visitor in this state belongs on an auth path, or null when the path is theirs.
 function redirectFor(path: string, state: SessionState, app: AuthApp): string | null {
@@ -105,9 +103,8 @@ export function AuthGate({
   const [endedAt, setEndedAt] = useState<string | null>(null);
   if (state.status !== lastStatus) {
     setLastStatus(state.status);
-    if (state.status === "anonymous" && (lastStatus === "signed_in" || lastStatus === "pending")) {
-      setEndedAt(location.key);
-    }
+    // Any way into "anonymous" except the first read: logout, the closed screen, an error.
+    if (state.status === "anonymous" && lastStatus !== "loading") setEndedAt(location.key);
   }
   const lostSession = endedAt === location.key;
 
@@ -146,7 +143,7 @@ export function AuthGate({
     if (target !== null) {
       // The page asked for travels in router state, through the login and code steps,
       // and is checked again when it is used.
-      const asked = AUTH_PATHS.includes(pathname)
+      const asked = AUTH_PATHS.has(pathname)
         ? returnPathOf(location.state)
         : safeReturnPath(`${pathname}${location.search}${location.hash}`);
       if (target === "/") {
