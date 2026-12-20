@@ -636,3 +636,38 @@ func TestReadOnlyRestaurantRefusesReviewDecisions(t *testing.T) {
 		t.Error("a decision was written while the restaurant is read-only")
 	}
 }
+
+// TestDecisionsBodyHoldsAFullRequest (review finding R4): a batch of 300
+// decisions, the most a request holds, with the team's evidence, is read and
+// checked (here 422 target_unknown for the made-up targets), never refused as
+// too large; 301 decisions are 422 too_many_decisions.
+func TestDecisionsBodyHoldsAFullRequest(t *testing.T) {
+	x := newRhx(t)
+	r, ds := x.sentRequest("Menu review", "awaiting_approval")
+	po := x.adminClient(x.platformOwner)
+	real := x.f.targetID(r.ID, ds[0].ID)
+	batch := func(n int) map[string]any {
+		decisions := make([]any, 0, n)
+		decisions = append(decisions, map[string]any{"target_id": real, "decision": "approved", "content_sha256": hex(ds[0].SHA256)})
+		for len(decisions) < n {
+			decisions = append(decisions, map[string]any{"target_id": uuid.New(), "decision": "approved", "content_sha256": hex(ds[0].SHA256)})
+		}
+		ev := hxEvidence(&x.owner)
+		ev["note"] = strings.Repeat("ಒ", content.MaxEvidenceNoteChars) // the longest note, 3 bytes a character
+		return map[string]any{"decisions": decisions, "evidence": ev}
+	}
+	path := rrPath(x.a, true, "/"+r.ID.String()+"/decisions")
+	rec := x.send(po, http.MethodPost, path, batch(content.MaxReviewTargets))
+	hxExpect(t, "300 decisions", rec, http.StatusUnprocessableEntity, "validation")
+	if errs, _ := body(t, rec)["errors"].(map[string]any); errs["decisions[1].target_id"] != "target_unknown" {
+		t.Errorf("300 decisions: errors %v, want decisions[1].target_id target_unknown", errs)
+	}
+	rec = x.send(po, http.MethodPost, path, batch(content.MaxReviewTargets+1))
+	hxExpect(t, "301 decisions", rec, http.StatusUnprocessableEntity, "validation")
+	if errs, _ := body(t, rec)["errors"].(map[string]any); errs["decisions"] != "too_many_decisions" {
+		t.Errorf("301 decisions: errors %v, want decisions too_many_decisions", errs)
+	}
+	if row := x.f.row(r.ID); row.Pending != 1 {
+		t.Errorf("a refused batch decided something: %+v", row)
+	}
+}

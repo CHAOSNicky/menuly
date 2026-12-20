@@ -13,7 +13,13 @@ const MaxJSONBody = 16 << 10
 // DecodeJSON reads one JSON object of at most MaxJSONBody bytes into dst,
 // refusing unknown fields and trailing data.
 func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxJSONBody))
+	return DecodeJSONLimit(w, r, dst, MaxJSONBody)
+}
+
+// DecodeJSONLimit is DecodeJSON with a limit of its own, for the one route
+// whose body is a list longer than MaxJSONBody holds (a batch of decisions).
+func DecodeJSONLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64) error {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		return err

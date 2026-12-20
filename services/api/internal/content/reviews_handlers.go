@@ -320,6 +320,13 @@ func (h *Handlers) CancelReview(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// MaxDecisionsBody bounds the body of a batch of decisions: 301 decisions
+// without comments (one more than a request holds, so too_many_decisions is
+// answered) and the team's evidence with the longest note in Kannada fit in
+// it. A batch that also carries long comments may not; the screens send a
+// comment with one decision at a time.
+const MaxDecisionsBody = 64 << 10
+
 // DecideReview is POST …/review-requests/{id}/decisions: the Owner or a Manager
 // decides targets in the app; the team decides on the restaurant's behalf with
 // evidence (D-101). All the decisions are applied or none.
@@ -337,7 +344,7 @@ func (h *Handlers) DecideReview(w http.ResponseWriter, r *http.Request) {
 		} `json:"decisions"`
 		Evidence *EvidenceRequest `json:"evidence"`
 	}
-	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Decisions == nil {
+	if err := httpx.DecodeJSONLimit(w, r, &in, MaxDecisionsBody); err != nil || in.Decisions == nil {
 		httpx.BadRequest(w, r)
 		return
 	}
