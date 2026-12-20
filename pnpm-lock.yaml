@@ -65,6 +65,9 @@ importers:
       '@menuly/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@menuly/approvals':
+        specifier: workspace:*
+        version: link:../../packages/approvals
       '@menuly/dashboard-shell':
         specifier: workspace:*
         version: link:../../packages/dashboard-shell

@@ -58,6 +58,9 @@ function OpenRestaurant({ rid }: { rid: string }) {
             </li>
           ) : null}
           <li>
+            <Link to={`/restaurants/${restaurant.id}/reviews`}>{t("reviews.restaurant.link")}</Link>
+          </li>
+          <li>
             <Link to={`/restaurants/${restaurant.id}/menu/settings`}>
               {t("menu.link.settings")}
             </Link>

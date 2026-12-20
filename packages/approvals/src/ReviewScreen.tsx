@@ -54,6 +54,7 @@ export function ReviewScreen({
   const [evidence, setEvidence] = useState<EvidenceValue>(emptyEvidence);
   const [evidenceErrors, setEvidenceErrors] = useState<EvidenceErrors>({});
   const [members, setMembers] = useState<EvidenceMember[]>([]);
+  const [membersFailed, setMembersFailed] = useState(false);
   const current = useRef<ReviewRequest | null>(null);
 
   const admin = api === "admin";
@@ -91,9 +92,13 @@ export function ReviewScreen({
     let live = true;
     client.GET("/api/admin/restaurants/{rid}/members", { params: { path: { rid } } }).then(
       (result) => {
-        if (live && result.data) setMembers(result.data.members);
+        if (!live) return;
+        if (result.data) setMembers(result.data.members);
+        else setMembersFailed(true);
       },
-      () => undefined,
+      () => {
+        if (live) setMembersFailed(true);
+      },
     );
     return () => {
       live = false;
@@ -155,7 +160,6 @@ export function ReviewScreen({
       if (result.ok) {
         setOpen(null);
         setComment("");
-        setEvidence(emptyEvidence);
         setNotice({ kind: "ok", message: t(done) });
         setTick((n) => n + 1);
       } else if (result.status === 409) {
@@ -264,6 +268,11 @@ export function ReviewScreen({
           className={notice.kind === "error" ? "auth-error" : "shell-ok"}
         >
           {notice.message}
+        </p>
+      ) : null}
+      {admin && deciding && pending.length > 0 && membersFailed ? (
+        <p role="alert" className="auth-error">
+          {t("actions.members_failed")}
         </p>
       ) : null}
       {admin && deciding && pending.length > 0 ? (
