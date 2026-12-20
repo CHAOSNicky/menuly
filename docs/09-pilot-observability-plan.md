@@ -338,6 +338,8 @@ SQL views in the database, one per scorecard block, each named after the doc 08 
 | Quality | `open_S1`, `open_S2`, `new_S3_S4` (BG-1, BG-8), `incidents` | GitHub |
 | Gate status | `M_criteria_status` (green/red per doc 08 M IDs), `notes` | computed + reviewer |
 
+`in_app_decision_pct` (RV-5) counts approvals by `approvals.channel` and `approver_capacity`: in-app is a `restaurant_approver` approval with `in_app_save_and_approve` or `in_app_review`; external is `external_recorded`. Approvals on the restaurant's behalf (`menuly_on_behalf`), a Platform Owner's own edit (`platform_owner_own_edit`) and Menuly language approvals (`menuly_language_approver`) count in neither class and are reported apart, so the share is in-app ÷ (in-app + external). **[R]**
+
 A **programme summary** row aggregates all restaurants (medians and counts) and adds platform-wide values: propagation p95, uptime-check availability, Lighthouse trend, job failure rate.
 
 ## 7. Error tracking, alerts, incident history and audit trails

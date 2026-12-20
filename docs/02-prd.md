@@ -168,7 +168,7 @@ Requirements: uploads become draft imports; verbatim source values kept; human r
 - FR-6.6 External approvals are recorded only by Platform Owners and Menuly Admins (D-12, D-41a); the recorder can never be stored as approver.
 - FR-6.7 Changes requested keep the revision as submitted, with the comment, and notify its editors other than the person who decided. The next save makes a new revision from the saved content, based on the one with changes requested, with its editors plus the saver; the earlier revision becomes `discarded`. **[R]**
 - FR-6.8 The Owner and every Manager of the restaurant are notified by email when a review request is waiting; WhatsApp/SMS reconsidered after the pilot. **[C]** D-35
-- FR-6.9 A revision that sets or changes the dietary class, the Jain-friendly or Vegan attributes, the allergen state or allergen codes is approved by an Owner or Manager, or by the Platform Owner or Menuly Admin on their behalf with evidence of the restaurant's agreement; an approval without that evidence is refused. **[C]** D-12, D-16, D-101
+- FR-6.9 A revision that sets or changes the dietary class, the Jain-friendly or Vegan attributes, the allergen state or allergen codes is approved by an Owner or Manager, or by the Platform Owner or Menuly Admin on their behalf with evidence of the restaurant's agreement; a Platform Owner's own edit of that data is approved by the Platform Owner with the same evidence. An approval without that evidence is refused. **[C]** D-12, D-16, D-101, D-109
 
 **AC**
 - Approving a revision changes nothing on the public menu until an internal user publishes.

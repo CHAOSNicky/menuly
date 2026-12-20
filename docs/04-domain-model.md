@@ -38,7 +38,7 @@
 - **Platform Owner / Menuly Admin / Photographer / Support** — internal roles (D-41, D-41a, D-50).
 - **Paid-lapse grace** — 7 days after a paid subscription lapses during which the menu stays live and the owner is notified; then the menu pauses. **[C]** D-04
 - **Revision** — an immutable-once-submitted version of governed content, identified by ID and content hash.
-- **Approval** — a recorded decision that a specific revision (by hash) is accepted. Never publishes. It carries the approver, its capacity (`restaurant_approver`, `menuly_on_behalf`, `platform_owner_own_edit`), the channel (`in_app_save_and_approve`, `in_app_review`, `external_recorded`, `internal_on_behalf`) and, for an external or on-behalf approval, evidence: method (WhatsApp, phone, in person, email), who agreed, when, and a note of 1 to 2,000 characters. **[C]** D-108
+- **Approval** — a recorded decision that a specific revision (by hash) is accepted. Never publishes. It carries the approver, its capacity (`restaurant_approver`, `menuly_on_behalf`, `platform_owner_own_edit`), the channel (`in_app_save_and_approve`, `in_app_review`, `external_recorded`, `internal_on_behalf`) and, for an external or on-behalf approval and for a Platform Owner's own edit that sets or changes dietary or allergen data (D-109), evidence: method (WhatsApp, phone, in person, email), who agreed, when, and a note of 1 to 2,000 characters. **[C]** D-108
 - **External approval** — an Owner or Manager approval given outside the app and recorded by an internal employee with evidence. **[C]** D-12. It is never recorded for a revision that sets or changes dietary or allergen data, nor by an employee who edited the revision. **[C]** D-12, D-110. An internal approval on the restaurant's behalf (Platform Owner or Menuly Admin) always carries the evidence of the restaurant's agreement, dietary and allergen data included. **[C]** D-101
 - **Published baseline** — what an explicit full publish froze. **[C]** D-62
 - **Public snapshot** — the public document rendered from one baseline plus current fast-update fields.
@@ -103,7 +103,7 @@ stateDiagram-v2
   internal_review --> awaiting_approval: team sends to Owner or Manager
   draft --> approved: "Save Changes & Approve" (Owner or Manager; Platform Owner for their own edit, D-109)
   awaiting_approval --> approved: Owner or Manager approves in-app, or an external or on-behalf approval is recorded with evidence (D-101)
-  awaiting_approval --> changes_requested: Owner or Manager requests changes (comment required)
+  awaiting_approval --> changes_requested: Owner or Manager requests changes, or the team on their behalf with evidence (comment required; D-101)
   approved --> superseded: newer revision of same item approved
   draft --> discarded: withdraw
   internal_review --> discarded: withdraw (team)

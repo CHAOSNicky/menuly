@@ -385,6 +385,25 @@ Reviews run on 2026-12-20 over the whole branch against `main` (merge base `bade
 | R11 | `notify` and `content` queries read or write other modules' tables, against doc 03 §5 | SP L5 | Record the exceptions in doc 03 §5 |
 | R12 | The login return path is described only in this plan, in no design document and not in the register | SP L6 | Describe it in doc 03; a register entry is a founder question |
 
+Founder decisions (2026-12-20): R1, an archived item leaves the open review requests sent with it (its target becomes `item_archived` and needs no decision); R10, on-behalf and own-edit approvals are reported apart and count in neither class of RV-5, doc 08 unchanged; R12, doc 03 only, no register entry.
+
+Outcomes:
+
+| ID | Outcome | Commit |
+|---|---|---|
+| R1 | Fixed: migration 00013, `item_archived` decision, `archived_count`; archive locks the item's open requests first | `a9cc1b9` |
+| R2 | Fixed: approver queries require an active account | `baf11e9` |
+| R3 | Fixed: `Member.can_approve` from the server; both pickers use it | `7cad1ad` |
+| R4 | Fixed: 64 KiB limit on the decisions route; 300 decisions accepted, 301 refused with `too_many_decisions` | `53329bb` |
+| R5 | Fixed: migration 00012 `BEFORE UPDATE` trigger on `review_targets` | `8ac409e` |
+| R6 | Fixed: decisions refuse a revision whose stored hash differs from its content | `baf11e9` |
+| R7 | Fixed: the email goes only to editors who still hold access | `dfe5382` |
+| R8 | Fixed: "Approving does not change your public menu; the Menuly team publishes approved changes." | `4582f38` |
+| R9 | Fixed: doc 02 FR-6.9, doc 04 §2 and §5.1 | this commit |
+| R10 | Fixed: doc 09 §6.3 defines `in_app_decision_pct` | this commit |
+| R11 | Fixed: doc 03 §5 names the exceptions | this commit |
+| R12 | Fixed: doc 03 §13 describes the return path | this commit |
+
 Still to run: `/run` on the real stack and claude-security "scan changes" (doc 13 §2.2).
 
 ## Handoff
