@@ -520,8 +520,14 @@ export const kn: Record<keyof typeof en, string> = {
   "evidence.note": "ಒಪ್ಪಿದ ವಿಷಯದ ಟಿಪ್ಪಣಿ",
   "evidence.error.required": "ಈ ಕ್ಷೇತ್ರವನ್ನು ತುಂಬಿ.",
   "evidence.error.note_invalid": "1 ರಿಂದ 2,000 ಅಕ್ಷರಗಳ ಸರಳ ಪಠ್ಯ ಬಳಸಿ.",
-  "evidence.error.agreed_at_invalid": "ಭವಿಷ್ಯದ್ದಲ್ಲದ ಮತ್ತು ಆವೃತ್ತಿ ಕಳುಹಿಸುವ ಮೊದಲಿಲ್ಲದ ಸಮಯ ನಮೂದಿಸಿ.",
+  "evidence.error.agreed_at_invalid":
+    "ಭವಿಷ್ಯದಲ್ಲದ ಸಮಯ ನಮೂದಿಸಿ; ಕಳುಹಿಸಿದ ಆವೃತ್ತಿಗೆ ಅದು ಕಳುಹಿಸಿದ ನಂತರದ ಸಮಯವಾಗಿರಬೇಕು.",
   "evidence.error.agreed_by_invalid": "ರೆಸ್ಟೋರೆಂಟ್‌ನ ಸಕ್ರಿಯ ಮಾಲೀಕರು ಅಥವಾ ಮ್ಯಾನೇಜರ್ ಅನ್ನು ಆರಿಸಿ.",
   "evidence.error.invalid": "ಈ ಮೌಲ್ಯ ಸರಿಯಿಲ್ಲ.",
   "item.dietary_flags": "ಜೈನ ಆಹಾರಕ್ಕೆ ಸೂಕ್ತ ಮತ್ತು ವೀಗನ್",
+  "evidence.error.evidence_required": "ಈ ಅನುಮೋದನೆಗೆ ರೆಸ್ಟೋರೆಂಟ್‌ನ ಒಪ್ಪಿಗೆಯ ಸಾಕ್ಷ್ಯ ಬೇಕು.",
+  "evidence.error.agreed_at_future": "ಭವಿಷ್ಯದಲ್ಲದ ಸಮಯ ನಮೂದಿಸಿ.",
+  "actions.internal_review": "ಆಂತರಿಕ ಪರಿಶೀಲನೆಗೆ ಕಳುಹಿಸಿ",
+  "actions.done.internal_review": "ಆಂತರಿಕ ಪರಿಶೀಲನೆಗೆ ಕಳುಹಿಸಲಾಗಿದೆ.",
+  "actions.withdraw_warning": "ಈ ಆವೃತ್ತಿಯನ್ನು ಹಿಂಪಡೆಯಬೇಕೆ? ಅದರ ವಿಷಯವನ್ನು ತೆಗೆದುಹಾಕಲಾಗುತ್ತದೆ.",
 };

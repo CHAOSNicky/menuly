@@ -242,6 +242,8 @@ function ItemFormBody({
   const [offerErrors, setOfferErrors] = useState<OfferErrors>({});
   const [evidence, setEvidence] = useState<EvidenceValue>(emptyEvidence);
   const [evidenceErrors, setEvidenceErrors] = useState<EvidenceErrors>({});
+  // The server asked for evidence the client did not expect: the fields are shown from then on.
+  const [evidenceAsked, setEvidenceAsked] = useState(false);
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [notice, setNotice] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
@@ -276,7 +278,7 @@ function ItemFormBody({
   // a Platform Owner's own edit of them is approved with the restaurant's agreement as evidence.
   const currentContent = contentOf(values);
   const dietary = dietaryChanged(item?.approved?.content, currentContent);
-  const showEvidence = api === "admin" && can("own_approve") && dietary;
+  const showEvidence = api === "admin" && can("own_approve") && (dietary || evidenceAsked);
   const members = useMembers(rid, showEvidence);
   const needsAttributes =
     attributesChanged(item?.approved?.content, currentContent) && !can("dietary");
@@ -303,6 +305,7 @@ function ItemFormBody({
       setOfferErrors(offers);
       const evidenceFound = evidenceErrorsFrom(all);
       setEvidenceErrors(evidenceFound);
+      if (Object.keys(evidenceFound).length > 0) setEvidenceAsked(true);
       const found = contentErrors(
         Object.fromEntries(
           Object.entries(all).filter(
@@ -536,6 +539,7 @@ function ItemFormBody({
         item={shownItem}
         api={api}
         rid={rid}
+        dirty={dirty}
         onDone={(key) => {
           onFlash({ key, ok: true });
           reload();
@@ -600,6 +604,11 @@ function ItemFormBody({
                 errors={offerErrors}
                 onChange={(offers) => set({ offers })}
               />
+            ) : null}
+            {showEvidence && members === "error" ? (
+              <p role="alert" className="auth-error">
+                {t("actions.members_failed")}
+              </p>
             ) : null}
             {showEvidence ? (
               <EvidenceFields

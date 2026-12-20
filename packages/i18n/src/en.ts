@@ -528,8 +528,14 @@ export const en = {
   "evidence.error.required": "Fill in this field.",
   "evidence.error.note_invalid": "Use plain text of 1 to 2,000 characters.",
   "evidence.error.agreed_at_invalid":
-    "Enter a time that is not in the future and not before the version was sent.",
+    "Enter a time that is not in the future and, for a version that was sent, not before it was sent.",
   "evidence.error.agreed_by_invalid": "Choose an active Owner or Manager of the restaurant.",
   "evidence.error.invalid": "This value is not valid.",
   "item.dietary_flags": "Jain-friendly and Vegan",
+  "evidence.error.evidence_required":
+    "Evidence of the restaurant's agreement is needed for this approval.",
+  "evidence.error.agreed_at_future": "Enter a time that is not in the future.",
+  "actions.internal_review": "Send to internal review",
+  "actions.done.internal_review": "Sent to internal review.",
+  "actions.withdraw_warning": "Withdraw this revision? Its content is discarded.",
 } as const;

@@ -37,7 +37,7 @@ export function toEvidence(
   const agreedAt = istToIso(value.agreedAt);
   if (agreedAt === null) errors["agreed_at"] = "evidence.error.required";
   else if (Date.parse(agreedAt) > (options.now ?? Date.now())) {
-    errors["agreed_at"] = "evidence.error.agreed_at_invalid";
+    errors["agreed_at"] = "evidence.error.agreed_at_future";
   }
   const note = value.note.trim();
   if (note === "") errors["note"] = "evidence.error.required";
@@ -53,6 +53,11 @@ export function toEvidence(
   };
 }
 
+// The refusals of the whole evidence block (field `evidence`) and of one of its fields.
+const FORM_MESSAGE: Record<string, MessageKey> = {
+  evidence_required: "evidence.error.evidence_required",
+  external_not_allowed_dietary: "item.error.external_not_allowed_dietary",
+};
 const CODE_MESSAGE: Record<string, MessageKey> = {
   note_invalid: "evidence.error.note_invalid",
   agreed_at_invalid: "evidence.error.agreed_at_invalid",
@@ -69,7 +74,10 @@ export function evidenceErrorsFrom(errors: Record<string, string>): FieldErrors 
   for (const [field, code] of Object.entries(errors)) {
     if (field !== "evidence" && !field.startsWith("evidence.")) continue;
     const name = field === "evidence" ? "form" : field.slice("evidence.".length);
-    out[name] = CODE_MESSAGE[code] ?? "evidence.error.invalid";
+    out[name] =
+      (field === "evidence" ? FORM_MESSAGE[code] : undefined) ??
+      CODE_MESSAGE[code] ??
+      "evidence.error.invalid";
   }
   return out;
 }

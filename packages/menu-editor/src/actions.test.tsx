@@ -287,6 +287,7 @@ describe("approval actions on the item form", () => {
       { itemId: item.dosa },
     );
     fireEvent.click(await screen.findByRole("button", { name: "Withdraw" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByText("Withdrawn.")).toBeDefined();
     expect(posts(seen)).toHaveLength(1);
   });

@@ -223,6 +223,14 @@ export function menuApi(client: ApiClient, api: MenuApiKind, rid: string) {
           : await client.POST("/api/restaurants/{rid}/revisions/{rev}/submit", { params, body }),
       );
     },
+    // The Menuly team: a draft goes to internal review.
+    internalReview: async (rev: string, version: number) =>
+      outcome(
+        await client.POST("/api/admin/restaurants/{rid}/revisions/{rev}/internal-review", {
+          params: { path: { rid, rev } },
+          body: { version },
+        }),
+      ),
     withdrawRevision: async (rev: string) => {
       const params = { path: { rid, rev } };
       return outcome(

@@ -24,10 +24,14 @@ export function offerValuesOf(c: ItemContent | undefined): OfferValues {
   };
 }
 
-// The offers as saved, for telling whether the form changed: blanks do not count.
+// The offers as saved, for telling whether the form changed: blanks do not count and an
+// amount is its value in paise, so 50 and 50.00 are the same.
 export function offersKey(v: OfferValues): string {
   const amounts = Object.entries(v.amounts)
-    .map(([id, amount]) => [id, amount.trim()] as const)
+    .map(([id, amount]) => {
+      const parsed = parseRupees(amount);
+      return [id, "paise" in parsed ? String(parsed.paise) : amount.trim()] as const;
+    })
     .filter(([, amount]) => amount !== "")
     .sort(([a], [b]) => (a < b ? -1 : 1));
   return JSON.stringify({ amounts, from: v.from, to: v.to });

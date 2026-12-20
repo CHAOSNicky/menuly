@@ -105,17 +105,26 @@ describe("toEvidence", () => {
       },
     });
     expect(toEvidence({ ...FILLED, agreedAt: "2026-12-22T10:00" }, { now: NOW })).toEqual({
-      errors: { agreed_at: "evidence.error.agreed_at_invalid" },
+      errors: { agreed_at: "evidence.error.agreed_at_future" },
     });
     expect(toEvidence({ ...FILLED, note: "x".repeat(2001) }, { now: NOW })).toEqual({
       errors: { note: "evidence.error.note_invalid" },
     });
   });
 
+  it("maps the server's whole-evidence refusals to their own messages", () => {
+    expect(evidenceErrorsFrom({ evidence: "external_not_allowed_dietary" })).toEqual({
+      form: "item.error.external_not_allowed_dietary",
+    });
+    expect(evidenceErrorsFrom({ evidence: "evidence_required" })).toEqual({
+      form: "evidence.error.evidence_required",
+    });
+  });
+
   it("maps the server's evidence field errors", () => {
     expect(
       evidenceErrorsFrom({
-        evidence: "evidence_required",
+        evidence: "something_else",
         "evidence.note": "note_invalid",
         "evidence.agreed_by_user_id": "agreed_by_invalid",
         "evidence.method": "weird",
