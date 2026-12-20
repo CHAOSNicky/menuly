@@ -366,6 +366,27 @@ Build-phase end checks (2026-12-20): `make migrate` (11 migrations, River, 7 sys
 
 Follow-up, the founder's decision of 2026-12-20 (login return path): after login, including the TOTP verify and enrolment steps, both dashboards return to the page the signed-out visitor asked for, else `/`. The path travels in router state only, is never sent to the server or logged, and `safeReturnPath` (`packages/auth-ui/src/returnPath.ts`) accepts only a same-app path. It checks the path when it is captured and when it is used, on the normalised form: no `//`, no scheme or host, no backslash, encoded leading slash or control character, at most 2,048 characters, never an auth path. Any move to signed out drops the path, so the next login on the tab lands on `/`. The tests failed first and then passed: auth-ui 102, with a table of `safeReturnPath` cases; `approval` (including "the review link survives login"), `restaurant-invitation`, `restaurant-onboarding`, `password-reset`, `restaurant-optional-totp`, `internal-first-login` and `ui-language` passed on Chromium; `make check` exit 0. The security review found three Low issues (the checks ran before normalisation; logout from the "access closed" screen kept the path; tests that could not fail) and all three were fixed. The re-review approved. Minor, kept: no test of the signed in → error → retry → signed out path; the `/` branch could also drop a path after a lost session. Commits `5ccd73f`, `3d5918b`.
 
+## Review phase
+
+Reviews run on 2026-12-20 over the whole branch against `main` (merge base `badef8e`): `/code-review high`, `security-reviewer`, `spec-reviewer`. No Critical, High or Medium finding. Findings, merged where two reviews found the same thing (CR code review, SR security review, SP spec review):
+
+| ID | Finding | Source | Proposed |
+|---|---|---|---|
+| R1 | A sent request with a pending target whose item is archived never closes; "Approve all" always answers `target_not_open` (`content/reviews.go` `DecideReview`; archive is allowed at any time, FR-4.13) | CR | Fix; the behaviour is a founder question |
+| R2 | `tenancy.ActiveApprover` and `ActiveApprovers` ignore `users.status` (no current impact: restaurant accounts are not disabled today) | CR, SP L8 | Fix |
+| R3 | The "Who agreed" and "Who approved" pickers filter members by role name, not by `content.approve` (`EvidenceFields.tsx`, `RevisionActions.tsx`) | CR, SR, SP L1 | Fix: members carry a server-computed `can_approve` |
+| R4 | The decisions body is capped at 16 KiB, so a batch above about 100 targets is a 400; `too_many_decisions` is unreachable | SR | Fix: a larger limit on the decisions route, test with 300 targets |
+| R5 | `review_targets` of a sent or closed request can be updated in the database (only `DELETE` is guarded) | SR, SP L7 | Fix: a `BEFORE UPDATE` trigger and a test |
+| R6 | `Approve` and `RequestChanges` trust the stored `content_sha256` and do not recompute it from the loaded content (unconfirmed; a T7 switch-back save could make them drift) | SR | Fix: refuse when `Hash(content)` differs |
+| R7 | The changes-requested email ignores current access (an internal editor no longer assigned, a restaurant editor without `content.draft.edit`) | SR | Fix |
+| R8 | The review email says "Nothing is shown on your public menu until you approve", which suggests approval publishes (D-13) | SP L2 | Fix the wording, assert it in the template test |
+| R9 | Docs 02 FR-6.9 and doc 04 §2 and §5.1 leave out the Platform Owner's own edit with evidence (D-109) and the team's request for changes on behalf | SP L3 | Fix the documents |
+| R10 | RV-5 (doc 08) and `in_app_decision_pct` (doc 09) do not say how `internal_on_behalf` and `platform_owner_own_edit` count | SP L4 | Doc 09 classification; doc 08 is a founder question |
+| R11 | `notify` and `content` queries read or write other modules' tables, against doc 03 §5 | SP L5 | Record the exceptions in doc 03 §5 |
+| R12 | The login return path is described only in this plan, in no design document and not in the register | SP L6 | Describe it in doc 03; a register entry is a founder question |
+
+Still to run: `/run` on the real stack and claude-security "scan changes" (doc 13 §2.2).
+
 ## Handoff
 
 - **Goal:** T8 governed content and approvals (doc 06 row T8).
