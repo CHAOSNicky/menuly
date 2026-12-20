@@ -555,7 +555,7 @@ export const en = {
   "review.summary": "{pending} of {total} items waiting",
   "review.sent": "Sent {date}",
   "review.new_item": "New item",
-  "review.decided_changes_comment": "Your comment: {comment}",
+  "review.decided_changes_comment": "Comment: {comment}",
   "review.approved_value": "Approved now",
   "review.proposed_value": "Proposed",
   "review.empty_value": "Empty",
@@ -574,17 +574,16 @@ export const en = {
   "review.offer.from": "from {date}",
   "review.offer.until": "until {date}",
   "review.offer.none": "No offers",
-  "review.decision.approved": "You approved this item.",
-  "review.decision.changes_requested": "You asked for changes.",
+  "review.decision.approved": "Approved.",
+  "review.decision.changes_requested": "Changes requested.",
   "review.approve_item": "Approve: {name}",
   "review.request_item": "Request changes: {name}",
   "review.comment_label": "Comment: {name}",
   "review.approve_all": "Approve all ({n})",
   "review.done.all": "All waiting items approved.",
-  "review.error.content_changed":
-    "{items} changed while you were looking at it. The latest version is shown; check it and decide again.",
   "review.error.changed":
     "The request changed while you were looking at it. The latest version is shown; check it and decide again.",
+  "review.error.target_decided":
+    "{items} was decided by someone else while you were looking at it. The latest version is shown; check it and decide again.",
   "review.error.closed": "This request is closed. The latest version is shown.",
-  "review.evidence_needed": "Record the restaurant's agreement before deciding.",
 } as const;

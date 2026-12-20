@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatRupees, parseRupees, toInputRupees } from "./rupees";
+import { parseRupees, toInputRupees } from "./rupees";
 
 describe("parseRupees", () => {
   it.each([
@@ -32,13 +32,7 @@ describe("parseRupees", () => {
   });
 });
 
-describe("formatRupees", () => {
-  it("groups the way Indian prices are written", () => {
-    expect(formatRupees(12000)).toBe("₹120");
-    expect(formatRupees(12050)).toBe("₹120.50");
-    expect(formatRupees(100000000)).toBe("₹10,00,000");
-  });
-
+describe("toInputRupees", () => {
   it("gives the editable text of an amount", () => {
     expect(toInputRupees(12000)).toBe("120");
     expect(toInputRupees(12050)).toBe("120.50");

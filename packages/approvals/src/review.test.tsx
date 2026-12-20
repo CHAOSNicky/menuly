@@ -4,6 +4,7 @@ import { AuthGate } from "@menuly/auth-ui";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
 import { LocaleProvider } from "@menuly/i18n";
 import type { UILocale } from "@menuly/i18n";
+import { formatRupees } from "./format";
 import { ReviewList } from "./ReviewList";
 import { RevisionDiff } from "./RevisionDiff";
 import {
@@ -174,9 +175,9 @@ describe("review screen", () => {
         ),
       },
     });
-    expect(await screen.findByText("You approved this item.")).toBeDefined();
-    expect(screen.getByText("You asked for changes.")).toBeDefined();
-    expect(screen.getByText("Your comment: Use the new photo")).toBeDefined();
+    expect(await screen.findByText("Approved.")).toBeDefined();
+    expect(screen.getByText("Changes requested.")).toBeDefined();
+    expect(screen.getByText("Comment: Use the new photo")).toBeDefined();
     expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
     expect(screen.getByText("Closed, with changes requested")).toBeDefined();
   });
@@ -220,7 +221,7 @@ describe("review screen", () => {
     ).toBeDefined();
   });
 
-  it("reloads on 409 and names the item that changed", async () => {
+  it("reloads on 409 target_decided and names the items decided meanwhile", async () => {
     let reads = 0;
     renderReview({
       [GET]: () => {
@@ -230,17 +231,17 @@ describe("review screen", () => {
             target(1),
             target(2, {
               content: content({ name_en: "Plain Dosa" }),
-              ...(reads > 1 ? { content_sha256: hash(9) } : {}),
+              ...(reads > 1 ? { decision: "approved" as const } : {}),
             }),
           ]),
         };
       },
-      [DECIDE]: problem(409, "content_changed"),
+      [DECIDE]: problem(409, "target_decided"),
     });
     fireEvent.click(await screen.findByRole("button", { name: /Approve all/ }));
     expect(
       await screen.findByText(
-        "Plain Dosa changed while you were looking at it. The latest version is shown; check it and decide again.",
+        "Plain Dosa was decided by someone else while you were looking at it. The latest version is shown; check it and decide again.",
       ),
     ).toBeDefined();
     expect(reads).toBe(2);
@@ -416,5 +417,13 @@ describe("review list", () => {
     cleanup();
     renderList({ [`GET ${base}/review-requests`]: problem(500, "internal") });
     expect(await screen.findByText("The review requests could not be loaded.")).toBeDefined();
+  });
+});
+
+describe("rupees", () => {
+  it("groups the Indian way", () => {
+    expect(formatRupees(12000)).toBe("₹120");
+    expect(formatRupees(12050)).toBe("₹120.50");
+    expect(formatRupees(100000000)).toBe("₹10,00,000");
   });
 });

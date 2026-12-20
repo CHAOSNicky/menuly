@@ -27,11 +27,3 @@ export function toInputRupees(paise: number): string {
   const rest = paise % 100;
   return rest === 0 ? String(whole) : `${whole}.${String(rest).padStart(2, "0")}`;
 }
-
-// The amount as it is read on a screen, grouped the Indian way: ₹10,00,000.
-export function formatRupees(paise: number): string {
-  const whole = Math.floor(paise / 100);
-  const rest = paise % 100;
-  const grouped = whole.toLocaleString("en-IN");
-  return rest === 0 ? `₹${grouped}` : `₹${grouped}.${String(rest).padStart(2, "0")}`;
-}

@@ -12,3 +12,4 @@ export type { ReviewApiKind, ReviewRequest, ReviewRequestSummary } from "./appro
 export { ReviewList } from "./ReviewList";
 export { ReviewScreen } from "./ReviewScreen";
 export { RevisionDiff } from "./RevisionDiff";
+export { formatRupees } from "./format";

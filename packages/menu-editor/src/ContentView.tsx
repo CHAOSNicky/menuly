@@ -1,9 +1,8 @@
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
-import { isoToIst } from "@menuly/approvals";
+import { formatRupees, isoToIst } from "@menuly/approvals";
 import { useEntryLabel } from "./OfferEditor";
 import type { ItemContent, PriceEntry } from "./menuApi";
-import { formatRupees } from "./rupees";
 
 // An item's content as read-only text, for a revision that is in review: nobody edits it.
 export function ContentView({ content, prices }: { content: ItemContent; prices: PriceEntry[] }) {

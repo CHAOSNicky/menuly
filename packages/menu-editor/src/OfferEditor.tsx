@@ -1,9 +1,9 @@
+import { formatRupees } from "@menuly/approvals";
 import { useId } from "react";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import type { PriceEntry } from "./menuApi";
 import type { OfferErrors, OfferValues } from "./offers";
-import { formatRupees } from "./rupees";
 
 // The name of a price entry on a screen: its standard or custom label, otherwise its place.
 export function useEntryLabel() {

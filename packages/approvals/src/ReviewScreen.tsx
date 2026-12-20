@@ -116,16 +116,18 @@ export function ReviewScreen({
     const after = result.data;
     current.current = after;
     setLoad({ status: "ready", request: after });
-    const changed = after.targets
+    // The hash of a target is frozen at the send, so what changes under the person is a
+    // decision: another Manager, the team or the item path decided the target first.
+    const decided = after.targets
       .filter((target) => {
         const was = before?.targets.find((b) => b.target_id === target.target_id);
-        return was !== undefined && was.content_sha256 !== target.content_sha256;
+        return was !== undefined && was.decision !== target.decision;
       })
       .map((target) => target.content.name_en);
     let message: string;
     if (code === "review_closed") message = t("review.error.closed");
-    else if (code === "content_changed" && changed.length > 0) {
-      message = t("review.error.content_changed", { items: changed.join(", ") });
+    else if (decided.length > 0) {
+      message = t("review.error.target_decided", { items: decided.join(", ") });
     } else message = t("review.error.changed");
     setNotice({ kind: "error", message });
     setOpen(null);

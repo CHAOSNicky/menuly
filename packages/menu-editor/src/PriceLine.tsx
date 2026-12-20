@@ -1,6 +1,6 @@
+import { formatRupees } from "@menuly/approvals";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
-import { formatRupees } from "./rupees";
 import type { MenuItem } from "./menuApi";
 
 // The prices of an item as one line: "₹60 Half · ₹100 Full".

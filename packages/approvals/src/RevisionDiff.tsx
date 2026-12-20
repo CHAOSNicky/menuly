@@ -119,8 +119,7 @@ export function RevisionDiff({
     }
   }
 
-  const label = (row: Row) =>
-    t(`review.field.${row === "allergens" ? "allergens" : row}` as MessageKey);
+  const label = (row: Row) => t(`review.field.${row}` as MessageKey);
   // A new item shows every field; an edited one only what changed.
   const rows =
     approved === null
@@ -137,8 +136,8 @@ export function RevisionDiff({
             {approved !== null ? (
               <dd className="review-was">
                 <span className="auth-hint">{t("review.approved_value")}: </span>
-                {values(row, approved).map((v) => (
-                  <span key={v} className="review-value">
+                {values(row, approved).map((v, i) => (
+                  <span key={i} className="review-value">
                     {v}
                   </span>
                 ))}
@@ -148,8 +147,8 @@ export function RevisionDiff({
               {approved !== null ? (
                 <span className="auth-hint">{t("review.proposed_value")}: </span>
               ) : null}
-              {values(row, revision).map((v) => (
-                <span key={v} className="review-value">
+              {values(row, revision).map((v, i) => (
+                <span key={i} className="review-value">
                   {v}
                 </span>
               ))}
