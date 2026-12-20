@@ -41,13 +41,17 @@ export async function clearMail(): Promise<void> {
 // The subjects of every message for the address.
 export async function subjectsFor(to: string): Promise<string[]> {
   const found = await fetch(`${MAILPIT_API}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`);
+  if (!found.ok) throw new Error(`Mailpit search failed: ${found.status}`);
   const body = (await found.json()) as { messages?: { Subject: string }[] };
-  return (body.messages ?? []).map((m) => m.Subject);
+  if (!Array.isArray(body.messages)) throw new Error("Mailpit search: no messages list");
+  return body.messages.map((m) => m.Subject);
 }
 
 // Every message in the mailbox: how many there are.
 export async function mailCount(): Promise<number> {
   const found = await fetch(`${MAILPIT_API}/api/v1/messages`);
-  const body = (await found.json()) as { messages_count?: number; total?: number };
-  return body.messages_count ?? body.total ?? 0;
+  if (!found.ok) throw new Error(`Mailpit list failed: ${found.status}`);
+  const body = (await found.json()) as { messages_count?: number };
+  if (typeof body.messages_count !== "number") throw new Error("Mailpit list: no messages_count");
+  return body.messages_count;
 }

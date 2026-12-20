@@ -120,7 +120,9 @@ test("team request, owner approves by email link", async ({ page }) => {
   await page.getByLabel(en["auth.email.label"]).fill(USERS.owner);
   await page.getByLabel(en["auth.password.label"]).fill("CHANGE_ME_E2E_PASSWORD");
   await page.getByRole("button", { name: en["auth.login.submit"] }).click();
-  // The login lands on the home page, which shows the waiting review; the link opens it.
+  // Known limit: the link does not survive login. The login lands on the home page (AuthGate
+  // has no return path; raised with the founder), which shows the waiting review, so the
+  // journey opens the link again. The fixme test below states the expected behaviour.
   await expectHome(page, "restaurant");
   await expect(page.getByRole("link", { name: "Reviews (2 waiting)" }).last()).toBeVisible();
   await page.goto(link ?? "");
@@ -295,4 +297,20 @@ test("offer on a price entry", async ({ page }) => {
   expect(offers[0]).toMatchObject({ label: "full", paise: 8500 });
   expect(offers[0]?.validTo).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z$/);
   expect(approvalsOf("Masala Dosa")).toHaveLength(1);
+});
+
+// Expected behaviour, not built yet: the emailed review link opened signed out, then login,
+// lands on that review. AuthGate keeps no return path today (see the comment in the first
+// journey), so this stays fixme until it does.
+test.fixme("the review link survives login", async ({ page }) => {
+  // Setup as in the first journey: a sent review request with the item "Idli"; `link` is the
+  // review link of the Owner's email.
+  const link = "";
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: en["auth.login.title"] })).toBeVisible();
+  await page.getByLabel(en["auth.email.label"]).fill(USERS.owner);
+  await page.getByLabel(en["auth.password.label"]).fill("CHANGE_ME_E2E_PASSWORD");
+  await page.getByRole("button", { name: en["auth.login.submit"] }).click();
+  await expect(page).toHaveURL(link);
+  await expect(page.getByRole("button", { name: "Approve: Idli" })).toBeVisible();
 });
