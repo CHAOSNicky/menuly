@@ -981,6 +981,111 @@ func TestReviewTargetDeleteOnlyInDraftRequest(t *testing.T) {
 	}
 }
 
+// TestReviewTargetUpdateRule: a target is evidence of what the restaurant was
+// asked and decided (migration 00012). While the request is a draft only the
+// hash may change (the team edits the list, the send freezes it); once it is
+// sent a pending target may only be decided, once; a decided target and the
+// identity of any target never change. The database refuses the rest, whoever
+// issues it.
+func TestReviewTargetUpdateRule(t *testing.T) {
+	f := newWfFx(t)
+	decide := `UPDATE review_targets SET decision = 'changes_requested', comment = 'Fix it.', decided_at = now(), decided_by = $2 WHERE id = $1`
+	cases := []struct {
+		name, request, decision, sql string
+		allowed                      bool
+	}{
+		{"draft: hash", "draft", "pending", `UPDATE review_targets SET target_content_sha256 = decode(repeat('cd', 32), 'hex') WHERE id = $1 AND $2::uuid IS NOT NULL`, true},
+		{"draft: decided", "draft", "pending", decide, false},
+		{"sent: decided", "sent_to_owner", "pending", decide, true},
+		{"sent: hash", "sent_to_owner", "pending", `UPDATE review_targets SET target_content_sha256 = decode(repeat('cd', 32), 'hex') WHERE id = $1 AND $2::uuid IS NOT NULL`, false},
+		{"sent: target moved", "sent_to_owner", "pending", `UPDATE review_targets SET target_id = $2 WHERE id = $1`, false},
+		{"sent: decided again", "sent_to_owner", "changes_requested", `UPDATE review_targets SET comment = 'Something else.' WHERE id = $1 AND $2::uuid IS NOT NULL`, false},
+		{"sent: back to pending", "sent_to_owner", "changes_requested", `UPDATE review_targets SET decision = 'pending', comment = NULL, decided_at = NULL, decided_by = NULL WHERE id = $1 AND $2::uuid IS NOT NULL`, false},
+		{"completed: decision rewritten", "completed", "changes_requested", `UPDATE review_targets SET comment = 'Rewritten.' WHERE id = $1 AND $2::uuid IS NOT NULL`, false},
+		{"cancelled: pending decided", "cancelled", "pending", decide, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			request, target, _, _ := f.workflowRows(f.a)
+			if c.decision != "pending" { // decided while the request was sent, as the API does
+				f.exec(`UPDATE review_requests SET state = 'sent_to_owner' WHERE id = $1`, request)
+				f.exec(`UPDATE review_targets SET decision = $2, comment = 'Fix it.', decided_at = now(), decided_by = $3 WHERE id = $1`, target, c.decision, f.owner)
+			}
+			f.exec(`UPDATE review_requests SET state = $2 WHERE id = $1`, request, c.request)
+			var before string
+			if err := f.d.Admin.QueryRow(context.Background(), `SELECT row_to_json(t)::text FROM review_targets t WHERE id = $1`, target).Scan(&before); err != nil {
+				t.Fatal(err)
+			}
+			err := f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
+				_, err := tx.Exec(ctx, c.sql, target, f.owner)
+				return err
+			})
+			var after string
+			if e := f.d.Admin.QueryRow(context.Background(), `SELECT row_to_json(t)::text FROM review_targets t WHERE id = $1`, target).Scan(&after); e != nil {
+				t.Fatal(e)
+			}
+			switch {
+			case c.allowed && (err != nil || after == before):
+				t.Errorf("allowed update: %v, row changed %v", err, after != before)
+			case !c.allowed && (wfState(err) != "23514" || after != before):
+				t.Errorf("refused update: %v (want 23514), row changed %v", err, after != before)
+			}
+		})
+	}
+}
+
+// TestReviewTargetUpdateMigrationDownAndUp: migration 00012 reverses on its own
+// (the trigger and its function are gone, the rows stay) and applies again.
+func TestReviewTargetUpdateMigrationDownAndUp(t *testing.T) {
+	f := newWfFx(t)
+	_, target, _, _ := f.workflowRows(f.a)
+	ctx := context.Background()
+	url, err := f.d.Config.DatabaseURLFor(config.RoleMigrator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = sqlDB.Close() }()
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	present := func() (trigger, function bool) {
+		if err := f.d.Admin.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'review_targets_update_rule' AND NOT tgisinternal),
+			EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'review_targets_update_rule')`).Scan(&trigger, &function); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if tr, fn := present(); !tr || !fn {
+		t.Fatalf("after up: trigger %v, function %v", tr, fn)
+	}
+	var config []string
+	if err := f.d.Admin.QueryRow(ctx, `SELECT coalesce(proconfig, '{}') FROM pg_proc WHERE proname = 'review_targets_update_rule'`).Scan(&config); err != nil ||
+		!slices.Contains(config, "search_path=pg_catalog, public") {
+		t.Errorf("the trigger function's settings %v, %v; want search_path=pg_catalog, public", config, err)
+	}
+	if _, err := provider.DownTo(ctx, 11); err != nil {
+		t.Fatalf("down: %v", err)
+	}
+	if tr, fn := present(); tr || fn {
+		t.Errorf("after down: trigger %v, function %v; want neither", tr, fn)
+	}
+	var rows int
+	if err := f.d.Admin.QueryRow(ctx, `SELECT count(*) FROM review_targets WHERE id = $1`, target).Scan(&rows); err != nil || rows != 1 {
+		t.Errorf("down lost the target row: %d, %v", rows, err)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("up again: %v", err)
+	}
+	if tr, fn := present(); !tr || !fn {
+		t.Errorf("after up again: trigger %v, function %v", tr, fn)
+	}
+}
+
 // TestReviewTargetDeleteMigrationDownAndUp: migration 00011 reverses on its own
 // (the grant, the trigger and its function are gone, review_targets and its
 // rows stay) and applies again.

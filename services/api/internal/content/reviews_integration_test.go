@@ -431,11 +431,16 @@ func TestDecisionOnChangedTargetConflicts(t *testing.T) {
 	untouched("another hash")
 
 	// The hash frozen at send differs from the revision's now: never approve it.
+	// Migration 00012 refuses this change; replica mode skips its trigger.
+	f.exec(`SET session_replication_role = replica`)
 	f.exec(`UPDATE review_targets SET target_content_sha256 = decode(repeat('ab', 32), 'hex') WHERE id = $1`, f.targetID(r.ID, b.ID))
+	f.exec(`SET session_replication_role = DEFAULT`)
 	_, err = f.decideAsOwner(r.ID, []content.Decision{f.approve(r.ID, a), f.approve(r.ID, b)}, t0.Add(2*time.Hour))
 	wantApp(t, "frozen hash differs", err, apperr.Conflict, "content_changed")
 	untouched("frozen hash differs")
+	f.exec(`SET session_replication_role = replica`)
 	f.exec(`UPDATE review_targets SET target_content_sha256 = $2 WHERE id = $1`, f.targetID(r.ID, b.ID), b.SHA256[:])
+	f.exec(`SET session_replication_role = DEFAULT`)
 
 	// A second approval lands first: the in-app approval of a, outside the request.
 	if _, err := f.review(f.manager, a, true); err != nil {
