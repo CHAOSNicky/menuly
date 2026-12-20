@@ -265,18 +265,57 @@ RETURNING t.id, t.review_request_id;
 -- name: ApplyTargetDecision :one
 -- Moves one target from pending to approved or changes_requested in the
 -- request's counts; the request closes when nothing is pending: completed when
--- every target was approved, otherwise partially_completed.
+-- no target had changes requested (every target was approved or set aside
+-- because its item was archived), otherwise partially_completed.
 UPDATE review_requests
 SET pending_count = pending_count - 1,
     approved_count = approved_count + @approved::int,
     changes_requested_count = changes_requested_count + @changes::int,
     version = version + 1,
     state = CASE WHEN pending_count - 1 = 0
-                 THEN CASE WHEN approved_count + @approved::int = target_count THEN 'completed' ELSE 'partially_completed' END
+                 THEN CASE WHEN changes_requested_count + @changes::int = 0 THEN 'completed' ELSE 'partially_completed' END
                  ELSE state END,
     closed_at = CASE WHEN pending_count - 1 = 0 THEN @now ELSE closed_at END
 WHERE restaurant_id = @restaurant_id AND id = @id
-RETURNING state, sent_at, approved_count, changes_requested_count, pending_count;
+RETURNING state, sent_at, approved_count, changes_requested_count, pending_count, archived_count;
+
+-- name: LockRequestsOfItem :many
+-- The sent review requests that hold a pending target on a revision of the
+-- item, locked in ID order: the first locks of an archive (lock order, T8 plan).
+SELECT r.id
+FROM review_requests r
+WHERE r.restaurant_id = @restaurant_id AND r.state = 'sent_to_owner'
+  AND EXISTS (SELECT 1 FROM review_targets t
+              JOIN menu_item_revisions v ON v.restaurant_id = t.restaurant_id AND v.id = t.target_id
+              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id
+                AND t.target_type = 'item_revision' AND t.decision = 'pending' AND v.item_id = @item_id)
+ORDER BY r.id
+FOR UPDATE OF r;
+
+-- name: SetAsideTargetsOfItem :many
+-- Sets aside the pending targets of sent requests on revisions of the item
+-- (decision item_archived) and returns the request of each.
+UPDATE review_targets t
+SET decision = 'item_archived', decided_at = @now
+FROM review_requests q, menu_item_revisions v
+WHERE t.restaurant_id = @restaurant_id AND t.target_type = 'item_revision' AND t.decision = 'pending'
+  AND q.restaurant_id = t.restaurant_id AND q.id = t.review_request_id AND q.state = 'sent_to_owner'
+  AND v.restaurant_id = t.restaurant_id AND v.id = t.target_id AND v.item_id = @item_id
+RETURNING t.review_request_id;
+
+-- name: ApplyArchivedTargets :one
+-- Moves n targets of the request from pending to archived; the request closes
+-- when nothing is pending, as ApplyTargetDecision closes it.
+UPDATE review_requests
+SET pending_count = pending_count - @n::int,
+    archived_count = archived_count + @n::int,
+    version = version + 1,
+    state = CASE WHEN pending_count - @n::int = 0
+                 THEN CASE WHEN changes_requested_count = 0 THEN 'completed' ELSE 'partially_completed' END
+                 ELSE state END,
+    closed_at = CASE WHEN pending_count - @n::int = 0 THEN @now ELSE closed_at END
+WHERE restaurant_id = @restaurant_id AND id = @id
+RETURNING state, sent_at, approved_count, changes_requested_count, pending_count, archived_count;
 
 -- name: ReviewTargetRows :many
 -- The targets of a request with the content of their revisions and offers.

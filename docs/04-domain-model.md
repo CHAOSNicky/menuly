@@ -119,7 +119,7 @@ There is no `published` state: a revision is published when the current baseline
 Same states and rules as 5.1 (Owner or Manager approval, or on-behalf approval with evidence, D-101; team publish).
 
 ### 5.3 Review request
-`draft → sent_to_owner → (completed | partially_completed)`; `draft | sent_to_owner → cancelled`.
+`draft → sent_to_owner → (completed | partially_completed)`; `draft | sent_to_owner → cancelled`. A sent request closes when no target is pending: `completed` when no target had changes requested, otherwise `partially_completed`. A target is decided `approved` or `changes_requested`; when its item is archived while the request is sent, it is set aside as `item_archived` and needs no decision (the founder's decision of 2026-12-20; archiving is allowed at any time, FR-4.13).
 
 ### 5.4 Photography job **[C]** D-66, D-99
 `requested → scheduled (on_site) → in_progress → in_review → completed`; non-completed → `cancelled`. Intake `restaurant_supplied`, `on_site` or `ai_generated` (the team creates AI images with an outside tool for items without an original photo).

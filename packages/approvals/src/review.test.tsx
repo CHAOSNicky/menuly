@@ -182,6 +182,30 @@ describe("review screen", () => {
     expect(screen.getByText("Closed, with changes requested")).toBeDefined();
   });
 
+  it("an archived item shows as archived and is left out of Approve all", async () => {
+    const archived = target(3, {
+      decision: "item_archived",
+      decided_at: "2026-12-20T05:00:00Z",
+      content: content({ name_en: "Plain Dosa" }),
+    });
+    const seen = renderReview({
+      [GET]: { body: request([target(1), target(2), archived]) },
+      [DECIDE]: { status: 204 },
+    });
+    expect(
+      await screen.findByText("Archived: this item was removed from the menu and needs no decision."),
+    ).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Approve: Plain Dosa" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Approve all (2)" }));
+    await waitFor(() => expect(posts(seen)).toHaveLength(1));
+    expect(posts(seen)[0]?.body).toEqual({
+      decisions: [
+        { target_id: id(601), decision: "approved", content_sha256: hash(1) },
+        { target_id: id(602), decision: "approved", content_sha256: hash(2) },
+      ],
+    });
+  });
+
   it("request changes needs a comment", async () => {
     const seen = renderReview({
       [GET]: { body: request([target(1)]) },

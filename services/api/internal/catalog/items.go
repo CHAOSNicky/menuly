@@ -258,19 +258,30 @@ func (s *Service) ReorderItems(ctx context.Context, rid, cid uuid.UUID, a Actor,
 }
 
 // ArchiveItem archives an item at any time (FR-4.13): it leaves every read of
-// the menu; its open draft stays. There is no unarchive in T7.
+// the menu; its open draft stays. There is no unarchive. Its pending targets of
+// sent review requests are set aside (content.SetAsideTargetsOfItem), so those
+// requests close once the rest is decided. The requests are locked before the
+// item (lock order, T8 plan).
 func (s *Service) ArchiveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, version int32) error {
 	return db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
 		q := store.New(tx)
+		actx := auditCtx(ctx, a)
+		locked, err := content.LockRequestsOfItem(ctx, tx, rid, iid)
+		if err != nil {
+			return err
+		}
 		if _, err := s.lockItemVersion(ctx, q, rid, iid, version); err != nil {
 			return err
 		}
-		if err := q.ArchiveItem(ctx, store.ArchiveItemParams{RestaurantID: rid, ID: iid, Now: ts(s.now())}); err != nil {
+		now := s.now()
+		if err := q.ArchiveItem(ctx, store.ArchiveItemParams{RestaurantID: rid, ID: iid, Now: ts(now)}); err != nil {
 			return fmt.Errorf("archive item: %w", err)
 		}
-		_, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.archived", RestaurantID: rid, TargetType: "item", TargetID: iid,
-			Payload: map[string]any{}})
-		return err
+		if _, err := audit.Record(actx, tx, audit.Event{Name: "item.archived", RestaurantID: rid, TargetType: "item", TargetID: iid,
+			Payload: map[string]any{}}); err != nil {
+			return err
+		}
+		return content.SetAsideTargetsOfItem(actx, tx, rid, iid, locked, now)
 	})
 }
 

@@ -448,19 +448,74 @@ func CancelReview(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, version int
 	if _, err := q.CancelReviewRow(ctx, store.CancelReviewRowParams{RestaurantID: rid, ID: id, Now: ts(now)}); err != nil {
 		return fmt.Errorf("cancel review request: %w", err)
 	}
-	return closedEvent(ctx, tx, rid, id, ReviewCancelled, cur.ApprovedCount, cur.ChangesRequestedCount, cur.PendingCount, timeOf(cur.SentAt), now)
+	return closedEvent(ctx, tx, rid, id, ReviewCancelled, counts{cur.ApprovedCount, cur.ChangesRequestedCount, cur.PendingCount, cur.ArchivedCount},
+		timeOf(cur.SentAt), now)
 }
+
+// counts are a request's target counts by decision when it closes.
+type counts struct{ approved, changes, pending, archived int32 }
 
 // closedEvent records review_request.closed. The duration runs from the send;
 // it is null for a request that was never sent.
-func closedEvent(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, state string, approved, changes, pending int32, sentAt *time.Time, now time.Time) error {
+func closedEvent(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, state string, c counts, sentAt *time.Time, now time.Time) error {
 	var duration any
 	if sentAt != nil {
 		duration = int64(now.Sub(*sentAt).Seconds())
 	}
 	_, err := audit.Record(ctx, tx, audit.Event{Name: "review_request.closed", RestaurantID: rid, TargetType: "review_request", TargetID: id,
-		Payload: map[string]any{"state": state, "approved_count": approved, "changes_requested_count": changes, "pending_count": pending, "duration_s": duration}})
+		Payload: map[string]any{"state": state, "approved_count": c.approved, "changes_requested_count": c.changes, "pending_count": c.pending,
+			"archived_count": c.archived, "duration_s": duration}})
 	return err
+}
+
+// LockRequestsOfItem locks, in ID order, the sent review requests that hold a
+// pending target on a revision of the item, and returns their IDs. An archive
+// calls it before it locks the item (lock order), then SetAsideTargetsOfItem.
+func LockRequestsOfItem(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID) ([]uuid.UUID, error) {
+	got, err := store.New(tx).LockRequestsOfItem(ctx, store.LockRequestsOfItemParams{RestaurantID: rid, ItemID: item})
+	if err != nil {
+		return nil, fmt.Errorf("lock review requests of item: %w", err)
+	}
+	return got, nil
+}
+
+// SetAsideTargetsOfItem sets aside the pending targets of sent requests on the
+// revisions of an item that is being archived (decision item_archived, the
+// founder's decision of 2026-12-20): they leave the request's pending count,
+// and a request with nothing left pending closes (review_request.closed). The
+// caller locked the requests with LockRequestsOfItem, then the item. A request
+// sent while the caller waited for the item lock was not locked: that is 409
+// in_open_review, and the archive is tried again.
+func SetAsideTargetsOfItem(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, locked []uuid.UUID, now time.Time) error {
+	q := store.New(tx)
+	set, err := q.SetAsideTargetsOfItem(ctx, store.SetAsideTargetsOfItemParams{RestaurantID: rid, ItemID: item, Now: ts(now)})
+	if err != nil {
+		return fmt.Errorf("set aside review targets: %w", err)
+	}
+	byRequest := map[uuid.UUID]int32{}
+	for _, id := range set {
+		if !slices.Contains(locked, id) {
+			return errInOpenReview
+		}
+		byRequest[id]++
+	}
+	for _, id := range locked {
+		n := byRequest[id]
+		if n == 0 {
+			continue
+		}
+		req, err := q.ApplyArchivedTargets(ctx, store.ApplyArchivedTargetsParams{RestaurantID: rid, ID: id, N: n, Now: ts(now)})
+		if err != nil {
+			return fmt.Errorf("update review request counts: %w", err)
+		}
+		if req.PendingCount == 0 {
+			if err := closedEvent(ctx, tx, rid, id, req.State, counts{req.ApprovedCount, req.ChangesRequestedCount, 0, req.ArchivedCount},
+				timeOf(req.SentAt), now); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Decision is the decision on one target of a request: Decision is approved or

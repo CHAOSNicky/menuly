@@ -250,6 +250,7 @@ type ReviewRequest struct {
 	ApprovedCount         int32
 	ChangesRequestedCount int32
 	CreatedAt             pgtype.Timestamptz
+	ArchivedCount         int32
 }
 
 type ReviewTarget struct {

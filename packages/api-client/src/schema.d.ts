@@ -1310,7 +1310,9 @@ export interface paths {
         put?: never;
         /**
          * Archive an item
-         * @description The item leaves every read of the menu; its open draft stays.
+         * @description The item leaves every read of the menu; its open draft stays. Its
+         *     pending targets of sent review requests are set aside (decision
+         *     `item_archived`), and a request with nothing left pending closes.
          *     Needs `catalog.structure.manage`.
          */
         post: operations["postItemArchive"];
@@ -1461,7 +1463,9 @@ export interface paths {
         put?: never;
         /**
          * Archive an item
-         * @description The item leaves every read of the menu; its open draft stays.
+         * @description The item leaves every read of the menu; its open draft stays. Its
+         *     pending targets of sent review requests are set aside (decision
+         *     `item_archived`), and a request with nothing left pending closes.
          *     Needs `restaurants.draft.edit`.
          */
         post: operations["postAdminItemArchive"];
@@ -3042,8 +3046,11 @@ export interface components {
              * @description What a decision names.
              */
             target_id: string;
-            /** @enum {string} */
-            decision: "pending" | "approved" | "changes_requested";
+            /**
+             * @description `item_archived`: the item was archived while the request was sent, so the target was set aside and is not decided.
+             * @enum {string}
+             */
+            decision: "pending" | "approved" | "changes_requested" | "item_archived";
             /** @description The comment of a changes-requested decision. */
             comment: string | null;
             /** Format: date-time */
@@ -3379,7 +3386,9 @@ export interface components {
          * @description `version_conflict`: the row changed since it was read; `order_stale`:
          *     the list of IDs is not the current set; `category_not_empty`: the
          *     category still has items; `revision_locked`: the item's open revision is
-         *     in internal review or awaiting approval and cannot be saved; the codes of
+         *     in internal review or awaiting approval and cannot be saved;
+         *     `in_open_review`: a review request holding the item was sent while the
+         *     archive waited, so the archive is tried again; the codes of
          *     `RevisionConflict` for a Save Changes & Approve.
          */
         CatalogConflict: {

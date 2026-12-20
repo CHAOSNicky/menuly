@@ -12,6 +12,56 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const applyArchivedTargets = `-- name: ApplyArchivedTargets :one
+UPDATE review_requests
+SET pending_count = pending_count - $1::int,
+    archived_count = archived_count + $1::int,
+    version = version + 1,
+    state = CASE WHEN pending_count - $1::int = 0
+                 THEN CASE WHEN changes_requested_count = 0 THEN 'completed' ELSE 'partially_completed' END
+                 ELSE state END,
+    closed_at = CASE WHEN pending_count - $1::int = 0 THEN $2 ELSE closed_at END
+WHERE restaurant_id = $3 AND id = $4
+RETURNING state, sent_at, approved_count, changes_requested_count, pending_count, archived_count
+`
+
+type ApplyArchivedTargetsParams struct {
+	N            int32
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+type ApplyArchivedTargetsRow struct {
+	State                 string
+	SentAt                pgtype.Timestamptz
+	ApprovedCount         int32
+	ChangesRequestedCount int32
+	PendingCount          int32
+	ArchivedCount         int32
+}
+
+// Moves n targets of the request from pending to archived; the request closes
+// when nothing is pending, as ApplyTargetDecision closes it.
+func (q *Queries) ApplyArchivedTargets(ctx context.Context, arg ApplyArchivedTargetsParams) (ApplyArchivedTargetsRow, error) {
+	row := q.db.QueryRow(ctx, applyArchivedTargets,
+		arg.N,
+		arg.Now,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	var i ApplyArchivedTargetsRow
+	err := row.Scan(
+		&i.State,
+		&i.SentAt,
+		&i.ApprovedCount,
+		&i.ChangesRequestedCount,
+		&i.PendingCount,
+		&i.ArchivedCount,
+	)
+	return i, err
+}
+
 const applyTargetDecision = `-- name: ApplyTargetDecision :one
 UPDATE review_requests
 SET pending_count = pending_count - 1,
@@ -19,11 +69,11 @@ SET pending_count = pending_count - 1,
     changes_requested_count = changes_requested_count + $2::int,
     version = version + 1,
     state = CASE WHEN pending_count - 1 = 0
-                 THEN CASE WHEN approved_count + $1::int = target_count THEN 'completed' ELSE 'partially_completed' END
+                 THEN CASE WHEN changes_requested_count + $2::int = 0 THEN 'completed' ELSE 'partially_completed' END
                  ELSE state END,
     closed_at = CASE WHEN pending_count - 1 = 0 THEN $3 ELSE closed_at END
 WHERE restaurant_id = $4 AND id = $5
-RETURNING state, sent_at, approved_count, changes_requested_count, pending_count
+RETURNING state, sent_at, approved_count, changes_requested_count, pending_count, archived_count
 `
 
 type ApplyTargetDecisionParams struct {
@@ -40,11 +90,13 @@ type ApplyTargetDecisionRow struct {
 	ApprovedCount         int32
 	ChangesRequestedCount int32
 	PendingCount          int32
+	ArchivedCount         int32
 }
 
 // Moves one target from pending to approved or changes_requested in the
 // request's counts; the request closes when nothing is pending: completed when
-// every target was approved, otherwise partially_completed.
+// no target had changes requested (every target was approved or set aside
+// because its item was archived), otherwise partially_completed.
 func (q *Queries) ApplyTargetDecision(ctx context.Context, arg ApplyTargetDecisionParams) (ApplyTargetDecisionRow, error) {
 	row := q.db.QueryRow(ctx, applyTargetDecision,
 		arg.Approved,
@@ -60,6 +112,7 @@ func (q *Queries) ApplyTargetDecision(ctx context.Context, arg ApplyTargetDecisi
 		&i.ApprovedCount,
 		&i.ChangesRequestedCount,
 		&i.PendingCount,
+		&i.ArchivedCount,
 	)
 	return i, err
 }
@@ -141,7 +194,7 @@ func (q *Queries) ApprovedRevisionsOf(ctx context.Context, arg ApprovedRevisions
 const cancelReviewRow = `-- name: CancelReviewRow :one
 UPDATE review_requests SET state = 'cancelled', closed_at = $1, version = version + 1
 WHERE restaurant_id = $2 AND id = $3
-RETURNING id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at
+RETURNING id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count
 `
 
 type CancelReviewRowParams struct {
@@ -169,6 +222,7 @@ func (q *Queries) CancelReviewRow(ctx context.Context, arg CancelReviewRowParams
 		&i.ApprovedCount,
 		&i.ChangesRequestedCount,
 		&i.CreatedAt,
+		&i.ArchivedCount,
 	)
 	return i, err
 }
@@ -279,7 +333,7 @@ func (q *Queries) FreezeTargetHashes(ctx context.Context, arg FreezeTargetHashes
 }
 
 const getReviewRow = `-- name: GetReviewRow :one
-SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at FROM review_requests WHERE restaurant_id = $1 AND id = $2
+SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count FROM review_requests WHERE restaurant_id = $1 AND id = $2
 `
 
 type GetReviewRowParams struct {
@@ -306,6 +360,7 @@ func (q *Queries) GetReviewRow(ctx context.Context, arg GetReviewRowParams) (Rev
 		&i.ApprovedCount,
 		&i.ChangesRequestedCount,
 		&i.CreatedAt,
+		&i.ArchivedCount,
 	)
 	return i, err
 }
@@ -660,7 +715,7 @@ func (q *Queries) ListOpenDrafts(ctx context.Context, restaurantID uuid.UUID) ([
 }
 
 const listReviewQueue = `-- name: ListReviewQueue :many
-SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at FROM review_requests
+SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count FROM review_requests
 WHERE state = ANY ($1::text[])
   AND ($2::text = ''
        OR ($2::text = 'none' AND assigned_to IS NULL)
@@ -702,6 +757,7 @@ func (q *Queries) ListReviewQueue(ctx context.Context, arg ListReviewQueueParams
 			&i.ApprovedCount,
 			&i.ChangesRequestedCount,
 			&i.CreatedAt,
+			&i.ArchivedCount,
 		); err != nil {
 			return nil, err
 		}
@@ -714,7 +770,7 @@ func (q *Queries) ListReviewQueue(ctx context.Context, arg ListReviewQueueParams
 }
 
 const listReviewRows = `-- name: ListReviewRows :many
-SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at FROM review_requests
+SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count FROM review_requests
 WHERE restaurant_id = $1 AND state = ANY ($2::text[])
 ORDER BY coalesce(sent_at, created_at) DESC, id DESC
 LIMIT 100
@@ -751,6 +807,7 @@ func (q *Queries) ListReviewRows(ctx context.Context, arg ListReviewRowsParams) 
 			&i.ApprovedCount,
 			&i.ChangesRequestedCount,
 			&i.CreatedAt,
+			&i.ArchivedCount,
 		); err != nil {
 			return nil, err
 		}
@@ -862,8 +919,47 @@ func (q *Queries) LockOpenRequestsOf(ctx context.Context, arg LockOpenRequestsOf
 	return items, nil
 }
 
+const lockRequestsOfItem = `-- name: LockRequestsOfItem :many
+SELECT r.id
+FROM review_requests r
+WHERE r.restaurant_id = $1 AND r.state = 'sent_to_owner'
+  AND EXISTS (SELECT 1 FROM review_targets t
+              JOIN menu_item_revisions v ON v.restaurant_id = t.restaurant_id AND v.id = t.target_id
+              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id
+                AND t.target_type = 'item_revision' AND t.decision = 'pending' AND v.item_id = $2)
+ORDER BY r.id
+FOR UPDATE OF r
+`
+
+type LockRequestsOfItemParams struct {
+	RestaurantID uuid.UUID
+	ItemID       uuid.UUID
+}
+
+// The sent review requests that hold a pending target on a revision of the
+// item, locked in ID order: the first locks of an archive (lock order, T8 plan).
+func (q *Queries) LockRequestsOfItem(ctx context.Context, arg LockRequestsOfItemParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockRequestsOfItem, arg.RestaurantID, arg.ItemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockReview = `-- name: LockReview :one
-SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at FROM review_requests WHERE restaurant_id = $1 AND id = $2 FOR UPDATE
+SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count FROM review_requests WHERE restaurant_id = $1 AND id = $2 FOR UPDATE
 `
 
 type LockReviewParams struct {
@@ -892,6 +988,7 @@ func (q *Queries) LockReview(ctx context.Context, arg LockReviewParams) (ReviewR
 		&i.ApprovedCount,
 		&i.ChangesRequestedCount,
 		&i.CreatedAt,
+		&i.ArchivedCount,
 	)
 	return i, err
 }
@@ -1605,7 +1702,7 @@ func (q *Queries) SaveDraft(ctx context.Context, arg SaveDraftParams) (int64, er
 const sendReviewRow = `-- name: SendReviewRow :one
 UPDATE review_requests SET state = 'sent_to_owner', sent_at = $1, version = version + 1
 WHERE restaurant_id = $2 AND id = $3
-RETURNING id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at
+RETURNING id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count
 `
 
 type SendReviewRowParams struct {
@@ -1633,8 +1730,47 @@ func (q *Queries) SendReviewRow(ctx context.Context, arg SendReviewRowParams) (R
 		&i.ApprovedCount,
 		&i.ChangesRequestedCount,
 		&i.CreatedAt,
+		&i.ArchivedCount,
 	)
 	return i, err
+}
+
+const setAsideTargetsOfItem = `-- name: SetAsideTargetsOfItem :many
+UPDATE review_targets t
+SET decision = 'item_archived', decided_at = $1
+FROM review_requests q, menu_item_revisions v
+WHERE t.restaurant_id = $2 AND t.target_type = 'item_revision' AND t.decision = 'pending'
+  AND q.restaurant_id = t.restaurant_id AND q.id = t.review_request_id AND q.state = 'sent_to_owner'
+  AND v.restaurant_id = t.restaurant_id AND v.id = t.target_id AND v.item_id = $3
+RETURNING t.review_request_id
+`
+
+type SetAsideTargetsOfItemParams struct {
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ItemID       uuid.UUID
+}
+
+// Sets aside the pending targets of sent requests on revisions of the item
+// (decision item_archived) and returns the request of each.
+func (q *Queries) SetAsideTargetsOfItem(ctx context.Context, arg SetAsideTargetsOfItemParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, setAsideTargetsOfItem, arg.Now, arg.RestaurantID, arg.ItemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var review_request_id uuid.UUID
+		if err := rows.Scan(&review_request_id); err != nil {
+			return nil, err
+		}
+		items = append(items, review_request_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const supersedeApproved = `-- name: SupersedeApproved :many
@@ -1674,7 +1810,7 @@ const updateReviewFields = `-- name: UpdateReviewFields :one
 UPDATE review_requests
 SET title = $1, assigned_to = $2, target_count = $3, pending_count = $4, version = version + 1
 WHERE restaurant_id = $5 AND id = $6
-RETURNING id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at
+RETURNING id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count
 `
 
 type UpdateReviewFieldsParams struct {
@@ -1714,6 +1850,7 @@ func (q *Queries) UpdateReviewFields(ctx context.Context, arg UpdateReviewFields
 		&i.ApprovedCount,
 		&i.ChangesRequestedCount,
 		&i.CreatedAt,
+		&i.ArchivedCount,
 	)
 	return i, err
 }

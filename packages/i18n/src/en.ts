@@ -576,6 +576,7 @@ export const en = {
   "review.offer.none": "No offers",
   "review.decision.approved": "Approved.",
   "review.decision.changes_requested": "Changes requested.",
+  "review.decision.item_archived": "Archived: this item was removed from the menu and needs no decision.",
   "review.approve_item": "Approve: {name}",
   "review.request_item": "Request changes: {name}",
   "review.comment_label": "Comment: {name}",

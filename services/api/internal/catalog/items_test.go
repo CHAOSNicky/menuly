@@ -767,3 +767,38 @@ func TestMenuReadCarriesDraftsOnlyForDraftEditors(t *testing.T) {
 		t.Errorf("Support read a draft: %v", d)
 	}
 }
+
+// TestArchiveSetsAsideReviewTargets (review finding R1): archiving an item sets
+// its pending target of a sent review request aside, and the request, with
+// nothing else pending, closes; a draft request's target stays as it was.
+func TestArchiveSetsAsideReviewTargets(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	cid := e.seedCategory(restA, menu, "Breakfast", 1)
+	owner := e.restaurantUser(restA, "owner")
+	iid, draft := e.item(owner, restA, cid)
+	rev := uuid.MustParse(draft["revision_id"].(string))
+	e.exec(`UPDATE menu_item_revisions SET state = 'awaiting_approval', submitted_at = now() WHERE id = $1`, rev)
+	sent, draftReq := uuid.New(), uuid.New()
+	e.exec(`INSERT INTO review_requests (id, restaurant_id, title, state, created_by, sent_at, target_count, pending_count)
+		VALUES ($1, $2, 'Sent', 'sent_to_owner', $3, now(), 1, 1), ($4, $2, 'Draft', 'draft', $3, NULL, 1, 1)`, sent, restA, owner.user, draftReq)
+	e.exec(`INSERT INTO review_targets (id, restaurant_id, review_request_id, target_type, target_id, target_content_sha256)
+		SELECT gen_random_uuid(), $1, q, 'item_revision', $2, content_sha256 FROM menu_item_revisions, unnest($3::uuid[]) AS q WHERE id = $2`,
+		restA, rev, []uuid.UUID{sent, draftReq})
+
+	expect(t, "archive", e.send(owner, http.MethodPost, appPath(restA, "/items/"+iid.String()+"/archive"), map[string]any{"version": 1}), http.StatusNoContent, "")
+	var state, decision, draftDecision string
+	var pending, archived int
+	if err := e.d.Admin.QueryRow(context.Background(), `SELECT q.state, q.pending_count, q.archived_count, t.decision,
+		(SELECT decision FROM review_targets WHERE review_request_id = $2)
+		FROM review_requests q JOIN review_targets t ON t.review_request_id = q.id WHERE q.id = $1`, sent, draftReq).
+		Scan(&state, &pending, &archived, &decision, &draftDecision); err != nil {
+		t.Fatal(err)
+	}
+	if state != "completed" || pending != 0 || archived != 1 || decision != "item_archived" || draftDecision != "pending" {
+		t.Errorf("after the archive: request %s, pending %d, archived %d, target %s, draft request's target %s", state, pending, archived, decision, draftDecision)
+	}
+	if n := len(e.events("review_request.closed", restA)); n != 1 {
+		t.Errorf("%d review_request.closed events, want 1", n)
+	}
+}

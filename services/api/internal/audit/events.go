@@ -726,21 +726,22 @@ var definitions = []Definition{
 }`,
 	},
 	{
-		// doc 09 §4.6: a review request ended: every target decided
-		// (completed, or partially_completed when some got changes
-		// requested), or the team cancelled it. The counts are those at the
-		// end; duration_s runs from the send, null for a request cancelled
-		// before it was sent.
+		// doc 09 §4.6: a review request ended: every target decided or set
+		// aside because its item was archived (completed, or
+		// partially_completed when some got changes requested), or the team
+		// cancelled it. The counts are those at the end; duration_s runs from
+		// the send, null for a request cancelled before it was sent.
 		Name: "review_request.closed", Class: ClassAudit, Version: 1,
 		Schema: `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["state", "approved_count", "changes_requested_count", "pending_count", "duration_s"],
+  "required": ["state", "approved_count", "changes_requested_count", "pending_count", "archived_count", "duration_s"],
   "properties": {
     "state": {"enum": ["completed", "partially_completed", "cancelled"]},
     "approved_count": {"type": "integer", "minimum": 0},
     "changes_requested_count": {"type": "integer", "minimum": 0},
     "pending_count": {"type": "integer", "minimum": 0},
+    "archived_count": {"type": "integer", "minimum": 0},
     "duration_s": {"type": ["integer", "null"], "minimum": 0}
   }
 }`,

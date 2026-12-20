@@ -574,10 +574,11 @@ CREATE TABLE review_requests (
   first_viewed_at timestamptz,
   closed_at     timestamptz,
   version       int NOT NULL DEFAULT 1,          -- optimistic concurrency (FR-4.12)
-  target_count            int NOT NULL DEFAULT 0 CHECK (target_count >= 0),     -- the four counts are kept in the
+  target_count            int NOT NULL DEFAULT 0 CHECK (target_count >= 0),     -- the counts are kept in the
   pending_count           int NOT NULL DEFAULT 0 CHECK (pending_count >= 0),    -- transaction that changes the targets,
   approved_count          int NOT NULL DEFAULT 0 CHECK (approved_count >= 0),   -- so the queue reads no targets
   changes_requested_count int NOT NULL DEFAULT 0 CHECK (changes_requested_count >= 0),
+  archived_count          int NOT NULL DEFAULT 0 CHECK (archived_count >= 0),   -- targets set aside: their item was archived
   created_at    timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id)
 );
@@ -634,7 +635,7 @@ CREATE TABLE review_targets (
   target_type       text NOT NULL CHECK (target_type IN ('item_revision','photo_version','branding_revision','item_translation','text_translation')),
   target_id         uuid NOT NULL,
   target_content_sha256 bytea NOT NULL CHECK (octet_length(target_content_sha256) = 32),   -- exact version under review
-  decision          text NOT NULL DEFAULT 'pending' CHECK (decision IN ('pending','approved','changes_requested')),
+  decision          text NOT NULL DEFAULT 'pending' CHECK (decision IN ('pending','approved','changes_requested','item_archived')),  -- item_archived: set aside when the item is archived
   approval_id       uuid,                        -- set when approved
   comment           text CHECK (char_length(comment) <= 1000),
   decided_at        timestamptz,

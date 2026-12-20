@@ -568,6 +568,7 @@ export const kn: Record<keyof typeof en, string> = {
   "review.offer.none": "ಆಫರ್ ಇಲ್ಲ",
   "review.decision.approved": "ಅನುಮೋದಿಸಲಾಗಿದೆ.",
   "review.decision.changes_requested": "ಬದಲಾವಣೆಗಳನ್ನು ಕೋರಲಾಗಿದೆ.",
+  "review.decision.item_archived": "ಆರ್ಕೈವ್ ಮಾಡಲಾಗಿದೆ: ಈ ಐಟಂ ಅನ್ನು ಮೆನುವಿನಿಂದ ತೆಗೆಯಲಾಗಿದೆ, ಇದಕ್ಕೆ ನಿರ್ಧಾರ ಬೇಕಿಲ್ಲ.",
   "review.approve_item": "ಅನುಮೋದಿಸಿ: {name}",
   "review.request_item": "ಬದಲಾವಣೆ ಕೋರಿ: {name}",
   "review.comment_label": "ಟಿಪ್ಪಣಿ: {name}",

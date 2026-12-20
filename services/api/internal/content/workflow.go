@@ -357,7 +357,7 @@ func decideTargets(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, decision 
 	}
 	sent := &sentRequest{ID: decided[0].ReviewRequestID, SentAt: req.SentAt.Time}
 	if req.PendingCount == 0 {
-		if err := closedEvent(ctx, tx, rid, sent.ID, req.State, req.ApprovedCount, req.ChangesRequestedCount, 0, &sent.SentAt, now); err != nil {
+		if err := closedEvent(ctx, tx, rid, sent.ID, req.State, counts{req.ApprovedCount, req.ChangesRequestedCount, 0, req.ArchivedCount}, &sent.SentAt, now); err != nil {
 			return nil, err
 		}
 	}

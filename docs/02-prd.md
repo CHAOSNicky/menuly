@@ -146,7 +146,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-4.10 Visibility `visible` / `hidden`. **[C]**
 - FR-4.11 Mobile-first quick availability screen. **[R]**
 - FR-4.12 Optimistic concurrency: stale saves return a conflict, never overwrite silently. **[R]**
-- FR-4.13 Archive (soft delete); archived items are never published.
+- FR-4.13 Archive (soft delete); archived items are never published. Archiving leaves the item out of the review requests sent with it ([doc 04 §5.3](04-domain-model.md#53-review-request)).
 - FR-4.14 Taste tags for filters from a platform-maintained vocabulary, translated once: **Later**, with filters. **[C]** D-19
 - FR-4.15 **Offers (thin release):** an item or combo can carry a display-only offer showing the original price and the offer price, with optional validity dates; an expired offer is hidden automatically; offer prices are governed (Owner or Manager approval, then internal publish); no ordering or selection. An item has at most one offer per price entry, keyed by the entry's ID: an offer price above ₹0 and below the entry's price, and optional start and end times (end after start, set in India time); an item priced on request has none. The offer is part of the revision's content and hash and is approved with it. **[C]** D-20. Mechanism **[R]**: the worker renders a new public snapshot from the current baseline when an offer starts or ends.
 

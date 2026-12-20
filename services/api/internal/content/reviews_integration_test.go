@@ -197,13 +197,13 @@ func (f *rvFx) targetRow(request, rev uuid.UUID) targetRow {
 	return r
 }
 
-// countsMatchTargets checks, for every review request, that the four counts are
+// countsMatchTargets checks, for every review request, that the five counts are
 // what its targets say (design note 7, TestQueueCountsMatchTargets).
 func (f *rvFx) countsMatchTargets() {
 	f.t.Helper()
 	rows, err := f.d.Admin.Query(context.Background(), `SELECT r.id, r.state, r.target_count, r.pending_count, r.approved_count, r.changes_requested_count,
-		count(t.id), count(t.id) FILTER (WHERE t.decision = 'pending'), count(t.id) FILTER (WHERE t.decision = 'approved'),
-		count(t.id) FILTER (WHERE t.decision = 'changes_requested')
+		r.archived_count, count(t.id), count(t.id) FILTER (WHERE t.decision = 'pending'), count(t.id) FILTER (WHERE t.decision = 'approved'),
+		count(t.id) FILTER (WHERE t.decision = 'changes_requested'), count(t.id) FILTER (WHERE t.decision = 'item_archived')
 		FROM review_requests r LEFT JOIN review_targets t ON t.review_request_id = r.id GROUP BY r.id`)
 	if err != nil {
 		f.t.Fatal(err)
@@ -212,12 +212,12 @@ func (f *rvFx) countsMatchTargets() {
 	for rows.Next() {
 		var id uuid.UUID
 		var state string
-		var c, t [4]int32
-		if err := rows.Scan(&id, &state, &c[0], &c[1], &c[2], &c[3], &t[0], &t[1], &t[2], &t[3]); err != nil {
+		var c, t [5]int32
+		if err := rows.Scan(&id, &state, &c[0], &c[1], &c[2], &c[3], &c[4], &t[0], &t[1], &t[2], &t[3], &t[4]); err != nil {
 			f.t.Fatal(err)
 		}
 		if c != t {
-			f.t.Errorf("review request %s (%s): counts target/pending/approved/changes %v, its targets say %v", id, state, c, t)
+			f.t.Errorf("review request %s (%s): counts target/pending/approved/changes/archived %v, its targets say %v", id, state, c, t)
 		}
 		if (state == "completed" || state == "partially_completed") && c[1] != 0 {
 			f.t.Errorf("review request %s is %s with %d pending targets", id, state, c[1])
@@ -1421,4 +1421,107 @@ func TestDecisionOnArchivedItemConflicts(t *testing.T) {
 	if row := f.row(r.ID); row.Pending != 2 || f.state(a.ID) != "awaiting_approval" || f.n(`SELECT count(*) FROM approvals`) != 0 {
 		t.Errorf("a refused batch wrote something: %+v", row)
 	}
+}
+
+// archive archives the item of revision rev as the catalog does: the sent
+// requests that hold a pending target on the item first, then the item, then
+// its pending targets are set aside.
+func (f *rvFx) archive(rev uuid.UUID, now time.Time) error {
+	f.t.Helper()
+	var item uuid.UUID
+	if err := f.d.Admin.QueryRow(context.Background(), `SELECT item_id FROM menu_item_revisions WHERE id = $1`, rev).Scan(&item); err != nil {
+		f.t.Fatal(err)
+	}
+	return f.as(f.manager, false, func(ctx context.Context, tx pgx.Tx) error {
+		locked, err := content.LockRequestsOfItem(ctx, tx, f.a, item)
+		if err != nil {
+			return err
+		}
+		if err := lockItem(ctx, tx, item); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE menu_items SET archived_at = $2 WHERE id = $1`, item, now); err != nil {
+			return err
+		}
+		return content.SetAsideTargetsOfItem(ctx, tx, f.a, item, locked, now)
+	})
+}
+
+// TestArchivedTargetIsSetAside (review finding R1): archiving an item sets its
+// pending targets of sent requests aside (decision item_archived), so the
+// request closes once the other targets are decided: completed when none of
+// them had changes requested, otherwise partially completed.
+func TestArchivedTargetIsSetAside(t *testing.T) {
+	t.Run("the rest approved later", func(t *testing.T) {
+		f := newRvFx(t)
+		a, b := f.target("awaiting_approval"), f.target("awaiting_approval")
+		r := f.mustCreate("Menu review", a.ID, b.ID)
+		f.mustSend(r, t0.Add(time.Hour))
+		if err := f.archive(b.ID, t0.Add(90*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		tb := f.targetRow(r.ID, b.ID)
+		if tb.Decision != "item_archived" || tb.DecidedAt == nil || tb.Approval != nil || tb.Comment != nil {
+			t.Errorf("archived target %+v", tb)
+		}
+		if row := f.row(r.ID); row.State != "sent_to_owner" || row.Pending != 1 || row.Version != r.Version+2 {
+			t.Errorf("after the archive: %+v (sent at version %d)", row, r.Version+1)
+		}
+		f.countsMatchTargets()
+		// The archived target is not pending any more: a decision on it is target_decided.
+		_, err := f.decideAsOwner(r.ID, []content.Decision{f.approve(r.ID, a), f.approve(r.ID, b)}, t0.Add(2*time.Hour))
+		wantApp(t, "decision on a set-aside target", err, apperr.Conflict, "target_decided")
+		if _, err := f.decideAsOwner(r.ID, []content.Decision{f.approve(r.ID, a)}, t0.Add(2*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if row := f.row(r.ID); row.State != "completed" || row.Pending != 0 || row.ClosedAt == nil {
+			t.Errorf("after the last decision: %+v", row)
+		}
+		closed := f.events("review_request.closed", r.ID)
+		if len(closed) != 1 || closed[0]["state"] != "completed" || closed[0]["archived_count"] != float64(1) || closed[0]["approved_count"] != float64(1) {
+			t.Errorf("review_request.closed %v", closed)
+		}
+		f.countsMatchTargets()
+	})
+
+	t.Run("the last pending target archived closes the request", func(t *testing.T) {
+		f := newRvFx(t)
+		a, b := f.target("awaiting_approval"), f.target("awaiting_approval")
+		r := f.mustCreate("Menu review", a.ID, b.ID)
+		f.mustSend(r, t0.Add(time.Hour))
+		if _, err := f.decideAsOwner(r.ID, []content.Decision{f.changes(r.ID, a, "Fix the name.")}, t0.Add(2*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.archive(b.ID, t0.Add(3*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if row := f.row(r.ID); row.State != "partially_completed" || row.Pending != 0 || row.ClosedAt == nil {
+			t.Errorf("after the archive: %+v", row)
+		}
+		closed := f.events("review_request.closed", r.ID)
+		if len(closed) != 1 || closed[0]["state"] != "partially_completed" || closed[0]["archived_count"] != float64(1) {
+			t.Errorf("review_request.closed %v", closed)
+		}
+		f.countsMatchTargets()
+	})
+
+	t.Run("draft and cancelled requests and decided targets are left alone", func(t *testing.T) {
+		f := newRvFx(t)
+		a := f.target("awaiting_approval")
+		draft := f.mustCreate("Draft review", a.ID)
+		cancelled := f.mustCreate("Cancelled review", a.ID)
+		f.mustSend(cancelled, t0.Add(time.Hour))
+		if err := f.cancel(cancelled.ID, t0.Add(2*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.archive(a.ID, t0.Add(3*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		if f.targetRow(draft.ID, a.ID).Decision != "pending" || f.targetRow(cancelled.ID, a.ID).Decision != "pending" {
+			t.Errorf("targets of a draft or cancelled request changed: %s, %s", f.targetRow(draft.ID, a.ID).Decision, f.targetRow(cancelled.ID, a.ID).Decision)
+		}
+		if f.row(cancelled.ID).State != "cancelled" || f.row(draft.ID).State != "draft" {
+			t.Errorf("requests changed: %+v, %+v", f.row(draft.ID), f.row(cancelled.ID))
+		}
+	})
 }
