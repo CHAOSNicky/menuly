@@ -82,6 +82,9 @@ type Deps struct {
 	// AuthBucket limits /api/auth/* per client IP; nil: AuthRequestRate
 	// with a burst of AuthRequestBurst.
 	AuthBucket *identity.Bucket
+	// ReviewNotifier enqueues the emails of sent review requests and of changes
+	// requested (T8 Task 6); nil: none are sent.
+	ReviewNotifier content.Notifier
 }
 
 // newAuthEmailQueue builds the enqueue path of the auth emails; tests
@@ -127,7 +130,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	restaurantRoutes(routes.App, restaurants)
 	menu := &catalog.Handlers{Service: &catalog.Service{Pool: cfg.Pool, Logger: d.Logger}}
 	catalogRoutes(routes.App, menu)
-	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger}
+	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: d.ReviewNotifier}
 	contentRoutes(routes.App, revisions)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
@@ -136,6 +139,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	adminRestaurantRoutes(routes.Admin, restaurants)
 	adminCatalogRoutes(routes.Admin, menu)
 	adminContentRoutes(routes.Admin, revisions)
+	reviewQueueRoutes(routes.Admin, revisions)
 	adminMemberRoutes(routes.Admin, members)
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
@@ -258,6 +262,10 @@ func contentRoutes(rs *authz.Routes, h *content.Handlers) {
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/withdraw", rule(authz.ContentDraftEdit), http.HandlerFunc(h.Withdraw))
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/approve", rule(authz.ContentApprove), http.HandlerFunc(h.Approve))
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/request-changes", rule(authz.ContentApprove), http.HandlerFunc(h.RequestChanges))
+	// Review requests: the Owner and Managers read the sent and closed ones and decide their targets.
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/review-requests", rule(authz.ContentApprove), http.HandlerFunc(h.ListReviews))
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/review-requests/{id}", rule(authz.ContentApprove), http.HandlerFunc(h.GetReview))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/review-requests/{id}/decisions", rule(authz.ContentApprove), http.HandlerFunc(h.DecideReview))
 }
 
 // adminContentRoutes declares the revision workflow endpoints of the admin
@@ -277,6 +285,25 @@ func adminContentRoutes(rs *authz.Routes, h *content.Handlers) {
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/approve-on-behalf", rule(authz.RestaurantsContentApprove), http.HandlerFunc(h.ApproveOnBehalf))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/request-changes", rule(authz.RestaurantsContentApprove), http.HandlerFunc(h.RequestChanges))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/external-approvals", rule(authz.ContentExternalApprovalRecord), http.HandlerFunc(h.ExternalApproval))
+	// Review requests: the team reads every request of the restaurant, builds, sends and
+	// cancels them (review.request.send) and decides on the restaurant's behalf.
+	read, send := rule(authz.RestaurantsAccessAll), rule(authz.ReviewRequestSend)
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/review-requests", read, http.HandlerFunc(h.ListReviews))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/review-requests/{id}", read, http.HandlerFunc(h.GetReview))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests", send, http.HandlerFunc(h.CreateReview))
+	rs.Handle(http.MethodPatch, "/api/admin/restaurants/{rid}/review-requests/{id}", send, http.HandlerFunc(h.UpdateReview))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/send", send, http.HandlerFunc(h.SendReview))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/cancel", send, http.HandlerFunc(h.CancelReview))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/decisions", rule(authz.RestaurantsContentApprove), http.HandlerFunc(h.DecideReview))
+}
+
+// reviewQueueRoutes declares the review routes that span restaurants (T8): the
+// queue of the Menuly team (content.review) and the people a request can be
+// assigned to (review.request.send). They carry no restaurant: the queue
+// reads through the user's internal access mode (D-08).
+func reviewQueueRoutes(rs *authz.Routes, h *content.Handlers) {
+	rs.Handle(http.MethodGet, "/api/admin/review-requests", authz.Rule{Access: authz.Internal, Capability: authz.ContentReview}, http.HandlerFunc(h.ReviewQueue))
+	rs.Handle(http.MethodGet, "/api/admin/review-assignees", authz.Rule{Access: authz.Internal, Capability: authz.ReviewRequestSend}, http.HandlerFunc(h.ReviewAssignees))
 }
 
 // adminMemberRoutes declares the member endpoints of the admin dashboard: the

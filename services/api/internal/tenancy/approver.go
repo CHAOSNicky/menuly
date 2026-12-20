@@ -24,3 +24,14 @@ func ActiveApprover(ctx context.Context, tx pgx.Tx, rid, uid uuid.UUID) (bool, e
 	}
 	return ok, nil
 }
+
+// ActiveApprovers lists the users with an active membership of restaurant rid
+// whose role holds content.approve, in ID order: the Owner and every active
+// Manager, who are emailed when a review request is sent (D-35).
+func ActiveApprovers(ctx context.Context, tx pgx.Tx, rid uuid.UUID) ([]uuid.UUID, error) {
+	got, err := store.New(tx).ActiveApprovers(ctx, store.ActiveApproversParams{RestaurantID: rid, Capability: string(authz.ContentApprove)})
+	if err != nil {
+		return nil, fmt.Errorf("list approvers: %w", err)
+	}
+	return got, nil
+}

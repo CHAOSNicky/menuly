@@ -484,7 +484,7 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["target_type", "target_id", "expected_version", "actual_version"],
   "properties": {
-    "target_type": {"enum": ["category", "item", "revision", "restaurant"]},
+    "target_type": {"enum": ["category", "item", "revision", "restaurant", "review_request"]},
     "target_id": {"type": "string", "format": "uuid"},
     "expected_version": {"type": "integer"},
     "actual_version": {"type": "integer"}
@@ -500,7 +500,7 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["target_type", "field_errors"],
   "properties": {
-    "target_type": {"enum": ["category", "item", "revision", "restaurant"]},
+    "target_type": {"enum": ["category", "item", "revision", "restaurant", "review_request"]},
     "field_errors": {
       "type": "array",
       "items": {
@@ -661,6 +661,86 @@ var definitions = []Definition{
     "on_behalf": {"type": "boolean"},
     "evidence_method": {"enum": ["whatsapp", "phone", "in_person", "email", null]},
     "agreed_by_user_id": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: the team created a review request (D-40). target_types
+		// counts the targets by type.
+		Name: "review_request.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["target_count", "target_types"],
+  "properties": {
+    "target_count": {"type": "integer", "minimum": 1, "maximum": 300},
+    "target_types": {
+      "type": "object",
+      "propertyNames": {"enum": ["item_revision", "photo_version", "branding_revision", "item_translation", "text_translation"]},
+      "additionalProperties": {"type": "integer", "minimum": 1}
+    }
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: the team sent a review request to the restaurant.
+		Name: "review_request.sent", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["target_count", "notify_channel"],
+  "properties": {
+    "target_count": {"type": "integer", "minimum": 1, "maximum": 300},
+    "notify_channel": {"enum": ["email"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: a restaurant user with content.approve opened a sent or
+		// closed review request for the first time (first_view is true: later
+		// opens are not recorded).
+		Name: "review_request.viewed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["first_view", "seconds_since_sent"],
+  "properties": {
+    "first_view": {"type": "boolean"},
+    "seconds_since_sent": {"type": ["integer", "null"], "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: the Menuly team member who follows up a review request
+		// changed (D-40); user IDs, or null for none.
+		Name: "review_request.assignee_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"type": ["string", "null"], "format": "uuid"},
+    "to": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: a review request ended: every target decided
+		// (completed, or partially_completed when some got changes
+		// requested), or the team cancelled it. The counts are those at the
+		// end; duration_s runs from the send, null for a request cancelled
+		// before it was sent.
+		Name: "review_request.closed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["state", "approved_count", "changes_requested_count", "pending_count", "duration_s"],
+  "properties": {
+    "state": {"enum": ["completed", "partially_completed", "cancelled"]},
+    "approved_count": {"type": "integer", "minimum": 0},
+    "changes_requested_count": {"type": "integer", "minimum": 0},
+    "pending_count": {"type": "integer", "minimum": 0},
+    "duration_s": {"type": ["integer", "null"], "minimum": 0}
   }
 }`,
 	},

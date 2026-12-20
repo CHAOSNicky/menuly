@@ -44,6 +44,7 @@ type hx struct {
 	sessions              *identity.Sessions
 	photographer, support uuid.UUID
 	logs                  *bytes.Buffer
+	notes                 *noteRecorder
 }
 
 type hxClient struct {
@@ -55,7 +56,7 @@ type hxClient struct {
 
 func newHx(t *testing.T) *hx {
 	t.Helper()
-	x := &hx{apFx: newApFx(t), sessions: &identity.Sessions{}, logs: &bytes.Buffer{},
+	x := &hx{apFx: newApFx(t), sessions: &identity.Sessions{}, logs: &bytes.Buffer{}, notes: &noteRecorder{},
 		keys: identity.DeriveKeys("CHANGE_ME_TEST_SESSION_KEY", "CHANGE_ME_TEST_TOTP_KEY")}
 	x.photographer, x.support = x.user("internal"), x.user("internal")
 	for user, role := range map[uuid.UUID]string{x.platformOwner: "platform_owner", x.admin: "menuly_admin", x.adminB: "menuly_admin",
@@ -65,7 +66,7 @@ func newHx(t *testing.T) *hx {
 	x.exec(`UPDATE users SET status = 'active'`)
 	logger := logging.New(x.logs, "test", "v1")
 	routes, err := httpserver.APIRoutes(httpserver.Deps{Config: config.Config{Env: config.EnvTest, Domain: hxDomain}, Pools: x.d.Pools,
-		Keys: x.keys, Sessions: x.sessions, Logger: logger, AuthBucket: identity.NewBucket(1e6, 1e6)})
+		Keys: x.keys, Sessions: x.sessions, Logger: logger, AuthBucket: identity.NewBucket(1e6, 1e6), ReviewNotifier: x.notes})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -36,6 +36,40 @@ func (q *Queries) ActiveApprover(ctx context.Context, arg ActiveApproverParams) 
 	return approver, err
 }
 
+const activeApprovers = `-- name: ActiveApprovers :many
+SELECT DISTINCT m.user_id FROM restaurant_memberships m
+JOIN role_capabilities rc ON rc.role_id = m.role_id
+WHERE m.restaurant_id = $1 AND m.status = 'active' AND rc.capability = $2::text
+ORDER BY m.user_id
+`
+
+type ActiveApproversParams struct {
+	RestaurantID uuid.UUID
+	Capability   string
+}
+
+// The users with an active membership of the restaurant whose role holds the
+// capability (content.approve: the Owner and every active Manager, D-35).
+func (q *Queries) ActiveApprovers(ctx context.Context, arg ActiveApproversParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, activeApprovers, arg.RestaurantID, arg.Capability)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const assigneeEligible = `-- name: AssigneeEligible :one
 SELECT EXISTS (
   SELECT 1 FROM users u
@@ -399,6 +433,36 @@ func (q *Queries) InternalAccessMode(ctx context.Context) (string, error) {
 	var internal_access_mode string
 	err := row.Scan(&internal_access_mode)
 	return internal_access_mode, err
+}
+
+const internalNames = `-- name: InternalNames :many
+SELECT id, full_name FROM users WHERE kind = 'internal' AND id = ANY ($1::uuid[])
+`
+
+type InternalNamesRow struct {
+	ID       uuid.UUID
+	FullName string
+}
+
+// The names of internal users (an internal user's name is shown to the team only).
+func (q *Queries) InternalNames(ctx context.Context, ids []uuid.UUID) ([]InternalNamesRow, error) {
+	rows, err := q.db.Query(ctx, internalNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InternalNamesRow
+	for rows.Next() {
+		var i InternalNamesRow
+		if err := rows.Scan(&i.ID, &i.FullName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listAssignees = `-- name: ListAssignees :many
@@ -947,6 +1011,36 @@ func (q *Queries) RestaurantForUpdate(ctx context.Context, id uuid.UUID) (Restau
 		&i.Version,
 	)
 	return i, err
+}
+
+const restaurantNames = `-- name: RestaurantNames :many
+SELECT id, display_name FROM restaurants WHERE id = ANY ($1::uuid[])
+`
+
+type RestaurantNamesRow struct {
+	ID          uuid.UUID
+	DisplayName string
+}
+
+// The display names of the restaurants the transaction sees (internal_read).
+func (q *Queries) RestaurantNames(ctx context.Context, ids []uuid.UUID) ([]RestaurantNamesRow, error) {
+	rows, err := q.db.Query(ctx, restaurantNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RestaurantNamesRow
+	for rows.Next() {
+		var i RestaurantNamesRow
+		if err := rows.Scan(&i.ID, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const restaurantRoleID = `-- name: RestaurantRoleID :one

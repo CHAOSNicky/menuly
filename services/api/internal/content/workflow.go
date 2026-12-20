@@ -60,7 +60,7 @@ var (
 	errContentChanged    = apperr.New(apperr.Conflict, "content_changed", "The content changed since you saw it; reload and look at it again.")
 	errOwnEdit           = apperr.New(apperr.Conflict, "own_edit", "A person who edited this content cannot approve it for the restaurant.")
 	errNotOwnEdit        = apperr.New(apperr.Conflict, "not_own_edit", "Only the Platform Owner's own edit, with no other editor, is approved this way.")
-	errInOpenReview      = apperr.New(apperr.Conflict, "in_open_review", "The revision is part of a review request that was sent.")
+	errInOpenReview      = apperr.New(apperr.Conflict, "in_open_review", "The revision is part of a review request that was sent; reload and try again.")
 	errDietaryCapability = apperr.New(apperr.Forbidden, "forbidden_capability", "You may not set Jain-friendly or Vegan.")
 )
 
@@ -132,6 +132,14 @@ func LockOpenRequestsOf(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID) ([]u
 // requests that hold it as a pending target (with requests), the item, then
 // the revision. It returns the revision and the requests it locked. A revision
 // of another restaurant, or of an archived item, is not found.
+//
+// The requests are read before the item lock, so a request sent while the
+// caller waited for the item lock is not among them. SendReview holds the item
+// locks of its targets until it commits, so the caller gets the item lock only
+// after such a request is committed, and reads the requests again: one that was
+// not locked is 409 in_open_review (the caller cannot lock a request now, after
+// the item, without breaking the lock order; the user reloads and decides
+// through the request).
 func lockPath(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, requests bool) (revision, []uuid.UUID, error) {
 	q := store.New(tx)
 	item, err := q.RevisionItem(ctx, store.RevisionItemParams{RestaurantID: rid, ID: rev})
@@ -151,6 +159,17 @@ func lockPath(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, requests bool)
 		return revision{}, nil, errRevisionNotFound
 	} else if err != nil {
 		return revision{}, nil, fmt.Errorf("lock item: %w", err)
+	}
+	if requests {
+		now, err := q.OpenRequestsOf(ctx, store.OpenRequestsOfParams{RestaurantID: rid, RevisionID: rev})
+		if err != nil {
+			return revision{}, nil, fmt.Errorf("read review requests: %w", err)
+		}
+		for _, id := range now {
+			if !slices.Contains(locked, id) {
+				return revision{}, nil, errInOpenReview
+			}
+		}
 	}
 	r, err := loadRevision(ctx, q, rid, rev)
 	return r, locked, err
@@ -287,10 +306,49 @@ type sentRequest struct {
 }
 
 // decideTargets decides every pending target of a sent review request on the
-// revision (design note 7) and returns the request that sent it, nil when
-// there is none. Task 5 fills it in; until then no review request exists.
-func decideTargets(_ context.Context, _ pgx.Tx, _, _ uuid.UUID, _ string, _ *uuid.UUID, _ string, _ uuid.UUID, _ time.Time) (*sentRequest, error) {
-	return nil, nil //nolint:nilnil // no review request yet
+// revision (design note 7), keeps the request's counts, closes it when nothing
+// is pending (completed when every target was approved, otherwise
+// partially_completed, with review_request.closed) and returns the request
+// that sent it, nil when there is none. The caller holds the locks of
+// LockForDecision, so the request is locked.
+func decideTargets(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, decision string, approval *uuid.UUID, comment string, by uuid.UUID, now time.Time) (*sentRequest, error) {
+	q := store.New(tx)
+	p := store.DecidePendingTargetsParams{RestaurantID: rid, RevisionID: rev, Decision: decision, Now: pgtype.Timestamptz{Time: now, Valid: true},
+		DecidedBy: uuid.NullUUID{UUID: by, Valid: true}}
+	if approval != nil {
+		p.ApprovalID = uuid.NullUUID{UUID: *approval, Valid: true}
+	}
+	if comment != "" {
+		p.Comment = pgtype.Text{String: comment, Valid: true}
+	}
+	decided, err := q.DecidePendingTargets(ctx, p)
+	if err != nil {
+		return nil, fmt.Errorf("decide review targets: %w", err)
+	}
+	switch len(decided) {
+	case 0:
+		return nil, nil //nolint:nilnil // the revision is not a pending target of a sent request
+	case 1:
+	default:
+		return nil, fmt.Errorf("content: revision %s is a pending target of %d sent review requests", rev, len(decided))
+	}
+	apply := store.ApplyTargetDecisionParams{RestaurantID: rid, ID: decided[0].ReviewRequestID, Now: pgtype.Timestamptz{Time: now, Valid: true}}
+	if decision == "approved" {
+		apply.Approved = 1
+	} else {
+		apply.Changes = 1
+	}
+	req, err := q.ApplyTargetDecision(ctx, apply)
+	if err != nil {
+		return nil, fmt.Errorf("update review request counts: %w", err)
+	}
+	sent := &sentRequest{ID: decided[0].ReviewRequestID, SentAt: req.SentAt.Time}
+	if req.PendingCount == 0 {
+		if err := closedEvent(ctx, tx, rid, sent.ID, req.State, req.ApprovedCount, req.ChangesRequestedCount, 0, &sent.SentAt, now); err != nil {
+			return nil, err
+		}
+	}
+	return sent, nil
 }
 
 func (s *sentRequest) payload(now time.Time) (any, any) {
@@ -513,8 +571,21 @@ func Approve(ctx context.Context, tx pgx.Tx, rid uuid.UUID, in ApproveInput, now
 	if in.RecordedBy != nil {
 		p.RecordedByUserID = uuid.NullUUID{UUID: *in.RecordedBy, Valid: true}
 	}
-	if in.ReviewTarget != nil {
-		p.ReviewTargetID = uuid.NullUUID{UUID: *in.ReviewTarget, Valid: true}
+	// The approval belongs to the target of a sent review request that holds
+	// the revision, whoever approves it and whether or not through the request
+	// (design note 7). The caller holds the request's lock.
+	target, err := q.PendingTargetOf(ctx, store.PendingTargetOfParams{RestaurantID: rid, RevisionID: rev.ID})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		if in.ReviewTarget != nil {
+			return uuid.Nil, fmt.Errorf("content: %s is not a pending target of a sent request", in.ReviewTarget)
+		}
+	case err != nil:
+		return uuid.Nil, fmt.Errorf("find review target: %w", err)
+	case in.ReviewTarget != nil && *in.ReviewTarget != target:
+		return uuid.Nil, fmt.Errorf("content: target %s is not the pending target %s of revision %s", in.ReviewTarget, target, rev.ID)
+	default:
+		p.ReviewTargetID = uuid.NullUUID{UUID: target, Valid: true}
 	}
 	var method, agreedBy any
 	if evidence != nil {

@@ -718,7 +718,7 @@ func TestContentWorkflowGrants(t *testing.T) {
 	f := newWfFx(t)
 	want := map[string]map[string]string{ // table -> role -> privileges that must be held (others must not)
 		"review_requests":           {"app_tenant": "SELECT INSERT UPDATE", "app_platform": "SELECT INSERT UPDATE", "app_readonly": "SELECT", "app_public": ""},
-		"review_targets":            {"app_tenant": "SELECT INSERT UPDATE", "app_platform": "SELECT INSERT UPDATE", "app_readonly": "SELECT", "app_public": ""},
+		"review_targets":            {"app_tenant": "SELECT INSERT UPDATE DELETE", "app_platform": "SELECT INSERT UPDATE DELETE", "app_readonly": "SELECT", "app_public": ""},
 		"approvals":                 {"app_tenant": "SELECT INSERT", "app_platform": "SELECT INSERT", "app_readonly": "SELECT", "app_public": ""},
 		"menu_item_revision_offers": {"app_tenant": "SELECT INSERT DELETE", "app_platform": "SELECT INSERT DELETE", "app_readonly": "SELECT", "app_public": ""},
 	}
@@ -946,5 +946,30 @@ func TestApprovedRevisionRuleUnderConcurrentSupersede(t *testing.T) {
 	}
 	if !refused {
 		t.Errorf("neither error is a deadlock (40P01) or approved_revision_rule: %v; %v", errs[0], errs[1])
+	}
+}
+
+// TestReviewTargetDeleteOnlyInDraftRequest: the team removes a target while the
+// request is a draft; once it is sent (or closed or cancelled) the database
+// refuses the delete (migration 00011).
+func TestReviewTargetDeleteOnlyInDraftRequest(t *testing.T) {
+	f := newWfFx(t)
+	for _, state := range []string{"draft", "sent_to_owner", "completed", "partially_completed", "cancelled"} {
+		request, target, _, _ := f.workflowRows(f.a)
+		f.exec(`UPDATE review_requests SET state = $2 WHERE id = $1`, request, state)
+		err := f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `DELETE FROM review_targets WHERE id = $1 AND review_request_id = $2`, target, request)
+			return err
+		})
+		var left int
+		if e := f.d.Admin.QueryRow(context.Background(), `SELECT count(*) FROM review_targets WHERE id = $1`, target).Scan(&left); e != nil {
+			t.Fatal(e)
+		}
+		switch {
+		case state == "draft" && (err != nil || left != 0):
+			t.Errorf("deleting a target of a draft request: %v, %d rows left", err, left)
+		case state != "draft" && (wfState(err) != "23514" || left != 1):
+			t.Errorf("deleting a target of a %s request: %v, %d rows left; want 23514 and the row kept", state, err, left)
+		}
 	}
 }

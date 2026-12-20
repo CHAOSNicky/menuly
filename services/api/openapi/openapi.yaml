@@ -3511,6 +3511,379 @@ paths:
           $ref: "#/components/responses/RevisionConflict"
         "422":
           $ref: "#/components/responses/RevisionValidationFailed"
+  /api/restaurants/{rid}/review-requests:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getReviewRequests
+      summary: List the review requests sent to the restaurant
+      description: |
+        The requests the Menuly team sent (`sent_to_owner`) and the closed ones (`completed`, `partially_completed`), the latest first, at most 100. A draft or a cancelled request is not shown. `assigned_to` is always `null` here.
+        Needs `content.approve`.
+      tags: [content]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRequestList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/review-requests/{id}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ReviewRequestID"
+    get:
+      operationId: getReviewRequest
+      summary: Read a review request with its targets
+      description: |
+        Each target carries the revision's content and `content_sha256` (the hash a decision names), the item's approved content or `null`, the fields that differ (`changed_fields`) and the item's price entries, which the offers refer to. The first open by a user with `content.approve` sets `first_viewed_at`. A draft, a cancelled or another restaurant's request is 404.
+        Needs `content.approve`.
+      tags: [content]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/review-requests/{id}/decisions:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ReviewRequestID"
+    post:
+      operationId: postReviewRequestDecisions
+      summary: Decide targets of a review request
+      description: |
+        The Owner or a Manager approves or sends back targets of a sent request; every decision names the hash they saw. All the decisions are applied or none. A decision is 409 `content_changed` for another hash than the target's, `target_decided` for a target decided meanwhile, `review_closed` for a request that is not sent (a cancelled one), `revision_state`, `own_edit` or 403 `forbidden_capability` as the same decision on the revision (approving content that sets or changes `jain_friendly` or `vegan` needs `content.dietary_attributes.set`). The request closes when no target is pending. Evidence is never given by a restaurant user (422 `evidence_not_allowed`). The editors of a revision sent back are emailed.
+        Needs `content.approve`.
+      tags: [content]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewDecisionsRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/ReviewConflict"
+        "422":
+          $ref: "#/components/responses/ReviewValidationFailed"
+  /api/admin/restaurants/{rid}/review-requests:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminReviewRequests
+      summary: List a restaurant's review requests
+      description: |
+        Every request of the restaurant in every state, the latest first, at most 100.
+        Needs `restaurants.access_all`.
+      tags: [content]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRequestList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: postAdminReviewRequest
+      summary: Create a review request
+      description: |
+        A draft request with a title (1 to 100 characters), an optional assignee (an active internal user who holds `content.review`: 422 `assigned_to: assignee_invalid`) and 1 to 300 item revisions of the restaurant that are in `draft`, `internal_review` or `awaiting_approval` (422 on `revision_ids`: `revisions_required`, `too_many_revisions`, or on `revision_ids[i]`: `revision_duplicate`, `revision_unknown`, `revision_not_open`). A revision that is a pending target of a sent request is 409 `target_in_open_review`. No revision changes yet.
+        Needs `review.request.send`.
+      tags: [content]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewCreateRequest"
+      responses:
+        "201":
+          description: The draft request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRequestSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/ReviewConflict"
+        "422":
+          $ref: "#/components/responses/ReviewValidationFailed"
+  /api/admin/restaurants/{rid}/review-requests/{id}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ReviewRequestID"
+    get:
+      operationId: getAdminReviewRequest
+      summary: Read a review request with its targets
+      description: |
+        As the restaurant's read, for a request in any state. Opening it does not set `first_viewed_at`.
+        Needs `restaurants.access_all`.
+      tags: [content]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: patchAdminReviewRequest
+      summary: Edit a review request
+      description: |
+        With the request's current `version` (409 `version_conflict` otherwise). The title and the targets (`revision_ids` replaces them; a target that stays keeps its ID) change while the request is a draft; the assignee (`null` clears it) also after it was sent. Any other state is 409 `review_state`. Field errors as for create.
+        Needs `review.request.send`.
+      tags: [content]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewUpdateRequest"
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRequestSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/ReviewConflict"
+        "422":
+          $ref: "#/components/responses/ReviewValidationFailed"
+  /api/admin/restaurants/{rid}/review-requests/{id}/send:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ReviewRequestID"
+    post:
+      operationId: postAdminReviewRequestSend
+      summary: Send a review request to the restaurant
+      description: |
+        Each target in `draft` or `internal_review` moves to `awaiting_approval` with `submitted_at`; every target's hash is frozen; the request becomes `sent_to_owner` and the Owner and every active Manager are emailed. A target that is no longer open (decided or withdrawn) is 409 `target_not_open`, one that is a pending target of another sent request 409 `target_in_open_review`, a request that is not a draft 409 `review_state`; nothing changes then.
+        Needs `review.request.send`.
+      tags: [content]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewVersionRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/ReviewConflict"
+  /api/admin/restaurants/{rid}/review-requests/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ReviewRequestID"
+    post:
+      operationId: postAdminReviewRequestCancel
+      summary: Cancel a review request
+      description: |
+        A draft or sent request becomes `cancelled`. Its targets keep their state: pending targets stay pending and are no longer shown to the restaurant. Any other state is 409 `review_state`.
+        Needs `review.request.send`.
+      tags: [content]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewVersionRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/ReviewConflict"
+  /api/admin/restaurants/{rid}/review-requests/{id}/decisions:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ReviewRequestID"
+    post:
+      operationId: postAdminReviewRequestDecisions
+      summary: Decide targets on the restaurant's behalf
+      description: |
+        As the restaurant's decisions, by the Platform Owner or a Menuly Admin with `evidence` of the restaurant's agreement (one for all the decisions: 422 `evidence_required`, `evidence.*`; capacity `menuly_on_behalf`). 409 `own_edit` for a revision the user edited. Approving content that sets or changes `jain_friendly` or `vegan` also needs `restaurants.dietary_attributes.set`.
+        Needs `restaurants.content.approve`.
+      tags: [content]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewDecisionsRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/ReviewConflict"
+        "422":
+          $ref: "#/components/responses/ReviewValidationFailed"
+  /api/admin/review-requests:
+    get:
+      operationId: getAdminReviewQueue
+      summary: The review queue across restaurants
+      description: |
+        The requests of every restaurant the user's access mode shows (D-08), the latest first, at most 200, with the restaurant's display name, the assignee's name and the counts. Any other `assignee` or `state` is 400.
+        Needs `content.review`.
+      tags: [content]
+      security:
+        - adminSession: []
+      parameters:
+        - name: assignee
+          in: query
+          required: false
+          description: "`me` (assigned to the user), `unassigned` or `any` (default)."
+          schema:
+            type: string
+            enum: [me, unassigned, any]
+        - name: state
+          in: query
+          required: false
+          description: "`open` (draft or sent, default) or `closed` (completed, partially completed or cancelled)."
+          schema:
+            type: string
+            enum: [open, closed]
+      responses:
+        "200":
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewQueue"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/admin/review-assignees:
+    get:
+      operationId: getAdminReviewAssignees
+      summary: The team members a review request can be assigned to
+      description: |
+        Active internal users who hold `content.review`.
+        Needs `review.request.send`.
+      tags: [content]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The team members.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewAssignees"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
 components:
   securitySchemes:
     appSession:
@@ -3553,6 +3926,14 @@ components:
       in: path
       required: true
       description: The revision ID.
+      schema:
+        type: string
+        format: uuid
+    ReviewRequestID:
+      name: id
+      in: path
+      required: true
+      description: The review request ID.
       schema:
         type: string
         format: uuid
@@ -3720,6 +4101,42 @@ components:
               - properties:
                   code:
                     enum: [version_conflict, revision_state, content_changed, own_edit, not_own_edit, in_open_review]
+    ReviewConflict:
+      description: |
+        `version_conflict`: the request changed since it was read; `review_state`:
+        the request is not in a state that allows this; `review_closed`: a
+        decision on a request that is not sent; `target_not_open`: a target was
+        decided or withdrawn before the send; `target_in_open_review`: a target is
+        a pending target of another sent request; `target_decided`: a decided
+        target; the other codes are those of a decision on a revision
+        (`RevisionConflict`).
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [version_conflict, review_state, review_closed, target_not_open, target_in_open_review, target_decided, revision_state, content_changed, own_edit, in_open_review]
+    ReviewValidationFailed:
+      description: |
+        `validation`: `errors` names the fields. `title` (`title_required`,
+        `title_invalid`), `assigned_to` (`assignee_invalid`), `revision_ids`
+        (`revisions_required`, `too_many_revisions`), `revision_ids[i]`
+        (`revision_duplicate`, `revision_unknown`, `revision_not_open`),
+        `decisions` (`decisions_required`, `too_many_decisions`),
+        `decisions[i].target_id` (`target_unknown`, `target_duplicate`),
+        `decisions[i].decision` (`decision_invalid`), `decisions[i].comment`
+        (`comment_required`, `comment_invalid`, `comment_not_allowed`); evidence
+        and approver errors as in `RevisionValidationFailed`.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [validation]
     RevisionValidationFailed:
       description: |
         `validation`: `errors` names the fields. Evidence: `evidence`
@@ -4916,6 +5333,312 @@ components:
           description: An active Owner or Manager of the restaurant (422 `approver_invalid` otherwise).
         evidence:
           $ref: "#/components/schemas/Evidence"
+    ReviewRequestSummary:
+      type: object
+      additionalProperties: false
+      required: [id, title, state, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        state:
+          type: string
+          enum: [draft, sent_to_owner, completed, partially_completed, cancelled]
+        assigned_to:
+          type: [string, "null"]
+          format: uuid
+          description: The team member who follows the request up; always `null` for a restaurant user.
+        sent_at:
+          type: [string, "null"]
+          format: date-time
+        first_viewed_at:
+          type: [string, "null"]
+          format: date-time
+        closed_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          description: Guards an edit, a send and a cancel (409 `version_conflict`); every change raises it.
+        target_count:
+          type: integer
+        pending_count:
+          type: integer
+        approved_count:
+          type: integer
+        changes_requested_count:
+          type: integer
+    ReviewRequestList:
+      type: object
+      additionalProperties: false
+      required: [review_requests]
+      properties:
+        review_requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewRequestSummary"
+    ReviewPriceEntry:
+      type: object
+      additionalProperties: false
+      required: [id, label_code, label_custom, amount_paise]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label_code:
+          type: [string, "null"]
+        label_custom:
+          type: [string, "null"]
+        amount_paise:
+          type: integer
+    ReviewTarget:
+      type: object
+      additionalProperties: false
+      required: [target_id, decision, comment, decided_at, item_id, revision_id, revision_no, revision_state, content_sha256, content, approved, changed_fields, prices]
+      properties:
+        target_id:
+          type: string
+          format: uuid
+          description: What a decision names.
+        decision:
+          type: string
+          enum: [pending, approved, changes_requested]
+        comment:
+          type: [string, "null"]
+          description: The comment of a changes-requested decision.
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+        item_id:
+          type: string
+          format: uuid
+        revision_id:
+          type: string
+          format: uuid
+        revision_no:
+          type: integer
+        revision_state:
+          type: string
+          enum: [draft, internal_review, awaiting_approval, changes_requested, approved, superseded, discarded]
+        content_sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: The hash of the revision's content, which a decision names (D-11).
+        content:
+          $ref: "#/components/schemas/ItemContent"
+        approved:
+          oneOf:
+            - $ref: "#/components/schemas/ApprovedRevision"
+            - type: "null"
+          description: The item's approved revision, `null` without one.
+        changed_fields:
+          type: array
+          description: The fields in which the content differs from the approved content (from empty content without one), in the order of the form.
+          items:
+            type: string
+            enum: [name_en, description_en, ingredients_en, portion_en, dietary_class, jain_friendly, vegan, allergen_state, allergen_codes, offers, offer_valid_from, offer_valid_to]
+        prices:
+          type: array
+          description: The item's price entries, which the offers refer to by `id`.
+          items:
+            $ref: "#/components/schemas/ReviewPriceEntry"
+    ReviewRequest:
+      type: object
+      additionalProperties: false
+      required: [id, title, state, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count, targets]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        state:
+          type: string
+          enum: [draft, sent_to_owner, completed, partially_completed, cancelled]
+        assigned_to:
+          type: [string, "null"]
+          format: uuid
+          description: The team member who follows the request up; always `null` for a restaurant user.
+        sent_at:
+          type: [string, "null"]
+          format: date-time
+        first_viewed_at:
+          type: [string, "null"]
+          format: date-time
+        closed_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          description: Guards an edit, a send and a cancel (409 `version_conflict`); every change raises it.
+        target_count:
+          type: integer
+        pending_count:
+          type: integer
+        approved_count:
+          type: integer
+        changes_requested_count:
+          type: integer
+        targets:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewTarget"
+    ReviewQueueRow:
+      type: object
+      additionalProperties: false
+      required: [id, title, state, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count, restaurant_id, restaurant_name, assignee_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        state:
+          type: string
+          enum: [draft, sent_to_owner, completed, partially_completed, cancelled]
+        assigned_to:
+          type: [string, "null"]
+          format: uuid
+          description: The team member who follows the request up; always `null` for a restaurant user.
+        sent_at:
+          type: [string, "null"]
+          format: date-time
+        first_viewed_at:
+          type: [string, "null"]
+          format: date-time
+        closed_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+          description: Guards an edit, a send and a cancel (409 `version_conflict`); every change raises it.
+        target_count:
+          type: integer
+        pending_count:
+          type: integer
+        approved_count:
+          type: integer
+        changes_requested_count:
+          type: integer
+        restaurant_id:
+          type: string
+          format: uuid
+        restaurant_name:
+          type: string
+        assignee_name:
+          type: [string, "null"]
+    ReviewQueue:
+      type: object
+      additionalProperties: false
+      required: [review_requests]
+      properties:
+        review_requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewQueueRow"
+    ReviewAssignees:
+      type: object
+      additionalProperties: false
+      required: [assignees]
+      properties:
+        assignees:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, full_name]
+            properties:
+              id:
+                type: string
+                format: uuid
+              full_name:
+                type: string
+    ReviewCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [title, revision_ids]
+      properties:
+        title:
+          type: string
+          description: Trimmed, 1 to 100 characters of plain text.
+        assigned_to:
+          type: [string, "null"]
+          format: uuid
+        revision_ids:
+          type: array
+          maxItems: 301
+          description: 1 to 300 revisions of the restaurant (422 otherwise).
+          items:
+            type: string
+            format: uuid
+    ReviewUpdateRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          type: integer
+        title:
+          type: string
+        assigned_to:
+          type: [string, "null"]
+          format: uuid
+          description: "Absent: unchanged; `null`: cleared."
+        revision_ids:
+          type: array
+          maxItems: 301
+          items:
+            type: string
+            format: uuid
+    ReviewVersionRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          type: integer
+    ReviewDecision:
+      type: object
+      additionalProperties: false
+      required: [target_id, decision, content_sha256]
+      properties:
+        target_id:
+          type: string
+          format: uuid
+        decision:
+          type: string
+          enum: [approved, changes_requested]
+        content_sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: The hash of the content the decider saw (400 when malformed, 409 `content_changed` for another).
+        comment:
+          type: string
+          description: Required for `changes_requested` (1 to 1,000 characters of plain text); not allowed with `approved`.
+    ReviewDecisionsRequest:
+      type: object
+      additionalProperties: false
+      required: [decisions]
+      properties:
+        decisions:
+          type: array
+          maxItems: 301
+          items:
+            $ref: "#/components/schemas/ReviewDecision"
+        evidence:
+          $ref: "#/components/schemas/Evidence"
+          description: Required from the team (one for all the decisions); never accepted from a restaurant user (422 `evidence_not_allowed`).
     PriceEntryRequest:
       type: object
       additionalProperties: false

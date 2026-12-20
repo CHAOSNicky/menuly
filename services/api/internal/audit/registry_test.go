@@ -72,6 +72,12 @@ func TestRegisteredEvents(t *testing.T) {
 		"revision.state_changed":   ClassAudit,
 		"approval.recorded":        ClassAudit,
 		"review.changes_requested": ClassAudit,
+		// T8 Task 5 (doc 09 §4.6)
+		"review_request.created":          ClassAudit,
+		"review_request.sent":             ClassAudit,
+		"review_request.viewed":           ClassAudit,
+		"review_request.assignee_changed": ClassAudit,
+		"review_request.closed":           ClassAudit,
 		// T7 Task 5 (doc 09 §4.5)
 		"item.prices_updated":                    ClassAudit,
 		"item.availability_updated":              ClassAudit,

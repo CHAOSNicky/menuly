@@ -266,3 +266,19 @@ SELECT EXISTS (
   WHERE m.restaurant_id = @restaurant_id AND m.user_id = @user_id AND m.status = 'active'
     AND rc.capability = @capability::text
 )::boolean AS approver;
+
+-- name: ActiveApprovers :many
+-- The users with an active membership of the restaurant whose role holds the
+-- capability (content.approve: the Owner and every active Manager, D-35).
+SELECT DISTINCT m.user_id FROM restaurant_memberships m
+JOIN role_capabilities rc ON rc.role_id = m.role_id
+WHERE m.restaurant_id = @restaurant_id AND m.status = 'active' AND rc.capability = @capability::text
+ORDER BY m.user_id;
+
+-- name: InternalNames :many
+-- The names of internal users (an internal user's name is shown to the team only).
+SELECT id, full_name FROM users WHERE kind = 'internal' AND id = ANY (@ids::uuid[]);
+
+-- name: RestaurantNames :many
+-- The display names of the restaurants the transaction sees (internal_read).
+SELECT id, display_name FROM restaurants WHERE id = ANY (@ids::uuid[]);
