@@ -81,6 +81,8 @@ func newApFx(t *testing.T) *apFx {
 		f.exec(`INSERT INTO restaurant_memberships (id, restaurant_id, user_id, role_id, is_owner, status) VALUES ($1, $2, $3, $4, $5, $6)`,
 			uuid.New(), m.rid, m.user, f.roles[m.role], m.role == "owner", m.status)
 	}
+	// An active membership belongs to an account that accepted its invitation.
+	f.exec(`UPDATE users SET status = 'active' WHERE id = ANY($1)`, []uuid.UUID{f.owner, f.manager, f.other, f.foreign})
 	return f
 }
 
@@ -470,6 +472,44 @@ func TestApproveStaleHashConflicts(t *testing.T) {
 	}
 	if _, err := f.review(f.owner, d, true); err != nil {
 		t.Errorf("the right hash is refused: %v", err)
+	}
+}
+
+// TestDecisionRefusesStoredHashThatDrifted: a decision checks the stored hash
+// against the content it loaded (D-11). A revision whose content no longer
+// matches its stored hash (a switch-back release saved it, or a direct repair)
+// is never approved or sent back, even with the stored hash the client saw.
+func TestDecisionRefusesStoredHashThatDrifted(t *testing.T) {
+	f := newApFx(t)
+	item, _ := f.listed()
+	d := f.awaiting(item, f.manager, false, plain)
+	// The immutability trigger would refuse this change; replica mode skips triggers.
+	f.exec(`SET session_replication_role = replica`)
+	f.exec(`UPDATE menu_item_revisions SET name_en = 'Plain Dosa' WHERE id = $1`, d.ID)
+	f.exec(`SET session_replication_role = DEFAULT`)
+	_, err := f.review(f.owner, d, true)
+	var ae *apperr.Error
+	if err == nil || errors.As(err, &ae) {
+		t.Errorf("approve with a drifted stored hash = %v; want an internal error", err)
+	}
+	err = f.as(f.owner, false, func(ctx context.Context, tx pgx.Tx) error {
+		if err := content.LockForDecision(ctx, tx, f.a, d.ID); err != nil {
+			return err
+		}
+		return content.RequestChanges(ctx, tx, f.a, d.ID, d.SHA256, content.Approver{UserID: f.owner}, "Fix the name.", nil, t0.Add(time.Hour))
+	})
+	if err == nil || errors.As(err, &ae) {
+		t.Errorf("request changes with a drifted stored hash = %v; want an internal error", err)
+	}
+	if f.state(d.ID) != "awaiting_approval" || len(f.approvals(d.ID)) != 0 || f.pointer(item) != nil {
+		t.Errorf("a refused decision wrote: state %s, approvals %d, pointer %v", f.state(d.ID), len(f.approvals(d.ID)), f.pointer(item))
+	}
+	// Positive control: with the stored hash matching the content again, the same approval passes.
+	f.exec(`SET session_replication_role = replica`)
+	f.exec(`UPDATE menu_item_revisions SET name_en = $2 WHERE id = $1`, d.ID, plain.NameEN)
+	f.exec(`SET session_replication_role = DEFAULT`)
+	if _, err := f.review(f.owner, d, true); err != nil {
+		t.Errorf("approval of a matching revision refused: %v", err)
 	}
 }
 

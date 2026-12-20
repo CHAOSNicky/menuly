@@ -223,8 +223,8 @@ func TestForeignReviewRequestIsNotFound(t *testing.T) {
 	_, revs := x.item(x.b, -1, "awaiting_approval")
 	rid, target := uuid.New(), uuid.New()
 	x.exec(`INSERT INTO review_requests (id, restaurant_id, title, state, created_by, sent_at, target_count, pending_count) VALUES ($1, $2, 'In B', 'sent_to_owner', $3, now(), 1, 1)`, rid, x.b, x.admin)
-	x.exec(`INSERT INTO review_targets (id, restaurant_id, review_request_id, target_type, target_id, target_content_sha256) VALUES ($1, $2, $3, 'item_revision', $4, decode(repeat('ab', 32), 'hex'))`, target, x.b, rid, revs[0])
-	sha := strings.Repeat("ab", 32)
+	x.exec(`INSERT INTO review_targets (id, restaurant_id, review_request_id, target_type, target_id, target_content_sha256) VALUES ($1, $2, $3, 'item_revision', $4, $5)`, target, x.b, rid, revs[0], itemSHA[:])
+	sha := hex(itemSHA)
 	dec := map[string]any{"decisions": []any{map[string]any{"target_id": target, "decision": "approved", "content_sha256": sha}}}
 	for _, route := range rvRoutes() {
 		if route.rule == "internal" || strings.HasSuffix(route.name, "list") || route.name == "admin create" {

@@ -11,8 +11,8 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
 )
 
-// ActiveApprover reports whether user uid has an active membership of
-// restaurant rid whose role holds content.approve: an Owner or a Manager.
+// ActiveApprover reports whether user uid has an active account and an active
+// membership of restaurant rid whose role holds content.approve: an Owner or a Manager.
 // Evidence of an agreement outside the app and an external approval name such
 // a user (D-11, D-12, D-108). It reads through the caller's transaction, so the
 // caller's restaurant scope and RLS apply; a user who is not a member, an
@@ -25,7 +25,8 @@ func ActiveApprover(ctx context.Context, tx pgx.Tx, rid, uid uuid.UUID) (bool, e
 	return ok, nil
 }
 
-// ActiveApprovers lists the users with an active membership of restaurant rid
+// ActiveApprovers lists the users with an active account and an active
+// membership of restaurant rid
 // whose role holds content.approve, in ID order: the Owner and every active
 // Manager, who are emailed when a review request is sent (D-35).
 func ActiveApprovers(ctx context.Context, tx pgx.Tx, rid uuid.UUID) ([]uuid.UUID, error) {

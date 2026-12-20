@@ -26,6 +26,8 @@ func TestReviewSupport(t *testing.T) {
 	invited := e.user("restaurant")
 	e.member(invited, restA, "manager", "invited")
 	otherManager, _, _ := e.restaurantUser(restB, "manager")
+	disabledManager, _, _ := e.restaurantUser(restA, "manager")
+	e.exec(`UPDATE users SET status = 'disabled' WHERE id = $1`, disabledManager)
 	admin, support, photographer := e.user("internal"), e.user("internal"), e.user("internal")
 	for user, role := range map[uuid.UUID]string{admin: "menuly_admin", support: "support", photographer: "photographer"} {
 		e.exec(`INSERT INTO internal_role_assignments (user_id, role_id) VALUES ($1, $2)`, user, e.roles[role])
@@ -50,7 +52,7 @@ func TestReviewSupport(t *testing.T) {
 			want := []uuid.UUID{owner, manager}
 			slices.SortFunc(want, func(a, b uuid.UUID) int { return slices.Compare(a[:], b[:]) })
 			if err != nil || !slices.Equal(got, want) {
-				t.Errorf("ActiveApprovers = %v, %v; want the Owner and the active Manager %v (not Staff, a removed or invited Manager, or another restaurant's %v)", got, err, want, otherManager)
+				t.Errorf("ActiveApprovers = %v, %v; want the Owner and the active Manager %v (not Staff, a removed or invited Manager, a disabled account %v, or another restaurant's %v)", got, err, want, disabledManager, otherManager)
 			}
 			return nil
 		})

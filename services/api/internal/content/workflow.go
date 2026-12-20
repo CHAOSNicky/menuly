@@ -116,6 +116,19 @@ func loadRevision(ctx context.Context, q *store.Queries, rid, id uuid.UUID) (rev
 			r.AllergenState, r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts})}, nil
 }
 
+// checkStoredHash refuses a revision whose stored content_sha256 is not the
+// hash of the content just loaded with it (D-11): an approval names the hash,
+// so the hash must cover what is approved. Every save keeps the two equal; a
+// difference means a save by another release or a direct change of the row,
+// and the decision stops with an internal error rather than approve content
+// the hash does not describe.
+func (r revision) checkStoredHash() error {
+	if Hash(r.Content) != r.SHA256 {
+		return fmt.Errorf("content: the stored hash of revision %s does not match its content", r.ID)
+	}
+	return nil
+}
+
 // LockOpenRequestsOf locks, in ID order, the sent_to_owner review requests that
 // hold a pending target on revision rev, and returns their IDs. Every caller of
 // Approve and RequestChanges calls it (through LockForDecision) before it locks
@@ -460,6 +473,9 @@ func Approve(ctx context.Context, tx pgx.Tx, rid uuid.UUID, in ApproveInput, now
 	if rev.SHA256 != in.SHA256 {
 		return uuid.Nil, errContentChanged
 	}
+	if err := rev.checkStoredHash(); err != nil {
+		return uuid.Nil, err
+	}
 	prior, err := priorContent(ctx, q, rid, item.ApprovedRevisionID)
 	if err != nil {
 		return uuid.Nil, err
@@ -670,6 +686,9 @@ func RequestChanges(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, sha [32]
 	}
 	if r.SHA256 != sha {
 		return errContentChanged
+	}
+	if err := r.checkStoredHash(); err != nil {
+		return err
 	}
 	var method, agreedBy any
 	if by.Internal {

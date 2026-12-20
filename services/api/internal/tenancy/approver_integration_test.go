@@ -24,6 +24,8 @@ func TestActiveApprover(t *testing.T) {
 	invited := e.user("restaurant")
 	e.member(invited, restA, "manager", "invited")
 	otherRestaurant, _, _ := e.restaurantUser(restB, "manager")
+	disabledAccount, _, _ := e.restaurantUser(restA, "manager")
+	e.exec(`UPDATE users SET status = 'disabled' WHERE id = $1`, disabledAccount)
 	internal := e.user("internal")
 	e.exec(`INSERT INTO internal_role_assignments (user_id, role_id) VALUES ($1, $2)`, internal, e.roles["menuly_admin"])
 
@@ -38,6 +40,7 @@ func TestActiveApprover(t *testing.T) {
 		{"removed Manager", removed, false},
 		{"invited Manager", invited, false},
 		{"Manager of another restaurant", otherRestaurant, false},
+		{"active Manager with a disabled account", disabledAccount, false},
 		{"internal user", internal, false},
 		{"unknown user", uuid.New(), false},
 	}

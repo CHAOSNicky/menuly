@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/pressly/goose/v3"
 
+	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/dbtest"
@@ -99,6 +100,11 @@ func (f *wfFx) migrator(sql string, args ...any) error {
 	return err
 }
 
+// itemSHA is the content hash of the revisions item creates: the hash of their
+// content, so a decision that checks the stored hash against the content passes.
+var itemSHA = content.Hash(content.ItemContent{NameEN: "Masala Dosa", AllergenState: content.AllergenNotProvided,
+	IngredientsEN: []string{}, AllergenCodes: []string{}, Offers: []content.Offer{}})
+
 // item creates an on-request item of rid with one revision per state
 // (revision_no 1, 2, …) and, when point is 0 or more, its approved-revision
 // pointer at revisions[point]. It runs as the superuser in one transaction, so
@@ -120,7 +126,7 @@ func (f *wfFx) item(rid uuid.UUID, point int, states ...string) (uuid.UUID, []uu
 	for i, s := range states {
 		revs[i] = uuid.New()
 		if _, err := tx.Exec(ctx, `INSERT INTO menu_item_revisions (id, restaurant_id, item_id, revision_no, name_en, content_sha256, created_by, state)
-			VALUES ($1, $2, $3, $4, 'Masala Dosa', decode(repeat('ab', 32), 'hex'), $5, $6)`, revs[i], rid, item, i+1, f.owner, s); err != nil {
+			VALUES ($1, $2, $3, $4, 'Masala Dosa', $7, $5, $6)`, revs[i], rid, item, i+1, f.owner, s, itemSHA[:]); err != nil {
 			f.t.Fatalf("revision %d in %s: %v", i+1, s, err)
 		}
 	}

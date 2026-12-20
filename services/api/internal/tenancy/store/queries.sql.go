@@ -15,9 +15,10 @@ import (
 const activeApprover = `-- name: ActiveApprover :one
 SELECT EXISTS (
   SELECT 1 FROM restaurant_memberships m
+  JOIN users u ON u.id = m.user_id
   JOIN role_capabilities rc ON rc.role_id = m.role_id
   WHERE m.restaurant_id = $1 AND m.user_id = $2 AND m.status = 'active'
-    AND rc.capability = $3::text
+    AND u.status = 'active' AND rc.capability = $3::text
 )::boolean AS approver
 `
 
@@ -27,8 +28,8 @@ type ActiveApproverParams struct {
 	Capability   string
 }
 
-// Whether the user has an active membership of the restaurant whose role holds
-// the capability (content.approve, D-11, D-12).
+// Whether the user has an active account and an active membership of the
+// restaurant whose role holds the capability (content.approve, D-11, D-12).
 func (q *Queries) ActiveApprover(ctx context.Context, arg ActiveApproverParams) (bool, error) {
 	row := q.db.QueryRow(ctx, activeApprover, arg.RestaurantID, arg.UserID, arg.Capability)
 	var approver bool
@@ -38,8 +39,10 @@ func (q *Queries) ActiveApprover(ctx context.Context, arg ActiveApproverParams) 
 
 const activeApprovers = `-- name: ActiveApprovers :many
 SELECT DISTINCT m.user_id FROM restaurant_memberships m
+JOIN users u ON u.id = m.user_id
 JOIN role_capabilities rc ON rc.role_id = m.role_id
-WHERE m.restaurant_id = $1 AND m.status = 'active' AND rc.capability = $2::text
+WHERE m.restaurant_id = $1 AND m.status = 'active' AND u.status = 'active'
+  AND rc.capability = $2::text
 ORDER BY m.user_id
 `
 
@@ -48,8 +51,9 @@ type ActiveApproversParams struct {
 	Capability   string
 }
 
-// The users with an active membership of the restaurant whose role holds the
-// capability (content.approve: the Owner and every active Manager, D-35).
+// The users with an active account and an active membership of the restaurant
+// whose role holds the capability (content.approve: the Owner and every active
+// Manager, D-35).
 func (q *Queries) ActiveApprovers(ctx context.Context, arg ActiveApproversParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, activeApprovers, arg.RestaurantID, arg.Capability)
 	if err != nil {
