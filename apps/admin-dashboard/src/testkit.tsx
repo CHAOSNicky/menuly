@@ -119,5 +119,7 @@ export function member(
     status,
     version,
     created_at: "2026-01-01T00:00:00Z",
+    // As the server computes it: an active Owner or Manager (accounts here are active).
+    can_approve: status === "active" && (role === "owner" || role === "manager"),
   };
 }
