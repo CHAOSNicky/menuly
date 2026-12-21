@@ -393,6 +393,7 @@ Behaviour: an entry shows the English and the proposed text; when a translation 
 | Task | Status | Commit |
 |---|---|---|
 | Plan | Written and checked by `spec-reviewer` (28 findings, all handled in the plan); approved by the founder, 2026-12-21 | `76eee2d` |
+| 1. Migration and decisions | Done: translation, catalog, content and authz tests, `make migrate`, `make rlscheck`, `make check` | `ec327fb` |
 
 ## Handoff
 
