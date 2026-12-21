@@ -61,8 +61,10 @@ func CanTransition(from, to string) bool { return slices.Contains(transitions[fr
 // name and a price label have a name only. Ingredients keep their positions
 // beside the English ones: a blank entry is one that is not translated yet.
 type Text struct {
-	Name, Description, Portion string
-	Ingredients                []string
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Portion     string   `json:"portion"`
+	Ingredients []string `json:"ingredients"`
 }
 
 // The limits of translated text in characters: one and a half times the English

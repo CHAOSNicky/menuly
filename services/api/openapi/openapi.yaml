@@ -4025,6 +4025,254 @@ paths:
           $ref: "#/components/responses/VersionConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/translations/{locale}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/TranslationLocale"
+    get:
+      operationId: getTranslationSheet
+      summary: Everything to translate into one language
+      description: |
+        The sheet in menu order: each category with its items, then the custom price labels.
+        Needs `translation.review`.
+      tags: [translations]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The sheet.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TranslationSheet"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: putTranslationDraft
+      summary: Save one draft
+      description: |
+        Updates the open draft or checked row, or creates one. A row whose text was sent is replaced by a new one.
+        `source_sha256` is the English the text was written for: 409 `source_changed` when it moved on.
+        Needs `translation.review`.
+      tags: [translations]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranslationDraft"
+      responses:
+        "200":
+          description: The open row.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Translation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/TranslationConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/translations/{locale}/check:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/TranslationLocale"
+    post:
+      operationId: postTranslationCheck
+      summary: Check drafts (D-64)
+      description: |
+        All entries or none; at most 300, each naming the content hash the person saw (D-11).
+        Needs `translation.review`.
+      tags: [translations]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranslationBatch"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/TranslationConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/translations/{locale}/approve:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/TranslationLocale"
+    post:
+      operationId: postTranslationApprove
+      summary: Approve a language Menuly approves
+      description: |
+        All entries or none; at most 300, each naming the content hash the person saw (D-11).
+        The approval is also the check (D-112).
+        Needs `translation.approve_menuly`.
+      tags: [translations]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranslationBatch"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/TranslationConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/translations/{locale}/discard:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/TranslationLocale"
+    post:
+      operationId: postTranslationDiscard
+      summary: Discard open translations
+      description: |
+        All entries or none; at most 300, each naming the content hash the person saw (D-11).
+        The approved translation stays.
+        Needs `translation.review`.
+      tags: [translations]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranslationBatch"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/TranslationConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/translations/{locale}/approve-own:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/TranslationLocale"
+    post:
+      operationId: postTranslationApproveOwn
+      summary: Approve my own translation
+      description: |
+        All entries or none; at most 300, each naming the content hash the person saw (D-11).
+        Only in a language the restaurant approves, for text the caller alone wrote (D-13).
+        Needs `restaurants.own_edit.approve`.
+      tags: [translations]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranslationBatch"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/TranslationConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/translations/{locale}/confirm:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/TranslationLocale"
+    post:
+      operationId: postTranslationConfirm
+      summary: Still correct (D-111)
+      description: |
+        All entries or none; at most 300, each naming the content hash the person saw (D-11).
+        Each entry also names the English the person saw. The copy is approved in a language Menuly approves
+        (also needs `translation.approve_menuly`) and checked in a language the restaurant approves.
+        Needs `translation.review`.
+      tags: [translations]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranslationConfirmBatch"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/TranslationConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
 components:
   securitySchemes:
     appSession:
@@ -4208,6 +4456,22 @@ components:
               - properties:
                   code:
                     enum: [platform_owner_minimum, already_disabled]
+    TranslationConflict:
+      description: |
+        `version_conflict`: the open row changed since it was read; `content_changed`: the translation is not the one
+        seen; `source_changed`: the English moved on; `english_not_approved`: the item has no approved English;
+        `translation_locked`: it waits for approval; `translation_state`: its state does not allow this;
+        `translation_open`: a newer translation is in progress; `language_not_menuly`, `language_not_restaurant`:
+        someone else approves the language; `not_own_edit`: another person also wrote it.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [version_conflict, content_changed, source_changed, english_not_approved, translation_locked,
+                      translation_state, translation_open, language_not_menuly, language_not_restaurant, not_own_edit]
     VersionConflict:
       description: "`version_conflict`: the member, restaurant or contact details changed since they were read."
       content:
@@ -5950,6 +6214,124 @@ components:
         missing:
           type: integer
           description: Neither an open nor a live translation.
+    TranslationText:
+      type: object
+      required: [name, description, portion, ingredients]
+      properties:
+        name: {type: string}
+        description: {type: string}
+        portion: {type: string}
+        ingredients:
+          type: array
+          items: {type: string}
+    TranslationHash:
+      type: string
+      pattern: "^[0-9a-f]{64}$"
+    Translation:
+      type: object
+      required: [id, state, version, name, description, portion, ingredients, content_sha256, source_changed, comment, only_editor_is_me]
+      additionalProperties: false
+      properties:
+        id: {type: string, format: uuid}
+        state:
+          type: string
+          enum: [draft, checked, awaiting_approval, changes_requested, approved, outdated]
+        version: {type: integer}
+        name: {type: string}
+        description: {type: string}
+        portion: {type: string}
+        ingredients:
+          type: array
+          items: {type: string}
+        content_sha256:
+          $ref: "#/components/schemas/TranslationHash"
+        source_changed: {type: boolean}
+        comment: {type: [string, "null"]}
+        only_editor_is_me: {type: boolean}
+    TranslationSheet:
+      type: object
+      required: [approver, waiting_for_english, rows]
+      additionalProperties: false
+      properties:
+        approver: {type: string, enum: [restaurant, menuly_team]}
+        waiting_for_english: {type: integer, minimum: 0}
+        rows:
+          type: array
+          items:
+            type: object
+            required: [subject_type, subject_id, label, source, source_sha256, live, open]
+            additionalProperties: false
+            properties:
+              subject_type: {type: string, enum: [item, category_name, price_label_custom]}
+              subject_id: {type: [string, "null"], format: uuid}
+              label: {type: [string, "null"]}
+              source:
+                $ref: "#/components/schemas/TranslationText"
+              source_sha256:
+                $ref: "#/components/schemas/TranslationHash"
+              live:
+                anyOf:
+                  - $ref: "#/components/schemas/Translation"
+                  - type: "null"
+              open:
+                anyOf:
+                  - $ref: "#/components/schemas/Translation"
+                  - type: "null"
+    TranslationDraft:
+      type: object
+      required: [subject_type, source_sha256, version, name]
+      additionalProperties: false
+      properties:
+        subject_type: {type: string, enum: [item, category_name, price_label_custom]}
+        subject_id:
+          type: string
+          format: uuid
+          description: The item or category.
+        label:
+          type: string
+          description: The custom price label.
+        source_sha256:
+          $ref: "#/components/schemas/TranslationHash"
+        open_id:
+          type: [string, "null"]
+          format: uuid
+          description: The open row written over; absent when there is none.
+        version: {type: integer}
+        name: {type: string}
+        description: {type: string}
+        portion: {type: string}
+        ingredients:
+          type: array
+          items: {type: string}
+    TranslationBatch:
+      type: object
+      required: [translations]
+      additionalProperties: false
+      properties:
+        translations:
+          type: array
+          items:
+            type: object
+            required: [id, content_sha256]
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              content_sha256: {type: string}
+    TranslationConfirmBatch:
+      type: object
+      required: [translations]
+      additionalProperties: false
+      properties:
+        translations:
+          type: array
+          items:
+            type: object
+            required: [id, content_sha256, source_sha256]
+            additionalProperties: false
+            properties:
+              id: {type: string, format: uuid}
+              content_sha256: {type: string}
+              source_sha256: {type: string}
     LanguageList:
       type: object
       additionalProperties: false

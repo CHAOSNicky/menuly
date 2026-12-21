@@ -2499,6 +2499,173 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/restaurants/{rid}/translations/{locale}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Everything to translate into one language
+         * @description The sheet in menu order: each category with its items, then the custom price labels.
+         *     Needs `translation.review`.
+         */
+        get: operations["getTranslationSheet"];
+        /**
+         * Save one draft
+         * @description Updates the open draft or checked row, or creates one. A row whose text was sent is replaced by a new one.
+         *     `source_sha256` is the English the text was written for: 409 `source_changed` when it moved on.
+         *     Needs `translation.review`.
+         */
+        put: operations["putTranslationDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/translations/{locale}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check drafts (D-64)
+         * @description All entries or none; at most 300, each naming the content hash the person saw (D-11).
+         *     Needs `translation.review`.
+         */
+        post: operations["postTranslationCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/translations/{locale}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a language Menuly approves
+         * @description All entries or none; at most 300, each naming the content hash the person saw (D-11).
+         *     The approval is also the check (D-112).
+         *     Needs `translation.approve_menuly`.
+         */
+        post: operations["postTranslationApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/translations/{locale}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discard open translations
+         * @description All entries or none; at most 300, each naming the content hash the person saw (D-11).
+         *     The approved translation stays.
+         *     Needs `translation.review`.
+         */
+        post: operations["postTranslationDiscard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/translations/{locale}/approve-own": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve my own translation
+         * @description All entries or none; at most 300, each naming the content hash the person saw (D-11).
+         *     Only in a language the restaurant approves, for text the caller alone wrote (D-13).
+         *     Needs `restaurants.own_edit.approve`.
+         */
+        post: operations["postTranslationApproveOwn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/translations/{locale}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Still correct (D-111)
+         * @description All entries or none; at most 300, each naming the content hash the person saw (D-11).
+         *     Each entry also names the English the person saw. The copy is approved in a language Menuly approves
+         *     (also needs `translation.approve_menuly`) and checked in a language the restaurant approves.
+         *     Needs `translation.review`.
+         */
+        post: operations["postTranslationConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3367,6 +3534,81 @@ export interface components {
             /** @description Neither an open nor a live translation. */
             missing: number;
         };
+        TranslationText: {
+            name: string;
+            description: string;
+            portion: string;
+            ingredients: string[];
+        };
+        TranslationHash: string;
+        Translation: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "draft" | "checked" | "awaiting_approval" | "changes_requested" | "approved" | "outdated";
+            version: number;
+            name: string;
+            description: string;
+            portion: string;
+            ingredients: string[];
+            content_sha256: components["schemas"]["TranslationHash"];
+            source_changed: boolean;
+            comment: string | null;
+            only_editor_is_me: boolean;
+        };
+        TranslationSheet: {
+            /** @enum {string} */
+            approver: "restaurant" | "menuly_team";
+            waiting_for_english: number;
+            rows: {
+                /** @enum {string} */
+                subject_type: "item" | "category_name" | "price_label_custom";
+                /** Format: uuid */
+                subject_id: string | null;
+                label: string | null;
+                source: components["schemas"]["TranslationText"];
+                source_sha256: components["schemas"]["TranslationHash"];
+                live: components["schemas"]["Translation"] | null;
+                open: components["schemas"]["Translation"] | null;
+            }[];
+        };
+        TranslationDraft: {
+            /** @enum {string} */
+            subject_type: "item" | "category_name" | "price_label_custom";
+            /**
+             * Format: uuid
+             * @description The item or category.
+             */
+            subject_id?: string;
+            /** @description The custom price label. */
+            label?: string;
+            source_sha256: components["schemas"]["TranslationHash"];
+            /**
+             * Format: uuid
+             * @description The open row written over; absent when there is none.
+             */
+            open_id?: string | null;
+            version: number;
+            name: string;
+            description?: string;
+            portion?: string;
+            ingredients?: string[];
+        };
+        TranslationBatch: {
+            translations: {
+                /** Format: uuid */
+                id: string;
+                content_sha256: string;
+            }[];
+        };
+        TranslationConfirmBatch: {
+            translations: {
+                /** Format: uuid */
+                id: string;
+                content_sha256: string;
+                source_sha256: string;
+            }[];
+        };
         LanguageList: {
             languages: components["schemas"]["Language"][];
         };
@@ -3507,6 +3749,24 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
                     code?: "platform_owner_minimum" | "already_disabled";
+                };
+            };
+        };
+        /**
+         * @description `version_conflict`: the open row changed since it was read; `content_changed`: the translation is not the one
+         *     seen; `source_changed`: the English moved on; `english_not_approved`: the item has no approved English;
+         *     `translation_locked`: it waits for approval; `translation_state`: its state does not allow this;
+         *     `translation_open`: a newer translation is in progress; `language_not_menuly`, `language_not_restaurant`:
+         *     someone else approves the language; `not_own_edit`: another person also wrote it.
+         */
+        TranslationConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "version_conflict" | "content_changed" | "source_changed" | "english_not_approved" | "translation_locked" | "translation_state" | "translation_open" | "language_not_menuly" | "language_not_restaurant" | "not_own_edit";
                 };
             };
         };
@@ -7380,6 +7640,252 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["VersionConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getTranslationSheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sheet. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranslationSheet"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putTranslationDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranslationDraft"];
+            };
+        };
+        responses: {
+            /** @description The open row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Translation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["TranslationConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postTranslationCheck: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranslationBatch"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["TranslationConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postTranslationApprove: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranslationBatch"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["TranslationConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postTranslationDiscard: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranslationBatch"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["TranslationConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postTranslationApproveOwn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranslationBatch"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["TranslationConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postTranslationConfirm: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TranslationConfirmBatch"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["TranslationConflict"];
             422: components["responses"]["ValidationFailed"];
         };
     };

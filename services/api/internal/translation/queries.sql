@@ -35,10 +35,119 @@ SELECT id, name_en FROM menu_categories WHERE restaurant_id = @restaurant_id AND
 SELECT DISTINCT p.label_custom::text AS label
 FROM menu_item_price_entries p
 JOIN menu_items i ON i.restaurant_id = p.restaurant_id AND i.id = p.item_id
-WHERE p.restaurant_id = @restaurant_id AND p.label_custom IS NOT NULL AND i.archived_at IS NULL;
+WHERE p.restaurant_id = @restaurant_id AND p.label_custom IS NOT NULL AND i.archived_at IS NULL
+ORDER BY label;
 
 -- name: CurrentTranslations :many
 -- The open and the live rows of every subject and locale.
 SELECT locale, subject_type, subject_key::text AS subject_key, state, source_sha256
 FROM translations
 WHERE restaurant_id = @restaurant_id AND state IN ('draft','checked','awaiting_approval','changes_requested','approved','outdated');
+
+-- name: LockMenuForShare :many
+-- Keeps the categories' order as it is: a category reorder locks this row and
+-- then the categories in another order than by ID.
+SELECT id FROM menus WHERE restaurant_id = @restaurant_id AND is_default FOR SHARE;
+
+-- name: ItemCategories :many
+SELECT DISTINCT category_id FROM menu_items WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
+
+-- name: LockCategories :many
+SELECT id FROM menu_categories
+WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]) AND archived_at IS NULL
+ORDER BY id
+FOR UPDATE;
+
+-- name: LockItems :many
+SELECT id FROM menu_items
+WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]) AND archived_at IS NULL
+ORDER BY id
+FOR UPDATE;
+
+-- name: ItemsByID :many
+-- Unarchived items with their approved English; the English is NULL for an
+-- item without an approved revision.
+SELECT i.id, i.approved_revision_id, r.name_en, r.description_en, r.ingredients_en, r.portion_en
+FROM menu_items i
+LEFT JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
+WHERE i.restaurant_id = @restaurant_id AND i.id = ANY(@ids::uuid[]) AND i.archived_at IS NULL;
+
+-- name: CategoriesByID :many
+SELECT id, name_en FROM menu_categories
+WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]) AND archived_at IS NULL;
+
+-- name: LabelsInUse :many
+SELECT DISTINCT p.label_custom::text AS label
+FROM menu_item_price_entries p
+JOIN menu_items i ON i.restaurant_id = p.restaurant_id AND i.id = p.item_id
+WHERE p.restaurant_id = @restaurant_id AND p.label_custom = ANY(@labels::text[]) AND i.archived_at IS NULL;
+
+-- name: SheetMenu :many
+-- The unarchived categories with their unarchived items, in menu order.
+SELECT c.id AS category_id, c.name_en AS category_name, i.id AS item_id, r.name_en, r.description_en, r.ingredients_en, r.portion_en
+FROM menu_categories c
+LEFT JOIN menu_items i ON i.restaurant_id = c.restaurant_id AND i.category_id = c.id AND i.archived_at IS NULL
+LEFT JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
+WHERE c.restaurant_id = @restaurant_id AND c.archived_at IS NULL
+ORDER BY c.sort_order, c.id, i.sort_order, i.id;
+
+-- name: SheetTranslations :many
+SELECT * FROM translations
+WHERE restaurant_id = @restaurant_id AND locale = @locale
+  AND state IN ('draft','checked','awaiting_approval','changes_requested','approved','outdated');
+
+-- name: OpenTranslation :one
+-- The open row of a subject, locked until the transaction ends.
+SELECT * FROM translations
+WHERE restaurant_id = @restaurant_id AND subject_type = @subject_type AND subject_key = @subject_key::text AND locale = @locale
+  AND state IN ('draft','checked','awaiting_approval','changes_requested')
+FOR UPDATE;
+
+-- name: LiveTranslation :one
+SELECT * FROM translations
+WHERE restaurant_id = @restaurant_id AND subject_type = @subject_type AND subject_key = @subject_key::text AND locale = @locale
+  AND state IN ('approved','outdated')
+FOR UPDATE;
+
+-- name: TranslationsByID :many
+SELECT * FROM translations WHERE restaurant_id = @restaurant_id AND locale = @locale AND id = ANY(@ids::uuid[]);
+
+-- name: LockTranslations :many
+SELECT * FROM translations
+WHERE restaurant_id = @restaurant_id AND locale = @locale AND id = ANY(@ids::uuid[])
+ORDER BY id
+FOR UPDATE;
+
+-- name: InsertTranslation :one
+INSERT INTO translations (id, restaurant_id, locale, subject_type, item_id, category_id, label_text, source_revision_id, source_sha256,
+  name, description, ingredients, portion, origin, content_sha256, state, editors, checked_by, checked_at, created_by, created_at, updated_at)
+VALUES (@id, @restaurant_id, @locale, @subject_type, @item_id, @category_id, @label_text, @source_revision_id, @source_sha256,
+  @name, @description, @ingredients, @portion, 'human', @content_sha256, @state, @editors, @checked_by, @checked_at, @created_by, @now, @now)
+RETURNING *;
+
+-- name: UpdateDraft :one
+-- New text of a row that was never sent: it is a draft again, unchecked.
+UPDATE translations
+SET name = @name, description = @description, ingredients = @ingredients, portion = @portion, source_revision_id = @source_revision_id,
+  source_sha256 = @source_sha256, content_sha256 = @content_sha256, editors = @editors, origin = 'human', state = 'draft',
+  checked_by = NULL, checked_at = NULL, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id
+RETURNING *;
+
+-- name: SetTranslationState :exec
+UPDATE translations SET state = @state, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: MarkChecked :exec
+UPDATE translations SET state = 'checked', checked_by = @checked_by, checked_at = @now, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: MarkApproved :exec
+-- An approval is also the check of a text that was not checked before (D-112).
+UPDATE translations
+SET state = 'approved', checked_by = coalesce(checked_by, @approver), checked_at = coalesce(checked_at, @now), updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: InsertTranslationApproval :exec
+INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at, channel, recorded_at)
+VALUES (@id, @restaurant_id, @target_type, @target_id, @target_content_sha256, @approver_user_id, @approver_capacity, @now, @channel, @now);

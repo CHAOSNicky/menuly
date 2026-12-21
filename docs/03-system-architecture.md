@@ -294,7 +294,8 @@ REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers 
 | Media/photos | `POST .../uploads`, `POST .../uploads/{id}/complete`, `/api/admin/.../photo-jobs`, `.../photo-tasks/{id}/versions` |
 | Publishing (admin) | `GET /api/admin/restaurants/{rid}/publish-preview` (diff), `POST .../publications`, `POST .../publications/{id}/rollback` |
 | Public | `GET /api/public/menus/{slug}` **[R]**, `GET /q/{code}` |
-| Languages | `GET .../languages` (each of `kn`, `hi`, `ta` with its `approver`, `restaurant` or `menuly_team`, and the counts `total`, `approved`, `outdated`, `waiting`, `missing`), `PUT .../languages/{locale}/approver` (`approver`, `from`; 409 `version_conflict` when `from` is not the current approver; D-51, D-112; `translation.languages.select`, for the team `restaurants.access_all` to read and `restaurants.languages.select` to select), translation CRUD and approvals |
+| Languages | `GET .../languages` (each of `kn`, `hi`, `ta` with its `approver`, `restaurant` or `menuly_team`, and the counts `total`, `approved`, `outdated`, `waiting`, `missing`), `PUT .../languages/{locale}/approver` (`approver`, `from`; 409 `version_conflict` when `from` is not the current approver; D-51, D-112; `translation.languages.select`, for the team `restaurants.access_all` to read and `restaurants.languages.select` to select) |
+| Translations (team) | under `/api/admin/restaurants/{rid}/translations/{locale}`: `GET` the sheet (per subject the English and its hash, the approved translation and the one in progress), `PUT` one draft (the English's hash and the row written over; D-11), `POST .../check`, `.../approve` (languages Menuly approves), `.../discard`, `.../approve-own` (the Platform Owner's own text in a restaurant's language), `.../confirm` ("Still correct", D-111). Batches take 1 to 300 translations, all or none, each naming its content hash |
 | QR | `GET .../qr?format=png` or `?format=svg` |
 
 ## 13. Frontend architecture

@@ -7,6 +7,7 @@ package translation
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -59,6 +60,7 @@ func (h *Handlers) run(w http.ResponseWriter, r *http.Request, p authz.Principal
 		func(tx pgx.Tx) error { return fn(ctx, tx) })
 	if err != nil {
 		h.logInvalid(ctx, target, err)
+		h.logStale(ctx, err)
 		httpx.WriteError(w, r, err)
 		return false
 	}
@@ -77,6 +79,26 @@ func (h *Handlers) logInvalid(ctx context.Context, target string, err error) {
 		list = append(list, map[string]string{"field": f, "code": ae.Fields[f]})
 	}
 	audit.LogEvent(ctx, h.Logger, "edit.validation_failed", slog.String("target_type", target), slog.Any("field_errors", list))
+}
+
+// logStale logs a save over a version that is no longer current.
+func (h *Handlers) logStale(ctx context.Context, err error) {
+	var stale *StaleSave
+	if h.Logger == nil || !errors.As(err, &stale) {
+		return
+	}
+	audit.LogEvent(ctx, h.Logger, "edit.conflict_detected", slog.String("target_type", "translation"), slog.String("target_id", stale.ID.String()),
+		slog.Int("expected_version", int(stale.Expected)), slog.Int("actual_version", int(stale.Actual)))
+}
+
+// localeOf returns the locale of the path; it has answered when ok is false.
+func localeOf(w http.ResponseWriter, r *http.Request) (string, bool) {
+	locale := chi.URLParam(r, "locale")
+	if !slices.Contains(Locales, locale) {
+		httpx.WriteStatus(w, r, http.StatusNotFound, "not_found")
+		return "", false
+	}
+	return locale, true
 }
 
 // Languages is GET …/languages.
@@ -101,9 +123,8 @@ func (h *Handlers) SetApprover(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	locale := chi.URLParam(r, "locale")
-	if !slices.Contains(Locales, locale) {
-		httpx.WriteStatus(w, r, http.StatusNotFound, "not_found")
+	locale, ok := localeOf(w, r)
+	if !ok {
 		return
 	}
 	var req struct {
@@ -120,4 +141,177 @@ func (h *Handlers) SetApprover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"locale": locale, "approver": req.Approver})
+}
+
+// Sheet is GET …/translations/{locale}.
+func (h *Handlers) Sheet(w http.ResponseWriter, r *http.Request) {
+	p, ok := principal(w, r)
+	if !ok {
+		return
+	}
+	locale, ok := localeOf(w, r)
+	if !ok {
+		return
+	}
+	var out Sheet
+	if !h.run(w, r, p, "translation", func(ctx context.Context, tx pgx.Tx) (err error) {
+		out, err = LoadSheet(ctx, tx, p.RestaurantID, locale)
+		return err
+	}) {
+		return
+	}
+	for _, row := range out.Rows {
+		if row.Open != nil {
+			row.Open.OnlyEditorIsMe = slices.Equal(row.Open.Editors, []uuid.UUID{p.UserID})
+		}
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// Save is PUT …/translations/{locale}: one draft.
+func (h *Handlers) Save(w http.ResponseWriter, r *http.Request) {
+	p, ok := principal(w, r)
+	if !ok {
+		return
+	}
+	locale, ok := localeOf(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		SubjectType  string     `json:"subject_type"`
+		SubjectID    *uuid.UUID `json:"subject_id"`
+		Label        *string    `json:"label"`
+		SourceSHA256 string     `json:"source_sha256"`
+		OpenID       *uuid.UUID `json:"open_id"`
+		Version      int32      `json:"version"`
+		Text
+	}
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	in := SaveInput{Locale: locale, Subject: Subject{Type: req.SubjectType}, OpenID: req.OpenID, Version: req.Version, Text: req.Text}
+	fields := map[string]string{}
+	switch {
+	case req.SubjectType == SubjectLabel && req.Label != nil:
+		in.Subject.Label = *req.Label
+	case req.SubjectType == SubjectLabel:
+		fields["label"] = "required"
+	case req.SubjectType != SubjectItem && req.SubjectType != SubjectCategory:
+		fields["subject_type"] = "invalid"
+	case req.SubjectID != nil:
+		in.Subject.ID = *req.SubjectID
+	default:
+		fields["subject_id"] = "required"
+	}
+	var hash Hash
+	if err := hash.UnmarshalText([]byte(req.SourceSHA256)); err != nil {
+		fields["source_sha256"] = "invalid"
+	}
+	in.SourceSHA256 = hash
+	var out Translation
+	if !h.run(w, r, p, "translation", func(ctx context.Context, tx pgx.Tx) (err error) {
+		if err := invalid(fields); err != nil {
+			return err
+		}
+		out, err = Save(ctx, tx, p.RestaurantID, p.UserID, in, h.now())
+		return err
+	}) {
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// maxBatchBody holds MaxBatch entries of the longest form.
+const maxBatchBody = 64 << 10
+
+type batchEntry struct {
+	ID            uuid.UUID `json:"id"`
+	ContentSHA256 string    `json:"content_sha256"`
+	SourceSHA256  *string   `json:"source_sha256"`
+}
+
+// seenList reads the entries of a batch; with withSource each also names the
+// English the person saw.
+func seenList(entries []batchEntry, withSource bool) ([]Seen, error) {
+	out := make([]Seen, len(entries))
+	fields := map[string]string{}
+	for i, e := range entries {
+		var content, src Hash
+		if err := content.UnmarshalText([]byte(e.ContentSHA256)); err != nil {
+			fields[fmt.Sprintf("translations[%d].content_sha256", i)] = "invalid"
+		}
+		if withSource && (e.SourceSHA256 == nil || src.UnmarshalText([]byte(*e.SourceSHA256)) != nil) {
+			fields[fmt.Sprintf("translations[%d].source_sha256", i)] = "invalid"
+		}
+		out[i] = Seen{ID: e.ID, SHA256: content, SourceSHA256: src}
+	}
+	return out, invalid(fields)
+}
+
+// batch serves a route that decides a list of translations, all or none, and
+// answers 204.
+func (h *Handlers) batch(w http.ResponseWriter, r *http.Request, withSource bool,
+	fn func(ctx context.Context, tx pgx.Tx, p authz.Principal, locale string, list []Seen) error) {
+	p, ok := principal(w, r)
+	if !ok {
+		return
+	}
+	locale, ok := localeOf(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Translations []batchEntry `json:"translations"`
+	}
+	if err := httpx.DecodeJSONLimit(w, r, &req, maxBatchBody); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	if !h.run(w, r, p, "translation", func(ctx context.Context, tx pgx.Tx) error {
+		list, err := seenList(req.Translations, withSource)
+		if err != nil {
+			return err
+		}
+		return fn(ctx, tx, p, locale, list)
+	}) {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// Check is POST …/translations/{locale}/check.
+func (h *Handlers) Check(w http.ResponseWriter, r *http.Request) {
+	h.batch(w, r, false, func(ctx context.Context, tx pgx.Tx, p authz.Principal, locale string, list []Seen) error {
+		return Check(ctx, tx, p.RestaurantID, p.UserID, locale, list, h.now())
+	})
+}
+
+// Approve is POST …/translations/{locale}/approve: Menuly's approval.
+func (h *Handlers) Approve(w http.ResponseWriter, r *http.Request) {
+	h.batch(w, r, false, func(ctx context.Context, tx pgx.Tx, p authz.Principal, locale string, list []Seen) error {
+		return ApproveMenuly(ctx, tx, p.RestaurantID, p.UserID, locale, list, h.now())
+	})
+}
+
+// Discard is POST …/translations/{locale}/discard.
+func (h *Handlers) Discard(w http.ResponseWriter, r *http.Request) {
+	h.batch(w, r, false, func(ctx context.Context, tx pgx.Tx, p authz.Principal, locale string, list []Seen) error {
+		return Discard(ctx, tx, p.RestaurantID, p.UserID, locale, list, h.now())
+	})
+}
+
+// ApproveOwn is POST …/translations/{locale}/approve-own.
+func (h *Handlers) ApproveOwn(w http.ResponseWriter, r *http.Request) {
+	h.batch(w, r, false, func(ctx context.Context, tx pgx.Tx, p authz.Principal, locale string, list []Seen) error {
+		return ApproveOwn(ctx, tx, p.RestaurantID, p.UserID, locale, list, h.now())
+	})
+}
+
+// Confirm is POST …/translations/{locale}/confirm: "Still correct".
+func (h *Handlers) Confirm(w http.ResponseWriter, r *http.Request) {
+	h.batch(w, r, true, func(ctx context.Context, tx pgx.Tx, p authz.Principal, locale string, list []Seen) error {
+		return Confirm(ctx, tx, p.RestaurantID, p.UserID, locale, list, p.Has(authz.TranslationApproveMenuly), h.now())
+	})
 }

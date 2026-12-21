@@ -110,12 +110,12 @@ func SetApprover(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale, from
 	return err
 }
 
-// subject identifies what a translation translates: an item or a category by
-// its ID, a custom price label by its text.
-type subject struct{ kind, key string }
+// subjectKey identifies a subject as the translations table does: an item or a
+// category by its ID, a custom price label by its text.
+type subjectKey struct{ kind, key string }
 
 // sources returns the hash of the current English of every subject of rid.
-func sources(ctx context.Context, q *store.Queries, rid uuid.UUID) (map[subject][32]byte, error) {
+func sources(ctx context.Context, q *store.Queries, rid uuid.UUID) (map[subjectKey][32]byte, error) {
 	items, err := q.ItemSources(ctx, rid)
 	if err != nil {
 		return nil, fmt.Errorf("load the items' English: %w", err)
@@ -128,16 +128,15 @@ func sources(ctx context.Context, q *store.Queries, rid uuid.UUID) (map[subject]
 	if err != nil {
 		return nil, fmt.Errorf("load the price labels: %w", err)
 	}
-	out := make(map[subject][32]byte, len(items)+len(categories)+len(labels))
+	out := make(map[subjectKey][32]byte, len(items)+len(categories)+len(labels))
 	for _, i := range items {
-		out[subject{SubjectItem, i.ID.String()}] = SourceHash(Text{Name: i.NameEn, Description: i.DescriptionEn.String,
-			Ingredients: i.IngredientsEn, Portion: i.PortionEn.String})
+		out[subjectKey{SubjectItem, i.ID.String()}] = SourceHash(itemText(i.NameEn, i.DescriptionEn, i.IngredientsEn, i.PortionEn))
 	}
 	for _, c := range categories {
-		out[subject{SubjectCategory, c.ID.String()}] = SourceHash(Text{Name: c.NameEn})
+		out[subjectKey{SubjectCategory, c.ID.String()}] = SourceHash(Text{Name: c.NameEn})
 	}
 	for _, l := range labels {
-		out[subject{SubjectLabel, l}] = SourceHash(Text{Name: l})
+		out[subjectKey{SubjectLabel, l}] = SourceHash(Text{Name: l})
 	}
 	return out, nil
 }
@@ -166,9 +165,9 @@ func Languages(ctx context.Context, tx pgx.Tx, rid uuid.UUID) ([]Language, error
 				l.Approver = a.ApproverKind
 			}
 		}
-		translated := map[subject]bool{}
+		translated := map[subjectKey]bool{}
 		for _, r := range rows {
-			s := subject{r.SubjectType, r.SubjectKey}
+			s := subjectKey{r.SubjectType, r.SubjectKey}
 			source, ok := current[s]
 			if r.Locale != locale || !ok {
 				continue

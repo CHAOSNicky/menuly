@@ -172,6 +172,12 @@ func (s *Service) MoveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, cat
 	newVersion := version
 	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
 		q := store.New(tx)
+		// The category first, then the item: the order of a reorder and of a
+		// batch of translations. An unknown category is answered after the item.
+		_, categoryErr := q.CategoryForUpdate(ctx, store.CategoryForUpdateParams{RestaurantID: rid, ID: category})
+		if categoryErr != nil && !errors.Is(categoryErr, pgx.ErrNoRows) {
+			return fmt.Errorf("lock category: %w", categoryErr)
+		}
 		cur, err := s.lockItemVersion(ctx, q, rid, iid, version)
 		if err != nil {
 			return err
@@ -179,10 +185,8 @@ func (s *Service) MoveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, cat
 		if cur.CategoryID == category {
 			return nil
 		}
-		if _, err := q.CategoryForUpdate(ctx, store.CategoryForUpdateParams{RestaurantID: rid, ID: category}); errors.Is(err, pgx.ErrNoRows) {
+		if categoryErr != nil {
 			return s.invalid(ctx, "item", unknownCategory())
-		} else if err != nil {
-			return fmt.Errorf("lock category: %w", err)
 		}
 		order, err := q.NextItemOrder(ctx, store.NextItemOrderParams{RestaurantID: rid, CategoryID: category})
 		if err != nil {

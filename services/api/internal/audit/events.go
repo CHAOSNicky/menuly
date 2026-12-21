@@ -485,7 +485,7 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["target_type", "target_id", "expected_version", "actual_version"],
   "properties": {
-    "target_type": {"enum": ["category", "item", "revision", "restaurant", "review_request"]},
+    "target_type": {"enum": ["category", "item", "revision", "restaurant", "review_request", "translation"]},
     "target_id": {"type": "string", "format": "uuid"},
     "expected_version": {"type": "integer"},
     "actual_version": {"type": "integer"}
@@ -501,7 +501,7 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["target_type", "field_errors"],
   "properties": {
-    "target_type": {"enum": ["category", "item", "revision", "restaurant", "review_request"]},
+    "target_type": {"enum": ["category", "item", "revision", "restaurant", "review_request", "translation"]},
     "field_errors": {
       "type": "array",
       "items": {
@@ -614,7 +614,7 @@ var definitions = []Definition{
 }`,
 	},
 	{
-		// doc 09 §4.6: an approval of an item revision (D-11, D-12, D-101,
+		// doc 09 §4.6: an approval of an item revision or a translation (D-11, D-12, D-101,
 		// D-108 to D-110). The evidence note is never recorded here; the
 		// approvals row holds it. review_request_id and seconds_since_sent are
 		// null outside a review request; evidence_method and agreed_by_user_id
@@ -627,11 +627,11 @@ var definitions = []Definition{
                "recorded_by_user_id", "evidence_asset_id", "evidence_method", "agreed_by_user_id", "review_request_id", "seconds_since_sent"],
   "properties": {
     "approval_id": {"type": "string", "format": "uuid"},
-    "target_type": {"enum": ["item_revision"]},
+    "target_type": {"enum": ["item_revision", "item_translation", "text_translation"]},
     "target_id": {"type": "string", "format": "uuid"},
     "target_content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "approver_user_id": {"type": "string", "format": "uuid"},
-    "approver_capacity": {"enum": ["restaurant_approver", "menuly_on_behalf", "platform_owner_own_edit"]},
+    "approver_capacity": {"enum": ["restaurant_approver", "menuly_language_approver", "menuly_on_behalf", "platform_owner_own_edit"]},
     "channel": {"enum": ["in_app_save_and_approve", "in_app_review", "external_recorded", "internal_on_behalf"]},
     "approved_at": {"type": "string", "format": "date-time"},
     "recorded_by_user_id": {"type": ["string", "null"], "format": "uuid"},
@@ -831,6 +831,40 @@ var definitions = []Definition{
     "locale": {"enum": ["kn", "hi", "ta"]},
     "from": {"enum": ["restaurant", "menuly_team"]},
     "to": {"enum": ["restaurant", "menuly_team"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: a translation was written; from is null. The text is never
+		// recorded.
+		Name: "translation.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["locale", "subject_type", "origin", "from", "to"],
+  "properties": {
+    "locale": {"enum": ["kn", "hi", "ta"]},
+    "subject_type": {"enum": ["item", "category_name", "price_label_custom"]},
+    "origin": {"enum": ["human"]},
+    "from": {"type": "null"},
+    "to": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: a translation was checked, approved, superseded, discarded or
+		// returned to draft.
+		Name: "translation.state_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["locale", "subject_type", "origin", "from", "to"],
+  "properties": {
+    "locale": {"enum": ["kn", "hi", "ta"]},
+    "subject_type": {"enum": ["item", "category_name", "price_label_custom"]},
+    "origin": {"enum": ["human"]},
+    "from": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]},
+    "to": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]}
   }
 }`,
 	},
