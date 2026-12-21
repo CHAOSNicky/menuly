@@ -406,7 +406,12 @@ Outcomes:
 
 claude-security "scan changes" (2026-12-21, medium effort, `44fd0fa` against `main`, 141 files): 0 findings, verification status `verified`, 7 of 7 researchers returned.
 
-Still to run: `/run` on the real stack.
+`/run` on the real stack (2026-12-21; PostgreSQL 16, Mailpit, Caddy; Chromium only, 1280 px and 360 px): all 38 journeys pass, axe included. Firefox and WebKit: not run here (not installed in the cloud image; `browser.yml` runs them in CI). It found two things, both fixed:
+
+- The journeys' database reset cleared `review_targets.approval_id` before it switched the table's triggers off, which the trigger of migration 00012 refuses. The reset now switches them off first; the trigger is unchanged.
+- The text of an archived target ran into the corners of its badge. It is plain text now.
+
+The archived target (R1) was also checked by hand-driven browser steps at 360 px in English and Kannada: the item shows as archived with no buttons, the other item can still be approved, the request then closes as Completed, and there is no overflow and no axe finding.
 
 ## Handoff
 

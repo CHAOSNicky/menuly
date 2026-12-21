@@ -341,7 +341,8 @@ export function ReviewScreen({
               />
               {target.decision !== "pending" ? (
                 <>
-                  <p className="menu-badge">
+                  {/* The archived text is a sentence: it wraps, so it is no pill. */}
+                  <p className={target.decision === "item_archived" ? undefined : "menu-badge"}>
                     {t(`review.decision.${target.decision}` as MessageKey)}
                   </p>
                   {target.comment ? (

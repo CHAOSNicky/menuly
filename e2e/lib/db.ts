@@ -42,8 +42,8 @@ export function resetState(): void {
     ALTER TABLE approvals DISABLE TRIGGER USER;
     UPDATE approvals SET review_target_id = NULL;
     ALTER TABLE approvals ENABLE TRIGGER USER;
-    UPDATE review_targets SET approval_id = NULL;
     ALTER TABLE review_targets DISABLE TRIGGER USER;
+    UPDATE review_targets SET approval_id = NULL;
     DELETE FROM review_targets;
     ALTER TABLE review_targets ENABLE TRIGGER USER;
     DELETE FROM review_requests;

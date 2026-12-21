@@ -197,6 +197,8 @@ describe("review screen", () => {
         "Archived: this item was removed from the menu and needs no decision.",
       ),
     ).toBeDefined();
+    // Nothing but the target's own text is on the screen (a comment in JSX would show).
+    expect(document.body.textContent).not.toContain("//");
     expect(screen.queryByRole("button", { name: "Approve: Plain Dosa" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Approve all (2)" }));
     await waitFor(() => expect(posts(seen)).toHaveLength(1));
