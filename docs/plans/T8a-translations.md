@@ -395,9 +395,25 @@ Behaviour: an entry shows the English and the proposed text; when a translation 
 | Plan | Written and checked by `spec-reviewer` (28 findings, all handled in the plan); approved by the founder, 2026-12-21 | `76eee2d` |
 | 1. Migration and decisions | Done: translation, catalog, content and authz tests, `make migrate`, `make rlscheck`, `make check` | `ec327fb` |
 | 2. Translation rules | Done: `go test -race`, 15 s fuzz, `make check` | `65d372f` |
+| 3. Language selection | Done: translation, audit, authz and httpserver tests, `make check` | `1ea5602` |
 
 ## Handoff
 
 - **Goal:** T8a translations (doc 06 row T8a).
-- **Status:** plan approved by the founder (2026-12-21); no code.
-- **Next action:** build Task 1 (Sonnet 5.6, `high`), round A (Tasks 1 to 3), with superpowers:executing-plans.
+- **Status:** build round A done: Task 1 (`ec327fb`), Task 2 (`65d372f`), Task 3 (`1ea5602`). Tasks 4 to 12 not started.
+- **Files changed:** migration `00014_translations.sql`; package `internal/translation` (rules, language selection, handlers, queries, store); `audit/events.go`, `httpserver/server.go`, `openapi.yaml`, `sqlc.yaml`, regenerated stores and `schema.d.ts`; tests in `translation`, `audit`, `authz`, `catalog`; docs 03, 04, 05, 07.
+- **Decisions made (implementation, within the plan):**
+  - An item translation names a `source_revision_id`; the other subjects have none.
+  - A draft's name is empty as NULL or 1 to the limit, and an ingredient may be `''` to keep its position; `Complete` treats it as missing.
+  - A refused approver selection is logged as `edit.validation_failed` (`restaurant`). A selection has no version number, so it logs no `edit.conflict_detected`.
+- **Questions for the founder:** none.
+- **Commands and tests run:** `make check` with `MENULY_TEST_DATABASE_URL` after Tasks 1 to 3: pass. `make migrate` and `make rlscheck` on a fresh database after Task 1: pass (no migration change since). `go test -race` on `translation`, 15 s fuzz of `FuzzValidate`: pass. Journeys: not run (Task 12). CI: not run (it runs on a pull request).
+- **Review results:** not run; the review phase comes after Task 12.
+- **Open issues and known limits:** the language counts read every subject and open or live translation of the restaurant on each request; not measured.
+- **Traps found:**
+  - No Docker in the cloud container: `pg_ctlcluster 16 main start`, create a local superuser role and set `MENULY_TEST_DATABASE_URL`; without it the database tests are skipped. A restarted container stops the cluster.
+  - `translations.submitted_at` cannot be cleared (Task 6 Send: `COALESCE`).
+  - `translations_reopen_on_cancel` moves waiting translations back when a request is cancelled, so Task 6 `CancelReview` moves them itself before it updates the request.
+  - Task 4 names the event `edit.version_conflict`; the registered name is `edit.conflict_detected`.
+- **Lessons:** none.
+- **Next action:** build Task 4 (Sonnet 5.6, `high`), round B (Tasks 4 to 6), with superpowers:executing-plans, after the founder's go.
