@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
@@ -95,19 +96,22 @@ type Member struct {
 	Status    string // active | invited
 	Version   int32
 	CreatedAt time.Time
+	// CanApprove: an active account with an active membership whose role holds
+	// content.approve, who may approve or be named as having agreed (D-11, D-108).
+	CanApprove bool
 }
 
 // List returns the active and invited members of the restaurant.
 func (m *Members) List(ctx context.Context, rid, actor uuid.UUID) ([]Member, error) {
 	var out []Member
 	err := db.InRestaurantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) error {
-		rows, err := store.New(tx).ListMembers(ctx, rid)
+		rows, err := store.New(tx).ListMembers(ctx, store.ListMembersParams{RestaurantID: rid, ApproveCapability: string(authz.ContentApprove)})
 		if err != nil {
 			return fmt.Errorf("list members: %w", err)
 		}
 		for _, r := range rows {
 			out = append(out, Member{ID: r.ID, UserID: r.UserID, Email: r.Email, FullName: r.FullName, Role: r.Role,
-				IsOwner: r.IsOwner, Status: r.Status, Version: r.Version, CreatedAt: r.CreatedAt.Time})
+				IsOwner: r.IsOwner, Status: r.Status, Version: r.Version, CreatedAt: r.CreatedAt.Time, CanApprove: r.CanApprove})
 		}
 		return nil
 	})

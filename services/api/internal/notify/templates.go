@@ -15,6 +15,10 @@ import (
 const (
 	TemplateInvitation    = "invitation"
 	TemplatePasswordReset = "password_reset"
+	// TemplateReviewRequested and TemplateChangesRequested carry no item
+	// content (D-103): a link, the restaurant's name and a count.
+	TemplateReviewRequested  = "review_requested"
+	TemplateChangesRequested = "changes_requested"
 )
 
 // A template file is plain text: the subject on the first line, a blank line,
@@ -27,7 +31,7 @@ var templates = template.Must(parseTemplates())
 
 func parseTemplates() (*template.Template, error) {
 	root := template.New("").Option("missingkey=error")
-	for _, n := range []string{TemplateInvitation, TemplatePasswordReset} {
+	for _, n := range []string{TemplateInvitation, TemplatePasswordReset, TemplateReviewRequested, TemplateChangesRequested} {
 		b, err := templateFS.ReadFile("templates/" + n + ".txt")
 		if err != nil {
 			return nil, err
@@ -44,6 +48,10 @@ type templateData struct {
 	Link         string
 	ValidMinutes int // the lifetime of a reset link
 	ValidDays    int // the lifetime of an invitation link
+	// RestaurantName and Count are those of the review emails: the
+	// restaurant's display name and the number of items sent.
+	RestaurantName string
+	Count          int
 }
 
 func newTemplateData(link string) templateData {
@@ -76,5 +84,14 @@ func render(name string, data templateData) (subject, body string, err error) {
 // notify.auth_email job sends it.
 func Compose(name, to, link string) (Message, error) {
 	subject, body, err := render(name, newTemplateData(link))
+	return Message{To: to, Subject: subject, Text: body}, err
+}
+
+// ComposeReview builds the message of a review email: the link to the review
+// or the item, the restaurant's display name and the number of items sent.
+func ComposeReview(name, to, link, restaurantName string, count int) (Message, error) {
+	data := newTemplateData(link)
+	data.RestaurantName, data.Count = restaurantName, count
+	subject, body, err := render(name, data)
 	return Message{To: to, Subject: subject, Text: body}, err
 }

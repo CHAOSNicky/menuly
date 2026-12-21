@@ -1,15 +1,28 @@
+import { useLocation } from "react-router";
 import { cleanup, configure, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AuthGate } from "./AuthGate";
 import { AuthContext } from "./context";
 import { RecoveryCodesScreen } from "./RecoveryCodesScreen";
 import { LanguageSwitch } from "./LanguageSwitch";
+import { LogoutButton } from "./LogoutButton";
 import { problem, pending, renderAt, scripted, signedIn, user } from "./testing";
 
 configure({ asyncUtilTimeout: 4000 });
 
 const unauthenticated = problem(401, "unauthenticated");
 const home = <p>home placeholder</p>;
+
+// Shows where the router is, so a test can see which page a visitor landed on.
+function Where() {
+  const { pathname, search, hash } = useLocation();
+  return (
+    <>
+      <p>{`at ${pathname}${search}${hash}`}</p>
+      <LogoutButton />
+    </>
+  );
+}
 
 function type(label: string | RegExp, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -722,5 +735,250 @@ describe("review fixes (batch C)", () => {
         token: "CHANGE_ME_new_invite",
       }),
     );
+  });
+});
+
+describe("return to the requested page after login", () => {
+  const deep = "/r/00000000-0000-0000-0000-0000000000aa/reviews/42?tab=notes#reply";
+  const loginReply = {
+    body: { user, mfa: "none", csrf_token: "CHANGE_ME_token" },
+  };
+
+  function gate(app: "restaurant" | "admin", client: ReturnType<typeof scripted>["client"]) {
+    return (
+      <AuthGate app={app} client={client}>
+        <Where />
+      </AuthGate>
+    );
+  }
+
+  function logIn() {
+    type("Email", "owner@example.test");
+    type("Password", "CHANGE_ME_password");
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+  }
+
+  it("a signed-out visit to a deep path lands on that path after login", async () => {
+    let signed = false;
+    const { client, seen } = scripted({
+      "GET /api/auth/session": () => (signed ? signedIn : unauthenticated),
+      "POST /api/auth/login": () => {
+        signed = true;
+        return loginReply;
+      },
+    });
+    renderAt(gate("restaurant", client), deep);
+    await screen.findByRole("heading", { name: "Log in" });
+    logIn();
+    await screen.findByText(`at ${deep}`);
+    // The path stays in the browser: no request carries it.
+    for (const s of seen) {
+      expect(s.search).toBe("");
+      expect(JSON.stringify(s.body ?? null)).not.toContain("reviews");
+    }
+  });
+
+  it("works the same at the admin app", async () => {
+    let signed = false;
+    const { client } = scripted({
+      "GET /api/auth/session": () => (signed ? signedIn : unauthenticated),
+      "POST /api/auth/login": () => {
+        signed = true;
+        return loginReply;
+      },
+    });
+    renderAt(gate("admin", client), "/restaurants/abc/approvals");
+    await screen.findByRole("heading", { name: "Log in" });
+    logIn();
+    await screen.findByText("at /restaurants/abc/approvals");
+  });
+
+  it("returns to the page after the second-factor step", async () => {
+    let step: "anonymous" | "pending" | "signed" = "anonymous";
+    const { client } = scripted({
+      "GET /api/auth/session": () =>
+        step === "signed" ? signedIn : step === "pending" ? pending("required") : unauthenticated,
+      "POST /api/auth/login": () => {
+        step = "pending";
+        return { body: { user, mfa: "required", csrf_token: "CHANGE_ME_token" } };
+      },
+      "POST /api/auth/totp/verify": () => {
+        step = "signed";
+        return { body: { csrf_token: "CHANGE_ME_token_2" } };
+      },
+    });
+    renderAt(gate("restaurant", client), deep);
+    await screen.findByRole("heading", { name: "Log in" });
+    logIn();
+    await screen.findByRole("heading", { name: "Two-step verification" });
+    type("Authentication code", "123456");
+    fireEvent.click(screen.getByRole("button", { name: "Verify" }));
+    await screen.findByText(`at ${deep}`);
+  });
+
+  it("returns to the page after enrolment that the app requires", async () => {
+    let step: "anonymous" | "pending" | "signed" = "anonymous";
+    const { client } = scripted({
+      "GET /api/auth/session": () =>
+        step === "signed"
+          ? signedIn
+          : step === "pending"
+            ? pending("enrolment_required")
+            : unauthenticated,
+      "POST /api/auth/login": () => {
+        step = "pending";
+        return { body: { user, mfa: "enrolment_required", csrf_token: "CHANGE_ME_token" } };
+      },
+      "POST /api/auth/totp/enrolment": {
+        body: { secret_base32: "AAAA", otpauth_uri: "otpauth://x", qr_svg: "<svg/>" },
+      },
+      "POST /api/auth/totp/enrolment/confirm": () => {
+        step = "signed";
+        return {
+          body: {
+            recovery_codes: Array.from({ length: 10 }, (_, i) => `abcd-efgh-jkm${i}`),
+            csrf_token: "CHANGE_ME_token_2",
+          },
+        };
+      },
+    });
+    renderAt(gate("admin", client), "/restaurants/abc/approvals?x=1");
+    await screen.findByRole("heading", { name: "Log in" });
+    logIn();
+    await screen.findByAltText("QR code for your authenticator app");
+    type("Code from the app", "123456");
+    fireEvent.click(screen.getByRole("button", { name: "Confirm and turn on" }));
+    await screen.findByRole("heading", { name: "Your recovery codes" });
+    fireEvent.click(screen.getByLabelText("I have stored them"));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await screen.findByText("at /restaurants/abc/approvals?x=1");
+  });
+
+  it("a visit to the pending session's deep path returns there after verification", async () => {
+    let verified = false;
+    const { client } = scripted({
+      "GET /api/auth/session": () => (verified ? signedIn : pending("required")),
+      "POST /api/auth/totp/verify": () => {
+        verified = true;
+        return { body: { csrf_token: "CHANGE_ME_token_2" } };
+      },
+    });
+    renderAt(gate("restaurant", client), deep);
+    await screen.findByRole("heading", { name: "Two-step verification" });
+    type("Authentication code", "123456");
+    fireEvent.click(screen.getByRole("button", { name: "Verify" }));
+    await screen.findByText(`at ${deep}`);
+  });
+
+  it.each([
+    ["a protocol-relative address", "//evil.example"],
+    ["a backslash address", "/\\evil.example"],
+    ["an absolute address", "https://evil.example"],
+    ["a doubled slash after a dot segment", "/.//evil.example"],
+    ["a path with a control character", "/r/abc\u0000/reviews"],
+    ["a path with a line break", "/r/abc\n/reviews"],
+    ["a path with a backslash", "/r/a\\b"],
+    ["a script address", "javascript:alert(1)"],
+    ["a non-text value", 42],
+  ])("falls back to the home page for %s", async (_name, returnTo) => {
+    let signed = false;
+    const { client } = scripted({
+      "GET /api/auth/session": () => (signed ? signedIn : unauthenticated),
+      "POST /api/auth/login": () => {
+        signed = true;
+        return loginReply;
+      },
+    });
+    renderAt(gate("restaurant", client), { pathname: "/login", state: { returnTo } });
+    await screen.findByRole("heading", { name: "Log in" });
+    logIn();
+    await screen.findByText("at /");
+  });
+
+  it("a plain visit to the login page lands on the home page", async () => {
+    let signed = false;
+    const { client } = scripted({
+      "GET /api/auth/session": () => (signed ? signedIn : unauthenticated),
+      "POST /api/auth/login": () => {
+        signed = true;
+        return loginReply;
+      },
+    });
+    renderAt(gate("restaurant", client), "/login");
+    await screen.findByRole("heading", { name: "Log in" });
+    logIn();
+    await screen.findByText("at /");
+  });
+
+  it.each([
+    ["a doubled slash after a dot segment", "/.//evil.example"],
+    ["a doubled slash after a parent segment", "/x/..//evil.example"],
+    ["a doubled slash before the login path", "/.//login"],
+    ["the login path after a dot segment", "/./login"],
+    ["the login path with a slash", "/login/"],
+  ])("a visit to %s keeps nothing and lands on the home page after login", async (_name, path) => {
+    let signed = false;
+    const { client } = scripted({
+      "GET /api/auth/session": () => (signed ? signedIn : unauthenticated),
+      "POST /api/auth/login": () => {
+        signed = true;
+        return loginReply;
+      },
+    });
+    renderAt(gate("restaurant", client), path);
+    await screen.findByRole("heading", { name: "Log in" });
+    logIn();
+    await screen.findByText("at /");
+  });
+
+  it("logout from the closed screen does not return to the page left", async () => {
+    let step: "closed" | "anonymous" | "signed" = "closed";
+    const { client } = scripted({
+      "GET /api/auth/session": () =>
+        step === "signed"
+          ? signedIn
+          : step === "closed"
+            ? {
+                ...problem(403, "restaurant_access_closed"),
+                body: { code: "restaurant_access_closed", csrf_token: "CHANGE_ME_token" },
+              }
+            : unauthenticated,
+      "POST /api/auth/logout": () => {
+        step = "anonymous";
+        return { status: 204 };
+      },
+      "POST /api/auth/login": () => {
+        step = "signed";
+        return loginReply;
+      },
+    });
+    renderAt(gate("restaurant", client), deep);
+    await screen.findByRole("alert");
+    fireEvent.click(screen.getByRole("button", { name: "Log out" }));
+    // The closed screen has the same title: wait for the form.
+    await screen.findByLabelText("Email");
+    logIn();
+    await screen.findByText("at /");
+  });
+
+  it("logout keeps the old behaviour: the next login does not return to the page left", async () => {
+    let signed = true;
+    const { client } = scripted({
+      "GET /api/auth/session": () => (signed ? signedIn : unauthenticated),
+      "POST /api/auth/logout": () => {
+        signed = false;
+        return { status: 204 };
+      },
+      "POST /api/auth/login": () => {
+        signed = true;
+        return loginReply;
+      },
+    });
+    renderAt(gate("restaurant", client), deep);
+    await screen.findByText(`at ${deep}`);
+    fireEvent.click(screen.getByRole("button", { name: "Log out" }));
+    await screen.findByRole("heading", { name: "Log in" });
+    logIn();
+    await screen.findByText("at /");
   });
 });

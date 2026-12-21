@@ -506,3 +506,96 @@ describe("creating an item", () => {
     expect(seen.filter((r) => r.method === "POST")).toHaveLength(1);
   });
 });
+
+// The review screens (T8). The Owner and Managers hold content.approve; Staff do not.
+const APPROVER_CAPS = [...OWNER_CAPS, "content.approve"];
+const reviewSummary = (n: number, state: string, pending: number) => ({
+  id: `00000000-0000-0000-0000-00000000050${n}`,
+  title: `Menu update ${n}`,
+  state,
+  assigned_to: null,
+  sent_at: "2026-12-20T04:30:00Z",
+  first_viewed_at: null,
+  closed_at: null,
+  created_at: "2026-12-19T04:30:00Z",
+  version: 1,
+  target_count: 3,
+  pending_count: pending,
+  approved_count: 3 - pending,
+  changes_requested_count: 0,
+});
+
+describe("review routes", () => {
+  it("reviews hidden without content.approve", async () => {
+    mountMenu(MENU_STAFF_CAPS, `/r/${restA}/reviews`);
+    expect(
+      await screen.findByRole("heading", { name: "You are not allowed to open this page" }),
+    ).toBeDefined();
+    const nav = screen.queryByRole("navigation", { name: "Main navigation" });
+    expect(nav?.querySelector("a[href$='/reviews']") ?? null).toBeNull();
+  });
+
+  it("the reviews route lists the requests for an approver", async () => {
+    mount(
+      sessionOf({ kind: "restaurant", memberships: [membership(restA, "Cafe A", APPROVER_CAPS)] }),
+      {
+        [`GET /api/restaurants/${restA}`]: { body: restaurantBody(restA, "Cafe A") },
+        [`GET /api/restaurants/${restA}/review-requests`]: {
+          body: { review_requests: [reviewSummary(1, "sent_to_owner", 2)] },
+        },
+      },
+      `/r/${restA}/reviews`,
+    );
+    const link = await screen.findByRole("link", { name: "Menu update 1" });
+    expect(link.getAttribute("href")).toBe(`/r/${restA}/reviews/${reviewSummary(1, "", 0).id}`);
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    expect(nav.querySelector(`a[href='/r/${restA}/reviews']`)).not.toBeNull();
+  });
+
+  it("home shows waiting reviews", async () => {
+    mount(
+      sessionOf({ kind: "restaurant", memberships: [membership(restA, "Cafe A", APPROVER_CAPS)] }),
+      {
+        [`GET /api/restaurants/${restA}`]: { body: restaurantBody(restA, "Cafe A") },
+        [`GET /api/restaurants/${restA}/review-requests`]: {
+          body: {
+            review_requests: [
+              reviewSummary(1, "sent_to_owner", 2),
+              reviewSummary(2, "sent_to_owner", 1),
+              reviewSummary(3, "completed", 0),
+            ],
+          },
+        },
+      },
+      `/r/${restA}`,
+    );
+    const link = await screen.findByRole("link", { name: "Reviews (3 waiting)" });
+    expect(link.getAttribute("href")).toBe(`/r/${restA}/reviews`);
+  });
+
+  it("home makes no review request without content.approve", async () => {
+    // An unscripted request would throw; the Staff home also shows no error state.
+    const seen = mount(
+      sessionOf({ kind: "restaurant", memberships: [membership(restA, "Cafe A", STAFF_CAPS)] }),
+      { [`GET /api/restaurants/${restA}`]: { body: restaurantBody(restA, "Cafe A") } },
+      `/r/${restA}`,
+    );
+    await screen.findByRole("heading", { level: 1, name: "Cafe A" });
+    expect(seen.some((s) => s.path.includes("review-requests"))).toBe(false);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Reviews/ })).toBeNull();
+  });
+
+  it("home shows the Reviews link without a count when the read fails", async () => {
+    mount(
+      sessionOf({ kind: "restaurant", memberships: [membership(restA, "Cafe A", APPROVER_CAPS)] }),
+      {
+        [`GET /api/restaurants/${restA}`]: { body: restaurantBody(restA, "Cafe A") },
+        [`GET /api/restaurants/${restA}/review-requests`]: problem(500, "internal"),
+      },
+      `/r/${restA}`,
+    );
+    expect(await screen.findByRole("link", { name: "Reviews" })).toBeDefined();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});

@@ -81,6 +81,9 @@ describe("item form", () => {
         vegan: false,
         allergen_state: "contains",
         allergen_codes: ["milk"],
+        offers: [],
+        offer_valid_from: null,
+        offer_valid_to: null,
       },
     });
     expect(post?.csrf).toBe("CHANGE_ME_token");

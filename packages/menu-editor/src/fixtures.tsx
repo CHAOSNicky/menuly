@@ -24,6 +24,15 @@ export const STAFF_CAPS = [
   "catalog.unavailable_rule.update",
 ];
 
+export const adminBase = `/api/admin/restaurants/${rid}`;
+
+// A signed-in Menuly team member holding the given internal capabilities.
+export function adminSession(internalCapabilities: string[], locale: "en" | "kn" = "en"): Reply {
+  const reply = sessionOf({ kind: "internal", internalCapabilities });
+  const body = reply.body as { user: object };
+  return { body: { ...body, user: { ...body.user, kind: "internal", ui_locale: locale } } };
+}
+
 export function session(capabilities: string[], locale: "en" | "kn" = "en"): Reply {
   const reply = sessionOf({
     kind: "restaurant",
@@ -42,6 +51,9 @@ function draft(name: string, over: Record<string, unknown> = {}) {
     revision_id: id(900),
     revision_no: 1,
     version: 1,
+    state: "draft",
+    review_comment: null as string | null,
+    content_sha256: "a".repeat(64),
     content: {
       name_en: name,
       description_en: null,
@@ -52,6 +64,9 @@ function draft(name: string, over: Record<string, unknown> = {}) {
       vegan: false,
       allergen_state: "not_provided",
       allergen_codes: [],
+      offers: [] as { price_entry_id: string; amount_paise: number }[],
+      offer_valid_from: null as string | null,
+      offer_valid_to: null as string | null,
       ...over,
     },
     provenance: { name_en: "team_entered" },
@@ -76,6 +91,7 @@ function menuItem(
     version: 1,
     name,
     draft: draft(name, content),
+    approved: null,
     ...over,
   };
 }
@@ -129,5 +145,42 @@ export function menuWithoutDrafts() {
   for (const category of m.categories) {
     for (const item of category.items as { draft: unknown }[]) item.draft = null;
   }
+  return m;
+}
+
+type FixtureMenu = ReturnType<typeof menu>;
+
+function findItem(m: FixtureMenu, iid: string) {
+  for (const category of m.categories) {
+    const found = category.items.find((i) => i.id === iid);
+    if (found) return found;
+  }
+  throw new Error(`no fixture item ${iid}`);
+}
+
+// An item's open revision with the given state, comment and content fields.
+export function setDraft(
+  m: FixtureMenu,
+  iid: string,
+  patch: { state?: string; review_comment?: string | null; content?: Record<string, unknown> },
+): FixtureMenu {
+  const found = findItem(m, iid);
+  if (found.draft === null) throw new Error("no draft");
+  const { content, ...rest } = patch;
+  Object.assign(found.draft, rest);
+  Object.assign(found.draft.content, content ?? {});
+  return m;
+}
+
+// An item's approved revision (the content of its draft unless given).
+export function setApproved(m: FixtureMenu, iid: string, content: Record<string, unknown>) {
+  const found = findItem(m, iid);
+  Object.assign(found, {
+    approved: {
+      revision_id: id(800),
+      revision_no: 1,
+      content: { ...found.draft?.content, ...content },
+    },
+  });
   return m;
 }

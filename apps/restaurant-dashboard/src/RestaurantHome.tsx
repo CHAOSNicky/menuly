@@ -1,7 +1,39 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
+import { approvalsApi } from "@menuly/approvals";
+import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
 import { TwoStepLink, useSession } from "@menuly/dashboard-shell";
 import { useRestaurant } from "./RestaurantRoute";
+
+// The number of items waiting for a decision in the requests the Menuly team sent, for a person
+// who may decide. Fetched only with `content.approve` (Staff make no request); a failed read
+// shows no count, never an error (the Reviews screen has its own error state).
+function useWaitingReviews(rid: string, enabled: boolean): number | null {
+  const { client } = useAuth();
+  const [waiting, setWaiting] = useState<number | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    approvalsApi(client, "restaurant", rid)
+      .list()
+      .then(
+        (result) => {
+          if (!live || !result.ok || !result.data) return;
+          setWaiting(
+            result.data.review_requests
+              .filter((r) => r.state === "sent_to_owner")
+              .reduce((sum, r) => sum + r.pending_count, 0),
+          );
+        },
+        () => undefined,
+      );
+    return () => {
+      live = false;
+    };
+  }, [client, rid, enabled]);
+  return waiting;
+}
 
 export function RestaurantHome() {
   const t = useT();
@@ -10,6 +42,8 @@ export function RestaurantHome() {
   const held =
     session.memberships.find((m) => m.restaurant_id === restaurant.id)?.capabilities ?? [];
   const base = `/r/${restaurant.id}`;
+  const approves = held.includes("content.approve");
+  const waiting = useWaitingReviews(restaurant.id, approves);
   return (
     <>
       <h1>{restaurant.display_name}</h1>
@@ -39,6 +73,13 @@ export function RestaurantHome() {
           {held.includes("catalog.tax_display.update") ? (
             <li>
               <Link to={`${base}/menu/settings`}>{t("menu.link.settings")}</Link>
+            </li>
+          ) : null}
+          {approves ? (
+            <li>
+              <Link to={`${base}/reviews`}>
+                {waiting ? t("reviews.link_waiting", { n: String(waiting) }) : t("reviews.title")}
+              </Link>
             </li>
           ) : null}
         </ul>

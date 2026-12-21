@@ -150,12 +150,13 @@ type MenuItem struct {
 	UnavailableDisplay *string // nil: the restaurant's default
 	Visibility         string
 	Version            int32
-	Name               *string        // the name in the open draft, for every role; nil without a draft
-	Draft              *content.Draft // the open draft of the governed content, nil without one or for a role that does not edit drafts
+	Name               *string           // the name in the open revision, else in the approved revision, else nil; the same for every role
+	Draft              *content.Draft    // the open draft of the governed content, nil without one or for a role that does not edit drafts
+	Approved           *content.Approved // the approved revision, nil without one or for a role that does not edit drafts
 }
 
-// Menu reads the menu of restaurant rid in five queries (settings,
-// categories, items, price entries, open drafts): no query per category or item. A
+// Menu reads the menu of restaurant rid in six queries (settings,
+// categories, items, price entries, open drafts, approved revisions): no query per category or item. A
 // restaurant that has no menu yet reads as an empty one; nothing is written.
 func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts bool) (Menu, error) {
 	var m Menu
@@ -183,6 +184,10 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts b
 		if err != nil {
 			return err
 		}
+		approved, err := content.ApprovedRevisions(ctx, tx, rid)
+		if err != nil {
+			return err
+		}
 		prices := map[uuid.UUID][]PriceEntry{}
 		for _, e := range entries {
 			id := e.ID
@@ -205,6 +210,15 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts b
 			}
 			if it.Prices == nil {
 				it.Prices = []PriceEntry{}
+			}
+			// The name is the open revision's, else the approved revision's, else none.
+			ap, hasApproved := approved[i.ID]
+			if hasApproved {
+				name := ap.Content.NameEN
+				it.Name = &name
+				if withDrafts {
+					it.Approved = &ap
+				}
 			}
 			if d, ok := drafts[i.ID]; ok {
 				name := d.Content.NameEN

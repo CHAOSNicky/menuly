@@ -311,7 +311,7 @@ func TestApproveOnBehalfOnlyForPlatformOwnerAndMenulyAdmin(t *testing.T) {
 	for _, c := range internalCaps() {
 		n := string(c)
 		if (strings.Contains(n, "approve") || strings.Contains(n, "dietary")) && !slices.Contains(approveOnBehalf, c) &&
-			c != authz.TranslationApproveMenuly && c != authz.ContentExternalApprovalRecord {
+			c != authz.TranslationApproveMenuly && c != authz.ContentExternalApprovalRecord && c != authz.RestaurantsOwnEditApprove {
 			t.Errorf("approve capability %s is not in the on-behalf list", c)
 		}
 	}
@@ -335,6 +335,22 @@ func TestContactCapabilities(t *testing.T) {
 			if c == authz.ProfileContactsEdit || c == authz.RestaurantsProfileEdit {
 				t.Errorf("%s holds %s", key, c)
 			}
+		}
+	}
+}
+
+// D-101 (h), D-109: approving their own edit without a separate approval is the
+// Platform Owner's alone; a Menuly Admin never approves their own edit.
+func TestOwnEditApproveIsPlatformOwnerOnly(t *testing.T) {
+	for _, r := range authz.SystemRoles {
+		has := slices.Contains(r.Capabilities, authz.RestaurantsOwnEditApprove)
+		if has != (r.Key == "platform_owner") {
+			t.Errorf("%s holds %s: %t", r.Key, authz.RestaurantsOwnEditApprove, has)
+		}
+	}
+	for _, c := range authz.All() {
+		if c.Name == authz.RestaurantsOwnEditApprove && c.Scope != authz.ScopeInternal {
+			t.Errorf("%s is %s scope, want internal", c.Name, c.Scope)
 		}
 	}
 }

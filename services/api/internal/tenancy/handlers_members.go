@@ -34,6 +34,8 @@ type memberJSON struct {
 	Status    string    `json:"status"`
 	Version   int32     `json:"version"`
 	CreatedAt time.Time `json:"created_at"`
+	// CanApprove: the member may approve, or be named as having agreed (D-11, D-108).
+	CanApprove bool `json:"can_approve"`
 }
 
 // List returns the active and invited members (GET /api/restaurants/{rid}/members).

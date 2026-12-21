@@ -18,3 +18,51 @@ WHERE id = @id AND sent_at IS NULL AND used_at IS NULL;
 -- Marks the email sent, if the token is still the one this run minted.
 UPDATE auth_tokens SET sent_at = @now
 WHERE id = @id AND sent_at IS NULL AND token_hash = @token_hash;
+
+-- name: ReviewEmailTarget :one
+-- The request of a review email with the restaurant's name, and the user and
+-- whether the user is still an active Owner or Manager of the restaurant (an
+-- active membership whose role holds the capability, content.approve).
+SELECT rr.state, rr.pending_count, r.display_name, u.email, u.status,
+       EXISTS (
+         SELECT 1 FROM restaurant_memberships m
+         JOIN role_capabilities rc ON rc.role_id = m.role_id
+         WHERE m.restaurant_id = rr.restaurant_id AND m.user_id = u.id
+           AND m.status = 'active' AND rc.capability = @capability::text
+       )::boolean AS approver
+FROM review_requests rr
+JOIN restaurants r ON r.id = rr.restaurant_id
+JOIN users u ON u.id = @user_id
+WHERE rr.restaurant_id = @restaurant_id AND rr.id = @id;
+
+-- name: ChangesRequestedEmailTarget :one
+-- The revision of a changes-requested email with its item, the restaurant's
+-- name and the user. member is true for a restaurant user with an active
+-- membership whose role holds restaurant_capability (content.draft.edit);
+-- can_edit for an internal user who holds internal_capability
+-- (restaurants.draft.edit) and access_capability (restaurants.access_all) and
+-- sees the restaurant under the access mode (D-08: every restaurant, or the
+-- restaurants assigned to them), as the admin routes require.
+SELECT v.state, v.item_id, r.display_name, u.email, u.kind, u.status,
+       EXISTS (
+         SELECT 1 FROM restaurant_memberships m
+         JOIN role_capabilities rc ON rc.role_id = m.role_id
+         WHERE m.restaurant_id = v.restaurant_id AND m.user_id = u.id AND m.status = 'active'
+           AND rc.capability = @restaurant_capability::text
+       )::boolean AS member,
+       (EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = @internal_capability::text)
+        AND EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = @access_capability::text)
+        AND ((SELECT internal_access_mode FROM platform_settings) = 'all_restaurants'
+             OR EXISTS (SELECT 1 FROM internal_restaurant_assignments a
+                        WHERE a.user_id = u.id AND a.restaurant_id = v.restaurant_id))
+       )::boolean AS can_edit
+FROM menu_item_revisions v
+JOIN restaurants r ON r.id = v.restaurant_id
+JOIN users u ON u.id = @user_id
+WHERE v.restaurant_id = @restaurant_id AND v.id = @id;

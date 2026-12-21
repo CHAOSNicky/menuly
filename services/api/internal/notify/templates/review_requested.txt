@@ -1,0 +1,12 @@
+Menuly: review needed for {{.RestaurantName}}
+
+Hello,
+
+The Menuly team has sent {{.Count}} {{if eq .Count 1}}change{{else}}changes{{end}} for {{.RestaurantName}} for your approval.
+Open the review in your dashboard to look at {{if eq .Count 1}}it{{else}}them{{end}} and decide:
+
+{{.Link}}
+
+Approving does not change your public menu; the Menuly team publishes approved changes.
+
+Menuly

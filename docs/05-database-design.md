@@ -68,8 +68,9 @@ The API opens a transaction per request and runs `SET LOCAL app.restaurant_id = 
 | `member_read` (SELECT, `app_tenant`) | `restaurants` | restaurants where the user has an `active` membership |
 | `internal_read` (SELECT, `app_tenant`) | `restaurants` | `app_internal_user_sees(id)` |
 | `internal_read` (SELECT, `app_tenant`) | `restaurant_slug_history`, `restaurant_profiles` | `app_internal_user_sees(restaurant_id)` |
+| `internal_read` (SELECT, `app_tenant`) | `review_requests` | `app_internal_user_sees(restaurant_id)`: the team's cross-restaurant review queue (§3.5) |
 
-`app_internal_user_sees(rid uuid)` (`STABLE`, `SECURITY INVOKER`) returns true when `app.internal_access` is `all_restaurants`, or when it is `assigned_restaurants` and `internal_restaurant_assignments` holds `(app_current_user(), rid)`; otherwise false. The access middleware sets `app.internal_access` only after loading an internal user's session with completed TOTP and only when the user holds `restaurants.access_all`. Policies of one table are permissive and combine with OR, so these add to `tenant_isolation`. The catalog tables of §3.3 have no `internal_read` policy: the admin routes open a restaurant transaction for the restaurant in the path, so an ID from a request never finds a row of another restaurant. A CI check (`rlscheck`) asserts every table with a `restaurant_id` column, and `restaurants`, has RLS enabled and forced, a policy, and the `migrator_all` policy.
+`app_internal_user_sees(rid uuid)` (`STABLE`, `SECURITY INVOKER`) returns true when `app.internal_access` is `all_restaurants`, or when it is `assigned_restaurants` and `internal_restaurant_assignments` holds `(app_current_user(), rid)`; otherwise false. The access middleware sets `app.internal_access` only after loading an internal user's session with completed TOTP and only when the user holds `restaurants.access_all`. Policies of one table are permissive and combine with OR, so these add to `tenant_isolation`. The catalog tables of §3.3 and the other tables of §3.5 have no `internal_read` policy: the admin routes open a restaurant transaction for the restaurant in the path, so an ID from a request never finds a row of another restaurant. A CI check (`rlscheck`) asserts every table with a `restaurant_id` column, and `restaurants`, has RLS enabled and forced, a policy, and the `migrator_all` policy.
 
 ## 3. Schema
 
@@ -434,6 +435,7 @@ CREATE TABLE menu_item_revisions (               -- governed content (D-10)
   editors          uuid[] NOT NULL DEFAULT '{}',  -- every user who saved the revision, once each: an approval on behalf of the restaurant is refused for an editor (D-101)
   version          int NOT NULL DEFAULT 1,        -- optimistic concurrency of a draft save (FR-4.12)
   submitted_at     timestamptz,
+  review_comment   text CHECK (char_length(review_comment) <= 1000),   -- the changes-requested comment; not content, the immutability trigger ignores it
   created_at       timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id),
   UNIQUE (item_id, revision_no),
@@ -468,7 +470,16 @@ CREATE TABLE menu_item_revision_offers (
   PRIMARY KEY (revision_id, price_entry_id),
   FOREIGN KEY (restaurant_id, revision_id) REFERENCES menu_item_revisions (restaurant_id, id) ON DELETE CASCADE
 );
--- Immutable once the revision leaves 'draft' (same trigger as the revision); included in content_sha256.
+-- Immutable once the revision leaves 'draft' (trigger revision_offer_immutable: INSERT, UPDATE and DELETE only while the
+-- parent revision is a draft, else check_violation revision_content_immutable); included in content_sha256.
+-- app_tenant has no UPDATE on offers: a draft save deletes and inserts them again.
+-- At most one approved revision per item (unique index one_approved_revision_per_item, WHERE state = 'approved').
+-- Deferred constraint trigger approved_revision_rule, on menu_items (INSERT, UPDATE OF approved_revision_id) and on
+-- menu_item_revisions (UPDATE OF state): at commit, a non-null approved_revision_id names a revision with the same
+-- item_id and restaurant_id and state = 'approved' (doc 04 invariant 2). It re-reads the item's pointer at commit, so the
+-- order of the statements of an approval does not matter: supersede the old revision, approve the new one, move the pointer.
+-- Both triggers read the parent revision (offers) or the item and the pointed revision (the rule) with FOR SHARE, so a
+-- concurrent transaction that has not committed makes the check wait and one that has is seen.
 
 -- Featured sections: later stage (Phase 1, after pilot validation). The thin-release offers section (D-20) is
 -- derived from items with a current offer and needs no table.
@@ -492,7 +503,9 @@ CREATE TABLE featured_section_items (
 );
 ```
 
-**Built tables (T7).** `menus`, `menu_categories`, `menu_items`, `menu_item_price_entries`, `menu_item_revisions`, `vocab_terms` and `vocab_labels`, seeded with the `dietary`, `allergen` and `price_label` terms and their English labels. `menu_items.approved_photo_version_id` arrives with T9 and `menu_item_revision_offers` with T8. The five tenant tables have RLS enabled and forced with `tenant_isolation`, `migrator_all` and `readonly_read`, and no `internal_read` (§2). `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on them and `DELETE` on `menu_item_price_entries` only; `app_readonly` has `SELECT`; `app_public` has nothing until the public read path (T11). `app_tenant`, `app_platform` and `app_readonly` have `SELECT` on the vocabularies; only `app_migrator` writes them. Further indexes: `menu_categories (restaurant_id, menu_id, sort_order) WHERE archived_at IS NULL`.
+**Built tables (T7).** `menus`, `menu_categories`, `menu_items`, `menu_item_price_entries`, `menu_item_revisions`, `vocab_terms` and `vocab_labels`, seeded with the `dietary`, `allergen` and `price_label` terms and their English labels. `menu_items.approved_photo_version_id` arrives with T9. The five tenant tables have RLS enabled and forced with `tenant_isolation`, `migrator_all` and `readonly_read`, and no `internal_read` (§2). `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on them and `DELETE` on `menu_item_price_entries` only; `app_readonly` has `SELECT`; `app_public` has nothing until the public read path (T11). `app_tenant`, `app_platform` and `app_readonly` have `SELECT` on the vocabularies; only `app_migrator` writes them. Further indexes: `menu_categories (restaurant_id, menu_id, sort_order) WHERE archived_at IS NULL`.
+
+**Built tables (T8).** `menu_item_revision_offers` and `menu_item_revisions.review_comment`, with the trigger `revision_offer_immutable`, the index `one_approved_revision_per_item` and the deferred constraint trigger `approved_revision_rule` described above. The offer table has RLS enabled and forced with `tenant_isolation`, `migrator_all` and `readonly_read`, and no `internal_read`. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `DELETE` on it; `app_readonly` has `SELECT`. The validity dates of an offer are the two columns `offer_valid_from` and `offer_valid_to` of the revision. The rest of the workflow tables are in §3.5.
 
 ### 3.4 Translations (thin release; D-53, D-64, D-17, D-18, D-51 confirmed)
 
@@ -552,7 +565,7 @@ CREATE TABLE text_translations (                 -- category names, restaurant d
 CREATE TABLE review_requests (
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
-  title         text NOT NULL,
+  title         text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 100 AND title = btrim(title)),
   state         text NOT NULL DEFAULT 'draft' CHECK (state IN
                 ('draft','sent_to_owner','completed','partially_completed','cancelled')),
   created_by    uuid NOT NULL REFERENCES users(id),
@@ -560,8 +573,60 @@ CREATE TABLE review_requests (
   sent_at       timestamptz,
   first_viewed_at timestamptz,
   closed_at     timestamptz,
+  version       int NOT NULL DEFAULT 1,          -- optimistic concurrency (FR-4.12)
+  target_count            int NOT NULL DEFAULT 0 CHECK (target_count >= 0),     -- the counts are kept in the
+  pending_count           int NOT NULL DEFAULT 0 CHECK (pending_count >= 0),    -- transaction that changes the targets,
+  approved_count          int NOT NULL DEFAULT 0 CHECK (approved_count >= 0),   -- so the queue reads no targets
+  changes_requested_count int NOT NULL DEFAULT 0 CHECK (changes_requested_count >= 0),
+  archived_count          int NOT NULL DEFAULT 0 CHECK (archived_count >= 0),   -- targets set aside: their item was archived
+  created_at    timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id)
 );
+CREATE INDEX ON review_requests (assigned_to, state);
+
+-- One row per approval decision (D-11, D-12, D-64, D-108 to D-110). Approval never publishes (D-13).
+CREATE TABLE approvals (
+  id                    uuid PRIMARY KEY,
+  restaurant_id         uuid NOT NULL REFERENCES restaurants(id),
+  target_type           text NOT NULL CHECK (target_type IN ('item_revision','photo_version','branding_revision','item_translation','text_translation')),
+  target_id             uuid NOT NULL,
+  target_content_sha256 bytea NOT NULL CHECK (octet_length(target_content_sha256) = 32),   -- the exact approved version
+  approver_user_id      uuid NOT NULL REFERENCES users(id),   -- the Owner or Manager; the internal approver on behalf or for an own edit
+  approver_capacity     text NOT NULL CHECK (approver_capacity IN
+                        ('restaurant_approver','menuly_language_approver','menuly_on_behalf','platform_owner_own_edit')),
+  approved_at           timestamptz NOT NULL,    -- external: the time the approver agreed (evidence_agreed_at); otherwise the recording time
+  channel               text NOT NULL CHECK (channel IN
+                        ('in_app_save_and_approve','in_app_review','external_recorded','internal_on_behalf')),
+  recorded_by_user_id   uuid REFERENCES users(id),       -- employee who recorded an external approval
+  recorded_at           timestamptz NOT NULL DEFAULT now(),
+  evidence_method             text CHECK (evidence_method IN ('whatsapp','phone','in_person','email')),   -- D-108
+  evidence_agreed_by_user_id  uuid REFERENCES users(id),    -- an active Owner or Manager (service rule)
+  evidence_agreed_at          timestamptz,
+  evidence_note               text CHECK (char_length(evidence_note) BETWEEN 1 AND 2000 AND evidence_note = btrim(evidence_note)),
+  review_target_id      uuid,
+  UNIQUE (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, review_target_id) REFERENCES review_targets (restaurant_id, id),
+  -- the four evidence columns are all null or all set
+  CONSTRAINT approvals_evidence_all_or_none CHECK ((evidence_method IS NULL) = (evidence_agreed_by_user_id IS NULL)
+    AND (evidence_method IS NULL) = (evidence_agreed_at IS NULL) AND (evidence_method IS NULL) = (evidence_note IS NULL)),
+  -- capacity and channel pair as: restaurant_approver with in_app_save_and_approve, in_app_review or external_recorded;
+  -- menuly_on_behalf with internal_on_behalf; platform_owner_own_edit with in_app_save_and_approve;
+  -- menuly_language_approver with in_app_review (T8a)
+  CONSTRAINT approvals_capacity_channel CHECK (
+    (approver_capacity = 'restaurant_approver' AND channel IN ('in_app_save_and_approve','in_app_review','external_recorded'))
+    OR (approver_capacity = 'menuly_on_behalf' AND channel = 'internal_on_behalf')
+    OR (approver_capacity = 'platform_owner_own_edit' AND channel = 'in_app_save_and_approve')
+    OR (approver_capacity = 'menuly_language_approver' AND channel = 'in_app_review')),
+  -- evidence is set exactly when the channel is external_recorded or internal_on_behalf; a Platform Owner's own edit may carry it (D-109)
+  CONSTRAINT approvals_evidence_by_channel CHECK (
+    CASE WHEN channel IN ('external_recorded','internal_on_behalf') THEN evidence_method IS NOT NULL
+         WHEN approver_capacity = 'platform_owner_own_edit' THEN true
+         ELSE evidence_method IS NULL END),
+  CONSTRAINT approvals_recorder_by_channel CHECK ((recorded_by_user_id IS NOT NULL) = (channel = 'external_recorded')),
+  CONSTRAINT approvals_recorder_not_approver CHECK (recorded_by_user_id IS NULL OR recorded_by_user_id <> approver_user_id),
+  CONSTRAINT approvals_language_approver_target CHECK (approver_capacity <> 'menuly_language_approver' OR target_type IN ('item_translation','text_translation'))
+);
+CREATE INDEX ON approvals (restaurant_id, target_type, target_id);
 
 CREATE TABLE review_targets (
   id                uuid PRIMARY KEY,
@@ -569,41 +634,28 @@ CREATE TABLE review_targets (
   review_request_id uuid NOT NULL,
   target_type       text NOT NULL CHECK (target_type IN ('item_revision','photo_version','branding_revision','item_translation','text_translation')),
   target_id         uuid NOT NULL,
-  target_content_sha256 bytea NOT NULL,          -- exact version under review
-  decision          text NOT NULL DEFAULT 'pending' CHECK (decision IN ('pending','approved','changes_requested')),
+  target_content_sha256 bytea NOT NULL CHECK (octet_length(target_content_sha256) = 32),   -- exact version under review
+  decision          text NOT NULL DEFAULT 'pending' CHECK (decision IN ('pending','approved','changes_requested','item_archived')),  -- item_archived: set aside when the item is archived
   approval_id       uuid,                        -- set when approved
-  comment           text,
-  FOREIGN KEY (restaurant_id, review_request_id) REFERENCES review_requests (restaurant_id, id),
+  comment           text CHECK (char_length(comment) <= 1000),
+  decided_at        timestamptz,
+  decided_by        uuid REFERENCES users(id),
+  UNIQUE (restaurant_id, id),
   UNIQUE (review_request_id, target_type, target_id),
+  FOREIGN KEY (restaurant_id, review_request_id) REFERENCES review_requests (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, approval_id) REFERENCES approvals (restaurant_id, id),
   CHECK (decision <> 'changes_requested' OR comment IS NOT NULL)
 );
-
--- One row per approval decision (D-11, D-12, D-64). Approval never publishes (D-13).
-CREATE TABLE approvals (
-  id                    uuid PRIMARY KEY,
-  restaurant_id         uuid NOT NULL REFERENCES restaurants(id),
-  target_type           text NOT NULL CHECK (target_type IN ('item_revision','photo_version','branding_revision','item_translation','text_translation')),
-  target_id             uuid NOT NULL,
-  target_content_sha256 bytea NOT NULL,          -- the exact approved version
-  approver_user_id      uuid NOT NULL REFERENCES users(id),   -- Owner or Manager; or internal approver for team-approved languages
-  approver_capacity     text NOT NULL CHECK (approver_capacity IN ('restaurant_approver','menuly_language_approver')),
-  approved_at           timestamptz NOT NULL,    -- when the approver approved (external: time stated in the evidence)
-  channel               text NOT NULL CHECK (channel IN ('in_app_save_and_approve','in_app_review','external_recorded')),
-  recorded_by_user_id   uuid REFERENCES users(id),       -- employee who recorded an external approval
-  recorded_at           timestamptz NOT NULL DEFAULT now(),
-  evidence_asset_id     uuid,                    -- screenshot/export of the Owner's or Manager's message
-  review_target_id      uuid,
-  UNIQUE (restaurant_id, id),
-  CHECK (channel <> 'external_recorded' OR (evidence_asset_id IS NOT NULL AND recorded_by_user_id IS NOT NULL)),
-  CHECK (recorded_by_user_id IS NULL OR recorded_by_user_id <> approver_user_id),
-  CHECK (approver_capacity <> 'menuly_language_approver' OR target_type IN ('item_translation','text_translation'))
-);
-CREATE INDEX ON approvals (target_type, target_id);
--- Service rule: approver_capacity = 'restaurant_approver' requires an active Owner or Manager membership at approved_at (D-41).
--- Service rule (D-12): an item_revision whose dietary class, attributes, allergen state or allergen codes
--- differ from the item's approved revision (or that sets them for the first time) accepts only an in_app channel.
--- Approvals are append-only (no UPDATE/DELETE grants).
+CREATE INDEX ON review_targets (restaurant_id, target_type, target_id) WHERE decision = 'pending';
+-- Service rule (D-41): approver_capacity = 'restaurant_approver' requires an active Owner or Manager membership at approved_at.
+-- Service rule (D-12, D-110): an item_revision whose dietary class, attributes, allergen state or allergen codes differ from the
+-- item's approved revision (or that sets them for the first time) accepts only the channels in_app_save_and_approve,
+-- in_app_review and internal_on_behalf; external_recorded is refused for it.
+-- Service rule: a revision is a pending target of at most one review request in state sent_to_owner.
+-- Approvals are append-only (no UPDATE or DELETE grant).
 ```
+
+**Built tables (T8).** `review_requests`, `review_targets` and `approvals`, as above, with RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`); `review_requests` also has `internal_read` (§2), the other two none. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on `review_requests` and `review_targets` (and `DELETE` on `review_targets`, which a trigger refuses unless the request is a draft: the team edits the targets of a draft request), and `SELECT` and `INSERT` on `approvals`. A second trigger keeps a target as evidence: its request, type and target never change; while the request is a draft only its hash changes (the send freezes it); once the request is sent a pending target is decided once, and a decided target, or any target of a closed or cancelled request, never changes; `app_readonly` has `SELECT` on all three; `app_public` has nothing. `evidence_asset_id` (the optional screenshot of D-108) arrives with T9.
 
 ### 3.6 Media and photography (in the thin release, D-66)
 

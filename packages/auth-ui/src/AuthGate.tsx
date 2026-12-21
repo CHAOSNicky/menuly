@@ -12,6 +12,8 @@ import { LogoutButton } from "./LogoutButton";
 import { ResetRoute } from "./ResetRoute";
 import { TOTPEnrolScreen } from "./TOTPEnrolScreen";
 import { TOTPVerifyScreen } from "./TOTPVerifyScreen";
+import { AUTH_PATHS, returnPathOf, safeReturnPath } from "./returnPath";
+import type { ReturnState } from "./returnPath";
 import { storeLocale } from "./strings";
 
 // Where a visitor in this state belongs on an auth path, or null when the path is theirs.
@@ -69,7 +71,8 @@ export function AuthGate({
 }) {
   const t = useT();
   const { setLocale } = useLocale();
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
   const [state, setState] = useState<SessionState>({ status: "loading" });
 
   const refresh = useCallback(async () => setState(await readSession(client)), [client]);
@@ -92,6 +95,18 @@ export function AuthGate({
       storeLocale(stored);
     }
   }, [stored, setLocale]);
+
+  // A visitor who loses a session (logout) is not sent back to the page they left: only
+  // a visitor who asked for a page without a session has it kept for after login. The
+  // location where the session ended is remembered; the redirect moves away from it.
+  const [lastStatus, setLastStatus] = useState(state.status);
+  const [endedAt, setEndedAt] = useState<string | null>(null);
+  if (state.status !== lastStatus) {
+    setLastStatus(state.status);
+    // Any way into "anonymous" except the first read: logout, the closed screen, an error.
+    if (state.status === "anonymous" && lastStatus !== "loading") setEndedAt(location.key);
+  }
+  const lostSession = endedAt === location.key;
 
   const value = useMemo(() => ({ app, client, state, refresh }), [app, client, state, refresh]);
 
@@ -126,7 +141,18 @@ export function AuthGate({
   } else {
     const target = redirectFor(pathname, state, app);
     if (target !== null) {
-      content = <Navigate to={target} replace />;
+      // The page asked for travels in router state, through the login and code steps,
+      // and is checked again when it is used.
+      const asked = AUTH_PATHS.has(pathname)
+        ? returnPathOf(location.state)
+        : safeReturnPath(`${pathname}${location.search}${location.hash}`);
+      if (target === "/") {
+        content = <Navigate to={returnPathOf(location.state) ?? "/"} replace />;
+      } else {
+        const carried: ReturnState | undefined =
+          asked !== null && !lostSession ? { returnTo: asked } : undefined;
+        content = <Navigate to={target} replace state={carried} />;
+      }
     } else {
       switch (pathname) {
         case "/login":

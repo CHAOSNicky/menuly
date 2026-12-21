@@ -52,6 +52,82 @@ func (q *Queries) AuthEmailToken(ctx context.Context, id uuid.UUID) (AuthEmailTo
 	return i, err
 }
 
+const changesRequestedEmailTarget = `-- name: ChangesRequestedEmailTarget :one
+SELECT v.state, v.item_id, r.display_name, u.email, u.kind, u.status,
+       EXISTS (
+         SELECT 1 FROM restaurant_memberships m
+         JOIN role_capabilities rc ON rc.role_id = m.role_id
+         WHERE m.restaurant_id = v.restaurant_id AND m.user_id = u.id AND m.status = 'active'
+           AND rc.capability = $1::text
+       )::boolean AS member,
+       (EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = $2::text)
+        AND EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = $3::text)
+        AND ((SELECT internal_access_mode FROM platform_settings) = 'all_restaurants'
+             OR EXISTS (SELECT 1 FROM internal_restaurant_assignments a
+                        WHERE a.user_id = u.id AND a.restaurant_id = v.restaurant_id))
+       )::boolean AS can_edit
+FROM menu_item_revisions v
+JOIN restaurants r ON r.id = v.restaurant_id
+JOIN users u ON u.id = $4
+WHERE v.restaurant_id = $5 AND v.id = $6
+`
+
+type ChangesRequestedEmailTargetParams struct {
+	RestaurantCapability string
+	InternalCapability   string
+	AccessCapability     string
+	UserID               uuid.UUID
+	RestaurantID         uuid.UUID
+	ID                   uuid.UUID
+}
+
+type ChangesRequestedEmailTargetRow struct {
+	State       string
+	ItemID      uuid.UUID
+	DisplayName string
+	Email       string
+	Kind        string
+	Status      string
+	Member      bool
+	CanEdit     bool
+}
+
+// The revision of a changes-requested email with its item, the restaurant's
+// name and the user. member is true for a restaurant user with an active
+// membership whose role holds restaurant_capability (content.draft.edit);
+// can_edit for an internal user who holds internal_capability
+// (restaurants.draft.edit) and access_capability (restaurants.access_all) and
+// sees the restaurant under the access mode (D-08: every restaurant, or the
+// restaurants assigned to them), as the admin routes require.
+func (q *Queries) ChangesRequestedEmailTarget(ctx context.Context, arg ChangesRequestedEmailTargetParams) (ChangesRequestedEmailTargetRow, error) {
+	row := q.db.QueryRow(ctx, changesRequestedEmailTarget,
+		arg.RestaurantCapability,
+		arg.InternalCapability,
+		arg.AccessCapability,
+		arg.UserID,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	var i ChangesRequestedEmailTargetRow
+	err := row.Scan(
+		&i.State,
+		&i.ItemID,
+		&i.DisplayName,
+		&i.Email,
+		&i.Kind,
+		&i.Status,
+		&i.Member,
+		&i.CanEdit,
+	)
+	return i, err
+}
+
 const markTokenSent = `-- name: MarkTokenSent :execrows
 UPDATE auth_tokens SET sent_at = $1
 WHERE id = $2 AND sent_at IS NULL AND token_hash = $3
@@ -70,6 +146,58 @@ func (q *Queries) MarkTokenSent(ctx context.Context, arg MarkTokenSentParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const reviewEmailTarget = `-- name: ReviewEmailTarget :one
+SELECT rr.state, rr.pending_count, r.display_name, u.email, u.status,
+       EXISTS (
+         SELECT 1 FROM restaurant_memberships m
+         JOIN role_capabilities rc ON rc.role_id = m.role_id
+         WHERE m.restaurant_id = rr.restaurant_id AND m.user_id = u.id
+           AND m.status = 'active' AND rc.capability = $1::text
+       )::boolean AS approver
+FROM review_requests rr
+JOIN restaurants r ON r.id = rr.restaurant_id
+JOIN users u ON u.id = $2
+WHERE rr.restaurant_id = $3 AND rr.id = $4
+`
+
+type ReviewEmailTargetParams struct {
+	Capability   string
+	UserID       uuid.UUID
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+type ReviewEmailTargetRow struct {
+	State        string
+	PendingCount int32
+	DisplayName  string
+	Email        string
+	Status       string
+	Approver     bool
+}
+
+// The request of a review email with the restaurant's name, and the user and
+// whether the user is still an active Owner or Manager of the restaurant (an
+// active membership whose role holds the capability, content.approve).
+func (q *Queries) ReviewEmailTarget(ctx context.Context, arg ReviewEmailTargetParams) (ReviewEmailTargetRow, error) {
+	row := q.db.QueryRow(ctx, reviewEmailTarget,
+		arg.Capability,
+		arg.UserID,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	var i ReviewEmailTargetRow
+	err := row.Scan(
+		&i.State,
+		&i.PendingCount,
+		&i.DisplayName,
+		&i.Email,
+		&i.Status,
+		&i.Approver,
+	)
+	return i, err
 }
 
 const setTokenHash = `-- name: SetTokenHash :execrows

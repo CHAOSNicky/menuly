@@ -86,6 +86,7 @@ const (
 	RestaurantsBrandingApprove       Capability = "restaurants.branding.approve"
 	RestaurantsPhotosApprove         Capability = "restaurants.photos.approve"
 	RestaurantsDietaryAttributesSet  Capability = "restaurants.dietary_attributes.set"
+	RestaurantsOwnEditApprove        Capability = "restaurants.own_edit.approve"
 	MenuPause                        Capability = "menu.pause"
 	TenancySlugChange                Capability = "tenancy.slug.change"
 	InternalUsersManage              Capability = "internal.users.manage"
@@ -160,6 +161,7 @@ var registry = []CapabilityInfo{
 	{RestaurantsBrandingApprove, ScopeInternal, "Approve branding on a restaurant's behalf, with evidence (D-101)"},
 	{RestaurantsPhotosApprove, ScopeInternal, "Approve photos, including AI-generated images, on a restaurant's behalf, with evidence (D-101)"},
 	{RestaurantsDietaryAttributesSet, ScopeInternal, "Set \"Jain-friendly\" / \"Vegan\" attributes on a restaurant's behalf, with evidence (D-101)"},
+	{RestaurantsOwnEditApprove, ScopeInternal, "Approve their own edit without a separate approval; dietary and allergen data with evidence (D-101 (h), D-109)"},
 	{RestaurantsLanguagesSelect, ScopeInternal, "Select the languages the restaurant will approve, on its behalf (D-51, D-101)"},
 	{RestaurantsPhotosUpload, ScopeInternal, "Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101)"},
 	{RestaurantsPhotosRightsRecord, ScopeInternal, "Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101)"},

@@ -12,6 +12,68 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeApprover = `-- name: ActiveApprover :one
+SELECT EXISTS (
+  SELECT 1 FROM restaurant_memberships m
+  JOIN users u ON u.id = m.user_id
+  JOIN role_capabilities rc ON rc.role_id = m.role_id
+  WHERE m.restaurant_id = $1 AND m.user_id = $2 AND m.status = 'active'
+    AND u.status = 'active' AND rc.capability = $3::text
+)::boolean AS approver
+`
+
+type ActiveApproverParams struct {
+	RestaurantID uuid.UUID
+	UserID       uuid.UUID
+	Capability   string
+}
+
+// Whether the user has an active account and an active membership of the
+// restaurant whose role holds the capability (content.approve, D-11, D-12).
+func (q *Queries) ActiveApprover(ctx context.Context, arg ActiveApproverParams) (bool, error) {
+	row := q.db.QueryRow(ctx, activeApprover, arg.RestaurantID, arg.UserID, arg.Capability)
+	var approver bool
+	err := row.Scan(&approver)
+	return approver, err
+}
+
+const activeApprovers = `-- name: ActiveApprovers :many
+SELECT DISTINCT m.user_id FROM restaurant_memberships m
+JOIN users u ON u.id = m.user_id
+JOIN role_capabilities rc ON rc.role_id = m.role_id
+WHERE m.restaurant_id = $1 AND m.status = 'active' AND u.status = 'active'
+  AND rc.capability = $2::text
+ORDER BY m.user_id
+`
+
+type ActiveApproversParams struct {
+	RestaurantID uuid.UUID
+	Capability   string
+}
+
+// The users with an active account and an active membership of the restaurant
+// whose role holds the capability (content.approve: the Owner and every active
+// Manager, D-35).
+func (q *Queries) ActiveApprovers(ctx context.Context, arg ActiveApproversParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, activeApprovers, arg.RestaurantID, arg.Capability)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const assigneeEligible = `-- name: AssigneeEligible :one
 SELECT EXISTS (
   SELECT 1 FROM users u
@@ -377,6 +439,36 @@ func (q *Queries) InternalAccessMode(ctx context.Context) (string, error) {
 	return internal_access_mode, err
 }
 
+const internalNames = `-- name: InternalNames :many
+SELECT id, full_name FROM users WHERE kind = 'internal' AND id = ANY ($1::uuid[])
+`
+
+type InternalNamesRow struct {
+	ID       uuid.UUID
+	FullName string
+}
+
+// The names of internal users (an internal user's name is shown to the team only).
+func (q *Queries) InternalNames(ctx context.Context, ids []uuid.UUID) ([]InternalNamesRow, error) {
+	rows, err := q.db.Query(ctx, internalNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InternalNamesRow
+	for rows.Next() {
+		var i InternalNamesRow
+		if err := rows.Scan(&i.ID, &i.FullName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAssignees = `-- name: ListAssignees :many
 SELECT u.id, u.full_name FROM users u
 WHERE u.kind = 'internal' AND u.status = 'active'
@@ -414,33 +506,43 @@ func (q *Queries) ListAssignees(ctx context.Context, capability string) ([]ListA
 const listMembers = `-- name: ListMembers :many
 SELECT m.id, m.user_id, u.email,
        (CASE WHEN m.status = 'invited' THEN coalesce(m.invited_name, u.email::text) ELSE u.full_name END)::text AS full_name,
-       ro.key AS role, m.is_owner, m.status, m.version, m.created_at
+       ro.key AS role, m.is_owner, m.status, m.version, m.created_at,
+       (m.status = 'active' AND u.status = 'active' AND EXISTS (
+          SELECT 1 FROM role_capabilities rc WHERE rc.role_id = m.role_id AND rc.capability = $1::text))::boolean AS can_approve
 FROM restaurant_memberships m
 JOIN users u ON u.id = m.user_id
 JOIN roles ro ON ro.id = m.role_id
-WHERE m.restaurant_id = $1 AND m.status <> 'removed'
+WHERE m.restaurant_id = $2 AND m.status <> 'removed'
 ORDER BY m.is_owner DESC, u.full_name, m.id
 `
 
+type ListMembersParams struct {
+	ApproveCapability string
+	RestaurantID      uuid.UUID
+}
+
 type ListMembersRow struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	Email     string
-	FullName  string
-	Role      string
-	IsOwner   bool
-	Status    string
-	Version   int32
-	CreatedAt pgtype.Timestamptz
+	ID         uuid.UUID
+	UserID     uuid.UUID
+	Email      string
+	FullName   string
+	Role       string
+	IsOwner    bool
+	Status     string
+	Version    int32
+	CreatedAt  pgtype.Timestamptz
+	CanApprove bool
 }
 
 // The members of a restaurant that are active or invited. An invited member
 // is listed with the name the inviter typed (invited_name): the user row may
 // belong to an account of another restaurant, whose name this one must not
 // see. Once active, the user's own name is shown. A membership invited before
-// invited_name existed shows the email.
-func (q *Queries) ListMembers(ctx context.Context, restaurantID uuid.UUID) ([]ListMembersRow, error) {
-	rows, err := q.db.Query(ctx, listMembers, restaurantID)
+// invited_name existed shows the email. can_approve is true for an active
+// account with an active membership whose role holds approve_capability
+// (content.approve), as ActiveApprover answers.
+func (q *Queries) ListMembers(ctx context.Context, arg ListMembersParams) ([]ListMembersRow, error) {
+	rows, err := q.db.Query(ctx, listMembers, arg.ApproveCapability, arg.RestaurantID)
 	if err != nil {
 		return nil, err
 	}
@@ -458,6 +560,7 @@ func (q *Queries) ListMembers(ctx context.Context, restaurantID uuid.UUID) ([]Li
 			&i.Status,
 			&i.Version,
 			&i.CreatedAt,
+			&i.CanApprove,
 		); err != nil {
 			return nil, err
 		}
@@ -923,6 +1026,36 @@ func (q *Queries) RestaurantForUpdate(ctx context.Context, id uuid.UUID) (Restau
 		&i.Version,
 	)
 	return i, err
+}
+
+const restaurantNames = `-- name: RestaurantNames :many
+SELECT id, display_name FROM restaurants WHERE id = ANY ($1::uuid[])
+`
+
+type RestaurantNamesRow struct {
+	ID          uuid.UUID
+	DisplayName string
+}
+
+// The display names of the restaurants the transaction sees (internal_read).
+func (q *Queries) RestaurantNames(ctx context.Context, ids []uuid.UUID) ([]RestaurantNamesRow, error) {
+	rows, err := q.db.Query(ctx, restaurantNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RestaurantNamesRow
+	for rows.Next() {
+		var i RestaurantNamesRow
+		if err := rows.Scan(&i.ID, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const restaurantRoleID = `-- name: RestaurantRoleID :one

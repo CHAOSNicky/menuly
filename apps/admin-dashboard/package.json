@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@menuly/approvals": "workspace:*",
     "@menuly/api-client": "workspace:*",
     "@menuly/dashboard-shell": "workspace:*",
     "@menuly/i18n": "workspace:*",

@@ -22,10 +22,14 @@ SELECT id FROM roles WHERE key = @key::text AND scope = 'restaurant';
 -- is listed with the name the inviter typed (invited_name): the user row may
 -- belong to an account of another restaurant, whose name this one must not
 -- see. Once active, the user's own name is shown. A membership invited before
--- invited_name existed shows the email.
+-- invited_name existed shows the email. can_approve is true for an active
+-- account with an active membership whose role holds approve_capability
+-- (content.approve), as ActiveApprover answers.
 SELECT m.id, m.user_id, u.email,
        (CASE WHEN m.status = 'invited' THEN coalesce(m.invited_name, u.email::text) ELSE u.full_name END)::text AS full_name,
-       ro.key AS role, m.is_owner, m.status, m.version, m.created_at
+       ro.key AS role, m.is_owner, m.status, m.version, m.created_at,
+       (m.status = 'active' AND u.status = 'active' AND EXISTS (
+          SELECT 1 FROM role_capabilities rc WHERE rc.role_id = m.role_id AND rc.capability = @approve_capability::text))::boolean AS can_approve
 FROM restaurant_memberships m
 JOIN users u ON u.id = m.user_id
 JOIN roles ro ON ro.id = m.role_id
@@ -256,3 +260,33 @@ UPDATE restaurants SET tax_display = @tax_display, version = version + 1, update
 
 -- name: SetUnavailableDefault :exec
 UPDATE restaurants SET unavailable_default = @unavailable_default, version = version + 1, updated_at = now() WHERE id = @id;
+
+-- name: ActiveApprover :one
+-- Whether the user has an active account and an active membership of the
+-- restaurant whose role holds the capability (content.approve, D-11, D-12).
+SELECT EXISTS (
+  SELECT 1 FROM restaurant_memberships m
+  JOIN users u ON u.id = m.user_id
+  JOIN role_capabilities rc ON rc.role_id = m.role_id
+  WHERE m.restaurant_id = @restaurant_id AND m.user_id = @user_id AND m.status = 'active'
+    AND u.status = 'active' AND rc.capability = @capability::text
+)::boolean AS approver;
+
+-- name: ActiveApprovers :many
+-- The users with an active account and an active membership of the restaurant
+-- whose role holds the capability (content.approve: the Owner and every active
+-- Manager, D-35).
+SELECT DISTINCT m.user_id FROM restaurant_memberships m
+JOIN users u ON u.id = m.user_id
+JOIN role_capabilities rc ON rc.role_id = m.role_id
+WHERE m.restaurant_id = @restaurant_id AND m.status = 'active' AND u.status = 'active'
+  AND rc.capability = @capability::text
+ORDER BY m.user_id;
+
+-- name: InternalNames :many
+-- The names of internal users (an internal user's name is shown to the team only).
+SELECT id, full_name FROM users WHERE kind = 'internal' AND id = ANY (@ids::uuid[]);
+
+-- name: RestaurantNames :many
+-- The display names of the restaurants the transaction sees (internal_read).
+SELECT id, display_name FROM restaurants WHERE id = ANY (@ids::uuid[]);

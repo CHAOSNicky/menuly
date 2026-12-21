@@ -783,3 +783,44 @@ func TestTransferRefusesNoOwnerAndIneligibleUsers(t *testing.T) {
 	}
 	expect(t, "eligible user", e.send(admin, http.MethodPost, path, body(target)), http.StatusOK, "")
 }
+
+// TestMemberListSaysWhoCanApprove (review finding R3): each member carries
+// can_approve, true for an active account with an active membership whose role
+// holds content.approve (tenancy.ActiveApprover), so a screen that picks who
+// approved or agreed asks the server, never a role name.
+func TestMemberListSaysWhoCanApprove(t *testing.T) {
+	e := newMemberEnv(t)
+	owner, _, ownerC := e.restaurantUser(restA, "owner")
+	manager, _, _ := e.restaurantUser(restA, "manager")
+	staff, _, _ := e.restaurantUser(restA, "staff")
+	invited := e.user("restaurant")
+	e.member(invited, restA, "manager", "invited")
+	disabled, _, _ := e.restaurantUser(restA, "manager")
+	e.exec(`UPDATE users SET status = 'disabled' WHERE id = $1`, disabled)
+
+	rec := e.send(ownerC, http.MethodGet, membersPath(restA), nil)
+	expect(t, "list", rec, http.StatusOK, "")
+	var list struct {
+		Members []struct {
+			UserID     uuid.UUID `json:"user_id"`
+			CanApprove *bool     `json:"can_approve"`
+		} `json:"members"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	want := map[uuid.UUID]bool{owner: true, manager: true, staff: false, invited: false, disabled: false}
+	for _, m := range list.Members {
+		w, ok := want[m.UserID]
+		if !ok {
+			continue
+		}
+		if m.CanApprove == nil || *m.CanApprove != w {
+			t.Errorf("member %s: can_approve %v, want %v", m.UserID, m.CanApprove, w)
+		}
+		delete(want, m.UserID)
+	}
+	if len(want) != 0 {
+		t.Errorf("members not listed: %v", want)
+	}
+}

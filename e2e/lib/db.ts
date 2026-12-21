@@ -39,6 +39,15 @@ export function snapshotSeed(): void {
 // slugs are put back: a restored slug was retired by the journey that renamed it.
 export function resetState(): void {
   psql(`
+    ALTER TABLE approvals DISABLE TRIGGER USER;
+    UPDATE approvals SET review_target_id = NULL;
+    ALTER TABLE approvals ENABLE TRIGGER USER;
+    ALTER TABLE review_targets DISABLE TRIGGER USER;
+    UPDATE review_targets SET approval_id = NULL;
+    DELETE FROM review_targets;
+    ALTER TABLE review_targets ENABLE TRIGGER USER;
+    DELETE FROM review_requests;
+    DELETE FROM approvals;
     UPDATE menu_items SET approved_revision_id = NULL;
     DELETE FROM menu_item_revisions;
     DELETE FROM menu_item_price_entries;
@@ -83,4 +92,68 @@ export function resetState(): void {
     UPDATE users u SET password_hash = s.password_hash, ui_locale = 'en', status = 'active'
       FROM e2e_seed s WHERE s.id = u.id;
   `);
+}
+
+// A second Menuly Admin, with the first one's password and role: a journey in which one
+// admin edits and another approves needs two (D-101). The next reset removes the user.
+export function addMenulyAdmin(email: string, fullName: string): void {
+  psql(`
+    WITH added AS (
+      INSERT INTO users (id, email, email_verified_at, password_hash, full_name, kind, status)
+      SELECT gen_random_uuid(), '${email}', now(), password_hash, '${fullName}', 'internal', 'active'
+        FROM users WHERE email = 'admin@example.test'
+      RETURNING id)
+    INSERT INTO internal_role_assignments (user_id, role_id, granted_by, granted_at)
+      SELECT added.id, a.role_id, NULL, now()
+        FROM added, internal_role_assignments a JOIN users u ON u.id = a.user_id
+       WHERE u.email = 'admin@example.test';
+  `);
+}
+
+export interface ApprovalRow {
+  capacity: string;
+  channel: string;
+  approver: string;
+  recordedBy: string | null;
+  evidenceMethod: string | null;
+  evidenceAgreedBy: string | null;
+  evidenceNote: string | null;
+}
+
+// The approvals of the revisions of the item with this name (the revision's own name),
+// oldest first: who approved, in which capacity and channel, and the evidence.
+export function approvalsOf(itemName: string): ApprovalRow[] {
+  const out = psql(`
+    SELECT coalesce(json_agg(row_to_json(r) ORDER BY r.at), '[]') FROM (
+      SELECT a.approver_capacity AS capacity, a.channel, u.email AS approver,
+             rb.email AS "recordedBy", a.evidence_method AS "evidenceMethod",
+             eu.email AS "evidenceAgreedBy", a.evidence_note AS "evidenceNote", a.recorded_at AS at
+        FROM approvals a
+        JOIN menu_item_revisions v ON v.id = a.target_id AND a.target_type = 'item_revision'
+        JOIN users u ON u.id = a.approver_user_id
+        LEFT JOIN users rb ON rb.id = a.recorded_by_user_id
+        LEFT JOIN users eu ON eu.id = a.evidence_agreed_by_user_id
+       WHERE v.name_en = '${itemName.replace(/'/g, "''")}') r;
+  `);
+  return JSON.parse(out) as ApprovalRow[];
+}
+
+// The offers of the item's approved revision: the price entry's label (or "") and the
+// offer amount in paise, with the end of the validity window (ISO, UTC) or null.
+export function approvedOffersOf(itemName: string): {
+  label: string;
+  paise: number;
+  validTo: string | null;
+}[] {
+  const out = psql(`
+    SELECT coalesce(json_agg(row_to_json(r)), '[]') FROM (
+      SELECT coalesce(p.label_code, '') AS label, o.offer_amount_paise AS paise,
+             to_char(v.offer_valid_to AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "validTo"
+        FROM menu_items i
+        JOIN menu_item_revisions v ON v.id = i.approved_revision_id
+        JOIN menu_item_revision_offers o ON o.revision_id = v.id
+        JOIN menu_item_price_entries p ON p.id = o.price_entry_id
+       WHERE v.name_en = '${itemName.replace(/'/g, "''")}') r;
+  `);
+  return JSON.parse(out) as { label: string; paise: number; validTo: string | null }[];
 }

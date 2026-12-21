@@ -65,6 +65,9 @@ importers:
       '@menuly/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@menuly/approvals':
+        specifier: workspace:*
+        version: link:../../packages/approvals
       '@menuly/dashboard-shell':
         specifier: workspace:*
         version: link:../../packages/dashboard-shell
@@ -105,6 +108,9 @@ importers:
       '@menuly/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@menuly/approvals':
+        specifier: workspace:*
+        version: link:../../packages/approvals
       '@menuly/dashboard-shell':
         specifier: workspace:*
         version: link:../../packages/dashboard-shell
@@ -152,6 +158,34 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+
+  packages/approvals:
+    dependencies:
+      '@menuly/api-client':
+        specifier: workspace:*
+        version: link:../api-client
+      '@menuly/auth-ui':
+        specifier: workspace:*
+        version: link:../auth-ui
+      '@menuly/dashboard-shell':
+        specifier: workspace:*
+        version: link:../dashboard-shell
+      '@menuly/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      react-router:
+        specifier: 8.5.4
+        version: 8.5.4(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    devDependencies:
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
   packages/auth-ui:
     dependencies:
@@ -208,6 +242,9 @@ importers:
       '@menuly/api-client':
         specifier: workspace:*
         version: link:../api-client
+      '@menuly/approvals':
+        specifier: workspace:*
+        version: link:../approvals
       '@menuly/auth-ui':
         specifier: workspace:*
         version: link:../auth-ui

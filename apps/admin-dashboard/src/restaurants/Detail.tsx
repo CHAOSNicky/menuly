@@ -57,6 +57,13 @@ function OpenRestaurant({ rid }: { rid: string }) {
               <Link to={`/restaurants/${restaurant.id}/menu`}>{t("menu.link.edit")}</Link>
             </li>
           ) : null}
+          {caps.includes("review.request.send") ? (
+            <li>
+              <Link to={`/restaurants/${restaurant.id}/reviews`}>
+                {t("reviews.restaurant.link")}
+              </Link>
+            </li>
+          ) : null}
           <li>
             <Link to={`/restaurants/${restaurant.id}/menu/settings`}>
               {t("menu.link.settings")}

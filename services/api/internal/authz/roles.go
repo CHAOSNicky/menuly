@@ -102,6 +102,7 @@ var SystemRoles = []SystemRole{
 		InternalUsersManage,
 		AuthTOTPReset,
 		PlatformSettingsManage,
+		RestaurantsOwnEditApprove,
 	}, menulyAdmin)},
 	{Key: "menuly_admin", Name: "Menuly Admin", Scope: ScopeInternal, Capabilities: slices.Clone(menulyAdmin)},
 	{Key: "photographer", Name: "Photographer", Scope: ScopeInternal, Capabilities: []Capability{

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { useT } from "@menuly/i18n";
 import type { components } from "@menuly/api-client";
 import { AuthLayout } from "./AuthLayout";
@@ -8,6 +8,7 @@ import { Field } from "./Field";
 import { FormError } from "./FormError";
 import { LogoutButton } from "./LogoutButton";
 import { RecoveryCodesScreen } from "./RecoveryCodesScreen";
+import { returnPathOf } from "./returnPath";
 import { errorKey } from "./strings";
 import { useAction } from "./useAction";
 
@@ -16,6 +17,7 @@ type Enrolment = components["schemas"]["TOTPEnrolment"];
 export function TOTPEnrolScreen() {
   const t = useT();
   const navigate = useNavigate();
+  const location = useLocation();
   const { app, client, refresh, state } = useAuth();
   const needsPassword = app === "restaurant";
   const [password, setPassword] = useState("");
@@ -67,7 +69,9 @@ export function TOTPEnrolScreen() {
         codes={codes}
         onStored={() => {
           // Read the verified session first, so the gate does not send it back here.
-          void refresh().then(() => navigate("/", { replace: true }));
+          void refresh().then(() =>
+            navigate(returnPathOf(location.state) ?? "/", { replace: true }),
+          );
         }}
       />
     );
