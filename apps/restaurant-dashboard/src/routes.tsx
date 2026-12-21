@@ -1,5 +1,6 @@
 import type { ShellRoute } from "@menuly/dashboard-shell";
 import { ContactsRoute } from "./ContactsRoute";
+import { LanguagesRoute } from "./LanguagesRoute";
 import { ItemRoute, MenuRoute, QuickRoute, SettingsRoute } from "./MenuRoutes";
 import { MembersRoute } from "./MembersRoute";
 import { RestaurantHome } from "./RestaurantHome";
@@ -84,6 +85,16 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <ReviewRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/languages",
+    navKey: "languages.title",
+    capability: "translation.languages.select",
+    element: (
+      <RestaurantRoute>
+        <LanguagesRoute />
       </RestaurantRoute>
     ),
   },
