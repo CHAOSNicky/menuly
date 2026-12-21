@@ -1,6 +1,6 @@
 # T8 Governed content and approvals: implementation plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (CLAUDE.md: T8 is a subagent-driven step). The session runs on Opus at `medium`; each task's implementer subagent runs on Sonnet 5.5 at the effort its **Model** line names (doc 13 §6.6), never Haiku; the session reviews each task before the next. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development (CLAUDE.md: T8 is a subagent-driven step). The session runs on Opus at `medium`; each task's implementer subagent runs on Sonnet 5.6 at the effort its **Model** line names (doc 13 §6.6), never Haiku; the session reviews each task before the next. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** governed item content goes through approval. Owners and Managers choose "Save Changes & Approve" or "Save as Draft" and submit drafts for approval. The Menuly team sends review requests with an assignee; the Owner and every Manager are emailed and decide each item. The team records external approvals with evidence (never for dietary or allergen changes), and the Platform Owner or a Menuly Admin approves on the restaurant's behalf with evidence. Offers (offer price per price entry, optional validity dates) are governed revision content. The database checks that an item's approved revision is an approved revision of that item. Nothing is public until T11; approval never publishes (D-13).
 
@@ -140,7 +140,7 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–3, **B** Tasks
 
 ### Task 1: Content workflow migration
 
-**Model:** Sonnet 5.5, `high` (RLS, triggers and grants).
+**Model:** Sonnet 5.6, `high` (RLS, triggers and grants).
 
 **Files:** Create `services/api/migrations/00010_content_workflow.sql`, `services/api/internal/content/migration_integration_test.go`. Modify `services/api/internal/authz/access_test.go` (`snapshot()` adds the four new tables of restaurant B), doc 05 §2 (the `internal_read` row for `review_requests`), §3.3 (offers built, `review_comment`, the approved-revision rule), §3.5 (as built: evidence columns, capacities, channels and their pairing checks, `review_requests.version` and the four counts, `review_targets.decided_at` and `decided_by`, the indexes, and the dietary service rule allowing `in_app_*` and `internal_on_behalf`), doc 07 (D-108, D-109, D-110 from design notes 1 to 3, each saying which decisions it qualifies; "Last updated").
 
@@ -168,7 +168,7 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–3, **B** Tasks
 
 ### Task 2: Content rules: offers, dietary change, evidence, states (pure Go)
 
-**Model:** Sonnet 5.5, `high` (the canonical hash and money).
+**Model:** Sonnet 5.6, `high` (the canonical hash and money).
 
 **Files:** Modify `services/api/internal/content/content.go`, `content_test.go`. Create `services/api/internal/content/evidence.go`, `states.go`, `evidence_test.go`, `states_test.go`.
 
@@ -189,7 +189,7 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–3, **B** Tasks
 
 ### Task 3: Revision workflow service
 
-**Model:** Sonnet 5.5, `high` (approval rules, concurrency, a pattern the code does not have yet).
+**Model:** Sonnet 5.6, `high` (approval rules, concurrency, a pattern the code does not have yet).
 
 **Files:** Create `services/api/internal/content/workflow.go`, `workflow_integration_test.go`, `services/api/internal/tenancy/approver.go`, `approver_integration_test.go`. Modify `services/api/internal/content/drafts.go` (offers in `CreateDraft` and `SaveDraft`, the `changes_requested` path), `queries.sql`, `store/` (regenerate), `services/api/internal/catalog/items.go` (`SaveItemDraft` passes entries for `ValidateOffers`, handles `revision_locked`), `services/api/internal/audit/events.go`, doc 04 §4 item 7 and §7 invariant 7 ("never the editor" applies to on-behalf and external approvals; D-109's own edit), §5.1 (design note 5); doc 02 §4.4, FR-6.2, FR-6.7; doc 03 §7 (the D-109 exception); doc 09 §4.5, §4.6 (`approval.recorded` fields; `review.changes_requested.review_request_id` null outside a request).
 
@@ -222,7 +222,7 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–3, **B** Tasks
 
 ### Task 4: Revision workflow endpoints, capability and menu read
 
-**Model:** Sonnet 5.5, `high` (permissions in both route groups, a new capability).
+**Model:** Sonnet 5.6, `high` (permissions in both route groups, a new capability).
 
 **Files:** Create `services/api/internal/content/handlers.go`, `handlers_test.go`. Modify `services/api/internal/authz/capabilities.go`, `roles.go`, `authz_test.go` (permission suite rows), `services/api/internal/catalog/handlers.go` (`save_and_approve`, offers in `contentRequest`, the menu read of design note 11), `catalog.go`, `services/api/internal/httpserver/server.go`, `services/api/openapi/openapi.yaml`, `packages/api-client/src/schema.d.ts` (`pnpm api-client:generate`), doc 04 §6.1 (new row "Approve their own edit without a separate approval; dietary and allergen data with evidence (D-101 (h), D-109)": Platform Owner ✓, Menuly Admin ✗, Photographer ✗, Support ✗; the mapping paragraph's "the Platform Owner's three" becomes four), doc 03 routes table ("Content", "Catalog").
 
@@ -236,7 +236,7 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–3, **B** Tasks
 
 ### Task 5: Review requests
 
-**Model:** Sonnet 5.5, `high` (cross-restaurant read, batch decisions, concurrency).
+**Model:** Sonnet 5.6, `high` (cross-restaurant read, batch decisions, concurrency).
 
 **Files:** Create `services/api/internal/content/reviews.go`, `reviews_integration_test.go`, `reviews_handlers_test.go`. Modify `content/queries.sql`, `store/`, `workflow.go` (`decideTargets`), `handlers.go`, `httpserver/server.go`, `openapi.yaml`, `schema.d.ts`, `audit/events.go`, doc 09 §4.6 (`review_request.assignee_changed {from, to}`; `review_request.closed` with `state` `cancelled`; `review.changes_requested` from the batch path), doc 03 routes table.
 
@@ -253,7 +253,7 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–3, **B** Tasks
 
 ### Task 6: Review emails
 
-**Model:** Sonnet 5.5, `medium` (follows the auth email job).
+**Model:** Sonnet 5.6, `medium` (follows the auth email job).
 
 **Files:** Create `services/api/internal/notify/review_job.go`, `review_job_test.go`, `templates/review_requested.txt`, `templates/changes_requested.txt`. Modify `notify/templates.go` (template data gains `RestaurantName`, `Count`), `notify/queries.sql`, `store/`, the worker registration in `services/api/cmd/menuly`, `httpserver/server.go` (the `content.Notifier` implementation that enqueues), `audit/events.go` (`email.sent.template` enum gains `review_requested`, `changes_requested`), doc 09 §4.4 (the same enum), doc 03 jobs table (`notify.review_email`, `notify.changes_requested_email`).
 
@@ -267,7 +267,7 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1–3, **B** Tasks
 
 ### Task 7: Item form: offers and approval actions
 
-**Model:** Sonnet 5.5, `medium` (screens like T7's; the evidence fields are shared with Task 8).
+**Model:** Sonnet 5.6, `medium` (screens like T7's; the evidence fields are shared with Task 8).
 
 **Files:** Create `packages/menu-editor/src/OfferEditor.tsx`, `RevisionActions.tsx`, `offers.test.tsx`, `actions.test.tsx`. Modify `ItemForm.tsx`, `MenuScreen.tsx` (status per item: Draft, In internal review, Awaiting approval, Changes requested, Approved), `access.ts` (actions `approve`, `own_approve`, `on_behalf`, `external`, `review`, `dietary`), `menuApi.ts`, `fixtures.tsx`, `packages/i18n/src/en.ts`, `kn.ts`. Create `packages/approvals/` (package skeleton like `packages/menu-editor`) with `EvidenceFields.tsx`, `evidence.test.tsx`, exported for Tasks 7–9.
 
@@ -283,7 +283,7 @@ Behaviour: a `draft` or no open revision shows the form with "Save as Draft", "S
 
 ### Task 8: Review screens in the restaurant dashboard
 
-**Model:** Sonnet 5.5, `medium`.
+**Model:** Sonnet 5.6, `medium`.
 
 **Files:** Create `packages/approvals/src/{ReviewScreen,RevisionDiff,ReviewList,approvalsApi}.tsx`, `review.test.tsx`; `apps/restaurant-dashboard/src/ReviewRoutes.tsx`. Modify `apps/restaurant-dashboard/src/routes.tsx` (`/r/:rid/reviews`, `/r/:rid/reviews/:id`, capability `content.approve`, nav key `reviews.title`), `RestaurantHome.tsx` (link with the pending count), `routes.test.tsx`, i18n.
 
@@ -299,7 +299,7 @@ Behaviour: each pending item shows its changes against the approved content (or 
 
 ### Task 9: Review queue and request builder in the admin dashboard
 
-**Model:** Sonnet 5.5, `medium`.
+**Model:** Sonnet 5.6, `medium`.
 
 **Files:** Create `apps/admin-dashboard/src/reviews/{Queue,RequestBuilder,ReviewRoutes}.tsx`, `reviews.test.tsx`. Modify `apps/admin-dashboard/src/routes.tsx` (`/reviews` with capability `content.review`; `/restaurants/:rid/reviews/new`, `/restaurants/:rid/reviews/:id` with `review.request.send`), `restaurants/Detail.tsx` (link to the restaurant's requests), i18n.
 
@@ -313,7 +313,7 @@ Behaviour: the queue filters by assignee (Me, Unassigned, Everyone) and state (O
 
 ### Task 10: Approval journeys and documents
 
-**Model:** Sonnet 5.5, `medium`.
+**Model:** Sonnet 5.6, `medium`.
 
 **Files:** Create `e2e/journeys/approval.spec.ts`. Modify `e2e/lib/db.ts` (helpers to read approvals), `menu-entry.spec.ts` if the new buttons need it; doc 02 E6 (FR-6.5 channels and capacities as built, FR-4.15 offers; FR-6.2, FR-6.7 and §4.4 are Task 3's), doc 04 §2 ("External approval", "Approval": evidence fields), doc 06 row T8 status line (at the close).
 
