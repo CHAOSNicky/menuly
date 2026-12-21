@@ -149,8 +149,10 @@ SET state = 'approved', checked_by = coalesce(checked_by, @approver), checked_at
 WHERE restaurant_id = @restaurant_id AND id = @id;
 
 -- name: InsertTranslationApproval :exec
-INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at, channel, recorded_at)
-VALUES (@id, @restaurant_id, @target_type, @target_id, @target_content_sha256, @approver_user_id, @approver_capacity, @now, @channel, @now);
+INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at, channel,
+                       recorded_by_user_id, recorded_at, evidence_method, evidence_agreed_by_user_id, evidence_agreed_at, evidence_note, review_target_id)
+VALUES (@id, @restaurant_id, @target_type, @target_id, @target_content_sha256, @approver_user_id, @approver_capacity, @approved_at, @channel,
+        @recorded_by_user_id, @now, @evidence_method, @evidence_agreed_by_user_id, @evidence_agreed_at, @evidence_note, @review_target_id);
 
 -- name: TranslationsOfOtherSource :many
 -- The rows of a subject that an English change moves (every language): the
@@ -173,3 +175,31 @@ ORDER BY id;
 
 -- name: ApprovedTranslations :many
 SELECT * FROM translations WHERE restaurant_id = @restaurant_id AND state = 'approved' ORDER BY id;
+
+-- name: LockTranslationByID :one
+SELECT * FROM translations WHERE restaurant_id = @restaurant_id AND id = @id FOR UPDATE;
+
+-- name: TranslationRows :many
+-- Rows of any language, in no order.
+SELECT * FROM translations WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
+
+-- name: LockTranslationRows :many
+SELECT * FROM translations WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[])
+ORDER BY id
+FOR UPDATE;
+
+-- name: MarkSent :exec
+-- submitted_at is the first send: the text never changes after it.
+UPDATE translations
+SET state = 'awaiting_approval', submitted_at = coalesce(submitted_at, @now), updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: MarkChangesRequested :exec
+UPDATE translations
+SET state = 'changes_requested', review_comment = @comment::text, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: LiveOfSubjects :many
+-- The approved and outdated rows of one language.
+SELECT * FROM translations
+WHERE restaurant_id = @restaurant_id AND locale = @locale AND state IN ('approved','outdated') AND subject_key = ANY(@subject_keys::text[]);

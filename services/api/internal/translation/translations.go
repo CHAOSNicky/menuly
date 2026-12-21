@@ -48,10 +48,13 @@ var (
 	errTranslationState   = apperr.New(apperr.Conflict, "translation_state", "The translation is not in a state that allows this.")
 	errTranslationOpen    = apperr.New(apperr.Conflict, "translation_open", "A newer translation is in progress; finish or discard it first.")
 	errLanguageNotMenuly  = apperr.New(apperr.Conflict, "language_not_menuly", "The restaurant approves this language.")
-	errLanguageNotOwn     = apperr.New(apperr.Conflict, "language_not_restaurant", "Menuly approves this language.")
 	errNotOwnEdit         = apperr.New(apperr.Conflict, "not_own_edit", "Only the Platform Owner's own translation, with no other editor, is approved this way.")
 	errApproveCapability  = apperr.New(apperr.Forbidden, "forbidden_capability", "You may not approve translations.")
 )
+
+// ErrLanguageNotRestaurant refuses what only a language the restaurant approves
+// allows.
+var ErrLanguageNotRestaurant = apperr.New(apperr.Conflict, "language_not_restaurant", "Menuly approves this language.")
 
 // StaleSave is a save over a version of the open translation that is no longer
 // current. It is an ErrVersionConflict.
@@ -594,49 +597,92 @@ func Discard(ctx context.Context, tx pgx.Tx, rid, _ uuid.UUID, locale string, li
 	return nil
 }
 
-// approval is one approval of a translation row.
-type approval struct {
-	Row               store.Translation
-	By                uuid.UUID
-	Capacity, Channel string
-	At                time.Time
+// Evidence says how and when an approval given outside the app, or one given on
+// the restaurant's behalf, was agreed (D-108). The caller has validated it.
+type Evidence struct {
+	Method   string
+	AgreedBy uuid.UUID
+	AgreedAt time.Time
+	Note     string
 }
 
-// approveRow makes in.Row the live translation of its subject: it supersedes
-// the earlier one, approves the row, inserts the approval and records
+// ApproveInput is one approval of the translation ID, of the text with hash
+// SHA256. ReviewTarget, ReviewRequest and SentAt name the review request that
+// asked, when one did.
+type ApproveInput struct {
+	ID                          uuid.UUID
+	SHA256                      [32]byte
+	Approver                    uuid.UUID
+	Capacity, Channel           string
+	RecordedBy                  *uuid.UUID
+	ApprovedAt                  time.Time
+	Evidence                    *Evidence
+	ReviewTarget, ReviewRequest *uuid.UUID
+	SentAt                      *time.Time
+}
+
+// approveRow makes row the live translation of its subject: it supersedes the
+// earlier one, approves the row, inserts the approval and records
 // approval.recorded and translation.state_changed. It returns the approval's ID.
-func approveRow(ctx context.Context, tx pgx.Tx, rid uuid.UUID, in approval) (uuid.UUID, error) {
-	q, row := store.New(tx), in.Row
+func approveRow(ctx context.Context, tx pgx.Tx, row store.Translation, in ApproveInput, now time.Time) (uuid.UUID, error) {
+	q, rid := store.New(tx), row.RestaurantID
 	live, err := q.LiveTranslation(ctx, store.LiveTranslationParams{RestaurantID: rid, SubjectType: row.SubjectType, SubjectKey: row.SubjectKey.String, Locale: row.Locale})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
 		return uuid.Nil, fmt.Errorf("load the live translation: %w", err)
 	default:
-		if err := move(ctx, tx, live, StateSuperseded, in.At); err != nil {
+		if err := move(ctx, tx, live, StateSuperseded, now); err != nil {
 			return uuid.Nil, err
 		}
 	}
-	if err := q.MarkApproved(ctx, store.MarkApprovedParams{RestaurantID: rid, ID: row.ID, Approver: nullID(&in.By), Now: stamp(in.At)}); err != nil {
+	if err := q.MarkApproved(ctx, store.MarkApprovedParams{RestaurantID: rid, ID: row.ID, Approver: nullID(&in.Approver), Now: stamp(now)}); err != nil {
 		return uuid.Nil, fmt.Errorf("approve the translation: %w", err)
 	}
-	target := "text_translation"
-	if row.SubjectType == SubjectItem {
-		target = "item_translation"
-	}
+	target := targetType(row.SubjectType)
 	id := ids.New()
-	if err := q.InsertTranslationApproval(ctx, store.InsertTranslationApprovalParams{ID: id, RestaurantID: rid, TargetType: target, TargetID: row.ID,
-		TargetContentSha256: row.ContentSha256, ApproverUserID: in.By, ApproverCapacity: in.Capacity, Channel: in.Channel, Now: stamp(in.At)}); err != nil {
+	p := store.InsertTranslationApprovalParams{ID: id, RestaurantID: rid, TargetType: target, TargetID: row.ID, TargetContentSha256: row.ContentSha256,
+		ApproverUserID: in.Approver, ApproverCapacity: in.Capacity, ApprovedAt: stamp(in.ApprovedAt), Channel: in.Channel,
+		RecordedByUserID: nullID(in.RecordedBy), Now: stamp(now), ReviewTargetID: nullID(in.ReviewTarget)}
+	var recorder, method, agreedBy, request, seconds any
+	if in.RecordedBy != nil {
+		recorder = in.RecordedBy.String()
+	}
+	if e := in.Evidence; e != nil {
+		p.EvidenceMethod, p.EvidenceNote, p.EvidenceAgreedAt = text(e.Method), text(e.Note), stamp(e.AgreedAt)
+		p.EvidenceAgreedByUserID = nullID(&e.AgreedBy)
+		method, agreedBy = e.Method, e.AgreedBy.String()
+	}
+	if in.ReviewRequest != nil {
+		request = in.ReviewRequest.String()
+	}
+	if in.SentAt != nil {
+		seconds = int64(now.Sub(*in.SentAt).Seconds())
+	}
+	if err := q.InsertTranslationApproval(ctx, p); err != nil {
 		return uuid.Nil, fmt.Errorf("insert approval: %w", err)
 	}
 	if _, err := audit.Record(ctx, tx, audit.Event{Name: "approval.recorded", RestaurantID: rid, TargetType: "translation", TargetID: row.ID, Payload: map[string]any{
 		"approval_id": id.String(), "target_type": target, "target_id": row.ID.String(), "target_content_sha256": hex.EncodeToString(row.ContentSha256),
-		"approver_user_id": in.By.String(), "approver_capacity": in.Capacity, "channel": in.Channel, "approved_at": in.At.UTC().Format(time.RFC3339),
-		"recorded_by_user_id": nil, "evidence_asset_id": nil, "evidence_method": nil, "agreed_by_user_id": nil,
-		"review_request_id": nil, "seconds_since_sent": nil}}); err != nil {
+		"approver_user_id": in.Approver.String(), "approver_capacity": in.Capacity, "channel": in.Channel, "approved_at": in.ApprovedAt.UTC().Format(time.RFC3339),
+		"recorded_by_user_id": recorder, "evidence_asset_id": nil, "evidence_method": method, "agreed_by_user_id": agreedBy,
+		"review_request_id": request, "seconds_since_sent": seconds}}); err != nil {
 		return uuid.Nil, err
 	}
 	return id, record(ctx, tx, "translation.state_changed", row, row.State, StateApproved)
+}
+
+// targetType is the type of an approval or review target of a translation.
+func targetType(subject string) string {
+	if subject == SubjectItem {
+		return "item_translation"
+	}
+	return "text_translation"
+}
+
+// ownApproval is an approval given in the app by the person signed in.
+func ownApproval(row store.Translation, by uuid.UUID, capacity, channel string, now time.Time) ApproveInput {
+	return ApproveInput{ID: row.ID, SHA256: Hash(row.ContentSha256), Approver: by, Capacity: capacity, Channel: channel, ApprovedAt: now}
 }
 
 // ApproveMenuly approves complete drafts and checked rows of a language that
@@ -657,7 +703,7 @@ func ApproveMenuly(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale str
 		if err := b.seenIn(i, list[i]); err != nil {
 			return err
 		}
-		if _, err := approveRow(ctx, tx, rid, approval{Row: row, By: by, Capacity: capacityMenulyLanguage, Channel: channelReview, At: now}); err != nil {
+		if _, err := approveRow(ctx, tx, row, ownApproval(row, by, capacityMenulyLanguage, channelReview, now), now); err != nil {
 			return err
 		}
 	}
@@ -673,7 +719,7 @@ func ApproveOwn(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale string
 		return err
 	}
 	if approver != ApproverRestaurant {
-		return errLanguageNotOwn
+		return ErrLanguageNotRestaurant
 	}
 	b, err := lockBatch(ctx, store.New(tx), rid, locale, list, withEnglish)
 	if err != nil {
@@ -686,7 +732,7 @@ func ApproveOwn(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale string
 		if !slices.Equal(row.Editors, []uuid.UUID{by}) {
 			return errNotOwnEdit
 		}
-		if _, err := approveRow(ctx, tx, rid, approval{Row: row, By: by, Capacity: capacityOwnEdit, Channel: channelSaveAndApprove, At: now}); err != nil {
+		if _, err := approveRow(ctx, tx, row, ownApproval(row, by, capacityOwnEdit, channelSaveAndApprove, now), now); err != nil {
 			return err
 		}
 	}
@@ -757,7 +803,7 @@ func Confirm(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale string, l
 		if approver != ApproverMenuly {
 			continue
 		}
-		if _, err := approveRow(ctx, tx, rid, approval{Row: copied, By: by, Capacity: capacityMenulyLanguage, Channel: channelReview, At: now}); err != nil {
+		if _, err := approveRow(ctx, tx, copied, ownApproval(copied, by, capacityMenulyLanguage, channelReview, now), now); err != nil {
 			return err
 		}
 	}

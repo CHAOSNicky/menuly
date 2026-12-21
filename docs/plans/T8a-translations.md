@@ -397,12 +397,13 @@ Behaviour: an entry shows the English and the proposed text; when a translation 
 | 2. Translation rules | Done: `go test -race`, 15 s fuzz, `make check` | `65d372f` |
 | 3. Language selection | Done: translation, audit, authz and httpserver tests, `make check` | `1ea5602` |
 | 4. Draft, check, Menuly approval, sheet | Done: `go test -race` on `translation` (the reorder test failed with a deadlock under the earlier `MoveItem` lock order), `make check` with the database | `c692678` |
-| 5. Outdated translations, publishable | Done: `go test -race` on `translation`, `content`, `catalog`, `audit`, `make check` with the database | this commit |
+| 5. Outdated translations, publishable | Done: `go test -race` on `translation`, `content`, `catalog`, `audit`, `make check` with the database | `b2da470` |
+| 6. Translation review requests | Done: `go test -race` on `content`, `make check` with the database | this commit |
 
 ## Handoff
 
 - **Goal:** T8a translations (doc 06 row T8a).
-- **Status:** build round A done: Task 1 (`ec327fb`), Task 2 (`65d372f`), Task 3 (`1ea5602`). Round B: Tasks 4 and 5 done. Tasks 6 to 12 not started.
+- **Status:** build round A done: Task 1 (`ec327fb`), Task 2 (`65d372f`), Task 3 (`1ea5602`). Round B: Tasks 4 to 6 done. Tasks 7 to 12 not started. The founder approved all remaining T8a work in one session, without questions.
 - **Files changed:** migration `00014_translations.sql`; package `internal/translation` (rules, language selection, handlers, queries, store); `audit/events.go`, `httpserver/server.go`, `openapi.yaml`, `sqlc.yaml`, regenerated stores and `schema.d.ts`; tests in `translation`, `audit`, `authz`, `catalog`; docs 03, 04, 05, 07.
 - **Decisions made (implementation, within the plan):**
   - An item translation names a `source_revision_id`; the other subjects have none.
@@ -412,6 +413,7 @@ Behaviour: an entry shows the English and the proposed text; when a translation 
   - A batch also locks the menu row (a category reorder locks categories in another order) and the categories its items are in.
   - A translation in a state that does not allow the action is 409 `translation_state`. Batch routes answer 204.
   - The sheet's reader is `LoadSheet` (`Sheet` is its type).
+  - `translation.Lock` takes a decision's locks before anything is written; `translation.Approve` also reads the current English of its one row (409 `source_changed`).
 - **Questions for the founder:** none.
 - **Commands and tests run:** `make check` with `MENULY_TEST_DATABASE_URL` after Tasks 1 to 4: pass. `make migrate` and `make rlscheck` on a fresh database after Task 1: pass (no migration change since). `go test -race` on `translation`, 15 s fuzz of `FuzzValidate`: pass. Journeys: not run (Task 12). CI: not run (it runs on a pull request).
 - **Review results:** not run; the review phase comes after Task 12.

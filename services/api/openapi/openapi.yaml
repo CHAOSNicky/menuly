@@ -3553,6 +3553,7 @@ paths:
       operationId: getReviewRequest
       summary: Read a review request with its targets
       description: |
+        A request with a `locale` holds `translations` instead of `targets` and also needs `translation.approve` (403 without it).
         Each target carries the revision's content and `content_sha256` (the hash a decision names), the item's approved content or `null`, the fields that differ (`changed_fields`) and the item's price entries, which the offers refer to. The first open by a user with `content.approve` sets `first_viewed_at`. A draft, a cancelled or another restaurant's request is 404.
         Needs `content.approve`.
       tags: [content]
@@ -3579,7 +3580,7 @@ paths:
       operationId: postReviewRequestDecisions
       summary: Decide targets of a review request
       description: |
-        The Owner or a Manager approves or sends back targets of a sent request; every decision names the hash they saw. All the decisions are applied or none. A decision is 409 `content_changed` for another hash than the target's, `target_decided` for a target decided meanwhile, `review_closed` for a request that is not sent (a cancelled one), `revision_state`, `own_edit` or 403 `forbidden_capability` as the same decision on the revision (approving content that sets or changes `jain_friendly` or `vegan` needs `content.dietary_attributes.set`). The request closes when no target is pending. Evidence is never given by a restaurant user (422 `evidence_not_allowed`). The editors of a revision sent back are emailed.
+        The Owner or a Manager approves or sends back targets of a sent request; a request with a `locale` also needs `translation.approve`. Every decision names the hash they saw. All the decisions are applied or none. A decision is 409 `content_changed` for another hash than the target's, `target_decided` for a target decided meanwhile, `review_closed` for a request that is not sent (a cancelled one), `revision_state`, `own_edit` or 403 `forbidden_capability` as the same decision on the revision (approving content that sets or changes `jain_friendly` or `vegan` needs `content.dietary_attributes.set`). The request closes when no target is pending. Evidence is never given by a restaurant user (422 `evidence_not_allowed`). The editors of a revision sent back are emailed.
         Needs `content.approve`.
       tags: [content]
       security:
@@ -3806,6 +3807,7 @@ paths:
       operationId: postAdminReviewRequestDecisions
       summary: Decide targets on the restaurant's behalf
       description: |
+        A request with a `locale` also needs `restaurants.translation.approve`, and 409 `own_edit` covers a translation the user wrote.
         As the restaurant's decisions, by the Platform Owner or a Menuly Admin with `evidence` of the restaurant's agreement (one for all the decisions: 422 `evidence_required`, `evidence.*`; capacity `menuly_on_behalf`). 409 `own_edit` for a revision the user edited. Approving content that sets or changes `jain_friendly` or `vegan` also needs `restaurants.dietary_attributes.set`.
         Needs `restaurants.content.approve`.
       tags: [content]
@@ -3819,6 +3821,82 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/ReviewDecisionsRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/ReviewConflict"
+        "422":
+          $ref: "#/components/responses/ReviewValidationFailed"
+  /api/admin/restaurants/{rid}/translations/{locale}/review-requests:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/TranslationLocale"
+    post:
+      operationId: postAdminTranslationReviewRequest
+      summary: Send translations to the restaurant (D-113)
+      description: |
+        Creates and sends one request of one language in one step: 1 to 300 `checked` translations of a language the restaurant approves (409 `language_not_restaurant` otherwise; 422 `translation_ids[i]: translation_not_checked`). Each moves to `awaiting_approval`; the Owner and every active Manager are emailed. A request of translations has no draft state; its title and targets never change.
+        Needs `review.request.send`.
+      tags: [content]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TranslationReviewCreateRequest"
+      responses:
+        "201":
+          description: The sent request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRequestSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/ReviewConflict"
+        "422":
+          $ref: "#/components/responses/ReviewValidationFailed"
+  /api/admin/restaurants/{rid}/review-requests/{id}/external-approvals:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ReviewRequestID"
+    post:
+      operationId: postAdminReviewRequestExternalApprovals
+      summary: Record translations approved outside the app
+      description: |
+        An Owner or Manager approved translations of a sent request outside the app (D-12, D-110): they are the approver (422 `approver_user_id: approver_invalid`), the approval time is `evidence.agreed_at`, and the employee who records it never wrote one of the translations (409 `own_edit`). It approves only. All or none. A request of item revisions is 404.
+        Needs `content.external_approval.record`.
+      tags: [content]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExternalTranslationsRequest"
       responses:
         "204":
           description: Done.
@@ -4523,7 +4601,8 @@ components:
         decision on a request that is not sent; `target_not_open`: a target was
         decided, withdrawn or archived before the send or the decision; `target_in_open_review`: a target is
         a pending target of another sent request; `target_decided`: a decided
-        target; the other codes are those of a decision on a revision
+        target; `source_changed`, `translation_state`, `language_not_restaurant`: as for a translation
+        (`TranslationConflict`); the other codes are those of a decision on a revision
         (`RevisionConflict`).
       content:
         application/problem+json:
@@ -4532,7 +4611,8 @@ components:
               - $ref: "#/components/schemas/Problem"
               - properties:
                   code:
-                    enum: [version_conflict, review_state, review_closed, target_not_open, target_in_open_review, target_decided, revision_state, content_changed, own_edit, in_open_review]
+                    enum: [version_conflict, review_state, review_closed, target_not_open, target_in_open_review, target_decided, revision_state, content_changed, own_edit, in_open_review,
+                      source_changed, translation_state, language_not_restaurant]
     ReviewValidationFailed:
       description: |
         `validation`: `errors` names the fields. `title` (`title_required`,
@@ -4542,8 +4622,12 @@ components:
         `decisions` (`decisions_required`, `too_many_decisions`),
         `decisions[i].target_id` (`target_unknown`, `target_duplicate`),
         `decisions[i].decision` (`decision_invalid`), `decisions[i].comment`
-        (`comment_required`, `comment_invalid`, `comment_not_allowed`); evidence
-        and approver errors as in `RevisionValidationFailed`.
+        (`comment_required`, `comment_invalid`, `comment_not_allowed`);
+        `translation_ids` (`translations_required`, `too_many_translations`),
+        `translation_ids[i]` (`translation_duplicate`,
+        `translation_not_checked`); the `translations[i]` of a recorded approval as
+        `decisions[i]`; evidence and approver errors as in
+        `RevisionValidationFailed`.
       content:
         application/problem+json:
           schema:
@@ -5757,7 +5841,7 @@ components:
     ReviewRequestSummary:
       type: object
       additionalProperties: false
-      required: [id, title, state, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count]
+      required: [id, title, state, locale, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count]
       properties:
         id:
           type: string
@@ -5767,6 +5851,10 @@ components:
         state:
           type: string
           enum: [draft, sent_to_owner, completed, partially_completed, cancelled]
+        locale:
+          type: [string, "null"]
+          enum: [kn, hi, ta, null]
+          description: The language of a request of translations; `null` for a request of item revisions.
         assigned_to:
           type: [string, "null"]
           format: uuid
@@ -5872,7 +5960,7 @@ components:
     ReviewRequest:
       type: object
       additionalProperties: false
-      required: [id, title, state, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count, targets]
+      required: [id, title, state, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count, locale, targets, translations]
       properties:
         id:
           type: string
@@ -5882,6 +5970,10 @@ components:
         state:
           type: string
           enum: [draft, sent_to_owner, completed, partially_completed, cancelled]
+        locale:
+          type: [string, "null"]
+          enum: [kn, hi, ta, null]
+          description: The language of a request of translations; `null` for a request of item revisions.
         assigned_to:
           type: [string, "null"]
           format: uuid
@@ -5911,12 +6003,93 @@ components:
           type: integer
         targets:
           type: array
+          description: The item revisions; empty for a request of translations.
           items:
             $ref: "#/components/schemas/ReviewTarget"
+        translations:
+          type: array
+          description: The translations of a request with a `locale`; empty otherwise.
+          items:
+            $ref: "#/components/schemas/ReviewTranslation"
+    ReviewTranslation:
+      type: object
+      additionalProperties: false
+      required: [target_id, decision, comment, decided_at, subject_type, source, live, text, content_sha256]
+      properties:
+        target_id:
+          type: string
+          format: uuid
+          description: What a decision names.
+        decision:
+          type: string
+          enum: [pending, approved, changes_requested, item_archived, source_changed]
+          description: "`item_archived`, `source_changed`: set aside while the request was sent, because the item was archived or its English changed."
+        comment:
+          type: [string, "null"]
+        decided_at:
+          type: [string, "null"]
+          format: date-time
+        subject_type:
+          type: string
+          enum: [item, category_name, price_label_custom]
+        source:
+          $ref: "#/components/schemas/TranslationText"
+          description: The current English; empty for an archived subject.
+        live:
+          anyOf:
+            - $ref: "#/components/schemas/TranslationText"
+            - type: "null"
+          description: The approved translation this one would replace.
+        text:
+          $ref: "#/components/schemas/TranslationText"
+        content_sha256:
+          $ref: "#/components/schemas/TranslationHash"
+    TranslationReviewCreateRequest:
+      type: object
+      additionalProperties: false
+      required: [title, translation_ids]
+      properties:
+        title:
+          type: string
+          description: Trimmed, 1 to 100 characters of plain text.
+        assigned_to:
+          type: [string, "null"]
+          format: uuid
+        translation_ids:
+          type: array
+          maxItems: 301
+          description: 1 to 300 (the schema allows 301 so that 301 gets the 422 `too_many_translations` answer, not a 400).
+          items:
+            type: string
+            format: uuid
+    ExternalTranslationsRequest:
+      type: object
+      additionalProperties: false
+      required: [approver_user_id, evidence, translations]
+      properties:
+        approver_user_id:
+          type: string
+          format: uuid
+          description: The Owner or Manager who agreed; `evidence` names nobody else.
+        evidence:
+          $ref: "#/components/schemas/Evidence"
+        translations:
+          type: array
+          maxItems: 301
+          items:
+            type: object
+            additionalProperties: false
+            required: [target_id, content_sha256]
+            properties:
+              target_id:
+                type: string
+                format: uuid
+              content_sha256:
+                $ref: "#/components/schemas/TranslationHash"
     ReviewQueueRow:
       type: object
       additionalProperties: false
-      required: [id, title, state, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count, restaurant_id, restaurant_name, assignee_name]
+      required: [id, title, state, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count, locale, restaurant_id, restaurant_name, assignee_name]
       properties:
         id:
           type: string
@@ -5926,6 +6099,10 @@ components:
         state:
           type: string
           enum: [draft, sent_to_owner, completed, partially_completed, cancelled]
+        locale:
+          type: [string, "null"]
+          enum: [kn, hi, ta, null]
+          description: The language of a request of translations; `null` for a request of item revisions.
         assigned_to:
           type: [string, "null"]
           format: uuid

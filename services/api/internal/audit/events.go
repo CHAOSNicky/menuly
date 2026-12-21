@@ -644,7 +644,7 @@ var definitions = []Definition{
 }`,
 	},
 	{
-		// doc 09 §4.6: changes were requested on an item revision. Outside a
+		// doc 09 §4.6: changes were requested on an item revision or a translation. Outside a
 		// review request review_request_id and seconds_since_sent are null. A
 		// decision on the restaurant's behalf (on_behalf) names how the
 		// restaurant asked (evidence_method) and who (agreed_by_user_id); the
@@ -656,7 +656,7 @@ var definitions = []Definition{
   "required": ["review_request_id", "target_type", "target_id", "seconds_since_sent", "on_behalf", "evidence_method", "agreed_by_user_id"],
   "properties": {
     "review_request_id": {"type": ["string", "null"], "format": "uuid"},
-    "target_type": {"enum": ["item_revision"]},
+    "target_type": {"enum": ["item_revision", "item_translation", "text_translation"]},
     "target_id": {"type": "string", "format": "uuid"},
     "seconds_since_sent": {"type": ["integer", "null"], "minimum": 0},
     "on_behalf": {"type": "boolean"},

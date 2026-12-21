@@ -364,17 +364,23 @@ func decideTargets(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, decision 
 	default:
 		return nil, fmt.Errorf("content: revision %s is a pending target of %d sent review requests", rev, len(decided))
 	}
-	apply := store.ApplyTargetDecisionParams{RestaurantID: rid, ID: decided[0].ReviewRequestID, Now: pgtype.Timestamptz{Time: now, Valid: true}}
+	return countDecision(ctx, tx, rid, decided[0].ReviewRequestID, decision, now)
+}
+
+// countDecision moves one decided target out of its request's pending count and
+// closes the request when nothing is pending.
+func countDecision(ctx context.Context, tx pgx.Tx, rid, request uuid.UUID, decision string, now time.Time) (*sentRequest, error) {
+	apply := store.ApplyTargetDecisionParams{RestaurantID: rid, ID: request, Now: pgtype.Timestamptz{Time: now, Valid: true}}
 	if decision == "approved" {
 		apply.Approved = 1
 	} else {
 		apply.Changes = 1
 	}
-	req, err := q.ApplyTargetDecision(ctx, apply)
+	req, err := store.New(tx).ApplyTargetDecision(ctx, apply)
 	if err != nil {
 		return nil, fmt.Errorf("update review request counts: %w", err)
 	}
-	sent := &sentRequest{ID: decided[0].ReviewRequestID, SentAt: req.SentAt.Time}
+	sent := &sentRequest{ID: request, SentAt: req.SentAt.Time}
 	if req.PendingCount == 0 {
 		if err := closedEvent(ctx, tx, rid, sent.ID, req.State, counts{req.ApprovedCount, req.ChangesRequestedCount, 0, req.ArchivedCount}, &sent.SentAt, now); err != nil {
 			return nil, err

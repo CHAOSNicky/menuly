@@ -281,6 +281,40 @@ func (q *Queries) DecidePendingTargets(ctx context.Context, arg DecidePendingTar
 	return items, nil
 }
 
+const decideTarget = `-- name: DecideTarget :execrows
+UPDATE review_targets
+SET decision = $1, approval_id = $2, comment = $3, decided_at = $4, decided_by = $5
+WHERE restaurant_id = $6 AND review_request_id = $7 AND id = $8 AND decision = 'pending'
+`
+
+type DecideTargetParams struct {
+	Decision        string
+	ApprovalID      uuid.NullUUID
+	Comment         pgtype.Text
+	Now             pgtype.Timestamptz
+	DecidedBy       uuid.NullUUID
+	RestaurantID    uuid.UUID
+	ReviewRequestID uuid.UUID
+	ID              uuid.UUID
+}
+
+func (q *Queries) DecideTarget(ctx context.Context, arg DecideTargetParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decideTarget,
+		arg.Decision,
+		arg.ApprovalID,
+		arg.Comment,
+		arg.Now,
+		arg.DecidedBy,
+		arg.RestaurantID,
+		arg.ReviewRequestID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteReviewTargetsExcept = `-- name: DeleteReviewTargetsExcept :exec
 DELETE FROM review_targets
 WHERE restaurant_id = $1 AND review_request_id = $2 AND NOT (target_id = ANY ($3::uuid[]))
@@ -488,8 +522,8 @@ func (q *Queries) InsertDraft(ctx context.Context, arg InsertDraftParams) (Inser
 
 const insertReview = `-- name: InsertReview :exec
 
-INSERT INTO review_requests (id, restaurant_id, title, created_by, assigned_to, target_count, pending_count)
-VALUES ($1, $2, $3, $4, $5, $6, $6)
+INSERT INTO review_requests (id, restaurant_id, title, created_by, assigned_to, target_count, pending_count, locale)
+VALUES ($1, $2, $3, $4, $5, $6, $6, $7)
 `
 
 type InsertReviewParams struct {
@@ -499,9 +533,11 @@ type InsertReviewParams struct {
 	CreatedBy    uuid.UUID
 	AssignedTo   uuid.NullUUID
 	TargetCount  int32
+	Locale       pgtype.Text
 }
 
 // Review requests (T8 Task 5, design notes 7, 9 and 13).
+// locale is set for a request of one language's translations (D-113).
 func (q *Queries) InsertReview(ctx context.Context, arg InsertReviewParams) error {
 	_, err := q.db.Exec(ctx, insertReview,
 		arg.ID,
@@ -510,6 +546,7 @@ func (q *Queries) InsertReview(ctx context.Context, arg InsertReviewParams) erro
 		arg.CreatedBy,
 		arg.AssignedTo,
 		arg.TargetCount,
+		arg.Locale,
 	)
 	return err
 }
@@ -557,6 +594,32 @@ func (q *Queries) InsertRevisionOffer(ctx context.Context, arg InsertRevisionOff
 		arg.RevisionID,
 		arg.PriceEntryID,
 		arg.OfferAmountPaise,
+	)
+	return err
+}
+
+const insertTranslationTarget = `-- name: InsertTranslationTarget :exec
+INSERT INTO review_targets (id, restaurant_id, review_request_id, target_type, target_id, target_content_sha256)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertTranslationTargetParams struct {
+	ID                  uuid.UUID
+	RestaurantID        uuid.UUID
+	ReviewRequestID     uuid.UUID
+	TargetType          string
+	TargetID            uuid.UUID
+	TargetContentSha256 []byte
+}
+
+func (q *Queries) InsertTranslationTarget(ctx context.Context, arg InsertTranslationTargetParams) error {
+	_, err := q.db.Exec(ctx, insertTranslationTarget,
+		arg.ID,
+		arg.RestaurantID,
+		arg.ReviewRequestID,
+		arg.TargetType,
+		arg.TargetID,
+		arg.TargetContentSha256,
 	)
 	return err
 }
@@ -2054,6 +2117,58 @@ func (q *Queries) TranslationRequestsOf(ctx context.Context, arg TranslationRequ
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const translationTargets = `-- name: TranslationTargets :many
+SELECT id, target_id, target_type, decision, comment, decided_at, decided_by, target_content_sha256
+FROM review_targets
+WHERE restaurant_id = $1 AND review_request_id = $2 AND target_type IN ('item_translation','text_translation')
+ORDER BY id
+`
+
+type TranslationTargetsParams struct {
+	RestaurantID    uuid.UUID
+	ReviewRequestID uuid.UUID
+}
+
+type TranslationTargetsRow struct {
+	ID                  uuid.UUID
+	TargetID            uuid.UUID
+	TargetType          string
+	Decision            string
+	Comment             pgtype.Text
+	DecidedAt           pgtype.Timestamptz
+	DecidedBy           uuid.NullUUID
+	TargetContentSha256 []byte
+}
+
+func (q *Queries) TranslationTargets(ctx context.Context, arg TranslationTargetsParams) ([]TranslationTargetsRow, error) {
+	rows, err := q.db.Query(ctx, translationTargets, arg.RestaurantID, arg.ReviewRequestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TranslationTargetsRow
+	for rows.Next() {
+		var i TranslationTargetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TargetID,
+			&i.TargetType,
+			&i.Decision,
+			&i.Comment,
+			&i.DecidedAt,
+			&i.DecidedBy,
+			&i.TargetContentSha256,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

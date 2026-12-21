@@ -332,20 +332,29 @@ func (q *Queries) InsertTranslation(ctx context.Context, arg InsertTranslationPa
 }
 
 const insertTranslationApproval = `-- name: InsertTranslationApproval :exec
-INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at, channel, recorded_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $8)
+INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at, channel,
+                       recorded_by_user_id, recorded_at, evidence_method, evidence_agreed_by_user_id, evidence_agreed_at, evidence_note, review_target_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+        $10, $11, $12, $13, $14, $15, $16)
 `
 
 type InsertTranslationApprovalParams struct {
-	ID                  uuid.UUID
-	RestaurantID        uuid.UUID
-	TargetType          string
-	TargetID            uuid.UUID
-	TargetContentSha256 []byte
-	ApproverUserID      uuid.UUID
-	ApproverCapacity    string
-	Now                 pgtype.Timestamptz
-	Channel             string
+	ID                     uuid.UUID
+	RestaurantID           uuid.UUID
+	TargetType             string
+	TargetID               uuid.UUID
+	TargetContentSha256    []byte
+	ApproverUserID         uuid.UUID
+	ApproverCapacity       string
+	ApprovedAt             pgtype.Timestamptz
+	Channel                string
+	RecordedByUserID       uuid.NullUUID
+	Now                    pgtype.Timestamptz
+	EvidenceMethod         pgtype.Text
+	EvidenceAgreedByUserID uuid.NullUUID
+	EvidenceAgreedAt       pgtype.Timestamptz
+	EvidenceNote           pgtype.Text
+	ReviewTargetID         uuid.NullUUID
 }
 
 func (q *Queries) InsertTranslationApproval(ctx context.Context, arg InsertTranslationApprovalParams) error {
@@ -357,8 +366,15 @@ func (q *Queries) InsertTranslationApproval(ctx context.Context, arg InsertTrans
 		arg.TargetContentSha256,
 		arg.ApproverUserID,
 		arg.ApproverCapacity,
-		arg.Now,
+		arg.ApprovedAt,
 		arg.Channel,
+		arg.RecordedByUserID,
+		arg.Now,
+		arg.EvidenceMethod,
+		arg.EvidenceAgreedByUserID,
+		arg.EvidenceAgreedAt,
+		arg.EvidenceNote,
+		arg.ReviewTargetID,
 	)
 	return err
 }
@@ -545,6 +561,65 @@ func (q *Queries) LabelsInUse(ctx context.Context, arg LabelsInUseParams) ([]str
 	return items, nil
 }
 
+const liveOfSubjects = `-- name: LiveOfSubjects :many
+SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version FROM translations
+WHERE restaurant_id = $1 AND locale = $2 AND state IN ('approved','outdated') AND subject_key = ANY($3::text[])
+`
+
+type LiveOfSubjectsParams struct {
+	RestaurantID uuid.UUID
+	Locale       string
+	SubjectKeys  []string
+}
+
+// The approved and outdated rows of one language.
+func (q *Queries) LiveOfSubjects(ctx context.Context, arg LiveOfSubjectsParams) ([]Translation, error) {
+	rows, err := q.db.Query(ctx, liveOfSubjects, arg.RestaurantID, arg.Locale, arg.SubjectKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Translation
+	for rows.Next() {
+		var i Translation
+		if err := rows.Scan(
+			&i.ID,
+			&i.RestaurantID,
+			&i.Locale,
+			&i.SubjectType,
+			&i.ItemID,
+			&i.CategoryID,
+			&i.LabelText,
+			&i.SubjectKey,
+			&i.SourceRevisionID,
+			&i.SourceSha256,
+			&i.Name,
+			&i.Description,
+			&i.Ingredients,
+			&i.Portion,
+			&i.Origin,
+			&i.ContentSha256,
+			&i.State,
+			&i.Editors,
+			&i.ReviewComment,
+			&i.CheckedBy,
+			&i.CheckedAt,
+			&i.SubmittedAt,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const liveTranslation = `-- name: LiveTranslation :one
 SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version FROM translations
 WHERE restaurant_id = $1 AND subject_type = $2 AND subject_key = $3::text AND locale = $4
@@ -688,6 +763,107 @@ func (q *Queries) LockMenuForShare(ctx context.Context, restaurantID uuid.UUID) 
 	return items, nil
 }
 
+const lockTranslationByID = `-- name: LockTranslationByID :one
+SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version FROM translations WHERE restaurant_id = $1 AND id = $2 FOR UPDATE
+`
+
+type LockTranslationByIDParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) LockTranslationByID(ctx context.Context, arg LockTranslationByIDParams) (Translation, error) {
+	row := q.db.QueryRow(ctx, lockTranslationByID, arg.RestaurantID, arg.ID)
+	var i Translation
+	err := row.Scan(
+		&i.ID,
+		&i.RestaurantID,
+		&i.Locale,
+		&i.SubjectType,
+		&i.ItemID,
+		&i.CategoryID,
+		&i.LabelText,
+		&i.SubjectKey,
+		&i.SourceRevisionID,
+		&i.SourceSha256,
+		&i.Name,
+		&i.Description,
+		&i.Ingredients,
+		&i.Portion,
+		&i.Origin,
+		&i.ContentSha256,
+		&i.State,
+		&i.Editors,
+		&i.ReviewComment,
+		&i.CheckedBy,
+		&i.CheckedAt,
+		&i.SubmittedAt,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Version,
+	)
+	return i, err
+}
+
+const lockTranslationRows = `-- name: LockTranslationRows :many
+SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version FROM translations WHERE restaurant_id = $1 AND id = ANY($2::uuid[])
+ORDER BY id
+FOR UPDATE
+`
+
+type LockTranslationRowsParams struct {
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+func (q *Queries) LockTranslationRows(ctx context.Context, arg LockTranslationRowsParams) ([]Translation, error) {
+	rows, err := q.db.Query(ctx, lockTranslationRows, arg.RestaurantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Translation
+	for rows.Next() {
+		var i Translation
+		if err := rows.Scan(
+			&i.ID,
+			&i.RestaurantID,
+			&i.Locale,
+			&i.SubjectType,
+			&i.ItemID,
+			&i.CategoryID,
+			&i.LabelText,
+			&i.SubjectKey,
+			&i.SourceRevisionID,
+			&i.SourceSha256,
+			&i.Name,
+			&i.Description,
+			&i.Ingredients,
+			&i.Portion,
+			&i.Origin,
+			&i.ContentSha256,
+			&i.State,
+			&i.Editors,
+			&i.ReviewComment,
+			&i.CheckedBy,
+			&i.CheckedAt,
+			&i.SubmittedAt,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockTranslations = `-- name: LockTranslations :many
 SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version FROM translations
 WHERE restaurant_id = $1 AND locale = $2 AND id = ANY($3::uuid[])
@@ -772,6 +948,29 @@ func (q *Queries) MarkApproved(ctx context.Context, arg MarkApprovedParams) erro
 	return err
 }
 
+const markChangesRequested = `-- name: MarkChangesRequested :exec
+UPDATE translations
+SET state = 'changes_requested', review_comment = $1::text, updated_at = $2, version = version + 1
+WHERE restaurant_id = $3 AND id = $4
+`
+
+type MarkChangesRequestedParams struct {
+	Comment      string
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) MarkChangesRequested(ctx context.Context, arg MarkChangesRequestedParams) error {
+	_, err := q.db.Exec(ctx, markChangesRequested,
+		arg.Comment,
+		arg.Now,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
 const markChecked = `-- name: MarkChecked :exec
 UPDATE translations SET state = 'checked', checked_by = $1, checked_at = $2, updated_at = $2, version = version + 1
 WHERE restaurant_id = $3 AND id = $4
@@ -791,6 +990,24 @@ func (q *Queries) MarkChecked(ctx context.Context, arg MarkCheckedParams) error 
 		arg.RestaurantID,
 		arg.ID,
 	)
+	return err
+}
+
+const markSent = `-- name: MarkSent :exec
+UPDATE translations
+SET state = 'awaiting_approval', submitted_at = coalesce(submitted_at, $1), updated_at = $1, version = version + 1
+WHERE restaurant_id = $2 AND id = $3
+`
+
+type MarkSentParams struct {
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+// submitted_at is the first send: the text never changes after it.
+func (q *Queries) MarkSent(ctx context.Context, arg MarkSentParams) error {
+	_, err := q.db.Exec(ctx, markSent, arg.Now, arg.RestaurantID, arg.ID)
 	return err
 }
 
@@ -1000,6 +1217,63 @@ type SheetTranslationsParams struct {
 
 func (q *Queries) SheetTranslations(ctx context.Context, arg SheetTranslationsParams) ([]Translation, error) {
 	rows, err := q.db.Query(ctx, sheetTranslations, arg.RestaurantID, arg.Locale)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Translation
+	for rows.Next() {
+		var i Translation
+		if err := rows.Scan(
+			&i.ID,
+			&i.RestaurantID,
+			&i.Locale,
+			&i.SubjectType,
+			&i.ItemID,
+			&i.CategoryID,
+			&i.LabelText,
+			&i.SubjectKey,
+			&i.SourceRevisionID,
+			&i.SourceSha256,
+			&i.Name,
+			&i.Description,
+			&i.Ingredients,
+			&i.Portion,
+			&i.Origin,
+			&i.ContentSha256,
+			&i.State,
+			&i.Editors,
+			&i.ReviewComment,
+			&i.CheckedBy,
+			&i.CheckedAt,
+			&i.SubmittedAt,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const translationRows = `-- name: TranslationRows :many
+SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version FROM translations WHERE restaurant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type TranslationRowsParams struct {
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+// Rows of any language, in no order.
+func (q *Queries) TranslationRows(ctx context.Context, arg TranslationRowsParams) ([]Translation, error) {
+	rows, err := q.db.Query(ctx, translationRows, arg.RestaurantID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}

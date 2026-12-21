@@ -144,6 +144,12 @@ func rvRoutes() []rvRoute {
 		{"admin send", http.MethodPost, adm("/{id}/send"), true, "internal_restaurant", authz.ReviewRequestSend, ver, http.StatusNotFound},
 		{"admin cancel", http.MethodPost, adm("/{id}/cancel"), true, "internal_restaurant", authz.ReviewRequestSend, ver, http.StatusNotFound},
 		{"admin decisions", http.MethodPost, adm("/{id}/decisions"), true, "internal_restaurant", authz.RestaurantsContentApprove, decAdmin, http.StatusNotFound},
+		// A language Menuly approves refuses the send; an unknown request is not found.
+		{"admin send translations", http.MethodPost, func(rid, _ uuid.UUID) string { return hxAdmin(rid, "/translations/kn/review-requests") }, true,
+			"internal_restaurant", authz.ReviewRequestSend, map[string]any{"title": "Kannada", "translation_ids": []any{uuid.New()}}, http.StatusConflict},
+		{"admin external translations", http.MethodPost, adm("/{id}/external-approvals"), true, "internal_restaurant", authz.ContentExternalApprovalRecord,
+			map[string]any{"approver_user_id": uuid.New(), "evidence": hxEvidence(nil),
+				"translations": []any{map[string]any{"target_id": uuid.New(), "content_sha256": strings.Repeat("a", 64)}}}, http.StatusNotFound},
 		{"admin queue", http.MethodGet, fixed("/api/admin/review-requests"), true, "internal", authz.ContentReview, nil, http.StatusOK},
 		{"admin assignees", http.MethodGet, fixed("/api/admin/review-assignees"), true, "internal", authz.ReviewRequestSend, nil, http.StatusOK},
 	}
@@ -198,6 +204,7 @@ func TestReviewRoutesPermissionMatrix(t *testing.T) {
 		"admin list": {"platform_owner", "menuly_admin", "support"}, "admin detail": {"platform_owner", "menuly_admin", "support"},
 		"admin create": {"platform_owner", "menuly_admin"}, "admin update": {"platform_owner", "menuly_admin"}, "admin send": {"platform_owner", "menuly_admin"},
 		"admin cancel": {"platform_owner", "menuly_admin"}, "admin decisions": {"platform_owner", "menuly_admin"},
+		"admin send translations": {"platform_owner", "menuly_admin"}, "admin external translations": {"platform_owner", "menuly_admin"},
 		"admin queue": {"platform_owner", "menuly_admin"}, "admin assignees": {"platform_owner", "menuly_admin"},
 	} {
 		for _, r := range rvRoutes() {
@@ -227,7 +234,9 @@ func TestForeignReviewRequestIsNotFound(t *testing.T) {
 	sha := hex(itemSHA)
 	dec := map[string]any{"decisions": []any{map[string]any{"target_id": target, "decision": "approved", "content_sha256": sha}}}
 	for _, route := range rvRoutes() {
-		if route.rule == "internal" || strings.HasSuffix(route.name, "list") || route.name == "admin create" {
+		// The two translation routes name no existing request of B here; a request of B's
+		// translations is covered by TestTranslationRequestIsolation.
+		if route.rule == "internal" || strings.HasSuffix(route.name, "list") || route.name == "admin create" || strings.HasSuffix(route.name, "translations") {
 			continue
 		}
 		cl, b := owner, route.body

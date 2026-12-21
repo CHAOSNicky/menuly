@@ -151,8 +151,9 @@ VALUES (@id, @restaurant_id, 'item_revision', @target_id, @target_content_sha256
 -- Review requests (T8 Task 5, design notes 7, 9 and 13).
 
 -- name: InsertReview :exec
-INSERT INTO review_requests (id, restaurant_id, title, created_by, assigned_to, target_count, pending_count)
-VALUES (@id, @restaurant_id, @title, @created_by, @assigned_to, @target_count, @target_count);
+-- locale is set for a request of one language's translations (D-113).
+INSERT INTO review_requests (id, restaurant_id, title, created_by, assigned_to, target_count, pending_count, locale)
+VALUES (@id, @restaurant_id, @title, @created_by, @assigned_to, @target_count, @target_count, sqlc.narg(locale));
 
 -- name: GetReviewRow :one
 SELECT * FROM review_requests WHERE restaurant_id = @restaurant_id AND id = @id;
@@ -459,3 +460,18 @@ WHERE t.restaurant_id = @restaurant_id AND t.target_type IN ('item_translation',
   AND t.target_id = ANY (@ids::uuid[]) AND t.decision = 'pending'
   AND q.restaurant_id = t.restaurant_id AND q.id = t.review_request_id AND q.state = 'sent_to_owner'
 RETURNING t.review_request_id;
+
+-- name: InsertTranslationTarget :exec
+INSERT INTO review_targets (id, restaurant_id, review_request_id, target_type, target_id, target_content_sha256)
+VALUES (@id, @restaurant_id, @review_request_id, @target_type, @target_id, @target_content_sha256);
+
+-- name: TranslationTargets :many
+SELECT id, target_id, target_type, decision, comment, decided_at, decided_by, target_content_sha256
+FROM review_targets
+WHERE restaurant_id = @restaurant_id AND review_request_id = @review_request_id AND target_type IN ('item_translation','text_translation')
+ORDER BY id;
+
+-- name: DecideTarget :execrows
+UPDATE review_targets
+SET decision = @decision, approval_id = @approval_id, comment = @comment, decided_at = @now, decided_by = @decided_by
+WHERE restaurant_id = @restaurant_id AND review_request_id = @review_request_id AND id = @id AND decision = 'pending';

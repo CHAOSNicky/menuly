@@ -313,6 +313,11 @@ func adminContentRoutes(rs *authz.Routes, h *content.Handlers) {
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/send", send, http.HandlerFunc(h.SendReview))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/cancel", send, http.HandlerFunc(h.CancelReview))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/decisions", rule(authz.RestaurantsContentApprove), http.HandlerFunc(h.DecideReview))
+	// Requests of translations (D-113): sent from the translation sheet; an
+	// approval given outside the app is recorded on the request.
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/translations/{locale}/review-requests", send, http.HandlerFunc(h.SendTranslations))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/external-approvals", rule(authz.ContentExternalApprovalRecord),
+		http.HandlerFunc(h.ExternalTranslations))
 }
 
 // reviewQueueRoutes declares the review routes that span restaurants (T8): the
