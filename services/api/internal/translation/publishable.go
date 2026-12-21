@@ -1,0 +1,55 @@
+package translation
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/chaosnicky/menuly/services/api/internal/translation/store"
+)
+
+// Published is one translation that a publication may freeze.
+type Published struct {
+	ID      uuid.UUID
+	Locale  string
+	Subject Subject
+	Text    Text
+}
+
+// Publishable returns the translations of rid that are approved and written for
+// the current English of a subject that is still on the menu. Anything else
+// shows English (D-18). The state alone is not enough: a release that does not
+// know translations may have changed the English without marking them.
+func Publishable(ctx context.Context, tx pgx.Tx, rid uuid.UUID) ([]Published, error) {
+	q := store.New(tx)
+	current, err := sources(ctx, q, rid)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ApprovedTranslations(ctx, rid)
+	if err != nil {
+		return nil, fmt.Errorf("load the approved translations: %w", err)
+	}
+	var out []Published
+	for _, r := range rows {
+		source, ok := current[subjectKey{r.SubjectType, r.SubjectKey.String}]
+		if !ok || !bytes.Equal(source[:], r.SourceSha256) {
+			continue
+		}
+		out = append(out, Published{ID: r.ID, Locale: r.Locale,
+			Subject: Subject{Type: r.SubjectType, ID: subjectID(r), Label: r.LabelText.String},
+			Text:    itemText(r.Name.String, r.Description, r.Ingredients, r.Portion)})
+	}
+	return out, nil
+}
+
+// subjectID is the item or category of a row, the zero ID for a label.
+func subjectID(r store.Translation) uuid.UUID {
+	if r.ItemID.Valid {
+		return r.ItemID.UUID
+	}
+	return r.CategoryID.UUID
+}

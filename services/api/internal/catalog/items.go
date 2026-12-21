@@ -363,8 +363,16 @@ func (s *Service) SaveAndApprove(ctx context.Context, rid, iid uuid.UUID, a Acto
 	var out content.Draft
 	var approval uuid.UUID
 	err = db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
-		var err error
+		// New English sets the item's waiting translations aside: their requests
+		// are locked before the item (lock order).
+		requests, err := content.LockTranslationRequests(ctx, tx, rid, []uuid.UUID{iid}, nil)
+		if err != nil {
+			return err
+		}
 		if out, err = s.saveInTx(ctx, tx, rid, iid, a, in, c); err != nil {
+			return err
+		}
+		if err := content.CheckTranslationRequests(ctx, tx, rid, []uuid.UUID{iid}, nil, requests); err != nil {
 			return err
 		}
 		approval, err = content.Approve(auditCtx(ctx, a), tx, rid, content.ApproveInput{Revision: out.ID, SHA256: out.SHA256,

@@ -12,6 +12,57 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const approvedTranslations = `-- name: ApprovedTranslations :many
+SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version FROM translations WHERE restaurant_id = $1 AND state = 'approved' ORDER BY id
+`
+
+func (q *Queries) ApprovedTranslations(ctx context.Context, restaurantID uuid.UUID) ([]Translation, error) {
+	rows, err := q.db.Query(ctx, approvedTranslations, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Translation
+	for rows.Next() {
+		var i Translation
+		if err := rows.Scan(
+			&i.ID,
+			&i.RestaurantID,
+			&i.Locale,
+			&i.SubjectType,
+			&i.ItemID,
+			&i.CategoryID,
+			&i.LabelText,
+			&i.SubjectKey,
+			&i.SourceRevisionID,
+			&i.SourceSha256,
+			&i.Name,
+			&i.Description,
+			&i.Ingredients,
+			&i.Portion,
+			&i.Origin,
+			&i.ContentSha256,
+			&i.State,
+			&i.Editors,
+			&i.ReviewComment,
+			&i.CheckedBy,
+			&i.CheckedAt,
+			&i.SubmittedAt,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const approverKind = `-- name: ApproverKind :one
 SELECT approver_kind FROM restaurant_language_approvers WHERE restaurant_id = $1 AND locale = $2
 `
@@ -50,6 +101,38 @@ func (q *Queries) Approvers(ctx context.Context, restaurantID uuid.UUID) ([]Appr
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const awaitingOfSubject = `-- name: AwaitingOfSubject :many
+SELECT id FROM translations
+WHERE restaurant_id = $1 AND subject_type = $2 AND subject_key = $3::text AND state = 'awaiting_approval'
+ORDER BY id
+`
+
+type AwaitingOfSubjectParams struct {
+	RestaurantID uuid.UUID
+	SubjectType  string
+	SubjectKey   string
+}
+
+func (q *Queries) AwaitingOfSubject(ctx context.Context, arg AwaitingOfSubjectParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, awaitingOfSubject, arg.RestaurantID, arg.SubjectType, arg.SubjectKey)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -792,6 +875,23 @@ func (q *Queries) RestaurantForUpdate(ctx context.Context, id uuid.UUID) (uuid.U
 	return id_2, err
 }
 
+const returnTranslationToDraft = `-- name: ReturnTranslationToDraft :exec
+UPDATE translations SET state = 'draft', checked_by = NULL, checked_at = NULL, updated_at = $1, version = version + 1
+WHERE restaurant_id = $2 AND id = $3
+`
+
+type ReturnTranslationToDraftParams struct {
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+// The English changed: the check no longer holds.
+func (q *Queries) ReturnTranslationToDraft(ctx context.Context, arg ReturnTranslationToDraftParams) error {
+	_, err := q.db.Exec(ctx, returnTranslationToDraft, arg.Now, arg.RestaurantID, arg.ID)
+	return err
+}
+
 const saveApprover = `-- name: SaveApprover :exec
 INSERT INTO restaurant_language_approvers (restaurant_id, locale, approver_kind, set_by, set_at)
 VALUES ($1, $2, $3, $4, $5)
@@ -957,6 +1057,75 @@ type TranslationsByIDParams struct {
 
 func (q *Queries) TranslationsByID(ctx context.Context, arg TranslationsByIDParams) ([]Translation, error) {
 	rows, err := q.db.Query(ctx, translationsByID, arg.RestaurantID, arg.Locale, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Translation
+	for rows.Next() {
+		var i Translation
+		if err := rows.Scan(
+			&i.ID,
+			&i.RestaurantID,
+			&i.Locale,
+			&i.SubjectType,
+			&i.ItemID,
+			&i.CategoryID,
+			&i.LabelText,
+			&i.SubjectKey,
+			&i.SourceRevisionID,
+			&i.SourceSha256,
+			&i.Name,
+			&i.Description,
+			&i.Ingredients,
+			&i.Portion,
+			&i.Origin,
+			&i.ContentSha256,
+			&i.State,
+			&i.Editors,
+			&i.ReviewComment,
+			&i.CheckedBy,
+			&i.CheckedAt,
+			&i.SubmittedAt,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const translationsOfOtherSource = `-- name: TranslationsOfOtherSource :many
+SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version FROM translations
+WHERE restaurant_id = $1 AND subject_type = $2 AND subject_key = $3::text
+  AND state IN ('approved','checked','awaiting_approval') AND source_sha256 <> $4
+ORDER BY id
+FOR UPDATE
+`
+
+type TranslationsOfOtherSourceParams struct {
+	RestaurantID uuid.UUID
+	SubjectType  string
+	SubjectKey   string
+	SourceSha256 []byte
+}
+
+// The rows of a subject that an English change moves (every language): the
+// approved, checked and waiting ones written for other words.
+func (q *Queries) TranslationsOfOtherSource(ctx context.Context, arg TranslationsOfOtherSourceParams) ([]Translation, error) {
+	rows, err := q.db.Query(ctx, translationsOfOtherSource,
+		arg.RestaurantID,
+		arg.SubjectType,
+		arg.SubjectKey,
+		arg.SourceSha256,
+	)
 	if err != nil {
 		return nil, err
 	}

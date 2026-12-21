@@ -469,7 +469,7 @@ func closedEvent(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, state string
 }
 
 // LockRequestsOfItem locks, in ID order, the sent review requests that hold a
-// pending target on a revision of the item, and returns their IDs. An archive
+// pending target on a revision or a translation of the item, and returns their IDs. An archive
 // calls it before it locks the item (lock order), then SetAsideTargetsOfItem.
 func LockRequestsOfItem(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID) ([]uuid.UUID, error) {
 	got, err := store.New(tx).LockRequestsOfItem(ctx, store.LockRequestsOfItemParams{RestaurantID: rid, ItemID: item})
@@ -480,7 +480,7 @@ func LockRequestsOfItem(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID) ([]
 }
 
 // SetAsideTargetsOfItem sets aside the pending targets of sent requests on the
-// revisions of an item that is being archived (decision item_archived, the
+// revisions and translations of an item that is being archived (decision item_archived, the
 // founder's decision of 2026-12-20): they leave the request's pending count,
 // and a request with nothing left pending closes (review_request.closed). The
 // caller locked the requests with LockRequestsOfItem, then the item. A request
@@ -492,6 +492,32 @@ func SetAsideTargetsOfItem(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, 
 	if err != nil {
 		return fmt.Errorf("set aside review targets: %w", err)
 	}
+	return countSetAside(ctx, tx, rid, set, locked, now)
+}
+
+// Decision is the decision on one target of a request: Decision is approved or
+// changes_requested, SHA256 the hash of the content the decider saw, Comment the
+// comment of a changes-requested decision.
+type Decision struct {
+	TargetID uuid.UUID
+	Decision string
+	SHA256   [32]byte
+	Comment  string
+}
+
+// ChangesNotice names the editors to email after a decision requested changes
+// on revision Revision: its editors other than the decider.
+type ChangesNotice struct {
+	Revision uuid.UUID
+	Users    []uuid.UUID
+}
+
+// countSetAside counts targets that were just set aside (set names the request
+// of each) out of their requests' pending counts, and closes a request with
+// nothing left pending. A request that was not locked was sent while the caller
+// waited: 409 in_open_review.
+func countSetAside(ctx context.Context, tx pgx.Tx, rid uuid.UUID, set, locked []uuid.UUID, now time.Time) error {
+	q := store.New(tx)
 	byRequest := map[uuid.UUID]int32{}
 	for _, id := range set {
 		if !slices.Contains(locked, id) {
@@ -518,23 +544,6 @@ func SetAsideTargetsOfItem(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, 
 	return nil
 }
 
-// Decision is the decision on one target of a request: Decision is approved or
-// changes_requested, SHA256 the hash of the content the decider saw, Comment the
-// comment of a changes-requested decision.
-type Decision struct {
-	TargetID uuid.UUID
-	Decision string
-	SHA256   [32]byte
-	Comment  string
-}
-
-// ChangesNotice names the editors to email after a decision requested changes
-// on revision Revision: its editors other than the decider.
-type ChangesNotice struct {
-	Revision uuid.UUID
-	Users    []uuid.UUID
-}
-
 // DecideReview applies decisions on pending targets of the sent request id,
 // all or none: any refusal returns its error and the caller rolls the
 // transaction back. Each decision goes through Approve or RequestChanges, so
@@ -551,6 +560,20 @@ type ChangesNotice struct {
 // than the target's is 409 content_changed.
 func DecideReview(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, by Approver, ev *Evidence, decisions []Decision, now time.Time) ([]ChangesNotice, error) {
 	q := store.New(tx)
+	// Approving new English sets translation targets aside, so their requests
+	// are locked with this one, in ID order, before any item.
+	targetIDs := make([]uuid.UUID, len(decisions))
+	for i, d := range decisions {
+		targetIDs[i] = d.TargetID
+	}
+	decided, err := q.ItemsOfTargets(ctx, store.ItemsOfTargetsParams{RestaurantID: rid, ReviewRequestID: id, TargetIds: targetIDs})
+	if err != nil {
+		return nil, fmt.Errorf("find the decided items: %w", err)
+	}
+	requests, err := q.LockDecisionRequests(ctx, store.LockDecisionRequestsParams{RestaurantID: rid, ID: id, Items: decided})
+	if err != nil {
+		return nil, fmt.Errorf("lock review requests: %w", err)
+	}
 	req, err := q.LockReview(ctx, store.LockReviewParams{RestaurantID: rid, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, errReviewNotFound
@@ -628,6 +651,9 @@ func DecideReview(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, by Approver
 	}
 	if len(locked) != len(items) { // an item was archived since the send
 		return nil, errTargetNotOpen
+	}
+	if err := CheckTranslationRequests(ctx, tx, rid, decided, nil, requests); err != nil {
+		return nil, err
 	}
 
 	var notices []ChangesNotice

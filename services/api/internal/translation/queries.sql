@@ -151,3 +151,25 @@ WHERE restaurant_id = @restaurant_id AND id = @id;
 -- name: InsertTranslationApproval :exec
 INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at, channel, recorded_at)
 VALUES (@id, @restaurant_id, @target_type, @target_id, @target_content_sha256, @approver_user_id, @approver_capacity, @now, @channel, @now);
+
+-- name: TranslationsOfOtherSource :many
+-- The rows of a subject that an English change moves (every language): the
+-- approved, checked and waiting ones written for other words.
+SELECT * FROM translations
+WHERE restaurant_id = @restaurant_id AND subject_type = @subject_type AND subject_key = @subject_key::text
+  AND state IN ('approved','checked','awaiting_approval') AND source_sha256 <> @source_sha256
+ORDER BY id
+FOR UPDATE;
+
+-- name: ReturnTranslationToDraft :exec
+-- The English changed: the check no longer holds.
+UPDATE translations SET state = 'draft', checked_by = NULL, checked_at = NULL, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: AwaitingOfSubject :many
+SELECT id FROM translations
+WHERE restaurant_id = @restaurant_id AND subject_type = @subject_type AND subject_key = @subject_key::text AND state = 'awaiting_approval'
+ORDER BY id;
+
+-- name: ApprovedTranslations :many
+SELECT * FROM translations WHERE restaurant_id = @restaurant_id AND state = 'approved' ORDER BY id;

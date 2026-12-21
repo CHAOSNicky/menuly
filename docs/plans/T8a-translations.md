@@ -396,12 +396,13 @@ Behaviour: an entry shows the English and the proposed text; when a translation 
 | 1. Migration and decisions | Done: translation, catalog, content and authz tests, `make migrate`, `make rlscheck`, `make check` | `ec327fb` |
 | 2. Translation rules | Done: `go test -race`, 15 s fuzz, `make check` | `65d372f` |
 | 3. Language selection | Done: translation, audit, authz and httpserver tests, `make check` | `1ea5602` |
-| 4. Draft, check, Menuly approval, sheet | Done: `go test -race` on `translation` (the reorder test failed with a deadlock under the earlier `MoveItem` lock order), `make check` with the database | this commit |
+| 4. Draft, check, Menuly approval, sheet | Done: `go test -race` on `translation` (the reorder test failed with a deadlock under the earlier `MoveItem` lock order), `make check` with the database | `c692678` |
+| 5. Outdated translations, publishable | Done: `go test -race` on `translation`, `content`, `catalog`, `audit`, `make check` with the database | this commit |
 
 ## Handoff
 
 - **Goal:** T8a translations (doc 06 row T8a).
-- **Status:** build round A done: Task 1 (`ec327fb`), Task 2 (`65d372f`), Task 3 (`1ea5602`). Round B: Task 4 done. Tasks 5 to 12 not started.
+- **Status:** build round A done: Task 1 (`ec327fb`), Task 2 (`65d372f`), Task 3 (`1ea5602`). Round B: Tasks 4 and 5 done. Tasks 6 to 12 not started.
 - **Files changed:** migration `00014_translations.sql`; package `internal/translation` (rules, language selection, handlers, queries, store); `audit/events.go`, `httpserver/server.go`, `openapi.yaml`, `sqlc.yaml`, regenerated stores and `schema.d.ts`; tests in `translation`, `audit`, `authz`, `catalog`; docs 03, 04, 05, 07.
 - **Decisions made (implementation, within the plan):**
   - An item translation names a `source_revision_id`; the other subjects have none.

@@ -193,7 +193,7 @@ func (f *migFx) rowsOf(rid uuid.UUID, state string) int {
 func (f *migFx) events(id uuid.UUID) []string {
 	f.t.Helper()
 	rows, err := f.d.Admin.Query(context.Background(),
-		`SELECT event_name || ' ' || coalesce(payload->>'from', '') || '>' || coalesce(payload->>'to', payload->>'approver_capacity')
+		`SELECT event_name || ' ' || coalesce(payload->>'from', '') || '>' || coalesce(payload->>'to', payload->>'approver_capacity', '')
 		 FROM audit_logs WHERE target_id = $1 ORDER BY id`, id)
 	if err != nil {
 		f.t.Fatal(err)

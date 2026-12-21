@@ -868,6 +868,20 @@ var definitions = []Definition{
   }
 }`,
 	},
+	{
+		// doc 09 §4.9: an English change made an approved translation outdated.
+		Name: "translation.marked_outdated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["locale", "subject_type", "source_revision_id"],
+  "properties": {
+    "locale": {"enum": ["kn", "hi", "ta"]},
+    "subject_type": {"enum": ["item", "category_name", "price_label_custom"]},
+    "source_revision_id": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's

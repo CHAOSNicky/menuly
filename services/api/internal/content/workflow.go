@@ -153,7 +153,7 @@ func LockOpenRequestsOf(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID) ([]u
 // not locked is 409 in_open_review (the caller cannot lock a request now, after
 // the item, without breaking the lock order; the user reloads and decides
 // through the request).
-func lockPath(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, requests bool) (revision, []uuid.UUID, error) {
+func lockPath(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, mode lockMode) (revision, []uuid.UUID, error) {
 	q := store.New(tx)
 	item, err := q.RevisionItem(ctx, store.RevisionItemParams{RestaurantID: rid, ID: rev})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -163,9 +163,14 @@ func lockPath(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, requests bool)
 		return revision{}, nil, fmt.Errorf("find item of revision: %w", err)
 	}
 	var locked []uuid.UUID
-	if requests {
+	switch mode {
+	case lockRevisionRequests:
 		if locked, err = LockOpenRequestsOf(ctx, tx, rid, rev); err != nil {
 			return revision{}, nil, err
+		}
+	case lockDecisionRequests:
+		if locked, err = q.LockRequestsOfDecision(ctx, store.LockRequestsOfDecisionParams{RestaurantID: rid, RevisionID: rev, ItemID: item}); err != nil {
+			return revision{}, nil, fmt.Errorf("lock review requests: %w", err)
 		}
 	}
 	if _, err := q.LockItem(ctx, store.LockItemParams{RestaurantID: rid, ID: item}); errors.Is(err, pgx.ErrNoRows) {
@@ -173,7 +178,7 @@ func lockPath(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, requests bool)
 	} else if err != nil {
 		return revision{}, nil, fmt.Errorf("lock item: %w", err)
 	}
-	if requests {
+	if mode != lockNoRequests {
 		now, err := q.OpenRequestsOf(ctx, store.OpenRequestsOfParams{RestaurantID: rid, RevisionID: rev})
 		if err != nil {
 			return revision{}, nil, fmt.Errorf("read review requests: %w", err)
@@ -184,16 +189,30 @@ func lockPath(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, requests bool)
 			}
 		}
 	}
+	if mode == lockDecisionRequests {
+		if err := CheckTranslationRequests(ctx, tx, rid, []uuid.UUID{item}, nil, locked); err != nil {
+			return revision{}, nil, err
+		}
+	}
 	r, err := loadRevision(ctx, q, rid, rev)
 	return r, locked, err
 }
 
+// lockMode says which review requests lockPath locks before the item.
+type lockMode int
+
+const (
+	lockNoRequests       lockMode = iota
+	lockRevisionRequests          // those that hold the revision
+	lockDecisionRequests          // and those that hold a translation of its item
+)
+
 // LockForDecision takes every lock a decision on revision rev needs, in the
-// lock order: the sent requests that hold it as a pending target, then the
-// item. Approve and RequestChanges come after it in the same transaction. A
-// revision that is not the restaurant's is not found.
+// lock order: the sent requests that hold it or a translation of its item as a
+// pending target, then the item. Approve and RequestChanges come after it in
+// the same transaction. A revision that is not the restaurant's is not found.
 func LockForDecision(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID) error {
-	_, _, err := lockPath(ctx, tx, rid, rev, true)
+	_, _, err := lockPath(ctx, tx, rid, rev, lockDecisionRequests)
 	return err
 }
 
@@ -223,7 +242,7 @@ func Submit(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, version int32, t
 	if to != StateAwaitingApproval && to != StateInternalReview {
 		return fmt.Errorf("content: cannot submit to %q", to)
 	}
-	r, _, err := lockPath(ctx, tx, rid, rev, false)
+	r, _, err := lockPath(ctx, tx, rid, rev, lockNoRequests)
 	if err != nil {
 		return err
 	}
@@ -246,7 +265,7 @@ func Return(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, comment string) 
 			return err
 		}
 	}
-	r, _, err := lockPath(ctx, tx, rid, rev, false)
+	r, _, err := lockPath(ctx, tx, rid, rev, lockNoRequests)
 	if err != nil {
 		return err
 	}
@@ -259,7 +278,7 @@ func Return(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, comment string) 
 // Send moves a revision in internal review to awaiting_approval for the
 // restaurant, with submitted_at (FR-6.2).
 func Send(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, now time.Time) error {
-	r, _, err := lockPath(ctx, tx, rid, rev, false)
+	r, _, err := lockPath(ctx, tx, rid, rev, lockNoRequests)
 	if err != nil {
 		return err
 	}
@@ -294,7 +313,7 @@ func moveWith(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, from, to strin
 // any open revision. Neither withdraws a revision that is a pending target of a
 // sent review request (409 in_open_review).
 func Withdraw(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, by Editor) error {
-	r, requests, err := lockPath(ctx, tx, rid, rev, true)
+	r, requests, err := lockPath(ctx, tx, rid, rev, lockRevisionRequests)
 	if err != nil {
 		return err
 	}
@@ -459,6 +478,13 @@ func Approve(ctx context.Context, tx pgx.Tx, rid uuid.UUID, in ApproveInput, now
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("lock item: %w", err)
 	}
+	// New English sets the waiting translations of the item aside: their
+	// requests are locked here, a no-op for a caller that locked them before the
+	// item.
+	translationRequests, err := LockTranslationRequests(ctx, tx, rid, []uuid.UUID{itemID}, nil)
+	if err != nil {
+		return uuid.Nil, err
+	}
 	rev, err := loadRevision(ctx, q, rid, in.Revision)
 	if err != nil {
 		return uuid.Nil, err
@@ -578,6 +604,9 @@ func Approve(ctx context.Context, tx pgx.Tx, rid uuid.UUID, in ApproveInput, now
 	}
 	if _, err := q.PointItemAt(ctx, store.PointItemAtParams{RestaurantID: rid, ID: itemID, RevisionID: uuid.NullUUID{UUID: rev.ID, Valid: true}, Now: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
 		return uuid.Nil, fmt.Errorf("point item at revision: %w", err)
+	}
+	if err := outdateTranslations(ctx, tx, rid, itemID, rev, translationRequests, now); err != nil {
+		return uuid.Nil, err
 	}
 
 	id := ids.New()
