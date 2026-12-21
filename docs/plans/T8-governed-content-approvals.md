@@ -404,7 +404,9 @@ Outcomes:
 | R11 | Fixed: doc 03 §5 names the exceptions | this commit |
 | R12 | Fixed: doc 03 §13 describes the return path | this commit |
 
-Still to run: `/run` on the real stack and claude-security "scan changes" (doc 13 §2.2).
+claude-security "scan changes" (2026-12-21, medium effort, `44fd0fa` against `main`, 141 files): 0 findings, verification status `verified`, 7 of 7 researchers returned.
+
+Still to run: `/run` on the real stack.
 
 ## Handoff
 
