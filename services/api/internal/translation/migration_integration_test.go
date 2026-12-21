@@ -6,6 +6,7 @@ package translation_test
 // are skipped without it.
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -141,7 +142,8 @@ type tr struct {
 	description   *string
 	portion       *string
 	ingredients   []string
-	sourceSHA     int // bytes; 0 means 32
+	sourceSHA     int    // bytes; 0 means 32
+	source        []byte // the source hash, when a test needs a real one
 	contentSHA    int
 	checkedBy     *uuid.UUID
 	checkedAtOnly bool
@@ -154,6 +156,9 @@ func (f *migFx) insert(ctx context.Context, tx pgx.Tx, r tr) error {
 	if r.sourceSHA == 0 {
 		r.sourceSHA = 32
 	}
+	if r.source == nil {
+		r.source = bytes.Repeat([]byte{0xab}, r.sourceSHA)
+	}
 	if r.contentSHA == 0 {
 		r.contentSHA = 32
 	}
@@ -163,10 +168,10 @@ func (f *migFx) insert(ctx context.Context, tx pgx.Tx, r tr) error {
 	_, err := tx.Exec(ctx, `INSERT INTO translations (id, restaurant_id, locale, subject_type, item_id, category_id, label_text,
 			source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, created_by,
 			checked_by, checked_at, submitted_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, decode(repeat('ab', $9), 'hex'), $10, $11, $12, $13, 'human', decode(repeat('cd', $14), 'hex'), $15, $16,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'human', decode(repeat('cd', $14), 'hex'), $15, $16,
 			$17, CASE WHEN $18 THEN now() END, CASE WHEN $19 THEN now() END)`,
 		r.id, r.rid, r.locale, r.subjectType, r.item, r.category, r.label,
-		r.revision, r.sourceSHA, r.name, r.description, r.ingredients, r.portion, r.contentSHA, r.state, f.staff,
+		r.revision, r.source, r.name, r.description, r.ingredients, r.portion, r.contentSHA, r.state, f.staff,
 		r.checkedBy, r.checkedBy != nil || r.checkedAtOnly, r.submitted)
 	return err
 }

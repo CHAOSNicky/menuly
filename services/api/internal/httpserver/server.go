@@ -29,6 +29,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 	tenancystore "github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
+	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
 
 // Timeouts protect the server against slow clients (slowloris) and stuck handlers.
@@ -146,6 +147,8 @@ func APIRoutes(d Deps) (Routes, error) {
 	}
 	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}
 	contentRoutes(routes.App, revisions)
+	translations := &translation.Handlers{Pool: cfg.Pool, Logger: d.Logger}
+	translationRoutes(routes.App, translations)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
@@ -154,6 +157,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	adminCatalogRoutes(routes.Admin, menu)
 	adminContentRoutes(routes.Admin, revisions)
 	reviewQueueRoutes(routes.Admin, revisions)
+	adminTranslationRoutes(routes.Admin, translations)
 	adminMemberRoutes(routes.Admin, members)
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
@@ -318,6 +322,26 @@ func adminContentRoutes(rs *authz.Routes, h *content.Handlers) {
 func reviewQueueRoutes(rs *authz.Routes, h *content.Handlers) {
 	rs.Handle(http.MethodGet, "/api/admin/review-requests", authz.Rule{Access: authz.Internal, Capability: authz.ContentReview}, http.HandlerFunc(h.ReviewQueue))
 	rs.Handle(http.MethodGet, "/api/admin/review-assignees", authz.Rule{Access: authz.Internal, Capability: authz.ReviewRequestSend}, http.HandlerFunc(h.ReviewAssignees))
+}
+
+// translationRoutes declares the translation endpoints of the restaurant
+// dashboard (T8a): the Owner and Managers select the languages the restaurant
+// approves itself (D-51).
+func translationRoutes(rs *authz.Routes, h *translation.Handlers) {
+	selectLanguages := authz.Rule{Access: authz.Restaurant, Capability: authz.TranslationLanguagesSelect}
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/languages", selectLanguages, http.HandlerFunc(h.Languages))
+	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/languages/{locale}/approver", selectLanguages, http.HandlerFunc(h.SetApprover))
+}
+
+// adminTranslationRoutes declares the translation endpoints of the admin
+// dashboard: the team reads the languages of a restaurant it sees and selects
+// them on its behalf (D-101).
+func adminTranslationRoutes(rs *authz.Routes, h *translation.Handlers) {
+	rule := func(c authz.Capability) authz.Rule {
+		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
+	}
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/languages", rule(authz.RestaurantsAccessAll), http.HandlerFunc(h.Languages))
+	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/languages/{locale}/approver", rule(authz.RestaurantsLanguagesSelect), http.HandlerFunc(h.SetApprover))
 }
 
 // adminMemberRoutes declares the member endpoints of the admin dashboard: the

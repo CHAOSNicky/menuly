@@ -117,7 +117,7 @@ services/api/
 └── (tests)                    # integration, isolation and permission tests live in each package, on internal/platform/dbtest
 ```
 
-Rules **[R]**: a module never queries another module's tables; dependency direction enforced in CI; in-process calls only; async work is a job. Named exceptions **[R]**: `content` sets a catalog item's approved-revision pointer (`menu_items.approved_revision_id`) in the transaction that records the approval, and reads the item's price entries to check an offer against them; the `notify` workers read memberships, users, role capabilities and internal assignments, through `app_platform`, to choose who receives an email.
+Rules **[R]**: a module never queries another module's tables; dependency direction enforced in CI; in-process calls only; async work is a job. Named exceptions **[R]**: `content` sets a catalog item's approved-revision pointer (`menu_items.approved_revision_id`) in the transaction that records the approval, and reads the item's price entries to check an offer against them; the `notify` workers read memberships, users, role capabilities and internal assignments, through `app_platform`, to choose who receives an email; `translation` reads approved revisions, category names and custom price labels as its English source, and inserts the `approvals` row of a translation in the transaction that approves it.
 
 Libraries **[R]**: `net/http` + `chi`, `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `kin-openapi` (tests only), `slog`, `govips` (libvips with libheif), `golang.org/x/crypto/argon2`, TOTP implemented to RFC 6238 in `identity` without a library, `github.com/boombuler/barcode` for the enrolment QR code (rendered as SVG in `internal/platform/qrsvg`). Go integration tests use the local stack or the CI service database named by `MENULY_TEST_DATABASE_URL`, with one fresh database per test (`internal/platform/dbtest`).
 
@@ -294,7 +294,7 @@ REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers 
 | Media/photos | `POST .../uploads`, `POST .../uploads/{id}/complete`, `/api/admin/.../photo-jobs`, `.../photo-tasks/{id}/versions` |
 | Publishing (admin) | `GET /api/admin/restaurants/{rid}/publish-preview` (diff), `POST .../publications`, `POST .../publications/{id}/rollback` |
 | Public | `GET /api/public/menus/{slug}` **[R]**, `GET /q/{code}` |
-| Languages | `PUT .../language-approvers` (restaurant-selected languages, audited; D-51), translation CRUD and approvals |
+| Languages | `GET .../languages` (each of `kn`, `hi`, `ta` with its `approver`, `restaurant` or `menuly_team`, and the counts `total`, `approved`, `outdated`, `waiting`, `missing`), `PUT .../languages/{locale}/approver` (`approver`, `from`; 409 `version_conflict` when `from` is not the current approver; D-51, D-112; `translation.languages.select`, for the team `restaurants.access_all` to read and `restaurants.languages.select` to select), translation CRUD and approvals |
 | QR | `GET .../qr?format=png` or `?format=svg` |
 
 ## 13. Frontend architecture

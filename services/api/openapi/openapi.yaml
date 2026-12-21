@@ -49,6 +49,11 @@ tags:
       The approval workflow of governed item content: submit, internal review,
       withdraw, approve, request changes, external and on-behalf approvals
       (D-11, D-12, D-101, D-109). Approval never publishes (D-13).
+  - name: translations
+    description: |
+      The menu in Kannada, Hindi and Tamil, translated from the approved
+      English (D-111). For each language the restaurant or Menuly approves
+      its translations (D-51, D-112).
 paths:
   /health/live:
     get:
@@ -3888,6 +3893,138 @@ paths:
           $ref: "#/components/responses/Unauthenticated"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /api/restaurants/{rid}/languages:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getLanguages
+      summary: The languages, their approvers and their progress
+      description: |
+        The three languages of the restaurant's menu, in the order `kn`, `hi`, `ta`.
+        Needs `translation.languages.select` (Owner, Manager).
+      tags: [translations]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: The languages.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LanguageList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/languages/{locale}/approver:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/TranslationLocale"
+    put:
+      operationId: putLanguageApprover
+      summary: Select who approves a language
+      description: |
+        `from` is the approver the change was made from: 409 `version_conflict` when it is no longer the current
+        one. Selecting the current approver changes nothing and records nothing.
+        Needs `translation.languages.select` (Owner, Manager).
+      tags: [translations]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LanguageApproverRequest"
+      responses:
+        "200":
+          description: The language's approver.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LanguageApprover"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VersionConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/languages:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminLanguages
+      summary: The languages, their approvers and their progress
+      description: |
+        The three languages of the restaurant's menu, in the order `kn`, `hi`, `ta`.
+        Needs `restaurants.access_all`.
+      tags: [translations]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The languages.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LanguageList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/languages/{locale}/approver:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/TranslationLocale"
+    put:
+      operationId: putAdminLanguageApprover
+      summary: Select who approves a language
+      description: |
+        `from` is the approver the change was made from: 409 `version_conflict` when it is no longer the current
+        one. Selecting the current approver changes nothing and records nothing.
+        Needs `restaurants.languages.select`.
+      tags: [translations]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LanguageApproverRequest"
+      responses:
+        "200":
+          description: The language's approver.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LanguageApprover"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VersionConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
 components:
   securitySchemes:
     appSession:
@@ -3949,6 +4086,14 @@ components:
       schema:
         type: string
         format: uuid
+    TranslationLocale:
+      name: locale
+      in: path
+      required: true
+      description: The language; any other value is 404.
+      schema:
+        type: string
+        enum: [kn, hi, ta]
     PreSessionCSRF:
       name: X-Menuly-CSRF
       in: header
@@ -5776,6 +5921,63 @@ components:
           enum: [hide, show_as_unavailable, null]
         version:
           type: integer
+    ApproverKind:
+      type: string
+      description: Who approves a language's translations; `menuly_team` unless the restaurant selected the language.
+      enum: [restaurant, menuly_team]
+    Language:
+      type: object
+      additionalProperties: false
+      required: [locale, approver, total, approved, outdated, waiting, missing]
+      properties:
+        locale:
+          type: string
+          enum: [kn, hi, ta]
+        approver:
+          $ref: "#/components/schemas/ApproverKind"
+        total:
+          type: integer
+          description: Items with approved English, categories and distinct custom price labels, none archived.
+        approved:
+          type: integer
+          description: Approved and of the current English.
+        outdated:
+          type: integer
+          description: Marked outdated, or approved for English that has changed.
+        waiting:
+          type: integer
+          description: Awaiting approval. A subject can also count as approved or outdated.
+        missing:
+          type: integer
+          description: Neither an open nor a live translation.
+    LanguageList:
+      type: object
+      additionalProperties: false
+      required: [languages]
+      properties:
+        languages:
+          type: array
+          items:
+            $ref: "#/components/schemas/Language"
+    LanguageApproverRequest:
+      type: object
+      additionalProperties: false
+      required: [approver, from]
+      properties:
+        approver:
+          $ref: "#/components/schemas/ApproverKind"
+        from:
+          $ref: "#/components/schemas/ApproverKind"
+    LanguageApprover:
+      type: object
+      additionalProperties: false
+      required: [locale, approver]
+      properties:
+        locale:
+          type: string
+          enum: [kn, hi, ta]
+        approver:
+          $ref: "#/components/schemas/ApproverKind"
     TaxDisplayRequest:
       type: object
       additionalProperties: false

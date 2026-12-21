@@ -83,6 +83,8 @@ func TestRegisteredEvents(t *testing.T) {
 		"item.availability_updated":              ClassAudit,
 		"restaurant.tax_display_changed":         ClassAudit,
 		"restaurant.unavailable_default_changed": ClassAudit,
+		// T8a Task 3 (doc 09 §4.9)
+		"restaurant.language_approver_changed": ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

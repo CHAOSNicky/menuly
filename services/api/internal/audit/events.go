@@ -820,6 +820,20 @@ var definitions = []Definition{
   }
 }`,
 	},
+	{
+		// doc 09 §4.9: who approves a language changed (D-51, D-112).
+		Name: "restaurant.language_approver_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["locale", "from", "to"],
+  "properties": {
+    "locale": {"enum": ["kn", "hi", "ta"]},
+    "from": {"enum": ["restaurant", "menuly_team"]},
+    "to": {"enum": ["restaurant", "menuly_team"]}
+  }
+}`,
+	},
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's

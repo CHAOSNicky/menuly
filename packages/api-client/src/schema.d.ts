@@ -2397,6 +2397,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The languages, their approvers and their progress
+         * @description The three languages of the restaurant's menu, in the order `kn`, `hi`, `ta`.
+         *     Needs `translation.languages.select` (Owner, Manager).
+         */
+        get: operations["getLanguages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/languages/{locale}/approver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Select who approves a language
+         * @description `from` is the approver the change was made from: 409 `version_conflict` when it is no longer the current
+         *     one. Selecting the current approver changes nothing and records nothing.
+         *     Needs `translation.languages.select` (Owner, Manager).
+         */
+        put: operations["putLanguageApprover"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The languages, their approvers and their progress
+         * @description The three languages of the restaurant's menu, in the order `kn`, `hi`, `ta`.
+         *     Needs `restaurants.access_all`.
+         */
+        get: operations["getAdminLanguages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/languages/{locale}/approver": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Select who approves a language
+         * @description `from` is the approver the change was made from: 409 `version_conflict` when it is no longer the current
+         *     one. Selecting the current approver changes nothing and records nothing.
+         *     Needs `restaurants.languages.select`.
+         */
+        put: operations["putAdminLanguageApprover"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3245,6 +3347,38 @@ export interface components {
             unavailable_display: "hide" | "show_as_unavailable" | null;
             version: number;
         };
+        /**
+         * @description Who approves a language's translations; `menuly_team` unless the restaurant selected the language.
+         * @enum {string}
+         */
+        ApproverKind: "restaurant" | "menuly_team";
+        Language: {
+            /** @enum {string} */
+            locale: "kn" | "hi" | "ta";
+            approver: components["schemas"]["ApproverKind"];
+            /** @description Items with approved English, categories and distinct custom price labels, none archived. */
+            total: number;
+            /** @description Approved and of the current English. */
+            approved: number;
+            /** @description Marked outdated, or approved for English that has changed. */
+            outdated: number;
+            /** @description Awaiting approval. A subject can also count as approved or outdated. */
+            waiting: number;
+            /** @description Neither an open nor a live translation. */
+            missing: number;
+        };
+        LanguageList: {
+            languages: components["schemas"]["Language"][];
+        };
+        LanguageApproverRequest: {
+            approver: components["schemas"]["ApproverKind"];
+            from: components["schemas"]["ApproverKind"];
+        };
+        LanguageApprover: {
+            /** @enum {string} */
+            locale: "kn" | "hi" | "ta";
+            approver: components["schemas"]["ApproverKind"];
+        };
         TaxDisplayRequest: {
             /** @enum {string} */
             tax_display: "inclusive" | "exclusive" | "not_specified";
@@ -3548,6 +3682,8 @@ export interface components {
         ReviewRequestID: string;
         /** @description The user ID. */
         UserID: string;
+        /** @description The language; any other value is 404. */
+        TranslationLocale: "kn" | "hi" | "ta";
         /** @description `1` on a request without a session; the exact `Origin` is also required. */
         PreSessionCSRF: "1";
         /** @description The session's `csrf_token`; the exact `Origin` is also required. */
@@ -7117,6 +7253,134 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getLanguages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The languages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putLanguageApprover: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageApproverRequest"];
+            };
+        };
+        responses: {
+            /** @description The language's approver. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageApprover"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["VersionConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getAdminLanguages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The languages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putAdminLanguageApprover: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LanguageApproverRequest"];
+            };
+        };
+        responses: {
+            /** @description The language's approver. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguageApprover"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["VersionConflict"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
 }
