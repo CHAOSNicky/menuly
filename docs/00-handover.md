@@ -28,7 +28,7 @@
 - **Not done:** the application from T8a (T8a–T13), the rehearsal and launch (T14–T15), gates V2–V7 and G1–G8.
 
 **Next steps, in order**
-1. **Founder:** if not yet done, invite two Platform Owners with `menuly admin invite-platform-owner` (runbook "Platform Owner recovery and break-glass" in [`../infra/README.md`](../infra/README.md)), each enrolling the second factor and storing the recovery codes offline (D-50). T8a is planned in [`plans/T8a-translations.md`](plans/T8a-translations.md).
+1. **Founder:** if not yet done, invite two Platform Owners with `menuly admin invite-platform-owner` (runbook "Platform Owner recovery and break-glass" in [`../infra/README.md`](../infra/README.md)), each enrolling the second factor and storing the recovery codes offline (D-50). T8a is planned and approved in [`plans/T8a-translations.md`](plans/T8a-translations.md); the build starts at Task 1.
 2. T8a → T13, each step with the founder's go-ahead; each step's plan starts from its doc 06 row, which carries the items required from earlier steps; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
 3. **At the start of T10:** remind the founder to set up Impeccable (doc 13 §2.5). Its skills download from `impeccable.style`, which the cloud environment `menuly` does not allow yet: the founder approves adding that host, then Claude reads the skills before installing them at project scope, with telemetry off.
 

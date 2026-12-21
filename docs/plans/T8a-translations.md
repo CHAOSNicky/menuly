@@ -64,7 +64,7 @@ Decisions of the founder in the plan phase (2026-12-21), recorded in the registe
 
 **Approaches considered.** For storage: the two tables of doc 05 §3.4 (items and texts) or one table with a subject type. One table is chosen: the states, checks, approvals and queries are the same, and `publication_translations` already addresses translations by subject type. For restaurant approval: a separate translation approval flow or T8's review requests. Review requests are chosen: emails, queue, assignee, evidence and "Approve all" exist; the cost is that the decision code handles two kinds of target.
 
-Calls made in the plan **[R]** (the founder may override):
+Calls made in the plan, approved with it by the founder (2026-12-21); Task 1 records note 12 in D-114:
 
 5. **Outdated is stored, not computed:** the English change moves `approved` rows to `outdated` in the same transaction, so a return to the earlier wording does not silently approve the translation again (D-17). Readers for publishing also compare the source hash (`translation.Publishable`), so a marking missed by the T8 release after a switch-back can never publish an old translation.
 6. **English change and open rows:** `draft` and `changes_requested` rows keep their text and show "English changed"; `checked` returns to `draft`; `awaiting_approval` returns to `draft` (its text stays as sent; the next save makes a new row) and its target is set aside with the decision `source_changed`, counted in `archived_count` (the count of targets set aside, whether the subject was archived or its English changed).
@@ -392,10 +392,10 @@ Behaviour: an entry shows the English and the proposed text; when a translation 
 
 | Task | Status | Commit |
 |---|---|---|
-| Plan | Written and checked by `spec-reviewer` (28 findings, all handled in the plan); waiting for the founder's approval | — |
+| Plan | Written and checked by `spec-reviewer` (28 findings, all handled in the plan); approved by the founder, 2026-12-21 | `76eee2d` |
 
 ## Handoff
 
 - **Goal:** T8a translations (doc 06 row T8a).
-- **Status:** plan written and reviewed; no code.
-- **Next action:** the founder approves the plan and calls 5 to 12 of the design notes; then the build starts at Task 1 (Sonnet 5.6, `high`).
+- **Status:** plan approved by the founder (2026-12-21); no code.
+- **Next action:** build Task 1 (Sonnet 5.6, `high`), round A (Tasks 1 to 3), with superpowers:executing-plans.
