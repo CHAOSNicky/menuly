@@ -21,7 +21,7 @@
 | qr | QrCode |
 | billing | Plan, TrialRecord/Subscription |
 | audit | AuditLog (domain events) |
-| translation | RestaurantLanguageApprover, ItemTranslation, TextTranslation (thin release, D-53) |
+| translation | RestaurantLanguageApprover, Translation (of an item, a category name or a custom price label), platform vocabulary labels (thin release, D-53) |
 | later | MenuImport, analytics |
 
 ## 2. Glossary

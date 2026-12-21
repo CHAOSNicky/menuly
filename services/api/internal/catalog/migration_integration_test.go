@@ -579,9 +579,10 @@ func TestAllergenCodesOnlyWithContains(t *testing.T) {
 func TestVocabSeed(t *testing.T) {
 	f := newFx(t)
 	want := map[string][]string{
-		"allergen":    {"gluten_cereals", "crustaceans", "milk", "eggs", "fish", "peanuts", "tree_nuts", "soybeans", "sulphites"},
-		"price_label": {"half", "full", "regular", "large", "plate", "single", "double"},
-		"dietary":     {"veg", "non_veg", "egg"},
+		"allergen":          {"gluten_cereals", "crustaceans", "milk", "eggs", "fish", "peanuts", "tree_nuts", "soybeans", "sulphites"},
+		"price_label":       {"half", "full", "regular", "large", "plate", "single", "double"},
+		"dietary":           {"veg", "non_veg", "egg"},
+		"dietary_attribute": {"jain_friendly", "vegan"},
 	}
 	rows, err := f.d.Admin.Query(context.Background(), `SELECT t.kind, t.code, l.label FROM vocab_terms t
 		LEFT JOIN vocab_labels l ON l.kind = t.kind AND l.code = t.code AND l.locale = 'en' ORDER BY t.kind, t.sort_order`)
@@ -628,8 +629,8 @@ func TestVocabSeed(t *testing.T) {
 
 	t.Run("the tenant role reads and never writes them", func(t *testing.T) {
 		err := f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
-			if n := count(t, ctx, tx, "vocab_terms"); n != 19 {
-				t.Errorf("app_tenant reads %d terms, want 19", n)
+			if n := count(t, ctx, tx, "vocab_terms"); n != 21 {
+				t.Errorf("app_tenant reads %d terms, want 21", n)
 			}
 			return nil
 		})

@@ -70,6 +70,8 @@ The API opens a transaction per request and runs `SET LOCAL app.restaurant_id = 
 | `internal_read` (SELECT, `app_tenant`) | `restaurant_slug_history`, `restaurant_profiles` | `app_internal_user_sees(restaurant_id)` |
 | `internal_read` (SELECT, `app_tenant`) | `review_requests` | `app_internal_user_sees(restaurant_id)`: the team's cross-restaurant review queue (§3.5) |
 
+The platform vocabulary `vocab_labels` has RLS too, enabled and forced: `app_tenant`, `app_platform` and `app_readonly` read every row (`vocab_read`); `app_tenant` updates a row only in a transaction that sets `app.vocabulary_write = 'on'`, and never an English one (`vocab_write`). No restaurant or internal transaction sets it; the transaction that approves vocabulary labels sets it and `app.user_id` only, so it reaches no restaurant (D-114).
+
 `app_internal_user_sees(rid uuid)` (`STABLE`, `SECURITY INVOKER`) returns true when `app.internal_access` is `all_restaurants`, or when it is `assigned_restaurants` and `internal_restaurant_assignments` holds `(app_current_user(), rid)`; otherwise false. The access middleware sets `app.internal_access` only after loading an internal user's session with completed TOTP and only when the user holds `restaurants.access_all`. Policies of one table are permissive and combine with OR, so these add to `tenant_isolation`. The catalog tables of §3.3 and the other tables of §3.5 have no `internal_read` policy: the admin routes open a restaurant transaction for the restaurant in the path, so an ID from a request never finds a row of another restaurant. A CI check (`rlscheck`) asserts every table with a `restaurant_id` column, and `restaurants`, has RLS enabled and forced, a policy, and the `migrator_all` policy.
 
 ## 3. Schema
@@ -390,9 +392,9 @@ CREATE INDEX ON menu_item_price_entries (item_id, sort_order);
 -- D-43 [C] label rule (same trigger): a single entry may be unlabelled; with 2–6 entries every entry has
 -- label_code or label_custom (price_entries_label). label_custom is trimmed, 1–30 characters.
 
--- Platform vocabularies (no RLS)
+-- Platform vocabularies (no restaurant_id; vocab_labels has the policies of §2)
 CREATE TABLE vocab_terms (
-  kind  text NOT NULL CHECK (kind IN ('dietary','allergen','price_label','taste_tag','featured_type')),
+  kind  text NOT NULL CHECK (kind IN ('dietary','allergen','price_label','taste_tag','featured_type','dietary_attribute')),
   code  text NOT NULL,
   sort_order int NOT NULL DEFAULT 0,
   active boolean NOT NULL DEFAULT true,
@@ -401,8 +403,8 @@ CREATE TABLE vocab_terms (
 CREATE TABLE vocab_labels (
   kind text NOT NULL, code text NOT NULL,
   locale text NOT NULL CHECK (locale IN ('en','kn','hi','ta')),
-  label text NOT NULL,
-  reviewed_by uuid REFERENCES users(id), reviewed_at timestamptz,
+  label text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 60),
+  reviewed_by uuid REFERENCES users(id), reviewed_at timestamptz,   -- NULL: a draft, never public (D-114)
   PRIMARY KEY (kind, code, locale),
   FOREIGN KEY (kind, code) REFERENCES vocab_terms (kind, code)
 );
@@ -503,13 +505,13 @@ CREATE TABLE featured_section_items (
 );
 ```
 
-**Built tables (T7).** `menus`, `menu_categories`, `menu_items`, `menu_item_price_entries`, `menu_item_revisions`, `vocab_terms` and `vocab_labels`, seeded with the `dietary`, `allergen` and `price_label` terms and their English labels. `menu_items.approved_photo_version_id` arrives with T9. The five tenant tables have RLS enabled and forced with `tenant_isolation`, `migrator_all` and `readonly_read`, and no `internal_read` (§2). `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on them and `DELETE` on `menu_item_price_entries` only; `app_readonly` has `SELECT`; `app_public` has nothing until the public read path (T11). `app_tenant`, `app_platform` and `app_readonly` have `SELECT` on the vocabularies; only `app_migrator` writes them. Further indexes: `menu_categories (restaurant_id, menu_id, sort_order) WHERE archived_at IS NULL`.
+**Built tables (T7).** `menus`, `menu_categories`, `menu_items`, `menu_item_price_entries`, `menu_item_revisions`, `vocab_terms` and `vocab_labels`, seeded with the `dietary`, `allergen`, `price_label` and `dietary_attribute` (`jain_friendly`, `vegan`; the columns of an item that carry those words) terms, their English labels and Claude's draft Kannada, Hindi and Tamil labels (D-114). `menu_items.approved_photo_version_id` arrives with T9. The five tenant tables have RLS enabled and forced with `tenant_isolation`, `migrator_all` and `readonly_read`, and no `internal_read` (§2). `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on them and `DELETE` on `menu_item_price_entries` only; `app_readonly` has `SELECT`; `app_public` has nothing until the public read path (T11). `app_tenant`, `app_platform` and `app_readonly` have `SELECT` on the vocabularies; `app_tenant` also has `UPDATE` of `label`, `reviewed_by` and `reviewed_at` under the policy of §2; only `app_migrator` adds or removes terms and labels. Further indexes: `menu_categories (restaurant_id, menu_id, sort_order) WHERE archived_at IS NULL`.
 
 **Built tables (T8).** `menu_item_revision_offers` and `menu_item_revisions.review_comment`, with the trigger `revision_offer_immutable`, the index `one_approved_revision_per_item` and the deferred constraint trigger `approved_revision_rule` described above. The offer table has RLS enabled and forced with `tenant_isolation`, `migrator_all` and `readonly_read`, and no `internal_read`. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `DELETE` on it; `app_readonly` has `SELECT`. The validity dates of an offer are the two columns `offer_valid_from` and `offer_valid_to` of the revision. The rest of the workflow tables are in §3.5.
 
-### 3.4 Translations (thin release; D-53, D-64, D-17, D-18, D-51 confirmed)
+### 3.4 Translations (thin release; D-53, D-64, D-17, D-18, D-51, D-111 to D-114 confirmed)
 
-English is canonical (D-17). The restaurant's language selection is recorded per language and every change is audited (`restaurant.language_approver_changed`, D-51). A translation becomes `stale` ("potentially outdated") when its English source changes; only `approved` translations bound to the published source can be published; otherwise English is shown (D-18). Until an AI provider is chosen (D-25), `origin = 'human'`.
+English is canonical (D-17) and `en` is never a translation locale. The restaurant's language selection is recorded per language and every change is audited (`restaurant.language_approver_changed`, D-51); a language without a row is approved by Menuly (D-112). Translations are of approved English (D-111). One table holds the three subject types, since their states, checks and approvals are the same. A translation becomes `outdated` when its own English text changes; only `approved` translations of the current English can be published, otherwise English is shown (D-18). Until an AI provider is chosen (D-25), `origin = 'human'`.
 
 ```sql
 CREATE TABLE restaurant_language_approvers (     -- who approves each language for a restaurant (D-64, D-51)
@@ -521,43 +523,50 @@ CREATE TABLE restaurant_language_approvers (     -- who approves each language f
   PRIMARY KEY (restaurant_id, locale)
 );
 
-CREATE TABLE menu_item_translations (
+CREATE TABLE translations (
   id                 uuid PRIMARY KEY,
-  restaurant_id      uuid NOT NULL,
-  item_id            uuid NOT NULL,
-  source_revision_id uuid NOT NULL,
+  restaurant_id      uuid NOT NULL REFERENCES restaurants(id),
   locale             text NOT NULL CHECK (locale IN ('kn','hi','ta')),
-  name               text,
-  description        text,
-  ingredients        text[] NOT NULL DEFAULT '{}',
-  portion            text,
+  subject_type       text NOT NULL CHECK (subject_type IN ('item','category_name','price_label_custom')),
+  item_id            uuid,
+  category_id        uuid,
+  label_text         text,                        -- the custom price label itself: one translation per distinct text
+  subject_key        text GENERATED ALWAYS AS (coalesce(item_id::text, category_id::text, label_text)) STORED,
+  source_revision_id uuid,                        -- the approved revision an item translation was written for
+  source_sha256      bytea NOT NULL,              -- hash of the English text only, not of prices, offers or dietary data
+  name               text,                        -- at most 150 (item), 120 (category name), 45 (price label)
+  description        text CHECK (char_length(description) <= 750),
+  ingredients        text[] NOT NULL DEFAULT '{}', -- at most 90 characters each
+  portion            text CHECK (char_length(portion) <= 120),
   origin             text NOT NULL CHECK (origin IN ('ai_draft','human')),
-  content_sha256     bytea NOT NULL,
-  state              text NOT NULL CHECK (state IN
-                     ('draft','internal_review','awaiting_approval','changes_requested','approved','stale')),
-  internal_reviewer_id uuid REFERENCES users(id),
-  internal_reviewed_at timestamptz,
+  content_sha256     bytea NOT NULL,              -- the exact version a check, an approval and a decision name (D-11)
+  state              text NOT NULL DEFAULT 'draft' CHECK (state IN
+                     ('draft','checked','awaiting_approval','changes_requested','approved','outdated','superseded','discarded')),
+  editors            uuid[] NOT NULL DEFAULT '{}',
+  review_comment     text CHECK (char_length(review_comment) <= 1000),
+  checked_by         uuid REFERENCES users(id),   -- Menuly's check (D-64, D-112); set together with checked_at
+  checked_at         timestamptz,
+  submitted_at       timestamptz,                 -- set at the first send, never cleared
+  created_by         uuid NOT NULL REFERENCES users(id),
   created_at         timestamptz NOT NULL DEFAULT now(),
+  updated_at         timestamptz NOT NULL DEFAULT now(),
+  version            int NOT NULL DEFAULT 1,
   UNIQUE (restaurant_id, id),
-  UNIQUE (source_revision_id, locale, content_sha256),
   FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, category_id) REFERENCES menu_categories (restaurant_id, id),
   FOREIGN KEY (restaurant_id, source_revision_id) REFERENCES menu_item_revisions (restaurant_id, id)
 );
--- Approvals for translations are rows in `approvals` (§3.5). AI drafts never reach 'approved' without one.
-
-CREATE TABLE text_translations (                 -- category names, restaurant description, custom price labels
-  id            uuid PRIMARY KEY,
-  restaurant_id uuid NOT NULL REFERENCES restaurants(id),
-  subject_type  text NOT NULL CHECK (subject_type IN ('category_name','restaurant_description','price_label_custom')),
-  subject_id    uuid NOT NULL,
-  source_hash   bytea NOT NULL,
-  locale        text NOT NULL CHECK (locale IN ('kn','hi','ta')),
-  text          text NOT NULL,
-  origin        text NOT NULL CHECK (origin IN ('ai_draft','human')),
-  state         text NOT NULL CHECK (state IN ('draft','internal_review','awaiting_approval','changes_requested','approved','stale')),
-  UNIQUE (subject_type, subject_id, locale, source_hash)
-);
+-- Checks: exactly the subject column of the type is set; an item translation, and only that, names its source revision;
+-- a row has a name unless it is a draft or discarded; the lengths above; both hashes are 32 bytes.
+CREATE UNIQUE INDEX one_open_translation ON translations (restaurant_id, subject_type, subject_key, locale)
+  WHERE state IN ('draft','checked','awaiting_approval','changes_requested');
+CREATE UNIQUE INDEX one_live_translation ON translations (restaurant_id, subject_type, subject_key, locale)
+  WHERE state IN ('approved','outdated');
+CREATE INDEX ON translations (restaurant_id, locale, state);
+-- Approvals of translations are rows in `approvals` (§3.5): item_translation or text_translation.
 ```
+
+The trigger `translation_immutable` keeps the subject, locale and creator of a row; lets the text, the source and the editors change only in a row that was never sent, was a draft or checked, and is a draft afterwards; never clears `submitted_at`; and allows only these state changes: `draft → checked | approved | discarded`, `checked → draft | approved | awaiting_approval | discarded`, `awaiting_approval → approved | changes_requested | checked | draft`, `changes_requested → discarded`, `approved → outdated | superseded`, `outdated → superseded`. Both tables have RLS enabled and forced with `tenant_isolation`, `migrator_all` and `readonly_read`, and no `internal_read`; `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE`; `app_readonly` has `SELECT`.
 
 ### 3.5 Content workflow and approvals
 
@@ -574,11 +583,12 @@ CREATE TABLE review_requests (
   first_viewed_at timestamptz,
   closed_at     timestamptz,
   version       int NOT NULL DEFAULT 1,          -- optimistic concurrency (FR-4.12)
+  locale        text CHECK (locale IN ('kn','hi','ta')),  -- a request of one language holds its translations (D-113); NULL: item revisions
   target_count            int NOT NULL DEFAULT 0 CHECK (target_count >= 0),     -- the counts are kept in the
   pending_count           int NOT NULL DEFAULT 0 CHECK (pending_count >= 0),    -- transaction that changes the targets,
   approved_count          int NOT NULL DEFAULT 0 CHECK (approved_count >= 0),   -- so the queue reads no targets
   changes_requested_count int NOT NULL DEFAULT 0 CHECK (changes_requested_count >= 0),
-  archived_count          int NOT NULL DEFAULT 0 CHECK (archived_count >= 0),   -- targets set aside: their item was archived
+  archived_count          int NOT NULL DEFAULT 0 CHECK (archived_count >= 0),   -- targets set aside: subject archived, or its English changed
   created_at    timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id)
 );
@@ -635,7 +645,7 @@ CREATE TABLE review_targets (
   target_type       text NOT NULL CHECK (target_type IN ('item_revision','photo_version','branding_revision','item_translation','text_translation')),
   target_id         uuid NOT NULL,
   target_content_sha256 bytea NOT NULL CHECK (octet_length(target_content_sha256) = 32),   -- exact version under review
-  decision          text NOT NULL DEFAULT 'pending' CHECK (decision IN ('pending','approved','changes_requested','item_archived')),  -- item_archived: set aside when the item is archived
+  decision          text NOT NULL DEFAULT 'pending' CHECK (decision IN ('pending','approved','changes_requested','item_archived','source_changed')),  -- the last two: set aside, the item archived or its English changed
   approval_id       uuid,                        -- set when approved
   comment           text CHECK (char_length(comment) <= 1000),
   decided_at        timestamptz,
@@ -655,7 +665,7 @@ CREATE INDEX ON review_targets (restaurant_id, target_type, target_id) WHERE dec
 -- Approvals are append-only (no UPDATE or DELETE grant).
 ```
 
-**Built tables (T8).** `review_requests`, `review_targets` and `approvals`, as above, with RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`); `review_requests` also has `internal_read` (§2), the other two none. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on `review_requests` and `review_targets` (and `DELETE` on `review_targets`, which a trigger refuses unless the request is a draft: the team edits the targets of a draft request), and `SELECT` and `INSERT` on `approvals`. A second trigger keeps a target as evidence: its request, type and target never change; while the request is a draft only its hash changes (the send freezes it); once the request is sent a pending target is decided once, and a decided target, or any target of a closed or cancelled request, never changes; `app_readonly` has `SELECT` on all three; `app_public` has nothing. `evidence_asset_id` (the optional screenshot of D-108) arrives with T9.
+**Built tables (T8).** `review_requests`, `review_targets` and `approvals`, as above, with RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`); `review_requests` also has `internal_read` (§2), the other two none. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on `review_requests` and `review_targets` (and `DELETE` on `review_targets`, which a trigger refuses unless the request is a draft: the team edits the targets of a draft request), and `SELECT` and `INSERT` on `approvals`. A second trigger keeps a target as evidence: its request, type and target never change; while the request is a draft only its hash changes (the send freezes it); once the request is sent a pending target is decided once, and a decided target, or any target of a closed or cancelled request, never changes; `app_readonly` has `SELECT` on all three; `app_public` has nothing. `evidence_asset_id` (the optional screenshot of D-108) arrives with T9. The trigger `translations_reopen_on_cancel` returns the waiting translations of a cancelled request of one language to `checked`, whoever cancels it.
 
 ### 3.6 Media and photography (in the thin release, D-66)
 
@@ -855,9 +865,9 @@ CREATE TABLE publication_translations (
   publication_id   uuid NOT NULL,
   locale           text NOT NULL CHECK (locale IN ('kn','hi','ta')),
   subject_type     text NOT NULL CHECK (subject_type IN ('item','category_name','restaurant_description','price_label_custom')),
-  subject_id       uuid NOT NULL,
-  translation_id   uuid NOT NULL,                -- an 'approved', non-stale translation of the published source
-  PRIMARY KEY (publication_id, locale, subject_type, subject_id),
+  subject_key      text NOT NULL,                -- translations.subject_key: an item or category ID, or the label text
+  translation_id   uuid NOT NULL,                -- an 'approved' translation of the published English
+  PRIMARY KEY (publication_id, locale, subject_type, subject_key),
   FOREIGN KEY (restaurant_id, publication_id) REFERENCES publications (restaurant_id, id)
 );
 
