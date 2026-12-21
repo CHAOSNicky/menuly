@@ -149,7 +149,7 @@ func (q *Queries) MarkTokenSent(ctx context.Context, arg MarkTokenSentParams) (i
 }
 
 const reviewEmailTarget = `-- name: ReviewEmailTarget :one
-SELECT rr.state, rr.pending_count, r.display_name, u.email, u.status,
+SELECT rr.state, rr.pending_count, rr.locale, r.display_name, u.email, u.status,
        EXISTS (
          SELECT 1 FROM restaurant_memberships m
          JOIN role_capabilities rc ON rc.role_id = m.role_id
@@ -172,6 +172,7 @@ type ReviewEmailTargetParams struct {
 type ReviewEmailTargetRow struct {
 	State        string
 	PendingCount int32
+	Locale       pgtype.Text
 	DisplayName  string
 	Email        string
 	Status       string
@@ -192,6 +193,7 @@ func (q *Queries) ReviewEmailTarget(ctx context.Context, arg ReviewEmailTargetPa
 	err := row.Scan(
 		&i.State,
 		&i.PendingCount,
+		&i.Locale,
 		&i.DisplayName,
 		&i.Email,
 		&i.Status,
@@ -218,4 +220,76 @@ func (q *Queries) SetTokenHash(ctx context.Context, arg SetTokenHashParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const translationChangesEmailTarget = `-- name: TranslationChangesEmailTarget :one
+SELECT rr.locale, r.display_name, u.email, u.kind, u.status,
+       (EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = $1::text)
+        AND EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = $2::text)
+        AND ((SELECT internal_access_mode FROM platform_settings) = 'all_restaurants'
+             OR EXISTS (SELECT 1 FROM internal_restaurant_assignments a
+                        WHERE a.user_id = u.id AND a.restaurant_id = rr.restaurant_id))
+       )::boolean AS reviewer,
+       (SELECT count(*) FROM review_targets t
+        JOIN translations tr ON tr.restaurant_id = t.restaurant_id AND tr.id = t.target_id
+        WHERE t.restaurant_id = rr.restaurant_id AND t.review_request_id = rr.id
+          AND t.decision = 'changes_requested' AND t.decided_at = $3
+          AND tr.state = 'changes_requested' AND u.id = ANY (tr.editors))::integer AS waiting
+FROM review_requests rr
+JOIN restaurants r ON r.id = rr.restaurant_id
+JOIN users u ON u.id = $4
+WHERE rr.restaurant_id = $5 AND rr.id = $6
+`
+
+type TranslationChangesEmailTargetParams struct {
+	ReviewCapability string
+	AccessCapability string
+	DecidedAt        pgtype.Timestamptz
+	UserID           uuid.UUID
+	RestaurantID     uuid.UUID
+	ID               uuid.UUID
+}
+
+type TranslationChangesEmailTargetRow struct {
+	Locale      pgtype.Text
+	DisplayName string
+	Email       string
+	Kind        string
+	Status      string
+	Reviewer    bool
+	Waiting     int32
+}
+
+// The request of a translator's changes email with the restaurant's name and the
+// user. reviewer is true for a user who holds review_capability
+// (translation.review) and access_capability (restaurants.access_all) and sees
+// the restaurant under the access mode (D-08). waiting counts the translations
+// of the decision at decided_at that the user wrote and that are still
+// changes_requested.
+func (q *Queries) TranslationChangesEmailTarget(ctx context.Context, arg TranslationChangesEmailTargetParams) (TranslationChangesEmailTargetRow, error) {
+	row := q.db.QueryRow(ctx, translationChangesEmailTarget,
+		arg.ReviewCapability,
+		arg.AccessCapability,
+		arg.DecidedAt,
+		arg.UserID,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	var i TranslationChangesEmailTargetRow
+	err := row.Scan(
+		&i.Locale,
+		&i.DisplayName,
+		&i.Email,
+		&i.Kind,
+		&i.Status,
+		&i.Reviewer,
+		&i.Waiting,
+	)
+	return i, err
 }

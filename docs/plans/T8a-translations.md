@@ -398,12 +398,13 @@ Behaviour: an entry shows the English and the proposed text; when a translation 
 | 3. Language selection | Done: translation, audit, authz and httpserver tests, `make check` | `1ea5602` |
 | 4. Draft, check, Menuly approval, sheet | Done: `go test -race` on `translation` (the reorder test failed with a deadlock under the earlier `MoveItem` lock order), `make check` with the database | `c692678` |
 | 5. Outdated translations, publishable | Done: `go test -race` on `translation`, `content`, `catalog`, `audit`, `make check` with the database | `b2da470` |
-| 6. Translation review requests | Done: `go test -race` on `content`, `make check` with the database | this commit |
+| 6. Translation review requests | Done: `go test -race` on `content`, `make check` with the database | `44028a1` |
+| 7. Emails | Done: `go test -race` on `notify`, `content`, `audit`, `cmd`, `make check` with the database | this commit |
 
 ## Handoff
 
 - **Goal:** T8a translations (doc 06 row T8a).
-- **Status:** build round A done: Task 1 (`ec327fb`), Task 2 (`65d372f`), Task 3 (`1ea5602`). Round B: Tasks 4 to 6 done. Tasks 7 to 12 not started. The founder approved all remaining T8a work in one session, without questions.
+- **Status:** build round A done: Task 1 (`ec327fb`), Task 2 (`65d372f`), Task 3 (`1ea5602`). Round B: Tasks 4 to 6 done. Round C: Task 7 done. Tasks 8 to 12 not started. The founder approved all remaining T8a work in one session, without questions.
 - **Files changed:** migration `00014_translations.sql`; package `internal/translation` (rules, language selection, handlers, queries, store); `audit/events.go`, `httpserver/server.go`, `openapi.yaml`, `sqlc.yaml`, regenerated stores and `schema.d.ts`; tests in `translation`, `audit`, `authz`, `catalog`; docs 03, 04, 05, 07.
 - **Decisions made (implementation, within the plan):**
   - An item translation names a `source_revision_id`; the other subjects have none.

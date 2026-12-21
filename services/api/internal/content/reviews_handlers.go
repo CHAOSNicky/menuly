@@ -494,19 +494,25 @@ func (h *Handlers) DecideReview(w http.ResponseWriter, r *http.Request) {
 		if row.Locale != nil && !q.p.Has(translations) {
 			return errForbiddenTranslations
 		}
-		notices, err := DecideReview(ctx, tx, q.rid, q.target, by, in.Evidence.Evidence(), decisions, h.now())
+		now := h.now()
+		notices, err := DecideReview(ctx, tx, q.rid, q.target, by, in.Evidence.Evidence(), decisions, now)
 		if err != nil || h.Notifier == nil {
 			return err
 		}
+		var translators []uuid.UUID
 		for _, n := range notices {
 			if n.Translation {
+				translators = append(translators, n.Users...)
 				continue
 			}
 			if err := h.Notifier.ChangesRequested(ctx, tx, q.rid, n.Revision, n.Users); err != nil {
 				return err
 			}
 		}
-		return nil
+		if len(translators) == 0 {
+			return nil
+		}
+		return h.Notifier.TranslationChanges(ctx, tx, q.rid, q.target, now, translators)
 	}) {
 		noContent(w)
 	}

@@ -232,6 +232,8 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
 	river.AddWorker(workers, &notify.ChangesRequestedEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
+	river.AddWorker(workers, &notify.TranslationChangesEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,
+		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
 	// The identity jobs run daily at 02:30 and 03:00 IST (doc 03 §9).
 	identity.RegisterJobs(workers, pools.Platform, logger)
 	err = runTogether(ctx,

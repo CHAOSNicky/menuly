@@ -786,3 +786,21 @@ func TestTranslationRouteIsolation(t *testing.T) {
 		t.Errorf("state %s", got)
 	}
 }
+
+// TestDecisionNotifiesTranslationEditors: a change requested through the route
+// names the editors to email and the time of the batch.
+func TestDecisionNotifiesTranslationEditors(t *testing.T) {
+	x := newRhx(t)
+	f := x.f
+	f.mustSelect("kn")
+	a := f.checkedTr("kn", itemSubject(f.dish()))
+	req := f.sent("kn", a)
+	body := map[string]any{"decisions": []any{map[string]any{"target_id": f.targetID(req, a.ID), "decision": "changes_requested",
+		"comment": "Use the local word", "content_sha256": fmt.Sprintf("%x", a.ContentSHA256[:])}}}
+	hxExpect(t, "owner decision", x.send(x.restaurantClient(f.owner), http.MethodPost, rrPath(f.a, false, "/"+req.String()+"/decisions"), body),
+		http.StatusNoContent, "")
+	got := x.notes.translations
+	if len(got) != 1 || got[0].Request != req || got[0].DecidedAt.IsZero() || !slices.Equal(got[0].Users, []uuid.UUID{f.admin}) || len(x.notes.changes) != 0 {
+		t.Errorf("notices %+v, %+v", got, x.notes.changes)
+	}
+}

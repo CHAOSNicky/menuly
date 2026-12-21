@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
@@ -23,6 +25,9 @@ import (
 const (
 	ReviewEmailKind           = "notify.review_email"
 	ChangesRequestedEmailKind = "notify.changes_requested_email"
+	// TranslationChangesEmailKind is the email to a translator after a decision
+	// requested changes.
+	TranslationChangesEmailKind = "notify.translation_changes_email"
 )
 
 // ReviewEmailArgs names the sent review request and the user to email. The
@@ -55,6 +60,23 @@ func (ChangesRequestedEmailArgs) Kind() string { return ChangesRequestedEmailKin
 
 // InsertOpts makes the job unique by its args: one per revision and editor.
 func (ChangesRequestedEmailArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{UniqueOpts: river.UniqueOpts{ByArgs: true}}
+}
+
+// TranslationChangesEmailArgs names a decision on a request of translations
+// (its request and time) and the translator to email.
+type TranslationChangesEmailArgs struct {
+	RestaurantID    uuid.UUID `json:"restaurant_id"`
+	ReviewRequestID uuid.UUID `json:"review_request_id"`
+	UserID          uuid.UUID `json:"user_id"`
+	DecidedAt       time.Time `json:"decided_at"`
+}
+
+// Kind is the River job kind.
+func (TranslationChangesEmailArgs) Kind() string { return TranslationChangesEmailKind }
+
+// InsertOpts makes the job unique by its args: one per decision and translator.
+func (TranslationChangesEmailArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{UniqueOpts: river.UniqueOpts{ByArgs: true}}
 }
 
@@ -95,7 +117,19 @@ func (q *ReviewQueue) ChangesRequested(ctx context.Context, tx pgx.Tx, rid, rev 
 	return nil
 }
 
-// ReviewMailer is what both review email workers share: the platform pool, the
+// TranslationChanges enqueues one email job per translator in tx, the
+// transaction that requested the changes at decidedAt.
+func (q *ReviewQueue) TranslationChanges(ctx context.Context, tx pgx.Tx, rid, request uuid.UUID, decidedAt time.Time, users []uuid.UUID) error {
+	for _, u := range users {
+		args := TranslationChangesEmailArgs{RestaurantID: rid, ReviewRequestID: request, UserID: u, DecidedAt: decidedAt}
+		if _, err := q.client.InsertTx(ctx, tx, args, nil); err != nil {
+			return fmt.Errorf("enqueue %s: %w", TranslationChangesEmailKind, err)
+		}
+	}
+	return nil
+}
+
+// ReviewMailer is what the review email workers share: the platform pool, the
 // sender and the origins of the links.
 type ReviewMailer struct {
 	Pool       *pgxpool.Pool // app_platform
@@ -174,7 +208,7 @@ func (w *ReviewEmailWorker) Work(ctx context.Context, job *river.Job[ReviewEmail
 			return Message{}, "", "not_an_approver", nil
 		}
 		link := httpx.Origin(httpx.GroupApp, w.Domain, w.OriginPort) + "/r/" + a.RestaurantID.String() + "/reviews/" + a.ReviewRequestID.String()
-		msg, err := ComposeReview(TemplateReviewRequested, t.Email, link, t.DisplayName, int(t.PendingCount))
+		msg, err := composeReview(TemplateReviewRequested, t.Email, link, t.DisplayName, t.Locale.String, int(t.PendingCount))
 		return msg, TemplateReviewRequested, "", err
 	})
 }
@@ -223,5 +257,43 @@ func (w *ChangesRequestedEmailWorker) Work(ctx context.Context, job *river.Job[C
 		}
 		msg, err := ComposeReview(TemplateChangesRequested, t.Email, link, t.DisplayName, 1)
 		return msg, TemplateChangesRequested, "", err
+	})
+}
+
+// TranslationChangesEmailWorker runs notify.translation_changes_email. It sends
+// the link of the language's translation sheet only to an active internal user
+// who holds translation.review and restaurants.access_all and sees the
+// restaurant under the access mode (D-08), and only while one of the user's
+// translations of that decision is still changes_requested.
+type TranslationChangesEmailWorker struct {
+	river.WorkerDefaults[TranslationChangesEmailArgs]
+	ReviewMailer
+}
+
+// Work sends the email of the job's decision to the job's user.
+func (w *TranslationChangesEmailWorker) Work(ctx context.Context, job *river.Job[TranslationChangesEmailArgs]) error {
+	a := job.Args
+	if a.RestaurantID == uuid.Nil || a.ReviewRequestID == uuid.Nil || a.UserID == uuid.Nil || a.DecidedAt.IsZero() {
+		return river.JobCancel(jobs.Coded("invalid_args", errors.New("restaurant_id, review_request_id, user_id or decided_at is missing")))
+	}
+	return w.run(ctx, TranslationChangesEmailKind, a.UserID, func(ctx context.Context, tx pgx.Tx) (Message, string, string, error) {
+		t, err := store.New(tx).TranslationChangesEmailTarget(ctx, store.TranslationChangesEmailTargetParams{
+			RestaurantID: a.RestaurantID, ID: a.ReviewRequestID, UserID: a.UserID, DecidedAt: pgtype.Timestamptz{Time: a.DecidedAt, Valid: true},
+			ReviewCapability: string(authz.TranslationReview), AccessCapability: string(authz.RestaurantsAccessAll)})
+		switch {
+		case errors.Is(err, pgx.ErrNoRows) || err == nil && !t.Locale.Valid:
+			return Message{}, "", "unknown_request", nil
+		case err != nil:
+			return Message{}, "", "", fmt.Errorf("load translation review: %w", err)
+		case t.Status != "active":
+			return Message{}, "", "user_not_active", nil
+		case t.Kind != "internal" || !t.Reviewer:
+			return Message{}, "", "not_a_reviewer", nil
+		case t.Waiting == 0:
+			return Message{}, "", "nothing_to_correct", nil
+		}
+		link := httpx.Origin(httpx.GroupAdmin, w.Domain, w.OriginPort) + "/restaurants/" + a.RestaurantID.String() + "/translations/" + t.Locale.String
+		msg, err := composeReview(TemplateTranslationChangesRequested, t.Email, link, t.DisplayName, t.Locale.String, int(t.Waiting))
+		return msg, TemplateTranslationChangesRequested, "", err
 	})
 }

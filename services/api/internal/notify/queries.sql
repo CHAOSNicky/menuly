@@ -23,7 +23,7 @@ WHERE id = @id AND sent_at IS NULL AND token_hash = @token_hash;
 -- The request of a review email with the restaurant's name, and the user and
 -- whether the user is still an active Owner or Manager of the restaurant (an
 -- active membership whose role holds the capability, content.approve).
-SELECT rr.state, rr.pending_count, r.display_name, u.email, u.status,
+SELECT rr.state, rr.pending_count, rr.locale, r.display_name, u.email, u.status,
        EXISTS (
          SELECT 1 FROM restaurant_memberships m
          JOIN role_capabilities rc ON rc.role_id = m.role_id
@@ -66,3 +66,33 @@ FROM menu_item_revisions v
 JOIN restaurants r ON r.id = v.restaurant_id
 JOIN users u ON u.id = @user_id
 WHERE v.restaurant_id = @restaurant_id AND v.id = @id;
+
+-- name: TranslationChangesEmailTarget :one
+-- The request of a translator's changes email with the restaurant's name and the
+-- user. reviewer is true for a user who holds review_capability
+-- (translation.review) and access_capability (restaurants.access_all) and sees
+-- the restaurant under the access mode (D-08). waiting counts the translations
+-- of the decision at decided_at that the user wrote and that are still
+-- changes_requested.
+SELECT rr.locale, r.display_name, u.email, u.kind, u.status,
+       (EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = @review_capability::text)
+        AND EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = @access_capability::text)
+        AND ((SELECT internal_access_mode FROM platform_settings) = 'all_restaurants'
+             OR EXISTS (SELECT 1 FROM internal_restaurant_assignments a
+                        WHERE a.user_id = u.id AND a.restaurant_id = rr.restaurant_id))
+       )::boolean AS reviewer,
+       (SELECT count(*) FROM review_targets t
+        JOIN translations tr ON tr.restaurant_id = t.restaurant_id AND tr.id = t.target_id
+        WHERE t.restaurant_id = rr.restaurant_id AND t.review_request_id = rr.id
+          AND t.decision = 'changes_requested' AND t.decided_at = @decided_at
+          AND tr.state = 'changes_requested' AND u.id = ANY (tr.editors))::integer AS waiting
+FROM review_requests rr
+JOIN restaurants r ON r.id = rr.restaurant_id
+JOIN users u ON u.id = @user_id
+WHERE rr.restaurant_id = @restaurant_id AND rr.id = @id;

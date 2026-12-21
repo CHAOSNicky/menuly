@@ -27,9 +27,23 @@ import (
 
 // noteRecorder is the Notifier of the tests: it records what Task 6 will email.
 type noteRecorder struct {
-	mu      sync.Mutex
-	sent    []noteSent
-	changes []noteChanges
+	mu           sync.Mutex
+	sent         []noteSent
+	changes      []noteChanges
+	translations []noteTranslations
+}
+
+type noteTranslations struct {
+	Restaurant, Request uuid.UUID
+	DecidedAt           time.Time
+	Users               []uuid.UUID
+}
+
+func (n *noteRecorder) TranslationChanges(_ context.Context, _ pgx.Tx, rid, request uuid.UUID, decidedAt time.Time, users []uuid.UUID) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.translations = append(n.translations, noteTranslations{rid, request, decidedAt, users})
+	return nil
 }
 
 type noteSent struct {

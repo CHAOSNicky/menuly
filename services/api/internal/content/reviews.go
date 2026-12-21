@@ -76,6 +76,9 @@ type Notifier interface {
 	// ChangesRequested emails the editors of revision rev, other than the
 	// decider, that changes were requested.
 	ChangesRequested(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, users []uuid.UUID) error
+	// TranslationChanges emails the writers of the translations of a request,
+	// other than the decider, that changes were requested at decidedAt.
+	TranslationChanges(ctx context.Context, tx pgx.Tx, rid, request uuid.UUID, decidedAt time.Time, users []uuid.UUID) error
 }
 
 // ReviewRequest is a review request without its targets. The four counts are

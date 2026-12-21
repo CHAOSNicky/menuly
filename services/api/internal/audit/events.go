@@ -135,7 +135,7 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["template", "provider_message_id"],
   "properties": {
-    "template": {"enum": ["invitation", "password_reset", "review_requested", "changes_requested"]},
+    "template": {"enum": ["invitation", "password_reset", "review_requested", "changes_requested", "translation_changes_requested"]},
     "provider_message_id": {"type": "string", "minLength": 1, "maxLength": 256}
   }
 }`,
