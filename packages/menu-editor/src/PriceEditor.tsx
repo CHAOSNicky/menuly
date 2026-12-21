@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import type { Outcome } from "@menuly/dashboard-shell";
@@ -158,15 +158,14 @@ export function PriceEditor({
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // A new `value` (the row was read again) replaces what was typed; the first one is
-  // already in the state, and replacing it would remount every input.
-  const shown = useRef(value);
-  useEffect(() => {
-    if (shown.current === value) return;
-    shown.current = value;
+  // A new `value` (a save answered, or the row was read again) replaces what was typed, in
+  // the same render: an edit is never built on the old rows and their entry IDs.
+  const [shown, setShown] = useState(value);
+  if (shown !== value) {
+    setShown(value);
     setMode(value.priceMode);
     setRows(rowsFrom(value.prices));
-  }, [value]);
+  }
 
   async function submit() {
     setSaved(false);

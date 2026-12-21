@@ -1,4 +1,5 @@
 import { cleanup, configure, fireEvent, screen, waitFor } from "@testing-library/react";
+import { useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
 import { renderAt, scripted } from "@menuly/auth-ui/testing";
@@ -148,5 +149,39 @@ describe("price editor", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Save prices" }));
     expect(await screen.findByText("Each price needs a different label.")).toBeDefined();
     expect(screen.getByText("Enter an amount like 120 or 120.50.")).toBeDefined();
+  });
+
+  // A frame that shows new entries with the old rows lets a quick edit send the old entry IDs.
+  it("shows the stored entries in the same frame as the value that brings them", async () => {
+    const stored: PriceValue = {
+      priceMode: "listed",
+      prices: [{ id: "e9", label_code: null, label_custom: null, amount_paise: 4500 }],
+    };
+    const atCommit: string[] = [];
+    function Page() {
+      const [value, setValue] = useState(one);
+      // A parent's layout effect runs in the same commit as the new value, before paint.
+      useLayoutEffect(() => {
+        const input = screen.getByLabelText<HTMLInputElement>("Amount in rupees for price 1");
+        atCommit.push(input.value);
+      }, [value]);
+      return (
+        <>
+          <button type="button" onClick={() => setValue(stored)}>
+            Reload
+          </button>
+          <PriceEditor value={value} onSave={() => Promise.resolve(ok)} />
+        </>
+      );
+    }
+    const { client } = scripted({ "GET /api/auth/session": session(OWNER_CAPS) });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        <Page />
+      </AuthGate>,
+      "/",
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Reload" }));
+    expect(atCommit).toEqual(["30", "45"]);
   });
 });
