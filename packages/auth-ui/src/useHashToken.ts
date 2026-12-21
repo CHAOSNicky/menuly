@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 function readToken(): string {
   return new URLSearchParams(window.location.hash.replace(/^#/, "")).get("token") ?? "";
@@ -20,7 +20,8 @@ function clearHash() {
 // address bar before any request is sent. A hash without a token changes nothing.
 export function useHashToken(): string {
   const [token, setToken] = useState(readToken);
-  useEffect(() => {
+  // A layout effect, not a passive one: the token is gone before the screen is painted.
+  useLayoutEffect(() => {
     clearHash();
     const onHashChange = () => {
       const next = readToken();
