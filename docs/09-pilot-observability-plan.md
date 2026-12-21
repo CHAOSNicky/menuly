@@ -225,6 +225,7 @@ Photography is in the thin release. Must-have events:
 | `founder_exception.recorded` | A | `exception_id`, `rule` (`photo_payment`, `photo_usage_rights`), `approved_by`, `recorded_by` | D-22 |
 | `restaurant.language_approver_changed` | A | `locale`, `from`, `to` (`restaurant`, `menuly_team`) | D-51 |
 | `translation.created` / `translation.state_changed` | A | `locale`, `subject_type`, `origin` (`human`; `ai_draft` later), `from` (null for a created one), `to`; never the text | D-17, D-51, D-64 |
+| `vocabulary.label_approved` | A (platform) | `kind`, `code`, `locale`, `text_changed`; never the label | D-114 |
 | `translation.marked_outdated` | A | `locale`, `subject_type`, `source_revision_id` (null for a category name); the actor is whoever changed the English | D-17, D-111 |
 
 Approvals of photo versions use `approval.recorded` (§4.6); public release uses `media.renditions_released` (§4.7). Team editing and shoot time come from the time log (`photo_editing`, `photo_shoot`, `photo_travel`).

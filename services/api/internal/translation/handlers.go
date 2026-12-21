@@ -315,3 +315,60 @@ func (h *Handlers) Confirm(w http.ResponseWriter, r *http.Request) {
 		return Confirm(ctx, tx, p.RestaurantID, p.UserID, locale, list, p.Has(authz.TranslationApproveMenuly), h.now())
 	})
 }
+
+// internalUser returns who asks for a platform-wide translation route; it has
+// answered when ok is false.
+func internalUser(w http.ResponseWriter, r *http.Request) (authz.Principal, bool) {
+	p, ok := authz.PrincipalFrom(r.Context())
+	if !ok || p.UserID == uuid.Nil {
+		httpx.WriteStatus(w, r, http.StatusUnauthorized, "unauthenticated")
+		return authz.Principal{}, false
+	}
+	return p, true
+}
+
+// ListVocabulary is GET /api/admin/vocabulary.
+func (h *Handlers) ListVocabulary(w http.ResponseWriter, r *http.Request) {
+	p, ok := internalUser(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	var out []Term
+	if err := db.InTenantTx(ctx, h.Pool, db.Scope{UserID: p.UserID}, func(tx pgx.Tx) (err error) {
+		out, err = Vocabulary(ctx, tx)
+		return err
+	}); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"terms": out})
+}
+
+// ApproveVocabularyLabels is POST /api/admin/vocabulary/{locale}/approve.
+func (h *Handlers) ApproveVocabularyLabels(w http.ResponseWriter, r *http.Request) {
+	p, ok := internalUser(w, r)
+	if !ok {
+		return
+	}
+	locale, ok := localeOf(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Labels []VocabLabel `json:"labels"`
+	}
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	ctx := r.Context()
+	if err := db.InVocabularyTx(ctx, h.Pool, p.UserID, func(tx pgx.Tx) error {
+		return ApproveVocabulary(ctx, tx, p.UserID, locale, req.Labels, h.now())
+	}); err != nil {
+		h.logInvalid(ctx, "vocabulary", err)
+		httpx.WriteError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

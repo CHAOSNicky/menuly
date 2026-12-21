@@ -90,6 +90,8 @@ func TestRegisteredEvents(t *testing.T) {
 		"translation.state_changed": ClassAudit,
 		// T8a Task 5 (doc 09 §4.9)
 		"translation.marked_outdated": ClassAudit,
+		// T8a Task 8 (doc 09 §4.9)
+		"vocabulary.label_approved": ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

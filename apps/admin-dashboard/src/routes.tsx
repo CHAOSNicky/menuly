@@ -16,6 +16,7 @@ import { CreateRestaurant } from "./restaurants/Create";
 import { RestaurantDetailPage } from "./restaurants/Detail";
 import { RestaurantList } from "./restaurants/List";
 import { TeamList } from "./team/TeamList";
+import { Vocabulary } from "./vocabulary/Vocabulary";
 
 // The admin dashboard's route table (T6 design notes). Each route with a capability opens
 // only for a session that holds it; the navigation lists the same routes.
@@ -94,6 +95,13 @@ export const routes: ShellRoute[] = [
     scope: "internal",
     capability: "review.request.send",
     element: <ReviewRoute />,
+  },
+  {
+    path: "/vocabulary",
+    scope: "internal",
+    navKey: "vocabulary.title",
+    capability: "platform.settings.manage",
+    element: <Vocabulary />,
   },
   {
     path: "/team",

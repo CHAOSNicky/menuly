@@ -126,6 +126,22 @@ var definitions = []Definition{
 }`,
 	},
 	{
+		// doc 09 §4.9: a Platform Owner approved a fixed public word (D-114). A
+		// platform event; the label is never in it.
+		Name: "vocabulary.label_approved", Class: ClassAudit, Platform: true, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "code", "locale", "text_changed"],
+  "properties": {
+    "kind": {"enum": ["dietary", "allergen", "price_label", "taste_tag", "featured_type", "dietary_attribute"]},
+    "code": {"type": "string", "pattern": "^[a-z_]{1,40}$"},
+    "locale": {"enum": ["kn", "hi", "ta"]},
+    "text_changed": {"type": "boolean"}
+  }
+}`,
+	},
+	{
 		// doc 09 §4.4: the worker sent the email of an auth token
 		// (notify.auth_email) or a review email (notify.review_email,
 		// notify.changes_requested_email); a platform event of the system.
@@ -501,7 +517,7 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["target_type", "field_errors"],
   "properties": {
-    "target_type": {"enum": ["category", "item", "revision", "restaurant", "review_request", "translation"]},
+    "target_type": {"enum": ["category", "item", "revision", "restaurant", "review_request", "translation", "vocabulary"]},
     "field_errors": {
       "type": "array",
       "items": {

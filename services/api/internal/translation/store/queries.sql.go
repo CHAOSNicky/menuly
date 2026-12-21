@@ -12,6 +12,36 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const approveVocabularyLabel = `-- name: ApproveVocabularyLabel :execrows
+UPDATE vocab_labels
+SET label = $1, reviewed_by = $2, reviewed_at = $3
+WHERE kind = $4 AND code = $5 AND locale = $6
+`
+
+type ApproveVocabularyLabelParams struct {
+	Label      string
+	ReviewedBy uuid.NullUUID
+	Now        pgtype.Timestamptz
+	Kind       string
+	Code       string
+	Locale     string
+}
+
+func (q *Queries) ApproveVocabularyLabel(ctx context.Context, arg ApproveVocabularyLabelParams) (int64, error) {
+	result, err := q.db.Exec(ctx, approveVocabularyLabel,
+		arg.Label,
+		arg.ReviewedBy,
+		arg.Now,
+		arg.Kind,
+		arg.Code,
+		arg.Locale,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const approvedTranslations = `-- name: ApprovedTranslations :many
 SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version FROM translations WHERE restaurant_id = $1 AND state = 'approved' ORDER BY id
 `
@@ -924,6 +954,41 @@ func (q *Queries) LockTranslations(ctx context.Context, arg LockTranslationsPara
 	return items, nil
 }
 
+const lockVocabularyLabels = `-- name: LockVocabularyLabels :many
+SELECT kind, code, label
+FROM vocab_labels
+WHERE locale = $1
+ORDER BY kind, code
+FOR UPDATE
+`
+
+type LockVocabularyLabelsRow struct {
+	Kind  string
+	Code  string
+	Label string
+}
+
+// The labels of one language, locked until the approval commits.
+func (q *Queries) LockVocabularyLabels(ctx context.Context, locale string) ([]LockVocabularyLabelsRow, error) {
+	rows, err := q.db.Query(ctx, lockVocabularyLabels, locale)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockVocabularyLabelsRow
+	for rows.Next() {
+		var i LockVocabularyLabelsRow
+		if err := rows.Scan(&i.Kind, &i.Code, &i.Label); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markApproved = `-- name: MarkApproved :exec
 UPDATE translations
 SET state = 'approved', checked_by = coalesce(checked_by, $1), checked_at = coalesce(checked_at, $2), updated_at = $2, version = version + 1
@@ -1513,4 +1578,47 @@ func (q *Queries) UpdateDraft(ctx context.Context, arg UpdateDraftParams) (Trans
 		&i.Version,
 	)
 	return i, err
+}
+
+const vocabularyRows = `-- name: VocabularyRows :many
+SELECT t.kind, t.code, l.locale, l.label, (l.reviewed_at IS NOT NULL)::boolean AS approved
+FROM vocab_terms t
+JOIN vocab_labels l ON l.kind = t.kind AND l.code = t.code
+WHERE t.active
+ORDER BY t.kind, t.sort_order, t.code, l.locale
+`
+
+type VocabularyRowsRow struct {
+	Kind     string
+	Code     string
+	Locale   string
+	Label    string
+	Approved bool
+}
+
+// Every label of every term in use, the English one included.
+func (q *Queries) VocabularyRows(ctx context.Context) ([]VocabularyRowsRow, error) {
+	rows, err := q.db.Query(ctx, vocabularyRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VocabularyRowsRow
+	for rows.Next() {
+		var i VocabularyRowsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Code,
+			&i.Locale,
+			&i.Label,
+			&i.Approved,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

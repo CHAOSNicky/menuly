@@ -203,3 +203,24 @@ WHERE restaurant_id = @restaurant_id AND id = @id;
 -- The approved and outdated rows of one language.
 SELECT * FROM translations
 WHERE restaurant_id = @restaurant_id AND locale = @locale AND state IN ('approved','outdated') AND subject_key = ANY(@subject_keys::text[]);
+
+-- name: VocabularyRows :many
+-- Every label of every term in use, the English one included.
+SELECT t.kind, t.code, l.locale, l.label, (l.reviewed_at IS NOT NULL)::boolean AS approved
+FROM vocab_terms t
+JOIN vocab_labels l ON l.kind = t.kind AND l.code = t.code
+WHERE t.active
+ORDER BY t.kind, t.sort_order, t.code, l.locale;
+
+-- name: LockVocabularyLabels :many
+-- The labels of one language, locked until the approval commits.
+SELECT kind, code, label
+FROM vocab_labels
+WHERE locale = @locale
+ORDER BY kind, code
+FOR UPDATE;
+
+-- name: ApproveVocabularyLabel :execrows
+UPDATE vocab_labels
+SET label = @label, reviewed_by = @reviewed_by, reviewed_at = @now
+WHERE kind = @kind AND code = @code AND locale = @locale;

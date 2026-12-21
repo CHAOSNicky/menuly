@@ -158,6 +158,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	adminContentRoutes(routes.Admin, revisions)
 	reviewQueueRoutes(routes.Admin, revisions)
 	adminTranslationRoutes(routes.Admin, translations)
+	vocabularyRoutes(routes.Admin, translations)
 	adminMemberRoutes(routes.Admin, members)
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
@@ -336,6 +337,14 @@ func translationRoutes(rs *authz.Routes, h *translation.Handlers) {
 	selectLanguages := authz.Rule{Access: authz.Restaurant, Capability: authz.TranslationLanguagesSelect}
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/languages", selectLanguages, http.HandlerFunc(h.Languages))
 	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/languages/{locale}/approver", selectLanguages, http.HandlerFunc(h.SetApprover))
+}
+
+// vocabularyRoutes declares the endpoints of the platform's fixed public words
+// (D-114): no restaurant, Platform Owner only.
+func vocabularyRoutes(rs *authz.Routes, h *translation.Handlers) {
+	manage := authz.Rule{Access: authz.Internal, Capability: authz.PlatformSettingsManage}
+	rs.Handle(http.MethodGet, "/api/admin/vocabulary", manage, http.HandlerFunc(h.ListVocabulary))
+	rs.Handle(http.MethodPost, "/api/admin/vocabulary/{locale}/approve", manage, http.HandlerFunc(h.ApproveVocabularyLabels))
 }
 
 // adminTranslationRoutes declares the translation endpoints of the admin

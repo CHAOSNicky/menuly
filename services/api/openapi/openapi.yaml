@@ -3950,6 +3950,99 @@ paths:
           $ref: "#/components/responses/Unauthenticated"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /api/admin/vocabulary:
+    get:
+      operationId: getAdminVocabulary
+      summary: The fixed public words in Kannada, Hindi and Tamil
+      description: |
+        Every dietary class and attribute, allergen and standard price label with
+        its English label and, per language, the label and whether it is approved
+        (D-114). Needs `platform.settings.manage`.
+      tags: [translations]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The terms, grouped by kind.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [terms]
+                properties:
+                  terms:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/VocabularyTerm"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/admin/vocabulary/{locale}/approve:
+    post:
+      operationId: postAdminVocabularyApprove
+      summary: Approve labels of one language
+      description: |
+        Stores and approves the labels, all or none. `seen` is the stored label
+        the approver read; another one is 409 `content_changed`. Needs
+        `platform.settings.manage`.
+      tags: [translations]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/TranslationLocale"
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [labels]
+              properties:
+                labels:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [kind, code, seen, label]
+                    properties:
+                      kind:
+                        type: string
+                      code:
+                        type: string
+                      seen:
+                        type: string
+                      label:
+                        type: string
+                        description: At most 60 characters, in the language's script or Latin.
+      responses:
+        "204":
+          description: Approved.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: '`content_changed`: a label changed since it was read.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: '`validation`, with the field and its code.'
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /api/admin/review-assignees:
     get:
       operationId: getAdminReviewAssignees
@@ -6480,6 +6573,38 @@ components:
         ingredients:
           type: array
           items: {type: string}
+    VocabularyTerm:
+      type: object
+      additionalProperties: false
+      required: [kind, code, english, labels]
+      properties:
+        kind:
+          type: string
+          enum: [dietary, allergen, price_label, taste_tag, featured_type, dietary_attribute]
+        code:
+          type: string
+        english:
+          type: string
+        labels:
+          type: object
+          additionalProperties: false
+          required: [kn, hi, ta]
+          properties:
+            kn:
+              $ref: "#/components/schemas/VocabularyLabel"
+            hi:
+              $ref: "#/components/schemas/VocabularyLabel"
+            ta:
+              $ref: "#/components/schemas/VocabularyLabel"
+    VocabularyLabel:
+      type: object
+      additionalProperties: false
+      required: [text, approved]
+      properties:
+        text:
+          type: string
+        approved:
+          type: boolean
     TranslationBatch:
       type: object
       required: [translations]

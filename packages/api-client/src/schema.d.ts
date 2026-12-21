@@ -2430,6 +2430,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/vocabulary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The fixed public words in Kannada, Hindi and Tamil
+         * @description Every dietary class and attribute, allergen and standard price label with
+         *     its English label and, per language, the label and whether it is approved
+         *     (D-114). Needs `platform.settings.manage`.
+         */
+        get: operations["getAdminVocabulary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/vocabulary/{locale}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve labels of one language
+         * @description Stores and approves the labels, all or none. `seen` is the stored label
+         *     the approver read; another one is 409 `content_changed`. Needs
+         *     `platform.settings.manage`.
+         */
+        post: operations["postAdminVocabularyApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/review-assignees": {
         parameters: {
             query?: never;
@@ -3709,6 +3753,21 @@ export interface components {
             description?: string;
             portion?: string;
             ingredients?: string[];
+        };
+        VocabularyTerm: {
+            /** @enum {string} */
+            kind: "dietary" | "allergen" | "price_label" | "taste_tag" | "featured_type" | "dietary_attribute";
+            code: string;
+            english: string;
+            labels: {
+                kn: components["schemas"]["VocabularyLabel"];
+                hi: components["schemas"]["VocabularyLabel"];
+                ta: components["schemas"]["VocabularyLabel"];
+            };
+        };
+        VocabularyLabel: {
+            text: string;
+            approved: boolean;
         };
         TranslationBatch: {
             translations: {
@@ -7686,6 +7745,88 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getAdminVocabulary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The terms, grouped by kind. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        terms: components["schemas"]["VocabularyTerm"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    postAdminVocabularyApprove: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The language; any other value is 404. */
+                locale: components["parameters"]["TranslationLocale"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    labels: {
+                        kind: string;
+                        code: string;
+                        seen: string;
+                        /** @description At most 60 characters, in the language's script or Latin. */
+                        label: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Approved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `content_changed`: a label changed since it was read. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description `validation`, with the field and its code. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getAdminReviewAssignees: {
