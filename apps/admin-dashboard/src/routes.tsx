@@ -16,7 +16,7 @@ import { CreateRestaurant } from "./restaurants/Create";
 import { RestaurantDetailPage } from "./restaurants/Detail";
 import { RestaurantList } from "./restaurants/List";
 import { TeamList } from "./team/TeamList";
-import { RestaurantLanguagesRoute } from "./translations/TranslationRoutes";
+import { RestaurantLanguagesRoute, TranslationSheetRoute } from "./translations/TranslationRoutes";
 import { Vocabulary } from "./vocabulary/Vocabulary";
 
 // The admin dashboard's route table (T6 design notes). Each route with a capability opens
@@ -102,6 +102,12 @@ export const routes: ShellRoute[] = [
     scope: "internal",
     capability: "restaurants.access_all",
     element: <RestaurantLanguagesRoute />,
+  },
+  {
+    path: "/restaurants/:rid/translations/:locale",
+    scope: "internal",
+    capability: "translation.review",
+    element: <TranslationSheetRoute />,
   },
   {
     path: "/vocabulary",

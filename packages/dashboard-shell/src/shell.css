@@ -203,3 +203,46 @@
   align-items: center;
   min-height: 2.75rem;
 }
+
+/* The translation sheet: the English above its field on a phone, beside it on a wide screen. */
+.translation-row {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.translation-field {
+  display: grid;
+  gap: 0.25rem 1rem;
+}
+
+@media (min-width: 48rem) {
+  .translation-field {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}
+
+.translation-english {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.translation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+}
+
+.translation-dialog {
+  position: static;
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+}
+
+.translation-row textarea,
+.translation-row input {
+  max-width: 100%;
+  box-sizing: border-box;
+}
