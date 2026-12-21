@@ -402,12 +402,13 @@ Behaviour: an entry shows the English and the proposed text; when a translation 
 | 7. Emails | Done: `go test -race` on `notify`, `content`, `audit`, `cmd`, `make check` with the database | `fc12173` |
 | 8. Platform vocabulary | Done: `go test -race` on `translation`, `audit`, `authz`, `httpserver`, `platform/db`; Vitest; `make check` with the database. The 360 px and axe check of the page runs in the Task 12 journey | `5934345` |
 | 9. Languages screen | Done: Vitest, `make check`. The browser check runs in the Task 12 journey | `d93aa35` |
-| 10. Translation sheet | Done: Vitest, `make check`. The browser check runs in the Task 12 journey | this commit |
+| 10. Translation sheet | Done: Vitest, `make check`. The browser check runs in the Task 12 journey | `4e32a05` |
+| 11. Translation review | Done: Vitest, `make check`. The browser check runs in the Task 12 journey | this commit |
 
 ## Handoff
 
 - **Goal:** T8a translations (doc 06 row T8a).
-- **Status:** build round A done: Task 1 (`ec327fb`), Task 2 (`65d372f`), Task 3 (`1ea5602`). Round B: Tasks 4 to 6 done. Round C: Tasks 7 and 8 done. Round D: Tasks 9 and 10 done. Tasks 11 and 12 not started. The founder approved all remaining T8a work in one session, without questions.
+- **Status:** build round A done: Task 1 (`ec327fb`), Task 2 (`65d372f`), Task 3 (`1ea5602`). Round B: Tasks 4 to 6 done. Round C: Tasks 7 and 8 done. Round D: Tasks 9 to 11 done. Task 12 not started. The founder approved all remaining T8a work in one session, without questions.
 - **Files changed:** migration `00014_translations.sql`; package `internal/translation` (rules, language selection, handlers, queries, store); `audit/events.go`, `httpserver/server.go`, `openapi.yaml`, `sqlc.yaml`, regenerated stores and `schema.d.ts`; tests in `translation`, `audit`, `authz`, `catalog`; docs 03, 04, 05, 07.
 - **Decisions made (implementation, within the plan):**
   - An item translation names a `source_revision_id`; the other subjects have none.

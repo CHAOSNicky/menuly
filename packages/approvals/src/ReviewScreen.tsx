@@ -5,11 +5,19 @@ import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { approvalsApi } from "./approvalsApi";
 import type { ReviewApiKind, ReviewDecision, ReviewRequest } from "./approvalsApi";
+import { ExternalApproval } from "./ExternalApproval";
+import type { ExternalResult } from "./ExternalApproval";
 import { EvidenceFields } from "./EvidenceFields";
 import { emptyEvidence, evidenceErrorsFrom, toEvidence } from "./evidence";
-import type { FieldErrors as EvidenceErrors, EvidenceMember, EvidenceValue } from "./evidence";
+import type {
+  FieldErrors as EvidenceErrors,
+  EvidenceMember,
+  EvidenceRequest,
+  EvidenceValue,
+} from "./evidence";
 import { formatIst } from "./format";
 import { RevisionDiff } from "./RevisionDiff";
+import { TranslationDiff } from "./TranslationDiff";
 
 const MAX_COMMENT = 1000;
 
@@ -21,12 +29,46 @@ type Load =
 
 type Notice = { kind: "ok" | "error"; message: string } | null;
 
+// What is decided, one per target: the items of a request, or the translations of a request
+// with a language.
+function entriesOf(request: ReviewRequest) {
+  const { locale } = request;
+  if (!locale) {
+    return request.targets.map((target) => ({
+      ...target,
+      name: target.content.name_en,
+      body: (
+        <RevisionDiff
+          approved={target.approved?.content ?? null}
+          revision={target.content}
+          changedFields={target.changed_fields}
+          entries={target.prices}
+        />
+      ),
+    }));
+  }
+  return request.translations.map((target) => ({
+    ...target,
+    // An archived subject has no English left.
+    name: target.source.name || target.text.name,
+    body: (
+      <TranslationDiff
+        source={target.source}
+        live={target.live}
+        proposed={target.text}
+        locale={locale}
+      />
+    ),
+  }));
+}
+
 // A review request: each item with its changes against what is approved, and, while the
 // request is waiting, Approve, Request changes (with a comment) and Approve all. Every decision
 // names the hash of the content that was shown; a 409 reads the request again and says which
 // item changed. For the Menuly team (`api="admin"`) the decisions are made on the restaurant's
 // behalf and carry the restaurant's agreement as evidence (D-101); it needs
-// `restaurants.content.approve`.
+// `restaurants.content.approve`. A request of translations is decided in the same way and needs
+// the translation capability too; the team can also record an approval given outside the app.
 export function ReviewScreen({
   api,
   rid,
@@ -66,13 +108,22 @@ export function ReviewScreen({
   const current = useRef<ReviewRequest | null>(null);
 
   const admin = api === "admin";
-  const held =
-    state.status === "signed_in" && admin
-      ? state.session.internal_capabilities.includes("restaurants.content.approve")
-      : true;
   const request = load.status === "ready" ? load.request : null;
-  const deciding = request?.state === "sent_to_owner" && held;
-  const needsMembers = admin && deciding;
+  const translating = Boolean(request?.locale);
+  const session = state.status === "signed_in" ? state.session : null;
+  const internal = session?.internal_capabilities ?? [];
+  const member = session?.memberships.find((m) => m.restaurant_id === rid)?.capabilities ?? [];
+  let held: boolean;
+  if (admin) {
+    held = internal.includes(
+      translating ? "restaurants.translation.approve" : "restaurants.content.approve",
+    );
+  } else held = !translating || member.includes("translation.approve");
+  const sent = request?.state === "sent_to_owner";
+  const deciding = sent && held;
+  const records =
+    admin && sent && translating && internal.includes("content.external_approval.record");
+  const needsMembers = (admin && deciding) || records;
 
   useEffect(() => {
     let live = true;
@@ -133,14 +184,16 @@ export function ReviewScreen({
     loaded.current?.(after);
     // The hash of a target is frozen at the send, so what changes under the person is a
     // decision: another Manager, the team or the item path decided the target first.
-    const decided = after.targets
-      .filter((target) => {
-        const was = before?.targets.find((b) => b.target_id === target.target_id);
-        return was !== undefined && was.decision !== target.decision;
+    const earlier = before ? entriesOf(before) : [];
+    const decided = entriesOf(after)
+      .filter((entry) => {
+        const was = earlier.find((b) => b.target_id === entry.target_id);
+        return was !== undefined && was.decision !== entry.decision;
       })
-      .map((target) => target.content.name_en);
+      .map((entry) => entry.name);
     let message: string;
     if (code === "review_closed") message = t("review.error.closed");
+    else if (code === "own_edit" && after.locale) message = t("review.error.own_edit");
     else if (decided.length > 0) {
       message = t("review.error.target_decided", { items: decided.join(", ") });
     } else message = t("review.error.changed");
@@ -210,6 +263,41 @@ export function ReviewScreen({
     }
   }
 
+  // Records an approval given outside the app for every waiting translation.
+  async function recordExternal(approver: string, proof: EvidenceRequest): Promise<ExternalResult> {
+    setNotice(null);
+    setBusy(true);
+    try {
+      const result = await calls().externalApproval(id, {
+        approver_user_id: approver,
+        evidence: proof,
+        translations: (current.current?.translations ?? [])
+          .filter((target) => target.decision === "pending")
+          .map(({ target_id, content_sha256 }) => ({ target_id, content_sha256 })),
+      });
+      if (result.ok) {
+        setNotice({ kind: "ok", message: t("review.external.done") });
+        setTick((n) => n + 1);
+      } else if (result.status === 409) {
+        await reloadAfter(result.code ?? "");
+      } else if (result.status === 422) {
+        const fields = Object.keys(result.errors ?? {});
+        if (fields.some((f) => f.startsWith("translations"))) await reloadAfter("target_unknown");
+      } else {
+        setNotice({
+          kind: "error",
+          message: t(result.status === 403 ? "item.error.forbidden" : "auth.error.generic"),
+        });
+      }
+      return result;
+    } catch {
+      setNotice({ kind: "error", message: t("auth.error.generic") });
+      return { ok: false, status: 0 };
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function requestChanges(targetId: string, sha: string) {
     const text = comment.trim();
     if (text === "" || text.length > MAX_COMMENT) {
@@ -250,7 +338,8 @@ export function ReviewScreen({
   }
 
   const req = load.request;
-  const pending = req.targets.filter((target) => target.decision === "pending");
+  const entries = entriesOf(req);
+  const pending = entries.filter((target) => target.decision === "pending");
 
   return (
     <div className="review-screen">
@@ -258,6 +347,9 @@ export function ReviewScreen({
         <Link to={backTo}>{t("review.back")}</Link>
       </p>
       <h1>{req.title}</h1>
+      {req.locale ? (
+        <p>{t("review.language", { language: t(`language.name.${req.locale}`) })}</p>
+      ) : null}
       <p>
         <span className="menu-badge">{t(`review.state.${req.state}` as MessageKey)}</span>{" "}
         {req.sent_at ? (
@@ -280,7 +372,7 @@ export function ReviewScreen({
           {notice.message}
         </p>
       ) : null}
-      {admin && deciding && pending.length > 0 && membersFailed ? (
+      {needsMembers && pending.length > 0 && membersFailed ? (
         <>
           <p role="alert" className="auth-error">
             {t("actions.members_failed")}
@@ -305,6 +397,9 @@ export function ReviewScreen({
           errors={evidenceErrors}
         />
       ) : null}
+      {records && pending.length > 0 ? (
+        <ExternalApproval members={members} busy={busy} onRecord={recordExternal} />
+      ) : null}
       {deciding && pending.length > 1 ? (
         <button
           type="button"
@@ -325,24 +420,25 @@ export function ReviewScreen({
         </button>
       ) : null}
       <ul className="review-targets">
-        {req.targets.map((target) => {
-          const name = target.content.name_en;
+        {entries.map((target) => {
+          const { name } = target;
           const isPending = target.decision === "pending";
           const panel = open === target.target_id;
           const error = commentError?.target === target.target_id ? commentError.message : null;
           return (
             <li key={target.target_id} className="menu-category">
-              <h2>{name}</h2>
-              <RevisionDiff
-                approved={target.approved?.content ?? null}
-                revision={target.content}
-                changedFields={target.changed_fields}
-                entries={target.prices}
-              />
+              <h2 {...(req.locale ? { lang: "en" } : {})}>{name}</h2>
+              {target.body}
               {target.decision !== "pending" ? (
                 <>
                   {/* The archived text is a sentence: it wraps, so it is no pill. */}
-                  <p className={target.decision === "item_archived" ? undefined : "menu-badge"}>
+                  <p
+                    className={
+                      target.decision === "item_archived" || target.decision === "source_changed"
+                        ? undefined
+                        : "menu-badge"
+                    }
+                  >
                     {t(`review.decision.${target.decision}` as MessageKey)}
                   </p>
                   {target.comment ? (

@@ -673,6 +673,13 @@ export const kn: Record<keyof typeof en, string> = {
   "review.decision.approved": "ಅನುಮೋದಿಸಲಾಗಿದೆ.",
   "review.decision.changes_requested": "ಬದಲಾವಣೆಗಳನ್ನು ಕೋರಲಾಗಿದೆ.",
   "review.decision.item_archived": "ಆರ್ಕೈವ್ ಮಾಡಲಾಗಿದೆ: ಈ ಐಟಂ ಅನ್ನು ಮೆನುವಿನಿಂದ ತೆಗೆಯಲಾಗಿದೆ, ಇದಕ್ಕೆ ನಿರ್ಧಾರ ಬೇಕಿಲ್ಲ.",
+  "review.language": "ಭಾಷೆ: {language}",
+  "review.translation.english": "ಇಂಗ್ಲಿಷ್",
+  "review.decision.source_changed": "ಇಂಗ್ಲಿಷ್ ಬದಲಾಗಿದೆ; ಹೊಸ ಅನುವಾದವನ್ನು ಕಳುಹಿಸಲಾಗುತ್ತದೆ.",
+  "review.external": "ರೆಸ್ಟೋರೆಂಟ್‌ನ ಅನುಮೋದನೆಯನ್ನು ದಾಖಲಿಸಿ",
+  "review.external.done": "ಅನುಮೋದನೆಯನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ.",
+  "review.error.own_edit":
+    "ಈ ಅನುವಾದಗಳಲ್ಲಿ ಒಂದನ್ನು ನೀವು ಬರೆದಿದ್ದೀರಿ, ಆದ್ದರಿಂದ ಬೇರೆಯವರು ಅನುಮೋದಿಸಬೇಕು ಅಥವಾ ದಾಖಲಿಸಬೇಕು.",
   "review.approve_item": "ಅನುಮೋದಿಸಿ: {name}",
   "review.request_item": "ಬದಲಾವಣೆ ಕೋರಿ: {name}",
   "review.comment_label": "ಟಿಪ್ಪಣಿ: {name}",

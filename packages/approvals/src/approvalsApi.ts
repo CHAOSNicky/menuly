@@ -6,6 +6,7 @@ export type ReviewRequestSummary = components["schemas"]["ReviewRequestSummary"]
 export type ReviewTarget = components["schemas"]["ReviewTarget"];
 export type ReviewPriceEntry = components["schemas"]["ReviewPriceEntry"];
 export type ReviewDecision = components["schemas"]["ReviewDecision"];
+export type TranslationText = components["schemas"]["TranslationText"];
 export type ItemContent = components["schemas"]["ItemContent"];
 export type ReviewApiKind = "restaurant" | "admin";
 
@@ -49,6 +50,17 @@ export function approvalsApi(client: ApiClient, api: ReviewApiKind, rid: string)
             }),
       );
     },
+    // The team only: translations approved outside the app (D-110).
+    externalApproval: async (
+      id: string,
+      body: components["schemas"]["ExternalTranslationsRequest"],
+    ) =>
+      outcome(
+        await client.POST("/api/admin/restaurants/{rid}/review-requests/{id}/external-approvals", {
+          params: { path: { rid, id } },
+          body,
+        }),
+      ),
   };
 }
 
