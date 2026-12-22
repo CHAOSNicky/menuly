@@ -109,6 +109,9 @@ func SendTranslations(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale,
 	now time.Time,
 ) (ReviewRequest, []uuid.UUID, error) {
 	none := ReviewRequest{}
+	if !slices.Contains(translation.Locales, locale) {
+		return none, nil, errReviewNotFound
+	}
 	errs := map[string]string{}
 	title = validTitle(errs, title)
 	if assignee != nil {

@@ -62,7 +62,17 @@ export function SheetRow({
   const locked = open?.state === "awaiting_approval";
   const editable = open !== null && (open.state === "draft" || open.state === "checked");
   const complete = isComplete(row);
-  const ready = editable && complete && !dirty;
+  // Written for earlier English: it is saved again, changed or not, before a check or approval.
+  const stale = open ? open.source_changed : state === "outdated";
+  const ready = editable && complete && !dirty && !stale;
+  const inputs = [
+    "",
+    "name",
+    ...(source.description !== "" ? ["description"] : []),
+    ...(source.portion !== "" ? ["portion"] : []),
+    ...source.ingredients.map((_, i) => `ingredients[${i}]`),
+  ];
+  const unplaced = Object.keys(errors).some((name) => !inputs.includes(name));
   const { menulyApproves, canApprove, canApproveOwn } = abilities;
 
   // One input with its error; `english` is what stands beside it.
@@ -175,6 +185,11 @@ export function SheetRow({
           {t(FIELD_ERRORS[errors[""]] ?? "auth.error.generic")}
         </p>
       ) : null}
+      {unplaced ? (
+        <p role="alert" className="auth-error">
+          {t("translation.error.english_changed")}
+        </p>
+      ) : null}
       {asking ? (
         <div className="shell-confirm">
           <span>{t("translation.discard.confirm")}</span>
@@ -199,7 +214,7 @@ export function SheetRow({
             <button
               type="button"
               className="auth-primary"
-              disabled={busy || !dirty}
+              disabled={busy || (!dirty && !stale)}
               onClick={() => onAction("save")}
             >
               {t("translation.save")}

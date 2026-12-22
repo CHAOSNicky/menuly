@@ -398,6 +398,7 @@ export const en = {
   "translation.error.required": "Translate this field.",
   "translation.error.text_too_long": "The text is too long.",
   "translation.error.ingredients_count": "Translate every ingredient.",
+  "translation.error.english_changed": "The English changed. Edit the translation and save it.",
   "admin.team.error.platform_owner_minimum": "There must be at least two active Platform Owners.",
   "admin.team.error.own_factor": "You cannot reset your own two-step verification.",
   "admin.team.error.email_unavailable": "This email address cannot be invited here.",

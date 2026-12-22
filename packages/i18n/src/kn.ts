@@ -393,6 +393,7 @@ export const kn: Record<keyof typeof en, string> = {
   "translation.error.required": "ಈ ಕ್ಷೇತ್ರವನ್ನು ಅನುವಾದಿಸಿ.",
   "translation.error.text_too_long": "ಪಠ್ಯ ತುಂಬಾ ಉದ್ದವಾಗಿದೆ.",
   "translation.error.ingredients_count": "ಪ್ರತಿಯೊಂದು ಪದಾರ್ಥವನ್ನೂ ಅನುವಾದಿಸಿ.",
+  "translation.error.english_changed": "ಇಂಗ್ಲಿಷ್ ಬದಲಾಗಿದೆ. ಅನುವಾದವನ್ನು ತಿದ್ದಿ ಉಳಿಸಿ.",
   "admin.team.error.platform_owner_minimum": "ಕನಿಷ್ಠ ಇಬ್ಬರು ಸಕ್ರಿಯ ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ಮಾಲೀಕರು ಇರಬೇಕು.",
   "admin.team.error.own_factor": "ನಿಮ್ಮ ಸ್ವಂತ ಎರಡು ಹಂತದ ಪರಿಶೀಲನೆಯನ್ನು ನೀವು ಮರುಹೊಂದಿಸಲಾಗದು.",
   "admin.team.error.email_unavailable": "ಈ ಇಮೇಲ್ ವಿಳಾಸವನ್ನು ಇಲ್ಲಿ ಆಹ್ವಾನಿಸಲಾಗದು.",

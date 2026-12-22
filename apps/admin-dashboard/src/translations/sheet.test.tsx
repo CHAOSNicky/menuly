@@ -188,6 +188,90 @@ describe("translation sheet", () => {
     });
   });
 
+  it("a draft whose English changed waits for a new save", async () => {
+    const seen = mount(
+      CAPS,
+      {
+        [SHEET]: sheet([
+          row(1, "Masala Dosa", { open: translation(1, "draft", { source_changed: true }) }),
+          row(2, "Plain Dosa", { open: translation(2, "draft") }),
+        ]),
+        [SAVE]: { status: 200, body: translation(1, "draft") },
+      },
+      PATH,
+    );
+    await loaded("Masala Dosa");
+    expect(screen.getByRole("button", { name: "Mark as checked (1)" })).toBeDefined();
+    expect(button("Masala Dosa", "Mark as checked").disabled).toBe(true);
+    expect(button("Plain Dosa", "Mark as checked").disabled).toBe(false);
+    expect(button("Plain Dosa", "Save").disabled).toBe(true);
+    fireEvent.click(button("Masala Dosa", "Save"));
+    await waitFor(() => expect(posts(seen).length).toBe(1));
+    expect(posts(seen)[0]).toMatchObject({ body: { name: "ದೋಸೆ", source_sha256: hash(2) } });
+  });
+
+  it("an outdated translation saves without the field the English lost", async () => {
+    const seen = mount(
+      CAPS,
+      {
+        [SHEET]: sheet([
+          row(1, "Masala Dosa", {
+            live: translation(1, "outdated", { source_changed: true, description: "ಗರಿಗರಿ" }),
+          }),
+        ]),
+        [SAVE]: { status: 200, body: translation(1, "draft") },
+      },
+      PATH,
+    );
+    await loaded("Masala Dosa");
+    fireEvent.click(button("Masala Dosa", "Save"));
+    await waitFor(() => expect(posts(seen).length).toBe(1));
+    expect(posts(seen)[0]).toMatchObject({ body: { name: "ದೋಸೆ", description: "" } });
+  });
+
+  it("a refused Still correct is said on the row", async () => {
+    mount(
+      CAPS,
+      {
+        [SHEET]: sheet([
+          row(1, "Masala Dosa", { live: translation(1, "outdated", { source_changed: true }) }),
+        ]),
+        [post("confirm")]: problem(422, "validation", {
+          "translations[0].ingredients": "ingredients_count",
+        }),
+      },
+      PATH,
+    );
+    await loaded("Masala Dosa");
+    fireEvent.click(button("Masala Dosa", "Still correct"));
+    const alert = await within(rowOf("Masala Dosa")).findByRole("alert");
+    expect(alert.textContent).toBe("The English changed. Edit the translation and save it.");
+  });
+
+  it("a refused send reads the sheet again", async () => {
+    let reads = 0;
+    mount(
+      CAPS,
+      {
+        "GET /api/admin/review-assignees": assignees,
+        [SHEET]: () => {
+          reads += 1;
+          const state = reads === 1 ? "checked" : "draft";
+          return sheet([row(1, "Masala Dosa", { open: translation(1, state) })]);
+        },
+        [post("review-requests")]: problem(422, "validation", {
+          "translation_ids[0]": "translation_not_checked",
+        }),
+      },
+      PATH,
+    );
+    await loaded("Masala Dosa");
+    fireEvent.click(screen.getByRole("button", { name: "Send for approval (1)" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send" }));
+    await waitFor(() => expect(reads).toBe(2));
+    expect(screen.queryByRole("button", { name: /Send for approval/ })).toBeNull();
+  });
+
   it("discard asks first", async () => {
     const seen = mount(
       CAPS,

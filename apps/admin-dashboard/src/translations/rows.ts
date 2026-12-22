@@ -4,13 +4,14 @@ import type { SheetRowData, TranslationText } from "./translationsApi";
 
 export const keyOf = (row: SheetRowData) => `${row.subject_type}:${row.subject_id ?? row.label}`;
 
-// The row's stored text in the shape of the English: one ingredient per English one.
+// The row's stored text in the shape of the English: one ingredient per English one, and no
+// description or portion where the English has none.
 export function baseText(row: SheetRowData): TranslationText {
   const stored = row.open ?? row.live;
   return {
     name: stored?.name ?? "",
-    description: stored?.description ?? "",
-    portion: stored?.portion ?? "",
+    description: row.source.description === "" ? "" : (stored?.description ?? ""),
+    portion: row.source.portion === "" ? "" : (stored?.portion ?? ""),
     ingredients: row.source.ingredients.map((_, i) => stored?.ingredients[i] ?? ""),
   };
 }

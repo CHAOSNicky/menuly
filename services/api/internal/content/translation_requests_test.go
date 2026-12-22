@@ -202,6 +202,8 @@ func TestSendMenulyLanguageRefused(t *testing.T) {
 	a := f.checkedTr("kn", itemSubject(f.dish()))
 	_, _, err := f.sendTr("kn", a.ID)
 	wantAppCode(t, "a language Menuly approves", err, "language_not_restaurant")
+	_, _, err = f.sendTr("xx", a.ID)
+	wantAppCode(t, "a language there is not", err, "not_found")
 }
 
 func TestSendUncheckedRefused(t *testing.T) {

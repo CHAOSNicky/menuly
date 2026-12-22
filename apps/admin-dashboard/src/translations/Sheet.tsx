@@ -195,7 +195,14 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
   };
   const ready = (states: string[]) =>
     rows
-      .filter((r) => r.open && states.includes(r.open.state) && isComplete(r) && !isDirty(r))
+      .filter(
+        (r) =>
+          r.open &&
+          states.includes(r.open.state) &&
+          !r.open.source_changed &&
+          isComplete(r) &&
+          !isDirty(r),
+      )
       .slice(0, BATCH_LIMIT);
   const toCheck = menulyApproves ? [] : ready(["draft"]);
   const toApprove = menulyApproves && abilities.canApprove ? ready(["draft", "checked"]) : [];
@@ -215,6 +222,13 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
       if (result.ok && result.data) {
         setSending(false);
         setSent(result.data.id);
+        reload();
+        return null;
+      }
+      if (result.status === 422) {
+        // A row is no longer what the screen shows: read the sheet again.
+        setSending(false);
+        setNotice({ kind: "error", message: "translation.conflict.row" });
         reload();
         return null;
       }
