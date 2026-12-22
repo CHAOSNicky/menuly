@@ -15,7 +15,7 @@
 | Enumerations | `text` + `CHECK` constraint (easier to evolve than PG enums). |
 | Soft delete | `archived_at timestamptz` for catalog data; hard delete only for retention purges. |
 | Concurrency | `version int NOT NULL DEFAULT 1` on editable aggregates; `UPDATE ... WHERE id = $1 AND version = $2`. |
-| Text | `citext` for emails. Free text length-limited with `CHECK (char_length(x) <= n)`. |
+| Text | `citext` for emails. Free text length-limited with `CHECK (char_length(x) <= n)`. The service refuses control and invisible format characters, except the zero-width joiner and non-joiner that Indian scripts need. |
 | Locales | `text CHECK (locale IN ('en','kn','hi','ta'))`. |
 | Naming | snake_case, plural tables, `_id` FKs, `_at` timestamps, `_paise` money. |
 | Migrations | `goose` SQL files, forward-only in production, expand/contract for breaking changes. |

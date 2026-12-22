@@ -11,60 +11,75 @@ Menuly gives restaurants a hosted digital menu (public menu at `{slug}.menuly.co
 - Commit and push to the session's branch after each task without being asked: only pushed work survives a reclaimed machine. Push only to the branch the cloud session was given, or one the founder names; never to `main`. Never merge. Open a pull request only when the founder asks.
 - Never discard, reset or overwrite uncommitted changes. Never skip, delete or weaken a test, or turn off a check, to make CI pass.
 - A recommendation is not a decision. Ask before resolving an open item. Never change a Confirmed decision. Never invent a figure the documents leave open (for example the setup and photography prices, D-39).
-- Do not start a build step (T4 onward) without the founder's explicit go-ahead.
+- Do not start a task without the founder's explicit go-ahead.
 
 ## Workflow
 
 Superpowers, with these Menuly settings (they override the plugin's defaults):
 
-| Superpowers default                                                      | Menuly                                                                                                                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Plans in `docs/superpowers/plans/`, designs in `docs/superpowers/specs/` | One plan file per step: `docs/plans/T<n>-<name>.md` (design notes, tasks, progress, handoff). No separate design files. A changed decision goes to the founder, then the register                                                                                                                                                       |
-| Brainstorming and a plan before any new work                             | Small changes (typo, doc fix, one-line fix, version bump) skip both: failing test first where behaviour changes, quick checks, one light review (`/code-review low`, or `/security-review` for auth, permissions, input, uploads, workflows or infra)                                                                                   |
-| A git worktree per plan                                                  | No worktrees; work on the session's branch                                                                                                                                                                                                                                                                                              |
-| Finishing offers merge, pull request or keep                             | Push to the session's branch and stop                                                                                                                                                                                                                                                                                                   |
-| Execution style per plan                                                 | `subagent-driven-development` for T5, T8, T9, T11; `executing-plans` for the other steps                                                                                                                                                                                                                                                |
-| Least capable model per subagent                                         | Every build task runs on Sonnet 5.6 at the effort its plan task names (`high` or `medium`, doc 13 §6.6): in T5, T8, T9, T11 Claude passes that effort to the Sonnet implementer subagent, never Haiku; in the other steps the founder sets `/effort` before the task. Start `security-reviewer` and `spec-reviewer` **without** a model |
+| Superpowers default                                                      | Menuly                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plans in `docs/superpowers/plans/`, designs in `docs/superpowers/specs/` | One plan file per task: `docs/plans/<task-name>.md`, with a "Now" block at the top, then design notes and build tasks, and "Evidence" at the end. No separate design files. A changed decision goes to the founder, then the register                                                                                                                         |
+| Brainstorming and a plan before any new work                             | Small changes (typo, doc fix, one-line fix, version bump) skip both: failing test first where behaviour changes, quick checks, one light review (`/code-review low`, or `/security-review` for auth, permissions, input, uploads, workflows or infra)                                                                                                         |
+| A git worktree per plan                                                  | No worktrees; work on the session's branch                                                                                                                                                                                                                                                                                                                    |
+| Finishing offers merge, pull request or keep                             | Push to the session's branch and stop                                                                                                                                                                                                                                                                                                                         |
+| Execution style per plan                                                 | `subagent-driven-development` for Login and roles, Approvals, Photos and Publishing; `executing-plans` for the other tasks                                                                                                                                                                                                                                    |
+| Least capable model per subagent                                         | Every build task runs on Sonnet 5.6 at the effort its plan names (`high` or `medium`, doc 13 §6.6). For Login and roles, Approvals, Photos and Publishing, Claude passes that effort to the Sonnet implementer subagent, never Haiku; for the other tasks the founder sets `/effort` first. Start `security-reviewer` and `spec-reviewer` **without** a model |
 
-Test first. Evidence before "done": a check that was not run is reported as "not run", never as passed. Phases (plan, build, review, close) start with `/start <step>` and end with `/handoff`, a push and `/clear`. Use `/run` to see a change working in the app (`/verify` is not offered in cloud sessions).
+Test first. Evidence before "done": a check that was not run is reported as "not run", never as passed. A task has three phases: Plan, Build, Review and close. Each starts with `/start <task name>` and ends with `/handoff`, a push and `/clear`. Task names and their old short codes: the end of [`docs/STATUS.md`](docs/STATUS.md). Use `/run` to see a change working in the app (`/verify` is not offered in cloud sessions).
 
 ## Commands
 
-| Command                                          | What                                                                                                 |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| `make check`                                     | Everything CI runs without a database: `secrets-scan`, Go lint and tests, `pnpm check`               |
-| `make secrets-scan`                              | PEM private keys and gitleaks (history and staged changes)                                           |
-| `make go-lint` / `make go-test` / `make go-vuln` | gofmt, vet, golangci-lint / `go test -race` / govulncheck, for `services/api` and `infra/ops`        |
-| `make security-check`                            | zizmor, `pnpm audit`, Checkov (as `security.yml`)                                                    |
-| `make infra-check`                               | OpenTofu fmt and validate, ShellCheck, user data, SSM document, Caddyfile                            |
-| `make dev-init`, `make dev-up`, `make dev-down`  | Local Postgres, SeaweedFS and Mailpit (docker compose)                                               |
-| `make migrate`, `make rlscheck`                  | Apply migrations and verify RLS on `DATABASE_URL`                                                    |
-| `make e2e`, `make dev-web`                       | Playwright journeys with axe on a throwaway database (needs Mailpit, Caddy, psql); local HTTPS front |
-| `pnpm check`                                     | Prettier, ESLint, typecheck, Vitest, knip, OpenAPI lint, error pages, build                          |
+| Command                                          | What                                                                                          |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `scripts/quiet.sh make check`                    | Everything CI runs without a database: `secrets-scan`, Go lint and tests, `pnpm check`        |
+| `make secrets-scan`                              | PEM private keys and gitleaks (history and staged changes)                                    |
+| `make go-lint` / `make go-test` / `make go-vuln` | gofmt, vet, golangci-lint / `go test -race` / govulncheck, for `services/api` and `infra/ops` |
+| `scripts/quiet.sh make security-check`           | zizmor, `pnpm audit`, Checkov (as `security.yml`)                                             |
+| `make infra-check`                               | OpenTofu fmt and validate, ShellCheck, user data, SSM document, Caddyfile                     |
+| `make dev-init`, `make dev-up`, `make dev-down`  | Local Postgres, SeaweedFS and Mailpit (docker compose)                                        |
+| `make migrate`, `make rlscheck`                  | Apply migrations and verify RLS on `DATABASE_URL`                                             |
+| `scripts/quiet.sh make e2e`                      | Playwright journeys with axe on a throwaway database (needs Mailpit, Caddy, psql)             |
+| `make dev-web`                                   | Local HTTPS front for working by hand                                                         |
+| `scripts/quiet.sh pnpm check`                    | Prettier, ESLint, typecheck, Vitest, knip, OpenAPI lint, error pages, build                   |
 
 ## Verification levels and Definition of Done
 
-| When                    | Run                                                                                                                                                                        |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Each task               | Quick checks of the changed code: its tests, format and lint; then commit and push                                                                                         |
-| End of the build phase  | `make check` once (it includes `sqlc-check`); for database changes `make migrate` and `make rlscheck` on the local stack; from T5 the Playwright journeys the step touches |
-| Before the pull request | `make check`, after the review fixes; then CI green on the pull request                                                                                                    |
+| When                                      | Run                                                                                                                                                                |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Each build task                           | Quick checks of the changed code: its tests, format and lint; then commit and push                                                                                 |
+| End of the build phase                    | `make check` once (it includes `sqlc-check`); for database changes `make migrate` and `make rlscheck` on the local stack; the Playwright journeys the task touches |
+| Review and close, before the pull request | `make check`, after the review fixes; then CI green on the pull request                                                                                            |
 
-**Each task:** failing test written first and now passing; quick checks pass; no new lint suppression without a one-line reason; committed, pushed, plan file updated. CI runs only on pull requests and `main`; when it fails, fix it before the next task.
-**Each step:** doc 06's exit check met with evidence in the plan file; migrations, OpenAPI, isolation and permission tests, domain events and documents updated; English and Kannada strings for every new dashboard screen, Kannada written by Claude (D-28, D-104); review phase complete; CI green on the pull request; `docs/STATUS.md` updated.
+**Each build task:** failing test written first and now passing; quick checks pass; no new lint suppression without a one-line reason; committed, pushed, plan file updated. CI runs only on pull requests and `main`; when it fails, fix it before the next task.
+**Each task of the roadmap:** doc 06's exit check met with evidence in the plan file; migrations, OpenAPI, isolation and permission tests, domain events and documents updated; English, Kannada, Hindi and Tamil strings for every new text a user sees, written by Claude; Review and close complete; CI green on the pull request; `docs/STATUS.md` updated.
 
 ## Gotchas
 
 - The Go toolchain comes from `services/api/go.mod` (the Makefile sets `GOTOOLCHAIN`). Run Go tools through `make`.
 - pnpm installs only versions published at least one day ago (`minimumReleaseAge`) and runs install scripts only for packages in `onlyBuiltDependencies`.
-- Every new dashboard string exists in English and Kannada; Claude writes the Kannada (D-28, D-104).
+- Every new text a user sees exists in English, Kannada, Hindi and Tamil; Claude writes all four. Emails stay in English (D-103). Existing screens change in their own task.
 - The command guard (`.claude/hooks/guard.py`) reads the whole command line: a heredoc whose text names a blocked command is blocked too. Write such text with the Edit tool.
 - Documents: keep the status labels (**[C]**, **[R]**, Confirmed, Recommendation), describe the current state only, no history wording, no personal details.
 
-## Efficiency
+## Reports to the founder
 
-- Replies to the founder are concise: the result, what is left and any question, in a few lines. No long explanations unless asked.
+End every task, phase, /start and /handoff with exactly these five lines, in plain words, and nothing after them:
+Done: what works now, as a user would see it.
+Try it: where to open it and what to press, or "nothing to try yet".
+Needs you: one decision or action, or "nothing".
+Next: the next task by its plain name, and the exact command to type.
+Checks: passed, failed or not run. If failed, one line on what broke.
 
-- No subagent unless needed: a review that needs its own context, a side question, or a large independent task.
-- Rerun a review only over code changed since the last one.
-- Parallel agents only for independent work on different files.
+- Never write a bare code to the founder (a task, phase, gate, requirement or decision number). Put the meaning first: "one small server (D-95)".
+- Never paste command output, file lists, test names, commit hashes or review findings into a reply. They go in the plan file or the pull request.
+- Do not announce skills, tools or steps, and do not repeat what was already said.
+- Ask one question at a time, with the options and your recommendation.
+
+## Read and print less
+
+- Run long commands as scripts/quiet.sh <command>.
+- Read one section, not a whole document: find the heading, then read that range.
+- Open a finished task's plan only from git history, and only when a question needs it.
+- Update the plan file in the same commit as the code. No commits that only record a commit hash or progress.
+- No subagent unless a review needs its own context or the work is large and independent. Rerun a review only over code changed since the last one.

@@ -8,7 +8,7 @@ paths:
 
 Design: [doc 03](../../docs/03-system-architecture.md) §13, [doc 02](../../docs/02-prd.md), budgets in [doc 08](../../docs/08-pilot-success-criteria.md). ESLint and Prettier enforce style.
 
-- **Strings:** every dashboard text exists in English and Kannada (D-28). Claude writes the Kannada value together with the English key (D-104); no pending marker. Never hard-code visible text.
+- **Strings:** every new text a user sees exists in English, Kannada, Hindi and Tamil. Claude writes all four values together; no pending marker. Existing screens change in their own task. Never hard-code visible text.
 - **No raw HTML injection:** no `dangerouslySetInnerHTML`, `innerHTML` or `eval`. Restaurant content is text.
 - **Accessibility (QR-5):** semantic elements, a label for every input, visible focus, alt text for every image, colour contrast AA, usable at 200% zoom and on a 360 px wide screen.
 - **Public menu budgets (QR-4):** the public menu app stays small. Before adding a dependency to `apps/public-menu`, state its gzipped size in the commit message. Lazy-load images; serve the renditions the API provides.
@@ -20,7 +20,7 @@ Design: [doc 03](../../docs/03-system-architecture.md) §13, [doc 02](../../docs
 
 ## Dashboard design (restaurant and admin dashboards only; templates follow D-37 above)
 
-- One design system: colours, typography, spacing, radius, shadows, breakpoints and transitions are tokens in one place (from T10, Impeccable's `DESIGN.md`). Reuse them; never start a second set. Components come in variants, not one-off styles.
+- One design system: colours, typography, spacing, radius, shadows, breakpoints and transitions are tokens in one place (from Branding and menu designs, Impeccable's `DESIGN.md`). Reuse them; never start a second set. Components come in variants, not one-off styles.
 - A clear visual hierarchy, consistent controls and forms, and a professional look. The frontend-design skill may set the direction for the dashboards; never apply it to a public menu template.
 - No generic AI look: no purple gradients, repeated three-card layouts, glassmorphism, cards nested in cards or decoration-only animation.
 - Every data view has a loading, an empty and an error state; every action shows its success or failure.
@@ -28,7 +28,7 @@ Design: [doc 03](../../docs/03-system-architecture.md) §13, [doc 02](../../docs
 
 ## Done means seen, and speed means measured
 
-- A UI task is not done because it compiles: open the rendered page (`/run` or Chrome DevTools MCP) at 360 px, tablet and desktop widths, in English and Kannada, and fix spacing, alignment, overflow and console errors. From T5 axe checks accessibility; from T10 Impeccable `critique` and `audit` review the design; from T12 Lighthouse CI checks the budgets.
+- A UI task is not done because it compiles: open the rendered page (`/run` or Chrome DevTools MCP) at 360 px, tablet and desktop widths, in English, Kannada, Hindi and Tamil, and fix spacing, alignment, overflow and console errors. axe checks accessibility; from Branding and menu designs Impeccable `critique` and `audit` review the design; from Public menu and QR Lighthouse CI checks the budgets.
 - The first browser run of a new screen (axe at 360 px and desktop) is part of that screen's task, not only of the journeys task: jsdom does not see scroll containers or landmarks.
 - A table that can scroll sideways sits in a focusable, named region (`TableRegion` in `@menuly/dashboard-shell`).
 - Fix a re-render, add `memo`/`useMemo` or split a bundle only after measuring the problem (React Profiler, Chrome DevTools performance trace); record the before and after in the plan file.

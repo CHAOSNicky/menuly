@@ -1,19 +1,31 @@
 ---
 name: start
-description: Start or resume a phase of a Menuly step from the repository's written state. Usage /start <step>, for example /start T5 or /start tooling.
+description: Show where Menuly stands, or start or resume one task from the repository's written state. Usage /start, or /start <task name>, for example /start Photos.
 disable-model-invocation: true
-argument-hint: <step>
+argument-hint: "[task name]"
 ---
 
-Resume step `$ARGUMENTS` from the written state. Read only; change nothing.
+Task name given: "$ARGUMENTS". Read only; change nothing.
 
-1. Read `docs/STATUS.md`, `docs/00-handover.md` §0, the step's row in `docs/06-implementation-plan.md` (skip for `tooling`), and the step's plan file in `docs/plans/` if it exists: its Handoff section and the next open task.
-2. Run `git status --short`, `git branch --show-current`, `git log --oneline -5`, and check the CI result of the last pushed commit: `gh api repos/{owner}/{repo}/commits/$(git rev-parse HEAD)/check-runs --jq '.check_runs[]|[.name,.conclusion]|@tsv'`.
-3. Never discard, reset, overwrite or commit existing changes. Report uncommitted work; the founder decides.
-4. Reply in at most ten lines:
-   - done (with commit hashes) and not done;
-   - blockers and open questions for the founder;
-   - the next task;
-   - uncommitted changes, branch, CI state;
-   - the model and effort this phase needs (doc 13 §6.6): build on Sonnet at the effort the next task names in the plan file (`high` or `medium`), except T5, T8, T9, T11, which build on Opus at `medium` with Sonnet implementer subagents at each task's effort; plan and review on Opus at `high` for T5, T8, T9, T11, T12 and `medium` otherwise; close on Opus at `medium`. Then the model the session runs on (from `get_session`: `session_context.model`). If it differs from what the phase needs, start the reply with a warning naming the commands to type: `/clear`, `/model <model>`, `/effort <level>`, `/start <step>`.
-5. Then wait for the founder's go.
+## No task name
+
+Read `docs/STATUS.md` and nothing else. Reply in at most ten short lines: the finished tasks, the current task, the next tasks with the command to type for the first of them. Then stop. This list replaces the five-line report.
+
+## A task name
+
+1. Read `docs/STATUS.md`. Match the name against its "Task names" table, ignoring case; the table gives the plan file. If nothing matches, show the closest names and stop.
+2. Read the task's row in `docs/06-implementation-plan.md` §1 (`grep '^| \*\*<name>\*\*'`), not the whole document. A task outside the roadmap has only its lines in `docs/STATUS.md`.
+3. If the plan file exists, read only its "Now" block: from `## Now` to the next `##` heading. No plan file means the task has not started: the phase is Plan.
+4. Run `git status --short`, `git branch --show-current` and `git log --oneline -1`. Report uncommitted work under "Needs you"; never discard, reset, overwrite or commit it.
+5. Compare the session's model and effort (`get_session`: `session_context.model` and the effort, where shown) with the phase:
+
+   | Task                                           | Plan         | Build                          | Review and close |
+   | ---------------------------------------------- | ------------ | ------------------------------ | ---------------- |
+   | Login and roles, Approvals, Photos, Publishing | Opus, high   | Opus, medium                   | Opus, high       |
+   | Public menu and QR                             | Opus, high   | Sonnet, the next task's effort | Opus, high       |
+   | Every other task                               | Opus, medium | Sonnet, the next task's effort | Opus, medium     |
+
+   The "Now" block names the next build task's effort. In the first row the session stays on Opus and that effort is for the Sonnet implementer subagents, so a build task that names Sonnet is no conflict. Only when the model or effort is wrong, put one line before the report with the commands to type: `/model <model>`, `/effort <level>`, `/start <task name>`. If the effort cannot be read, do not guess and do not mention it.
+
+6. Reply with the five-line report of `CLAUDE.md` ("Reports to the founder"). The reply begins with "Done:" (or with the line of step 5) and ends with the "Checks:" line; no introduction. "Checks" is what the "Now" block records, or "not run".
+7. Wait for the founder's go.

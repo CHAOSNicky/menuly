@@ -21,6 +21,19 @@
 | Trial: automatic pause at day 30 with a neutral paused page, read-only dashboard, no dashboard access after the 30-day recovery period, 7-day grace for lapsed paid subscriptions; pilot restaurants on the standard trial, pause at day 30 unless subscribed (D-93); payments recorded manually (D-04, D-39) | |
 | Restaurant and admin dashboards in English and Kannada (D-28) | |
 
+### 1.1 Questions the pilot answers
+
+| Question | How the pilot answers it |
+|---|---|
+| Do owners value a branded visual menu, and will they pay? | Owner interviews; conversion after the trial |
+| Which menu types benefit most? | Per-restaurant scorecards |
+| Do customers browse item details? Which languages are used? | Interviews only (D-23) |
+| Is one primary image per dish enough? | Owner interviews; support feedback |
+| How much team time does onboarding take? | Team time log (ON-4 covers menu entry; photography and translation separately, D-73) |
+| How many editing revisions are typical? | Photo version counts |
+| Do restaurants keep prices and availability current themselves? | Fast-update events by actor |
+| Which photography package works? | Time logs and owner interviews |
+
 ## 2. How to read the criteria
 
 - **Must-pass launch criteria (M):** hard gates. Each must be met **before the first pilot restaurant's QR is placed in public**, and must keep holding during the pilot. A breach of an M criterion during the pilot triggers the stop rules in §6.
@@ -112,7 +125,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | QR-5 | M | Accessibility of the template | 0 serious/critical axe violations; text contrast ≥ 4.5:1; touch targets ≥ 44 px | axe in CI + manual check | Readability on small screens in bright or dim light |
 | QR-6 | M | Public menu availability | ≥ 99.5% per month; monitor in place before launch | Uptime check every 5 min covering every pilot restaurant (doc 09 §5.5, D-92; a failed run counts as 5 min unavailable) | Menu down = restaurant has no menu |
 | QR-7 | I | Field time-to-menu in each restaurant (scan → menu readable) on a low-cost Android phone using the venue's real mobile signal | Median ≤ 4 s, worst ≤ 8 s over 5 scans per restaurant | Team performs scans at installation and in week 3; screen-recorded timing | Lab numbers miss basements, crowded networks and in-app browsers |
-| QR-8 | I | Menu loads per restaurant per week and share arriving via QR | Report only; no target | API QR log and Caddy access log (`/q/*` vs direct) | First evidence that customers actually scan (handover §19) |
+| QR-8 | I | Menu loads per restaurant per week and share arriving via QR | Report only; no target | API QR log and Caddy access log (`/q/*` vs direct) | First evidence that customers actually scan (§1.1) |
 | QR-9 | I | Error rate on public endpoints | < 0.5% 5xx responses | Caddy access log (`public_traffic_daily`) | Detects problems users do not report |
 
 ### 4.6 Menu update and republishing workflow

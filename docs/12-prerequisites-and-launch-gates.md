@@ -1,51 +1,51 @@
 # 12 — Implementation Prerequisites, Stage-Specific Decisions and Launch Gates
 
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
-**Scope:** the single consolidated list of prerequisites and launch gates. Every stage-specific founder decision is confirmed. What is finished, what the founder still has to do and the open questions: [`STATUS.md`](STATUS.md). Confirming a decision does **not** authorize implementation: every step needs the founder's go-ahead.
+**Scope:** the single consolidated list of prerequisites and launch gates. Every stage-specific founder decision is confirmed. What is finished, what the founder still has to do and the open questions: [`STATUS.md`](STATUS.md). Confirming a decision does **not** authorize implementation: every task needs the founder's go-ahead.
 
 ---
 
 ## 1. Implementation prerequisites and stage-specific decisions
 
-Each item blocks **only** the roadmap step named in "Needed before" (`06-implementation-plan.md`).
+Each item blocks **only** the roadmap task named in "Needed before" (`06-implementation-plan.md`).
 
 ### 1.1 Scope of P1 (document approval)
 
 Approving the documents (P1, 2026-12-10) approves **only** the documented requirements and the decisions marked **Confirmed** in `07-decision-register.md`. It does **not** approve any open decision, any recommendation (marked **[R]**, "Recommendation" or "Proposed"), any estimated price or cost (estimates until verified, doc 10), or any proposed implementation detail (schema, technology choice, configuration value, sizing) not itself recorded as Confirmed.
 
-### 1.2 Founder actions before provisioning (T1)
+### 1.2 Founder actions before provisioning (Accounts and domain)
 
 | # | Action | Status | Needed before |
 |---|---|---|---|
-| P1 | Approval of the documents, scope §1.1 | **Approved** 2026-12-10 (baseline commit `3b9d9f6e091a0fd4c9fd7ab551f43958c2fd6446`) | Every step |
+| P1 | Approval of the documents, scope §1.1 | **Approved** 2026-12-10 (baseline commit `3b9d9f6e091a0fd4c9fd7ab551f43958c2fd6446`) | Every task |
 | P7 | AWS account (D-98, D-74, D-78): personal Indian account (AISPL, INR, credit card), account name Menuly; root MFA on two devices, no root access keys; alternate contacts; billing access for IAM users; billing preferences; IAM Identity Center in `ap-south-1` with the founder's own user, MFA and `AdministratorAccess`; after the first apply, the cost-allocation tags `project` and `environment` activated. OpenTofu creates the budget, roles, buckets and alarms — not created by hand | Done. Standalone account billed by AWS India in INR; root MFA, no root access keys, alternate contacts, billing access and billing preferences, and IAM Identity Center in `ap-south-1` with the founder's user, MFA and `AdministratorAccess` (founder, 2026-12-14; console and CLI sign-in confirmed); cost-allocation tags activated (2026-12-20) | First `tofu apply` |
 | P8 | `menuly.co.in` (D-98): registered; a Route 53 public hosted zone; the Google Workspace DNS records copied into it **before** the registrar's name servers are changed to the zone's four servers; registrar lock and registrar-account 2FA; no DNSSEC. OpenTofu adds the web, CAA and SES records | Done. Hosted zone created, Google Workspace records (MX, SPF, DKIM, verification CNAME) copied, name servers switched to Route 53 and mail tested both ways; registrar lock and registrar-account 2FA on (2026-12-14) | First `tofu apply` |
 | P9 | GitHub (D-97): public repository; `main` default branch; ruleset `main` (pull request, the four CI checks, no force push, no deletion); `production` environment (the founder as required reviewer, deployments from `main` only); Actions settings (approval for external contributors, read-only workflow permissions). After the first apply: repository variables `AWS_ACCOUNT_ID`, `MENULY_INSTANCE_ID`, `MENULY_DOMAIN` | Done: ruleset, default branch, `production` environment, Actions settings and repository variables | *Release* and *Deploy* workflows |
 | P10 | Google Workspace (D-48): `menuly.co.in`, 2-step verification enforced, external sharing restricted; `alerts@` and `admin@` accept mail from outside the domain (AWS, Let's Encrypt) | Set up by the founder; mail to `alerts@` and `admin@` from outside received (2026-12-14) | First `tofu apply` (SNS e-mail confirmation) |
 | V1 | AWS Pricing Calculator for `ap-south-1` with the doc 10 §0 line items; exports in `prep/v1-d95/`; accepted by the founder | **Passed:** ≈ 20.2 USD, ≈ ₹2,380 a month with GST ([`../prep/v1-d95/`](../prep/v1-d95/README.md)); accepted by the founder 2026-12-14 | First `tofu apply` |
 
-### 1.3 Stage-specific decisions (each blocks only its step)
+### 1.3 Stage-specific decisions (each blocks only its task)
 
 | # | Decision | Status | Needed before |
 |---|---|---|---|
 | P2 | Infrastructure (D-95): production only; one EC2 `t4g.small` with Caddy, the API, the worker and PostgreSQL 17; one S3 bucket; SSM Parameter Store; OpenTofu and GitHub OIDC; below ₹4,000/month | Confirmed; V1 passed, V2–V7 not completed | First `tofu apply` (V1); pilot launch (all gates) |
-| P6 | Backups (D-27): hourly `pg_dump` to S3 (14 days), daily EBS snapshots (7), RPO ≤ 1 h, RTO ≤ 4 h | Confirmed | Restore drill (T14) |
-| P12 | Error tracking (D-26): the application logs only | Confirmed | T13 |
-| P3 | Permission model (D-41, D-41a) | Confirmed | T5 |
-| P4 | Platform Owner recovery (D-50): two Platform Owners (the second named by the founder), MFA, offline recovery codes, audited procedure | Confirmed | T5 |
-| P24 | Login (D-36) and dashboard languages (D-28: English and Kannada) | Confirmed | T5 |
-| P13 | Slug rules (D-02) | Confirmed | T6 |
-| P14 | Catalog rules (D-15, D-43, D-44, D-16, D-20) | Confirmed | T7 |
-| P19 | Review notifications by email (D-35) | Confirmed | T8 |
-| P16 | Templates (D-37: two before the pilot, from the founder's screenshots), placeholder (D-52), previews (D-21), images (D-30), assignment (D-40) | Confirmed; the screenshots are an input from the founder | T9, T10 |
-| P15 | Publish scope (D-42); emergency corrections (D-46) | Confirmed | T11 |
+| P6 | Backups (D-27): hourly `pg_dump` to S3 (14 days), daily EBS snapshots (7), RPO ≤ 1 h, RTO ≤ 4 h | Confirmed | Restore drill (Testing and rehearsal) |
+| P12 | Error tracking (D-26): the application logs only | Confirmed | Monitoring |
+| P3 | Permission model (D-41, D-41a) | Confirmed | Login and roles |
+| P4 | Platform Owner recovery (D-50): two Platform Owners (the second named by the founder), MFA, offline recovery codes, audited procedure | Confirmed | Login and roles |
+| P24 | Login (D-36) and dashboard languages (D-28: English and Kannada) | Confirmed | Login and roles |
+| P13 | Slug rules (D-02) | Confirmed | Restaurants and teams |
+| P14 | Catalog rules (D-15, D-43, D-44, D-16, D-20) | Confirmed | Menu editing |
+| P19 | Review notifications by email (D-35) | Confirmed | Approvals |
+| P16 | Templates (D-37: two before the pilot, from the founder's screenshots), placeholder (D-52), previews (D-21), images (D-30), assignment (D-40) | Confirmed; the screenshots are an input from the founder | Photos, Branding and menu designs |
+| P15 | Publish scope (D-42); emergency corrections (D-46) | Confirmed | Publishing |
 | P17 | Photography rights and payment (D-22): no written agreement and no usage-rights record for Menuly-shot photos in the pilot; payment gate; rights confirmation for restaurant-supplied photos | Confirmed | Publishing any pilot photo |
-| P23 | Trial and subscription (D-04, D-05, D-31, D-39) | Confirmed | T11 |
-| P26 | Pilot terms (D-93): the standard trial, ₹0 for 30 days | Confirmed. The subscription price is ₹1,000 per month with no GST in Phase 1, editable (D-93) | Pilot launch (T15) |
-| P21 | Rendering (D-32), indexing (D-34), footer mark (D-38), main website (D-54) | Confirmed | T12 |
+| P23 | Trial and subscription (D-04, D-05, D-31, D-39) | Confirmed | Publishing |
+| P26 | Pilot terms (D-93): the standard trial, ₹0 for 30 days | Confirmed. The subscription price is ₹1,000 per month with no GST in Phase 1, editable (D-93) | Pilot launch (Launch checks) |
+| P21 | Rendering (D-32), indexing (D-34), footer mark (D-38), main website (D-54) | Confirmed | Public menu and QR |
 | P18 | Phase 1 languages (D-53) | Confirmed | — |
 | P20 | ON-4 scope (D-73) | Confirmed | First onboarding |
-| P22 | Out-of-hours contact (D-47): the founder by phone; alarms to `alerts@menuly.co.in` with high-priority push | Confirmed; tested before launch (G1) | T15 |
+| P22 | Out-of-hours contact (D-47): the founder by phone; alarms to `alerts@menuly.co.in` with high-priority push | Confirmed; tested before launch (G1) | Launch checks |
 | P11 | Legal review (D-71) | Deferred until scaling (D-96) | Scaling |
 | P25 | Legal entity name (D-33) | Deferred until scaling (D-96) | Scaling |
 
@@ -96,7 +96,7 @@ The founder runs the pilot with 5–10 restaurants without legal counsel, withou
 - [ ] CSRF protection on every state-changing request: per-session CSRF token (synchronizer or signed double-submit) **plus** exact `Origin` match **plus** the custom request header. Requests with a missing or unexpected `Origin` on unsafe methods are rejected. Evidence: `TestUnsafeMethodNeedsOriginHeaderAndToken` (`services/api/internal/authz`), `TestCSRFTokenBoundToSession` (`services/api/internal/identity`).
 - [ ] Strict CORS allowlist: the dashboards call the API same-origin through Caddy, so the API sends **no** `Access-Control-Allow-*` headers by default. Any cross-origin need is an explicit allowlist entry (exact scheme + host), never a wildcard, never a reflected `Origin`, and never `Access-Control-Allow-Credentials` for public endpoints. Tests: preflight and simple requests from a restaurant subdomain, `menuly.co.in`, `null` and an external origin are refused. Evidence: `TestNoCORSHeaders` (`services/api/internal/httpserver`).
 - [ ] Host validation: each API route group accepts only its expected hosts (`admin.menuly.co.in` for `/api/admin/*`; `app.menuly.co.in` for restaurant APIs; `{slug}.menuly.co.in` for `/api/public/*`; `menuly.co.in` for `/q/*`). Requests with other or missing hosts are rejected. The check uses the `Host` header that Caddy forwards (D-95: no CDN); Caddy routes only the configured hosts, the API listens only on `127.0.0.1`, so no request reaches the API without passing Caddy; a test sends requests with an unexpected `Host` and a forged `X-Forwarded-Host` and confirms both are rejected or ignored. Evidence: `TestGroupOf`, `TestForwardedHostNeverChangesGroup` (`services/api/internal/httpx`), `TestRouteOutsideGroupIs404` (`services/api/internal/httpserver`).
-- [ ] Tests: admin API called from `app.` host and from a restaurant subdomain is rejected; restaurant API from `admin.` is rejected; public API never returns a different restaurant for a forged `Host` (PB-2). Evidence: `TestAdminAPIFromRestaurantHostOrApexIs404`, `TestRouteOutsideGroupIs404` (`services/api/internal/httpserver`); the public-menu part is built in a later step.
+- [ ] Tests: admin API called from `app.` host and from a restaurant subdomain is rejected; restaurant API from `admin.` is rejected; public API never returns a different restaurant for a forged `Host` (PB-2). Evidence: `TestAdminAPIFromRestaurantHostOrApexIs404`, `TestRouteOutsideGroupIs404` (`services/api/internal/httpserver`); the public-menu part is built in Public menu and QR.
 
 **Other**
 - [ ] Upload test corpus passes (oversize, wrong type, polyglot, decompression bomb, HEIC).

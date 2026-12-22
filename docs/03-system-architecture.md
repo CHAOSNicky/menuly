@@ -252,7 +252,7 @@ Postgres-backed queue (River) **[R]**: transactional enqueue, retries, unique/de
 | `billing.trial_dates` | On first publish: records trial dates. Daily: sends reminders before the trial ends; **pauses the public menu automatically at day 30** unless a subscription is recorded (no extensions); at the end of the recovery period closes restaurant users' dashboard access (sessions revoked, login shows a paused notice) and keeps the menu paused (a Menuly Admin can reactivate, which restores access; D-04); starts a 7-day grace period for a lapsed paid subscription (menu live, owner notices) and then pauses (**[C]** D-04). Each pause renders a paused-state snapshot and is audited |
 | `publishing.offer_window` | An offer's `valid_from` or `valid_to` passes: renders a new public snapshot from the current baseline so the offer appears or disappears (**[C]** D-20; mechanism **[R]**) |
 
-Failed jobs are visible in the admin dashboard with retry/discard actions.
+Failed jobs are visible in the admin dashboard with retry/discard actions. The worker stops with a 90 s soft deadline, then cancels the running jobs, which are retried after the restart (the unit allows 120 s). A job that was killed stays `running` until River frees it after an hour; accepted for the pilot **[R]**.
 
 ## 10. Security design
 
