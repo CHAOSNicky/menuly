@@ -2,21 +2,21 @@
 
 Branded, browse-only, multilingual digital menus for restaurants in Bengaluru, delivered as SaaS plus a managed photography and content service.
 
-**Status:** repository and CI skeleton (step T2 in [`docs/06-implementation-plan.md`](docs/06-implementation-plan.md)). No product features yet; the lean production infrastructure code (T3, D-95) is in [`infra/`](infra/README.md) and has not been applied. The design documents in [`docs/`](docs/README.md) are the source of truth; the [decision register](docs/07-decision-register.md) is authoritative for decision status.
+**Status:** [`docs/STATUS.md`](docs/STATUS.md). The design documents in [`docs/`](docs/README.md) are the source of truth; the [decision register](docs/07-decision-register.md) is authoritative for decision status.
 
 ## Layout
 
-| Path                        | Contents                                                                                                                                           |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `services/api`              | Go modular monolith: one binary with `serve` and `migrate` modes (worker and others arrive later), embedded goose migrations, OpenAPI 3.1 contract |
-| `apps/public-menu`          | Customer menu at `{slug}.menuly.co.in` (Vite + React + TypeScript)                                                                                 |
-| `apps/restaurant-dashboard` | Restaurant dashboard at `app.menuly.co.in`                                                                                                         |
-| `apps/admin-dashboard`      | Internal dashboard at `admin.menuly.co.in`                                                                                                         |
-| `packages/`                 | Shared front-end packages (added from T4 onward)                                                                                                   |
-| `e2e/`                      | Playwright journeys with axe (`make e2e`) and the cookie-tossing fixture page                                                                      |
-| `dev/`                      | Local-only files: the HTTPS front `dev/Caddyfile` (`make dev-web`) and the SeaweedFS configuration                                                 |
-| `docker-compose.yml`        | Local Postgres, S3-compatible storage and mail capture (local only)                                                                                |
-| `docs/`                     | Design documents                                                                                                                                   |
+| Path                        | Contents                                                                                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `services/api`              | Go modular monolith: one binary with `serve`, `worker` and `migrate` modes and admin commands, embedded goose migrations, OpenAPI 3.1 contract |
+| `apps/public-menu`          | Customer menu at `{slug}.menuly.co.in` (Vite + React + TypeScript)                                                                             |
+| `apps/restaurant-dashboard` | Restaurant dashboard at `app.menuly.co.in`                                                                                                     |
+| `apps/admin-dashboard`      | Internal dashboard at `admin.menuly.co.in`                                                                                                     |
+| `packages/`                 | Shared front-end packages: `api-client`, `approvals`, `auth-ui`, `dashboard-shell`, `i18n`, `menu-editor`                                      |
+| `e2e/`                      | Playwright journeys with axe (`make e2e`) and the cookie-tossing fixture page                                                                  |
+| `dev/`                      | Local-only files: the HTTPS front `dev/Caddyfile` (`make dev-web`) and the SeaweedFS configuration                                             |
+| `docker-compose.yml`        | Local Postgres, S3-compatible storage and mail capture (local only)                                                                            |
+| `docs/`                     | Design documents                                                                                                                               |
 
 ## Local setup
 

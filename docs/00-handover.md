@@ -1,6 +1,5 @@
 # Menuly — Project Overview and Handover
 
-**Last updated:** 2026-12-22.
 **Purpose:** the starting point for anyone (person or Claude session) joining the project.
 **Authority:** [`07-decision-register.md`](07-decision-register.md) is authoritative for decision status. If this overview and the register differ, the register wins and this document is corrected.
 
@@ -8,35 +7,33 @@
 
 ---
 
-## 0. Start here (state on 2026-12-22)
+## 0. Start here
 
-**Where things stand**
-- **Repository:** `CHAOSNicky/menuly` is **public** (D-97): never commit a secret, private key, personal contact detail, `.env` or `dev/seaweedfs/s3.json`. `main` is the default branch, protected by the ruleset `main` (pull request, the four CI checks of D-97, no force push, no deletion); the founder has also added the `security.yml` checks `zizmor`, `pnpm audit` and `Checkov` (doc 13 §3.9 item 6), and Actions requires every action to be pinned to a full-length commit SHA (doc 13 §3.9 item 5). Each cloud session works on the branch it is given; work reaches `main` by a pull request the founder merges.
-- **Done:** T0 (documents, P1 approved), T2 (repository and CI skeleton), T3 (OpenTofu stacks, instance files, *Release* and *Deploy* workflows, runbook [`../infra/README.md`](../infra/README.md)), provisioned on 2026-12-14 by the founder: both stacks match the code (`tofu plan` shows no changes); the instance's first boot completed (PostgreSQL 17, swap, automatic updates); DNS, the SES identity, alarms, the budget and the uptime check are in place; the SNS subscription is confirmed; the GitHub variables `AWS_ACCOUNT_ID` and `MENULY_INSTANCE_ID` are set. Development tooling (doc 13 §3): [`../CLAUDE.md`](../CLAUDE.md), [`../REVIEW.md`](../REVIEW.md), `.claude/` (rules, subagents `security-reviewer` and `spec-reviewer`, skills `/start` and `/handoff`, hooks and permissions), `.mcp.json` (Chrome DevTools MCP), gitleaks and knip in CI, `security.yml`, and the setup script of the cloud environment `menuly`.
-- **T4 completed in code** (platform core: config, JSON logging with redaction, error handling, River jobs and `menuly worker`, the `audit_logs` event registry, database roles, RLS helpers and `pg_ident.conf` mappings, `restaurants.kind`, `release.deployed`, `GET /internal/tls/allowed`, 10 s graceful shutdown). Plan, exit-check evidence and handoff: [`plans/T4-platform-core.md`](plans/T4-platform-core.md). CI is green on `main`.
-- **T5 completed in code** (identity, 2FA and capability authorization: login and logout, `__Host-` session cookies per app, CSRF, Host validation per route group, password reset, invitations, internal TOTP with recovery codes and optional TOTP for restaurant users, Owner protection, Platform Owner recovery and break-glass, roles and capabilities per D-41, D-41a and D-101, `@menuly/i18n` with English and Kannada and a per-user UI language, the `@menuly/auth-ui` screens, Playwright journeys with axe in `browser.yml`; the API opens only `app_tenant` and `app_public`; the Caddy access log drops the query string and the client IP; the worker and the migration step read their own env files). Plan, exit-check evidence, review findings and handoff: [`plans/T5-identity-2fa-capabilities.md`](plans/T5-identity-2fa-capabilities.md). Merged to `main` with pull request #18 and deployed (below).
-- **T6 completed in code** (tenancy and admin shell: the Menuly team creates restaurants with `kind`, slug, contacts, assignee and an optional Owner invitation; slug change with a permanent redirect, no reuse and the reserved-word check enforced in the database; the Owner accepts, and the Owner or a Manager invites Managers and Staff; the team manages a restaurant's members and the internal team (D-101 (e)); contacts edited by the team, the Owner and Managers (D-105); restaurant writes run in a transaction scoped to the restaurant; the loopback `GET /internal/host-check` behind Caddy's `forward_auth` answers `200` for a current slug and `301` for a retired one; the D-75 contract step removes the `menuly → app_platform` mapping and `menuly.env`; `@menuly/dashboard-shell` gives both dashboards one shell, in English and Kannada). Plan, exit-check evidence, review findings and handoff: [`plans/T6-tenancy-admin-shell.md`](plans/T6-tenancy-admin-shell.md). Merged to `main` with pull request #19.
-- **Known limits accepted for T6:** after the T6 deploy, production cannot switch back to the T4 release (its API opens `app_platform`); the T5 release or later is the rollback target (doc 10). When the host check answers 503 (database down), Caddy may pass the API's problem body to the visitor instead of `menu-unavailable.html` (checked in the T14 rehearsal). `dev/Caddyfile` answers a current slug with a one-line page until T12; the display name is edited from T10 (D-105).
-- **T7 completed in code** (catalog and fast-update fields: one menu per restaurant created by the first write, categories, items with price entries (1 to 6, amount above ₹0, the label rule with standard and custom labels), price on request, tax display and the restaurant-wide unavailable default (D-107), availability with the unavailable display rule, item and category visibility (D-106), item content as draft revisions with a content hash, dietary class with Jain-friendly and Vegan, the three allergen states with the FSSAI list; the quick availability and price screen for Staff; `@menuly/menu-editor` in both dashboards, in English and Kannada). Plan, exit-check evidence, review findings and handoff: [`plans/T7-catalog-fast-update.md`](plans/T7-catalog-fast-update.md). Merged to `main` with pull request #25 and deployed (below).
-- **T8 completed in code** (governed content and approvals: "Save Changes & Approve" and "Save as Draft" for Owners and Managers, submit for approval, review requests with an assignee and a decision per item, external approvals with evidence, approval on the restaurant's behalf with evidence (D-101 (f)), the Platform Owner's own edit (D-109), offers as governed content, the review emails, the review queue and request builder in the admin dashboard, `@menuly/approvals` in both dashboards, in English and Kannada; the database checks that an item's approved revision is an approved revision of that item; after login a visitor returns to the page they asked for). Approval never publishes (D-13). Plan, exit-check evidence, review findings and handoff: [`plans/T8-governed-content-approvals.md`](plans/T8-governed-content-approvals.md). Merged to `main` with pull requests #26 and #27 and deployed (below).
-- **T8a built and reviewed** (translations into Kannada, Hindi and Tamil: the Owner or a Manager selects the languages the restaurant approves; the team drafts, checks and approves or sends translations for approval; an English text change marks a translation outdated; review emails; the platform's fixed words; the Languages screen, the translation sheet and translation review in the dashboards, in English and Kannada; migration 00014). Nothing publishes. Plan, exit-check evidence, review findings, open questions and handoff: [`plans/T8a-translations.md`](plans/T8a-translations.md). Not yet merged or deployed; CI runs on its pull request.
-- **Known limits of T8:** a review request that cannot be sent does not name the item that stops it; the review screens do not show the read-only state of a paused restaurant until T11.
-- **Known limits accepted for T7:** item archive, move and reorder have an API and no screen; the settings screen is reached from the home page only.
-- **Known limits accepted for T5:** a Manager can tell from the member list that an invited email belongs to a Menuly team member or a disabled account (F1, doc 03 §12); `internal.restaurant_accessed` may be recorded again after an API restart (the set is in memory); whether access logs without visitor IPs meet the CERT-In log rule is a counsel question before scaling (D-96).
-- **Production runs the T8 release** `9facad1` (merge of pull request #27; _Release_ and _Deploy_ succeeded on 2026-12-21). The T4 release `a949864` (deployed 2026-12-14) applied migrations 1–3 and River's schema on PostgreSQL 17 through the peer mappings, `release.deployed` in the deploy log, `menuly-api`, `menuly-worker` and the timers enabled, Let's Encrypt certificates for the apex, `app.` and `admin.`, and the smoke test passing (`app.` and `admin.` answer 200). In place: the GitHub OIDC trust names the owner and repository with their IDs (`repo:CHAOSNicky@141477215/menuly@1491207846:…`, the subject GitHub sends); `menuly-db-setup` and user data install `postgresql17-contrib` (`citext`); `app.` and `admin.` use `tls force_automate` (the on-demand wildcard `*.menuly.co.in` covers them); the smoke test retries for about two minutes; the uptime function package is reproducible (`-buildvcs=false`); the provider lock files carry the checksums for every platform. Still for the T14 rehearsal: an on-demand certificate through Caddy's `ask` call for a restaurant host, and the instance side of the D-75 contract step (doc 06 row T14).
-- **T1 in progress (founder):** standalone AWS account billed by AWS India in INR, root, billing and IAM Identity Center done (P7); `menuly.co.in` served by the Route 53 hosted zone with the Google Workspace records, mail tested both ways, registrar lock on (P8, P10); GitHub ruleset, default branch, `production` environment and Actions settings done (P9). **V1 passed:** ≈ ₹2,380 a month with GST, accepted by the founder ([`../prep/v1-d95/`](../prep/v1-d95/README.md)).
-- **T3 follow-ups (founder):** activate the cost-allocation tags `project` and `environment` once Billing lists them; SES has production access (granted 2026-12-15). The founder reports the tags when done. The production stack matches the code (`tofu plan` on 2026-12-15: no changes).
-- **Not done:** the application from T9 (T9–T13), the rehearsal and launch (T14–T15), gates V2–V7 and G1–G8.
+**Status:** [`STATUS.md`](STATUS.md) is the only place that records status: finished tasks, the current task, what runs in production, what the founder still has to do and the open questions. Read it first, then the register.
 
-**Next steps, in order**
-1. **Founder:** if not yet done, invite two Platform Owners with `menuly admin invite-platform-owner` (runbook "Platform Owner recovery and break-glass" in [`../infra/README.md`](../infra/README.md)), each enrolling the second factor and storing the recovery codes offline (D-50). T8a then reaches `main` by a pull request the founder merges.
-2. T9 → T13, each step with the founder's go-ahead; each step's plan starts from its doc 06 row, which carries the items required from earlier steps; T14 rehearsal (V2–V6); T15 launch gates (V7, Savings Plan); then onboarding starts.
-3. **At the start of T10:** remind the founder to set up Impeccable (doc 13 §2.5). Its skills download from `impeccable.style`, which the cloud environment `menuly` does not allow yet: the founder approves adding that host, then Claude reads the skills before installing them at project scope, with telemetry off.
+**Repository**
+- `CHAOSNicky/menuly` is **public** (D-97): never commit a secret, private key, personal contact detail, `.env` or `dev/seaweedfs/s3.json`.
+- `main` is the default branch, protected by the ruleset `main` (pull request, the four CI checks of D-97 and the `security.yml` checks `zizmor`, `pnpm audit` and `Checkov`; no force push, no deletion). Actions requires every action to be pinned to a full-length commit SHA (doc 13 §3.9).
+- Each cloud session works on the branch it is given; work reaches `main` by a pull request the founder merges.
 
-**Open items (register §2.4)**
-None. The subscription price is ₹1,000 per month with no GST in Phase 1, editable by a Menuly Admin (D-93). The build runs step by step, each step with the founder's go-ahead.
+**Production setup facts**
+- The GitHub OIDC trust names the owner and repository with their IDs (`repo:CHAOSNicky@141477215/menuly@1491207846:…`, the subject GitHub sends).
+- `menuly-db-setup` and user data install `postgresql17-contrib` (`citext`).
+- `app.` and `admin.` use `tls force_automate` (the on-demand wildcard `*.menuly.co.in` covers them).
+- The smoke test retries for about two minutes.
+- The uptime function package is reproducible (`-buildvcs=false`).
+- The provider lock files carry the checksums for every platform.
+- SES has production access.
 
-**When to start a new session:** start one for the next step (T9; T11 needs T8a and T9) once the founder has merged T8a and given the go-ahead, with `/start T9` (models and effort in doc 13 §6.6). Its first check: the setup script ran in the fresh container (Node 24, `tofu`, `gopls` on the path; no setup-failure notice). Each new session starts from this section and the register; doc 13 §6 recommends how sessions start and end without losing context.
+**Known limits accepted**
+- **Identity (T5):** a Manager can tell from the member list that an invited email belongs to a Menuly team member or a disabled account (F1, doc 03 §12); `internal.restaurant_accessed` may be recorded again after an API restart (the set is in memory); whether access logs without visitor IPs meet the CERT-In log rule is a counsel question before scaling (D-96).
+- **Tenancy (T6):** production cannot switch back to the T4 release (its API opens `app_platform`); the T5 release or later is the rollback target (doc 10). When the host check answers 503 (database down), Caddy may pass the API's problem body to the visitor instead of `menu-unavailable.html` (checked in the T14 rehearsal). `dev/Caddyfile` answers a current slug with a one-line page until T12; the display name is edited from T10 (D-105).
+- **Catalog (T7):** item archive, move and reorder have an API and no screen; the settings screen is reached from the home page only.
+- **Approvals (T8):** a review request that cannot be sent does not name the item that stops it; the review screens do not show the read-only state of a paused restaurant until T11.
+
+**How a step starts:** with the founder's go-ahead, in a new session, with `/start <step>` (models and effort in doc 13 §6.6). Its first check: the setup script ran in the fresh container (Node 24, `tofu`, `gopls` on the path; no setup-failure notice). The step's plan starts from its doc 06 row, which carries the items required from earlier steps. Doc 13 §6 recommends how sessions start and end without losing context.
+
+**At the start of T10:** remind the founder to set up Impeccable (doc 13 §2.5). Its skills download from `impeccable.style`, which the cloud environment `menuly` does not allow yet: the founder approves adding that host, then Claude reads the skills before installing them at project scope, with telemetry off.
 
 ## 1. How to work on this project
 
@@ -88,7 +85,7 @@ None. The subscription price is ₹1,000 per month with no GST in Phase 1, edita
 | Photography | Restaurant originals, Menuly-shot originals, or an AI-generated image for an item without an original photo; source tag shown in both dashboards, not on the public menu; manual editing; Owner or Manager approval before publication; no written agreement in the pilot | D-66, D-99, D-22 |
 | Analytics (pilot) | QR opens and menu visits per restaurant only | D-23 |
 | Technology | Go modular monolith, React + TypeScript, PostgreSQL, S3, AWS Mumbai, Redis only on need, monorepo | D-57–D-61 |
-| Infrastructure | One EC2 `t4g.small` with Caddy, the API, the worker and PostgreSQL 17; one S3 bucket; no staging, no CDN; below ₹4,000/month (estimate ≈ ₹2,170) | D-95 |
+| Infrastructure | One EC2 `t4g.small` with Caddy, the API, the worker and PostgreSQL 17; one S3 bucket; no staging, no CDN; below ₹4,000/month (accepted AWS calculator figure ≈ ₹2,380; first estimate ≈ ₹2,170) | D-95 |
 | Legal | No legal review, photography agreement or company for the pilot; all legal work before scaling; no compliance claims | D-96, D-71 |
 
 ## 4. Target customers and pilot
@@ -218,7 +215,7 @@ In-app AI image generation from the dish details; AI image enhancement with huma
 | Environments | Production only, plus local development and CI; a pre-launch rehearsal for V2–V6 | D-95 |
 | Operations | IAM Identity Center with MFA; Session Manager, no SSH; Dependabot, `govulncheck`, `dnf-automatic`; smoke test after each deploy; 3 alarms, on-server checks, AWS Budgets 33 USD | D-74, D-76, D-77, D-78 |
 | Backups | Hourly database dumps (14 days), daily EBS snapshots (7); RPO ≤ 1 h, RTO ≤ 4 h | D-27 |
-| Cost | Below ₹4,000/month including GST; estimate ≈ 18.4 USD ≈ ₹2,170 for 10 restaurants | D-95 |
+| Cost | Below ₹4,000/month including GST; accepted AWS calculator figure ≈ 20.2 USD ≈ ₹2,380 (V1); first estimate ≈ 18.4 USD ≈ ₹2,170 for 10 restaurants | D-95 |
 
 Details: [`03-system-architecture.md`](03-system-architecture.md), [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md).
 
@@ -259,19 +256,16 @@ Measurement and review rules: [`08-pilot-success-criteria.md`](08-pilot-success-
 | Which photography package works? | Time logs and owner interviews |
 
 ## 20. Development sequence
-Thin-release steps T0–T15 (with T8a translations) are in [`06-implementation-plan.md`](06-implementation-plan.md); prerequisites and launch gates in [`12-prerequisites-and-launch-gates.md`](12-prerequisites-and-launch-gates.md). T2 and T3 are completed (T3 provisioned); every other step needs the founder's go-ahead.
+Thin-release steps T0–T15 (with T8a translations) are in [`06-implementation-plan.md`](06-implementation-plan.md); prerequisites and launch gates in [`12-prerequisites-and-launch-gates.md`](12-prerequisites-and-launch-gates.md). Finished steps and the current task: [`STATUS.md`](STATUS.md). Every step needs the founder's go-ahead.
 
 ## 21. Testing and acceptance
 Testing strategy: [`06-implementation-plan.md`](06-implementation-plan.md) §3. Launch gates G1–G8: [`12-prerequisites-and-launch-gates.md`](12-prerequisites-and-launch-gates.md) §2.
 
-## 22. What remains open (full list in the register §2)
+## 22. What remains open
 
-- **Open items:** none.
-- **Founder actions (T1):** finish P7 (AWS) and P8 (Route 53); evidence for P7–P10.
-- **Validation gates (D-95):** V1 Pricing Calculator; V2 technical validation; V3 benchmark; V4 recovery and rebuild; V5 database restore; V6 deploy and rollback; V7 residual risks (the QR-6 risk accepted). V2–V6 run in the pre-launch rehearsal.
+- **Open questions and founder actions:** [`STATUS.md`](STATUS.md).
+- **Validation gates (D-95; results in the register §2.1):** V2 technical validation; V3 benchmark; V4 recovery and rebuild; V5 database restore; V6 deploy and rollback; V7 residual risks (the QR-6 risk accepted). V2–V6 run in the pre-launch rehearsal.
 - **Verifications:** Caddy certificate issuance and renewal, PostgreSQL 17 packaging and `t4g.small` memory (V2, V3).
-- **Required T4 change:** the API's graceful-shutdown deadline from 20 s to 10 s (doc 06 T4).
-- **Inputs from the founder:** screenshots of the two pre-pilot templates (T10).
 - **Before scaling (D-96):** legal review, photography agreement, allergen check, final retention, entity name.
 
 Consequences to keep in view: pilot restaurants pause automatically at day 30 unless a subscription is recorded; Kannada dashboards add UI-string work to every dashboard step, written by Claude (D-28, D-104); offers add a scheduled re-render job and an offers section (D-20).

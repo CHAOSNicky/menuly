@@ -1,10 +1,11 @@
 # Menuly — Design Documents
 
-**Last updated:** 2026-12-13. Start with [`00-handover.md`](00-handover.md) §0. Decision status lives in the [decision register](07-decision-register.md); where any document conflicts with it, the register wins.
+Start with [`STATUS.md`](STATUS.md), the only place that records status, then [`00-handover.md`](00-handover.md). Decision status lives in the [decision register](07-decision-register.md); where any document conflicts with it, the register wins.
 
 | # | Document | Contents |
 |---|---|---|
-| 00 | [Project overview and handover](00-handover.md) | Current state, next steps, decision summary |
+| — | [Status](STATUS.md) | Finished tasks, current task, production, founder actions, open questions |
+| 00 | [Project overview and handover](00-handover.md) | Repository and production facts, known limits, decision summary |
 | 02 | [PRD](02-prd.md) | Phase 1 requirements with thin-release markers |
 | 03 | [System architecture](03-system-architecture.md) | Hosts and cookies, modules, authorization, publishing and fast updates, media, jobs, security, API conventions |
 | 04 | [Domain model](04-domain-model.md) | Entities, state machines, permission matrix, invariants |
