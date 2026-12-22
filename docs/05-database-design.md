@@ -15,7 +15,7 @@
 | Enumerations | `text` + `CHECK` constraint (easier to evolve than PG enums). |
 | Soft delete | `archived_at timestamptz` for catalog data; hard delete only for retention purges. |
 | Concurrency | `version int NOT NULL DEFAULT 1` on editable aggregates; `UPDATE ... WHERE id = $1 AND version = $2`. |
-| Text | `citext` for emails. Free text length-limited with `CHECK (char_length(x) <= n)`. |
+| Text | `citext` for emails. Free text length-limited with `CHECK (char_length(x) <= n)`. The service refuses control and invisible format characters, except the zero-width joiner and non-joiner that Indian scripts need. |
 | Locales | `text CHECK (locale IN ('en','kn','hi','ta'))`. |
 | Naming | snake_case, plural tables, `_id` FKs, `_at` timestamps, `_paise` money. |
 | Migrations | `goose` SQL files, forward-only in production, expand/contract for breaking changes. |
@@ -88,7 +88,7 @@ CREATE TABLE users (
   phone            text,                         -- optional contact, not a login identifier (D-36)
   kind             text NOT NULL CHECK (kind IN ('internal','restaurant')),
   status           text NOT NULL DEFAULT 'invited' CHECK (status IN ('invited','active','disabled')),
-  ui_locale        text NOT NULL DEFAULT 'en' CHECK (ui_locale IN ('en','kn')),   -- dashboard UI language (D-28 [C])
+  ui_locale        text NOT NULL DEFAULT 'en' CHECK (ui_locale IN ('en','kn')),   -- dashboard UI language (D-28 [C]); 'hi' and 'ta' are added in Four languages
   last_login_at    timestamptz,
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now()

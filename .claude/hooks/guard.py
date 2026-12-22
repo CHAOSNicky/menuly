@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 TOP = r"(apps|services|infra|docs|scripts|dev|static|packages|\.git|\.github|\.claude)"
-START = r"(?:^|[;&|({]|\$\(|`|\b(?:then|do|else|sudo|env|xargs|exec|time|nohup)\b)\s*"
+START = r"(?:^|[;&|({]|\$\(|`|\b(?:then|do|else|sudo|env|xargs|exec|time|nohup|quiet\.sh)\b)\s*"
 RULES = [
     (START + r"(tofu|terraform)\s+(\S+\s+)*(apply|destroy|import|taint|untaint|force-unlock)\b",
      "OpenTofu apply, destroy, import and state changes are for the founder only"),

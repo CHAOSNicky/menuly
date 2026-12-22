@@ -27,7 +27,7 @@ Design: [doc 03](../../docs/03-system-architecture.md) §5–§9 and §12, [doc 
 
 ## Performance: measure, then optimize
 
-- Do not optimize blindly. First find the bottleneck and a baseline: `EXPLAIN (ANALYZE, BUFFERS)` for a query (on realistic data, for example the 300-item test menu of QR-4), `go test -bench` with `-benchmem` for code, `pprof` for CPU and memory. k6 runs only in the T14 rehearsal (D-95, doc 06).
+- Do not optimize blindly. First find the bottleneck and a baseline: `EXPLAIN (ANALYZE, BUFFERS)` for a query (on realistic data, for example the 300-item test menu of QR-4), `go test -bench` with `-benchmem` for code, `pprof` for CPU and memory. k6 runs only in Testing and rehearsal (D-95, doc 06).
 - Change one thing, measure again, keep the change only if it helps. Record in the plan file: problem, bottleneck, change, measured before and after, trade-offs.
 - Caching follows doc 03's design (the public snapshot and its cache headers). Add another cache only with a measured benefit and a stated way to keep it correct.
 - Never trade correctness, security or readability for a gain too small to measure. Passing tests do not show that code is fast.
@@ -38,5 +38,5 @@ Design: [doc 03](../../docs/03-system-architecture.md) §5–§9 and §12, [doc 
 - Every table with a `restaurant_id`: `ENABLE` and `FORCE ROW LEVEL SECURITY` plus a `tenant_isolation` policy on `app_current_restaurant()` and a `migrator_all` policy for `app_migrator` (doc 05 §2). `make rlscheck` and CI check it.
 - Composite foreign keys `(restaurant_id, id)` between tenant tables (doc 03 §6.2 layer 4).
 - An index for every new query path that filters or joins on a non-key column.
-- Expand and contract: add, backfill, switch, then remove in a later release. No destructive change (drop, rename, type change) without a written plan in the step's plan file (D-75).
+- Expand and contract: add, backfill, switch, then remove in a later release. No destructive change (drop, rename, type change) without a written plan in the task's plan file (D-75).
 - Grant only what each role needs (`app_tenant`, `app_public`, `app_platform`, `app_readonly`).

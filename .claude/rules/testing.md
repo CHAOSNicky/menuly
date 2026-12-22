@@ -16,8 +16,8 @@ Strategy: [doc 06](../../docs/06-implementation-plan.md) §3. Verification level
 - **Integration:** against the local stack or CI's database (`MENULY_TEST_DATABASE_URL`, one fresh database per test via `internal/platform/dbtest`); never a mock of the database for RLS, transactions, events or jobs.
 - **Every new endpoint:** an isolation test (restaurant A cannot see or change restaurant B; unknown tenant → 404) and a permission test per role that must be refused (Staff, Photographer, Support; doc 04 §6).
 - **Responses:** handler tests validate responses against `services/api/openapi/openapi.yaml`.
-- **Front end:** Vitest + Testing Library; query by role and label, not by test IDs or CSS classes. Check English and Kannada string completeness.
-- **Playwright (from T5):** critical journeys of doc 06 §3 at mobile viewports, with `@axe-core/playwright`. Journey helpers assert the dashboard shell (navigation, account link), not a page title, so a changed landing page does not break every journey.
+- **Front end:** Vitest + Testing Library; query by role and label, not by test IDs or CSS classes. Check English, Kannada, Hindi and Tamil string completeness for every new text a user sees.
+- **Playwright:** critical journeys of doc 06 §3 at mobile viewports, with `@axe-core/playwright`. Journey helpers assert the dashboard shell (navigation, account link), not a page title, so a changed landing page does not break every journey.
 - Test helpers never turn certificate verification off; they trust the local CA.
 - Tests are independent of order and of each other; no sleeps, use the clock or poll with a deadline.
 - Never skip, delete or weaken a test to make CI pass.

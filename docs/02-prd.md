@@ -23,7 +23,10 @@ Restaurant customers in Bengaluru often cannot tell what a dish looks like or co
 5. Measure the pilot accurately (docs 08 and 09). **[C]**
 
 ### 1.3 Non-goals (Phase 1)
-Exactly the exclusions in handover §11 **[C]**: no automatic AI image enhancement, no automatic background replacement, no in-app AI image generation (images made with an outside tool are allowed under D-99), no customization builder (sugar/ice/topping/filling/size/spice selection), no customer-side size selection, no multi-branch management, no table-specific QR codes, no online ordering, no cart/checkout, no online payment for food, no POS integration, no native customer app, no loyalty/CRM, no marketing automation, no AR/3D, no voice/chat assistant, no complex enterprise analytics.
+**[C]** no automatic AI image enhancement, no automatic background replacement, no in-app AI image generation (images made with an outside tool are allowed under D-99), no customization builder (sugar/ice/topping/filling/size/spice selection), no customer-side size selection, no multi-branch management, no table-specific QR codes, no online ordering, no cart/checkout, no online payment for food, no POS integration, no native customer app, no loyalty/CRM, no marketing automation, no AR/3D, no voice/chat assistant, no complex enterprise analytics.
+
+### 1.4 Phase 2 candidates (not commitments)
+In-app AI image generation from the dish details; AI image enhancement with human approval; background replacement within integrity rules; multi-branch accounts; customization options; table-specific QR codes; custom domains; advanced analytics; AI menu assistant; more templates and branding controls; more content-operations automation; a CDN, a managed database or staging if the pilot needs them (doc 10 §8).
 
 ## 2. Pilot success metrics
 Accepted pilot criteria, targets and review rules are in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) **[C]** (D-65). Measurement is specified in [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
@@ -94,7 +97,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-1.8 Mandatory TOTP 2FA for all internal users at every login; 10 single-use recovery codes (shown once, stored hashed); recovery by Platform Owner after identity verification, with session revocation and audit. **[C]** D-09. At least two Platform Owners with MFA; offline emergency recovery codes; audited administrative recovery procedure; super-admin credentials never shared. **[C]** D-50
 - FR-1.9 Every protected action authorized server-side. **[C]**
 - FR-1.10 Google login and public self-registration are out of the thin release. **[C]**
-- FR-1.11 Both dashboards (restaurant and admin) are available in English and Kannada before the pilot; the user chooses the UI language. **[C]** D-28
+- FR-1.11 Both dashboards (restaurant and admin) are available in English, Kannada, Hindi and Tamil before the pilot; the user chooses the UI language. Every email exists in the same four languages. Claude writes the text, and a native speaker checks it before launch. **[C]** D-28, D-103, D-104
 - FR-1.12 Every restaurant user (Owner, Manager, Staff) can enrol an optional authenticator-app second factor (TOTP, RFC 6238) with 10 single-use recovery codes, using the same implementation as FR-1.8; once enrolled it is required at every login of that user. Recovery by a Platform Owner after identity verification, with session revocation and audit **[R]**. **[C]** D-36
 
 **AC**
@@ -133,7 +136,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-4.1 One menu per restaurant; categories cover sections such as breakfast or beverages. **[C]** D-15
 - FR-4.2 Category CRUD with sort order and visibility.
 - FR-4.3 Item fields: name (required), category (required), price entries (required unless "price on request"), description, ingredients, dietary classification, allergen state, portion information, primary photo, availability, display status. **[C]** Language variants (Kannada, Hindi, Tamil) per E8, in the thin release (D-53).
-- FR-4.4 **Price entries** **[C]** D-14, D-43: each item has 1–6 entries, each with a label and an amount in paise, or `price_on_request`. Labels come from the standard list (Half, Full, Regular, Large, Plate, Single, Double) or are restaurant-defined free text, and are shown as chosen. Every entry needs a valid price: an amount above ₹0. A single entry may be unlabelled (a plain price); with 2–6 entries every entry has a label. Entries are display-only and never selectable.
+- FR-4.4 **Price entries** **[C]** D-14, D-43: each item has 1–6 entries, each with a label and an amount in paise, or `price_on_request`. Labels come from the standard list (Half, Full, Regular, Large, Plate, Single, Double) or are restaurant-defined free text, and are shown as chosen. Every entry needs a valid price: an amount above ₹0. A single entry may be unlabelled (a plain price); with 2–6 entries every entry has a label. Entries are display-only and never selectable. An amount is at most ₹10,00,000 (a typing guard), and a custom label cannot repeat another label on the same item, standard or custom.
 - FR-4.5 Restaurant tax display setting: `inclusive`, `exclusive`, `not_specified`, shown as a note on the public menu. **[C]** D-14
 - FR-4.6 Dietary classification: veg, non-veg or egg, shown with shape + colour + text. "Jain-friendly" and "Vegan" are extra attributes set only when the restaurant confirms them (Owner or Manager approval). **[C]** D-16
 - FR-4.7 Allergens from a centrally maintained, reviewed list — the FSSAI labelling groups: cereals containing gluten, crustaceans, milk, eggs, fish, peanuts, tree nuts, soybeans, sulphites (≥ 10 mg/kg); counsel's check of the list against current regulations is deferred until Menuly scales beyond the pilot (D-96) — with three states **[C]** D-16:

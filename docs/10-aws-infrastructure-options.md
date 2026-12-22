@@ -147,6 +147,15 @@ EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─
 - People reach the instance only through **SSM Session Manager** (IAM Identity Center users with MFA, D-74); no SSH keys, port 22 closed.
 - Dependencies: Dependabot and `govulncheck` in CI (D-76).
 
+### 4.6 Setup facts
+
+- The GitHub OIDC trust names the owner and the repository with their IDs, the subject GitHub sends (`infra/stacks/`).
+- `menuly-db-setup` and the user data install `postgresql17-contrib` (`citext`).
+- `app.` and `admin.` use `tls force_automate`; the on-demand wildcard `*.menuly.co.in` covers them too.
+- The smoke test retries for about two minutes.
+- The uptime function package is reproducible (`-buildvcs=false`), and the provider lock files carry the checksums for every platform.
+- SES has production access.
+
 ## 5. Security summary
 
 | Area | Control |

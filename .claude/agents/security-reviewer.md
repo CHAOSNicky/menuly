@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Read-only security review of a Menuly change for tenant isolation, capabilities, sessions, CSRF, uploads, logging and infrastructure. Use in the review phase of every step, passing the diff and the list of changed files in the prompt. Never pass a model.
+description: Read-only security review of a Menuly change for tenant isolation, capabilities, sessions, CSRF, uploads, logging and infrastructure. Use in the Review and close phase of every task, passing the diff and the list of changed files in the prompt. Never pass a model.
 tools: Read, Grep, Glob
 model: inherit
 effort: high

@@ -12,9 +12,5 @@ if [ -n "$changes" ]; then
 else
   echo "- working tree clean"
 fi
-plan=""
-for f in docs/plans/*.md; do
-  if [ -f "$f" ] && { [ -z "$plan" ] || [ "$f" -nt "$plan" ]; }; then plan=$f; fi
-done
-echo "- current state: docs/STATUS.md; active plan file: ${plan:-none}"
-echo "- start each phase with /start <step>; end it with /handoff, a push and /clear"
+echo "- finished, current and next tasks, and the task names: docs/STATUS.md"
+echo "- /start shows them; /start <task name> begins or resumes one; /handoff saves it before /clear"
