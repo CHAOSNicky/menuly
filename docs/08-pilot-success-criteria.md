@@ -19,7 +19,7 @@
 | **Two** public templates with a manual language selector, on `{slug}.menuly.co.in` (D-37); display-only offers section (D-20) | Printable QR poster |
 | Permanent QR `menuly.co.in/q/{code}` and PNG/SVG download | |
 | Trial: automatic pause at day 30 with a neutral paused page, read-only dashboard, no dashboard access after the 30-day recovery period, 7-day grace for lapsed paid subscriptions; pilot restaurants on the standard trial, pause at day 30 unless subscribed (D-93); payments recorded manually (D-04, D-39) | |
-| Restaurant and admin dashboards in English and Kannada (D-28) | |
+| Restaurant and admin dashboards and emails in English, Kannada, Hindi and Tamil (D-28, D-103) | |
 
 ### 1.1 Questions the pilot answers
 
@@ -220,7 +220,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 
 ## 7. Observed usability session script
 
-Run with the Owner or a Manager (whoever approves for the restaurant) in each of the first 5 restaurants and at least one staff member per restaurant, on **their own phone**, in their language of comfort (dashboards are available in English and Kannada, D-28; the facilitator may translate verbally for other languages). Record which UI language each participant used. Record success (unaided / with hint / failed), time, and comments. No coaching unless the participant is stuck for 60 s.
+Run with the Owner or a Manager (whoever approves for the restaurant) in each of the first 5 restaurants and at least one staff member per restaurant, on **their own phone**, in their language of comfort (dashboards are available in English, Kannada, Hindi and Tamil, D-28; the facilitator may translate verbally for other languages). Record which UI language each participant used. Record success (unaided / with hint / failed), time, and comments. No coaching unless the participant is stuck for 60 s.
 
 | Task | Participant | Success measure |
 |---|---|---|

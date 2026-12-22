@@ -33,7 +33,7 @@ Approving the documents (P1, 2026-12-10) approves **only** the documented requir
 | P12 | Error tracking (D-26): the application logs only | Confirmed | Monitoring |
 | P3 | Permission model (D-41, D-41a) | Confirmed | Login and roles |
 | P4 | Platform Owner recovery (D-50): two Platform Owners (the second named by the founder), MFA, offline recovery codes, audited procedure | Confirmed | Login and roles |
-| P24 | Login (D-36) and dashboard languages (D-28: English and Kannada) | Confirmed | Login and roles |
+| P24 | Login (D-36) and dashboard languages (D-28: English, Kannada, Hindi and Tamil) | Confirmed | Login and roles; Hindi and Tamil: Four languages |
 | P13 | Slug rules (D-02) | Confirmed | Restaurants and teams |
 | P14 | Catalog rules (D-15, D-43, D-44, D-16, D-20) | Confirmed | Menu editing |
 | P19 | Review notifications by email (D-35) | Confirmed | Approvals |
@@ -111,7 +111,8 @@ The founder runs the pilot with 5–10 restaurants without legal counsel, withou
 - [ ] Offers (D-20): original and offer price shown; an offer outside its validity window is not shown; an offer change needs Owner or Manager approval and an internal publish.
 - [ ] Dietary class and attributes: Jain-friendly and Vegan appear only after Owner or Manager approval; FSSAI allergen list in use (D-16).
 - [ ] Trial and subscription (D-04): back-dated test restaurants show the automatic pause at day 30 with a read-only dashboard during the 30-day recovery period; after the recovery period ends, restaurant users have no dashboard access (sessions revoked, login shows the paused notice) until a Menuly Admin reactivates the restaurant, which restores access; and the 7-day paid-lapse grace followed by the pause.
-- [ ] Both dashboards complete in English and Kannada; language switch works per user (D-28).
+- [ ] Both dashboards and every email complete in English, Kannada, Hindi and Tamil; language switch works per user (D-28, D-103).
+- [ ] A native speaker of each language has checked the Kannada, Hindi and Tamil text of the dashboards and emails, and the corrections are in (D-104).
 - [ ] Two templates render all four scripts with their paired fonts (D-37); items without a photo show the neutral placeholder (D-52); AI-generated images show no label on the public menu, and both dashboards show the source tag, the "AI image" badge and the list of items without an original photo (D-99).
 - [ ] Indexing: per-restaurant setting honoured; paused and unpublished menus send `noindex` (D-34).
 - [ ] Allergen states render correctly; `not_provided` never shown as "none".

@@ -212,6 +212,8 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | View restaurant audit history | ✓ | ✓ | ✗ |
 | Publish | — | — | — (internal only, D-13) |
 
+The dashboard UI languages are English, Kannada, Hindi and Tamil (D-28). The row above names the two that are built; the row and the test that quotes it change in Four languages.
+
 While a restaurant is paused after trial expiry or after a paid lapse's grace, every restaurant role is read-only (D-04). After the recovery period ends, or when the restaurant is `churned`, restaurant users have no dashboard access (D-04 and D-31). The Owner receives a daily email digest of the price changes made by anyone else (Staff, Managers and the Menuly team: Support, Menuly Admin, Platform Owner), only on days with such changes (D-41).
 
 Invariants: exactly one Owner per restaurant; a Manager cannot remove, demote or replace the Owner; ownership transfer is an internal action by a Platform Owner or Menuly Admin (capability `members.ownership_transfer`), with evidence of at most 2,000 characters **[R]**, audited; the former Owner becomes a Manager and the restaurant keeps exactly one Owner (D-41, D-101); an Owner cannot remove their own role.

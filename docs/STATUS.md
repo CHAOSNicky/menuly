@@ -19,9 +19,9 @@ The only place that records status; every other file links here. Decisions and g
 
 None.
 
-**Next:** Roles change (open questions 1 to 4), then Photos. Each needs the founder's go-ahead.
+**Next:** Phase 2 plan. Then Roles change (open questions 1 to 4), Four languages (both dashboards and all emails in English, Kannada, Hindi and Tamil) and Photos. Each needs the founder's go-ahead.
 
-**Not started:** Photos, Branding and menu designs, Publishing, Public menu and QR, Monitoring, Testing and rehearsal, Launch checks; the gates V2–V7 and G1–G8.
+**Not started:** Phase 2 plan, Roles change, Four languages, Photos, Branding and menu designs, Publishing, Public menu and QR, Monitoring, Testing and rehearsal, Launch checks; the gates V2–V7 and G1–G8.
 
 ## Production
 
@@ -33,6 +33,7 @@ None.
 ## Founder still has to do
 
 - Supply screenshots of the two pre-pilot menu designs before Branding and menu designs starts.
+- Arrange native speakers to check the Kannada, Hindi and Tamil text of the dashboards and emails before launch (D-104).
 
 ## Open questions
 
@@ -40,8 +41,7 @@ None.
 2. **"Still correct" button:** should the Owner or a Manager have it in a language the restaurant approves (D-111)? Closes with the Roles change.
 3. **Earlier editors of a translation:** should they carry over when someone saves over an approved translation? Closes with the Roles change.
 4. **Review requests per language:** one open at a time, or several (D-113)? Closes with the Roles change.
-5. **Dashboard languages:** the working rules ask for every new text in English, Kannada, Hindi and Tamil, while the register keeps the dashboards in English and Kannada (D-28, D-104) and emails in English (D-103). Should the register change, and which task adds Hindi and Tamil to the dashboards?
-6. **Seven proposed working rules** from Approvals: accept or reject them ([doc 13 §8](13-development-workflow-and-tooling.md#8-quality-ratchet)).
+5. **Seven proposed working rules** from Approvals: accept or reject them ([doc 13 §8](13-development-workflow-and-tooling.md#8-quality-ratchet)).
 
 ## Task names
 
@@ -66,6 +66,8 @@ Code comments, migrations, old commits and some documents use the short codes. A
 | T13 | Monitoring | `monitoring.md` |
 | T14 | Testing and rehearsal | `testing-and-rehearsal.md` |
 | T15 | Launch checks | `launch-checks.md` |
+| — | Phase 2 plan (not in the roadmap) | `phase-2-plan.md` |
 | — | Roles change (not in the roadmap) | `roles-change.md` |
+| — | Four languages | `four-languages.md` |
 
 Phases of a task: Plan, Build, Review and close.

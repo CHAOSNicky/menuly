@@ -88,7 +88,7 @@ CREATE TABLE users (
   phone            text,                         -- optional contact, not a login identifier (D-36)
   kind             text NOT NULL CHECK (kind IN ('internal','restaurant')),
   status           text NOT NULL DEFAULT 'invited' CHECK (status IN ('invited','active','disabled')),
-  ui_locale        text NOT NULL DEFAULT 'en' CHECK (ui_locale IN ('en','kn')),   -- dashboard UI language (D-28 [C])
+  ui_locale        text NOT NULL DEFAULT 'en' CHECK (ui_locale IN ('en','kn')),   -- dashboard UI language (D-28 [C]); 'hi' and 'ta' are added in Four languages
   last_login_at    timestamptz,
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now()

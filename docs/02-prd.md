@@ -97,7 +97,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-1.8 Mandatory TOTP 2FA for all internal users at every login; 10 single-use recovery codes (shown once, stored hashed); recovery by Platform Owner after identity verification, with session revocation and audit. **[C]** D-09. At least two Platform Owners with MFA; offline emergency recovery codes; audited administrative recovery procedure; super-admin credentials never shared. **[C]** D-50
 - FR-1.9 Every protected action authorized server-side. **[C]**
 - FR-1.10 Google login and public self-registration are out of the thin release. **[C]**
-- FR-1.11 Both dashboards (restaurant and admin) are available in English and Kannada before the pilot; the user chooses the UI language. **[C]** D-28
+- FR-1.11 Both dashboards (restaurant and admin) are available in English, Kannada, Hindi and Tamil before the pilot; the user chooses the UI language. Every email exists in the same four languages. Claude writes the text, and a native speaker checks it before launch. **[C]** D-28, D-103, D-104
 - FR-1.12 Every restaurant user (Owner, Manager, Staff) can enrol an optional authenticator-app second factor (TOTP, RFC 6238) with 10 single-use recovery codes, using the same implementation as FR-1.8; once enrolled it is required at every login of that user. Recovery by a Platform Owner after identity verification, with session revocation and audit **[R]**. **[C]** D-36
 
 **AC**
