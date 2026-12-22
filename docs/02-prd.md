@@ -2,7 +2,7 @@
 
 **Product:** Menuly (domain `menuly.co.in`; customer-facing brand Menuly; no registered company for now, D-33)
 **Phase:** 1 (built thin release first, D-29)
-**Last updated:** 2026-12-13. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
+Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision). Legal work is deferred until scaling (D-96); gates are in doc 07 §2.
 **Build marker:** each epic shows **Thin release: Yes / Partial / Later**. "Later" means still in Phase 1, built after the pilot validates the core workflow. Nothing is removed from Phase 1 (D-29).
 
@@ -110,7 +110,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-2.1 Internal team creates a restaurant (name, slug, contact, `kind`) and invites the owner. **[C]** D-06
 - FR-2.2 Slug **[C]** D-02: created and changed only by Menuly Admin; lowercase letters, digits and hyphens; unique; checked against the reserved list; a changed slug permanently redirects the old URL to the new one; old slugs are never reused, even after closure; 3–40 characters, no leading, trailing or consecutive hyphens.
 - FR-2.3 Restaurant `kind`: `pilot`, `test`, `demo`, `internal`; only `pilot` counts in pilot metrics. **[C]** D-70
-- FR-2.4 Restaurant status: `onboarding`, `active`, `paused`, `churned`. A paused restaurant's QR shows a neutral paused page and its dashboard is read-only; data and photos are kept **[C]** D-04.
+- FR-2.4 Restaurant status: `onboarding`, `active`, `paused`, `churned`. A paused restaurant's QR shows a neutral paused page and its dashboard is read-only; data and photos are kept. After the 30-day recovery period, restaurant users have no dashboard access until a Menuly Admin reactivates the restaurant. **[C]** D-04.
 - FR-2.5 One outlet per account. **[C]**
 - FR-2.6 Onboarding checklist UI: **Later** (onboarding milestones are tracked from events and the roster sheet in the pilot, doc 09).
 
@@ -178,7 +178,7 @@ Requirements: uploads become draft imports; verbatim source values kept; human r
 
 ### E7 — Photography and media operations — Thin release: **Yes** **[C]** D-66
 
-- FR-7.1 Photography jobs with intake `restaurant_supplied` or `on_site`; both supported in the pilot. An item without an original photo can instead receive an AI-generated image (FR-7.15). **[C]** D-66, D-99
+- FR-7.1 Photography jobs with intake `restaurant_supplied`, `on_site` or `ai_generated`; all supported in the pilot. `ai_generated` is only for an item without an original photo (FR-7.15). **[C]** D-66, D-99
 - FR-7.2 On-site jobs: schedule, location notes, assigned photographer, status.
 - FR-7.3 Per-item photo tasks: `awaiting_source` → `received` → `editing` → `preview_ready` → `client_review` → `approved` | `changes_requested` (→ `editing`); `cancelled`.
 - FR-7.4 Each edit round is a photo version (source asset + edited asset + notes + integrity checklist). All versions retained.
@@ -222,7 +222,7 @@ Requirements: uploads become draft imports; verbatim source values kept; human r
 - FR-9.8 The first successful full publish records `first_published_at` and starts the 30-day trial. **[C]** D-05
 - FR-9.10 Emergency correction: a Menuly Admin corrects a wrong or harmful menu by fast update or publication rollback; it reaches visitors within about a minute (browser cache ≤ 30 s). There is no CDN and therefore no cache purge in phase 1. **[C]** D-46
 - FR-9.11 Daily price digest: each morning the Owner receives an email listing the previous day's price changes made by anyone else: Staff, Managers and the Menuly team (Support, Menuly Admin, Platform Owner) (item, label, old and new price, who, when); no email on days without such changes. **[C]** D-41; schedule **[R]**
-- FR-9.12 Restaurant emergency path: Owners and Managers can hide an item already on the public menu instantly with a fast update (item visibility), and every restaurant role can mark it unavailable with the "hide" display rule; Menuly then corrects the content and publishes after Owner or Manager approval; no cache purge exists or is needed (browser cache ≤ 30 s, D-46). **[C]** D-94; role assignment **[R]**
+- FR-9.12 Restaurant emergency path: Owners and Managers can hide an item already on the public menu instantly with a fast update (item visibility), and every restaurant role can mark it unavailable with the "hide" display rule; Menuly then corrects the content and publishes after Owner or Manager approval; no cache purge exists or is needed (browser cache ≤ 30 s, D-46). **[C]** D-94
 - *(FR-9.9 is not used; requirement IDs are stable and never renumbered.)*
 
 **AC**
@@ -261,7 +261,7 @@ Requirements: uploads become draft imports; verbatim source values kept; human r
 
 ### E13 — Subscription and service records — Thin release: **Partial**
 
-- FR-13.1 Plan configured as data; price TBD; trial length 30 days stored as data. **[C]** D-05
+- FR-13.1 Plan configured as data; the subscription price is ₹1,000 per month, with no GST in Phase 1 (D-93); trial length 30 days stored as data. **[C]** D-05, D-93
 - FR-13.2 Trial starts at first successful full publish; later publications do not restart it. **[C]**
 - FR-13.3 Trial expiry **[C]** D-04: after the 30-day trial the public menu is paused (neutral paused page via the same QR), the dashboard becomes read-only, data and photos are preserved; a 30-day recovery period follows in which the restaurant can subscribe and reactivate without rebuilding; permanent deletion follows a separate retention and legal policy. No deletion is implemented (D-31). The pause is **automatic at day 30, always, with no extensions**; when the recovery period ends without a subscription the menu stays paused, restaurant users lose dashboard access (sessions revoked; login shows a paused notice), data is kept, export is offered on request (D-31), and a Menuly Admin can still reactivate, which restores access (D-04). A lapsed paid subscription gets a 7-day grace period with the menu live and notices to the owner, then the same pause. **[C]** D-04. The owner sees the trial end date in the dashboard.
 - FR-13.4 Photography service records with separate payment status and usage-rights status, agreement reference, and founder-approved exceptions. **[C]** D-22

@@ -1,7 +1,7 @@
 # 13 — Development Workflow and Tooling
 
-**Last updated:** 2026-12-14. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
-**Status:** **Recommendation** (a proposal, never a decision). It prepares the open item "T4 authorization" (register §2.4): before T4 the founder sets up the development tooling. The founder chooses what to adopt. §3 is set up (doc 00 §0); the rest of this document stays a recommendation.
+Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
+**Status:** **Recommendation** (a proposal, never a decision). The founder chooses what to adopt. What is finished and which step is current: [`STATUS.md`](STATUS.md).
 **Purpose:** how Claude builds T4–T15 and maintains Menuly afterwards with the fewest tools that still stop security issues, bugs and performance regressions early, keep the code simple and readable, and carry context from one session to the next without loss.
 **Basis:** tools, versions and documentation checked on 2026-12-13 against Claude Code 2.1.346; star counts and last-push dates from the GitHub API on that day. Sources in §12.
 
@@ -23,7 +23,7 @@
 | Infrastructure | No permanent plugin: an infrastructure section in the security reviewer, `make infra-check`, and Checkov before the first `tofu apply` and on every pull request | Repository; CI |
 | Deterministic gates | Existing CI plus CodeQL, gitleaks, knip, zizmor, `pnpm audit` and Checkov now; OpenAPI response checks and a permission-matrix completeness test as the endpoints appear; Playwright with axe, Lighthouse CI and k6 at the steps that need them (§2.7) | CI and GitHub settings |
 | Sessions | One cloud session per step; each phase (plan, build, review) begins with `/start` and ends with `/handoff`, a push and `/clear` | §6 |
-| Small changes | A short path: no design questions and no plan file; test first where behaviour changes, the end-of-task checks, one light review | §4 |
+| Small changes | A short path: no design questions and no plan file; test first where behaviour changes, the quick checks, one light review | §4 |
 
 **Left out on purpose** (each would duplicate something above or add risk):
 
@@ -151,19 +151,19 @@ The testing strategy is doc 06 §3 (D-77, QR-4, QR-5). This table only says when
 
 Playwright's test agents (planner, generator and healer; Playwright 1.56 or later, `npx playwright init-agents --loop=claude`) can draft journeys. They are optional and use a lot of the plan's usage.
 
-## 3. Repository and account setup (the tooling session before T4)
+## 3. Repository and account setup
 
-Everything below is short, written in one tooling session that works in the phases of §11, and reviewed by the founder in a pull request.
+Everything below is set up, except Impeccable, which comes at the start of T10 (§2.5). Each file is short; the founder reviews every change in a pull request.
 
 ### 3.1 `CLAUDE.md` (target under 150 lines; Anthropic's guidance is under 200)
 
-1. What Menuly is, in two lines. Authority: the register wins; the current state is in doc 00 §0.
+1. What Menuly is, in two lines. Authority: the register wins; the current state is in `docs/STATUS.md`.
 2. Hard rules:
    - The repository is public: no secrets, private keys, personal contact details, `.env` or `dev/seaweedfs/s3.json`.
    - No AWS access, `tofu apply` or deploy; ask before changing the *Release* or *Deploy* workflows.
    - Commit and push to the session's branch after each task without being asked, because only pushed work survives a reclaimed machine. Push only to the branch the cloud session was given, or one the founder names; never to `main`. Never merge; no pull request unless the founder asks.
    - Never discard, reset or overwrite uncommitted changes. Never skip, delete or weaken a test, or turn off a check, to make CI pass.
-   - A recommendation is not a decision; ask before resolving an open item; never change a Confirmed decision; never invent a figure the documents leave open, such as the subscription price (D-93).
+   - A recommendation is not a decision; ask before resolving an open item; never change a Confirmed decision; never invent a figure the documents leave open, such as the setup and photography prices (D-39).
 3. Workflow: Superpowers with the Menuly settings of §2.1; test first; evidence before "done"; small changes take the short path of §4.
 4. Commands: the `make` targets and `pnpm` scripts, and which to run at each verification level (§5).
 5. The Definition of Done (§5), short.
@@ -213,8 +213,8 @@ The `spec-reviewer` checks Menuly's core invariants by name, with their sources:
 
 Both start only when the founder types them (`disable-model-invocation: true`):
 
-- **`/start <step>`** reads doc 00 §0, the step's row in doc 06 and, once it exists, the step's plan file (its handoff and next open task) and the last commits. It checks the branch, uncommitted changes and the test state (the CI result of the last push). It replies in at most ten lines: what is done, what is not, any blockers, the next task, the model and effort level the phase needs and the model the session is on, with a warning when they differ (§6.6); then it waits for the founder's go. It never discards, resets, overwrites or commits existing changes: uncommitted work is reported, and the founder decides what happens to it.
-- **`/handoff`** rewrites the plan file's "Handoff" section: the goal; the status (done, with commit hashes; the current task and its state); the files changed; the decisions made and the questions for the founder; the commands and tests actually run, with their real results, or "not run"; the review results and open findings; open issues and known limits; traps found; lessons that should become rules or tests; the next action. It updates doc 00 §0 at step boundaries only, then commits and pushes.
+- **`/start <step>`** reads [`STATUS.md`](STATUS.md), doc 00 §0, the step's row in doc 06 and, once it exists, the step's plan file (its handoff and next open task) and the last commits. It checks the branch, uncommitted changes and the test state (the CI result of the last push). It replies in at most ten lines: what is done, what is not, any blockers, the next task, the model and effort level the phase needs and the model the session is on, with a warning when they differ (§6.6); then it waits for the founder's go. It never discards, resets, overwrites or commits existing changes: uncommitted work is reported, and the founder decides what happens to it.
+- **`/handoff`** rewrites the plan file's "Handoff" section: the goal; the status (done, with commit hashes; the current task and its state); the files changed; the decisions made and the questions for the founder; the commands and tests actually run, with their real results, or "not run"; the review results and open findings; open issues and known limits; traps found; lessons that should become rules or tests; the next action. It updates [`STATUS.md`](STATUS.md) at step boundaries only, then commits and pushes.
 
 The skill is named `/start` because `/resume` is a built-in Claude Code command (alias `/continue`): in a local terminal a project skill with a built-in command's name replaces that command, and cloud sessions do not offer `/resume`.
 
@@ -222,7 +222,7 @@ The skill is named `/start` because `/resume` is a built-in Claude Code command 
 
 Three hooks, each fast:
 
-1. **SessionStart** (startup, resume, clear, compact): prints the branch, the last commit, uncommitted files and a pointer to doc 00 §0 and the active plan file. Its output enters Claude's context, so it also restores the essentials after a compaction.
+1. **SessionStart** (startup, resume, clear, compact): prints the branch, the last commit, uncommitted files and a pointer to [`STATUS.md`](STATUS.md) and the active plan file. Its output enters Claude's context, so it also restores the essentials after a compaction.
 2. **PreToolUse guard on shell commands:** blocks `tofu apply`, `tofu destroy`, `tofu import` and commands that change OpenTofu state; every `aws` command; starting the *Release* or *Deploy* workflows; force pushes; commands that discard uncommitted work (`git reset --hard`, `git clean`, `git checkout -- .`, `git restore .`); mass deletions such as `rm -rf` of a top-level folder. On `git commit` it runs `make -s secrets-scan` (PEM keys, and gitleaks over the history and the staged changes) and `.claude/hooks/scan-worktree.sh` (gitleaks over uncommitted files, because a command such as `git add -A && git commit` stages them after the hook runs), and blocks the commit if either fails, so the founder's standing rule runs automatically.
 3. **Stop:** when Claude ends a turn, it checks only the changed files, in seconds: formatting (for Go the formatters golangci-lint is configured with, `gofmt` and `goimports`; Prettier for TypeScript, CSS and JSON) and secrets. It never runs the full tests. A failed check blocks the stop once, so Claude fixes the problem; when the hook runs again after such a block (`stop_hook_active`), it lets the stop through, so it cannot loop. A check that could not run is reported as "not run", never as passed.
 
@@ -249,10 +249,10 @@ Plugins enabled only in local user settings do not load in cloud sessions; plugi
 5. Actions, General: "Require actions to be pinned to a full-length commit SHA" on (every action already is).
 6. When the new checks are stable (the `security.yml` jobs, and from T5 the browser tests), add them to the ruleset `main` as required checks. GitHub blocks a merge only for the checks listed there (D-97 names the four current checks).
 
-### 3.10 CI changes (Claude, in the tooling session)
+### 3.10 CI workflows
 
-- **`ci.yml` keeps the fast checks** that run on every push and pull request: `make secrets-scan` gains gitleaks at a pinned version, and knip joins `pnpm check`.
-- **A new `security.yml`** runs zizmor on `.github/`, `pnpm audit` on the lockfile and Checkov on `infra/`. It runs on every pull request and every push to `main`, and weekly, because new advisories appear without any code change. It has no path filters: GitHub leaves a required check pending, and blocks the merge, when a path filter skips its workflow.
+- **`ci.yml` keeps the fast checks** that run on every pull request and every push to `main`: `make secrets-scan` includes gitleaks at a pinned version, and `pnpm check` includes knip.
+- **`security.yml`** runs zizmor on `.github/`, `pnpm audit` on the lockfile and Checkov on `infra/`. It runs on every pull request and every push to `main`, and weekly, because new advisories appear without any code change. It has no path filters: GitHub leaves a required check pending, and blocks the merge, when a path filter skips its workflow.
 - **`browser.yml`** (check `Browser tests`) runs the Playwright journeys with axe on every pull request and push to `main`, with PostgreSQL 17 and Mailpit as service containers and the Playwright browsers cached; the HTML report and the service logs are uploaded only on failure.
 - Every new tool has a pinned version and every new action is pinned to a commit SHA. A pinned npm version is at least one day old, or pnpm refuses it (`minimumReleaseAge`). Check names stay short: the ruleset shows long names cut off. The founder adds the new checks to the ruleset (§3.9). Later wiring follows §2.7.
 
@@ -261,11 +261,11 @@ Plugins enabled only in local user settings do not load in cloud sessions; plugi
 | Phase | Session | What happens | Ends with |
 |---|---|---|---|
 | A. Plan | A new cloud session for the step; it starts from `main` after the previous step is merged | `/start <step>`; Claude reads the step's row in doc 06 and the documents and decisions it cites; brainstorming asks the founder only what the documents do not answer; writing-plans produces `docs/plans/T<n>-<name>.md` (tasks, tests, verification, exit check); for a step with screens the plan lists what each screen must know against the session and endpoint schemas before the tasks start, and a task that changes a landing page lists the journeys it breaks; `spec-reviewer` checks the plan against the documents | The founder approves the plan; `/handoff` (commit and push); `/clear` |
-| B. Build | The same session, one task group per round | `/start <step>`; tasks in order, test first; the end-of-task checks of §5 for each task, then a commit and a push, on which CI runs the full suite; `/simplify` for each task group; progress and evidence in the plan file; the last round ends with the build-phase checks of §5 | `/handoff` (commit and push); `/clear`; then the next round or phase |
-| C. Review | The same session | `/start <step>`; `/code-review` (level per §2.3), both subagents, `/run` on the real stack, then claude-security "scan changes" where §2.2 lists it; each accepted finding fixed, with a test where behaviour changes; each rejected finding answered in the plan file; then one final full run (§5) | All findings closed; the final run passes and CI is green; `/handoff`; `/clear` |
-| D. Close | The same session | `/start <step>`; doc 06 status, doc 00 §0 and the affected documents updated; the plan file's lasting facts moved there (§7); Claude opens the pull request when the founder asks; the founder reviews and merges it | The founder's merge; the session is archived |
+| B. Build | The same session, one task group per round | `/start <step>`; tasks in order, test first; the quick checks of §5 for each task, then a commit and a push; `/simplify` for each task group; progress and evidence in the plan file; the last round ends with the build-phase checks of §5 | `/handoff` (commit and push); `/clear`; then the next round or phase |
+| C. Review | The same session | `/start <step>`; `/code-review` (level per §2.3), both subagents, `/run` on the real stack, then claude-security "scan changes" where §2.2 lists it; each accepted finding fixed, with a test where behaviour changes; each rejected finding answered in the plan file; then one final full run (§5) | All findings closed; the final run passes; `/handoff`; `/clear` |
+| D. Close | The same session | `/start <step>`; [`STATUS.md`](STATUS.md) and the affected documents updated; the plan file's lasting facts moved there (§7); Claude opens the pull request when the founder asks; CI runs on it and is green; the founder reviews and merges it | The founder's merge; the session is archived |
 
-**Small changes** (a typo, a documentation fix, a one-line fix, a version bump) take a short path: no brainstorming and no plan file. A code change still starts with a failing test where behaviour changes, passes the end-of-task checks (§5) and gets one light review: `/code-review low`, or `/security-review` when it touches authentication, permissions, input or upload handling, workflows or infrastructure. Inside a step it is one more task of that step; on its own it gets a short cloud session and a pull request when the founder asks. Anything larger, or anything that changes a documented behaviour or a decision, takes the full workflow.
+**Small changes** (a typo, a documentation fix, a one-line fix, a version bump) take a short path: no brainstorming and no plan file. A code change still starts with a failing test where behaviour changes, passes the quick checks (§5) and gets one light review: `/code-review low`, or `/security-review` when it touches authentication, permissions, input or upload handling, workflows or infrastructure. Inside a step it is one more task of that step; on its own it gets a short cloud session and a pull request when the founder asks. Anything larger, or anything that changes a documented behaviour or a decision, takes the full workflow.
 
 Where each step needs the most care:
 
@@ -285,21 +285,9 @@ Where each step needs the most care:
 
 ## 5. Definition of Done and verification levels
 
-Tests run at the level the moment needs:
+The rule is in one place: [`CLAUDE.md`](../CLAUDE.md), "Verification levels and Definition of Done". It says what runs per task, at the end of the build and before the pull request, and when a task and a step are done.
 
-| When | What runs |
-|---|---|
-| During a task | The tests of the code being changed |
-| End of each task | Those tests, format and lint; then a commit and a push, on which CI runs the full suite |
-| End of the build phase | `make check`; for database changes `make migrate` and `make rlscheck` on the local stack; from T5, the Playwright journeys the step touches |
-| After the review fixes | One final full run of the build-phase checks; CI green |
-| Only where relevant | Lighthouse CI when the public menu changes (from T12); k6 in the pre-launch rehearsal (T14) |
-
-A check that was not run is reported as "not run", never as passed.
-
-**Each task:** for a code change, a failing test was written first and now passes; the end-of-task checks pass; no new lint suppression without a one-line reason; the change is committed and pushed, and the plan file's progress is updated. When CI fails on a push, the fix comes before the next new task.
-
-**Each step:** doc 06's exit check is met and its evidence (test names, CI run) is recorded in the plan file; migrations, OpenAPI, isolation and permission tests, domain events and documents are updated (doc 06 §1); every new dashboard screen has English and Kannada strings with the Kannada written by Claude (D-28, D-104); the review phase is complete, with its final full run; CI is green; doc 00 §0 and doc 06 are updated.
+Two checks run only where they are relevant: Lighthouse CI when the public menu changes (from T12), and k6 in the pre-launch rehearsal (T14).
 
 ## 6. Sessions without context loss
 
@@ -368,11 +356,7 @@ Subagent-driven builds, multi-agent reviews and claude-security scans use much m
 
 ### 6.7 The next sessions
 
-1. The founder merges the current documentation branch into `main`, so that new sessions see this document.
-2. AWS session (doc 00 §0): the P7–P10 and V1 evidence, then the first `tofu apply` by the founder.
-3. One session per step: T4, then T5 and so on, each started after the previous step is merged.
-
-Doc 00 §0 sets this order. Checkov scans `infra/` in CI before the first apply (§2.6).
+The current task and the next steps are in [`STATUS.md`](STATUS.md). One session per step, each started after the previous step is merged.
 
 ### 6.8 Efficiency
 
@@ -389,7 +373,7 @@ Doc 00 §0 sets this order. Checkov scans `infra/` in CI before the first apply 
 | Review priorities | `REVIEW.md` | Same |
 | Decisions | The register (doc 07) | The founder decides |
 | Product, architecture, data, operations | Docs 02–05 and 08–12 | In the same commit as the code that changes the described behaviour |
-| Current state and next steps | Doc 00 §0 | At step boundaries |
+| Current state and next steps | [`STATUS.md`](STATUS.md) | At step boundaries |
 | Step plan, progress, handoff | `docs/plans/T<n>-<name>.md` | After every task and at the end of every phase |
 | Bugs, tasks, incidents, pilot feedback | GitHub Issues (D-68) | The founder decides what to open |
 | Personal preferences | `CLAUDE.local.md` (git-ignored) or the claude.ai account | The founder |
@@ -429,24 +413,12 @@ Standing checks:
 
 ## 11. Setup order
 
-1. The founder merges the documentation branch into `main` (§6.7).
-2. The founder changes the GitHub settings (§3.9, items 1–5).
-3. The founder adds the account plugins (§3.8) and disables unrelated ones for development sessions.
-4. Tooling session: a new cloud session on the repository, given the one-line prompt below. Claude works in phases and changes nothing before the founder approves:
-   1. **Audit, read only:** the repository, CI, the cloud environment and the installed tools, against §3: what exists, what is missing, and anything in this document that turns out to be wrong or out of date.
-   2. **Proposal:** the exact files, settings, versions and CI jobs to add.
-   3. **Approval:** the founder approves, changes or removes items. The approved proposal becomes the session's plan file in `docs/plans/`, so that `/clear` loses nothing.
-   4. **Build:** the setup script (§3.7), tested command by command and saved to the environment after the founder approves it; the repository files (§3.1–3.6); the Impeccable project install after review; `.mcp.json`; the CI changes (§3.10). Each task is committed and pushed.
-   5. **Validation with evidence:** each hook triggered once with its result shown (a blocked dangerous command; a commit blocked by the secrets scan, tested with a dummy key that is never committed; a Stop check); the skills and subagents listed; one rule shown loading for its path; each new CI job run on the pull request; one of the session's own tasks taken through plan, build, review and handoff, with `/clear` and `/start` between the phases, as a dry run of the workflow; `make check` and CI green. Whatever cannot be checked in this session is listed as "not run" and checked at the start of the next one.
-   6. **Handoff:** what was set up, the evidence and what is left for the founder; doc 00 §0 updated, the plan file's lasting facts moved there and the file deleted (§7). The founder reviews and merges the pull request and archives the session.
-5. The founder adds the new checks to the ruleset (§3.9 item 6).
-6. The founder authorizes T4 (register §2.4).
+The setup of §3 is done. A new repository or account repeats it in this order:
 
-The tooling session's prompt is one line, because this document holds the details:
-
-> Set up the development tooling as described in docs/13-development-workflow-and-tooling.md §3 and §11. Start with the audit and the proposal only, then wait for my approval.
-
-This document stays the single source: where it and a prompt disagree, the document is corrected first.
+1. The founder sets the GitHub settings (§3.9, items 1–5) and adds the account plugins (§3.8), with unrelated ones disabled for development sessions.
+2. Claude tests the setup script command by command; the founder approves it and it is saved to the environment (§3.7).
+3. Claude adds the repository files (§3.1–3.6) and the CI workflows (§3.10) in a pull request, with evidence: each hook triggered once, the skills and subagents listed, one rule shown loading for its path, each CI job run. A check that was not run is listed as "not run".
+4. The founder merges the pull request and adds the new checks to the ruleset (§3.9 item 6).
 
 ## 12. Sources
 

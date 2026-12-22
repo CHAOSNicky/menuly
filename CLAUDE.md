@@ -2,7 +2,7 @@
 
 Menuly gives restaurants a hosted digital menu (public menu at `{slug}.menuly.co.in`, a restaurant dashboard and an internal admin dashboard), with approvals before anything is published. Go modular monolith (`services/api`), React + TypeScript apps (`apps/*`), PostgreSQL with row-level security, OpenTofu on AWS `ap-south-1` (`infra/`).
 
-**Authority:** the decision register [`docs/07-decision-register.md`](docs/07-decision-register.md) wins over every other document. The current state and next steps are in [`docs/00-handover.md`](docs/00-handover.md) §0. Architecture lives in docs 02–05 and 08–12, not here. The workflow is [`docs/13-development-workflow-and-tooling.md`](docs/13-development-workflow-and-tooling.md).
+**Authority:** the decision register [`docs/07-decision-register.md`](docs/07-decision-register.md) wins over every other document. The current state and next steps are in [`docs/STATUS.md`](docs/STATUS.md), the only place that records status. Architecture lives in docs 02–05 and 08–12, not here. The workflow is [`docs/13-development-workflow-and-tooling.md`](docs/13-development-workflow-and-tooling.md).
 
 ## Hard rules
 
@@ -10,7 +10,7 @@ Menuly gives restaurants a hosted digital menu (public menu at `{slug}.menuly.co
 - No AWS access, no `tofu apply`, `destroy` or `import`, no deploy. Ask before changing `.github/workflows/release.yml` or `deploy.yml`.
 - Commit and push to the session's branch after each task without being asked: only pushed work survives a reclaimed machine. Push only to the branch the cloud session was given, or one the founder names; never to `main`. Never merge. Open a pull request only when the founder asks.
 - Never discard, reset or overwrite uncommitted changes. Never skip, delete or weaken a test, or turn off a check, to make CI pass.
-- A recommendation is not a decision. Ask before resolving an open item. Never change a Confirmed decision. Never invent a figure the documents leave open (for example the subscription price, D-93).
+- A recommendation is not a decision. Ask before resolving an open item. Never change a Confirmed decision. Never invent a figure the documents leave open (for example the setup and photography prices, D-39).
 - Do not start a build step (T4 onward) without the founder's explicit go-ahead.
 
 ## Workflow
@@ -20,7 +20,7 @@ Superpowers, with these Menuly settings (they override the plugin's defaults):
 | Superpowers default                                                      | Menuly                                                                                                                                                                                                                                                                                                                                  |
 | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Plans in `docs/superpowers/plans/`, designs in `docs/superpowers/specs/` | One plan file per step: `docs/plans/T<n>-<name>.md` (design notes, tasks, progress, handoff). No separate design files. A changed decision goes to the founder, then the register                                                                                                                                                       |
-| Brainstorming and a plan before any new work                             | Small changes (typo, doc fix, one-line fix, version bump) skip both: failing test first where behaviour changes, end-of-task checks, one light review (`/code-review low`, or `/security-review` for auth, permissions, input, uploads, workflows or infra)                                                                             |
+| Brainstorming and a plan before any new work                             | Small changes (typo, doc fix, one-line fix, version bump) skip both: failing test first where behaviour changes, quick checks, one light review (`/code-review low`, or `/security-review` for auth, permissions, input, uploads, workflows or infra)                                                                                   |
 | A git worktree per plan                                                  | No worktrees; work on the session's branch                                                                                                                                                                                                                                                                                              |
 | Finishing offers merge, pull request or keep                             | Push to the session's branch and stop                                                                                                                                                                                                                                                                                                   |
 | Execution style per plan                                                 | `subagent-driven-development` for T5, T8, T9, T11; `executing-plans` for the other steps                                                                                                                                                                                                                                                |
@@ -44,15 +44,14 @@ Test first. Evidence before "done": a check that was not run is reported as "not
 
 ## Verification levels and Definition of Done
 
-| When                   | Run                                                                                                                                        |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| During a task          | The tests of the code being changed                                                                                                        |
-| End of each task       | `make check` (it includes `sqlc-check`), then commit and push                                                                              |
-| End of the build phase | `make check`; for database changes `make migrate` and `make rlscheck` on the local stack; from T5 the Playwright journeys the step touches |
-| After review fixes     | One final full run; CI green                                                                                                               |
+| When                    | Run                                                                                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Each task               | Quick checks of the changed code: its tests, format and lint; then commit and push                                                                                         |
+| End of the build phase  | `make check` once (it includes `sqlc-check`); for database changes `make migrate` and `make rlscheck` on the local stack; from T5 the Playwright journeys the step touches |
+| Before the pull request | `make check`, after the review fixes; then CI green on the pull request                                                                                                    |
 
-**Each task:** failing test written first and now passing; end-of-task checks pass; no new lint suppression without a one-line reason; committed, pushed, plan file updated. When CI fails on a push, fix it before the next task.
-**Each step:** doc 06's exit check met with evidence in the plan file; migrations, OpenAPI, isolation and permission tests, domain events and documents updated; English and Kannada strings for every new dashboard screen, Kannada written by Claude (D-28, D-104); review phase complete; CI green; doc 00 §0 and doc 06 updated.
+**Each task:** failing test written first and now passing; quick checks pass; no new lint suppression without a one-line reason; committed, pushed, plan file updated. CI runs only on pull requests and `main`; when it fails, fix it before the next task.
+**Each step:** doc 06's exit check met with evidence in the plan file; migrations, OpenAPI, isolation and permission tests, domain events and documents updated; English and Kannada strings for every new dashboard screen, Kannada written by Claude (D-28, D-104); review phase complete; CI green on the pull request; `docs/STATUS.md` updated.
 
 ## Gotchas
 

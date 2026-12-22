@@ -18,5 +18,5 @@ Write the handoff for the current phase. Report only what actually happened.
    - **Lessons** that should become a rule, a test or a `REVIEW.md` line (doc 13 §8); the founder approves rule changes.
    - **Next action**, one line.
 2. Update the plan file's progress table.
-3. At a step boundary only, update `docs/00-handover.md` §0.
+3. At a step boundary only, update `docs/STATUS.md`.
 4. Commit (`docs: handoff <step> <phase>`) and push to the session's branch. Show the push result. Remind the founder to `/clear`, then `/start <step>`.

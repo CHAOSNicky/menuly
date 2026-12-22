@@ -1,6 +1,6 @@
 # 05 — Database Design (PostgreSQL)
 
-**Status:** the schema is a technical recommendation (**[R]**), not a founder decision (doc 12 §1.1). It is a design, not a migration: the DDL is illustrative and is split into `goose` migrations during implementation. **(D-xx)** references point to [`07-decision-register.md`](07-decision-register.md). Last updated 2026-12-13. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
+**Status:** the schema is a technical recommendation (**[R]**), not a founder decision (doc 12 §1.1). It is a design, not a migration: the DDL is illustrative and is split into `goose` migrations during implementation. **(D-xx)** references point to [`07-decision-register.md`](07-decision-register.md). Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 
 ---
 
@@ -961,9 +961,9 @@ CREATE TABLE service_records (
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
   kind          text NOT NULL CHECK (kind IN ('setup','photography')),
-  intake        text CHECK (intake IN ('restaurant_supplied','on_site')),
+  intake        text CHECK (intake IN ('restaurant_supplied','on_site','ai_generated')),  -- D-66, D-99
   item_count    int,
-  amount_paise  bigint,                          -- agreed amount; NULL while pricing is TBD
+  amount_paise  bigint,                          -- agreed amount for this service; NULL until agreed (not the subscription price: ₹1,000 per month, D-93)
   payment_state text NOT NULL DEFAULT 'unpaid' CHECK (payment_state IN ('unpaid','partially_paid','paid','waived','not_applicable')),
   agreement_ref        text,                    -- photography agreement, when one exists (none in the pilot, D-22)
   agreement_signed_at  timestamptz,
@@ -973,7 +973,6 @@ CREATE TABLE service_records (
   ownership_terms      text,                    -- as stated in an agreement; intent: restaurant owns after payment (business intent only, D-22)
   exception_id         uuid,                    -- founder-approved exception (D-22); required for payment_state = 'waived'
   CHECK (payment_state <> 'waived' OR exception_id IS NOT NULL),
-  -- Workflow rule (D-22): an on-site photography job cannot move to 'scheduled' until agreement_signed_at is set.
   notes         text,
   created_by    uuid NOT NULL REFERENCES users(id),
   created_at    timestamptz NOT NULL DEFAULT now()

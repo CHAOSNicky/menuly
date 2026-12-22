@@ -5,10 +5,9 @@ Infrastructure code, instance files and runbooks for the phase-1 design in
 (D-95): **one production environment, one EC2 instance, one S3 bucket**,
 total AWS cost below ₹4,000 a month. There is no staging environment.
 
-**Status.** Both stacks are applied (2026-12-14); each stack's state lives in
-the state bucket. The repository variables `AWS_ACCOUNT_ID` and
-`MENULY_INSTANCE_ID` are set, so _Release_ runs on every push to `main`. No
-release is deployed yet. Of the validation gates only V1 is passed.
+**Status.** What is applied and deployed is in
+[`docs/STATUS.md`](../docs/STATUS.md). Each stack's state lives in the state
+bucket. _Release_ runs on every push to `main`.
 
 ## Layout
 
@@ -266,11 +265,11 @@ The Caddy version is pinned in `scripts/build-release.sh` (`CADDY_VERSION`)
 and built from source (checksums from the Go module mirror). Dependabot does
 not update it: check the Caddy releases monthly and bump it in a pull request.
 
-## Notes for T4 and later steps
+## How the application uses the instance
 
 - The API listens on `127.0.0.1:8080` without TLS; Caddy terminates TLS. The
   worker runs `menuly worker` with `MENULY_HTTP_ADDR=127.0.0.1:8081`.
-- T4 adds `GET /internal/tls/allowed?domain=<host>` (Caddy's on-demand TLS
+- `GET /internal/tls/allowed?domain=<host>` (Caddy's on-demand TLS
   `ask`): 200 only for an existing or retired restaurant slug under the
   domain. It answers only when the request's `Host` is a loopback address
   (Caddy's `ask` request carries `127.0.0.1:8080`), and Caddy never proxies
@@ -311,8 +310,8 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   `DATABASE_URL=postgres:///menuly?host=/run/postgresql` names no user: the
   application replaces the user per role. The old database role `menuly` has
   no `pg_hba` line and owns nothing after the first deploy, so a release from
-  before T4 cannot connect: switching back to one is impossible (no release
-  has been deployed yet). `app_readonly` has no login mapping; the break-glass
+  before T4 cannot connect: switching back to one is impossible.
+  `app_readonly` has no login mapping; the break-glass
   procedure for the second factor is under Runbooks.
 
 - **`release.deployed`.** After `/health/ready` succeeds, `menuly-deploy` runs
@@ -340,10 +339,10 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
 - If the worker uses libvips through cgo (T9), the release must carry or the
   user data must install the matching library for Amazon Linux 2023 arm64.
 
-## Not verified here
+## Limits of the local checks
 
-- No `tofu apply`, no AWS call, no workflow run.
-- PostgreSQL 17 packaging on Amazon Linux 2023, `postgresql-setup`, and the
-  user data as a whole run only on a real instance (V2).
+- `make infra-check` makes no AWS call. PostgreSQL 17 packaging on Amazon
+  Linux 2023, `postgresql-setup` and the user data as a whole are validated on
+  the real instance in gate V2.
 - Local validation used Terraform with a provider mirror; CI validates with
   OpenTofu `~1.11.0`. The Caddyfile was validated with Caddy v2.11.9.

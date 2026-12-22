@@ -1,8 +1,8 @@
 # 10 — AWS Infrastructure (Lean Phase 1, below ₹4,000/month)
 
-**Last updated:** 2026-12-13. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative). This document describes **D-95**: total AWS cost below ₹4,000 a month, production only, everything a browse-only digital menu does not need in phase 1 left out; downtime and very low latency are accepted. The founder accepted the QR-6 availability risk of §7.
+Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative). This document describes **D-95**: total AWS cost below ₹4,000 a month, production only, everything a browse-only digital menu does not need in phase 1 left out; downtime and very low latency are accepted. The founder accepted the QR-6 availability risk of §7.
 
-**V1 passed** (AWS Pricing Calculator for this configuration: ≈ ₹2,380 a month with GST, [`../prep/v1-d95/`](../prep/v1-d95/README.md)). **Not completed:** every technical validation gate (V2–V7). **Provisioned** on 2026-12-14 (T3): the production stack of this document runs in `ap-south-1`; no Savings Plan is bought yet.
+**V1 passed** (AWS Pricing Calculator for this configuration: ≈ ₹2,380 a month with GST, [`../prep/v1-d95/`](../prep/v1-d95/README.md)). Results of the other gates: register §2.1. What runs in production: [`STATUS.md`](STATUS.md).
 
 **Region:** AWS Mumbai `ap-south-1` (D-59). **All figures are estimates** (USD per month, on-demand unless stated, before 18 % GST); unit prices come from AWS Pricing Calculator runs for `ap-south-1` where available, otherwise from general AWS pricing knowledge, marked ≈.
 
@@ -27,7 +27,7 @@
 | Infrastructure code | OpenTofu: a `bootstrap` stack (state bucket) and one `production` stack. State in S3 with SSE-S3 and versioning; it holds no secret (the database password is generated on the instance) |
 | Commitment | A **1-year EC2 Instance Savings Plan, no upfront**, for the `t4g.small` at pilot launch, after V3 confirms the size (about 62 USD over 12 months). No other commitment |
 
-**Estimate (Expected pilot usage for 10 restaurants, §1):**
+**First estimate (Expected pilot usage for 10 restaurants, §1).** The accepted AWS calculator figure is ≈ 20.2 USD ≈ ₹2,380 a month with GST (V1).
 
 | Line item | USD/month |
 |---|---|
@@ -43,9 +43,9 @@
 | Lambda + EventBridge Scheduler (8,640 checks) | ≈ 0.05 |
 | SNS email, SSM Parameter Store standard, AWS-managed KMS keys, Data Lifecycle Manager, CloudTrail management trail (first copy), Budgets (1) | ≈ 0 |
 | CloudTrail `GetObject` data events on `logs/` | ≈ 0.01 |
-| **Total, Expected** | **≈ 18.4 USD ≈ ₹2,170 with 18 % GST at ₹100/USD** |
+| **Total, Expected (first estimate)** | **≈ 18.4 USD ≈ ₹2,170 with 18 % GST at ₹100/USD** |
 
-| Case | USD before GST | ₹ with GST |
+| Case (first estimate) | USD before GST | ₹ with GST |
 |---|---|---|
 | Expected, Savings Plan (above) | ≈ 18.4 | ≈ 2,170 |
 | Expected, On-Demand (before the Savings Plan) | ≈ 21.4 | ≈ 2,530 |
@@ -99,7 +99,7 @@ EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─
 
 ## 3. Cost notes
 
-- **Target (D-95):** the whole AWS bill, including GST, stays **below ₹4,000 a month** at Expected usage, at ₹100/USD: **≤ 33.9 USD before GST**. The estimate (≈ 18.4 for 10 restaurants) leaves room for traffic growth and the `t4g.medium` upgrade.
+- **Target (D-95):** the whole AWS bill, including GST, stays **below ₹4,000 a month** at Expected usage, at ₹100/USD: **≤ 33.9 USD before GST**. The accepted AWS calculator figure (≈ 20.2 for 10 restaurants; first estimate ≈ 18.4) leaves room for traffic growth and the `t4g.medium` upgrade.
 - **AWS Budgets:** one monthly cost budget of **33 USD** (pre-tax amounts), alerts at 50 % actual (≈ the Expected bill, early warning), 80 % actual and 100 % forecast, to the alert address (D-47).
 - **Savings Plan:** bought at pilot launch after V3; if V3 moves the instance to `t4g.medium`, the plan is bought for that size instead.
 - **What would raise the bill:** traffic far above the page-weight budget (≈ 0.11 USD per extra GB), photo storage growth (0.025 USD/GB), a second instance, or re-adding a CDN, a managed database or staging. Each is a phase-2 decision (§8).
@@ -209,7 +209,7 @@ Executed during the **pre-launch rehearsal** on the production environment with 
 
 ## Sources
 
-- Unit prices for EC2 `t4g.small`/`t4g.medium`, gp3, public IPv4, S3, Route 53, CloudWatch and Lambda in `ap-south-1`: from AWS Pricing Calculator runs; data transfer out and EBS snapshot prices from the AWS pricing pages (≈, to be confirmed in V1).
+- Unit prices for EC2 `t4g.small`/`t4g.medium`, gp3, public IPv4, S3, Route 53, CloudWatch and Lambda in `ap-south-1`: from AWS Pricing Calculator runs; data transfer out and EBS snapshot prices from the AWS pricing pages (≈). The accepted calculator result is in [`../prep/v1-d95/`](../prep/v1-d95/README.md) (V1, passed).
 - Caddy on-demand TLS: Caddy documentation (`on_demand_tls`, `ask`).
 - Let's Encrypt rate limits: letsencrypt.org/docs/rate-limits.
 - EC2 automatic recovery and the `recover`/`reboot` alarm actions: Amazon EC2 user guide.

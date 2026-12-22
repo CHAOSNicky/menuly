@@ -1,6 +1,6 @@
 # 09 — Pilot Observability & Data Collection Plan (Thin End-to-End Release)
 
-**Status:** the approach is accepted by the founder (D-70); the implementation checklist F (§13) is not complete. **Last updated:** 2026-12-13. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
+**Status:** the approach is accepted by the founder (D-70); the implementation checklist F (§13) is not complete. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
 **Legal note:** Section 9 summarises Indian requirements. It is not legal advice. There is no counsel review for the 5–10 restaurant pilot (D-96); counsel confirms it before Menuly scales. The laws apply regardless of size.
@@ -10,7 +10,7 @@
 ## 1. Principles
 
 1. **Collect as much as possible about the system and about business users' work.** This covers every state change, failure, latency and team action.
-2. **Collect as little as possible about anonymous customers.** This follows confirmed guardrail #12 ("do not over-collect customer analytics data") and the DPDP Act's restrictions on tracking children, whose age we cannot know. The thin release stores **no persistent identifier** for menu visitors.
+2. **Collect as little as possible about anonymous customers.** This follows confirmed guardrail #11 ("do not over-collect customer analytics data") and the DPDP Act's restrictions on tracking children, whose age we cannot know. The thin release stores **no persistent identifier** for menu visitors.
 3. **One authoritative source per measurement.** Every metric in doc 08 maps to exactly one primary source. Other sources are cross-checks only.
 4. **Record facts at the moment they happen, on the server.** Domain events are written in the same database transaction as the change they describe. Client clocks are never authoritative.
 5. **Never lose the raw record within the retention period.** Aggregates can always be recomputed from raw records, so reports are reproducible.
@@ -82,7 +82,7 @@
 | `request_id` | text | if from a request | Joins the event to its log lines |
 | `correlation_id` | uuid | optional | Groups related events (a review request, a publication run, an import) |
 | `target_type`, `target_id` | text, uuid | yes for entity events | |
-| `channel` | text | for approvals | `in_app_save_and_approve`, `in_app_review`, `external_recorded`, `system` |
+| `channel` | text | for approvals | `in_app_save_and_approve`, `in_app_review`, `external_recorded`, `internal_on_behalf` |
 | `app_version` | text | yes | Git SHA of the running release |
 | `payload` | jsonb | yes (may be `{}`) | Event-specific fields below; validated against the registered schema |
 
@@ -213,7 +213,7 @@ Photography is in the thin release. Must-have events:
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
-| `photography_job.created` / `photography_job.state_changed` | A | `intake` (`restaurant_supplied`, `on_site`), `from`, `to`, `scheduled_start`, `assigned_to` | PH-7, PH-9 |
+| `photography_job.created` / `photography_job.state_changed` | A | `intake` (`restaurant_supplied`, `on_site`, `ai_generated`), `from`, `to`, `scheduled_start`, `assigned_to` | PH-7, PH-9 |
 | `media.upload_requested` | A | `purpose`, `declared_bytes` | PH-4 |
 | `media.upload_validated` | A | `asset_id`, `detected_type`, `bytes`, `width`, `height`, `megapixels`, `sha256_prefix` | PH-1 |
 | `media.upload_rejected` | B | `reason`, `detected_type`, `bytes`, `megapixels` | PH-4 |
@@ -481,7 +481,7 @@ Until the DPDP provisions fully replace them, the SPDI Rules treat passwords as 
 
 ## 10. Observability cost estimate (expected pilot usage)
 
-Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light dashboard use, `ap-south-1`. Figures are estimates; **verify in the AWS Pricing Calculator (V1).** The whole bill is in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md) §0.
+Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light dashboard use, `ap-south-1`. Figures are estimates. The whole bill is in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md) §0; the accepted AWS calculator figure (V1, passed) is ≈ ₹2,380 a month.
 
 | Item | Volume assumption | Approx. monthly (USD) |
 |---|---|---|

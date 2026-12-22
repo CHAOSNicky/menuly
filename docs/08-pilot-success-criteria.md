@@ -1,6 +1,6 @@
 # 08 — Pilot Success Criteria (Thin End-to-End Release)
 
-**Status:** accepted by the founder (D-65), including the targets. **Last updated:** 2026-12-13. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
+**Status:** accepted by the founder (D-65), including the targets. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Scope guard:** This document adds **no product features**. Every measurement uses data the thin release already produces (audit log, workflow timestamps, publications, structured logs) or internal operations tooling (scripts, spreadsheets, web-server access logs, an issue tracker).
 
 ---
