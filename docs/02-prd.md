@@ -202,12 +202,12 @@ Requirements: uploads become draft imports; verbatim source values kept; human r
 
 ### E8 — Translations — Thin release: **Yes** (D-53)
 
-- FR-8.1 Locales `en`, `kn`, `hi`, `ta` in Phase 1, including the thin release. **[C]** D-53. English is the canonical source language; the others are separate translations. **[C]** D-17
+- FR-8.1 Locales `en`, `kn`, `hi`, `ta` in Phase 1, including the thin release. **[C]** D-53. English is the canonical source language; the others are separate translations. **[C]** D-17 The team translates approved English only: items, category names and custom price labels, beside the English, in the admin dashboard. **[C]** D-111
 - FR-8.2 AI translations are drafts only and never auto-publish; an unapproved AI translation is never displayed. **[C]** D-18, D-64. The AI provider is chosen through a bake-off on real menus and translations; until then drafts are prepared by the team. **[C]** D-25
 - FR-8.3 During onboarding the Owner or a Manager selects the languages the restaurant can review and approve; Menuly reviews all translations and approves the remaining languages; each language has its own approval status; changes to the selection are audited; only approved languages are published. A language the restaurant selected is decided through one review request per language (D-113). **[C]** D-51
-- FR-8.4 A change to English source content marks affected translations as potentially outdated; they must be reviewed and approved again before publication. **[C]** D-17. Binding each translation to the English revision it translates **[R]**.
+- FR-8.4 A change to English source content marks affected translations as potentially outdated; they must be reviewed and approved again before publication. **[C]** D-17. Only a change of the English text (name, description, ingredients, portion) does this, not a price, offer, dietary or allergen change; whoever approves the language can confirm an outdated translation as "Still correct" without retyping it. **[C]** D-111. Binding each translation to the English text it translates **[R]**.
 - FR-8.5 If a translation is not approved (or is outdated), the English dish name is shown; no automatic transliteration; manually reviewed transliteration allowed where appropriate. **[C]** D-18. An outdated or unapproved translation is excluded from the next publication and the item shows English in that language; publication is not blocked (derived, D-17/D-18/D-42).
-- FR-8.6 Platform vocabulary (allergens, dietary labels, price labels, UI) translated once by the platform and reviewed. **[R]**
+- FR-8.6 Platform vocabulary (allergens, dietary labels, "Jain-friendly", "Vegan", price labels) is translated once by the platform; a label can be public only after a Platform Owner approves it. **[C]** D-114. The public menu's interface words follow the same rule when the public menu is built. **[R]**
 - FR-8.7 Manual language selector; no browser-language detection. **[C]**
 
 ### E9 — Publishing — Thin release: **Yes**

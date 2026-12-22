@@ -247,6 +247,24 @@ describe("translation review", () => {
     });
   });
 
+  it("recording an outside approval puts the on-behalf decisions away", async () => {
+    renderReview(
+      {
+        [ADMIN_GET]: translationRequest([translation(1, "Masala Dosa"), translation(2, "Idli")]),
+        [MEMBERS]: members,
+      },
+      { api: "admin", caps: [...TEAM, "content.external_approval.record"] },
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Record the restaurant's approval" }),
+    );
+    expect(screen.getAllByRole("group", { name: /agreement/i })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Approve all (2)" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Approve: Idli" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Approve all (2)" })).toBeDefined();
+  });
+
   it("an external approval by the translator is refused with a reason", async () => {
     renderReview(
       {

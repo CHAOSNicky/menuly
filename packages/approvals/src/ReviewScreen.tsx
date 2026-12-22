@@ -96,6 +96,8 @@ export function ReviewScreen({
   const [commentError, setCommentError] = useState<{ target: string; message: MessageKey } | null>(
     null,
   );
+  // The team is recording an approval given outside the app: the other decisions are put away.
+  const [recording, setRecording] = useState(false);
   const [evidence, setEvidence] = useState<EvidenceValue>(emptyEvidence);
   const [evidenceErrors, setEvidenceErrors] = useState<EvidenceErrors>({});
   const [members, setMembers] = useState<EvidenceMember[]>([]);
@@ -120,7 +122,7 @@ export function ReviewScreen({
     );
   } else held = !translating || member.includes("translation.approve");
   const sent = request?.state === "sent_to_owner";
-  const deciding = sent && held;
+  const deciding = sent && held && !recording;
   const records =
     admin && sent && translating && internal.includes("content.external_approval.record");
   const needsMembers = (admin && deciding) || records;
@@ -398,7 +400,13 @@ export function ReviewScreen({
         />
       ) : null}
       {records && pending.length > 0 ? (
-        <ExternalApproval members={members} busy={busy} onRecord={recordExternal} />
+        <ExternalApproval
+          open={recording}
+          onOpen={setRecording}
+          members={members}
+          busy={busy}
+          onRecord={recordExternal}
+        />
       ) : null}
       {deciding && pending.length > 1 ? (
         <button

@@ -34,7 +34,7 @@
 - **Dietary class and attributes** — veg, non-veg or egg; plus "Jain-friendly" and "Vegan" attributes set only on restaurant confirmation, recorded by the restaurant's approval or by an internal approval on its behalf with evidence. **[C]** D-16, D-101
 - **Governed content** — content needing approval before publication: item name, description, ingredients, dietary/allergen information, portion, photographs, translations, branding. The Owner or a Manager approves, or the Platform Owner or a Menuly Admin on their behalf with evidence of the restaurant's agreement; translations in languages the restaurant did not select are approved by Menuly. **[C]** D-10, D-51, D-101
 - **Canonical language** — English; Kannada, Hindi and Tamil are translations of it. **[C]** D-17
-- **Outdated translation** — a translation whose English source changed; it must be re-approved before publication, and English is shown meanwhile. **[C]** D-17, D-18
+- **Outdated translation** — an approved translation whose own English text (name, description, ingredients, portion) changed; a price, offer, dietary or allergen change does not count. It is approved again before publication, and English is shown meanwhile. **[C]** D-17, D-18, D-111
 - **Platform Owner / Menuly Admin / Photographer / Support** — internal roles (D-41, D-41a, D-50).
 - **Paid-lapse grace** — 7 days after a paid subscription lapses during which the menu stays live and the owner is notified; then the menu pauses. **[C]** D-04
 - **Revision** — an immutable-once-submitted version of governed content, identified by ID and content hash.

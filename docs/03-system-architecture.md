@@ -112,12 +112,12 @@ services/api/
 │   ├── audit/                 # event registry, audit writer
 │   ├── opsjobs/               # probes, reconciliation, traffic rollup, reports
 │   ├── importer/              # (later) AI extraction
-│   ├── translation/           # language approvers, translations, outdated marking, English fallback (thin release, D-53)
+│   ├── translation/           # language approvers, translations and their approval, outdated marking, publishable (current) translations, vocabulary labels (thin release, D-53)
 │   └── analytics/             # (later) customer-side analytics
 └── (tests)                    # integration, isolation and permission tests live in each package, on internal/platform/dbtest
 ```
 
-Rules **[R]**: a module never queries another module's tables; dependency direction enforced in CI; in-process calls only; async work is a job. Named exceptions **[R]**: `content` sets a catalog item's approved-revision pointer (`menu_items.approved_revision_id`) in the transaction that records the approval, and reads the item's price entries to check an offer against them; the `notify` workers read memberships, users, role capabilities and internal assignments, through `app_platform`, to choose who receives an email; `translation` reads approved revisions, category names and custom price labels as its English source, and inserts the `approvals` row of a translation in the transaction that approves it.
+Rules **[R]**: a module never queries another module's tables; dependency direction enforced in CI; in-process calls only; async work is a job. Named exceptions **[R]**: `content` sets a catalog item's approved-revision pointer (`menu_items.approved_revision_id`) in the transaction that records the approval, and reads the item's price entries to check an offer against them; the `notify` workers read memberships, users, role capabilities and internal assignments, through `app_platform`, to choose who receives an email; `translation` reads approved revisions, category names and custom price labels as its English source, and inserts the `approvals` row of a translation in the transaction that approves it. `content` calls `translation` to decide the translations of a review request and to mark translations outdated when new English is approved; `translation` never imports `content`.
 
 Libraries **[R]**: `net/http` + `chi`, `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `kin-openapi` (tests only), `slog`, `govips` (libvips with libheif), `golang.org/x/crypto/argon2`, TOTP implemented to RFC 6238 in `identity` without a library, `github.com/boombuler/barcode` for the enrolment QR code (rendered as SVG in `internal/platform/qrsvg`). Go integration tests use the local stack or the CI service database named by `MENULY_TEST_DATABASE_URL`, with one fresh database per test (`internal/platform/dbtest`).
 

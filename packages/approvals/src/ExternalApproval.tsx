@@ -14,17 +14,20 @@ export type ExternalResult = {
 // "Record the restaurant's approval": an approval of the waiting translations given outside
 // the app, with who approved and the evidence (D-110). `onRecord` handles every other refusal.
 export function ExternalApproval({
+  open,
+  onOpen,
   members,
   busy,
   onRecord,
 }: {
+  open: boolean;
+  onOpen: (open: boolean) => void;
   members: EvidenceMember[];
   busy: boolean;
   onRecord: (approver: string, evidence: EvidenceRequest) => Promise<ExternalResult>;
 }) {
   const t = useT();
   const id = useId();
-  const [open, setOpen] = useState(false);
   const [approver, setApprover] = useState("");
   const [approverError, setApproverError] = useState<MessageKey | null>(null);
   const [evidence, setEvidence] = useState(emptyEvidence);
@@ -39,7 +42,7 @@ export function ExternalApproval({
     if (approver === "") return;
     const result = await onRecord(approver, built.evidence);
     if (result.ok) {
-      setOpen(false);
+      onOpen(false);
       setEvidence(emptyEvidence);
       setApprover("");
     } else if (result.status === 422) {
@@ -51,7 +54,7 @@ export function ExternalApproval({
 
   if (!open) {
     return (
-      <button type="button" className="auth-secondary" onClick={() => setOpen(true)}>
+      <button type="button" className="auth-secondary" onClick={() => onOpen(true)}>
         {t("review.external")}
       </button>
     );
@@ -98,7 +101,7 @@ export function ExternalApproval({
         >
           {t("actions.confirm")}
         </button>
-        <button type="button" className="auth-link-button" onClick={() => setOpen(false)}>
+        <button type="button" className="auth-link-button" onClick={() => onOpen(false)}>
           {t("actions.cancel")}
         </button>
       </div>

@@ -297,7 +297,7 @@ describe("translation sheet", () => {
       PATH,
     );
     await loaded("Masala Dosa");
-    expect(screen.getByText("2 items wait for English approval.")).toBeDefined();
+    expect(screen.getByText("Items waiting for English approval: 2.")).toBeDefined();
     for (const name of ["All (3)", "Missing (1)", "Draft (1)", "Approved (1)", "Outdated (0)"]) {
       expect(screen.getByRole("button", { name })).toBeDefined();
     }

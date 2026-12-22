@@ -129,7 +129,12 @@ export function Vocabulary() {
       ) : null}
       {load.status === "ready" && terms.length === 0 ? <p>{t("vocabulary.empty")}</p> : null}
       {waiting.length > 0 ? (
-        <button type="button" disabled={busy} onClick={() => void approve(waiting)}>
+        <button
+          type="button"
+          className="auth-primary"
+          disabled={busy}
+          onClick={() => void approve(waiting)}
+        >
           {t("vocabulary.approve_all", { n: String(waiting.length) })}
         </button>
       ) : null}

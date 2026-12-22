@@ -341,7 +341,7 @@ export const en = {
   "translation.empty": "There is nothing to translate yet.",
   "translation.approver.menuly": "Menuly approves {language}.",
   "translation.approver.restaurant": "The restaurant approves {language}.",
-  "translation.waiting_for_english": "{n} items wait for English approval.",
+  "translation.waiting_for_english": "Items waiting for English approval: {n}.",
   "translation.filter": "Show",
   "translation.filter.empty": "No entry matches this filter.",
   "translation.filter.all": "All ({n})",

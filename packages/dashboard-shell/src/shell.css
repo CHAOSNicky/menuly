@@ -204,12 +204,40 @@
   min-height: 2.75rem;
 }
 
-/* The translation sheet: the English above its field on a phone, beside it on a wide screen. */
-.translation-row {
-  flex-direction: column;
-  align-items: stretch;
+/* Lists of review requests, languages, words and translations: one block per entry, its
+   short facts on a wrapping line. */
+.review-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1.5rem;
 }
 
+.review-list-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+}
+
+.review-list-item > h2,
+.review-list-item > .auth-field,
+.review-list-item > .shell-notice,
+.review-list-item > .translation-field,
+.review-list-item > .translation-actions,
+.review-list-item > .shell-confirm {
+  flex-basis: 100%;
+  margin-block: 0;
+}
+
+.review-list .auth-primary,
+.translation-actions .auth-primary {
+  width: auto;
+}
+
+/* The translation sheet: the English above its field on a phone, beside it on a wide screen. */
 .translation-field {
   display: grid;
   gap: 0.25rem 1rem;
@@ -232,6 +260,14 @@
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
   align-items: center;
+}
+
+div.translation-actions {
+  margin-block-end: 0.5rem;
+}
+
+.translation-actions:empty {
+  display: none;
 }
 
 .translation-dialog {

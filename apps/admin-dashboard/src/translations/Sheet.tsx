@@ -273,6 +273,7 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
             {toCheck.length > 0 ? (
               <button
                 type="button"
+                className="auth-primary"
                 disabled={busy}
                 onClick={() => void batch("check", toCheck, "translation.done")}
               >
@@ -282,6 +283,7 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
             {toApprove.length > 0 ? (
               <button
                 type="button"
+                className="auth-primary"
                 disabled={busy}
                 onClick={() => void batch("approve", toApprove, "translation.done")}
               >
@@ -289,7 +291,12 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
               </button>
             ) : null}
             {toSend.length > 0 ? (
-              <button type="button" disabled={busy} onClick={() => setSending(true)}>
+              <button
+                type="button"
+                className="auth-primary"
+                disabled={busy}
+                onClick={() => setSending(true)}
+              >
                 {t("translation.send", { n: String(toSend.length) })}
               </button>
             ) : null}
