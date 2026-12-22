@@ -466,6 +466,17 @@ func TestPublishable(t *testing.T) {
 	f.draftIn(f.a, "ta", itemSub(item))
 	f.checkedIn(f.a, "hi", itemSub(item))
 	f.seedSentRequest(f.a, "kn", f.checkedIn(f.a, "kn", categorySub(f.cat[f.a])))
+	// Every other state, and an archived category.
+	discarded := f.draftIn(f.a, "ta", labelSub("Family pack")).ID
+	f.exec(`UPDATE translations SET state = 'discarded' WHERE id = $1`, discarded)
+	returned := f.checkedIn(f.a, "hi", labelSub("Family pack")).ID
+	f.exec(`UPDATE translations SET state = 'awaiting_approval', submitted_at = now() WHERE id = $1`, returned)
+	f.exec(`UPDATE translations SET state = 'changes_requested' WHERE id = $1`, returned)
+	f.exec(`UPDATE translations SET state = 'superseded' WHERE id = $1`, f.approvedIn(f.a, "ta", categorySub(f.cat[f.a])).ID)
+	gone := uuid.New()
+	f.exec(`INSERT INTO menu_categories (id, restaurant_id, menu_id, name_en, sort_order) VALUES ($1, $2, $3, 'Gone', 9)`, gone, f.a, f.menu[f.a])
+	f.approvedIn(f.a, "kn", categorySub(gone))
+	f.exec(`UPDATE menu_categories SET archived_at = now() WHERE id = $1`, gone)
 	f.approvedIn(f.a, "kn", itemSub(archived))
 	f.approvedIn(f.a, "kn", labelSub("Party pack")) // only the archived item has it
 	f.approvedIn(f.a, "kn", itemSub(stale))

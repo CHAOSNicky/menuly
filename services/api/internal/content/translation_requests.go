@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/content/store"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
@@ -221,6 +222,11 @@ func decideTranslations(ctx context.Context, tx pgx.Tx, rid uuid.UUID, req store
 		if err != nil {
 			return nil, err
 		}
+		if ok, err := tenancy.ActiveMemberWith(ctx, tx, rid, out.AgreedBy, authz.TranslationApprove); err != nil {
+			return nil, err
+		} else if !ok {
+			return nil, fieldError("evidence.agreed_by_user_id", "agreed_by_invalid")
+		}
 		e := translation.Evidence(out)
 		how.evidence = &e
 	}
@@ -252,7 +258,7 @@ func RecordExternalTranslations(ctx context.Context, tx pgx.Tx, rid, id, approve
 	if err != nil {
 		return err
 	}
-	ok, err := tenancy.ActiveApprover(ctx, tx, rid, approver)
+	ok, err := tenancy.ActiveMemberWith(ctx, tx, rid, approver, authz.TranslationApprove)
 	if err != nil {
 		return err
 	}

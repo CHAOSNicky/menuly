@@ -432,6 +432,11 @@ const (
 	withUse                      // and only the labels that are still in use
 )
 
+// errBatchSize refuses a list with no entry or more than MaxBatch.
+func errBatchSize() error {
+	return apperr.Invalid("validation", map[string]string{"translations": "count"})
+}
+
 // lockBatch locks the translations of list, of one locale, all of which must be
 // the restaurant's, and before them their subjects.
 func lockBatch(ctx context.Context, q *store.Queries, rid uuid.UUID, locale string, list []Seen, what readBatch) (batch, error) {
@@ -439,7 +444,7 @@ func lockBatch(ctx context.Context, q *store.Queries, rid uuid.UUID, locale stri
 		return batch{}, errUnknownLocale
 	}
 	if len(list) == 0 || len(list) > MaxBatch {
-		return batch{}, apperr.Invalid("validation", map[string]string{"translations": "count"})
+		return batch{}, errBatchSize()
 	}
 	wanted := make([]uuid.UUID, len(list))
 	named := map[uuid.UUID]bool{}

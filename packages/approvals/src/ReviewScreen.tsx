@@ -37,6 +37,8 @@ function entriesOf(request: ReviewRequest) {
     return request.targets.map((target) => ({
       ...target,
       name: target.content.name_en,
+      nameLang: undefined,
+      note: `review.decision.${target.decision}`,
       body: (
         <RevisionDiff
           approved={target.approved?.content ?? null}
@@ -51,6 +53,11 @@ function entriesOf(request: ReviewRequest) {
     ...target,
     // An archived subject has no English left.
     name: target.source.name || target.text.name,
+    nameLang: target.source.name ? "en" : locale,
+    note:
+      target.decision === "item_archived"
+        ? "review.decision.subject_removed"
+        : `review.decision.${target.decision}`,
     body: (
       <TranslationDiff
         source={target.source}
@@ -435,7 +442,7 @@ export function ReviewScreen({
           const error = commentError?.target === target.target_id ? commentError.message : null;
           return (
             <li key={target.target_id} className="menu-category">
-              <h2 {...(req.locale ? { lang: "en" } : {})}>{name}</h2>
+              <h2 lang={target.nameLang}>{name}</h2>
               {target.body}
               {target.decision !== "pending" ? (
                 <>
@@ -447,7 +454,7 @@ export function ReviewScreen({
                         : "menu-badge"
                     }
                   >
-                    {t(`review.decision.${target.decision}` as MessageKey)}
+                    {t(target.note as MessageKey)}
                   </p>
                   {target.comment ? (
                     <p className="menu-review-comment">

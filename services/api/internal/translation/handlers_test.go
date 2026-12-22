@@ -94,6 +94,13 @@ func TestForeignTranslationIsNotFound(t *testing.T) {
 	for _, tail := range []string{"/translations/kn/check", "/translations/kn/approve", "/translations/kn/discard"} {
 		expect(t, "B's row through A, "+tail, x.send(admin, http.MethodPost, adminPath(x.a, tail), body), http.StatusNotFound, "not_found")
 	}
+	confirm := batchBody(map[string]any{"id": theirs.ID, "content_sha256": hexOf(theirs.ContentSHA256), "source_sha256": hexOf([32]byte{})})
+	expect(t, "B's row through A, confirm", x.send(admin, http.MethodPost, adminPath(x.a, "/translations/kn/confirm"), confirm),
+		http.StatusNotFound, "not_found")
+	// Approve-own is for a language the restaurant approves.
+	x.exec(`INSERT INTO restaurant_language_approvers (restaurant_id, locale, approver_kind, set_by) VALUES ($1, 'kn', 'restaurant', $2)`, x.a, x.staff)
+	expect(t, "B's row through A, approve-own", x.send(x.as("platform_owner"), http.MethodPost, adminPath(x.a, "/translations/kn/approve-own"), body),
+		http.StatusNotFound, "not_found")
 	save := x.saveBody(x.b, itemSub(x.item[x.b]), dosaKN)
 	expect(t, "B's item through A", x.send(admin, http.MethodPut, adminPath(x.a, "/translations/kn"), save), http.StatusNotFound, "not_found")
 	x.wantState("B's row", theirs.ID, translation.StateDraft)
@@ -161,6 +168,24 @@ func TestTranslationRoutesOverHTTP(t *testing.T) {
 	}
 }
 
+// A body that does not read is 400, and nothing of it reaches the log.
+func TestMalformedBodyIsBadRequest(t *testing.T) {
+	x := newLhx(t)
+	admin := x.as("platform_owner")
+	body := map[string]any{"zzsecret": "zzsecret"}
+	for method, path := range map[string]string{
+		http.MethodPut:  adminPath(x.a, "/translations/kn"),
+		http.MethodPost: adminPath(x.a, "/translations/kn/check"),
+	} {
+		expect(t, method+" "+path, x.send(admin, method, path, body), http.StatusBadRequest, "invalid_request")
+	}
+	expect(t, "approver", x.send(admin, http.MethodPut, adminPath(x.a, "/languages/kn/approver"), body), http.StatusBadRequest, "invalid_request")
+	expect(t, "vocabulary", x.send(admin, http.MethodPost, "/api/admin/vocabulary/kn/approve", body), http.StatusBadRequest, "invalid_request")
+	if logs := x.logs.String(); strings.Contains(logs, "zzsecret") {
+		t.Errorf("the body reached the log: %s", logs)
+	}
+}
+
 func TestBatchLimit(t *testing.T) {
 	x := newLhx(t)
 	x.exec(`INSERT INTO menu_categories (id, restaurant_id, menu_id, name_en, sort_order)
@@ -192,6 +217,16 @@ func TestBatchLimit(t *testing.T) {
 	admin := x.as("menuly_admin")
 	path := adminPath(x.a, "/translations/kn/check")
 	expect(t, "301", x.send(admin, http.MethodPost, path, batchBody(all...)), http.StatusUnprocessableEntity, "validation")
+	// A list over the limit is one error, not one for each entry.
+	junk := make([]map[string]any, 301)
+	for i := range junk {
+		junk[i] = map[string]any{}
+	}
+	rec := x.send(admin, http.MethodPost, path, batchBody(junk...))
+	expect(t, "301 empty entries", rec, http.StatusUnprocessableEntity, "validation")
+	if body := rec.Body.String(); !strings.Contains(body, `"translations":"count"`) || strings.Contains(body, "translations[0]") {
+		t.Errorf("301 empty entries: %.300s", body)
+	}
 	if n := x.rowsOf(x.a, "checked"); n != 0 {
 		t.Errorf("%d checked", n)
 	}

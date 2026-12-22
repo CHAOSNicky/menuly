@@ -686,6 +686,7 @@ export const en = {
   "review.decision.changes_requested": "Changes requested.",
   "review.decision.item_archived":
     "Archived: this item was removed from the menu and needs no decision.",
+  "review.decision.subject_removed": "Removed from the menu; there is nothing to decide.",
   "review.language": "Language: {language}",
   "review.translation.english": "English",
   "review.decision.source_changed": "The English changed; a new translation will be sent.",

@@ -392,6 +392,29 @@ func TestExternalTranslationRefusedForEditor(t *testing.T) {
 	wantAppCode(t, "the translator records", err, "own_edit")
 }
 
+// Who agreed to a translation holds translation.approve, as in the app: a role
+// with content.approve only is not enough.
+func TestAgreementNeedsTranslationApprove(t *testing.T) {
+	f := newRvFx(t)
+	f.mustSelect("kn")
+	a := f.checkedTr("kn", itemSubject(f.dish()))
+	req := f.sent("kn", a)
+	role := uuid.New()
+	f.exec(`INSERT INTO roles (id, key, name, scope) VALUES ($1, 'approver_only', 'Approver', 'restaurant')`, role)
+	f.exec(`INSERT INTO role_capabilities (role_id, capability) VALUES ($1, 'dashboard.view'), ($1, 'content.approve')`, role)
+	f.exec(`UPDATE restaurant_memberships SET role_id = $1 WHERE restaurant_id = $2 AND user_id = $3`, role, f.a, f.manager)
+	agreed := t0.Add(time.Minute)
+
+	_, err := f.decideAs(content.Approver{UserID: f.platformOwner, Internal: true}, f.evidence(f.manager, agreed), req,
+		[]content.Decision{f.decision(req, a, "approved", "")}, t0.Add(time.Hour))
+	wantField(t, "on behalf", err, "evidence.agreed_by_user_id", "agreed_by_invalid")
+	wantField(t, "recorded",
+		f.external(req, f.platformOwner, f.manager, f.evidence(f.manager, agreed), f.decision(req, a, "approved", "")), "approver_user_id", "approver_invalid")
+	if got := f.trApprovals(a.ID); len(got) != 0 {
+		t.Errorf("approvals %+v", got)
+	}
+}
+
 func TestExternalOnItemRequestIsNotFound(t *testing.T) {
 	f := newRvFx(t)
 	d := f.target("awaiting_approval")

@@ -132,7 +132,7 @@ func (h *Handlers) SetApprover(w http.ResponseWriter, r *http.Request) {
 		From     string `json:"from"`
 	}
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
-		httpx.WriteError(w, r, err)
+		httpx.BadRequest(w, r)
 		return
 	}
 	if !h.run(w, r, p, "restaurant", func(ctx context.Context, tx pgx.Tx) error {
@@ -188,7 +188,7 @@ func (h *Handlers) Save(w http.ResponseWriter, r *http.Request) {
 		Text
 	}
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
-		httpx.WriteError(w, r, err)
+		httpx.BadRequest(w, r)
 		return
 	}
 	in := SaveInput{Locale: locale, Subject: Subject{Type: req.SubjectType}, OpenID: req.OpenID, Version: req.Version, Text: req.Text}
@@ -235,6 +235,10 @@ type batchEntry struct {
 // seenList reads the entries of a batch; with withSource each also names the
 // English the person saw.
 func seenList(entries []batchEntry, withSource bool) ([]Seen, error) {
+	// The size first: the errors below are one for each entry.
+	if len(entries) == 0 || len(entries) > MaxBatch {
+		return nil, errBatchSize()
+	}
 	out := make([]Seen, len(entries))
 	fields := map[string]string{}
 	for i, e := range entries {
@@ -266,7 +270,7 @@ func (h *Handlers) batch(w http.ResponseWriter, r *http.Request, withSource bool
 		Translations []batchEntry `json:"translations"`
 	}
 	if err := httpx.DecodeJSONLimit(w, r, &req, maxBatchBody); err != nil {
-		httpx.WriteError(w, r, err)
+		httpx.BadRequest(w, r)
 		return
 	}
 	if !h.run(w, r, p, "translation", func(ctx context.Context, tx pgx.Tx) error {
@@ -359,7 +363,7 @@ func (h *Handlers) ApproveVocabularyLabels(w http.ResponseWriter, r *http.Reques
 		Labels []VocabLabel `json:"labels"`
 	}
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
-		httpx.WriteError(w, r, err)
+		httpx.BadRequest(w, r)
 		return
 	}
 	ctx := r.Context()

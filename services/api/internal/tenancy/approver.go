@@ -18,7 +18,13 @@ import (
 // caller's restaurant scope and RLS apply; a user who is not a member, an
 // internal user or a removed member is not an approver.
 func ActiveApprover(ctx context.Context, tx pgx.Tx, rid, uid uuid.UUID) (bool, error) {
-	ok, err := store.New(tx).ActiveApprover(ctx, store.ActiveApproverParams{RestaurantID: rid, UserID: uid, Capability: string(authz.ContentApprove)})
+	return ActiveMemberWith(ctx, tx, rid, uid, authz.ContentApprove)
+}
+
+// ActiveMemberWith is ActiveApprover for another approval capability: whether
+// the role of the active member holds c.
+func ActiveMemberWith(ctx context.Context, tx pgx.Tx, rid, uid uuid.UUID, c authz.Capability) (bool, error) {
+	ok, err := store.New(tx).ActiveApprover(ctx, store.ActiveApproverParams{RestaurantID: rid, UserID: uid, Capability: string(c)})
 	if err != nil {
 		return false, fmt.Errorf("check approver: %w", err)
 	}

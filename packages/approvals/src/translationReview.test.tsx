@@ -183,6 +183,25 @@ describe("translation review", () => {
     expect(within(row).queryByRole("button")).toBeNull();
   });
 
+  it("a removed subject keeps its language and is not called an item", async () => {
+    open({
+      [GET]: translationRequest([
+        translation(1, "Masala Dosa", {
+          decision: "item_archived",
+          subject_type: "category_name",
+          source: text(""),
+        }),
+      ]),
+    });
+    const row = await card("ಅನುವಾದ 1");
+    expect(
+      within(row).getByRole("heading", { level: 2, name: "ಅನುವಾದ 1" }).getAttribute("lang"),
+    ).toBe("kn");
+    expect(
+      within(row).getByText("Removed from the menu; there is nothing to decide."),
+    ).toBeDefined();
+  });
+
   it("a restaurant user without the translation capability only reads", async () => {
     open({ [GET]: translationRequest([translation(1, "Masala Dosa")]) }, ["content.approve"]);
     const row = await card("Masala Dosa");
