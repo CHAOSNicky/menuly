@@ -1,6 +1,6 @@
 # 05 — Database Design (PostgreSQL)
 
-**Status:** the schema is a technical recommendation (**[R]**), not a founder decision (doc 12 §1.1). It is a design, not a migration: the DDL is illustrative and is split into `goose` migrations during implementation. **(D-xx)** references point to [`07-decision-register.md`](07-decision-register.md). Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
+**Status:** the schema is a technical recommendation (**[R]**), not a founder decision (doc 12 §1.1). It is a design, not a migration: the DDL is illustrative and is split into `goose` migrations during implementation. §3.1–§3.12 show the tables as built or designed for phase 1; **what phase 2 adds and changes is §3.13**, and migration numbers are reserved in [doc 06 §1.1](06-implementation-plan.md#11-two-sessions-side-by-side-r). **(D-xx)** references point to [`07-decision-register.md`](07-decision-register.md). Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 
 ---
 
@@ -372,7 +372,7 @@ CREATE TABLE menu_items (
 );
 CREATE INDEX ON menu_items (restaurant_id, category_id, sort_order) WHERE archived_at IS NULL;
 
--- Price collection (D-14): display-only, never selectable by customers
+-- Price collection (D-14); a diner picks one entry when ordering from a table (D-121)
 CREATE TABLE menu_item_price_entries (
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL,
@@ -744,8 +744,7 @@ CREATE TABLE photo_versions (
   task_id          uuid NOT NULL,
   version_no       int NOT NULL,
   source           text NOT NULL CHECK (source IN ('restaurant_original','menuly_original','ai_generated')),
-                                                 -- D-99 [C]: shown in both dashboards as "Original (restaurant)",
-                                                 -- "Original (Menuly photo)" or "AI-generated"; never in the public snapshot
+                                                 -- D-99, D-119 [C]: stored, not shown in the dashboards for now; never in the public snapshot
   source_asset_id  uuid NOT NULL,                -- original or AI-generated file retained (D-66)
   edited_asset_id  uuid,                         -- edited master retained (D-66)
   edit_notes       text,
@@ -767,11 +766,9 @@ CREATE TABLE photo_versions (
 ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_photo_version_id)
   REFERENCES photo_versions (restaurant_id, id);
 
--- D-99 [C]: "items without an original photo" (restaurant and admin dashboards) is a query, not a table:
--- items whose approved photo version is NULL or has source = 'ai_generated'.
 ```
 
-### 3.7 Menu import (later stage, D-29)
+### 3.7 Menu import (AI menu reader, D-137)
 
 ```sql
 CREATE TABLE menu_imports (
@@ -1079,6 +1076,191 @@ River's own tables live in the schema `river`, created by River's migration tool
 - `app_migrator` owns the tables and has its own policy on `river_job`, because `FORCE` applies the policies to the owner.
 - Default privileges give `app_platform` access to tables a later River version adds. A River upgrade is an expand change (D-75).
 
+### 3.13 Phase 2 additions and changes (D-115 to D-142) **[R]**
+
+A starting point for each task's plan, not final DDL. Every table below has `restaurant_id` with RLS enabled and forced, `tenant_isolation`, `migrator_all`, `UNIQUE (restaurant_id, id)` and composite foreign keys (§1, §2), unless a comment says otherwise. Common columns (`id`, `created_at`, `version`) are left out.
+
+**Changes to existing tables**
+
+| Table | Change | Task |
+|---|---|---|
+| `approvals` | New capacity `menuly_reviewer` with channel `in_app_review` for every target type; the four evidence columns, the other capacities and channels stay for old rows and are no longer written | Roles and one Save |
+| `menu_item_revisions` | `dietary_confirmed_by`, `dietary_confirmed_at`: set only by an Owner or Manager (service rule; not writable in an internal transaction) | Roles and one Save |
+| `review_requests`, `review_targets`, `restaurant_language_approvers` | No longer written; open requests closed by the migration; kept for history | Roles and one Save |
+| `restaurants` | `enabled_locales` (D-120) | Roles and one Save |
+| `users` | `ui_locale` accepts `hi` and `ta` | Four languages |
+| `users` | `email` becomes optional for `kind = 'restaurant'`; `login_phone` unique, `+91` and ten digits, with `login_phone_verified_at`; at least one of the two is set | Phone login |
+| `auth_tokens` | An invitation can name a phone number instead of an email | Phone login |
+| `plans`, `subscriptions` | Several plans; the price at subscription stays in `price_paise_snapshot` | Subscription plans |
+
+**Roles, reports, import**
+
+```sql
+CREATE TABLE restaurant_role_switches (          -- D-115; a missing row means the default in code
+  restaurant_id uuid NOT NULL REFERENCES restaurants(id),
+  switch_key    text NOT NULL,                   -- validated against the code registry; list: open question 1
+  is_on         boolean NOT NULL,
+  changed_by    uuid NOT NULL REFERENCES users(id),
+  changed_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (restaurant_id, switch_key)
+);
+CREATE TABLE owner_report_settings (             -- D-118
+  restaurant_id uuid PRIMARY KEY REFERENCES restaurants(id),
+  frequency     text NOT NULL DEFAULT 'daily' CHECK (frequency IN ('daily','weekly')),
+  last_covered_until timestamptz                 -- the next report starts here, so no change is lost or sent twice
+);
+-- The report reads audit_logs; it has no table of changes. Menu import: §3.7, plus ai_runs.
+```
+
+**Tables and orders**
+
+```sql
+CREATE TABLE ordering_settings (                 -- D-122, D-128, D-129
+  restaurant_id   uuid PRIMARY KEY REFERENCES restaurants(id),
+  ordering_on     boolean NOT NULL DEFAULT false,
+  order_route     text NOT NULL DEFAULT 'staff_first' CHECK (order_route IN ('staff_first','kitchen')),
+  kitchen_output  text NOT NULL DEFAULT 'screen' CHECK (kitchen_output IN ('screen','print','both')),
+  kitchen_locale  text NOT NULL DEFAULT 'en' CHECK (kitchen_locale IN ('en','kn','hi','ta')),
+  split_allowed   boolean NOT NULL DEFAULT false
+);
+CREATE TABLE dining_tables (                     -- D-121
+  label      text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 20),
+  qr_code    text NOT NULL UNIQUE,               -- random, never reused, also after the table is removed
+  removed_at timestamptz
+);
+CREATE TABLE table_visits (                      -- D-123; doc 04 §5.11
+  table_id   uuid NOT NULL,
+  state      text NOT NULL CHECK (state IN ('open','bill_made','paid','closed')),
+  opened_by  uuid NOT NULL REFERENCES users(id),
+  opened_at  timestamptz NOT NULL, closed_at timestamptz
+);
+CREATE UNIQUE INDEX one_current_visit ON table_visits (restaurant_id, table_id) WHERE state <> 'closed';
+CREATE TABLE visit_devices (                     -- a diner's phone at one visit; no personal data
+  visit_id   uuid,                               -- NULL while a staff-first order waits at a closed table
+  table_id   uuid NOT NULL,
+  key_hash   bytea NOT NULL UNIQUE,              -- sha256 of the phone's random key
+  label_no   int                                 -- "Phone 1", "Phone 2" for a split
+);
+CREATE TABLE orders (
+  client_order_id uuid NOT NULL,                 -- made on the device before sending (D-127)
+  table_id     uuid NOT NULL,
+  visit_id     uuid,
+  device_id    uuid,                             -- NULL when staff took the order
+  taken_by     uuid REFERENCES users(id),
+  UNIQUE (restaurant_id, client_order_id),
+  CHECK ((device_id IS NULL) <> (taken_by IS NULL))
+);
+CREATE TABLE order_lines (                       -- doc 04 §5.12
+  order_id     uuid NOT NULL,
+  item_id      uuid NOT NULL,
+  item_name_en text NOT NULL, price_label text,  -- copies, so later menu changes do not touch the order
+  names        jsonb NOT NULL,                   -- the approved names in the four languages at that moment
+  unit_paise   bigint NOT NULL CHECK (unit_paise > 0),   -- read on the server, never from the phone
+  quantity     int NOT NULL CHECK (quantity > 0),
+  request_note text CHECK (char_length(request_note) <= 200),   -- as the diner wrote it
+  state        text NOT NULL CHECK (state IN ('waiting_for_staff','confirmed','in_kitchen','ready','served','cancelled')),
+  cancelled_by uuid REFERENCES users(id), cancel_reason text,
+  CHECK ((state = 'cancelled') = (cancel_reason IS NOT NULL))
+);
+-- order_line_requests (line_id, term_id): the ready-made cooking requests, terms of the platform vocabulary (D-114)
+CREATE TABLE waiter_calls (                      -- D-124
+  visit_id uuid NOT NULL, called_at timestamptz NOT NULL,
+  answered_by uuid REFERENCES users(id), answered_at timestamptz
+);
+```
+
+**Kitchen printing**
+
+```sql
+CREATE TABLE printers (                          -- D-128
+  name text NOT NULL, model text NOT NULL,
+  key_hash bytea NOT NULL UNIQUE,                -- the printer's own key; it can only fetch its own tickets
+  last_seen_at timestamptz, removed_at timestamptz
+);
+CREATE TABLE print_jobs (
+  printer_id uuid NOT NULL, order_id uuid NOT NULL,
+  state text NOT NULL CHECK (state IN ('queued','fetched','printed','failed')),
+  copy_no int NOT NULL DEFAULT 1,
+  UNIQUE (printer_id, order_id, copy_no)
+);
+```
+
+**Bills**
+
+```sql
+CREATE TABLE bill_settings (                     -- D-130, D-131; set at onboarding
+  restaurant_id uuid PRIMARY KEY REFERENCES restaurants(id),
+  tax_type      text NOT NULL CHECK (tax_type IN ('gst_regular','gst_composition','not_registered')),
+  gstin         text, fssai_no text NOT NULL,
+  legal_name    text NOT NULL, bill_address text NOT NULL,
+  tax_rate_bp   int,                             -- hundredths of a percent; the figure is open question 5
+  upi_id        text,
+  CHECK ((tax_type = 'not_registered') = (gstin IS NULL))
+);
+CREATE TABLE bill_counters (                     -- locked in the transaction that makes a bill: no gap, no repeat
+  restaurant_id uuid NOT NULL REFERENCES restaurants(id),
+  series        text NOT NULL,                   -- per financial year if the CA asks for it
+  next_no       bigint NOT NULL DEFAULT 1,
+  PRIMARY KEY (restaurant_id, series)
+);
+CREATE TABLE bills (                             -- frozen: no UPDATE of content, by trigger
+  visit_id     uuid NOT NULL, part_no int NOT NULL DEFAULT 1,
+  bill_no      text NOT NULL CHECK (char_length(bill_no) <= 16),
+  tax_type     text NOT NULL, details jsonb NOT NULL,   -- the restaurant's numbers and address at that time
+  subtotal_paise bigint NOT NULL, tax_paise bigint NOT NULL, rounding_paise bigint NOT NULL, total_paise bigint NOT NULL,
+  state        text NOT NULL CHECK (state IN ('made','paid')),   -- a cancelled bill: open question 8
+  made_by      uuid NOT NULL REFERENCES users(id),
+  link_hash    bytea UNIQUE,                     -- sha256 of the random part of the bill's link
+  UNIQUE (restaurant_id, bill_no), UNIQUE (visit_id, part_no),
+  CHECK (total_paise = subtotal_paise + tax_paise + rounding_paise)
+);
+-- bill_lines: copies of the order lines; UNIQUE (order_line_id), so no line is billed twice while its bill stands
+CREATE TABLE payments (                          -- a record by staff; Menuly moves no money (D-130)
+  bill_id uuid NOT NULL, method text NOT NULL CHECK (method IN ('upi','card','cash')),
+  amount_paise bigint NOT NULL CHECK (amount_paise > 0),
+  marked_by uuid NOT NULL REFERENCES users(id)
+);
+CREATE TABLE bill_contacts (                     -- D-132: the only personal detail of a diner
+  visit_id uuid NOT NULL, bill_id uuid,
+  phone text NOT NULL, agreed_at timestamptz NOT NULL, agreement_version text NOT NULL,
+  delete_after timestamptz NOT NULL              -- 30 days after the bill; without a bill, when the visit closes
+);
+CREATE TABLE delivery_orders (                   -- D-134: no bill number, apart from table bills
+  app text NOT NULL CHECK (app IN ('swiggy','zomato','other')), app_name text,
+  app_order_ref text, total_paise bigint NOT NULL CHECK (total_paise > 0),
+  entered_by uuid NOT NULL REFERENCES users(id)
+);
+```
+
+**Login, messages, plans**
+
+```sql
+CREATE TABLE login_codes (                       -- D-135; no restaurant_id, like the tables of §3.1
+  user_id uuid REFERENCES users(id), channel text NOT NULL CHECK (channel IN ('whatsapp','email','team')),
+  code_hash bytea NOT NULL, expires_at timestamptz NOT NULL, used_at timestamptz,
+  failed_tries int NOT NULL DEFAULT 0            -- limits: open question 10
+);
+CREATE TABLE user_pins (                         -- argon2id, never the PIN itself; no restaurant_id
+  user_id uuid PRIMARY KEY REFERENCES users(id), pin_hash text NOT NULL, set_at timestamptz NOT NULL
+);
+CREATE TABLE outbound_messages (                 -- WhatsApp; holds no phone number and no text (D-132)
+  purpose text NOT NULL CHECK (purpose IN ('login_code','bill')),
+  bill_contact_id uuid, login_code_id uuid,
+  provider_ref text, state text NOT NULL CHECK (state IN ('queued','sent','delivered','failed')), error_code text
+);
+CREATE TABLE plan_features (                     -- D-138; platform data, no RLS
+  plan_id uuid NOT NULL REFERENCES plans(id), feature_key text NOT NULL, PRIMARY KEY (plan_id, feature_key)
+);
+CREATE TABLE restaurant_features (               -- one restaurant's exception to its plan
+  restaurant_id uuid NOT NULL REFERENCES restaurants(id), feature_key text NOT NULL, is_on boolean NOT NULL,
+  changed_by uuid NOT NULL REFERENCES users(id), PRIMARY KEY (restaurant_id, feature_key)
+);
+```
+
+**Access for a diner's phone.** The public menu keeps its read-only role `app_public`. Orders, calls and bills need writes, so they go through their own route group: the server finds the restaurant from the table's code or the phone's key, then opens a restaurant transaction limited to that visit. The plan of Tables and ordering decides the database role and its grants, and the security review checks them.
+
+**Load.** Orders and waiter calls are small, but screens ask often. Each screen asks only for what changed since its last answer; the rehearsal tests a full restaurant ordering at once on the one server (D-140).
+
 ## 4. Indexing notes
 
 - Every tenant table: leading `restaurant_id` in its main access index.
@@ -1095,16 +1277,21 @@ River's own tables live in the schema `river`, created by River's migration tool
 | Media originals | ~3,000 files, ~12–15 GB | All photo files (originals, edited masters, resized copies) ≈ 20–25 GB, as in doc 10 §1; S3 cost negligible |
 | Public snapshots | one per publish or fast update; ~100 KB each | retention policy in §3.8 |
 | Domain events (`audit_logs`) | a few thousand/day | trivial |
+| Orders, bills | to be measured with the first restaurants | small rows; no photos |
 | Public traffic aggregates | one row per restaurant per day | trivial |
 
 ## 6. Retention and deletion (D-31, D-49 confirmed as working values; final values after counsel)
 
-D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved retention policy exists; export on request. Nothing is deleted automatically in Phase 1 except the technical items below.
+D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved retention policy exists; export on request. Nothing is deleted automatically except the technical items and the diner's phone number below.
 
 | Data | Working retention |
 |---|---|
 | Customer analytics events | none collected in the first pilot (D-23) |
 | Public traffic daily aggregates | see doc 09 §8 |
+| **Diner's phone number** (`bill_contacts`) | deleted 30 days after the bill by a daily job (D-132). The hourly dumps and snapshots that still hold it expire within 14 days more; the monthly exports leave the table out **[R]**. Logs and events never hold it |
+| `visit_devices`, `waiter_calls`, `print_jobs`, `outbound_messages` | 30 days after the visit **[R]** |
+| Bills, their lines and payments | as billing records, below; the CA confirms the period (D-141) |
+| Menu files for the AI menu reader | life of account, like photo originals **[R]** |
 | Quarantine uploads | 1 day |
 | Rejected uploads | deleted immediately (metadata 30 days) |
 | Originals and edited masters | life of account; preserved while paused and during the D-04 recovery period; afterwards per the retention and legal policy (D-04, D-22, D-31) |

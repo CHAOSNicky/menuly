@@ -4,13 +4,15 @@
 
 ## 1. What Menuly is
 
-Menuly gives restaurants in Bengaluru, of any type, a branded, mobile-friendly, browse-only digital menu in English, Kannada, Hindi and Tamil. It is software plus an optional managed photography and content service.
+Menuly gives restaurants in Bengaluru, of any type, a branded, mobile-friendly digital menu in English, Kannada, Hindi and Tamil, with ordering from the table, a kitchen view and bills. It is software plus an optional managed photography and content service.
 
-1. The Menuly team creates the restaurant, enters its menu, and prepares photos and translations.
-2. The Owner or a Manager approves the content.
-3. Menuly publishes the approved content at `{slug}.menuly.co.in`.
-4. Customers scan one permanent QR code and read the menu.
+1. The Menuly team creates the restaurant, enters its menu (an AI reader drafts it from a printed menu), and prepares photos and translations.
+2. Owners and Managers edit with one Save. Menuly reviews; an Owner or Manager confirms diet and allergen details.
+3. Menuly publishes the content at `{slug}.menuly.co.in`.
+4. Diners scan the restaurant's QR to read the menu, or their table's QR to order. The order goes to staff or the kitchen, and the table gets one bill.
 5. Owners, Managers and Staff keep prices and availability current themselves.
+
+What of this is built: [`STATUS.md`](STATUS.md).
 
 The first release is a pilot with 5–10 restaurants, each on a 30-day free trial from its first publication.
 
@@ -22,26 +24,26 @@ The first release is a pilot with 5–10 restaurants, each on a 30-day free tria
 | Restaurant dashboard | `app.menuly.co.in` | Owner, Managers, Staff |
 | Admin dashboard | `admin.menuly.co.in` | The Menuly team: Platform Owner, Menuly Admin, Photographer, Support |
 
-What each role may do: [domain model §6](04-domain-model.md#6-permission-matrix-c-d-41-d-41a).
+What each role may do: [domain model §6 and §6A](04-domain-model.md#6-permission-matrix-c-d-41-d-41a).
 
 ## 3. Confirmed product basics
 
-These come from the founder's original brief and have no decision ID:
+These come from the founder's original brief, as changed by the decisions named:
 
 - Bengaluru first, all restaurant types; one individually branded menu per restaurant.
-- Browse-only: no cart, checkout, food-order payment, POS integration or native app, and no custom domains at launch.
-- Revenue: a setup fee, a simple recurring subscription, and optional photography packages by item count.
+- Ordering, bills and table QR codes are part of the product (D-121 to D-134). Menuly takes no payment for food itself: the diner pays in their own UPI app or at the counter (D-130). No POS integration, no native app, and no custom domains at launch.
+- Revenue: a setup fee, a recurring subscription with more than one plan (D-138), and optional photography packages by item count.
 - Prices are never hard-coded, and figures the documents leave open are never invented.
 
 ## 4. Product guardrails
 
-1. Never publish unapproved content. Only Menuly publishes, after Owner or Manager approval (D-13).
+1. Never publish unreviewed content. Only Menuly publishes, after its own review (D-116).
 2. Food images show the actual dish. No stock images. AI-generated images only under D-99.
-3. Dietary and allergen information is verified by the restaurant. AI output is a draft, never verified information, and AI translations never publish themselves.
-4. Never invalidate or reassign a QR code; never reuse a slug (D-02, D-03).
-5. No dish, category or language analytics in the pilot (D-23); do not over-collect customer data.
+3. Dietary and allergen information is confirmed by an Owner or Manager (D-117). AI output is a draft, never verified information, and AI translations never publish themselves.
+4. Never invalidate or reassign a QR code, a table's included; never reuse a slug (D-02, D-03).
+5. No dish, category or language analytics in the pilot (D-23); the only detail kept about a diner is an optional phone number, only for the bill, for 30 days (D-132).
 6. Do not describe technical controls as legal compliance (D-71, D-96).
-7. No Phase 2 capability because it is convenient; no premature microservices (D-57).
+7. No feature the register does not hold, because it is convenient; no premature microservices (D-57).
 8. Optional fields and presentation stay configurable.
 
 ## 5. Where each fact lives
@@ -50,7 +52,7 @@ These come from the founder's original brief and have no decision ID:
 |---|---|
 | What is finished, next, open, or waiting for the founder? | [Status](STATUS.md) |
 | Which decisions are in force? | [Decision register](07-decision-register.md) |
-| What must the product do? Exclusions, Phase 2 candidates, menu fields, budgets | [Requirements](02-prd.md) |
+| What must the product do? Exclusions, later candidates, menu fields, budgets | [Requirements](02-prd.md) |
 | How is it built? Hosts, security, publishing, photos, API | [System architecture](03-system-architecture.md) |
 | Terms, states, permissions, rules that always hold | [Domain model](04-domain-model.md) |
 | Tables, tenant isolation, retention | [Database design](05-database-design.md) |

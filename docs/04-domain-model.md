@@ -1,7 +1,8 @@
 # 04 — Domain Model, State Machines and Permissions
 
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
-**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision).
+**Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision). "Open question" means the list in [`STATUS.md`](STATUS.md).
+**Built and planned:** this document describes the model of D-115 to D-142. The code has the earlier approval flow until Roles and one Save is built; §6.1 and §6.2 are the permissions in the code today, and §6A is what replaces them.
 
 ---
 
@@ -9,20 +10,25 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 
 | Module | Owns |
 |---|---|
-| identity | User, Session, AuthToken, TotpFactor, RecoveryCode |
-| authz | Capability (code registry), Role, RoleCapability, InternalAccessPolicy, InternalRestaurantAssignment |
+| identity | User, Session, AuthToken, TotpFactor, RecoveryCode, LoginCode, UserPin (D-135) |
+| authz | Capability (code registry), Role, RoleCapability, RestaurantRoleSwitch (D-115), InternalAccessPolicy, InternalRestaurantAssignment |
 | tenancy | Restaurant, RestaurantProfile, Membership, InternalRoleAssignment, SlugHistory (old slugs redirect, never reused) |
 | catalog | Menu, Category, Item (structure + fast-update fields), ItemPriceEntry, FeaturedSection (later) |
-| content | ItemRevision, ReviewRequest, ReviewTarget, Approval |
+| content | ItemRevision, Review (accepted or sent back), DietaryConfirmation; ReviewRequest, ReviewTarget and Approval rows of the earlier flow stay readable |
 | branding | BrandingRevision, MenuTemplate |
 | media | MediaAsset, MediaRendition |
 | photography | PhotographyJob, PhotoTask, PhotoVersion, PhotoServiceRecord |
 | publishing | Publication (baseline), PublicationItem, PublicSnapshot |
 | qr | QrCode |
-| billing | Plan, TrialRecord/Subscription |
+| billing | Plan, PlanFeature, RestaurantFeature, TrialRecord/Subscription |
 | audit | AuditLog (domain events) |
-| translation | RestaurantLanguageApprover, Translation (of an item, a category name or a custom price label), platform vocabulary labels (thin release, D-53) |
-| later | MenuImport, analytics |
+| translation | Translation (of an item, a category name or a custom price label), platform vocabulary labels (thin release, D-53) |
+| menuimport | MenuImport, ImportRow, AiRun (AI menu reader, D-137) |
+| ordering | DiningTable, TableVisit, Order, OrderLine, CookingRequestChoice, WaiterCall (D-121 to D-127) |
+| kitchen | KitchenSettings, Printer, PrintJob (D-128) |
+| bills | BillSettings, Bill, BillLine, Payment, BillContact, DeliveryOrder (D-129 to D-134). Separate from `billing`, which is Menuly's own subscription |
+| messaging | OutboundMessage: WhatsApp codes and bills (D-133, D-135) |
+| later | analytics |
 
 ## 2. Glossary
 
@@ -30,16 +36,21 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 - **Capability** — a single permitted action checked by the backend. **[C]** D-07
 - **Role** — a named set of capabilities: restaurant roles Owner, Manager, Staff; internal roles Platform Owner, Menuly Admin, Photographer, Support. **[C]** D-41, D-41a
 - **Fast-update field** — price entries, availability, unavailable display mode, visibility of baseline items and categories and tax display; public through fast updates. **[C]** D-63, D-44, D-106
-- **Offer** — a display-only discount on an item: original price, offer price, optional validity dates; governed content; hidden automatically after it expires. **[C]** D-20. An offer is attached to one price entry by that entry's ID, not by its position **[R]**.
-- **Dietary class and attributes** — veg, non-veg or egg; plus "Jain-friendly" and "Vegan" attributes set only on restaurant confirmation, recorded by the restaurant's approval or by an internal approval on its behalf with evidence. **[C]** D-16, D-101
-- **Governed content** — content needing approval before publication: item name, description, ingredients, dietary/allergen information, portion, photographs, translations, branding. The Owner or a Manager approves, or the Platform Owner or a Menuly Admin on their behalf with evidence of the restaurant's agreement; translations in languages the restaurant did not select are approved by Menuly. **[C]** D-10, D-51, D-101
+- **Offer** — a discount on an item: original price, offer price, optional validity dates; governed content; hidden automatically after it expires. **[C]** D-20. An offer is attached to one price entry by that entry's ID, not by its position **[R]**.
+- **Dietary class and attributes** — veg, non-veg or egg; plus "Jain-friendly" and "Vegan" attributes set only on the confirmation of an Owner or Manager. **[C]** D-16, D-117
+- **Governed content** — content that needs Menuly's review before publication: item name, description, ingredients, dietary/allergen information, portion, photographs, translations, branding. **[C]** D-116
 - **Canonical language** — English; Kannada, Hindi and Tamil are translations of it. **[C]** D-17
 - **Outdated translation** — an approved translation whose own English text (name, description, ingredients, portion) changed; a price, offer, dietary or allergen change does not count. It is approved again before publication, and English is shown meanwhile. **[C]** D-17, D-18, D-111
 - **Platform Owner / Menuly Admin / Photographer / Support** — internal roles (D-41, D-41a, D-50).
 - **Paid-lapse grace** — 7 days after a paid subscription lapses during which the menu stays live and the owner is notified; then the menu pauses. **[C]** D-04
 - **Revision** — an immutable-once-submitted version of governed content, identified by ID and content hash.
-- **Approval** — a recorded decision that a specific revision (by hash) is accepted. Never publishes. It carries the approver, its capacity (`restaurant_approver`, `menuly_on_behalf`, `platform_owner_own_edit`), the channel (`in_app_save_and_approve`, `in_app_review`, `external_recorded`, `internal_on_behalf`) and, for an external or on-behalf approval and for a Platform Owner's own edit that sets or changes dietary or allergen data (D-109), evidence: method (WhatsApp, phone, in person, email), who agreed, when, and a note of 1 to 2,000 characters. **[C]** D-108
-- **External approval** — an Owner or Manager approval given outside the app and recorded by an internal employee with evidence. **[C]** D-12. It is never recorded for a revision that sets or changes dietary or allergen data, nor by an employee who edited the revision. **[C]** D-12, D-110. An internal approval on the restaurant's behalf (Platform Owner or Menuly Admin) always carries the evidence of the restaurant's agreement, dietary and allergen data included. **[C]** D-101
+- **Review** — Menuly's recorded decision on one exact version (ID and content hash): accepted, or sent back with a comment. It carries the reviewer and the time. **[C]** D-116
+- **Dietary confirmation** — an Owner's or Manager's recorded confirmation of the dietary and allergen details of one exact version, whoever entered them. **[C]** D-117
+- **Role switch** — an on/off setting of one restaurant that gives or takes a permission of a fixed role. **[C]** D-115
+- **Table visit** — the time from staff opening a table until its bill is paid; it holds the orders and the phones of that table. **[R]**
+- **Order** — what one phone or one staff member sent at one time; its lines join the table's bill. **[C]** D-121, D-126
+- **Bill** — the frozen, numbered document for a visit, or for one part of a split. **[C]** D-129, D-131
+- **Delivery order** — an order from Swiggy, Zomato or another app, entered by hand; counted in sales, never billed by Menuly. **[C]** D-134
 - **Published baseline** — what an explicit full publish froze. **[C]** D-62
 - **Public snapshot** — the public document rendered from one baseline plus current fast-update fields.
 
@@ -73,20 +84,34 @@ erDiagram
   PUBLICATION ||--o{ PUBLIC_SNAPSHOT : renders
   RESTAURANT ||--o| PUBLIC_SNAPSHOT : current
   RESTAURANT ||--|| QR_CODE : has
+  RESTAURANT ||--o{ DINING_TABLE : has
+  DINING_TABLE ||--o{ TABLE_VISIT : "opened as"
+  TABLE_VISIT ||--o{ ORDER : collects
+  ORDER ||--|{ ORDER_LINE : contains
+  TABLE_VISIT ||--o{ WAITER_CALL : raises
+  TABLE_VISIT ||--o{ BILL : "billed by (one, or one per part)"
+  BILL ||--|{ BILL_LINE : freezes
+  BILL ||--o{ PAYMENT : "marked paid by"
+  BILL ||--o| BILL_CONTACT : "sent to (30 days)"
+  RESTAURANT ||--o{ DELIVERY_ORDER : records
 ```
 
 ## 4. Key modelling decisions
 
-1. **Item = identity + structure + fast-update fields.** `menu_items` holds category, order, availability, unavailable display rule, visibility, `price_mode` (`listed` | `on_request`), and pointers to the latest **approved** revision. Price entries live in `menu_item_price_entries` (1..N, display-only). **[C]** D-14
-2. **Governed content in revisions.** Each revision has a content hash (SHA-256 of its canonical JSON). Approvals reference revision ID + hash. Editing creates a new revision; approval never carries over. **[C]** D-11
-3. **Approval ≠ publication.** `approved_revision_id` on the item says what is approved. What is public is decided only by the current **baseline** (`publication_items` rows freeze revision, photo version and price-display data). **[C]** D-13, D-62
+1. **Item = identity + structure + fast-update fields.** `menu_items` holds category, order, availability, unavailable display rule, visibility, `price_mode` (`listed` | `on_request`), and pointers to the latest **approved** revision. Price entries live in `menu_item_price_entries` (1..N). **[C]** D-14
+2. **Governed content in revisions.** Each revision has a content hash (SHA-256 of its canonical JSON). Reviews and confirmations reference revision ID + hash. Editing creates a new revision; a review never carries over. **[C]** D-116
+3. **Accepted ≠ public.** `approved_revision_id` on the item says what Menuly accepted. What is public is decided only by the current **baseline** (`publication_items` rows freeze revision, photo version and price-display data). **[C]** D-62. Whether one button may do both: open question 2.
 4. **Fast updates use the baseline.** A public snapshot = render(current baseline, current fast-update fields of items in that baseline). **[C]** D-63
 5. **Allergen state has three explicit values**: `contains`, `none_confirmed`, `not_provided` (default). Codes only with `contains`. **[C]** D-16
-6. **Branding is revisioned** like item content (`branding_revisions`), approved by the Owner or a Manager and published by the team. **[C]** D-10
-7. **External approvals separate approver from recorder.** `approver_user_id` is the Owner or a Manager, an internal approver for translations the team approves, or the Platform Owner or Menuly Admin approving on the restaurant's behalf (D-101); `recorded_by_user_id` is the employee. An on-behalf approver and the recorder of an external approval are never one of the revision's editors (D-110); a revision made after changes were requested keeps the earlier editors. Evidence is mandatory for every external or on-behalf approval. A Platform Owner's own edit is approved by the Platform Owner with the capacity `platform_owner_own_edit`, only when they are the revision's only editor, and carries evidence only when it sets or changes dietary or allergen data (D-101 (h), D-109); "never the editor" does not apply to it. In a language Menuly approves, the approver of a translation may be its translator (D-112). **[C]** D-12, D-101, D-109, D-110, D-112
+6. **Branding is revisioned** like item content (`branding_revisions`), reviewed and published by Menuly. **[C]** D-116
+7. **Diet and allergens have two gates:** Menuly's review and an Owner's or Manager's confirmation. When only the first is given, the other fields may go public and the last confirmed dietary values stay **[R]**. **[C]** D-117
 8. **Photo renditions are released at publish.** Approved renditions stay private until a baseline includes that photo version. **[R]** implementing D-62
 9. **Capabilities, not roles, in code.** **[C]** D-07
 10. **Every tenant row carries `restaurant_id`.**
+11. **An order line freezes what was ordered:** item, name, price entry label and price at the moment the server accepts it. Later menu changes do not touch it. **[R]**
+12. **Sending is safe to repeat.** The phone or tablet gives each order its own ID before sending, so a retry after a lost connection finds the order it already made. **[R]** implementing D-127
+13. **A bill is frozen.** It stores its own copy of names, prices, tax details and the restaurant's numbers. Its number is taken from a per-restaurant counter in the same transaction. **[R]** implementing D-131
+14. **A diner has no account.** A phone gets a random key for the visit it joined; the key ends with the visit. The phone number is a separate row that can be deleted without touching the bill. **[R]** implementing D-132
 
 ## 5. State machines
 
@@ -96,36 +121,32 @@ Transitions not listed are rejected by the service layer. Each transition writes
 
 ```mermaid
 stateDiagram-v2
-  [*] --> draft
-  draft --> internal_review: submit (team, optional)
-  draft --> awaiting_approval: submit (Owner, Manager or team)
-  internal_review --> draft: team returns
-  internal_review --> awaiting_approval: team sends to Owner or Manager
-  draft --> approved: "Save Changes & Approve" (Owner or Manager; Platform Owner for their own edit, D-109)
-  awaiting_approval --> approved: Owner or Manager approves in-app, or an external or on-behalf approval is recorded with evidence (D-101)
-  awaiting_approval --> changes_requested: Owner or Manager requests changes, or the team on their behalf with evidence (comment required; D-101)
-  approved --> superseded: newer revision of same item approved
+  [*] --> draft: the team starts an entry, or the AI menu reader does
+  [*] --> awaiting_review: an Owner or Manager saves
+  draft --> awaiting_review: the team finishes the entry
+  awaiting_review --> accepted: Menuly accepts
+  awaiting_review --> sent_back: Menuly sends back (comment required)
+  awaiting_review --> discarded: a newer Save replaces it, or withdrawn
+  sent_back --> discarded: the next Save makes a new revision, or withdrawn
   draft --> discarded: withdraw
-  internal_review --> discarded: withdraw (team)
-  awaiting_approval --> discarded: withdraw (team)
-  changes_requested --> discarded: withdraw, or the next save makes a new revision
+  accepted --> superseded: newer revision of the same item accepted
 ```
 
-A revision with changes requested is never edited: the next save makes a new revision from the saved content, based on it, with its editors plus the saver, and discards it. A save on a revision in `internal_review` or `awaiting_approval` is refused. The restaurant withdraws a `draft` or `changes_requested` revision, the team any open revision; neither while the revision is a pending target of a sent review request.
+The database keeps the state names `awaiting_approval`, `approved` and `changes_requested` for `awaiting_review`, `accepted` and `sent_back` **[R]**. The restaurant has no drafts (D-116). A revision is never edited after it is saved for review. **Dietary confirmation** is separate from the state: `needed → confirmed` by an Owner or Manager; an Owner's or Manager's own Save confirms what it contains **[R]**. A price or availability change in the same Save goes live at once (D-63).
 
 There is no `published` state: a revision is published when the current baseline references it.
 
 ### 5.2 Branding revision
-Same states and rules as 5.1 (Owner or Manager approval, or on-behalf approval with evidence, D-101; team publish).
+Same states and rules as 5.1, without the dietary confirmation.
 
-### 5.3 Review request
-`draft → sent_to_owner → (completed | partially_completed)`; `draft | sent_to_owner → cancelled`. A sent request closes when no target is pending: `completed` when no target had changes requested, otherwise `partially_completed`. A target is decided `approved` or `changes_requested`; when its item (or category) is archived while the request is sent, it is set aside as `item_archived` and needs no decision (the founder's decision of 2026-12-20; archiving is allowed at any time, FR-4.13). A translation whose English changes while it waits is set aside as `source_changed` (D-111); both count as set aside, so the request still closes. A request with a `locale` holds translations of that language only (D-113): it is created and sent in one step, so it has no draft, and cancelling it returns its waiting translations to `checked`. It stays decidable when the language selection changes after the send.
+### 5.3 Review queue
+Menuly's queue is the list of versions in `awaiting_review` of every restaurant: items, photos, branding and translations. There are no review requests to the restaurant (D-116, D-120). Archiving an item removes its waiting version from the queue **[R]**. Review requests that are open when Roles and one Save is released are closed by its migration, and their targets move to the queue.
 
 ### 5.4 Photography job **[C]** D-66, D-99
 `requested → scheduled (on_site) → in_progress → in_review → completed`; non-completed → `cancelled`. Intake `restaurant_supplied`, `on_site` or `ai_generated` (the team creates AI images with an outside tool for items without an original photo).
 
 ### 5.5 Photo task
-`awaiting_source → received → editing → preview_ready → client_review → approved | changes_requested (→ editing)`; `approved → editing` for a replacement; `awaiting_source | received → cancelled`.
+`awaiting_source → received → editing → preview_ready → approved | changes_requested (→ editing)` (Menuly's review, D-116); `approved → editing` for a replacement; `awaiting_source | received → cancelled`.
 
 ### 5.6 Publication (baseline) and public snapshot
 - Baseline: `building → active | failed`; an `active` baseline becomes `superseded` when a newer one activates; rollback makes a superseded baseline `active` again (recorded as a new activation event). Rows are never edited.
@@ -138,9 +159,34 @@ Same states and rules as 5.1 (Owner or Manager approval, or on-behalf approval w
 `not_started → trialing` at first successful full publish (30 days, never restarted, **no extensions**) `→ trial_ended` automatically at day 30 (menu paused, dashboard read-only) `→ active` on a recorded subscription within or after the 30-day recovery period. After the recovery period the state stays `trial_ended` (menu paused, no restaurant dashboard access, D-04); a Menuly Admin can reactivate on subscription. Paid subscription: `active → grace` when the paid period lapses (7 days, menu live, owner notices) `→ lapsed` (menu paused, dashboard read-only; same recovery rules) `→ active` on renewal. Payments are recorded manually (D-39). **[C]** D-04
 
 ### 5.9 Translation (thin release, D-53)
-`draft → checked` (Menuly's check, D-64) `→ approved` in a language Menuly approves (the approval is also the check, D-112), or `→ awaiting_approval → approved | changes_requested` in a language the restaurant selected (D-51, D-113). In such a language the Platform Owner's own text, with no other editor, is approved directly (D-13, D-101 (h)), and an approval given outside the app is recorded on the request (D-12, D-110). An edit returns a checked translation to `draft`; text that was sent is never changed, a new row replaces it (D-11). `changes_requested`, `draft` and `checked` rows can be `discarded`. A change of a subject's own English text, by an approval, a save and approve or a category rename, makes an approved translation `outdated` in the same transaction and returns a `checked` or waiting one to `draft`; a price, offer, dietary, allergen or order change does not (D-111). Going back to the earlier wording does not approve it again: "Still correct" or a new translation does, and the old one becomes `superseded`. Only an `approved` translation written for the current English of a subject still on the menu can be published. **[C]** D-17. Drafts are prepared by the team until an AI provider is chosen (D-25); AI drafts never auto-publish. An unapproved or outdated translation is never published; the item shows English in that language **[C]** D-18.
+`draft → approved` by Menuly (D-120); the approval is also Menuly's check (D-64). An edit returns a translation to `draft`; approved text is never changed, a new row replaces it. `draft` rows can be `discarded`. A change of a subject's own English text, by an approval, a save and approve or a category rename, makes an approved translation `outdated` in the same transaction; a price, offer, dietary, allergen or order change does not (D-111). Going back to the earlier wording does not approve it again: "Still correct" or a new translation does, and the old one becomes `superseded`. Only an `approved` translation written for the current English of a subject still on the menu can be published. **[C]** D-17. Drafts are prepared by the team, or kept from a printed menu by the AI menu reader (D-137); AI drafts never auto-publish. An unapproved or outdated translation is never published; the item shows English in that language **[C]** D-18.
+
+### 5.10 Menu import (D-137)
+`uploaded → reading → ready → applied | discarded`; `reading → failed → reading` (try again). Each row is `pending → accepted | rejected`; an accepted row creates one item, once.
+
+### 5.11 Table visit **[R]** implementing D-121 to D-123
+`open → bill_made → paid → closed`; `open → closed` when nothing was ordered or everything was cancelled. Staff open it. With staff first, a diner's order at a closed table waits for staff, and confirming it opens the table; straight to the kitchen, a closed table's order is refused with "Please ask staff to open the table". At most one visit per table is not closed. New orders are refused from `bill_made` on.
+
+### 5.12 Order line
+- Staff first: `waiting_for_staff → confirmed → in_kitchen → ready → served`. Straight to the kitchen: starts at `in_kitchen`.
+- Any state before the bill `→ cancelled` by staff, with a reason (D-126).
+- On the device only, never on the server: `not_sent → sending → sent`; `not_sent` sends by itself for 5 minutes, then asks (D-127).
+
+### 5.13 Waiter call (D-124)
+`calling → on_my_way` (someone tapped) ; it also ends when the visit closes. The alert repeats while `calling`.
+
+### 5.14 Bill (D-129 to D-131)
+`made → paid` (staff, with UPI, card or cash). A wrong bill: open question 8. In a split, one bill per part; the visit is `paid` when every part is.
+
+### 5.15 Print job (D-128)
+`queued → fetched → printed | failed → queued` (try again, marked as a copy) **[R]**.
+
+### 5.16 WhatsApp message (D-133, D-135)
+`queued → sent → delivered | failed`. A failed login code offers the email code; a failed bill is shown to staff **[R]**.
 
 ## 6. Permission matrix (**[C]** D-41, D-41a)
+
+**This section is the permission set in the code today.** A test compares its two tables with the code, so they change together with the code in Roles and one Save. The confirmed model that replaces them is §6A.
 
 Capabilities are checked individually; the tables show the predefined sets. Confirmed by D-41: Owner and Manager have the same full restaurant access, including pricing, members, approval of all governed content and publishing approval; **Staff update availability (and the unavailable display rule) and prices**, and cannot publish, approve or edit governed content; Menuly Admin publishes **only after approval** by the Owner or a Manager or on their behalf with evidence (D-101), and cannot bypass it. Confirmed by D-41a: four internal roles with narrow scopes for Photographer and Support. Cells marked **[R]** are technical recommendations inside that model.
 
@@ -218,15 +264,53 @@ While a restaurant is paused after trial expiry or after a paid lapse's grace, e
 
 Invariants: exactly one Owner per restaurant; a Manager cannot remove, demote or replace the Owner; ownership transfer is an internal action by a Platform Owner or Menuly Admin (capability `members.ownership_transfer`), with evidence of at most 2,000 characters **[R]**, audited; the former Owner becomes a Manager and the restaurant keeps exactly one Owner (D-41, D-101); an Owner cannot remove their own role.
 
+## 6A. Permissions from Roles and one Save on (**[C]** D-115, D-116, D-117, D-120)
+
+**Restaurant roles**
+
+| What | Owner | Manager | Staff |
+|---|:-:|:-:|:-:|
+| See the dashboard, the menu and the preview | ✓ | ✓ | ✓ |
+| Mark dishes sold out; change prices | ✓ | ✓ | ✓ (switches) |
+| Edit the menu, photos and branding with one Save | ✓ | ✓ | ✗ |
+| Confirm dietary and allergen details (D-117) | ✓ | ✓ | ✗ |
+| Pick the menu languages (D-120) | ✓ | ✓ | ✗ |
+| Tables, where orders go, kitchen, bill and tax details | ✓ | ✓ | ✗ |
+| Open tables, take, confirm and cancel orders, answer calls | ✓ | ✓ | ✓ (switches) |
+| Make bills and mark them paid; delivery orders | ✓ | ✓ | ✓ (switches) |
+| The day's sales | ✓ | ✓ | by switch |
+| Members (never the Owner) | ✓ | ✓ | ✗ |
+| Change the Owner | — | — | — (Menuly only, D-101) |
+| Role switches (D-115) | ✓ | ✗ | ✗ |
+| How often the report of changes comes (D-118) | ✓ | ✗ | ✗ |
+
+Which cells are switches, and their starting position, is open question 1. A switch only turns a cell of this table on or off; it never gives a role something outside the list of switches **[R]**. The kitchen screen is used with a Staff account **[R]**.
+
+**Internal roles**
+
+| What | Platform Owner | Menuly Admin | Photographer | Support |
+|---|:-:|:-:|:-:|:-:|
+| Review: accept or send back (D-116) | ✓ | ✓ | ✗ | ✗ |
+| Approve translations (D-120) | ✓ | ✓ | ✗ | ✗ |
+| Publish, roll back, pause, reactivate | ✓ | ✓ | ✗ | ✗ |
+| Confirm dietary or allergen details | ✗ | ✗ | ✗ | ✗ |
+| Role switches of a restaurant (D-115) | ✓ | ✗ | ✗ | ✗ |
+| Restaurant setup, where orders go (D-122), AI menu reader (D-137) | ✓ | ✓ | ✗ | ✗ |
+| Plans, prices, features per restaurant (D-138) | ✓ | open question 13 | ✗ | ✗ |
+
+Every other row of §6.1 and §6.2 stays (among them hide and show, photo rights, contact details, QR download, trial status and audit history), except approval on a restaurant's behalf, recording outside approvals and choosing who approves a language, which end. Whether a reviewer may accept their own entry is open question 3; whether the team may record a confirmation given outside the app is open question 4.
+
+**A diner's phone** holds no role. Its key reaches one visit of one table: read the menu, send orders, call the waiter, ask for the bill, see and pay its bill **[R]**.
+
 ## 7. Domain invariants (tested)
 
 1. Every tenant row's `restaurant_id` equals its parent's.
 2. `approved_revision_id` references an `approved` revision of the same item.
-3. A public snapshot contains only content referenced by its baseline; no draft, `awaiting_approval`, `changes_requested`, or approved-but-not-in-baseline revision ever appears.
+3. A public snapshot contains only content referenced by its baseline; no draft, waiting, sent-back, or accepted-but-not-in-baseline revision ever appears.
 4. A fast-update render never changes governed fields relative to its baseline.
 5. Hidden and archived categories, hidden and archived items, and `hide`-when-unavailable items are absent from the public snapshot.
 6. `allergen_state = not_provided` is never rendered as "none"; codes exist only with `contains`.
-7. Every approval has an approver; an external approval has evidence and a recorder different from the approver; a revision that sets or changes dietary or allergen data is approved by the Owner or a Manager, or on their behalf by the Platform Owner or Menuly Admin with evidence (D-12, D-101); an internal approval without evidence is refused; an approval on behalf is by a Platform Owner or Menuly Admin other than any editor of the revision, the recorder of an external approval is not an editor either (D-110), and a Platform Owner's own edit is approved by the Platform Owner alone, with evidence only for dietary or allergen data (D-101, D-109).
+7. Every accepted version has a review by a Platform Owner or Menuly Admin with time and hash; a version sent back has a comment (D-116). Dietary and allergen values are public only with an Owner's or Manager's confirmation of that exact version (D-117). AI never creates that confirmation (D-137).
 8. Published images are only renditions of photo versions referenced by some baseline.
 9. `first_published_at` is set once and never changes; trial end = `first_published_at + plan.trial_days`.
 10. One QR code per restaurant with `revoked_at IS NULL`; codes are never reassigned.
@@ -236,15 +320,25 @@ Invariants: exactly one Owner per restaurant; a Manager cannot remove, demote or
 14. An item has at most six price entries; `price_mode = on_request` has none (D-43).
 15. A photo version is published only if its payment and usage-rights requirements are met, or a founder-approved exception is recorded (D-22).
 16. A public snapshot never contains a translation that is not approved or is outdated (D-17, D-18).
-17. Staff hold only availability, unavailable-display-rule and price-update capabilities among write capabilities; Photographer and Support hold no publish, approve or governed-content capability (D-41, D-41a).
-18. Every governed change in a publication has Owner or Manager approval (or an on-behalf approval with evidence, D-101), except translations in languages the restaurant did not select, which Menuly approves (D-10, D-13, D-51), and the Platform Owner's own edit, which needs no separate approval (D-101 (h)). Fields that need no approval (D-44: category names, order, featured sections, contact details) and fast-update fields (D-63) are published without it.
+17. Staff never hold a capability to edit governed content, manage members or change settings, whatever the switches say; Photographer and Support hold no publish, review or governed-content capability (D-41a, D-115). A Manager never changes the Owner or a role switch.
+18. Every governed change in a publication was accepted by Menuly (D-116). Fields that need no review (D-44) and fast-update fields (D-63) are published without it.
 19. An offer appears in a public snapshot only if it is in the baseline and the render time is inside its validity window; an offer price is above ₹0 (D-20, D-43) and below the original price **[R]**. An offer references its price entry by ID; a fast update changes entries in place and keeps their IDs, and an offer whose entry was removed or whose price is no longer above the offer price is not rendered and is flagged for review **[R]**.
 20. A paused restaurant's public snapshot is the paused page and carries `noindex`; menus are never paused manually by restaurant roles (D-04, D-34).
 21. No restaurant user holds a dashboard session for a restaurant whose recovery period has ended or that is `churned` (D-04, D-31).
-22. A restaurant user with an enrolled TOTP factor has no session with access to restaurant endpoints before the second factor is verified (D-36).
+22. A restaurant user with a second step (PIN, or enrolled TOTP) has no session with access to restaurant endpoints before it is verified (D-135).
 23. Every photo version has a source (`restaurant_original`, `menuly_original` or `ai_generated`); the public snapshot never carries it, so no AI label appears on the public menu (D-99).
 24. An `ai_generated` photo version is submitted only with its AI integrity checklist complete: matches the dish description, no ingredient the dish does not contain, closely resembles the actual dish (D-99).
 25. An Owner invitation never makes a second Owner: it is refused when an active Owner exists, when it is sent and again when it is accepted (the accept takes the restaurant's member lock; the unique index is the last guard, never the one that fires). At most one Owner invitation is pending per restaurant.
+
+26. A diner's phone reads and changes only the visit it joined; IDs from the request never reach another table or restaurant (D-121).
+27. At a restaurant that sends orders straight to the kitchen, no order line reaches the kitchen while the table is closed (D-123).
+28. One order ID from a device creates at most one order (D-127).
+29. A bill holds every line of its visit that is not cancelled, each line once, across all parts of a split; the parts add up to the visit's total in paise (D-129).
+30. Bill numbers of a restaurant are unique and in order, and a bill's content never changes (D-131).
+31. A bill has the tax lines of the restaurant's tax type at the time it was made: none for composition and not registered (D-131).
+32. A diner's phone number is stored only with agreement and is deleted 30 days after its bill (D-132).
+33. A delivery order never has a bill number (D-134).
+34. A feature that is off for a restaurant is refused by the server (D-138).
 
 ## 8. Domain events
 The authoritative event catalogue is [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §4.

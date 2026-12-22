@@ -1,7 +1,7 @@
 # 08 — Pilot Success Criteria (Thin End-to-End Release)
 
 **Status:** accepted by the founder (D-65), including the targets. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
-**Scope guard:** This document adds **no product features**. Every measurement uses data the thin release already produces (audit log, workflow timestamps, publications, structured logs) or internal operations tooling (scripts, spreadsheets, web-server access logs, an issue tracker).
+**Scope guard:** This document adds **no product features**. The approval criteria measure Menuly's review (D-116). Criteria marked **[R]** are new or reworded for phase 2 and are proposals; the founder accepts them at the launch checks. Every measurement uses data the thin release already produces (audit log, workflow timestamps, publications, structured logs) or internal operations tooling (scripts, spreadsheets, web-server access logs, an issue tracker).
 
 ---
 
@@ -10,16 +10,19 @@
 | In the thin release | Later in Phase 1 (after pilot validation) |
 |---|---|
 | Internal team creates restaurant, invites owner; the Owner or a Manager invites managers and staff | |
-| Manual category/item entry; price entries (Half/Full etc.), price on request, tax display | AI translation drafts and AI menu extraction (D-25) |
-| **Translations: English, Kannada, Hindi, Tamil; restaurant-selected languages approved by the Owner or a Manager, others by Menuly; English fallback** (D-53, D-51, D-18) | |
+| Manual category/item entry and the AI menu reader for the team (D-137); price entries (Half/Full etc.), price on request, tax display | AI translation drafts; the AI menu reader for Owners |
+| **Translations: English, Kannada, Hindi, Tamil; approved by Menuly; English fallback** (D-53, D-120, D-18) | |
 | Fast updates of price and availability by Owner, Manager and Staff (D-41) | Customer-side analytics beyond QR opens and visits |
-| Governed content and branding approved by the Owner or a Manager ("Save Changes & Approve" / "Save as Draft"; external approvals recorded with evidence; dietary and allergen data approved in the app by the Owner or a Manager, or on their behalf by a Platform Owner or Menuly Admin with evidence, D-12, D-101) | Restaurant analytics dashboard |
-| **Photography: restaurant-supplied and team-captured photos, AI-generated images for items without an original photo (D-99), editing, previews, Owner or Manager approval** | Payment gateway and recurring billing (D-39) |
+| Governed content and branding with one Save and Menuly's review (D-116); dietary and allergen details confirmed by an Owner or Manager (D-117); role switches and the Owner's report of changes (D-115, D-118) | Restaurant analytics dashboard |
+| **Photography: restaurant-supplied and team-captured photos, AI-generated images for items without an original photo (D-99), editing, previews, Menuly's review** | Payment gateway and recurring billing (D-39) |
 | **Explicit publish by an authorized Menuly team member**; immutable snapshots; rollback | Templates 3–5, search, filters, other featured sections |
-| **Two** public templates with a manual language selector, on `{slug}.menuly.co.in` (D-37); display-only offers section (D-20) | Printable QR poster |
+| **Two** public templates with a manual language selector, on `{slug}.menuly.co.in` (D-37); offers section (D-20) | Printable QR poster |
+| **Table QR codes, ordering by phone, order taking by staff, call waiter, short internet drops** (D-121 to D-127) | Automatic import of delivery orders |
+| **Kitchen screen and printed tickets; bills with UPI button, split, WhatsApp; delivery orders by hand** (D-128 to D-134) | |
+| **Restaurant login by phone; plans with and without ordering** (D-135, D-138) | SMS login codes |
 | Permanent QR `menuly.co.in/q/{code}` and PNG/SVG download | |
 | Trial: automatic pause at day 30 with a neutral paused page, read-only dashboard, no dashboard access after the 30-day recovery period, 7-day grace for lapsed paid subscriptions; pilot restaurants on the standard trial, pause at day 30 unless subscribed (D-93); payments recorded manually (D-04, D-39) | |
-| Restaurant and admin dashboards and emails in English, Kannada, Hindi and Tamil (D-28, D-103) | |
+| Everything a person sees in English, Kannada, Hindi and Tamil (D-139) | |
 
 ### 1.1 Questions the pilot answers
 
@@ -33,6 +36,8 @@
 | How many editing revisions are typical? | Photo version counts |
 | Do restaurants keep prices and availability current themselves? | Fast-update events by actor |
 | Which photography package works? | Time logs and owner interviews |
+| Do diners order by phone, and does it help the staff? | Orders by phone against orders taken by hand; staff and owner interviews |
+| Does the Pay with UPI button work on real phones? | The UPI test page, then staff feedback |
 
 ## 2. How to read the criteria
 
@@ -68,8 +73,8 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 
 | ID | Type | Metric | Target | How to measure | Why it matters |
 |---|---|---|---|---|---|
-| ON-1 | M | Account setup completes end to end (create restaurant, invite owner, owner sets password and logs in) without engineer help or direct DB edits | 100% of pilot restaurants | Audit log + team time log `account_setup`; any engineer involvement logged as an issue | Proves the foundation works without hand-holding; any DB edit is an unsupported workflow |
-| ON-2 | M | Invitation and password-reset emails delivered | 100% delivered within 5 min in launch testing (Gmail, Outlook, one Indian ISP mailbox) | Scripted test before launch; SES delivery metrics during pilot | Owners cannot start if the email never arrives or lands in spam |
+| ON-1 | M | **[R]** Account setup completes end to end (create restaurant, invite owner, owner signs in with a code) without engineer help or direct DB edits | 100% of pilot restaurants | Audit log + team time log `account_setup`; any engineer involvement logged as an issue | Proves the foundation works without hand-holding; any DB edit is an unsupported workflow |
+| ON-2 | M | **[R]** Login codes delivered on WhatsApp and by email; team invitation and password-reset emails delivered | 100% delivered within 5 min in launch testing (WhatsApp on Android and iPhone; Gmail, Outlook, one Indian ISP mailbox) | Scripted test before launch; delivery status during the pilot | Nobody can work if the code never arrives |
 | ON-3 | I | Elapsed time from `restaurant.created` to first publication | Median ≤ 5 working days; no restaurant > 10 working days | Audit log timestamps | Shows how fast restaurants see value; the 30-day trial starts at first publication (D-05) |
 | ON-4 | I | Team active time to first publication | Median ≤ 4 h for a menu of ≤ 60 items; report minutes per item for larger menus | Team time log until first publication. **D-73 (confirmed):** the four-hour target covers menu entry only; photography (`photo_shoot`, `photo_editing`, `photo_travel`, reported under PH-5/PH-9) and translation (`translation`) are excluded and reported separately; total onboarding effort is also reported | Main input for the setup fee and team capacity planning |
 | ON-5 | I | Owner active time to first publication | Median ≤ 60 min | Owner self-report at exit interview + observed sessions | High owner effort predicts drop-out during onboarding |
@@ -81,29 +86,29 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 |---|---|---|---|---|---|
 | ME-1 | M | No lost edits: every save either persists or shows a clear conflict/error | 0 lost edits in launch testing (including session expiry mid-edit, two editors on one item, network drop) | Scripted test cases before launch; issue tracker during pilot | Lost work destroys trust in the dashboard immediately |
 | ME-2 | M | Published prices match the restaurant's confirmed price list | 100% of items checked before go-live (second person compares public menu to the source the owner confirmed) | Pre-launch checklist per restaurant, signed off in the time log | A wrong price causes counter disputes; this is the highest customer-visible risk |
-| ME-3 | I | Team data-entry time per item (name, category, price, short description) | Median ≤ 2 min/item | Team time log `data_entry` ÷ items created | **Baseline for the AI extraction business case**: AI import (later stage L2) is worth building only if it beats this materially |
-| ME-4 | I | Items needing correction after Owner or Manager review | ≤ 15% of items | Review decisions = `changes_requested` ÷ items reviewed | Measures data-collection quality and how much Owner or Manager attention entry errors consume |
+| ME-3 | I | **[R]** Team data-entry time per item (name, category, price, short description) | Median ≤ 2 min/item | Team time log `data_entry` ÷ items created | Compares menus drafted by the AI menu reader with menus typed by hand |
+| ME-4 | I | **[R]** Items corrected after they were entered or drafted by AI | ≤ 15% of items | Rows corrected in the AI menu reader and items corrected in Menuly's review, ÷ items | Measures data-collection and AI quality |
 | ME-5 | I | Items published with a description | Report per restaurant; no target | Snapshot inspection | Tells us how much content the team must write vs collect, an input to service pricing |
 | ME-6 | I | Data-entry friction issues logged by team | Trend down week over week | Issue tracker label `entry-ux` | Cheap usability fixes before scaling the team |
 
-### 4.3 Owner or Manager review and approval experience
+### 4.3 Menuly's review and the restaurant's confirmation
 
 | ID | Type | Metric | Target | How to measure | Why it matters |
 |---|---|---|---|---|---|
-| RV-1 | M | Every governed field on the public menu has a recorded approval (actor, timestamp, channel) | 100%, checked by the reconciliation script before launch and daily during the pilot | Reconciliation script (§3) | Confirmed principle: nothing unapproved is published; also the restaurant's accountability record for allergen/dietary data |
-| RV-2 | M | Owners or Managers can complete a review on their own phone | In ≥ 4 of the first 5 restaurants, the Owner or Manager completes the observed review task (§7, task T3) without help | Observed sessions | If Owners or Managers cannot approve unaided, the whole content workflow depends on the team |
-| RV-3 | I | Time from review sent to Owner or Manager decision | Median ≤ 2 days; no review > 5 days | Workflow timestamps | Approval latency is the most likely bottleneck in the managed service |
-| RV-4 | I | Owner or Manager active time per review of ~30 items | Median ≤ 15 min | Observed sessions + self-report | Long reviews lead to rubber-stamping or abandonment |
-| RV-5 | I | Approvals made in-app by the Owner or a Manager vs recorded externally by the team (D-12) | ≥ 60% in-app | `approvals.channel` | Shows how much the team depends on WhatsApp approvals and the evidence workload |
-| RV-8 | I | Time from Owner or Manager approval to internal publish | Median ≤ 1 working day | Approval timestamps vs baseline `activated_at` | Approval and publishing are separate (D-13); this measures the team's publish turnaround |
-| RV-6 | I | Reminders needed per review | Median ≤ 1 | Team time log `review_chasing` entries | Measures hidden operational cost of approvals |
-| RV-7 | I | Owner or Manager ease rating for reviewing and approving | Median ≥ 4 on a 1–5 scale | One question at exit interview | Simple, comparable signal across restaurants |
+| RV-1 | M | **[R]** Every governed field on the public menu has a recorded review by Menuly, and every public dietary or allergen detail a recorded confirmation by an Owner or Manager | 100%, checked by the reconciliation script before launch and daily during the pilot | Reconciliation script (§3) | Nothing unreviewed is public; the restaurant answers for allergen and dietary data (D-116, D-117) |
+| RV-2 | M | **[R]** Owners or Managers can edit with one Save and confirm dietary details on their own phone | In ≥ 4 of the first 5 restaurants, the observed task (§7, task T3) is done without help | Observed sessions | If they cannot, the team does all the work |
+| RV-3 | I | **[R]** Time from a restaurant's Save to Menuly's decision | Median ≤ 1 working day | Workflow timestamps | The restaurant now waits for Menuly, not the other way round |
+| RV-4 | I | **[R]** Owner or Manager active time to confirm dietary details of ~30 items | Median ≤ 15 min | Observed sessions + self-report | Long lists lead to confirming without reading |
+| RV-5 | I | **[R]** Changes sent back by Menuly | Report only | Review decisions | Shows where the editing screens are unclear |
+| RV-8 | I | **[R]** Time from Menuly's acceptance to publish | Median ≤ 1 working day | Review timestamps vs baseline `activated_at` | Measures the team's publish turnaround (open question 2) |
+| RV-6 | I | **[R]** Reminders needed per dietary confirmation | Median ≤ 1 | Team time log `review_chasing` entries | Hidden cost of confirmations |
+| RV-7 | I | **[R]** Owner or Manager ease rating for editing and confirming | Median ≥ 4 on a 1–5 scale | One question at exit interview | Simple, comparable signal across restaurants |
 
 ### 4.4 Publishing reliability and version correctness
 
 | ID | Type | Metric | Target | How to measure | Why it matters |
 |---|---|---|---|---|---|
-| PB-1 | M | Unapproved, hidden, archived or draft content appearing publicly | 0 occurrences: automated tests green before launch; daily reconciliation during pilot | Test suite + reconciliation script | Core trust guarantee |
+| PB-1 | M | Unreviewed, unconfirmed (diet, allergens), hidden, archived or draft content appearing publicly | 0 occurrences: automated tests green before launch; daily reconciliation during pilot | Test suite + reconciliation script | Core trust guarantee |
 | PB-2 | M | Cross-tenant exposure (one restaurant's data shown for another host or user) | 0: isolation suite green for 100% of tenant endpoints; host-swap test on public API | Automated tests; manual host-swap test per restaurant at go-live | Severe trust and legal risk |
 | PB-3 | M | Current publication matches database state (approved content + live fields) after the debounce window | 0 unexplained mismatches per daily reconciliation run | Reconciliation script compares current snapshot with what the builder would produce now | Detects silent republish failures that tests do not catch |
 | PB-4 | M | Failed publication leaves the previous version live | Proven in launch testing (forced builder failure, forced schema-validation failure) | Failure drill | A broken publish must never blank the menu |
@@ -112,7 +117,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | PB-7 | I | Publication jobs succeeding on first attempt | ≥ 99% (retries recover the rest; 0 permanently failed) | Job metrics | Early warning of fragile jobs |
 | PB-8 | I | Publication history explains every public change | 100% of sampled public changes trace to a public snapshot with trigger, baseline and actor | Weekly sample of 10 changes | Needed to answer "who changed my menu?" support questions |
 | PB-9 | M | A fast update never exposes drafts or approved-but-unpublished content | 0 occurrences: automated tests (approve a newer revision, then fast-update a price; public governed fields unchanged) + daily reconciliation | Test suite + reconciliation check `fast_update_matches_baseline` | Confirmed requirement D-63 |
-| PB-10 | M | Approval alone never changes the public menu | Proven in launch testing; daily reconciliation | Test + reconciliation | Confirmed requirement D-13 |
+| PB-10 | M | **[R]** Nothing becomes public except by a publish that a Platform Owner or Menuly Admin chose | Proven in launch testing; daily reconciliation | Test + reconciliation | D-42, D-116 (open question 2) |
 
 ### 4.5 QR accessibility and mobile performance
 
@@ -139,11 +144,25 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | UP-5 | I | Reports of an outdated public menu (from owner, staff or customers) | ≤ 1 per restaurant per month | Support log category `menu_outdated` | Direct measure of menu freshness |
 | UP-6 | I | Turnaround when the team makes a change on request | Median ≤ 4 working hours | Support log (request time → audit timestamp) | Sets the service level we can promise |
 
+### 4.6a Ordering, kitchen and bills **[R]**
+
+| ID | Type | Metric | Target | How to measure | Why it matters |
+|---|---|---|---|---|---|
+| OR-1 | M | Orders lost, doubled or shown at the wrong table | 0 in launch testing, internet drops included; 0 known during the pilot | Scripted tests; reconciliation of orders against bills; issue tracker | One lost order costs a restaurant's trust |
+| OR-2 | M | A closed table's order at a "straight to the kitchen" restaurant reaches the kitchen | 0 | Automated test | Fake orders (D-123) |
+| OR-3 | M | Bills with a wrong total, a wrong tax line, or a repeated number | 0: automated tests with the CA's examples; daily check during the pilot | Test suite + reconciliation | Money and tax documents |
+| OR-4 | M | A diner's phone number kept past 30 days after the bill, or used for anything else | 0 | Daily check of the deletion job | D-132 |
+| OR-5 | M | Kitchen tickets lost, or a copy not marked as a copy | 0 in launch testing with the chosen printer | Scripted test: paper out, power off, network off | A lost ticket is a lost order |
+| OR-6 | I | Time from the diner's send to the kitchen screen | Report only until measured | Order timestamps | Shows whether one server is enough (D-140) |
+| OR-7 | I | Orders by phone against orders taken by hand | Report per restaurant | Orders by source | Do diners use it? |
+| OR-8 | I | Bills where the UPI button was used, and staff reports of it failing | Report only | Payment method marked by staff; support log | Decides how strongly to offer the button |
+| OR-9 | I | Items cancelled, with reasons | Report only | Order lines | Wrong orders or misuse |
+
 ### 4.7 Operational effort from the Menuly team
 
 | ID | Type | Metric | Target | How to measure | Why it matters |
 |---|---|---|---|---|---|
-| OP-1 | M | Routine operations possible without an engineer or DB access: onboard, edit, publish, roll back, take menu offline, reset password, remove a staff member | 100%, each covered by a runbook and rehearsed once | Runbook drills before launch | Engineers must not be the operations team; also limits risky direct DB access |
+| OP-1 | M | Routine operations possible without an engineer or DB access: onboard, edit, publish, roll back, take menu offline, reset a login, remove a staff member, close a stuck table | 100%, each covered by a runbook and rehearsed once | Runbook drills before launch | Engineers must not be the operations team; also limits risky direct DB access |
 | OP-2 | I | Ongoing team time per live restaurant after first publication | Median ≤ 1 h per restaurant per week by week 4 | Team time log after go-live | Decides whether the subscription can cover service cost |
 | OP-3 | I | Support contacts per restaurant | ≤ 2 per week by week 3, trending down | Support log | Support load scales linearly with restaurants |
 | OP-4 | I | Engineer interventions (anything needing code, scripts or DB access) | ≤ 1 per restaurant over the pilot; each produces an issue | Issue tracker label `engineer-intervention` | Each one is a missing admin capability or a bug |
@@ -159,7 +178,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | PH-4 | M | Upload validation | Oversize, wrong type, polyglot, decompression-bomb and HEIC test files all handled correctly | Upload test corpus before launch | Security requirement |
 | PH-5 | I | Team editing time per photo | Median ≤ 20 min | Time log `photo_editing` ÷ photos edited | Input to photography package pricing |
 | PH-6 | I | Revision rounds per approved photo | Median ≤ 1 change request | Photo versions per task | Shows editing quality and owner expectations |
-| PH-7 | I | Source received → Owner or Manager approval | Median ≤ 5 working days | Photo task timestamps | Photography is likely the longest onboarding step |
+| PH-7 | I | **[R]** Source received → accepted by Menuly | Median ≤ 5 working days | Photo task timestamps | Photography is likely the longest onboarding step |
 | PH-8 | I | Items live with an original photo, an AI-generated image or the placeholder at first publication | Report per restaurant; no target | Baseline contents and `photo_versions.source` | Tells us how many items still lack an original photo (D-52, D-99) |
 | PH-9 | I | On-site shoot time per item photographed | Report only | Time log `photo_shoot` ÷ items | Input to on-site pricing and travel decisions |
 | PH-10 | I | Owner rating of photos | Median ≥ 4 on a 1–5 scale | Exit interview | Value of the photography service |
@@ -170,8 +189,8 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 
 | Severity | Definition | Examples |
 |---|---|---|
-| S1 — critical | Data exposure, wrong public data at scale, or menu unavailable | Cross-tenant leak, unapproved content public, wrong prices on many items, menu down, data loss |
-| S2 — major | Core workflow blocked for a restaurant, no workaround | Cannot log in, cannot publish, cannot mark items sold out |
+| S1 — critical | Data exposure, wrong public data at scale, or menu unavailable | Cross-tenant leak, unapproved content public, wrong prices on many items, wrong bills, menu down, data loss |
+| S2 — major | Core workflow blocked for a restaurant, no workaround | Cannot log in, cannot publish, cannot mark items sold out, orders do not reach the kitchen, cannot make a bill |
 | S3 — minor | Workflow impaired, workaround exists | Sort order wrong, confusing error message |
 | S4 — cosmetic | Visual or wording issue | Alignment, typo |
 
@@ -196,6 +215,10 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 6. Unknown, mistyped or retired slug → neutral page, no data from another restaurant.
 7. Revoked or expired session mid-edit → user re-authenticates without losing the unsaved form contents or the error is explicit.
 8. Compromised owner account → team can revoke sessions and reset access via admin UI.
+9. Internet off at the restaurant for 2 and for 10 minutes during service → orders wait, send or ask as decided, and none is doubled (D-127).
+10. Kitchen printer off → staff are warned, and the tickets print after it is back.
+11. WhatsApp not available → login by email code works, and the bill stays on screen.
+12. Server down during service → the restaurant goes on with the printed menu and by hand; after a restart, the open tables are still there. After a restore from a backup, up to one hour of orders and bills is missing (D-27), staff compare with their paper, and no bill number is given twice (open question 14).
 
 ## 5. Pilot cadence
 
@@ -216,24 +239,27 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | Wrong prices on a public menu caused by the system | Roll back affected publication; notify owner; root cause before next publish of that restaurant |
 | Public menu availability below 99% in any week | Freeze feature work; fix reliability first |
 | Propagation p95 above 60 s for 2 consecutive days | Investigate before any further deploys |
-| Two or more Owners or Managers unable to approve without help (RV-2 trend) | Stop adding restaurants; fix the review UX first |
+| Two or more Owners or Managers unable to edit or confirm without help (RV-2 trend) | Stop adding restaurants; fix the screens first |
+| A wrong bill or a lost order caused by the system (OR-1, OR-3) | Switch ordering off at that restaurant, go on by hand; fix + regression test before switching it on again |
 
 ## 7. Observed usability session script
 
-Run with the Owner or a Manager (whoever approves for the restaurant) in each of the first 5 restaurants and at least one staff member per restaurant, on **their own phone**, in their language of comfort (dashboards are available in English, Kannada, Hindi and Tamil, D-28; the facilitator may translate verbally for other languages). Record which UI language each participant used. Record success (unaided / with hint / failed), time, and comments. No coaching unless the participant is stuck for 60 s.
+Run with the Owner or a Manager in each of the first 5 restaurants and at least one staff member per restaurant, on **their own phone**, in their language of comfort (dashboards are available in English, Kannada, Hindi and Tamil, D-139; the facilitator may translate verbally for other languages). Record which UI language each participant used. Record success (unaided / with hint / failed), time, and comments. No coaching unless the participant is stuck for 60 s.
 
 | Task | Participant | Success measure |
 |---|---|---|
 | T1 Accept invitation and log in | Owner or Manager | Unaided, ≤ 3 min |
 | T2 Find an item and change its price | Owner or Manager | Unaided, ≤ 1 min; change visible on the public menu |
-| T3 Review a prepared batch of ~10 items, approve 8, request a change on 2 with a comment | Owner or Manager | Unaided; correct decisions recorded |
+| T3 Check the dietary and allergen details of ~10 dishes: confirm 8, correct 2 and save | Owner or Manager | Unaided; correct confirmations recorded |
 | T4 Mark an item sold out, then available again; change one price | Staff | Unaided, ≤ 30 s each |
 | T5 Preview the public menu and find the QR download | Owner or Manager | Unaided, ≤ 2 min |
 | T6 Scan the printed QR at a table and find a named dish | Customer stand-in (staff or friend) | Unaided, ≤ 30 s from scan to dish |
-| T7 Review 5 photo previews: approve 4, request a change on 1 | Owner or Manager | Unaided; correct decisions recorded |
-| T8 Edit a description and choose "Save Changes & Approve"; confirm the public menu is unchanged until the team publishes | Owner or Manager | Unaided; the participant understands that publishing is separate |
+| T7 Add a photo to a dish and save | Owner or Manager | Unaided |
+| T8 Edit a description and press Save | Owner or Manager | Unaided; the participant understands that Menuly checks it first |
+| T9 Open a table, enter an order by hand, cancel one item with a reason, make the bill and mark it paid | Staff | Unaided |
+| T10 Scan a table's QR, order two dishes with a cooking request, call the waiter | Customer stand-in | Unaided |
 
-Exit interview (5 minutes): ease rating (1–5) for updating prices, reviewing content, and the public menu; "What would stop you using this?"; "What did you ask the Menuly team to do for you?"
+Exit interview (5 minutes): ease rating (1–5) for updating prices, reviewing content, and ordering, and the public menu; "What would stop you using this?"; "What did you ask the Menuly team to do for you?"
 
 **Language usage and dish-detail browsing (D-23):** these pilot research questions are answered **through interviews only** — owner and staff are asked which menu languages customers used or asked about, and whether customers open dish details. No language-preference or dish-view analytics are collected in the first pilot. Answers are recorded per restaurant in the review notes, not as metrics.
 
