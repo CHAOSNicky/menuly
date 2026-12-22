@@ -105,3 +105,20 @@ export async function resetTotp(client: ApiClient, id: string, method: Verificat
     }),
   );
 }
+
+export async function getVocabulary(client: ApiClient) {
+  return outcome(await client.GET("/api/admin/vocabulary"));
+}
+
+export async function approveVocabulary(
+  client: ApiClient,
+  locale: "kn" | "hi" | "ta",
+  labels: { kind: string; code: string; seen: string; label: string }[],
+) {
+  return outcome(
+    await client.POST("/api/admin/vocabulary/{locale}/approve", {
+      params: { path: { locale } },
+      body: { labels },
+    }),
+  );
+}

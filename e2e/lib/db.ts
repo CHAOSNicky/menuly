@@ -29,6 +29,7 @@ export function snapshotSeed(): void {
     CREATE TABLE e2e_snap_menu_items AS SELECT * FROM menu_items;
     CREATE TABLE e2e_snap_menu_item_price_entries AS SELECT * FROM menu_item_price_entries;
     CREATE TABLE e2e_snap_menu_item_revisions AS SELECT * FROM menu_item_revisions;
+    CREATE TABLE e2e_snap_vocab_labels AS SELECT * FROM vocab_labels;
   `);
 }
 
@@ -48,6 +49,11 @@ export function resetState(): void {
     ALTER TABLE review_targets ENABLE TRIGGER USER;
     DELETE FROM review_requests;
     DELETE FROM approvals;
+    DELETE FROM translations;
+    DELETE FROM restaurant_language_approvers;
+    UPDATE vocab_labels l SET label = s.label, reviewed_by = s.reviewed_by, reviewed_at = s.reviewed_at
+      FROM e2e_snap_vocab_labels s
+     WHERE s.kind = l.kind AND s.code = l.code AND s.locale = l.locale;
     UPDATE menu_items SET approved_revision_id = NULL;
     DELETE FROM menu_item_revisions;
     DELETE FROM menu_item_price_entries;
@@ -92,6 +98,55 @@ export function resetState(): void {
     UPDATE users u SET password_hash = s.password_hash, ui_locale = 'en', status = 'active'
       FROM e2e_seed s WHERE s.id = u.id;
   `);
+}
+
+// Approves the seeded drafts of these items, as if their English had been approved: a
+// translation is written only for approved English (D-111).
+export function approveEnglish(names: string[]): void {
+  const list = names.map((name) => `'${name.replace(/'/g, "''")}'`).join(", ");
+  psql(`
+    UPDATE menu_item_revisions SET state = 'approved' WHERE state = 'draft' AND name_en IN (${list});
+    UPDATE menu_items i SET approved_revision_id = r.id
+      FROM menu_item_revisions r
+     WHERE r.item_id = i.id AND r.state = 'approved' AND r.name_en IN (${list});
+  `);
+}
+
+// The restaurant of this slug approves the language itself (D-51).
+export function restaurantApproves(slug: string, locale: "kn" | "hi" | "ta"): void {
+  psql(`
+    INSERT INTO restaurant_language_approvers (restaurant_id, locale, approver_kind, set_by)
+      SELECT r.id, '${locale}', 'restaurant', u.id FROM restaurants r, users u
+       WHERE r.slug = '${slug}' AND u.email = 'owner@example.test';
+  `);
+}
+
+// `count` more approved items in the category of the seeded "Chef's Special" (price on
+// request, so they need no price entry), for a sheet of a realistic size.
+export function addApprovedItems(count: number): void {
+  psql(`
+    CREATE TEMP TABLE added AS
+      SELECT gen_random_uuid() AS item_id, g AS n FROM generate_series(1, ${count}) g;
+    INSERT INTO menu_items
+      SELECT (jsonb_populate_record(i, jsonb_build_object('id', a.item_id, 'sort_order', 100 + a.n,
+              'approved_revision_id', NULL))).*
+        FROM added a, menu_items i
+        JOIN menu_item_revisions r ON r.item_id = i.id
+       WHERE r.name_en = 'Chef''s Special';
+    INSERT INTO menu_item_revisions
+      SELECT (jsonb_populate_record(r, jsonb_build_object('id', gen_random_uuid(), 'item_id', a.item_id,
+              'name_en', 'Dish ' || lpad(a.n::text, 3, '0'), 'state', 'approved'))).*
+        FROM added a, menu_item_revisions r
+       WHERE r.name_en = 'Chef''s Special';
+    UPDATE menu_items i SET approved_revision_id = r.id
+      FROM menu_item_revisions r, added a
+     WHERE r.item_id = i.id AND a.item_id = i.id;
+  `);
+}
+
+// The dashboard language of a seeded user; the next reset puts English back.
+export function setUILocale(email: string, locale: "en" | "kn"): void {
+  psql(`UPDATE users SET ui_locale = '${locale}' WHERE email = '${email}';`);
 }
 
 // A second Menuly Admin, with the first one's password and role: a journey in which one

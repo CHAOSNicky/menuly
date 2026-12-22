@@ -193,6 +193,7 @@ describe("create", () => {
       target: { value: "owner@example.test" },
     });
     fireEvent.change(screen.getByLabelText("Owner name"), { target: { value: "Olive Owner" } });
+    await screen.findByRole("option", { name: "Test User" }); // the list loads after the form
     fireEvent.change(screen.getByLabelText("Assigned to"), { target: { value: ME } });
     fireEvent.click(screen.getByRole("button", { name: "Create restaurant" }));
     expect(await screen.findByText("Enter a valid email address.")).toBeDefined();
@@ -300,6 +301,7 @@ describe("restaurant page", () => {
       `/restaurants/${RID}`,
     );
     fireEvent.change(await screen.findByLabelText("Kind"), { target: { value: "demo" } });
+    await screen.findByRole("option", { name: "Other Admin" }); // the list loads after the form
     fireEvent.change(screen.getByLabelText("Assigned to"), { target: { value: OTHER } });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     expect(await screen.findByText("Details saved.")).toBeDefined();

@@ -20,6 +20,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
+	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
 
 // Application errors of the catalog. A category or item that is not the
@@ -315,6 +316,10 @@ func (s *Service) RenameCategory(ctx context.Context, rid, cid uuid.UUID, a Acto
 	newVersion := version
 	err = db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
 		q := store.New(tx)
+		requests, err := content.LockTranslationRequests(ctx, tx, rid, nil, []uuid.UUID{cid})
+		if err != nil {
+			return err
+		}
 		cur, err := s.lockCategory(ctx, q, rid, cid, version)
 		if err != nil {
 			return err
@@ -326,9 +331,18 @@ func (s *Service) RenameCategory(ctx context.Context, rid, cid uuid.UUID, a Acto
 			return fmt.Errorf("rename category: %w", err)
 		}
 		newVersion = version + 1
-		_, err = audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "category.updated", RestaurantID: rid,
-			TargetType: "category", TargetID: cid, Payload: map[string]any{"fields_changed": []string{"name"}}})
-		return err
+		actx := auditCtx(ctx, a)
+		if _, err := audit.Record(actx, tx, audit.Event{Name: "category.updated", RestaurantID: rid,
+			TargetType: "category", TargetID: cid, Payload: map[string]any{"fields_changed": []string{"name"}}}); err != nil {
+			return err
+		}
+		// The new name outdates the translations of the old one (D-111).
+		waiting, err := translation.MarkOutdated(actx, tx, rid, translation.Subject{Type: translation.SubjectCategory, ID: cid},
+			translation.SourceHash(translation.Text{Name: clean}), nil, s.now())
+		if err != nil {
+			return err
+		}
+		return content.SetAsideTranslations(actx, tx, rid, waiting, requests, content.DecisionSourceChanged, s.now())
 	})
 	if err != nil {
 		return 0, err
@@ -431,6 +445,10 @@ func (s *Service) ReorderCategories(ctx context.Context, rid uuid.UUID, a Actor,
 func (s *Service) ArchiveCategory(ctx context.Context, rid, cid uuid.UUID, a Actor, version int32) error {
 	return db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
 		q := store.New(tx)
+		requests, err := content.LockTranslationRequests(ctx, tx, rid, nil, []uuid.UUID{cid})
+		if err != nil {
+			return err
+		}
 		if _, err := s.lockCategory(ctx, q, rid, cid, version); err != nil {
 			return err
 		}
@@ -444,8 +462,15 @@ func (s *Service) ArchiveCategory(ctx context.Context, rid, cid uuid.UUID, a Act
 		if err := q.ArchiveCategory(ctx, store.ArchiveCategoryParams{RestaurantID: rid, ID: cid, Now: ts(s.now())}); err != nil {
 			return fmt.Errorf("archive category: %w", err)
 		}
-		_, err = audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "category.archived", RestaurantID: rid,
-			TargetType: "category", TargetID: cid, Payload: map[string]any{"fields_changed": []string{}}})
-		return err
+		actx := auditCtx(ctx, a)
+		if _, err := audit.Record(actx, tx, audit.Event{Name: "category.archived", RestaurantID: rid,
+			TargetType: "category", TargetID: cid, Payload: map[string]any{"fields_changed": []string{}}}); err != nil {
+			return err
+		}
+		waiting, err := translation.Awaiting(actx, tx, rid, translation.Subject{Type: translation.SubjectCategory, ID: cid})
+		if err != nil {
+			return err
+		}
+		return content.SetAsideTranslations(actx, tx, rid, waiting, requests, content.DecisionItemArchived, s.now())
 	})
 }

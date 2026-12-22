@@ -80,6 +80,9 @@ export function Queue() {
             <li key={r.id} className="review-list-item">
               <Link to={`/restaurants/${r.restaurant_id}/reviews/${r.id}`}>{r.title}</Link>
               <span>{r.restaurant_name}</span>
+              {r.locale ? (
+                <span className="menu-badge">{t(`language.name.${r.locale}`)}</span>
+              ) : null}
               <span className="menu-badge">{t(STATE_LABEL[r.state])}</span>
               <span>{r.assignee_name ?? t("admin.assignee.none")}</span>
               <span>

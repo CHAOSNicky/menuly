@@ -194,7 +194,7 @@ func (q *Queries) ApprovedRevisionsOf(ctx context.Context, arg ApprovedRevisions
 const cancelReviewRow = `-- name: CancelReviewRow :one
 UPDATE review_requests SET state = 'cancelled', closed_at = $1, version = version + 1
 WHERE restaurant_id = $2 AND id = $3
-RETURNING id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count
+RETURNING id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count, locale
 `
 
 type CancelReviewRowParams struct {
@@ -223,6 +223,7 @@ func (q *Queries) CancelReviewRow(ctx context.Context, arg CancelReviewRowParams
 		&i.ChangesRequestedCount,
 		&i.CreatedAt,
 		&i.ArchivedCount,
+		&i.Locale,
 	)
 	return i, err
 }
@@ -280,6 +281,40 @@ func (q *Queries) DecidePendingTargets(ctx context.Context, arg DecidePendingTar
 	return items, nil
 }
 
+const decideTarget = `-- name: DecideTarget :execrows
+UPDATE review_targets
+SET decision = $1, approval_id = $2, comment = $3, decided_at = $4, decided_by = $5
+WHERE restaurant_id = $6 AND review_request_id = $7 AND id = $8 AND decision = 'pending'
+`
+
+type DecideTargetParams struct {
+	Decision        string
+	ApprovalID      uuid.NullUUID
+	Comment         pgtype.Text
+	Now             pgtype.Timestamptz
+	DecidedBy       uuid.NullUUID
+	RestaurantID    uuid.UUID
+	ReviewRequestID uuid.UUID
+	ID              uuid.UUID
+}
+
+func (q *Queries) DecideTarget(ctx context.Context, arg DecideTargetParams) (int64, error) {
+	result, err := q.db.Exec(ctx, decideTarget,
+		arg.Decision,
+		arg.ApprovalID,
+		arg.Comment,
+		arg.Now,
+		arg.DecidedBy,
+		arg.RestaurantID,
+		arg.ReviewRequestID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteReviewTargetsExcept = `-- name: DeleteReviewTargetsExcept :exec
 DELETE FROM review_targets
 WHERE restaurant_id = $1 AND review_request_id = $2 AND NOT (target_id = ANY ($3::uuid[]))
@@ -333,7 +368,7 @@ func (q *Queries) FreezeTargetHashes(ctx context.Context, arg FreezeTargetHashes
 }
 
 const getReviewRow = `-- name: GetReviewRow :one
-SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count FROM review_requests WHERE restaurant_id = $1 AND id = $2
+SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count, locale FROM review_requests WHERE restaurant_id = $1 AND id = $2
 `
 
 type GetReviewRowParams struct {
@@ -361,6 +396,7 @@ func (q *Queries) GetReviewRow(ctx context.Context, arg GetReviewRowParams) (Rev
 		&i.ChangesRequestedCount,
 		&i.CreatedAt,
 		&i.ArchivedCount,
+		&i.Locale,
 	)
 	return i, err
 }
@@ -486,8 +522,8 @@ func (q *Queries) InsertDraft(ctx context.Context, arg InsertDraftParams) (Inser
 
 const insertReview = `-- name: InsertReview :exec
 
-INSERT INTO review_requests (id, restaurant_id, title, created_by, assigned_to, target_count, pending_count)
-VALUES ($1, $2, $3, $4, $5, $6, $6)
+INSERT INTO review_requests (id, restaurant_id, title, created_by, assigned_to, target_count, pending_count, locale)
+VALUES ($1, $2, $3, $4, $5, $6, $6, $7)
 `
 
 type InsertReviewParams struct {
@@ -497,9 +533,11 @@ type InsertReviewParams struct {
 	CreatedBy    uuid.UUID
 	AssignedTo   uuid.NullUUID
 	TargetCount  int32
+	Locale       pgtype.Text
 }
 
 // Review requests (T8 Task 5, design notes 7, 9 and 13).
+// locale is set for a request of one language's translations (D-113).
 func (q *Queries) InsertReview(ctx context.Context, arg InsertReviewParams) error {
 	_, err := q.db.Exec(ctx, insertReview,
 		arg.ID,
@@ -508,6 +546,7 @@ func (q *Queries) InsertReview(ctx context.Context, arg InsertReviewParams) erro
 		arg.CreatedBy,
 		arg.AssignedTo,
 		arg.TargetCount,
+		arg.Locale,
 	)
 	return err
 }
@@ -557,6 +596,67 @@ func (q *Queries) InsertRevisionOffer(ctx context.Context, arg InsertRevisionOff
 		arg.OfferAmountPaise,
 	)
 	return err
+}
+
+const insertTranslationTarget = `-- name: InsertTranslationTarget :exec
+INSERT INTO review_targets (id, restaurant_id, review_request_id, target_type, target_id, target_content_sha256)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertTranslationTargetParams struct {
+	ID                  uuid.UUID
+	RestaurantID        uuid.UUID
+	ReviewRequestID     uuid.UUID
+	TargetType          string
+	TargetID            uuid.UUID
+	TargetContentSha256 []byte
+}
+
+func (q *Queries) InsertTranslationTarget(ctx context.Context, arg InsertTranslationTargetParams) error {
+	_, err := q.db.Exec(ctx, insertTranslationTarget,
+		arg.ID,
+		arg.RestaurantID,
+		arg.ReviewRequestID,
+		arg.TargetType,
+		arg.TargetID,
+		arg.TargetContentSha256,
+	)
+	return err
+}
+
+const itemsOfTargets = `-- name: ItemsOfTargets :many
+SELECT DISTINCT r.item_id
+FROM review_targets t
+JOIN menu_item_revisions r ON r.restaurant_id = t.restaurant_id AND r.id = t.target_id
+WHERE t.restaurant_id = $1 AND t.review_request_id = $2 AND t.target_type = 'item_revision'
+  AND t.id = ANY ($3::uuid[])
+`
+
+type ItemsOfTargetsParams struct {
+	RestaurantID    uuid.UUID
+	ReviewRequestID uuid.UUID
+	TargetIds       []uuid.UUID
+}
+
+// The items of the revisions that these targets of the request name.
+func (q *Queries) ItemsOfTargets(ctx context.Context, arg ItemsOfTargetsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, itemsOfTargets, arg.RestaurantID, arg.ReviewRequestID, arg.TargetIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var item_id uuid.UUID
+		if err := rows.Scan(&item_id); err != nil {
+			return nil, err
+		}
+		items = append(items, item_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listApprovedRevisions = `-- name: ListApprovedRevisions :many
@@ -715,7 +815,7 @@ func (q *Queries) ListOpenDrafts(ctx context.Context, restaurantID uuid.UUID) ([
 }
 
 const listReviewQueue = `-- name: ListReviewQueue :many
-SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count FROM review_requests
+SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count, locale FROM review_requests
 WHERE state = ANY ($1::text[])
   AND ($2::text = ''
        OR ($2::text = 'none' AND assigned_to IS NULL)
@@ -758,6 +858,7 @@ func (q *Queries) ListReviewQueue(ctx context.Context, arg ListReviewQueueParams
 			&i.ChangesRequestedCount,
 			&i.CreatedAt,
 			&i.ArchivedCount,
+			&i.Locale,
 		); err != nil {
 			return nil, err
 		}
@@ -770,7 +871,7 @@ func (q *Queries) ListReviewQueue(ctx context.Context, arg ListReviewQueueParams
 }
 
 const listReviewRows = `-- name: ListReviewRows :many
-SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count FROM review_requests
+SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count, locale FROM review_requests
 WHERE restaurant_id = $1 AND state = ANY ($2::text[])
 ORDER BY coalesce(sent_at, created_at) DESC, id DESC
 LIMIT 100
@@ -808,10 +909,53 @@ func (q *Queries) ListReviewRows(ctx context.Context, arg ListReviewRowsParams) 
 			&i.ChangesRequestedCount,
 			&i.CreatedAt,
 			&i.ArchivedCount,
+			&i.Locale,
 		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockDecisionRequests = `-- name: LockDecisionRequests :many
+SELECT r.id
+FROM review_requests r
+WHERE r.restaurant_id = $1
+  AND (r.id = $2::uuid OR (r.state = 'sent_to_owner' AND EXISTS (
+        SELECT 1 FROM review_targets t
+        JOIN translations v ON v.restaurant_id = t.restaurant_id AND v.id = t.target_id
+        WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id
+          AND t.target_type IN ('item_translation','text_translation') AND t.decision = 'pending'
+          AND v.item_id = ANY ($3::uuid[]))))
+ORDER BY r.id
+FOR UPDATE OF r
+`
+
+type LockDecisionRequestsParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+	Items        []uuid.UUID
+}
+
+// The decided request and the translation requests of the decided items,
+// locked in ID order.
+func (q *Queries) LockDecisionRequests(ctx context.Context, arg LockDecisionRequestsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockDecisionRequests, arg.RestaurantID, arg.ID, arg.Items)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -919,14 +1063,57 @@ func (q *Queries) LockOpenRequestsOf(ctx context.Context, arg LockOpenRequestsOf
 	return items, nil
 }
 
+const lockRequestsOfDecision = `-- name: LockRequestsOfDecision :many
+SELECT r.id
+FROM review_requests r
+WHERE r.restaurant_id = $1 AND r.state = 'sent_to_owner'
+  AND EXISTS (SELECT 1 FROM review_targets t
+              LEFT JOIN translations v ON v.restaurant_id = t.restaurant_id AND v.id = t.target_id
+              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id AND t.decision = 'pending'
+                AND ((t.target_type = 'item_revision' AND t.target_id = $2::uuid)
+                  OR (t.target_type IN ('item_translation','text_translation') AND v.item_id = $3::uuid)))
+ORDER BY r.id
+FOR UPDATE OF r
+`
+
+type LockRequestsOfDecisionParams struct {
+	RestaurantID uuid.UUID
+	RevisionID   uuid.UUID
+	ItemID       uuid.UUID
+}
+
+// What a decision on a revision locks before the item, in one ID order: the
+// sent requests that hold the revision and those that hold a translation of
+// its item.
+func (q *Queries) LockRequestsOfDecision(ctx context.Context, arg LockRequestsOfDecisionParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockRequestsOfDecision, arg.RestaurantID, arg.RevisionID, arg.ItemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockRequestsOfItem = `-- name: LockRequestsOfItem :many
 SELECT r.id
 FROM review_requests r
 WHERE r.restaurant_id = $1 AND r.state = 'sent_to_owner'
   AND EXISTS (SELECT 1 FROM review_targets t
-              JOIN menu_item_revisions v ON v.restaurant_id = t.restaurant_id AND v.id = t.target_id
-              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id
-                AND t.target_type = 'item_revision' AND t.decision = 'pending' AND v.item_id = $2)
+              LEFT JOIN menu_item_revisions v ON t.target_type = 'item_revision' AND v.restaurant_id = t.restaurant_id AND v.id = t.target_id
+              LEFT JOIN translations tr ON t.target_type IN ('item_translation','text_translation') AND tr.restaurant_id = t.restaurant_id AND tr.id = t.target_id
+              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id AND t.decision = 'pending'
+                AND (v.item_id = $2::uuid OR tr.item_id = $2::uuid))
 ORDER BY r.id
 FOR UPDATE OF r
 `
@@ -936,8 +1123,9 @@ type LockRequestsOfItemParams struct {
 	ItemID       uuid.UUID
 }
 
-// The sent review requests that hold a pending target on a revision of the
-// item, locked in ID order: the first locks of an archive (lock order, T8 plan).
+// The sent review requests that hold a pending target on a revision or a
+// translation of the item, locked in ID order: the first locks of an archive
+// (lock order, T8 plan).
 func (q *Queries) LockRequestsOfItem(ctx context.Context, arg LockRequestsOfItemParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, lockRequestsOfItem, arg.RestaurantID, arg.ItemID)
 	if err != nil {
@@ -959,7 +1147,7 @@ func (q *Queries) LockRequestsOfItem(ctx context.Context, arg LockRequestsOfItem
 }
 
 const lockReview = `-- name: LockReview :one
-SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count FROM review_requests WHERE restaurant_id = $1 AND id = $2 FOR UPDATE
+SELECT id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count, locale FROM review_requests WHERE restaurant_id = $1 AND id = $2 FOR UPDATE
 `
 
 type LockReviewParams struct {
@@ -989,6 +1177,7 @@ func (q *Queries) LockReview(ctx context.Context, arg LockReviewParams) (ReviewR
 		&i.ChangesRequestedCount,
 		&i.CreatedAt,
 		&i.ArchivedCount,
+		&i.Locale,
 	)
 	return i, err
 }
@@ -1031,6 +1220,47 @@ func (q *Queries) LockRevisionsForSend(ctx context.Context, arg LockRevisionsFor
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockTranslationRequests = `-- name: LockTranslationRequests :many
+SELECT r.id
+FROM review_requests r
+WHERE r.restaurant_id = $1 AND r.state = 'sent_to_owner'
+  AND EXISTS (SELECT 1 FROM review_targets t
+              JOIN translations v ON v.restaurant_id = t.restaurant_id AND v.id = t.target_id
+              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id
+                AND t.target_type IN ('item_translation','text_translation') AND t.decision = 'pending'
+                AND (v.item_id = ANY ($2::uuid[]) OR v.category_id = ANY ($3::uuid[])))
+ORDER BY r.id
+FOR UPDATE OF r
+`
+
+type LockTranslationRequestsParams struct {
+	RestaurantID uuid.UUID
+	Items        []uuid.UUID
+	Categories   []uuid.UUID
+}
+
+// The sent requests with a pending translation target on these items or
+// categories, locked in ID order.
+func (q *Queries) LockTranslationRequests(ctx context.Context, arg LockTranslationRequestsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockTranslationRequests, arg.RestaurantID, arg.Items, arg.Categories)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1702,7 +1932,7 @@ func (q *Queries) SaveDraft(ctx context.Context, arg SaveDraftParams) (int64, er
 const sendReviewRow = `-- name: SendReviewRow :one
 UPDATE review_requests SET state = 'sent_to_owner', sent_at = $1, version = version + 1
 WHERE restaurant_id = $2 AND id = $3
-RETURNING id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count
+RETURNING id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count, locale
 `
 
 type SendReviewRowParams struct {
@@ -1731,6 +1961,7 @@ func (q *Queries) SendReviewRow(ctx context.Context, arg SendReviewRowParams) (R
 		&i.ChangesRequestedCount,
 		&i.CreatedAt,
 		&i.ArchivedCount,
+		&i.Locale,
 	)
 	return i, err
 }
@@ -1738,10 +1969,13 @@ func (q *Queries) SendReviewRow(ctx context.Context, arg SendReviewRowParams) (R
 const setAsideTargetsOfItem = `-- name: SetAsideTargetsOfItem :many
 UPDATE review_targets t
 SET decision = 'item_archived', decided_at = $1
-FROM review_requests q, menu_item_revisions v
-WHERE t.restaurant_id = $2 AND t.target_type = 'item_revision' AND t.decision = 'pending'
+FROM review_requests q
+WHERE t.restaurant_id = $2 AND t.decision = 'pending'
   AND q.restaurant_id = t.restaurant_id AND q.id = t.review_request_id AND q.state = 'sent_to_owner'
-  AND v.restaurant_id = t.restaurant_id AND v.id = t.target_id AND v.item_id = $3
+  AND ((t.target_type = 'item_revision' AND t.target_id IN (
+          SELECT v.id FROM menu_item_revisions v WHERE v.restaurant_id = $2 AND v.item_id = $3::uuid))
+    OR (t.target_type IN ('item_translation','text_translation') AND t.target_id IN (
+          SELECT tr.id FROM translations tr WHERE tr.restaurant_id = $2 AND tr.item_id = $3::uuid)))
 RETURNING t.review_request_id
 `
 
@@ -1751,10 +1985,54 @@ type SetAsideTargetsOfItemParams struct {
 	ItemID       uuid.UUID
 }
 
-// Sets aside the pending targets of sent requests on revisions of the item
-// (decision item_archived) and returns the request of each.
+// Sets aside the pending targets of sent requests on revisions and translations
+// of the item (decision item_archived) and returns the request of each.
 func (q *Queries) SetAsideTargetsOfItem(ctx context.Context, arg SetAsideTargetsOfItemParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, setAsideTargetsOfItem, arg.Now, arg.RestaurantID, arg.ItemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var review_request_id uuid.UUID
+		if err := rows.Scan(&review_request_id); err != nil {
+			return nil, err
+		}
+		items = append(items, review_request_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const setAsideTranslationTargets = `-- name: SetAsideTranslationTargets :many
+UPDATE review_targets t
+SET decision = $1, decided_at = $2
+FROM review_requests q
+WHERE t.restaurant_id = $3 AND t.target_type IN ('item_translation','text_translation')
+  AND t.target_id = ANY ($4::uuid[]) AND t.decision = 'pending'
+  AND q.restaurant_id = t.restaurant_id AND q.id = t.review_request_id AND q.state = 'sent_to_owner'
+RETURNING t.review_request_id
+`
+
+type SetAsideTranslationTargetsParams struct {
+	Decision     string
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+// Sets aside the pending targets of sent requests on these translations and
+// returns the request of each.
+func (q *Queries) SetAsideTranslationTargets(ctx context.Context, arg SetAsideTranslationTargetsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, setAsideTranslationTargets,
+		arg.Decision,
+		arg.Now,
+		arg.RestaurantID,
+		arg.Ids,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1806,11 +2084,103 @@ func (q *Queries) SupersedeApproved(ctx context.Context, arg SupersedeApprovedPa
 	return items, nil
 }
 
+const translationRequestsOf = `-- name: TranslationRequestsOf :many
+SELECT r.id
+FROM review_requests r
+WHERE r.restaurant_id = $1 AND r.state = 'sent_to_owner'
+  AND EXISTS (SELECT 1 FROM review_targets t
+              JOIN translations v ON v.restaurant_id = t.restaurant_id AND v.id = t.target_id
+              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id
+                AND t.target_type IN ('item_translation','text_translation') AND t.decision = 'pending'
+                AND (v.item_id = ANY ($2::uuid[]) OR v.category_id = ANY ($3::uuid[])))
+ORDER BY r.id
+`
+
+type TranslationRequestsOfParams struct {
+	RestaurantID uuid.UUID
+	Items        []uuid.UUID
+	Categories   []uuid.UUID
+}
+
+// The same, not locked: the check after the subject's lock that a request sent
+// meanwhile was not missed.
+func (q *Queries) TranslationRequestsOf(ctx context.Context, arg TranslationRequestsOfParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, translationRequestsOf, arg.RestaurantID, arg.Items, arg.Categories)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const translationTargets = `-- name: TranslationTargets :many
+SELECT id, target_id, target_type, decision, comment, decided_at, decided_by, target_content_sha256
+FROM review_targets
+WHERE restaurant_id = $1 AND review_request_id = $2 AND target_type IN ('item_translation','text_translation')
+ORDER BY id
+`
+
+type TranslationTargetsParams struct {
+	RestaurantID    uuid.UUID
+	ReviewRequestID uuid.UUID
+}
+
+type TranslationTargetsRow struct {
+	ID                  uuid.UUID
+	TargetID            uuid.UUID
+	TargetType          string
+	Decision            string
+	Comment             pgtype.Text
+	DecidedAt           pgtype.Timestamptz
+	DecidedBy           uuid.NullUUID
+	TargetContentSha256 []byte
+}
+
+func (q *Queries) TranslationTargets(ctx context.Context, arg TranslationTargetsParams) ([]TranslationTargetsRow, error) {
+	rows, err := q.db.Query(ctx, translationTargets, arg.RestaurantID, arg.ReviewRequestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TranslationTargetsRow
+	for rows.Next() {
+		var i TranslationTargetsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TargetID,
+			&i.TargetType,
+			&i.Decision,
+			&i.Comment,
+			&i.DecidedAt,
+			&i.DecidedBy,
+			&i.TargetContentSha256,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateReviewFields = `-- name: UpdateReviewFields :one
 UPDATE review_requests
 SET title = $1, assigned_to = $2, target_count = $3, pending_count = $4, version = version + 1
 WHERE restaurant_id = $5 AND id = $6
-RETURNING id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count
+RETURNING id, restaurant_id, title, state, created_by, assigned_to, sent_at, first_viewed_at, closed_at, version, target_count, pending_count, approved_count, changes_requested_count, created_at, archived_count, locale
 `
 
 type UpdateReviewFieldsParams struct {
@@ -1851,6 +2221,7 @@ func (q *Queries) UpdateReviewFields(ctx context.Context, arg UpdateReviewFields
 		&i.ChangesRequestedCount,
 		&i.CreatedAt,
 		&i.ArchivedCount,
+		&i.Locale,
 	)
 	return i, err
 }

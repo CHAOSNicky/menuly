@@ -599,3 +599,49 @@ describe("review routes", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 });
+
+describe("languages route", () => {
+  const languages = {
+    body: {
+      languages: ["kn", "hi", "ta"].map((locale) => ({
+        locale,
+        approver: "menuly_team",
+        total: 0,
+        approved: 0,
+        outdated: 0,
+        waiting: 0,
+        missing: 0,
+      })),
+    },
+  };
+  const restaurant = {
+    [`GET /api/restaurants/${restA}`]: { body: restaurantBody(restA, "Cafe A") },
+  };
+
+  it("an owner opens it from the start page", async () => {
+    mount(
+      sessionOf({
+        kind: "restaurant",
+        memberships: [membership(restA, "Cafe A", [...OWNER_CAPS, "translation.languages.select"])],
+      }),
+      { ...restaurant, [`GET /api/restaurants/${restA}/languages`]: languages },
+      `/r/${restA}`,
+    );
+    const nav = await screen.findByRole("navigation", { name: "Menu" });
+    fireEvent.click(within(nav).getByRole("link", { name: "Languages" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Languages" })).toBeDefined();
+    expect(await screen.findByRole("combobox", { name: "Who approves Kannada" })).toBeDefined();
+  });
+
+  it("staff have no link and get the no-access screen", async () => {
+    mount(
+      sessionOf({ kind: "restaurant", memberships: [membership(restA, "Cafe A", STAFF_CAPS)] }),
+      restaurant,
+      `/r/${restA}/languages`,
+    );
+    expect(
+      await screen.findByRole("heading", { name: "You are not allowed to open this page" }),
+    ).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Languages" })).toBeNull();
+  });
+});

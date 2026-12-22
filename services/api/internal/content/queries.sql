@@ -151,8 +151,9 @@ VALUES (@id, @restaurant_id, 'item_revision', @target_id, @target_content_sha256
 -- Review requests (T8 Task 5, design notes 7, 9 and 13).
 
 -- name: InsertReview :exec
-INSERT INTO review_requests (id, restaurant_id, title, created_by, assigned_to, target_count, pending_count)
-VALUES (@id, @restaurant_id, @title, @created_by, @assigned_to, @target_count, @target_count);
+-- locale is set for a request of one language's translations (D-113).
+INSERT INTO review_requests (id, restaurant_id, title, created_by, assigned_to, target_count, pending_count, locale)
+VALUES (@id, @restaurant_id, @title, @created_by, @assigned_to, @target_count, @target_count, sqlc.narg(locale));
 
 -- name: GetReviewRow :one
 SELECT * FROM review_requests WHERE restaurant_id = @restaurant_id AND id = @id;
@@ -280,27 +281,32 @@ WHERE restaurant_id = @restaurant_id AND id = @id
 RETURNING state, sent_at, approved_count, changes_requested_count, pending_count, archived_count;
 
 -- name: LockRequestsOfItem :many
--- The sent review requests that hold a pending target on a revision of the
--- item, locked in ID order: the first locks of an archive (lock order, T8 plan).
+-- The sent review requests that hold a pending target on a revision or a
+-- translation of the item, locked in ID order: the first locks of an archive
+-- (lock order, T8 plan).
 SELECT r.id
 FROM review_requests r
 WHERE r.restaurant_id = @restaurant_id AND r.state = 'sent_to_owner'
   AND EXISTS (SELECT 1 FROM review_targets t
-              JOIN menu_item_revisions v ON v.restaurant_id = t.restaurant_id AND v.id = t.target_id
-              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id
-                AND t.target_type = 'item_revision' AND t.decision = 'pending' AND v.item_id = @item_id)
+              LEFT JOIN menu_item_revisions v ON t.target_type = 'item_revision' AND v.restaurant_id = t.restaurant_id AND v.id = t.target_id
+              LEFT JOIN translations tr ON t.target_type IN ('item_translation','text_translation') AND tr.restaurant_id = t.restaurant_id AND tr.id = t.target_id
+              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id AND t.decision = 'pending'
+                AND (v.item_id = @item_id::uuid OR tr.item_id = @item_id::uuid))
 ORDER BY r.id
 FOR UPDATE OF r;
 
 -- name: SetAsideTargetsOfItem :many
--- Sets aside the pending targets of sent requests on revisions of the item
--- (decision item_archived) and returns the request of each.
+-- Sets aside the pending targets of sent requests on revisions and translations
+-- of the item (decision item_archived) and returns the request of each.
 UPDATE review_targets t
 SET decision = 'item_archived', decided_at = @now
-FROM review_requests q, menu_item_revisions v
-WHERE t.restaurant_id = @restaurant_id AND t.target_type = 'item_revision' AND t.decision = 'pending'
+FROM review_requests q
+WHERE t.restaurant_id = @restaurant_id AND t.decision = 'pending'
   AND q.restaurant_id = t.restaurant_id AND q.id = t.review_request_id AND q.state = 'sent_to_owner'
-  AND v.restaurant_id = t.restaurant_id AND v.id = t.target_id AND v.item_id = @item_id
+  AND ((t.target_type = 'item_revision' AND t.target_id IN (
+          SELECT v.id FROM menu_item_revisions v WHERE v.restaurant_id = @restaurant_id AND v.item_id = @item_id::uuid))
+    OR (t.target_type IN ('item_translation','text_translation') AND t.target_id IN (
+          SELECT tr.id FROM translations tr WHERE tr.restaurant_id = @restaurant_id AND tr.item_id = @item_id::uuid)))
 RETURNING t.review_request_id;
 
 -- name: ApplyArchivedTargets :one
@@ -378,3 +384,94 @@ RETURNING sent_at;
 
 -- name: RevisionEditors :one
 SELECT editors FROM menu_item_revisions WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: LockTranslationRequests :many
+-- The sent requests with a pending translation target on these items or
+-- categories, locked in ID order.
+SELECT r.id
+FROM review_requests r
+WHERE r.restaurant_id = @restaurant_id AND r.state = 'sent_to_owner'
+  AND EXISTS (SELECT 1 FROM review_targets t
+              JOIN translations v ON v.restaurant_id = t.restaurant_id AND v.id = t.target_id
+              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id
+                AND t.target_type IN ('item_translation','text_translation') AND t.decision = 'pending'
+                AND (v.item_id = ANY (@items::uuid[]) OR v.category_id = ANY (@categories::uuid[])))
+ORDER BY r.id
+FOR UPDATE OF r;
+
+-- name: TranslationRequestsOf :many
+-- The same, not locked: the check after the subject's lock that a request sent
+-- meanwhile was not missed.
+SELECT r.id
+FROM review_requests r
+WHERE r.restaurant_id = @restaurant_id AND r.state = 'sent_to_owner'
+  AND EXISTS (SELECT 1 FROM review_targets t
+              JOIN translations v ON v.restaurant_id = t.restaurant_id AND v.id = t.target_id
+              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id
+                AND t.target_type IN ('item_translation','text_translation') AND t.decision = 'pending'
+                AND (v.item_id = ANY (@items::uuid[]) OR v.category_id = ANY (@categories::uuid[])))
+ORDER BY r.id;
+
+-- name: LockRequestsOfDecision :many
+-- What a decision on a revision locks before the item, in one ID order: the
+-- sent requests that hold the revision and those that hold a translation of
+-- its item.
+SELECT r.id
+FROM review_requests r
+WHERE r.restaurant_id = @restaurant_id AND r.state = 'sent_to_owner'
+  AND EXISTS (SELECT 1 FROM review_targets t
+              LEFT JOIN translations v ON v.restaurant_id = t.restaurant_id AND v.id = t.target_id
+              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id AND t.decision = 'pending'
+                AND ((t.target_type = 'item_revision' AND t.target_id = @revision_id::uuid)
+                  OR (t.target_type IN ('item_translation','text_translation') AND v.item_id = @item_id::uuid)))
+ORDER BY r.id
+FOR UPDATE OF r;
+
+-- name: ItemsOfTargets :many
+-- The items of the revisions that these targets of the request name.
+SELECT DISTINCT r.item_id
+FROM review_targets t
+JOIN menu_item_revisions r ON r.restaurant_id = t.restaurant_id AND r.id = t.target_id
+WHERE t.restaurant_id = @restaurant_id AND t.review_request_id = @review_request_id AND t.target_type = 'item_revision'
+  AND t.id = ANY (@target_ids::uuid[]);
+
+-- name: LockDecisionRequests :many
+-- The decided request and the translation requests of the decided items,
+-- locked in ID order.
+SELECT r.id
+FROM review_requests r
+WHERE r.restaurant_id = @restaurant_id
+  AND (r.id = @id::uuid OR (r.state = 'sent_to_owner' AND EXISTS (
+        SELECT 1 FROM review_targets t
+        JOIN translations v ON v.restaurant_id = t.restaurant_id AND v.id = t.target_id
+        WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id
+          AND t.target_type IN ('item_translation','text_translation') AND t.decision = 'pending'
+          AND v.item_id = ANY (@items::uuid[]))))
+ORDER BY r.id
+FOR UPDATE OF r;
+
+-- name: SetAsideTranslationTargets :many
+-- Sets aside the pending targets of sent requests on these translations and
+-- returns the request of each.
+UPDATE review_targets t
+SET decision = @decision, decided_at = @now
+FROM review_requests q
+WHERE t.restaurant_id = @restaurant_id AND t.target_type IN ('item_translation','text_translation')
+  AND t.target_id = ANY (@ids::uuid[]) AND t.decision = 'pending'
+  AND q.restaurant_id = t.restaurant_id AND q.id = t.review_request_id AND q.state = 'sent_to_owner'
+RETURNING t.review_request_id;
+
+-- name: InsertTranslationTarget :exec
+INSERT INTO review_targets (id, restaurant_id, review_request_id, target_type, target_id, target_content_sha256)
+VALUES (@id, @restaurant_id, @review_request_id, @target_type, @target_id, @target_content_sha256);
+
+-- name: TranslationTargets :many
+SELECT id, target_id, target_type, decision, comment, decided_at, decided_by, target_content_sha256
+FROM review_targets
+WHERE restaurant_id = @restaurant_id AND review_request_id = @review_request_id AND target_type IN ('item_translation','text_translation')
+ORDER BY id;
+
+-- name: DecideTarget :execrows
+UPDATE review_targets
+SET decision = @decision, approval_id = @approval_id, comment = @comment, decided_at = @now, decided_by = @decided_by
+WHERE restaurant_id = @restaurant_id AND review_request_id = @review_request_id AND id = @id AND decision = 'pending';

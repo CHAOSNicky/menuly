@@ -19,7 +19,12 @@ const (
 	// content (D-103): a link, the restaurant's name and a count.
 	TemplateReviewRequested  = "review_requested"
 	TemplateChangesRequested = "changes_requested"
+	// TemplateTranslationChangesRequested carries no translation and no comment.
+	TemplateTranslationChangesRequested = "translation_changes_requested"
 )
+
+// languageNames are the English names of the translation languages.
+var languageNames = map[string]string{"kn": "Kannada", "hi": "Hindi", "ta": "Tamil"}
 
 // A template file is plain text: the subject on the first line, a blank line,
 // then the body. A {{/* comment */}} is not sent.
@@ -31,7 +36,8 @@ var templates = template.Must(parseTemplates())
 
 func parseTemplates() (*template.Template, error) {
 	root := template.New("").Option("missingkey=error")
-	for _, n := range []string{TemplateInvitation, TemplatePasswordReset, TemplateReviewRequested, TemplateChangesRequested} {
+	for _, n := range []string{TemplateInvitation, TemplatePasswordReset, TemplateReviewRequested, TemplateChangesRequested,
+		TemplateTranslationChangesRequested} {
 		b, err := templateFS.ReadFile("templates/" + n + ".txt")
 		if err != nil {
 			return nil, err
@@ -52,6 +58,8 @@ type templateData struct {
 	// restaurant's display name and the number of items sent.
 	RestaurantName string
 	Count          int
+	// Language is set when what was sent is translations of one language.
+	Language string
 }
 
 func newTemplateData(link string) templateData {
@@ -90,8 +98,14 @@ func Compose(name, to, link string) (Message, error) {
 // ComposeReview builds the message of a review email: the link to the review
 // or the item, the restaurant's display name and the number of items sent.
 func ComposeReview(name, to, link, restaurantName string, count int) (Message, error) {
+	return composeReview(name, to, link, restaurantName, "", count)
+}
+
+// composeReview is ComposeReview for count translations of locale, or for items
+// when locale is empty.
+func composeReview(name, to, link, restaurantName, locale string, count int) (Message, error) {
 	data := newTemplateData(link)
-	data.RestaurantName, data.Count = restaurantName, count
+	data.RestaurantName, data.Count, data.Language = restaurantName, count, languageNames[locale]
 	subject, body, err := render(name, data)
 	return Message{To: to, Subject: subject, Text: body}, err
 }

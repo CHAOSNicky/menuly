@@ -113,7 +113,7 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `membership.role_changed` | A | `from`, `to` | permissions |
 | `membership.removed` | A | `membership_id` | OP-1 |
 | `membership.ownership_transferred` | A (by a Platform Owner or Menuly Admin, D-41, D-101) | `from_user_id`, `to_user_id`, `evidence` (how the restaurant agreed, at most 2000 characters; the former Owner becomes a Manager) | permissions |
-| `email.sent` | A (system, platform) | `template` (`invitation`, `password_reset`, `review_requested`, `changes_requested`), `provider_message_id` (the SMTP Message-ID or the SES message ID) | ON-2 |
+| `email.sent` | A (system, platform) | `template` (`invitation`, `password_reset`, `review_requested`, `changes_requested`, `translation_changes_requested`), `provider_message_id` (the SMTP Message-ID or the SES message ID) | ON-2 |
 | `auth.login_succeeded` | A (platform when internal; for a restaurant user one tenant event per restaurant with an active membership, platform when it has none) | `app`, `session_id_hash` | engagement |
 | `auth.login_failed` | B (with `client_ip`) | `reason` (`bad_password`, `unknown_user`, `throttled`, `disabled`, `wrong_app`, `access_closed`), `email_hash` | security, ON-1 friction |
 | `auth.password_reset_requested` | A for an active user of the dashboard (scoped like `auth.login_succeeded`); otherwise B (with `client_ip`) | `email_hash`; on B also `reason` (`unknown_user`, `wrong_app`, `disabled`, `invited`, `reset_limited`: the account had 3 reset emails in the last hour, D-102, and the line also carries `user_id`) | ON-2 |
@@ -151,7 +151,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 
 ### 4.6 Owner or Manager review and approval
 
-An approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. The screenshot (`evidence_asset_id`) is null until T9, and the note is never in the event.
+An approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. A translation's approval is recorded the same way, with `target_type` `item_translation` or `text_translation`; Menuly's approval of a language the restaurant did not select has `approver_capacity` `menuly_language_approver` (D-51). The screenshot (`evidence_asset_id`) is null until T9, and the note is never in the event.
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
@@ -159,9 +159,9 @@ An approval given by the Platform Owner or Menuly Admin on the restaurant's beha
 | `review_request.sent` | A | `target_count`, `notify_channel` (`email`) | RV-3 start |
 | `review_request.viewed` | A | `first_view` (bool; recorded on the first open by a restaurant user only, so always true), `seconds_since_sent` | RV-3 breakdown (sent → seen → decided) |
 | `review_request.assignee_changed` | A | `from`, `to` (user IDs, null for none) | D-40 |
-| `review.changes_requested` | A | `review_request_id`, `target_type`, `target_id`, `seconds_since_sent` (`review_request_id` and `seconds_since_sent` are null outside a review request; a batch decision of a request records one per target), `on_behalf`, `evidence_method` and `agreed_by_user_id` (null unless decided on the restaurant's behalf) | RV-3, ME-4, PH-6 |
+| `review.changes_requested` | A | `review_request_id`, `target_type` (`item_revision`, `item_translation`, `text_translation`), `target_id`, `seconds_since_sent` (`review_request_id` and `seconds_since_sent` are null outside a review request; a batch decision of a request records one per target), `on_behalf`, `evidence_method` and `agreed_by_user_id` (null unless decided on the restaurant's behalf) | RV-3, ME-4, PH-6 |
 | `approval.recorded` | A | `target_type`, `target_id`, `target_content_sha256`, `approver_user_id`, `approver_capacity`, `channel` (`in_app_save_and_approve`, `in_app_review`, `external_recorded`, `internal_on_behalf`), `approved_at`, `recorded_by_user_id`, `evidence_asset_id`, `approval_id`, `evidence_method`, `agreed_by_user_id` (null without evidence), `review_request_id`, `seconds_since_sent` (null outside a review request) | RV-1, RV-3, RV-5, RV-8 |
-| `review_request.closed` | A | `state` (`completed`, `partially_completed`, or `cancelled` when the team cancels a draft or sent request), `approved_count`, `changes_requested_count`, `pending_count`, `archived_count` (targets set aside because their item was archived), `duration_s` (from the send; null for a request cancelled before it was sent) | RV-3, RV-4 |
+| `review_request.closed` | A | `state` (`completed`, `partially_completed`, or `cancelled` when the team cancels a draft or sent request), `approved_count`, `changes_requested_count`, `pending_count`, `archived_count` (targets set aside: the subject was archived, or its English changed), `duration_s` (from the send; null for a request cancelled before it was sent) | RV-3, RV-4 |
 
 Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in the time log as `review_chasing` (RV-6).
 
@@ -224,8 +224,9 @@ Photography is in the thin release. Must-have events:
 | `service_record.updated` | A | `kind`, `payment_state`, `usage_rights_status`, `agreement_signed` (bool) | D-22 |
 | `founder_exception.recorded` | A | `exception_id`, `rule` (`photo_payment`, `photo_usage_rights`), `approved_by`, `recorded_by` | D-22 |
 | `restaurant.language_approver_changed` | A | `locale`, `from`, `to` (`restaurant`, `menuly_team`) | D-51 |
-| `translation.created` / `translation.state_changed` | A | `locale`, `subject_type`, `origin` (`human`; `ai_draft` later), `from`, `to` | D-17, D-51, D-64 |
-| `translation.marked_outdated` | A (system) | `locale`, `subject_type`, `source_revision_id` | D-17 |
+| `translation.created` / `translation.state_changed` | A | `locale`, `subject_type`, `origin` (`human`; `ai_draft` later), `from` (null for a created one), `to`; never the text | D-17, D-51, D-64 |
+| `vocabulary.label_approved` | A (platform) | `kind`, `code`, `locale`, `text_changed`; never the label | D-114 |
+| `translation.marked_outdated` | A | `locale`, `subject_type`, `source_revision_id` (null for a category name); the actor is whoever changed the English | D-17, D-111 |
 
 Approvals of photo versions use `approval.recorded` (§4.6); public release uses `media.renditions_released` (§4.7). Team editing and shoot time come from the time log (`photo_editing`, `photo_shoot`, `photo_travel`).
 

@@ -199,6 +199,14 @@ type Restaurant struct {
 	TaxDisplay            string
 }
 
+type RestaurantLanguageApprover struct {
+	RestaurantID uuid.UUID
+	Locale       string
+	ApproverKind string
+	SetBy        uuid.UUID
+	SetAt        pgtype.Timestamptz
+}
+
 type RestaurantMembership struct {
 	ID           uuid.UUID
 	RestaurantID uuid.UUID
@@ -251,6 +259,7 @@ type ReviewRequest struct {
 	ChangesRequestedCount int32
 	CreatedAt             pgtype.Timestamptz
 	ArchivedCount         int32
+	Locale                pgtype.Text
 }
 
 type ReviewTarget struct {
@@ -299,6 +308,35 @@ type TotpFactor struct {
 	SecretEncrypted []byte
 	EnrolledAt      pgtype.Timestamptz
 	LastUsedStep    pgtype.Int8
+}
+
+type Translation struct {
+	ID               uuid.UUID
+	RestaurantID     uuid.UUID
+	Locale           string
+	SubjectType      string
+	ItemID           uuid.NullUUID
+	CategoryID       uuid.NullUUID
+	LabelText        pgtype.Text
+	SubjectKey       pgtype.Text
+	SourceRevisionID uuid.NullUUID
+	SourceSha256     []byte
+	Name             pgtype.Text
+	Description      pgtype.Text
+	Ingredients      []string
+	Portion          pgtype.Text
+	Origin           string
+	ContentSha256    []byte
+	State            string
+	Editors          []uuid.UUID
+	ReviewComment    pgtype.Text
+	CheckedBy        uuid.NullUUID
+	CheckedAt        pgtype.Timestamptz
+	SubmittedAt      pgtype.Timestamptz
+	CreatedBy        uuid.UUID
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	Version          int32
 }
 
 type User struct {

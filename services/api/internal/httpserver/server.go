@@ -29,6 +29,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 	tenancystore "github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
+	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
 
 // Timeouts protect the server against slow clients (slowloris) and stuck handlers.
@@ -146,6 +147,8 @@ func APIRoutes(d Deps) (Routes, error) {
 	}
 	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}
 	contentRoutes(routes.App, revisions)
+	translations := &translation.Handlers{Pool: cfg.Pool, Logger: d.Logger}
+	translationRoutes(routes.App, translations)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
@@ -154,6 +157,8 @@ func APIRoutes(d Deps) (Routes, error) {
 	adminCatalogRoutes(routes.Admin, menu)
 	adminContentRoutes(routes.Admin, revisions)
 	reviewQueueRoutes(routes.Admin, revisions)
+	adminTranslationRoutes(routes.Admin, translations)
+	vocabularyRoutes(routes.Admin, translations)
 	adminMemberRoutes(routes.Admin, members)
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
@@ -309,6 +314,11 @@ func adminContentRoutes(rs *authz.Routes, h *content.Handlers) {
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/send", send, http.HandlerFunc(h.SendReview))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/cancel", send, http.HandlerFunc(h.CancelReview))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/decisions", rule(authz.RestaurantsContentApprove), http.HandlerFunc(h.DecideReview))
+	// Requests of translations (D-113): sent from the translation sheet; an
+	// approval given outside the app is recorded on the request.
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/translations/{locale}/review-requests", send, http.HandlerFunc(h.SendTranslations))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/external-approvals", rule(authz.ContentExternalApprovalRecord),
+		http.HandlerFunc(h.ExternalTranslations))
 }
 
 // reviewQueueRoutes declares the review routes that span restaurants (T8): the
@@ -318,6 +328,45 @@ func adminContentRoutes(rs *authz.Routes, h *content.Handlers) {
 func reviewQueueRoutes(rs *authz.Routes, h *content.Handlers) {
 	rs.Handle(http.MethodGet, "/api/admin/review-requests", authz.Rule{Access: authz.Internal, Capability: authz.ContentReview}, http.HandlerFunc(h.ReviewQueue))
 	rs.Handle(http.MethodGet, "/api/admin/review-assignees", authz.Rule{Access: authz.Internal, Capability: authz.ReviewRequestSend}, http.HandlerFunc(h.ReviewAssignees))
+}
+
+// translationRoutes declares the translation endpoints of the restaurant
+// dashboard (T8a): the Owner and Managers select the languages the restaurant
+// approves itself (D-51).
+func translationRoutes(rs *authz.Routes, h *translation.Handlers) {
+	selectLanguages := authz.Rule{Access: authz.Restaurant, Capability: authz.TranslationLanguagesSelect}
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/languages", selectLanguages, http.HandlerFunc(h.Languages))
+	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/languages/{locale}/approver", selectLanguages, http.HandlerFunc(h.SetApprover))
+}
+
+// vocabularyRoutes declares the endpoints of the platform's fixed public words
+// (D-114): no restaurant, Platform Owner only.
+func vocabularyRoutes(rs *authz.Routes, h *translation.Handlers) {
+	manage := authz.Rule{Access: authz.Internal, Capability: authz.PlatformSettingsManage}
+	rs.Handle(http.MethodGet, "/api/admin/vocabulary", manage, http.HandlerFunc(h.ListVocabulary))
+	rs.Handle(http.MethodPost, "/api/admin/vocabulary/{locale}/approve", manage, http.HandlerFunc(h.ApproveVocabularyLabels))
+}
+
+// adminTranslationRoutes declares the translation endpoints of the admin
+// dashboard: the team reads the languages of a restaurant it sees, selects them
+// on its behalf (D-101), and drafts, checks and approves translations (D-51,
+// D-64).
+func adminTranslationRoutes(rs *authz.Routes, h *translation.Handlers) {
+	rule := func(c authz.Capability) authz.Rule {
+		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
+	}
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/languages", rule(authz.RestaurantsAccessAll), http.HandlerFunc(h.Languages))
+	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/languages/{locale}/approver", rule(authz.RestaurantsLanguagesSelect), http.HandlerFunc(h.SetApprover))
+	sheet := "/api/admin/restaurants/{rid}/translations/{locale}"
+	rs.Handle(http.MethodGet, sheet, rule(authz.TranslationReview), http.HandlerFunc(h.Sheet))
+	rs.Handle(http.MethodPut, sheet, rule(authz.TranslationReview), http.HandlerFunc(h.Save))
+	rs.Handle(http.MethodPost, sheet+"/check", rule(authz.TranslationReview), http.HandlerFunc(h.Check))
+	rs.Handle(http.MethodPost, sheet+"/approve", rule(authz.TranslationApproveMenuly), http.HandlerFunc(h.Approve))
+	rs.Handle(http.MethodPost, sheet+"/discard", rule(authz.TranslationReview), http.HandlerFunc(h.Discard))
+	rs.Handle(http.MethodPost, sheet+"/approve-own", rule(authz.RestaurantsOwnEditApprove), http.HandlerFunc(h.ApproveOwn))
+	// The handler also asks for translation.approve_menuly when Menuly approves
+	// the language.
+	rs.Handle(http.MethodPost, sheet+"/confirm", rule(authz.TranslationReview), http.HandlerFunc(h.Confirm))
 }
 
 // adminMemberRoutes declares the member endpoints of the admin dashboard: the

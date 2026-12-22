@@ -82,6 +82,11 @@ export function RestaurantHome() {
               </Link>
             </li>
           ) : null}
+          {held.includes("translation.languages.select") ? (
+            <li>
+              <Link to={`${base}/languages`}>{t("languages.title")}</Link>
+            </li>
+          ) : null}
         </ul>
       </nav>
       <TwoStepLink />

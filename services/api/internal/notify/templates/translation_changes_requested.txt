@@ -1,0 +1,10 @@
+Menuly: changes requested for translations of {{.RestaurantName}}
+
+Hello,
+
+Changes were requested for {{.Count}} {{.Language}} translation{{if ne .Count 1}}s{{end}} you wrote for {{.RestaurantName}}.
+Open the translations to read the comments and correct them:
+
+{{.Link}}
+
+Menuly

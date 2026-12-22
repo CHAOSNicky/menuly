@@ -156,6 +156,22 @@ func InRestaurantTx(ctx context.Context, pool Beginner, scope Scope, fn func(pgx
 	return InTenantTx(ctx, pool, scope, fn)
 }
 
+// InVocabularyTx is InTx for a change to the platform vocabulary by user: it
+// sets app.user_id and app.vocabulary_write for the transaction only. No
+// restaurant and no internal access is set, so the transaction sees no
+// restaurant's data.
+func InVocabularyTx(ctx context.Context, pool Beginner, user uuid.UUID, fn func(pgx.Tx) error) error {
+	if user == uuid.Nil {
+		return ErrEmptyScope
+	}
+	return InTenantTx(ctx, pool, Scope{UserID: user}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.vocabulary_write', 'on', true)`); err != nil {
+			return fmt.Errorf("set app.vocabulary_write: %w", err)
+		}
+		return fn(tx)
+	})
+}
+
 func uuidOrEmpty(id uuid.UUID) string {
 	if id == uuid.Nil {
 		return ""

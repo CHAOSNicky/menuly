@@ -74,6 +74,7 @@ export function ReviewList({
       {load.requests.map((r) => (
         <li key={r.id} className="review-list-item">
           <Link to={reviewPath(r.id)}>{r.title}</Link>
+          {r.locale ? <span className="menu-badge">{t(`language.name.${r.locale}`)}</span> : null}
           <span className="menu-badge">{t(`review.state.${r.state}` as MessageKey)}</span>
           {r.pending_count > 0 ? (
             <span>{t("reviews.list.waiting", { n: String(r.pending_count) })}</span>

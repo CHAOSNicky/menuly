@@ -133,6 +133,20 @@ const builderRoutes = {
 };
 
 describe("review queue", () => {
+  it("queue shows the language", async () => {
+    mount(
+      CAPS,
+      {
+        "GET /api/admin/review-requests": {
+          body: { review_requests: [queueRow({ locale: "ta" })] },
+        },
+      },
+      "/reviews",
+    );
+    const row = (await screen.findByRole("link", { name: "December menu" })).closest("li");
+    expect(within(row as HTMLElement).getByText("Tamil")).toBeDefined();
+  });
+
   it("queue filters by assignee", async () => {
     const seen = mount(
       CAPS,
