@@ -17,6 +17,6 @@ Start with [`STATUS.md`](STATUS.md), the only place that records status, then [`
 | 10 | [AWS infrastructure](10-aws-infrastructure-options.md) | D-95: one EC2 instance with Caddy and PostgreSQL, one S3 bucket, no staging, below ₹4,000/month; estimate, operations, security, validation checklist, residual risks, phase-2 path |
 | 12 | [Prerequisites and launch gates](12-prerequisites-and-launch-gates.md) | Founder actions, stage-specific decisions, launch gates G1–G8 |
 | 13 | [Development workflow and tooling](13-development-workflow-and-tooling.md) | Recommendation for the tooling set up before T4: workflow framework, plugins, repository rules, reviewers, security and CI additions, session protocol without context loss, memory and documents, supply-chain rules, maintenance, setup order |
-| prep | `prep/v1-d95/` | Evidence for gate V1 (AWS Pricing Calculator exports), added when V1 is run |
+| prep | `prep/v1-d95/` | Evidence for gate V1 (AWS Pricing Calculator exports) |
 
 Legend: **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision).

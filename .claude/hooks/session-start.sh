@@ -16,5 +16,5 @@ plan=""
 for f in docs/plans/*.md; do
   if [ -f "$f" ] && { [ -z "$plan" ] || [ "$f" -nt "$plan" ]; }; then plan=$f; fi
 done
-echo "- current state: docs/00-handover.md §0; active plan file: ${plan:-none}"
+echo "- current state: docs/STATUS.md; active plan file: ${plan:-none}"
 echo "- start each phase with /start <step>; end it with /handoff, a push and /clear"

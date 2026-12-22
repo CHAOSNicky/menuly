@@ -481,7 +481,7 @@ Until the DPDP provisions fully replace them, the SPDI Rules treat passwords as 
 
 ## 10. Observability cost estimate (expected pilot usage)
 
-Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light dashboard use, `ap-south-1`. Figures are estimates; **verify in the AWS Pricing Calculator (V1).** The whole bill is in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md) §0.
+Assumptions: 10 pilot restaurants, ~300 menu loads per restaurant per day, light dashboard use, `ap-south-1`. Figures are estimates. The whole bill is in [`10-aws-infrastructure-options.md`](10-aws-infrastructure-options.md) §0; the accepted AWS calculator figure (V1, passed) is ≈ ₹2,380 a month.
 
 | Item | Volume assumption | Approx. monthly (USD) |
 |---|---|---|

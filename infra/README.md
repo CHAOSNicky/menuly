@@ -339,10 +339,10 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
 - If the worker uses libvips through cgo (T9), the release must carry or the
   user data must install the matching library for Amazon Linux 2023 arm64.
 
-## Not verified here
+## Limits of the local checks
 
-- No `tofu apply`, no AWS call, no workflow run.
-- PostgreSQL 17 packaging on Amazon Linux 2023, `postgresql-setup`, and the
-  user data as a whole run only on a real instance (V2).
+- `make infra-check` makes no AWS call. PostgreSQL 17 packaging on Amazon
+  Linux 2023, `postgresql-setup` and the user data as a whole are validated on
+  the real instance in gate V2.
 - Local validation used Terraform with a provider mirror; CI validates with
   OpenTofu `~1.11.0`. The Caddyfile was validated with Caddy v2.11.9.

@@ -178,7 +178,7 @@ Requirements: uploads become draft imports; verbatim source values kept; human r
 
 ### E7 — Photography and media operations — Thin release: **Yes** **[C]** D-66
 
-- FR-7.1 Photography jobs with intake `restaurant_supplied` or `on_site`; both supported in the pilot. An item without an original photo can instead receive an AI-generated image (FR-7.15). **[C]** D-66, D-99
+- FR-7.1 Photography jobs with intake `restaurant_supplied`, `on_site` or `ai_generated`; all supported in the pilot. `ai_generated` is only for an item without an original photo (FR-7.15). **[C]** D-66, D-99
 - FR-7.2 On-site jobs: schedule, location notes, assigned photographer, status.
 - FR-7.3 Per-item photo tasks: `awaiting_source` → `received` → `editing` → `preview_ready` → `client_review` → `approved` | `changes_requested` (→ `editing`); `cancelled`.
 - FR-7.4 Each edit round is a photo version (source asset + edited asset + notes + integrity checklist). All versions retained.

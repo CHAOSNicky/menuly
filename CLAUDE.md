@@ -10,7 +10,7 @@ Menuly gives restaurants a hosted digital menu (public menu at `{slug}.menuly.co
 - No AWS access, no `tofu apply`, `destroy` or `import`, no deploy. Ask before changing `.github/workflows/release.yml` or `deploy.yml`.
 - Commit and push to the session's branch after each task without being asked: only pushed work survives a reclaimed machine. Push only to the branch the cloud session was given, or one the founder names; never to `main`. Never merge. Open a pull request only when the founder asks.
 - Never discard, reset or overwrite uncommitted changes. Never skip, delete or weaken a test, or turn off a check, to make CI pass.
-- A recommendation is not a decision. Ask before resolving an open item. Never change a Confirmed decision. Never invent a figure the documents leave open (for example the subscription price, D-93).
+- A recommendation is not a decision. Ask before resolving an open item. Never change a Confirmed decision. Never invent a figure the documents leave open (for example the setup and photography prices, D-39).
 - Do not start a build step (T4 onward) without the founder's explicit go-ahead.
 
 ## Workflow

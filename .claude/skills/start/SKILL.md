@@ -7,7 +7,7 @@ argument-hint: <step>
 
 Resume step `$ARGUMENTS` from the written state. Read only; change nothing.
 
-1. Read `docs/00-handover.md` §0, the step's row in `docs/06-implementation-plan.md` (skip for `tooling`), and the step's plan file in `docs/plans/` if it exists: its Handoff section and the next open task.
+1. Read `docs/STATUS.md`, `docs/00-handover.md` §0, the step's row in `docs/06-implementation-plan.md` (skip for `tooling`), and the step's plan file in `docs/plans/` if it exists: its Handoff section and the next open task.
 2. Run `git status --short`, `git branch --show-current`, `git log --oneline -5`, and check the CI result of the last pushed commit: `gh api repos/{owner}/{repo}/commits/$(git rev-parse HEAD)/check-runs --jq '.check_runs[]|[.name,.conclusion]|@tsv'`.
 3. Never discard, reset, overwrite or commit existing changes. Report uncommitted work; the founder decides.
 4. Reply in at most ten lines:
