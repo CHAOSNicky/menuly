@@ -372,7 +372,7 @@ Behaviour: an entry shows the English and the proposed text; when a translation 
 
 ### Build-phase end checks
 
-- [ ] `make check` with `MENULY_TEST_DATABASE_URL` (check with `go test -v` that the database tests ran); `make migrate` and `make rlscheck` on a fresh database; every journey on Chromium; record results and anything not run in Progress.
+- [x] `make check` with `MENULY_TEST_DATABASE_URL` (check with `go test -v` that the database tests ran); `make migrate` and `make rlscheck` on a fresh database; every journey on Chromium; record results and anything not run in Progress.
 
 ## Exit check (doc 06 T8a) and evidence
 
@@ -386,7 +386,7 @@ Behaviour: an entry shows the English and the proposed text; when a translation 
 | Category names, custom price labels | `TestCategoryRenameMarksOutdated`, `TestLabelTranslatedOncePerRestaurant` |
 | Restaurant description | Moved to T10, where the description is created (founder, 2026-12-21) |
 | Platform vocabulary translations | `TestApproveVocabulary`; journey `fixed words` |
-| Isolation and permission suites green | `TestTranslationIsolation`, `TestTranslationRequestIsolation`, `TestTranslationRoutesPermissionMatrix`, `TestVocabularyPermission` |
+| Isolation and permission suites green | `TestTranslationIsolation`, `TestTranslationRequestIsolation`, `TestForeignTranslationIsNotFound`, `TestTranslationRoutesPermissionMatrix`, `TestVocabularyPermission` |
 
 ## Progress
 
@@ -404,13 +404,15 @@ Behaviour: an entry shows the English and the proposed text; when a translation 
 | 9. Languages screen | Done: Vitest, `make check`. The browser check runs in the Task 12 journey | `d93aa35` |
 | 10. Translation sheet | Done: Vitest, `make check`. The browser check runs in the Task 12 journey | `4e32a05` |
 | 11. Translation review | Done: Vitest, `make check`. The browser check runs in the Task 12 journey | `255f859` |
-| 12. Journeys and documents | Done: 48 journeys on Chromium (desktop and 360 px, axe), `make check`; layout of the new screens looked at at 360, 768 and 1280 px in English and Kannada | this commit |
+| 12. Journeys and documents | Done: 48 journeys on Chromium (desktop and 360 px, axe), `make check`; layout of the new screens looked at at 360, 768 and 1280 px in English and Kannada | `2ce7ae8` |
+| Build-phase end checks | Done: `make check` with the database; `go test -v` showed 1481 test runs with one skip (`TestSMTPToMailpit`), which then passed against Mailpit; `make migrate` and `make rlscheck` on a fresh database (migrations through 00014, schema OK); 48 journeys on Chromium | `2ce7ae8` |
+| Review and fixes | Done: see Review results. Final run: `make check` with the database and 48 journeys on Chromium | `c2b14c9`, `915f3bf` |
 
 ## Handoff
 
 - **Goal:** T8a translations (doc 06 row T8a).
-- **Status:** build round A done: Task 1 (`ec327fb`), Task 2 (`65d372f`), Task 3 (`1ea5602`). Round B: Tasks 4 to 6 done. Round C: Tasks 7 and 8 done. Round D: Tasks 9 to 11 done. Round E: Task 12 done. The founder approved all remaining T8a work in one session, without questions.
-- **Files changed:** migration `00014_translations.sql`; package `internal/translation` (rules, language selection, handlers, queries, store); `audit/events.go`, `httpserver/server.go`, `openapi.yaml`, `sqlc.yaml`, regenerated stores and `schema.d.ts`; tests in `translation`, `audit`, `authz`, `catalog`; docs 03, 04, 05, 07.
+- **Status:** built and reviewed; all 12 tasks and the review fixes are committed and pushed. Not merged, not deployed; CI has not run.
+- **Files changed:** migration `00014_translations.sql`; package `internal/translation` (rules, language selection, handlers, queries, store); `audit/events.go`, `httpserver/server.go`, `openapi.yaml`, `sqlc.yaml`, regenerated stores and `schema.d.ts`; tests in `translation`, `audit`, `authz`, `catalog`; docs 03, 04, 05, 07. Tasks 5 to 12 add `internal/content` (translation requests), `internal/notify` (review emails), `internal/catalog` (outdated marking), the platform vocabulary, the admin and restaurant screens, `@menuly/approvals`, the English and Kannada strings, `e2e/journeys/translations.spec.ts` and docs 02, 03, 04, 06 and 09.
 - **Decisions made (implementation, within the plan):**
   - An item translation names a `source_revision_id`; the other subjects have none.
   - A draft's name is empty as NULL or 1 to the limit, and an ingredient may be `''` to keep its position; `Complete` treats it as missing.
@@ -420,13 +422,21 @@ Behaviour: an entry shows the English and the proposed text; when a translation 
   - A translation in a state that does not allow the action is 409 `translation_state`. Batch routes answer 204.
   - The sheet's reader is `LoadSheet` (`Sheet` is its type).
   - `translation.Lock` takes a decision's locks before anything is written; `translation.Approve` also reads the current English of its one row (409 `source_changed`).
-- **Questions for the founder:** none.
-- **Commands and tests run:** `make check` with `MENULY_TEST_DATABASE_URL` after Tasks 1 to 4: pass. `make migrate` and `make rlscheck` on a fresh database after Task 1: pass (no migration change since). `go test -race` on `translation`, 15 s fuzz of `FuzzValidate`: pass. Journeys: not run (Task 12). CI: not run (it runs on a pull request).
-- **Review results:** not run; the review phase comes after Task 12.
-- **Open issues and known limits:** the language counts read every subject and open or live translation of the restaurant on each request; not measured.
+- **Questions for the founder** (none blocks the step):
+  - In a restaurant's language the Owner or a Manager has no "Still correct" button: the team confirms and they approve in a request. Should they have it (D-111 can be read either way)?
+  - A new Save over an approved translation records only the saver as editor, as item drafts do, so the author of the carried text could approve it on the restaurant's behalf. Should earlier editors carry over?
+  - Several review requests per language can be open at once. Does D-113 mean one at a time?
+- **Commands and tests run:** `make check` with `MENULY_TEST_DATABASE_URL`: pass. `go test -v`: 1481 runs, one skip, passed separately with Mailpit. `make migrate` and `make rlscheck` on a fresh database: pass. `make e2e` on Chromium: 48 passed. Firefox and WebKit journeys, `make security-check`, `make go-vuln`, `make infra-check` and CI: not run (CI runs on a pull request).
+- **Review results:** `security-reviewer`, `spec-reviewer` and `/code-review high` over `9facad1..2ce7ae8`. No tenant isolation, RLS or capability defect on routes. Fixed, each with a test that failed first: a malformed translation body answered 500 and logged body text; a batch was validated entry by entry before the 300 limit; the person who agreed outside the app was checked for `content.approve` only; drafts written for earlier English blocked bulk check and could not be saved again; an outdated translation whose English lost a field could not be saved; a refused "Still correct" and a refused send were not shown; send for an unknown language answered 409; a removed subject's heading was tagged English. Test gaps and document drift (docs 02, 03, 04, 09) are fixed. The fixes had no second review. claude-security: not listed for T8a (doc 13 §6.6).
+- **Open issues and known limits:**
+  - After a switch back to the T8 release and forward again, a pending translation of an archived item is not set aside: "Approve all" answers not found until the team cancels and resends that request.
+  - An outside approval records every waiting translation; a partial one cannot be recorded.
+  - The browser's back button does not ask before unsaved translation text is left.
+  - A closed translation request shows the current English, not the English it was approved against.
+  - The language counts and batch approval (up to 300 rows) are not measured.
 - **Traps found:**
   - No Docker in the cloud container: `pg_ctlcluster 16 main start`, create a local superuser role and set `MENULY_TEST_DATABASE_URL`; without it the database tests are skipped. A restarted container stops the cluster.
   - `translations.submitted_at` cannot be cleared (Task 6 Send: `COALESCE`).
   - `translations_reopen_on_cancel` moves waiting translations back when a request is cancelled, so Task 6 `CancelReview` moves them itself before it updates the request.
 - **Lessons:** none.
-- **Next action:** build Task 5 (Sonnet 5.6, `high`), round B, with superpowers:executing-plans, after the founder's go.
+- **Next action:** the founder opens or asks for the pull request; CI runs there; after the merge and deploy, the next step (T9) starts with `/start T9`.
