@@ -16,7 +16,7 @@ const activeApprover = `-- name: ActiveApprover :one
 SELECT EXISTS (
   SELECT 1 FROM restaurant_memberships m
   JOIN users u ON u.id = m.user_id
-  JOIN role_capabilities rc ON rc.role_id = m.role_id
+  JOIN member_capabilities rc ON rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
   WHERE m.restaurant_id = $1 AND m.user_id = $2 AND m.status = 'active'
     AND u.status = 'active' AND rc.capability = $3::text
 )::boolean AS approver
@@ -40,7 +40,7 @@ func (q *Queries) ActiveApprover(ctx context.Context, arg ActiveApproverParams) 
 const activeApprovers = `-- name: ActiveApprovers :many
 SELECT DISTINCT m.user_id FROM restaurant_memberships m
 JOIN users u ON u.id = m.user_id
-JOIN role_capabilities rc ON rc.role_id = m.role_id
+JOIN member_capabilities rc ON rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
 WHERE m.restaurant_id = $1 AND m.status = 'active' AND u.status = 'active'
   AND rc.capability = $2::text
 ORDER BY m.user_id
@@ -508,7 +508,8 @@ SELECT m.id, m.user_id, u.email,
        (CASE WHEN m.status = 'invited' THEN coalesce(m.invited_name, u.email::text) ELSE u.full_name END)::text AS full_name,
        ro.key AS role, m.is_owner, m.status, m.version, m.created_at,
        (m.status = 'active' AND u.status = 'active' AND EXISTS (
-          SELECT 1 FROM role_capabilities rc WHERE rc.role_id = m.role_id AND rc.capability = $1::text))::boolean AS can_approve
+          SELECT 1 FROM member_capabilities rc WHERE rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
+            AND rc.capability = $1::text))::boolean AS can_approve
 FROM restaurant_memberships m
 JOIN users u ON u.id = m.user_id
 JOIN roles ro ON ro.id = m.role_id
@@ -662,6 +663,18 @@ func (q *Queries) LockInviteEmail(ctx context.Context, key string) error {
 	return err
 }
 
+const lockRestaurant = `-- name: LockRestaurant :one
+SELECT id FROM restaurants WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// The restaurant row, locked first by a change that two people could make at once.
+func (q *Queries) LockRestaurant(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockRestaurant, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const lockRestaurantMembers = `-- name: LockRestaurantMembers :exec
 SELECT pg_advisory_xact_lock(hashtextextended('members:' || ($1::uuid)::text, 0))
 `
@@ -735,7 +748,7 @@ func (q *Queries) MemberByUser(ctx context.Context, arg MemberByUserParams) (Mem
 }
 
 const menuSettingsForUpdate = `-- name: MenuSettingsForUpdate :one
-SELECT tax_display, unavailable_default, version FROM restaurants WHERE id = $1 FOR UPDATE
+SELECT tax_display, unavailable_default, version FROM restaurants WHERE id = $1 FOR NO KEY UPDATE
 `
 
 type MenuSettingsForUpdateRow struct {
@@ -1070,6 +1083,36 @@ func (q *Queries) RestaurantRoleID(ctx context.Context, key string) (uuid.UUID, 
 	return id, err
 }
 
+const roleSwitchSettings = `-- name: RoleSwitchSettings :many
+SELECT switch_key, is_on FROM restaurant_role_switches WHERE restaurant_id = $1
+`
+
+type RoleSwitchSettingsRow struct {
+	SwitchKey string
+	IsOn      bool
+}
+
+// The restaurant's stored switches; a switch without a row has its default.
+func (q *Queries) RoleSwitchSettings(ctx context.Context, restaurantID uuid.UUID) ([]RoleSwitchSettingsRow, error) {
+	rows, err := q.db.Query(ctx, roleSwitchSettings, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RoleSwitchSettingsRow
+	for rows.Next() {
+		var i RoleSwitchSettingsRow
+		if err := rows.Scan(&i.SwitchKey, &i.IsOn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setMemberRole = `-- name: SetMemberRole :execrows
 UPDATE restaurant_memberships
 SET role_id = $1, version = version + 1, updated_at = $2
@@ -1098,6 +1141,32 @@ func (q *Queries) SetMemberRole(ctx context.Context, arg SetMemberRoleParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setRoleSwitch = `-- name: SetRoleSwitch :exec
+INSERT INTO restaurant_role_switches (restaurant_id, switch_key, is_on, changed_by, changed_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (restaurant_id, switch_key)
+DO UPDATE SET is_on = EXCLUDED.is_on, changed_by = EXCLUDED.changed_by, changed_at = EXCLUDED.changed_at
+`
+
+type SetRoleSwitchParams struct {
+	RestaurantID uuid.UUID
+	SwitchKey    string
+	IsOn         bool
+	ChangedBy    uuid.UUID
+	ChangedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) SetRoleSwitch(ctx context.Context, arg SetRoleSwitchParams) error {
+	_, err := q.db.Exec(ctx, setRoleSwitch,
+		arg.RestaurantID,
+		arg.SwitchKey,
+		arg.IsOn,
+		arg.ChangedBy,
+		arg.ChangedAt,
+	)
+	return err
 }
 
 const setTaxDisplay = `-- name: SetTaxDisplay :exec

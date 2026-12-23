@@ -65,14 +65,14 @@ UPDATE users SET password_hash = @password_hash, updated_at = @now WHERE id = @i
 
 -- name: ActiveMemberships :many
 -- The user's active memberships, read through restaurant_memberships.self_read
--- and restaurants.member_read (app.user_id set), with the role's stored
--- capabilities.
+-- and restaurants.member_read (app.user_id set), with the capabilities of the
+-- role that the restaurant's switches leave on.
 SELECT m.restaurant_id, r.display_name, r.dashboard_access, ro.key AS role,
        coalesce(array_agg(rc.capability ORDER BY rc.capability) FILTER (WHERE rc.capability IS NOT NULL), '{}')::text[] AS capabilities
 FROM restaurant_memberships m
 JOIN restaurants r ON r.id = m.restaurant_id
 JOIN roles ro ON ro.id = m.role_id
-LEFT JOIN role_capabilities rc ON rc.role_id = ro.id
+LEFT JOIN member_capabilities rc ON rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
 WHERE m.user_id = @user_id AND m.status = 'active'
 GROUP BY m.restaurant_id, r.display_name, r.dashboard_access, ro.key
 ORDER BY r.display_name, m.restaurant_id;

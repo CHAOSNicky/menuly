@@ -35,6 +35,8 @@ func TestRegisteredEvents(t *testing.T) {
 		"user.invited":                     ClassAudit,
 		"user.invitation_accepted":         ClassAudit,
 		"membership.role_changed":          ClassAudit,
+		"restaurant.role_switch_changed":   ClassAudit,
+		"change_request.recorded":          ClassAudit,
 		"membership.removed":               ClassAudit,
 		"membership.ownership_transferred": ClassAudit,
 		// T5 Task 13 (doc 09 §4.4)
@@ -71,8 +73,12 @@ func TestRegisteredEvents(t *testing.T) {
 		// T8 Task 3 (doc 09 §4.5, §4.6)
 		"revision.state_changed":   ClassAudit,
 		"approval.recorded":        ClassAudit,
+		"item.dietary_confirmed":   ClassAudit,
 		"review.changes_requested": ClassAudit,
 		// T8 Task 5 (doc 09 §4.6)
+		"onboarding.sent":                 ClassAudit,
+		"onboarding.approved":             ClassAudit,
+		"onboarding.changes_requested":    ClassAudit,
 		"review_request.created":          ClassAudit,
 		"review_request.sent":             ClassAudit,
 		"review_request.viewed":           ClassAudit,
@@ -83,8 +89,8 @@ func TestRegisteredEvents(t *testing.T) {
 		"item.availability_updated":              ClassAudit,
 		"restaurant.tax_display_changed":         ClassAudit,
 		"restaurant.unavailable_default_changed": ClassAudit,
-		// T8a Task 3 (doc 09 §4.9)
-		"restaurant.language_approver_changed": ClassAudit,
+		// D-120 (doc 09 §4.9)
+		"restaurant.languages_changed": ClassAudit,
 		// T8a Task 4 (doc 09 §4.9)
 		"translation.created":       ClassAudit,
 		"translation.state_changed": ClassAudit,

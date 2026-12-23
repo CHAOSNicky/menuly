@@ -1,0 +1,15 @@
+Menuly: {{.RestaurantName}} में बदलाव
+
+नमस्ते,
+
+Menuly टीम ने {{.RestaurantName}} के लिए ये बदलाव किए हैं:
+{{range .Changes}}
+- {{if .Name}}{{.Name}}: {{if eq .Kind "text"}}लिखा हुआ बदला{{else if eq .Kind "price"}}कीमत बदली{{else if eq .Kind "availability"}}उपलब्धता बदली{{else if eq .Kind "structure"}}जोड़ा, हटाया या आगे-पीछे किया{{else if eq .Kind "visibility"}}दिखाया या छिपाया{{else if eq .Kind "settings"}}सेटिंग बदलीं{{else if eq .Kind "translation"}}अनुवाद बदला{{else if eq .Kind "languages"}}भाषाएँ बदलीं{{else if eq .Kind "dietary"}}आहार और एलर्जी की जानकारी की पुष्टि हुई{{end}}{{else}}{{if eq .Kind "text"}}मेनू का लिखा हुआ बदला{{else if eq .Kind "price"}}कीमतें बदलीं{{else if eq .Kind "availability"}}उपलब्धता बदली{{else if eq .Kind "structure"}}मेनू का क्रम बदला{{else if eq .Kind "visibility"}}कुछ दिखाया या छिपाया गया{{else if eq .Kind "settings"}}मेनू की सेटिंग बदलीं{{else if eq .Kind "translation"}}एक अनुवाद बदला{{else if eq .Kind "languages"}}मेनू की भाषाएँ बदलीं{{else if eq .Kind "dietary"}}आहार और एलर्जी की जानकारी की पुष्टि हुई{{end}}{{end}}{{end}}
+{{if .More}}
+और {{.More}} अन्य
+{{end}}
+किसने कहा और क्या बदला, अपने डैशबोर्ड में देखें:
+
+{{.Link}}
+
+Menuly

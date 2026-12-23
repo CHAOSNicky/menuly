@@ -12,8 +12,8 @@ type SystemRole struct {
 	Capabilities []Capability
 }
 
-// restaurantFull is the full restaurant access of Owner and Manager, which are
-// the same set by D-41 (every row of doc 04 §6.2; "Publish" is internal only).
+// restaurantFull is what a Manager holds: every row of doc 04 §6.2 but the role
+// switches, which the Owner alone holds (D-41, D-115).
 var restaurantFull = []Capability{
 	DashboardView,
 	CatalogAvailabilityUpdate,
@@ -43,7 +43,7 @@ var restaurantFull = []Capability{
 
 // menulyAdmin is the Menuly Admin column of doc 04 §6.1: every fast update and
 // every change an Owner or Manager can make to a restaurant's details, as
-// separate internal capabilities (D-101), and approvals on a restaurant's behalf with evidence (D-101).
+// separate internal capabilities (D-101). No internal role approves for a restaurant (D-143, D-144).
 // The platform settings cell ("Templates, vocabularies, plans, platform settings") is a
 // recommendation (R) and is not granted; Platform Owner holds it.
 var menulyAdmin = []Capability{
@@ -67,6 +67,7 @@ var menulyAdmin = []Capability{
 	RestaurantsBrandingApprove,
 	RestaurantsPhotosApprove,
 	RestaurantsDietaryAttributesSet,
+	RestaurantsChangeRequestsRecord,
 	PhotographyJobWork,
 	PhotographyVersionUpload,
 	ContentReview,
@@ -88,7 +89,9 @@ var menulyAdmin = []Capability{
 // SystemRoles are the seven roles seeded by the migration command (doc 04 §6).
 // Each role has its own capability slice.
 var SystemRoles = []SystemRole{
-	{Key: "owner", Name: "Owner", Scope: ScopeRestaurant, Capabilities: slices.Clone(restaurantFull)},
+	{Key: "owner", Name: "Owner", Scope: ScopeRestaurant, Capabilities: slices.Concat([]Capability{
+		RoleSwitchesManage,
+	}, restaurantFull)},
 	{Key: "manager", Name: "Manager", Scope: ScopeRestaurant, Capabilities: slices.Clone(restaurantFull)},
 	{Key: "staff", Name: "Staff", Scope: ScopeRestaurant, Capabilities: []Capability{
 		DashboardView,
@@ -103,6 +106,7 @@ var SystemRoles = []SystemRole{
 		AuthTOTPReset,
 		PlatformSettingsManage,
 		RestaurantsOwnEditApprove,
+		RestaurantsRoleSwitchesManage,
 	}, menulyAdmin)},
 	{Key: "menuly_admin", Name: "Menuly Admin", Scope: ScopeInternal, Capabilities: slices.Clone(menulyAdmin)},
 	{Key: "photographer", Name: "Photographer", Scope: ScopeInternal, Capabilities: []Capability{
@@ -113,6 +117,7 @@ var SystemRoles = []SystemRole{
 		RestaurantsAccessAll,
 		RestaurantsPriceUpdate,
 		RestaurantsAvailabilityUpdate,
+		RestaurantsChangeRequestsRecord,
 		BillingRecordsView,
 		AuditView,
 	}},

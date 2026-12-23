@@ -1,0 +1,4 @@
+{
+  // Vendored as published (the UPI test page): it exports more than the page uses.
+  "ignore": ["static/site/upi-test/qrcode.js"],
+}

@@ -21,6 +21,8 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/catalog"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
 
@@ -36,9 +38,16 @@ func (f *rvFx) dish() uuid.UUID {
 	return id
 }
 
-// draftTr saves a translation of s in locale by f.admin, over open when given.
+// team is f.admin as a member of the Menuly team who prepares menus.
+func (f *rvFx) team() teamchange.Actor {
+	return teamchange.Actor{UserID: f.admin, Internal: true, HoldsDraft: true}
+}
+
+// draftTr saves a translation of s in locale by f.admin, over open when given,
+// in a language the menu shows.
 func (f *rvFx) draftTr(locale string, s translation.Subject, open *translation.Translation) translation.Translation {
 	f.t.Helper()
+	f.exec(`UPDATE restaurants SET enabled_locales = array_append(enabled_locales, $2) WHERE id = $1 AND NOT $2 = ANY (enabled_locales)`, f.a, locale)
 	var out translation.Translation
 	err := f.as(f.admin, true, func(ctx context.Context, tx pgx.Tx) error {
 		_, hash, _, err := translation.Source(ctx, tx, f.a, s, false)
@@ -49,7 +58,7 @@ func (f *rvFx) draftTr(locale string, s translation.Subject, open *translation.T
 		if open != nil {
 			in.OpenID, in.Version = &open.ID, open.Version
 		}
-		out, err = translation.Save(ctx, tx, f.a, f.admin, in, t0)
+		out, err = translation.Save(ctx, tx, f.a, f.team(), in, t0)
 		return err
 	})
 	if err != nil {
@@ -62,7 +71,7 @@ func (f *rvFx) checkedTr(locale string, s translation.Subject) translation.Trans
 	f.t.Helper()
 	out := f.draftTr(locale, s, nil)
 	err := f.as(f.admin, true, func(ctx context.Context, tx pgx.Tx) error {
-		return translation.Check(ctx, tx, f.a, f.admin, locale, []translation.Seen{{ID: out.ID, SHA256: out.ContentSHA256}}, t0)
+		return translation.Check(ctx, tx, f.a, f.team(), locale, []translation.Seen{{ID: out.ID, SHA256: out.ContentSHA256}}, t0)
 	})
 	if err != nil {
 		f.t.Fatalf("check: %v", err)
@@ -70,44 +79,45 @@ func (f *rvFx) checkedTr(locale string, s translation.Subject) translation.Trans
 	return out
 }
 
-// selects has the restaurant approve locale itself.
-func (f *rvFx) selects(locale, from, to string) error {
-	return f.as(f.owner, false, func(ctx context.Context, tx pgx.Tx) error {
-		return translation.SetApprover(ctx, tx, f.a, f.owner, locale, from, to, t0)
-	})
-}
-
-func (f *rvFx) mustSelect(locales ...string) {
-	f.t.Helper()
-	for _, l := range locales {
-		if err := f.selects(l, translation.ApproverMenuly, translation.ApproverRestaurant); err != nil {
-			f.t.Fatal(err)
+// sendTr sends checked translations of locale in a request of their own, as
+// the release before the onboarding approval did; such requests can still be
+// decided.
+func (f *rvFx) sendTr(locale string, list ...uuid.UUID) (uuid.UUID, error) {
+	request := uuid.New()
+	err := f.as(f.admin, true, func(ctx context.Context, tx pgx.Tx) error {
+		sent, err := translation.Send(ctx, tx, f.a, locale, list, t0)
+		if err != nil {
+			return err
 		}
-	}
-}
-
-func (f *rvFx) sendTr(locale string, ids ...uuid.UUID) (content.ReviewRequest, []uuid.UUID, error) {
-	var out content.ReviewRequest
-	var to []uuid.UUID
-	err := f.as(f.admin, true, func(ctx context.Context, tx pgx.Tx) (err error) {
-		out, to, err = content.SendTranslations(ctx, tx, f.a, f.admin, locale, "Kannada", nil, ids, t0)
+		if _, err := tx.Exec(ctx, `INSERT INTO review_requests (id, restaurant_id, title, created_by, target_count, pending_count, locale)
+			VALUES ($1, $2, 'Kannada', $3, $4, $4, $5)`, request, f.a, f.admin, len(list), locale); err != nil {
+			return err
+		}
+		for _, id := range list {
+			hash := sent[id].SHA256
+			if _, err := tx.Exec(ctx, `INSERT INTO review_targets (id, restaurant_id, review_request_id, target_type, target_id, target_content_sha256)
+				VALUES ($1, $2, $3, $4, $5, $6)`, uuid.New(), f.a, request, sent[id].TargetType, id, hash[:]); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, `UPDATE review_requests SET state = 'sent_to_owner', sent_at = $2, version = version + 1 WHERE id = $1`, request, t0)
 		return err
 	})
-	return out, to, err
+	return request, err
 }
 
-// sent sends checked translations of locale, which the restaurant approves.
+// sent is sendTr, which must succeed.
 func (f *rvFx) sent(locale string, trs ...translation.Translation) uuid.UUID {
 	f.t.Helper()
-	var ids []uuid.UUID
+	var list []uuid.UUID
 	for _, tr := range trs {
-		ids = append(ids, tr.ID)
+		list = append(list, tr.ID)
 	}
-	r, _, err := f.sendTr(locale, ids...)
+	request, err := f.sendTr(locale, list...)
 	if err != nil {
 		f.t.Fatalf("send: %v", err)
 	}
-	return r.ID
+	return request
 }
 
 func (f *rvFx) decision(request uuid.UUID, tr translation.Translation, decision, comment string) content.Decision {
@@ -151,89 +161,31 @@ func wantAppCode(t *testing.T, what string, err error, code string) {
 	}
 }
 
-func (f *rvFx) external(request, recorder, approver uuid.UUID, ev *content.Evidence, ds ...content.Decision) error {
-	return f.as(recorder, true, func(ctx context.Context, tx pgx.Tx) error {
-		return content.RecordExternalTranslations(ctx, tx, f.a, request, approver, recorder, *ev, ds, t0.Add(time.Hour))
-	})
-}
-
-// rename changes the item's English by the Owner's Save Changes & Approve.
+// rename changes the item's English by the Owner's Save.
 func (f *rvFx) rename(item uuid.UUID, name string) error {
 	ctx := audit.WithActor(context.Background(), audit.Actor{Kind: "restaurant", UserID: f.owner})
-	_, _, err := (&catalog.Service{Pool: f.d.Pools.Tenant}).SaveAndApprove(ctx, f.a, item, catalog.Actor{UserID: f.owner},
-		catalog.DraftInput{Content: content.ItemContent{NameEN: name}}, catalog.Approval{Capacity: content.CapacityRestaurantApprover, HasDietary: true})
-	return err
-}
-
-func TestSendTranslations(t *testing.T) {
-	f := newRvFx(t)
-	f.mustSelect("kn")
-	a := f.checkedTr("kn", itemSubject(f.dish()))
-	b := f.checkedTr("kn", translation.Subject{Type: translation.SubjectCategory, ID: f.catOf[f.a]})
-
-	req, to, err := f.sendTr("kn", a.ID, b.ID)
+	// On the pool, as a test calls this from a goroutine.
+	var approved *uuid.UUID
+	err := db.InRestaurantTx(ctx, f.d.Pools.Tenant, db.Scope{RestaurantID: f.a, UserID: f.owner}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT approved_revision_id FROM menu_items WHERE id = $1`, item).Scan(&approved)
+	})
 	if err != nil {
-		t.Fatal(err)
+		return err
 	}
-	if req.State != content.ReviewSent || req.Locale == nil || *req.Locale != "kn" || req.TargetCount != 2 || req.PendingCount != 2 {
-		t.Errorf("request %+v", req)
-	}
-	for _, id := range []uuid.UUID{a.ID, b.ID} {
-		if got := f.trState(id); got != translation.StateAwaitingApproval {
-			t.Errorf("state %s", got)
-		}
-	}
-	for tr, typ := range map[*translation.Translation]string{&a: "item_translation", &b: "text_translation"} {
-		row := f.targetRow(req.ID, tr.ID)
-		if row.TargetType != typ || !slices.Equal(row.Hash, tr.ContentSHA256[:]) || row.Decision != "pending" {
-			t.Errorf("target %+v", row)
-		}
-	}
-	slices.SortFunc(to, func(x, y uuid.UUID) int { return slices.Compare(x[:], y[:]) })
-	want := []uuid.UUID{f.owner, f.manager}
-	slices.SortFunc(want, func(x, y uuid.UUID) int { return slices.Compare(x[:], y[:]) })
-	if !slices.Equal(to, want) {
-		t.Errorf("emailed %v, want the Owner and the Manager", to)
-	}
-}
-
-func TestSendMenulyLanguageRefused(t *testing.T) {
-	f := newRvFx(t)
-	a := f.checkedTr("kn", itemSubject(f.dish()))
-	_, _, err := f.sendTr("kn", a.ID)
-	wantAppCode(t, "a language Menuly approves", err, "language_not_restaurant")
-	_, _, err = f.sendTr("xx", a.ID)
-	wantAppCode(t, "a language there is not", err, "not_found")
-}
-
-func TestSendUncheckedRefused(t *testing.T) {
-	f := newRvFx(t)
-	f.mustSelect("kn")
-	draft := f.draftTr("kn", itemSubject(f.dish()), nil)
-	checked := f.checkedTr("kn", itemSubject(f.dish()))
-	_, _, err := f.sendTr("kn", checked.ID, draft.ID)
-	wantField(t, "a draft", err, "translation_ids[1]", "translation_not_checked")
-	_, _, err = f.sendTr("kn", checked.ID, checked.ID)
-	wantField(t, "twice", err, "translation_ids[1]", "translation_duplicate")
-	_, _, err = f.sendTr("kn")
-	wantField(t, "nothing", err, "translation_ids", "translations_required")
-	_, _, err = f.sendTr("kn", uuid.New())
-	wantAppCode(t, "an unknown translation", err, "not_found")
-	if got := f.trState(checked.ID); got != translation.StateChecked {
-		t.Errorf("a refused send changed the checked row: %s", got)
-	}
+	_, err = (&catalog.Service{Pool: f.d.Pools.Tenant}).SaveItem(ctx, f.a, item, catalog.Actor{UserID: f.owner},
+		catalog.DraftInput{ApprovedID: approved, Content: content.ItemContent{NameEN: name}, Confirmation: catalog.Confirmation{MayConfirm: true}})
+	return err
 }
 
 func TestSendRacesEnglishChange(t *testing.T) {
 	f := newRvFx(t)
-	f.mustSelect("kn")
 	for round := range 20 {
 		item := f.dish()
 		tr := f.checkedTr("kn", itemSubject(item))
-		var req content.ReviewRequest
+		var req uuid.UUID
 		for _, res := range race(t, 2, func(i int) (err error) {
 			if i == 0 {
-				req, _, err = f.sendTr("kn", tr.ID)
+				req, err = f.sendTr("kn", tr.ID)
 				return err
 			}
 			return f.rename(item, "Rava Dosa")
@@ -253,14 +205,13 @@ func TestSendRacesEnglishChange(t *testing.T) {
 			t.Fatal(err)
 		}
 		if stale != 0 {
-			t.Fatalf("round %d: a translation of the old English waits (request %s)", round, req.ID)
+			t.Fatalf("round %d: a translation of the old English waits (request %s)", round, req)
 		}
 	}
 }
 
 func TestApproveAllTranslations(t *testing.T) {
 	f := newRvFx(t)
-	f.mustSelect("kn")
 	a := f.checkedTr("kn", itemSubject(f.dish()))
 	b := f.checkedTr("kn", translation.Subject{Type: translation.SubjectCategory, ID: f.catOf[f.a]})
 	req := f.sent("kn", a, b)
@@ -292,7 +243,6 @@ func TestApproveAllTranslations(t *testing.T) {
 
 func TestRequestChangesOnOneTranslation(t *testing.T) {
 	f := newRvFx(t)
-	f.mustSelect("kn")
 	item := f.dish()
 	a := f.checkedTr("kn", itemSubject(item))
 	b := f.checkedTr("kn", itemSubject(f.dish()))
@@ -329,7 +279,6 @@ func TestRequestChangesOnOneTranslation(t *testing.T) {
 
 func TestOnBehalfTranslationNeedsEvidence(t *testing.T) {
 	f := newRvFx(t)
-	f.mustSelect("kn")
 	a := f.checkedTr("kn", itemSubject(f.dish()))
 	req := f.sent("kn", a)
 	by := content.Approver{UserID: f.platformOwner, Internal: true}
@@ -351,7 +300,6 @@ func TestOnBehalfTranslationNeedsEvidence(t *testing.T) {
 
 func TestOnBehalfTranslationRefusedForEditor(t *testing.T) {
 	f := newRvFx(t)
-	f.mustSelect("kn")
 	a := f.checkedTr("kn", itemSubject(f.dish()))
 	req := f.sent("kn", a)
 	_, err := f.decideAs(content.Approver{UserID: f.admin, Internal: true}, f.evidence(f.owner, t0.Add(time.Minute)), req,
@@ -359,74 +307,8 @@ func TestOnBehalfTranslationRefusedForEditor(t *testing.T) {
 	wantAppCode(t, "the translator", err, "own_edit")
 }
 
-func TestExternalTranslationApproval(t *testing.T) {
-	f := newRvFx(t)
-	f.mustSelect("kn")
-	a := f.checkedTr("kn", itemSubject(f.dish()))
-	req := f.sent("kn", a)
-	agreed := t0.Add(time.Minute)
-
-	wantField(t, "a Staff member as approver",
-		f.external(req, f.platformOwner, f.other, f.evidence(f.other, agreed), f.decision(req, a, "approved", "")), "approver_user_id", "approver_invalid")
-	wantField(t, "changes are not recorded this way",
-		f.external(req, f.platformOwner, f.owner, f.evidence(f.owner, agreed), f.decision(req, a, "changes_requested", "no")), "translations[0].decision", "decision_invalid")
-	if err := f.external(req, f.platformOwner, f.owner, f.evidence(f.owner, agreed), f.decision(req, a, "approved", "")); err != nil {
-		t.Fatal(err)
-	}
-	got := f.trApprovals(a.ID)
-	if len(got) != 1 || got[0].Capacity != "restaurant_approver" || got[0].Channel != "external_recorded" || got[0].Approver != f.owner ||
-		got[0].Recorder == nil || *got[0].Recorder != f.platformOwner || !got[0].ApprovedAt.Equal(agreed) {
-		t.Errorf("approvals %+v", got)
-	}
-	if row := f.row(req); row.State != content.ReviewCompleted {
-		t.Errorf("request %+v", row)
-	}
-}
-
-func TestExternalTranslationRefusedForEditor(t *testing.T) {
-	f := newRvFx(t)
-	f.mustSelect("kn")
-	a := f.checkedTr("kn", itemSubject(f.dish()))
-	req := f.sent("kn", a)
-	err := f.external(req, f.admin, f.owner, f.evidence(f.owner, t0.Add(time.Minute)), f.decision(req, a, "approved", ""))
-	wantAppCode(t, "the translator records", err, "own_edit")
-}
-
-// Who agreed to a translation holds translation.approve, as in the app: a role
-// with content.approve only is not enough.
-func TestAgreementNeedsTranslationApprove(t *testing.T) {
-	f := newRvFx(t)
-	f.mustSelect("kn")
-	a := f.checkedTr("kn", itemSubject(f.dish()))
-	req := f.sent("kn", a)
-	role := uuid.New()
-	f.exec(`INSERT INTO roles (id, key, name, scope) VALUES ($1, 'approver_only', 'Approver', 'restaurant')`, role)
-	f.exec(`INSERT INTO role_capabilities (role_id, capability) VALUES ($1, 'dashboard.view'), ($1, 'content.approve')`, role)
-	f.exec(`UPDATE restaurant_memberships SET role_id = $1 WHERE restaurant_id = $2 AND user_id = $3`, role, f.a, f.manager)
-	agreed := t0.Add(time.Minute)
-
-	_, err := f.decideAs(content.Approver{UserID: f.platformOwner, Internal: true}, f.evidence(f.manager, agreed), req,
-		[]content.Decision{f.decision(req, a, "approved", "")}, t0.Add(time.Hour))
-	wantField(t, "on behalf", err, "evidence.agreed_by_user_id", "agreed_by_invalid")
-	wantField(t, "recorded",
-		f.external(req, f.platformOwner, f.manager, f.evidence(f.manager, agreed), f.decision(req, a, "approved", "")), "approver_user_id", "approver_invalid")
-	if got := f.trApprovals(a.ID); len(got) != 0 {
-		t.Errorf("approvals %+v", got)
-	}
-}
-
-func TestExternalOnItemRequestIsNotFound(t *testing.T) {
-	f := newRvFx(t)
-	d := f.target("awaiting_approval")
-	req := f.mustCreate("Menu", d.ID)
-	f.mustSend(req, t0)
-	err := f.external(req.ID, f.platformOwner, f.owner, f.evidence(f.owner, t0.Add(time.Minute)), f.approve(req.ID, d))
-	wantAppCode(t, "a request of items", err, "not_found")
-}
-
 func TestDecisionAfterEnglishChangeConflicts(t *testing.T) {
 	f := newRvFx(t)
-	f.mustSelect("kn")
 	item := f.dish()
 	a := f.checkedTr("kn", itemSubject(item))
 	b := f.checkedTr("kn", itemSubject(f.dish()))
@@ -475,7 +357,6 @@ func (f *rvFx) inTx(list ...stmt) {
 // the English and set nothing aside; the approval is refused.
 func TestDecisionOnStaleEnglishConflicts(t *testing.T) {
 	f := newRvFx(t)
-	f.mustSelect("kn")
 	item := f.dish()
 	a := f.checkedTr("kn", itemSubject(item))
 	req := f.sent("kn", a)
@@ -493,7 +374,6 @@ func TestDecisionOnStaleEnglishConflicts(t *testing.T) {
 
 func TestDecideLabelOutOfUse(t *testing.T) {
 	f := newRvFx(t)
-	f.mustSelect("kn")
 	item, entries := f.listed()
 	label := f.checkedTr("kn", translation.Subject{Type: translation.SubjectLabel, Label: "Size 0"})
 	req := f.sent("kn", label)
@@ -501,30 +381,6 @@ func TestDecideLabelOutOfUse(t *testing.T) {
 
 	if _, err := f.decideAsOwner(req, []content.Decision{f.decision(req, label, "approved", "")}, t0.Add(time.Hour)); err != nil {
 		t.Fatalf("the request must be able to close: %v", err)
-	}
-}
-
-func TestSendRacesLanguageChange(t *testing.T) {
-	f := newRvFx(t)
-	f.mustSelect("kn")
-	for round := range 20 {
-		tr := f.checkedTr("kn", itemSubject(f.dish()))
-		for _, res := range race(t, 2, func(i int) error {
-			if i == 0 {
-				_, _, err := f.sendTr("kn", tr.ID)
-				return err
-			}
-			return f.selects("kn", translation.ApproverRestaurant, translation.ApproverMenuly)
-		}) {
-			var ae *apperr.Error
-			sendLost := res.who == 0 && errors.As(res.err, &ae) && ae.Code == "language_not_restaurant"
-			if res.err != nil && !sendLost {
-				t.Fatalf("round %d, worker %d: %v", round, res.who, res.err)
-			}
-		}
-		if err := f.selects("kn", translation.ApproverMenuly, translation.ApproverRestaurant); err != nil {
-			t.Fatal(err)
-		}
 	}
 }
 
@@ -537,7 +393,6 @@ func expectedRaceLoss(err error) bool {
 
 func TestEnglishApprovalAndTranslationDecisionDoNotDeadlock(t *testing.T) {
 	f := newRvFx(t)
-	f.mustSelect("kn")
 	for round := range 50 {
 		item := f.dish()
 		tr := f.checkedTr("kn", itemSubject(item))
@@ -563,7 +418,6 @@ func TestEnglishApprovalAndTranslationDecisionDoNotDeadlock(t *testing.T) {
 
 func TestTwoRequestsCrossingItemsDoNotDeadlock(t *testing.T) {
 	f := newRvFx(t)
-	f.mustSelect("kn", "hi")
 	for round := range 50 {
 		a, b := f.dish(), f.dish()
 		knA, knB := f.checkedTr("kn", itemSubject(a)), f.checkedTr("kn", itemSubject(b))
@@ -592,7 +446,6 @@ func TestTwoRequestsCrossingItemsDoNotDeadlock(t *testing.T) {
 
 func TestCancelReturnsTranslationsToChecked(t *testing.T) {
 	f := newRvFx(t)
-	f.mustSelect("kn")
 	a := f.checkedTr("kn", itemSubject(f.dish()))
 	req := f.sent("kn", a)
 	if err := f.cancel(req, t0.Add(time.Hour)); err != nil {
@@ -617,19 +470,6 @@ func TestCancelReturnsTranslationsToChecked(t *testing.T) {
 	}
 	if next := f.draftTr("kn", itemSubject(item), &translation.Translation{ID: a.ID, Version: version}); next.ID == a.ID {
 		t.Error("a sent text was rewritten")
-	}
-}
-
-func TestSelectionChangeKeepsSentRequest(t *testing.T) {
-	f := newRvFx(t)
-	f.mustSelect("kn")
-	a := f.checkedTr("kn", itemSubject(f.dish()))
-	req := f.sent("kn", a)
-	if err := f.selects("kn", translation.ApproverRestaurant, translation.ApproverMenuly); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.decideAsOwner(req, []content.Decision{f.decision(req, a, "approved", "")}, t0.Add(time.Hour)); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -658,7 +498,6 @@ func TestItemRequestUnchanged(t *testing.T) {
 
 func TestTranslationRequestDetail(t *testing.T) {
 	f := newRvFx(t)
-	f.mustSelect("kn")
 	item := f.dish()
 	// An approved translation that the request's text would replace.
 	old := f.checkedTr("kn", itemSubject(item))
@@ -682,7 +521,6 @@ func TestTranslationRequestDetail(t *testing.T) {
 
 func TestTranslationRequestIsolation(t *testing.T) {
 	f := newRvFx(t)
-	f.mustSelect("kn")
 	a := f.checkedTr("kn", itemSubject(f.dish()))
 	req := f.sent("kn", a)
 	other := func(fn func(ctx context.Context, tx pgx.Tx) error) error {
@@ -701,21 +539,14 @@ func TestTranslationRequestIsolation(t *testing.T) {
 		return content.CancelReview(ctx, tx, f.b, req, 2, t0)
 	}), "not_found")
 	b := f.checkedTr("kn", itemSubject(f.dish()))
-	err := other(func(ctx context.Context, tx pgx.Tx) error {
-		if err := translation.SetApprover(ctx, tx, f.b, f.foreign, "kn", translation.ApproverMenuly, translation.ApproverRestaurant, t0); err != nil {
-			return err
-		}
-		_, _, err := content.SendTranslations(ctx, tx, f.b, f.admin, "kn", "Menu", nil, []uuid.UUID{b.ID}, t0)
+	wantAppCode(t, "send", other(func(ctx context.Context, tx pgx.Tx) error {
+		_, err := translation.Send(ctx, tx, f.b, "kn", []uuid.UUID{b.ID}, t0)
 		return err
-	})
-	if err == nil {
-		t.Error("restaurant B sent restaurant A's translation")
-	}
+	}), "not_found")
 }
 
 func TestPatchTranslationRequest(t *testing.T) {
 	f := newRvFx(t)
-	f.mustSelect("kn")
 	a := f.checkedTr("kn", itemSubject(f.dish()))
 	req := f.sent("kn", a)
 
@@ -735,7 +566,6 @@ func TestPatchTranslationRequest(t *testing.T) {
 func TestDecideTranslationsNeedsCapability(t *testing.T) {
 	x := newRhx(t)
 	f := x.f
-	f.mustSelect("kn")
 	a := f.checkedTr("kn", itemSubject(f.dish()))
 	req := f.sent("kn", a)
 
@@ -768,46 +598,21 @@ func TestDecideTranslationsNeedsCapability(t *testing.T) {
 	}
 }
 
-func TestExternalTranslationRoute(t *testing.T) {
-	x := newRhx(t)
-	f := x.f
-	f.mustSelect("kn")
-	a := f.checkedTr("kn", itemSubject(f.dish()))
-	req := f.sent("kn", a)
-	path := rrPath(f.a, true, "/"+req.String()+"/external-approvals")
-	body := map[string]any{"approver_user_id": f.owner, "evidence": hxEvidence(nil),
-		"translations": []any{map[string]any{"target_id": f.targetID(req, a.ID), "content_sha256": fmt.Sprintf("%x", a.ContentSHA256[:])}}}
-
-	if rec := x.send(x.adminClient(x.support), http.MethodPost, path, body); rec.Code != http.StatusForbidden {
-		t.Errorf("Support: %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := x.send(x.adminClient(f.platformOwner), http.MethodPost, path, body); rec.Code != http.StatusNoContent {
-		t.Errorf("Platform Owner: %d %s", rec.Code, rec.Body.String())
-	}
-}
-
-// TestTranslationRouteIsolation: restaurant A's translations and requests are
-// not found through restaurant B's path.
+// TestTranslationRouteIsolation: restaurant A's request of translations is not
+// found through restaurant B's path.
 func TestTranslationRouteIsolation(t *testing.T) {
 	x := newRhx(t)
 	f := x.f
-	f.mustSelect("kn")
-	req := f.sent("kn", f.checkedTr("kn", itemSubject(f.dish())))
-	waiting := f.checkedTr("kn", itemSubject(f.dish()))
-	if err := f.tenant(f.b, func(ctx context.Context, tx pgx.Tx) error {
-		return translation.SetApprover(audit.WithActor(ctx, audit.Actor{Kind: "restaurant", UserID: f.foreign}), tx, f.b, f.foreign, "kn",
-			translation.ApproverMenuly, translation.ApproverRestaurant, t0)
-	}); err != nil {
-		t.Fatal(err)
+	a := f.checkedTr("kn", itemSubject(f.dish()))
+	req := f.sent("kn", a)
+	body := map[string]any{"decisions": []any{map[string]any{"target_id": f.targetID(req, a.ID), "decision": "approved",
+		"content_sha256": fmt.Sprintf("%x", a.ContentSHA256[:])}}}
+	foreign := x.restaurantClient(f.foreign)
+	for _, rid := range []uuid.UUID{f.a, f.b} {
+		rec := x.send(foreign, http.MethodPost, rrPath(rid, false, "/"+req.String()+"/decisions"), body)
+		hxExpect(t, "decide through "+rid.String(), rec, http.StatusNotFound, "not_found")
 	}
-	po := x.adminClient(f.platformOwner)
-	hxExpect(t, "send through B", x.send(po, http.MethodPost, hxAdmin(f.b, "/translations/kn/review-requests"),
-		map[string]any{"title": "Kannada", "translation_ids": []any{waiting.ID}}), http.StatusNotFound, "not_found")
-	hxExpect(t, "record through B", x.send(po, http.MethodPost, rrPath(f.b, true, "/"+req.String()+"/external-approvals"),
-		map[string]any{"approver_user_id": f.foreign, "evidence": hxEvidence(nil),
-			"translations": []any{map[string]any{"target_id": uuid.New(), "content_sha256": fmt.Sprintf("%x", waiting.ContentSHA256[:])}}}),
-		http.StatusNotFound, "not_found")
-	if got := f.trState(waiting.ID); got != translation.StateChecked {
+	if got := f.trState(a.ID); got != translation.StateAwaitingApproval {
 		t.Errorf("state %s", got)
 	}
 }
@@ -817,7 +622,6 @@ func TestTranslationRouteIsolation(t *testing.T) {
 func TestDecisionNotifiesTranslationEditors(t *testing.T) {
 	x := newRhx(t)
 	f := x.f
-	f.mustSelect("kn")
 	a := f.checkedTr("kn", itemSubject(f.dish()))
 	req := f.sent("kn", a)
 	body := map[string]any{"decisions": []any{map[string]any{"target_id": f.targetID(req, a.ID), "decision": "changes_requested",

@@ -1,0 +1,15 @@
+export const role_switches = {
+  "role_switches.title": "What Managers and Staff may do",
+  "role_switches.link": "Role switches",
+  "role_switches.manager.members": "Managers may invite and remove Staff",
+  "role_switches.manager.details": "Managers may change the restaurant's details",
+  "role_switches.staff.prices": "Staff may change prices",
+  "role_switches.staff.availability": "Staff may mark dishes available or sold out",
+  "role_switches.staff.orders": "Staff may take orders",
+  "role_switches.staff.bills": "Staff may make bills",
+  "role_switches.staff.sales": "Staff may see the sales",
+  "role_switches.later": "Takes effect when this part of Menuly is ready.",
+  "role_switches.load_failed": "The switches could not be loaded.",
+  "role_switches.failed": "That could not be changed. The switch is back as it was.",
+  "role_switches.conflict": "Someone else changed it. The current setting is shown.",
+};

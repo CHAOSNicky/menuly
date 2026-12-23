@@ -33,6 +33,9 @@ type CapabilityInfo struct {
 	Name      Capability
 	Scope     string
 	MatrixRow string
+	// Retired capabilities open no route and have no row. They stay stored for
+	// their roles until the next release that is not switched back (D-75).
+	Retired bool
 }
 
 // Restaurant capabilities (doc 04 §6.2): held by restaurant roles.
@@ -61,6 +64,7 @@ const (
 	BillingStatusView            Capability = "billing.status.view"
 	AuditRestaurantView          Capability = "audit.restaurant.view"
 	ProfileContactsEdit          Capability = "profile.contacts.edit"
+	RoleSwitchesManage           Capability = "role_switches.manage"
 )
 
 // Internal capabilities (doc 04 §6.1). A row has one capability, except the rows
@@ -107,6 +111,8 @@ const (
 	RightsExceptionRecord            Capability = "rights.exception.record"
 	AuditView                        Capability = "audit.view"
 	MembersOwnershipTransfer         Capability = "members.ownership_transfer"
+	RestaurantsRoleSwitchesManage    Capability = "restaurants.role_switches.manage"
+	RestaurantsChangeRequestsRecord  Capability = "restaurants.change_requests.record"
 )
 
 // A capability is renamed in two releases: the release that adds the new name
@@ -117,71 +123,74 @@ const (
 // registry lists every capability with its doc 04 §6 row. Row texts are the
 // first cells of the tables; TestEveryCapabilityHasMatrixRow checks them.
 var registry = []CapabilityInfo{
-	{DashboardView, ScopeRestaurant, "View dashboard, menu, preview"},
-	{CatalogAvailabilityUpdate, ScopeRestaurant, "Update availability"},
-	{CatalogUnavailableRuleUpdate, ScopeRestaurant, "Unavailable display rule (fast update, D-44)"},
-	{CatalogPriceUpdate, ScopeRestaurant, "Update price entries and price on request"},
-	{CatalogTaxDisplayUpdate, ScopeRestaurant, "Tax display setting and the restaurant's unavailable default (fast update, D-44, D-107)"},
-	{CatalogVisibilityUpdate, ScopeRestaurant, "Hide or show categories and items already in the published baseline (fast update, D-44, D-106; emergency path D-94)"},
-	{CatalogStructureManage, ScopeRestaurant, "Reorder items/categories, manage categories"},
-	{CatalogItemCreate, ScopeRestaurant, "Create items (structure)"},
-	{ContentDraftEdit, ScopeRestaurant, `Edit governed content (incl. offers, D-20): "Save as Draft" / submit for approval`},
-	{ContentApprove, ScopeRestaurant, `"Save Changes & Approve"; approve/request changes on reviews`},
-	{TranslationLanguagesSelect, ScopeRestaurant, "Select the languages the restaurant will approve (D-51)"},
-	{TranslationApprove, ScopeRestaurant, "Approve translations in restaurant-selected languages"},
-	{BrandingDraftEdit, ScopeRestaurant, "Edit branding drafts"},
-	{BrandingApprove, ScopeRestaurant, "Approve branding"},
-	{PhotosSuppliedUpload, ScopeRestaurant, "Upload restaurant-supplied photos"},
-	{PhotosApprove, ScopeRestaurant, "Approve photos, including AI-generated images (D-99)"},
-	{PhotosSourceView, ScopeRestaurant, `See photo source tags, the "AI image" badge and the list of items without an original photo (D-99)`},
-	{PhotosRightsConfirm, ScopeRestaurant, "Confirm usage rights for restaurant-supplied photos, with evidence (D-22)"},
-	{ContentDietaryAttributesSet, ScopeRestaurant, `Set "Jain-friendly" / "Vegan" attributes (approval of governed content, D-16)`},
-	{QRDownload, ScopeRestaurant, "Download QR"},
-	{MembersManage, ScopeRestaurant, "Manage members (invite, change roles, remove; never the Owner, D-41)"},
-	{BillingStatusView, ScopeRestaurant, "View trial/subscription status"},
-	{AuditRestaurantView, ScopeRestaurant, "View restaurant audit history"},
-	{ProfileContactsEdit, ScopeRestaurant, "Edit contact details, address and maps link (basic fields, D-44)"},
+	{Name: DashboardView, Scope: ScopeRestaurant, MatrixRow: "View dashboard, menu, preview"},
+	{Name: CatalogAvailabilityUpdate, Scope: ScopeRestaurant, MatrixRow: "Mark dishes sold out (update availability)"},
+	{Name: CatalogUnavailableRuleUpdate, Scope: ScopeRestaurant, MatrixRow: "Unavailable display rule (fast update, D-44)"},
+	{Name: CatalogPriceUpdate, Scope: ScopeRestaurant, MatrixRow: "Change prices (price entries and price on request)"},
+	{Name: CatalogTaxDisplayUpdate, Scope: ScopeRestaurant, MatrixRow: "Tax display setting and the restaurant's unavailable default (fast update, D-44, D-107)"},
+	{Name: CatalogVisibilityUpdate, Scope: ScopeRestaurant, MatrixRow: "Hide or show categories and items already in the published baseline (fast update, D-44, D-106; emergency path D-94)"},
+	{Name: CatalogStructureManage, Scope: ScopeRestaurant, MatrixRow: "Reorder items/categories, manage categories"},
+	{Name: CatalogItemCreate, Scope: ScopeRestaurant, MatrixRow: "Create items (structure)"},
+	{Name: ContentDraftEdit, Scope: ScopeRestaurant, MatrixRow: "Edit the menu, offers included (D-20), with one Save and no review by Menuly (D-116)"},
+	{Name: ContentApprove, Scope: ScopeRestaurant, MatrixRow: "Approve the menu the team prepared; save an edit as approved (D-116, D-143)"},
+	{Name: TranslationLanguagesSelect, Scope: ScopeRestaurant, MatrixRow: "Pick the menu languages (D-120)"},
+	{Name: TranslationApprove, Scope: ScopeRestaurant, MatrixRow: "Confirm the translations in the picked languages (D-161)"},
+	{Name: BrandingDraftEdit, Scope: ScopeRestaurant, MatrixRow: "Edit branding drafts"},
+	{Name: BrandingApprove, Scope: ScopeRestaurant, MatrixRow: "Approve branding"},
+	{Name: PhotosSuppliedUpload, Scope: ScopeRestaurant, MatrixRow: "Upload restaurant-supplied photos"},
+	{Name: PhotosApprove, Scope: ScopeRestaurant, MatrixRow: "Approve photos, including AI-generated images (D-99)"},
+	{Name: PhotosSourceView, Scope: ScopeRestaurant, Retired: true},
+	{Name: PhotosRightsConfirm, Scope: ScopeRestaurant, MatrixRow: "Confirm usage rights for restaurant-supplied photos, with evidence (D-22)"},
+	{Name: ContentDietaryAttributesSet, Scope: ScopeRestaurant, MatrixRow: `Confirm dietary and allergen details, "Jain-friendly" and "Vegan" included (D-16, D-117)`},
+	{Name: QRDownload, Scope: ScopeRestaurant, MatrixRow: "Download QR"},
+	{Name: MembersManage, Scope: ScopeRestaurant, MatrixRow: "Manage members (invite, change roles, remove; never the Owner, D-41)"},
+	{Name: BillingStatusView, Scope: ScopeRestaurant, MatrixRow: "View trial/subscription status"},
+	{Name: AuditRestaurantView, Scope: ScopeRestaurant, MatrixRow: "View restaurant audit history"},
+	{Name: ProfileContactsEdit, Scope: ScopeRestaurant, MatrixRow: "Edit contact details, address and maps link (basic fields, D-44)"},
+	{Name: RoleSwitchesManage, Scope: ScopeRestaurant, MatrixRow: "Role switches (D-115)"},
 
-	{RestaurantsAccessAll, ScopeInternal, "Access all restaurants (D-08)"},
-	{RestaurantsCreate, ScopeInternal, "Create restaurants, set their kind (D-105) and assignee (D-40, **[R]**), invite owners"},
-	{TenancySlugChange, ScopeInternal, "Create and change slugs (D-02)"},
-	{RestaurantsProfileEdit, ScopeInternal, "Edit a restaurant's contact details, address and maps link (basic fields, D-44, D-101)"},
-	{InternalUsersManage, ScopeInternal, "Manage internal users, roles, 2FA resets and recovery (D-50)"},
-	{AuthTOTPReset, ScopeInternal, "Manage internal users, roles, 2FA resets and recovery (D-50)"},
-	{RestaurantsDraftEdit, ScopeInternal, "Edit item drafts, categories, structure"},
-	{RestaurantsPriceUpdate, ScopeInternal, "Update prices/availability on a restaurant's request (audited)"},
-	{RestaurantsAvailabilityUpdate, ScopeInternal, "Update prices/availability on a restaurant's request (audited)"},
-	{RestaurantsBrandingPrepare, ScopeInternal, "Prepare branding drafts"},
-	{RestaurantsUnavailableRuleUpdate, ScopeInternal, "Fast updates on a restaurant: unavailable display rule (including hide), item and category visibility, tax display (D-44, D-101, D-106)"},
-	{RestaurantsVisibilityUpdate, ScopeInternal, "Fast updates on a restaurant: unavailable display rule (including hide), item and category visibility, tax display (D-44, D-101, D-106)"},
-	{RestaurantsTaxDisplayUpdate, ScopeInternal, "Fast updates on a restaurant: unavailable display rule (including hide), item and category visibility, tax display (D-44, D-101, D-106)"},
-	{RestaurantsMembersManage, ScopeInternal, "Manage a restaurant's members (invite, change roles, remove; never the Owner, D-41, D-101)"},
-	{RestaurantsContentApprove, ScopeInternal, "Approve governed content on a restaurant's behalf, including dietary and allergen data, and approve or request changes on reviews, with evidence (D-101)"},
-	{RestaurantsTranslationApprove, ScopeInternal, "Approve translations in restaurant-selected languages on a restaurant's behalf, with evidence (D-101)"},
-	{RestaurantsBrandingApprove, ScopeInternal, "Approve branding on a restaurant's behalf, with evidence (D-101)"},
-	{RestaurantsPhotosApprove, ScopeInternal, "Approve photos, including AI-generated images, on a restaurant's behalf, with evidence (D-101)"},
-	{RestaurantsDietaryAttributesSet, ScopeInternal, "Set \"Jain-friendly\" / \"Vegan\" attributes on a restaurant's behalf, with evidence (D-101)"},
-	{RestaurantsOwnEditApprove, ScopeInternal, "Approve their own edit without a separate approval; dietary and allergen data with evidence (D-101 (h), D-109)"},
-	{RestaurantsLanguagesSelect, ScopeInternal, "Select the languages the restaurant will approve, on its behalf (D-51, D-101)"},
-	{RestaurantsPhotosUpload, ScopeInternal, "Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101)"},
-	{RestaurantsPhotosRightsRecord, ScopeInternal, "Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101)"},
-	{PlatformSettingsManage, ScopeInternal, "Templates, vocabularies, plans, platform settings"},
-	{PhotographyJobWork, ScopeInternal, "Photography jobs; upload sources, edited versions and AI-generated images (D-99); integrity checklist"},
-	{PhotographyVersionUpload, ScopeInternal, "Photography jobs; upload sources, edited versions and AI-generated images (D-99); integrity checklist"},
-	{ContentReview, ScopeInternal, "Review content and translations (D-41)"},
-	{TranslationReview, ScopeInternal, "Review content and translations (D-41)"},
-	{ReviewRequestSend, ScopeInternal, "Create/send review requests"},
-	{ContentExternalApprovalRecord, ScopeInternal, "Record external Owner or Manager approvals with evidence (D-12)"},
-	{TranslationApproveMenuly, ScopeInternal, "Approve translations in languages the restaurant did not select (D-51)"},
-	{PublishingPublish, ScopeInternal, "**Publish / roll back** — only approved content (D-13, D-41, D-101)"},
-	{PublishingRollback, ScopeInternal, "**Publish / roll back** — only approved content (D-13, D-41, D-101)"},
-	{MenuPause, ScopeInternal, "Pause and reactivate a menu (D-04, D-101)"},
-	{MenuReactivate, ScopeInternal, "Pause and reactivate a menu (D-04, D-101)"},
-	{BillingRecordsView, ScopeInternal, "Trial dates, service, payment and rights records (D-22, D-39)"},
-	{BillingRecordsManage, ScopeInternal, "Trial dates, service, payment and rights records (D-22, D-39)"},
-	{RightsExceptionRecord, ScopeInternal, "Record a founder-approved D-22 exception"},
-	{AuditView, ScopeInternal, "View audit log"},
-	{MembersOwnershipTransfer, ScopeInternal, "Transfer restaurant ownership, with evidence (D-41)"},
+	{Name: RestaurantsAccessAll, Scope: ScopeInternal, MatrixRow: "Access all restaurants (D-08)"},
+	{Name: RestaurantsCreate, Scope: ScopeInternal, MatrixRow: "Create restaurants, set their kind (D-105) and assignee (D-40, **[R]**), invite owners"},
+	{Name: TenancySlugChange, Scope: ScopeInternal, MatrixRow: "Create and change slugs (D-02)"},
+	{Name: RestaurantsProfileEdit, Scope: ScopeInternal, MatrixRow: "Edit a restaurant's contact details, address and maps link (basic fields, D-44, D-101)"},
+	{Name: InternalUsersManage, Scope: ScopeInternal, MatrixRow: "Manage internal users, roles, 2FA resets and recovery (D-50)"},
+	{Name: AuthTOTPReset, Scope: ScopeInternal, MatrixRow: "Manage internal users, roles, 2FA resets and recovery (D-50)"},
+	{Name: RestaurantsDraftEdit, Scope: ScopeInternal, MatrixRow: "Edit the menu: prepare it at onboarding; after onboarding with proof (D-143, D-144)"},
+	{Name: RestaurantsPriceUpdate, Scope: ScopeInternal, MatrixRow: "Change prices and availability; after onboarding with proof (D-144)"},
+	{Name: RestaurantsAvailabilityUpdate, Scope: ScopeInternal, MatrixRow: "Change prices and availability; after onboarding with proof (D-144)"},
+	{Name: RestaurantsBrandingPrepare, Scope: ScopeInternal, MatrixRow: "Prepare branding drafts"},
+	{Name: RestaurantsUnavailableRuleUpdate, Scope: ScopeInternal, MatrixRow: "Fast updates on a restaurant: unavailable display rule (including hide), item and category visibility, tax display (D-44, D-101, D-106)"},
+	{Name: RestaurantsVisibilityUpdate, Scope: ScopeInternal, MatrixRow: "Fast updates on a restaurant: unavailable display rule (including hide), item and category visibility, tax display (D-44, D-101, D-106)"},
+	{Name: RestaurantsTaxDisplayUpdate, Scope: ScopeInternal, MatrixRow: "Fast updates on a restaurant: unavailable display rule (including hide), item and category visibility, tax display (D-44, D-101, D-106)"},
+	{Name: RestaurantsMembersManage, Scope: ScopeInternal, MatrixRow: "Manage a restaurant's members (invite, change roles, remove; never the Owner, D-41, D-101)"},
+	{Name: RestaurantsContentApprove, Scope: ScopeInternal, Retired: true},
+	{Name: RestaurantsTranslationApprove, Scope: ScopeInternal, Retired: true},
+	{Name: RestaurantsBrandingApprove, Scope: ScopeInternal, Retired: true},
+	{Name: RestaurantsPhotosApprove, Scope: ScopeInternal, Retired: true},
+	{Name: RestaurantsDietaryAttributesSet, Scope: ScopeInternal, MatrixRow: "Record an Owner's or Manager's dietary or allergen confirmation given by phone or WhatsApp (D-117)"},
+	{Name: RestaurantsOwnEditApprove, Scope: ScopeInternal, Retired: true},
+	{Name: RestaurantsLanguagesSelect, Scope: ScopeInternal, MatrixRow: "Set the menu languages: at onboarding, later with proof (D-101 (c), D-144)"},
+	{Name: RestaurantsPhotosUpload, Scope: ScopeInternal, MatrixRow: "Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101)"},
+	{Name: RestaurantsPhotosRightsRecord, Scope: ScopeInternal, MatrixRow: "Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101)"},
+	{Name: PlatformSettingsManage, Scope: ScopeInternal, MatrixRow: "Templates, vocabularies, plans, platform settings"},
+	{Name: PhotographyJobWork, Scope: ScopeInternal, MatrixRow: "Photography jobs; upload sources, edited versions and AI-generated images (D-99); integrity checklist"},
+	{Name: PhotographyVersionUpload, Scope: ScopeInternal, MatrixRow: "Photography jobs; upload sources, edited versions and AI-generated images (D-99); integrity checklist"},
+	{Name: ContentReview, Scope: ScopeInternal, MatrixRow: "Review content and translations (D-41)"},
+	{Name: TranslationReview, Scope: ScopeInternal, MatrixRow: "Review content and translations (D-41)"},
+	{Name: ReviewRequestSend, Scope: ScopeInternal, MatrixRow: "Send the prepared menu for the Owner's or a Manager's approval (D-143)"},
+	{Name: ContentExternalApprovalRecord, Scope: ScopeInternal, Retired: true},
+	{Name: TranslationApproveMenuly, Scope: ScopeInternal, Retired: true},
+	{Name: PublishingPublish, Scope: ScopeInternal, MatrixRow: "**Publish / roll back** — only approved content; the team rolls back with proof (D-13, D-41, D-144)"},
+	{Name: PublishingRollback, Scope: ScopeInternal, MatrixRow: "**Publish / roll back** — only approved content; the team rolls back with proof (D-13, D-41, D-144)"},
+	{Name: MenuPause, Scope: ScopeInternal, MatrixRow: "Pause and reactivate a menu (D-04, D-101)"},
+	{Name: MenuReactivate, Scope: ScopeInternal, MatrixRow: "Pause and reactivate a menu (D-04, D-101)"},
+	{Name: BillingRecordsView, Scope: ScopeInternal, MatrixRow: "Trial dates, service, payment and rights records (D-22, D-39)"},
+	{Name: BillingRecordsManage, Scope: ScopeInternal, MatrixRow: "Trial dates, service, payment and rights records (D-22, D-39)"},
+	{Name: RightsExceptionRecord, Scope: ScopeInternal, MatrixRow: "Record a founder-approved D-22 exception"},
+	{Name: AuditView, Scope: ScopeInternal, MatrixRow: "View audit log"},
+	{Name: MembersOwnershipTransfer, Scope: ScopeInternal, MatrixRow: "Transfer restaurant ownership, with evidence (D-41)"},
+	{Name: RestaurantsRoleSwitchesManage, Scope: ScopeInternal, MatrixRow: "Role switches of a restaurant (D-115)"},
+	{Name: RestaurantsChangeRequestsRecord, Scope: ScopeInternal, MatrixRow: "Record the restaurant's request for a change, with proof (D-144)"},
 }
 
 // All returns every registered capability.

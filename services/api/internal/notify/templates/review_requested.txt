@@ -7,6 +7,4 @@ Open the review in your dashboard to look at {{if eq .Count 1}}it{{else}}them{{e
 
 {{.Link}}
 
-Approving does not change your public menu; the Menuly team publishes approved changes.
-
 Menuly

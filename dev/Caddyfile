@@ -1,5 +1,6 @@
 # Local HTTPS front for the dashboards and the API (doc 13 §2.7). Local only.
 #
+#   https://menuly.localhost:8443        main site (static/site)
 #   https://app.menuly.localhost:8443    restaurant dashboard
 #   https://admin.menuly.localhost:8443  admin dashboard
 #   https://test-a.menuly.localhost:8443 a sibling host for the cookie-tossing journey
@@ -15,7 +16,7 @@
 #
 # MENULY_DEV_ROOT is the repository root (make dev-web and make e2e set it).
 # *.menuly.localhost resolves to 127.0.0.1 in Chromium and Firefox; elsewhere
-# add the three hosts to /etc/hosts.
+# add these hosts to /etc/hosts.
 
 {
 	admin off
@@ -42,6 +43,13 @@
 			import {$MENULY_DEV_ROOT}/dev/{$MENULY_E2E_PROXY:none}*.caddy
 		}
 	}
+}
+
+# The main site (static/site), which in production has the bare domain. Only the
+# UPI test page is in it so far (doc 06 §1.2).
+menuly.localhost:8443 {
+	root * {$MENULY_DEV_ROOT}/static/site
+	file_server
 }
 
 app.menuly.localhost:8443 {

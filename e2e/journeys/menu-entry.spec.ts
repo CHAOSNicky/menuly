@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { en } from "../../packages/i18n/src/en";
 import { expectAccessible } from "../lib/a11y";
+import { inOnboarding } from "../lib/db";
 import { APP_ORIGIN, USERS } from "../lib/env";
 import { expect, test } from "../lib/test";
 import { expectHome, fillLogin, listEveryone, loginInternal, logout } from "../lib/ui";
@@ -26,6 +27,8 @@ async function startItem(page: Page, category: string, name: string): Promise<vo
 // categories in order. The Owner then finds both items as drafts, edits a description, sets
 // the tax display and hides a category (FR-4.1 to FR-4.11).
 test("menu-entry", async ({ page }) => {
+  // A new restaurant's menu: the team writes it without a recorded request (D-144).
+  inOnboarding("e2e-bistro", []);
   await loginInternal(page, "admin@example.test");
   await listEveryone(page);
   await page.getByRole("link", { name: "E2E Bistro" }).click();
@@ -71,7 +74,7 @@ test("menu-entry", async ({ page }) => {
   await expectAccessible(page);
   await logout(page);
 
-  // The Owner sees both items as drafts and works on the menu.
+  // The Owner sees both items as drafts and saves one, which approves it.
   await fillLogin(page, APP_ORIGIN, USERS.otherOwner);
   await expectHome(page, "restaurant", { restaurant: "E2E Bistro" });
   await expectAccessible(page);
@@ -86,8 +89,8 @@ test("menu-entry", async ({ page }) => {
     .getByLabel(en["item.description"])
     .fill("Paneer marinated in spiced yoghurt and grilled in the tandoor.");
   await expectAccessible(page);
-  await page.getByRole("button", { name: en["item.save_draft"] }).click();
-  await expect(page.getByText(en["item.saved"])).toBeVisible();
+  await page.getByRole("button", { name: en["item.save"], exact: true }).click();
+  await expect(page.getByText(en["save.not_live"])).toBeVisible();
   await page.getByRole("link", { name: en["item.back"] }).click();
 
   // Tax display: inclusive, for every price.

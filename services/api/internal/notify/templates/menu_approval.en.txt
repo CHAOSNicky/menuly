@@ -1,0 +1,9 @@
+Menuly: please approve the menu of {{.RestaurantName}}
+
+Hello,
+
+The menu of {{.RestaurantName}} is ready for you. Look at it and approve it, or ask for changes:
+
+{{.Link}}
+
+Menuly

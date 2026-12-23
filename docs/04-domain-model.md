@@ -2,7 +2,7 @@
 
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision).
-**Built and planned:** this document describes the model of D-115 to D-180. The code has the earlier approval flow until Roles and one Save is built; §6.1 and §6.2 are the permissions in the code today, and §6A is what replaces them.
+**Built and planned:** this document describes the model of D-115 to D-180. §6.1 and §6.2 are the permissions of what is built, and §6.3 holds those of the tasks still to come.
 
 ---
 
@@ -14,7 +14,7 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 | authz | Capability (code registry), Role, RoleCapability, RestaurantRoleSwitch (D-115), InternalAccessPolicy, InternalRestaurantAssignment |
 | tenancy | Restaurant, RestaurantProfile, Membership, InternalRoleAssignment, SlugHistory (old slugs redirect, never reused) |
 | catalog | Menu, Category, Item (structure + fast-update fields), ItemPriceEntry, FeaturedSection (later) |
-| content | ItemRevision, ReviewRequest, ReviewTarget and Approval (from Roles and one Save on only for the onboarding approval, D-143), ChangeRequest (proof of a change on request, D-144), DietaryConfirmation |
+| content | ItemRevision, ReviewRequest, ReviewTarget and Approval (from Roles and one Save on only for the onboarding approval, D-143), ChangeRequest (proof of a change on request, D-144), TeamChange (a change the Owner is told about), DietaryConfirmation |
 | branding | BrandingRevision, MenuTemplate |
 | media | MediaAsset, MediaRendition |
 | photography | PhotographyJob, PhotoTask, PhotoVersion, PhotoServiceRecord |
@@ -169,7 +169,7 @@ There is no `published` state: a revision is published when the current baseline
 Same states and rules as 5.1, without the dietary confirmation.
 
 ### 5.3 Onboarding approval and changes on request
-- **Onboarding approval (D-143):** `draft → sent → approved | changes_requested → sent` for the whole menu. The approval by an Owner or Manager is the first publication, in one step. No other approval is asked from the restaurant. Requests that are open when Roles and one Save is released stay open for a restaurant in onboarding.
+- **Onboarding approval (D-143):** `draft → sent → approved | changes_requested → sent` for the whole menu. The approval by an Owner or Manager is the first publication, in one step; until Publishing is built it ends onboarding and makes the versions approved. No other approval is asked from the restaurant. A sent request of single versions or translations stays open and can still be decided.
 - **Change request (D-144):** recorded once and never edited: who asked, how, when, and a screenshot or call note. One request can cover several changes **[C]**. The changes made under it are told to the Owner after the save.
 - **Hide and pause** by the team need no change request (D-144) and are told to the Owner **[C]**.
 
@@ -191,7 +191,7 @@ Same states and rules as 5.1, without the dietary confirmation.
 `not_started → trialing` at the first successful publication (30 days, never restarted, **no extensions**) `→ trial_ended` automatically at day 30 (menu paused, dashboard read-only) `→ active` on a recorded subscription within or after the 30-day recovery period. After the recovery period the state stays `trial_ended` (menu paused, no restaurant dashboard access, D-04); a Menuly Admin can reactivate on subscription. Paid subscription: `active → grace` when the paid period lapses (7 days, menu live, owner notices) `→ lapsed` (menu paused, dashboard read-only; same recovery rules) `→ active` on renewal. Payments are recorded manually (D-39). **[C]** D-04
 
 ### 5.9 Translation (thin release, D-53)
-`draft → approved` by the same rules as the menu text: an Owner's or Manager's Save, the onboarding approval, or a change on request (D-120). A person checks every AI translation (D-145). An edit returns a translation to `draft`; approved text is never changed, a new row replaces it. `draft` rows can be `discarded`. A change of a subject's own English text, by a Save, an approval or a category rename, makes an approved translation `outdated` in the same transaction; a price, offer, dietary, allergen or order change does not (D-111). Going back to the earlier wording does not approve it again: "Still correct" or a new translation does, and the old one becomes `superseded`. Only an `approved` translation written for the current English of a subject still on the menu can be published. **[C]** D-17. Drafts are prepared by the team, entered by an Owner or Manager, or kept from a printed menu by the AI menu reader (D-137); AI drafts never auto-publish. An unapproved or outdated translation is never published; the item shows English in that language **[C]** D-18.
+`draft → approved` by the same rules as the menu text: an Owner's or Manager's Save, the onboarding approval, or a change on request (D-120). A person checks every AI translation (D-145). Until onboarding ends the team may translate its own English draft, only into the picked languages (D-161). An edit returns a translation to `draft`; approved text is never changed, a new row replaces it. `draft` rows can be `discarded`. A change of a subject's own English text, by a Save, an approval or a category rename, makes an approved translation `outdated` in the same transaction; a price, offer, dietary, allergen or order change does not (D-111). Going back to the earlier wording does not approve it again: "Still correct" or a new translation does, and the old one becomes `superseded`. Only an `approved` translation written for the current English of a subject still on the menu can be published. **[C]** D-17. Drafts are prepared by the team, entered by an Owner or Manager, or kept from a printed menu by the AI menu reader (D-137); AI drafts never auto-publish. An unapproved or outdated translation is never published; the item shows English in that language **[C]** D-18.
 
 ### 5.10 Menu import (D-137)
 `uploaded → reading → ready → applied | discarded`; `reading → failed → reading` (try again). Each row is `pending → accepted | rejected`; an accepted row creates one item, once. In the team's upload the items wait for the onboarding approval, or go live under a change request after onboarding; in the restaurant's own upload they go live when the Owner or Manager publishes (D-116, D-143, D-144). Pages count towards the restaurant's daily limit when they are sent to the provider.
@@ -256,11 +256,11 @@ Only from a connected phone (D-171). The "Call the staff" button of a phone that
 - **Saved spend** is the sum of entries: a paid bill adds one; undo paid, a cancelled bill or a refund adds a negative one. Reaching the target makes a coupon and starts the count again. The sum may be below zero after a used coupon.
 - **Offer:** `draft → sending → sent`, or `stopped_at_limit` when the month's number is used up.
 
-## 6. Permission matrix (**[C]** D-41, D-41a)
+## 6. Permission matrix (**[C]** D-41, D-41a, D-115 to D-117, D-120, D-143, D-144)
 
-**This section is the permission set in the code today.** A test compares its two tables with the code, so they change together with the code in Roles and one Save. The confirmed model that replaces them is §6A.
+§6.1 and §6.2 are the permissions of what is built, and a test compares their tables with the code, so they change together with it. §6.3 holds the rows of tasks not built yet; the test does not read it.
 
-Capabilities are checked individually; the tables show the predefined sets. Confirmed by D-41: Owner and Manager have the same full restaurant access, including pricing, members, approval of all governed content and publishing approval; **Staff update availability (and the unavailable display rule) and prices**, and cannot publish, approve or edit governed content; Menuly Admin publishes **only after approval** by the Owner or a Manager or on their behalf with evidence (D-101), and cannot bypass it. Confirmed by D-41a: four internal roles with narrow scopes for Photographer and Support. Cells marked **[R]** are technical recommendations inside that model.
+Capabilities are checked individually; the tables show the predefined sets, with every role switch on. An Owner and a Manager have the same restaurant access except the role switches, which the Owner alone changes (D-41, D-115); **Staff change availability (and the unavailable display rule) and prices**, and cannot edit, approve or publish the menu; Menuly publishes only what the Owner or a Manager approved or asked for, with proof (D-116, D-143, D-144). Confirmed by D-41a: four internal roles with narrow scopes for Photographer and Support. Cells marked **[R]** are technical recommendations inside that model.
 
 ### 6.1 Internal roles **[C]** D-41a, D-50
 
@@ -272,63 +272,59 @@ Capabilities are checked individually; the tables show the predefined sets. Conf
 | Edit a restaurant's contact details, address and maps link (basic fields, D-44, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Manage internal users, roles, 2FA resets and recovery (D-50) | ✓ | ✗ | ✗ | ✗ |
 | Templates, vocabularies, plans, platform settings | ✓ | [R] not granted | ✗ | ✗ |
-| Edit item drafts, categories, structure | ✓ | ✓ | ✗ | ✗ |
-| Update prices/availability on a restaurant's request (audited) | ✓ | ✓ | ✗ | ✓ |
+| Edit the menu: prepare it at onboarding; after onboarding with proof (D-143, D-144) | ✓ | ✓ | ✗ | ✗ |
+| Change prices and availability; after onboarding with proof (D-144) | ✓ | ✓ | ✗ | ✓ |
+| Record the restaurant's request for a change, with proof (D-144) | ✓ | ✓ | ✗ | ✓ |
 | Prepare branding drafts | ✓ | ✓ | ✗ | ✗ |
 | Fast updates on a restaurant: unavailable display rule (including hide), item and category visibility, tax display (D-44, D-101, D-106) | ✓ | ✓ | ✗ | ✗ |
 | Manage a restaurant's members (invite, change roles, remove; never the Owner, D-41, D-101) | ✓ | ✓ | ✗ | ✗ |
-| Approve governed content on a restaurant's behalf, including dietary and allergen data, and approve or request changes on reviews, with evidence (D-101) | ✓ | ✓ | ✗ | ✗ |
-| Approve their own edit without a separate approval; dietary and allergen data with evidence (D-101 (h), D-109) | ✓ | ✗ | ✗ | ✗ |
-| Approve translations in restaurant-selected languages on a restaurant's behalf, with evidence (D-101) | ✓ | ✓ | ✗ | ✗ |
-| Approve branding on a restaurant's behalf, with evidence (D-101) | ✓ | ✓ | ✗ | ✗ |
-| Approve photos, including AI-generated images, on a restaurant's behalf, with evidence (D-101) | ✓ | ✓ | ✗ | ✗ |
-| Set "Jain-friendly" / "Vegan" attributes on a restaurant's behalf, with evidence (D-101) | ✓ | ✓ | ✗ | ✗ |
-| Select the languages the restaurant will approve, on its behalf (D-51, D-101) | ✓ | ✓ | ✗ | ✗ |
+| Record an Owner's or Manager's dietary or allergen confirmation given by phone or WhatsApp (D-117) | ✓ | ✓ | ✗ | ✗ |
+| Set the menu languages: at onboarding, later with proof (D-101 (c), D-144) | ✓ | ✓ | ✗ | ✗ |
+| Role switches of a restaurant (D-115) | ✓ | ✗ | ✗ | ✗ |
 | Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Photography jobs; upload sources, edited versions and AI-generated images (D-99); integrity checklist | ✓ | ✓ | ✓ (assigned jobs) | ✗ |
 | Review content and translations (D-41) | ✓ | ✓ | ✗ | ✗ |
-| Create/send review requests | ✓ | ✓ | ✗ | ✗ |
-| Record external Owner or Manager approvals with evidence (D-12) | ✓ | ✓ | ✗ | ✗ |
-| Approve translations in languages the restaurant did not select (D-51) | ✓ | ✓ | ✗ | ✗ |
-| **Publish / roll back** — only approved content (D-13, D-41, D-101) | ✓ | ✓ | ✗ | ✗ |
+| Send the prepared menu for the Owner's or a Manager's approval (D-143) | ✓ | ✓ | ✗ | ✗ |
+| **Publish / roll back** — only approved content; the team rolls back with proof (D-13, D-41, D-144) | ✓ | ✓ | ✗ | ✗ |
 | Pause and reactivate a menu (D-04, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Transfer restaurant ownership, with evidence (D-41) | ✓ | ✓ | ✗ | ✗ |
 | Trial dates, service, payment and rights records (D-22, D-39) | ✓ | ✓ | ✗ | read |
 | Record a founder-approved D-22 exception | ✓ (founder approval evidence required) | records only, with founder approval evidence | ✗ | ✗ |
 | View audit log | ✓ | ✓ | ✗ | ✓ |
 
-**[C]** (code mapping; D-101 decides the parts marked with it). The Platform Owner holds every capability of this table; the Menuly Admin holds every row except the Platform Owner's four (internal users and 2FA resets, platform settings, approving their own edit). Internal work on a restaurant has its own capabilities (named `restaurants.*`): the Platform Owner and Menuly Admin can make every change and fast update an Owner or Manager can make to a restaurant's details, but hold no restaurant-role capability, so every approval they give on a restaurant's behalf is its own capability, requires the evidence of the restaurant's agreement, and publication stays approval-gated (D-13, D-41; D-101), except that a Platform Owner's own edit needs no separate approval and a Menuly Admin's own edit is approved by the Owner or a Manager, in the app (D-101). Ownership transfer is held by the Platform Owner and Menuly Admin (D-101). Support holds only price and availability updates among these (D-41a). A row has one capability, except these rows, which have one capability per action because the actions differ in who holds them or in read versus write: internal users and 2FA resets, publish and roll back, content and translation review, price and availability on request, the three fast updates (unavailable rule, visibility, tax display), photo upload and rights evidence, billing records view and manage, photography job and version upload, and pause and reactivate (both held by the Platform Owner and Menuly Admin). Each approval-on-behalf row (governed content and reviews, translations, branding, photos, Jain-friendly and Vegan attributes) and member management is its own capability; the Owner changes only through ownership transfer. The Menuly Admin's pause and reactivation are built in T11. The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
+**[C]** (code mapping). The Platform Owner holds every capability of this table; the Menuly Admin holds every row except the Platform Owner's three (internal users and 2FA resets, platform settings, role switches). Internal work on a restaurant has its own capabilities (named `restaurants.*`), and the team holds no restaurant-role capability, so it approves nothing for a restaurant and confirms no dietary or allergen detail in its own name; it only records an Owner's or Manager's confirmation (D-117, D-143, D-144). Hiding an item and pausing a menu need no request (D-144). Ownership transfer is held by the Platform Owner and Menuly Admin (D-101). A row has one capability, except these rows, which have one capability per action because the actions differ in who holds them or in read versus write: internal users and 2FA resets, publish and roll back, content and translation review, price and availability, the three fast updates (unavailable rule, visibility, tax display), photo upload and rights evidence, billing records view and manage, photography job and version upload, and pause and reactivate. Member management is its own capability; the Owner changes only through ownership transfer. The Menuly Admin's pause and reactivation are built in T11. The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
 
 ### 6.2 Restaurant roles
 
 | Capability | Owner | Manager | Staff |
 |---|:-:|:-:|:-:|
 | View dashboard, menu, preview | ✓ | ✓ | ✓ |
-| Update availability | ✓ | ✓ | ✓ |
-| Unavailable display rule (fast update, D-44) | ✓ | ✓ | ✓ |
-| Update price entries and price on request | ✓ | ✓ | ✓ (D-41) |
+| Mark dishes sold out (update availability) | ✓ | ✓ | ✓ (switch) |
+| Unavailable display rule (fast update, D-44) | ✓ | ✓ | ✓ (switch) |
+| Change prices (price entries and price on request) | ✓ | ✓ | ✓ (switch, D-41) |
 | Tax display setting and the restaurant's unavailable default (fast update, D-44, D-107) | ✓ | ✓ | ✗ |
 | Hide or show categories and items already in the published baseline (fast update, D-44, D-106; emergency path D-94) | ✓ | ✓ | ✗ (**[C]** categories D-106, items D-94) |
 | Reorder items/categories, manage categories | ✓ | ✓ | ✗ |
 | Create items (structure) | ✓ | ✓ | ✗ |
-| Edit governed content (incl. offers, D-20): "Save as Draft" / submit for approval | ✓ | ✓ | ✗ |
-| "Save Changes & Approve"; approve/request changes on reviews | ✓ | ✓ | ✗ |
-| Select the languages the restaurant will approve (D-51) | ✓ | ✓ | ✗ |
-| Approve translations in restaurant-selected languages | ✓ | ✓ | ✗ |
+| Edit the menu, offers included (D-20), with one Save and no review by Menuly (D-116) | ✓ | ✓ | ✗ |
+| Approve the menu the team prepared; save an edit as approved (D-116, D-143) | ✓ | ✓ | ✗ |
+| Pick the menu languages (D-120) | ✓ | ✓ | ✗ |
+| Confirm the translations in the picked languages (D-161) | ✓ | ✓ | ✗ |
 | Edit branding drafts | ✓ | ✓ | ✗ |
 | Approve branding | ✓ | ✓ | ✗ |
 | Upload restaurant-supplied photos | ✓ | ✓ | ✗ |
 | Approve photos, including AI-generated images (D-99) | ✓ | ✓ | ✗ |
-| See photo source tags, the "AI image" badge and the list of items without an original photo (D-99) | ✓ | ✓ | ✓ |
 | Confirm usage rights for restaurant-supplied photos, with evidence (D-22) | ✓ | ✓ | ✗ |
-| Set "Jain-friendly" / "Vegan" attributes (approval of governed content, D-16) | ✓ | ✓ | ✗ |
+| Confirm dietary and allergen details, "Jain-friendly" and "Vegan" included (D-16, D-117) | ✓ | ✓ | ✗ |
 | Choose dashboard UI language (English / Kannada, D-28): a per-user setting of every signed-in user, internal users included, not a capability (D-101) | ✓ | ✓ | ✓ |
 | Download QR | ✓ | ✓ | ✓ |
-| Manage members (invite, change roles, remove; never the Owner, D-41) | ✓ | ✓ | ✗ |
-| Edit contact details, address and maps link (basic fields, D-44) | ✓ | ✓ | ✗ |
+| Manage members (invite, change roles, remove; never the Owner, D-41) | ✓ | ✓ (switch) | ✗ |
+| Role switches (D-115) | ✓ | ✗ | ✗ |
+| Edit contact details, address and maps link (basic fields, D-44) | ✓ | ✓ (switch) | ✗ |
 | View trial/subscription status | ✓ | ✓ | ✗ |
 | View restaurant audit history | ✓ | ✓ | ✗ |
-| Publish | — | — | — (internal only, D-13) |
+
+**The seven switches (D-115).** Managers: invite and remove members; change restaurant and bill details. Staff: change prices; mark dishes sold out; take and confirm orders; make bills and mark them paid; see the day's sales. All are on at the start, except the day's sales for Staff. A switch only turns its cells on or off; it never gives a role something outside this list **[C]**. The kitchen screen is used with a Staff account **[C]**.
 
 The dashboard UI languages are English, Kannada, Hindi and Tamil (D-28). The row above names the two that are built; the row and the test that quotes it change in Four languages.
 
@@ -336,58 +332,41 @@ While a restaurant is paused after trial expiry or after a paid lapse's grace, e
 
 Invariants: exactly one Owner per restaurant; a Manager cannot remove, demote or replace the Owner; ownership transfer is an internal action by a Platform Owner or Menuly Admin (capability `members.ownership_transfer`), with evidence of at most 2,000 characters **[R]**, audited; the former Owner becomes a Manager and the restaurant keeps exactly one Owner (D-41, D-101); an Owner cannot remove their own role.
 
-## 6A. Permissions from Roles and one Save on (**[C]** D-115 to D-117, D-120, D-126, D-143, D-144)
+### 6.3 Rows of tasks not built yet (**[C]** D-118, D-122, D-126, D-131, D-135, D-137, D-138, D-148 to D-159, D-170 to D-179)
+
+Each task that builds one of these rows moves it into §6.1 or §6.2 with its capability.
 
 **Restaurant roles**
 
 | What | Owner | Manager | Staff |
 |---|:-:|:-:|:-:|
-| See the dashboard, the menu and the preview | ✓ | ✓ | ✓ |
-| Mark dishes sold out; change prices | ✓ | ✓ | ✓ (switches) |
-| Edit the menu, photos, translations and branding with one Save, live at once; upload a menu and publish it (D-116) | ✓ | ✓ | ✗ |
-| Approve the menu the team prepared (D-143) | ✓ | ✓ | ✗ |
-| Confirm dietary and allergen details (D-117) | ✓ | ✓ | ✗ |
-| Pick the menu languages (D-120) | ✓ | ✓ | ✗ |
+| Upload a menu and publish it (D-116) | ✓ | ✓ | ✗ |
 | Tables, where orders go, kitchen; takeaway from home on or off, opening hours, minutes before pickup **[C]** | ✓ | ✓ | ✗ |
 | Advance percentage and packing charge **[C]** | ✓ | ✓ (switch) | ✗ |
 | Restaurant, bill and tax details | ✓ | ✓ (switch) | ✗ |
 | Enter a table PIN, choose or remove phones, move and join tables **[R]**; take, confirm and accept orders, takeaway included; answer calls; pause takeaway from home **[C]** | ✓ | ✓ | ✓ (switches) |
 | Make bills, print them (D-159) and mark them paid; upload or type in delivery orders (D-154) **[C]** | ✓ | ✓ | ✓ (switches) |
 | The day's sales | ✓ | ✓ | by switch |
-| Members (never the Owner) | ✓ | ✓ (switch) | ✗ |
 | Cancel an ordered item (D-126) | ✓ | ✓ | by the cancel setting, or Counter access |
 | Cancel or correct a bill, undo paid, refund (takeaway refunds included), discount (D-173, D-174, D-176) | ✓ | ✓ | only with Counter access |
 | Coupons and their settings; send offers **[R]** (D-177, D-179) | ✓ | ✓ | only with Counter access |
 | Cash count **[R]** (D-175) | ✓ | ✓ | only with Counter access |
 | Give or take Counter access (D-176) | ✓ | ✓ | ✗ |
 | Switch coupons and offers on or off **[R]** (D-179) | ✓ | ✓ | ✗ |
-| Change the Owner | — | — | — (Menuly only, D-101) |
-| Role switches (D-115) | ✓ | ✗ | ✗ |
 | The cancel setting (D-126) | ✓ | ✗ | ✗ |
 | How often the report of changes comes (D-118) | ✓ | ✗ | ✗ |
 
-**The seven switches (D-115).** Managers: invite and remove members; change restaurant and bill details. Staff: change prices; mark dishes sold out; take and confirm orders; make bills and mark them paid; see the day's sales. All are on at the start, except the day's sales for Staff. A switch only turns its cells on or off; it never gives a role something outside this list **[C]**. **Counter access** is not one of the seven: it belongs to one person, is off at the start **[R]**, and works also where the Staff switch for orders or bills is off **[R]** (D-176). The kitchen screen is used with a Staff account **[C]**.
+**Counter access** is not one of the seven switches of §6.2: it belongs to one person, is off at the start **[R]**, and works also where the Staff switch for orders or bills is off **[R]** (D-176).
 
 **Internal roles**
 
 | What | Platform Owner | Menuly Admin | Photographer | Support |
 |---|:-:|:-:|:-:|:-:|
-| Prepare the menu at onboarding and send it for approval (D-143) | ✓ | ✓ | ✗ | ✗ |
-| Change menu, photos, branding or translations after onboarding, with proof (D-144) | ✓ | ✓ | ✗ | ✗ |
-| Change prices and availability after onboarding, with proof (D-144) | ✓ | ✓ | ✗ | ✓ |
-| Hide an item, pause a menu, without a request (D-144) | ✓ | ✓ | ✗ | ✗ |
-| Reactivate (D-04); roll back with proof **[C]** | ✓ | ✓ | ✗ | ✗ |
-| Confirm dietary or allergen details in their own name | ✗ | ✗ | ✗ | ✗ |
-| Record an Owner's or Manager's confirmation given by phone or WhatsApp (D-117) | ✓ | ✓ | ✗ | ✗ |
-| Set the menu languages: at onboarding, later with proof (D-101 (c), D-144) **[C]** | ✓ | ✓ | ✗ | ✗ |
-| Role switches of a restaurant (D-115) | ✓ | ✗ | ✗ | ✗ |
 | The cancel setting: at onboarding only (D-126) | ✓ | ✓ | ✗ | ✗ |
 | Restaurant setup, where orders go (D-122), takeaway and packing settings at onboarding (D-148, D-153) **[C]**, AI menu reader (D-137) | ✓ | ✓ | ✗ | ✗ |
 | Reset a forgotten PIN or give a one-time code after calling back (D-135) **[C]** | ✓ | ✓ | ✗ | ✗ |
 | Plans, features per restaurant (D-138) **[C]** | ✓ | ✗ | ✗ | ✗ |
 | A restaurant's subscription price (D-138) | ✓ | ✗ | ✗ | ✗ |
-
-Every other row of §6.1 and §6.2 stays (among them hide and show, photo rights, contact details, QR download, trial status and audit history), except approval on a restaurant's behalf, recording outside approvals of other content than dietary details, "publish is internal only", and choosing who approves a language, which end.
 
 **A diner's phone** holds no role. Its key reaches one visit of one table. Before it is connected: read the menu, send one first order, and call the staff after 5 minutes. Connected: send orders, call the waiter, see and pay the bill. The main phone also allows other phones, hands over, and makes the bill (D-170 to D-172) **[C]**. For takeaway from home the key reaches one order: follow it, answer a new time, cancel it, see its bill **[C]**.
 

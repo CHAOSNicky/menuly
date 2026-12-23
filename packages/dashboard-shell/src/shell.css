@@ -282,3 +282,16 @@ div.translation-actions {
   max-width: 100%;
   box-sizing: border-box;
 }
+
+.approval-prices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.approval-details {
+  min-width: 0;
+}

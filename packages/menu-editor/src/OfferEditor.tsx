@@ -6,7 +6,7 @@ import type { PriceEntry } from "./menuApi";
 import type { OfferErrors, OfferValues } from "./offers";
 
 // The name of a price entry on a screen: its standard or custom label, otherwise its place.
-export function useEntryLabel() {
+function useEntryLabel() {
   const t = useT();
   return (entry: PriceEntry, index: number): string =>
     entry.label_code

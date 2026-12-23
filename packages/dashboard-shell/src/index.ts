@@ -9,3 +9,4 @@ export { TableRegion } from "./TableRegion";
 export { TwoStepLink } from "./TwoStepLink";
 export { useSession } from "./session";
 export type { ShellRoute } from "./routes";
+export { RoleSwitches } from "./RoleSwitches";

@@ -10,6 +10,9 @@ export const CONFLICT_MESSAGE: Record<string, MessageKey> = {
   own_edit: "item.error.own_edit",
   not_own_edit: "item.error.not_own_edit",
   in_open_review: "item.error.in_open_review",
+  change_request_required: "change_request.locked",
+  change_request_invalid: "change_request.invalid",
+  onboarding_approval_open: "change_request.waiting",
 };
 export const RELOADING = new Set([
   "version_conflict",

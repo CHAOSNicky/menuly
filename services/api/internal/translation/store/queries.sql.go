@@ -93,51 +93,6 @@ func (q *Queries) ApprovedTranslations(ctx context.Context, restaurantID uuid.UU
 	return items, nil
 }
 
-const approverKind = `-- name: ApproverKind :one
-SELECT approver_kind FROM restaurant_language_approvers WHERE restaurant_id = $1 AND locale = $2
-`
-
-type ApproverKindParams struct {
-	RestaurantID uuid.UUID
-	Locale       string
-}
-
-func (q *Queries) ApproverKind(ctx context.Context, arg ApproverKindParams) (string, error) {
-	row := q.db.QueryRow(ctx, approverKind, arg.RestaurantID, arg.Locale)
-	var approver_kind string
-	err := row.Scan(&approver_kind)
-	return approver_kind, err
-}
-
-const approvers = `-- name: Approvers :many
-SELECT locale, approver_kind FROM restaurant_language_approvers WHERE restaurant_id = $1
-`
-
-type ApproversRow struct {
-	Locale       string
-	ApproverKind string
-}
-
-func (q *Queries) Approvers(ctx context.Context, restaurantID uuid.UUID) ([]ApproversRow, error) {
-	rows, err := q.db.Query(ctx, approvers, restaurantID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ApproversRow
-	for rows.Next() {
-		var i ApproversRow
-		if err := rows.Scan(&i.Locale, &i.ApproverKind); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const awaitingOfSubject = `-- name: AwaitingOfSubject :many
 SELECT id FROM translations
 WHERE restaurant_id = $1 AND subject_type = $2 AND subject_key = $3::text AND state = 'awaiting_approval'
@@ -234,6 +189,67 @@ func (q *Queries) CategorySources(ctx context.Context, restaurantID uuid.UUID) (
 	return items, nil
 }
 
+const checkedOfOtherSource = `-- name: CheckedOfOtherSource :many
+SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version FROM translations
+WHERE restaurant_id = $1 AND item_id = $2::uuid AND state = 'checked' AND source_sha256 <> $3
+ORDER BY id
+FOR UPDATE
+`
+
+type CheckedOfOtherSourceParams struct {
+	RestaurantID uuid.UUID
+	ItemID       uuid.UUID
+	SourceSha256 []byte
+}
+
+// The checked rows of an item written for other English than source.
+func (q *Queries) CheckedOfOtherSource(ctx context.Context, arg CheckedOfOtherSourceParams) ([]Translation, error) {
+	rows, err := q.db.Query(ctx, checkedOfOtherSource, arg.RestaurantID, arg.ItemID, arg.SourceSha256)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Translation
+	for rows.Next() {
+		var i Translation
+		if err := rows.Scan(
+			&i.ID,
+			&i.RestaurantID,
+			&i.Locale,
+			&i.SubjectType,
+			&i.ItemID,
+			&i.CategoryID,
+			&i.LabelText,
+			&i.SubjectKey,
+			&i.SourceRevisionID,
+			&i.SourceSha256,
+			&i.Name,
+			&i.Description,
+			&i.Ingredients,
+			&i.Portion,
+			&i.Origin,
+			&i.ContentSha256,
+			&i.State,
+			&i.Editors,
+			&i.ReviewComment,
+			&i.CheckedBy,
+			&i.CheckedAt,
+			&i.SubmittedAt,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const currentTranslations = `-- name: CurrentTranslations :many
 SELECT locale, subject_type, subject_key::text AS subject_key, state, source_sha256
 FROM translations
@@ -273,6 +289,32 @@ func (q *Queries) CurrentTranslations(ctx context.Context, restaurantID uuid.UUI
 		return nil, err
 	}
 	return items, nil
+}
+
+const enabledLocales = `-- name: EnabledLocales :one
+
+SELECT enabled_locales FROM restaurants WHERE id = $1
+`
+
+// Queries of the translation package (T8a, doc 05 §3.4). The package reads the
+// approved English it translates from the catalog's tables (doc 03 §5).
+// The languages the restaurant's menu shows (D-120).
+func (q *Queries) EnabledLocales(ctx context.Context, id uuid.UUID) ([]string, error) {
+	row := q.db.QueryRow(ctx, enabledLocales, id)
+	var enabled_locales []string
+	err := row.Scan(&enabled_locales)
+	return enabled_locales, err
+}
+
+const enabledLocalesForUpdate = `-- name: EnabledLocalesForUpdate :one
+SELECT enabled_locales FROM restaurants WHERE id = $1 FOR NO KEY UPDATE
+`
+
+func (q *Queries) EnabledLocalesForUpdate(ctx context.Context, id uuid.UUID) ([]string, error) {
+	row := q.db.QueryRow(ctx, enabledLocalesForUpdate, id)
+	var enabled_locales []string
+	err := row.Scan(&enabled_locales)
+	return enabled_locales, err
 }
 
 const insertTranslation = `-- name: InsertTranslation :one
@@ -363,7 +405,7 @@ func (q *Queries) InsertTranslation(ctx context.Context, arg InsertTranslationPa
 
 const insertTranslationApproval = `-- name: InsertTranslationApproval :exec
 INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at, channel,
-                       recorded_by_user_id, recorded_at, evidence_method, evidence_agreed_by_user_id, evidence_agreed_at, evidence_note, review_target_id)
+                       recorded_at, evidence_method, evidence_agreed_by_user_id, evidence_agreed_at, evidence_note, review_target_id, change_request_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
         $10, $11, $12, $13, $14, $15, $16)
 `
@@ -378,13 +420,13 @@ type InsertTranslationApprovalParams struct {
 	ApproverCapacity       string
 	ApprovedAt             pgtype.Timestamptz
 	Channel                string
-	RecordedByUserID       uuid.NullUUID
 	Now                    pgtype.Timestamptz
 	EvidenceMethod         pgtype.Text
 	EvidenceAgreedByUserID uuid.NullUUID
 	EvidenceAgreedAt       pgtype.Timestamptz
 	EvidenceNote           pgtype.Text
 	ReviewTargetID         uuid.NullUUID
+	ChangeRequestID        uuid.NullUUID
 }
 
 func (q *Queries) InsertTranslationApproval(ctx context.Context, arg InsertTranslationApprovalParams) error {
@@ -398,13 +440,13 @@ func (q *Queries) InsertTranslationApproval(ctx context.Context, arg InsertTrans
 		arg.ApproverCapacity,
 		arg.ApprovedAt,
 		arg.Channel,
-		arg.RecordedByUserID,
 		arg.Now,
 		arg.EvidenceMethod,
 		arg.EvidenceAgreedByUserID,
 		arg.EvidenceAgreedAt,
 		arg.EvidenceNote,
 		arg.ReviewTargetID,
+		arg.ChangeRequestID,
 	)
 	return err
 }
@@ -441,9 +483,17 @@ func (q *Queries) ItemCategories(ctx context.Context, arg ItemCategoriesParams) 
 const itemSources = `-- name: ItemSources :many
 SELECT i.id, r.name_en, r.description_en, r.ingredients_en, r.portion_en
 FROM menu_items i
-JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
-WHERE i.restaurant_id = $1 AND i.archived_at IS NULL
+JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = coalesce(CASE WHEN $1::boolean THEN (
+    SELECT o.id FROM menu_item_revisions o
+    WHERE o.restaurant_id = i.restaurant_id AND o.item_id = i.id
+      AND o.state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested')) END, i.approved_revision_id)
+WHERE i.restaurant_id = $2 AND i.archived_at IS NULL
 `
+
+type ItemSourcesParams struct {
+	Drafts       bool
+	RestaurantID uuid.UUID
+}
 
 type ItemSourcesRow struct {
 	ID            uuid.UUID
@@ -453,9 +503,10 @@ type ItemSourcesRow struct {
 	PortionEn     pgtype.Text
 }
 
-// The approved English of every unarchived item that has one.
-func (q *Queries) ItemSources(ctx context.Context, restaurantID uuid.UUID) ([]ItemSourcesRow, error) {
-	rows, err := q.db.Query(ctx, itemSources, restaurantID)
+// The English of every unarchived item that has one: its approved version, or
+// with drafts (in onboarding, D-161) the open version when there is one.
+func (q *Queries) ItemSources(ctx context.Context, arg ItemSourcesParams) ([]ItemSourcesRow, error) {
+	rows, err := q.db.Query(ctx, itemSources, arg.Drafts, arg.RestaurantID)
 	if err != nil {
 		return nil, err
 	}
@@ -481,30 +532,34 @@ func (q *Queries) ItemSources(ctx context.Context, restaurantID uuid.UUID) ([]It
 }
 
 const itemsByID = `-- name: ItemsByID :many
-SELECT i.id, i.approved_revision_id, r.name_en, r.description_en, r.ingredients_en, r.portion_en
+SELECT i.id, r.id AS revision_id, r.name_en, r.description_en, r.ingredients_en, r.portion_en
 FROM menu_items i
-LEFT JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
-WHERE i.restaurant_id = $1 AND i.id = ANY($2::uuid[]) AND i.archived_at IS NULL
+LEFT JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = coalesce(CASE WHEN $1::boolean THEN (
+    SELECT o.id FROM menu_item_revisions o
+    WHERE o.restaurant_id = i.restaurant_id AND o.item_id = i.id
+      AND o.state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested')) END, i.approved_revision_id)
+WHERE i.restaurant_id = $2 AND i.id = ANY($3::uuid[]) AND i.archived_at IS NULL
 `
 
 type ItemsByIDParams struct {
+	Drafts       bool
 	RestaurantID uuid.UUID
 	Ids          []uuid.UUID
 }
 
 type ItemsByIDRow struct {
-	ID                 uuid.UUID
-	ApprovedRevisionID uuid.NullUUID
-	NameEn             pgtype.Text
-	DescriptionEn      pgtype.Text
-	IngredientsEn      []string
-	PortionEn          pgtype.Text
+	ID            uuid.UUID
+	RevisionID    uuid.NullUUID
+	NameEn        pgtype.Text
+	DescriptionEn pgtype.Text
+	IngredientsEn []string
+	PortionEn     pgtype.Text
 }
 
-// Unarchived items with their approved English; the English is NULL for an
-// item without an approved revision.
+// Unarchived items with their English, chosen as in ItemSources; the English is
+// NULL for an item without one.
 func (q *Queries) ItemsByID(ctx context.Context, arg ItemsByIDParams) ([]ItemsByIDRow, error) {
-	rows, err := q.db.Query(ctx, itemsByID, arg.RestaurantID, arg.Ids)
+	rows, err := q.db.Query(ctx, itemsByID, arg.Drafts, arg.RestaurantID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
@@ -514,7 +569,7 @@ func (q *Queries) ItemsByID(ctx context.Context, arg ItemsByIDParams) ([]ItemsBy
 		var i ItemsByIDRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.ApprovedRevisionID,
+			&i.RevisionID,
 			&i.NameEn,
 			&i.DescriptionEn,
 			&i.IngredientsEn,
@@ -1076,6 +1131,60 @@ func (q *Queries) MarkSent(ctx context.Context, arg MarkSentParams) error {
 	return err
 }
 
+const openAndApproved = `-- name: OpenAndApproved :many
+SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version FROM translations
+WHERE restaurant_id = $1 AND state IN ('draft','checked','awaiting_approval','changes_requested','approved')
+ORDER BY id
+`
+
+// Every row that is open or approved, for the approval of the whole menu.
+func (q *Queries) OpenAndApproved(ctx context.Context, restaurantID uuid.UUID) ([]Translation, error) {
+	rows, err := q.db.Query(ctx, openAndApproved, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Translation
+	for rows.Next() {
+		var i Translation
+		if err := rows.Scan(
+			&i.ID,
+			&i.RestaurantID,
+			&i.Locale,
+			&i.SubjectType,
+			&i.ItemID,
+			&i.CategoryID,
+			&i.LabelText,
+			&i.SubjectKey,
+			&i.SourceRevisionID,
+			&i.SourceSha256,
+			&i.Name,
+			&i.Description,
+			&i.Ingredients,
+			&i.Portion,
+			&i.Origin,
+			&i.ContentSha256,
+			&i.State,
+			&i.Editors,
+			&i.ReviewComment,
+			&i.CheckedBy,
+			&i.CheckedAt,
+			&i.SubmittedAt,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openTranslation = `-- name: OpenTranslation :one
 SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version FROM translations
 WHERE restaurant_id = $1 AND subject_type = $2 AND subject_key = $3::text AND locale = $4
@@ -1130,33 +1239,6 @@ func (q *Queries) OpenTranslation(ctx context.Context, arg OpenTranslationParams
 	return i, err
 }
 
-const restaurantForShare = `-- name: RestaurantForShare :one
-
-SELECT id FROM restaurants WHERE id = $1 FOR SHARE
-`
-
-// Queries of the translation package (T8a, doc 05 §3.4). The package reads the
-// approved English it translates from the catalog's tables (doc 03 §5).
-// Holds the restaurant's language selection until the transaction ends.
-func (q *Queries) RestaurantForShare(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, restaurantForShare, id)
-	var id_2 uuid.UUID
-	err := row.Scan(&id_2)
-	return id_2, err
-}
-
-const restaurantForUpdate = `-- name: RestaurantForUpdate :one
-SELECT id FROM restaurants WHERE id = $1 FOR UPDATE
-`
-
-// Locks the restaurant to change its language selection.
-func (q *Queries) RestaurantForUpdate(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, restaurantForUpdate, id)
-	var id_2 uuid.UUID
-	err := row.Scan(&id_2)
-	return id_2, err
-}
-
 const returnTranslationToDraft = `-- name: ReturnTranslationToDraft :exec
 UPDATE translations SET state = 'draft', checked_by = NULL, checked_at = NULL, updated_at = $1, version = version + 1
 WHERE restaurant_id = $2 AND id = $3
@@ -1174,28 +1256,17 @@ func (q *Queries) ReturnTranslationToDraft(ctx context.Context, arg ReturnTransl
 	return err
 }
 
-const saveApprover = `-- name: SaveApprover :exec
-INSERT INTO restaurant_language_approvers (restaurant_id, locale, approver_kind, set_by, set_at)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (restaurant_id, locale) DO UPDATE SET approver_kind = excluded.approver_kind, set_by = excluded.set_by, set_at = excluded.set_at
+const setEnabledLocales = `-- name: SetEnabledLocales :exec
+UPDATE restaurants SET enabled_locales = $1::text[] WHERE id = $2
 `
 
-type SaveApproverParams struct {
-	RestaurantID uuid.UUID
-	Locale       string
-	ApproverKind string
-	SetBy        uuid.UUID
-	SetAt        pgtype.Timestamptz
+type SetEnabledLocalesParams struct {
+	EnabledLocales []string
+	ID             uuid.UUID
 }
 
-func (q *Queries) SaveApprover(ctx context.Context, arg SaveApproverParams) error {
-	_, err := q.db.Exec(ctx, saveApprover,
-		arg.RestaurantID,
-		arg.Locale,
-		arg.ApproverKind,
-		arg.SetBy,
-		arg.SetAt,
-	)
+func (q *Queries) SetEnabledLocales(ctx context.Context, arg SetEnabledLocalesParams) error {
+	_, err := q.db.Exec(ctx, setEnabledLocales, arg.EnabledLocales, arg.ID)
 	return err
 }
 
@@ -1225,10 +1296,18 @@ const sheetMenu = `-- name: SheetMenu :many
 SELECT c.id AS category_id, c.name_en AS category_name, i.id AS item_id, r.name_en, r.description_en, r.ingredients_en, r.portion_en
 FROM menu_categories c
 LEFT JOIN menu_items i ON i.restaurant_id = c.restaurant_id AND i.category_id = c.id AND i.archived_at IS NULL
-LEFT JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
-WHERE c.restaurant_id = $1 AND c.archived_at IS NULL
+LEFT JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = coalesce(CASE WHEN $1::boolean THEN (
+    SELECT o.id FROM menu_item_revisions o
+    WHERE o.restaurant_id = i.restaurant_id AND o.item_id = i.id
+      AND o.state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested')) END, i.approved_revision_id)
+WHERE c.restaurant_id = $2 AND c.archived_at IS NULL
 ORDER BY c.sort_order, c.id, i.sort_order, i.id
 `
+
+type SheetMenuParams struct {
+	Drafts       bool
+	RestaurantID uuid.UUID
+}
 
 type SheetMenuRow struct {
 	CategoryID    uuid.UUID
@@ -1241,8 +1320,8 @@ type SheetMenuRow struct {
 }
 
 // The unarchived categories with their unarchived items, in menu order.
-func (q *Queries) SheetMenu(ctx context.Context, restaurantID uuid.UUID) ([]SheetMenuRow, error) {
-	rows, err := q.db.Query(ctx, sheetMenu, restaurantID)
+func (q *Queries) SheetMenu(ctx context.Context, arg SheetMenuParams) ([]SheetMenuRow, error) {
+	rows, err := q.db.Query(ctx, sheetMenu, arg.Drafts, arg.RestaurantID)
 	if err != nil {
 		return nil, err
 	}

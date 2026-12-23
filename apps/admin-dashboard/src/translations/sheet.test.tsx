@@ -1,13 +1,12 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { problem } from "@menuly/auth-ui/testing";
-import { ME, RID, TEAM_CAPS, assignees, mount, setup } from "../testkit";
+import { RID, TEAM_CAPS, mount, setup } from "../testkit";
 
 setup();
 afterEach(() => vi.restoreAllMocks());
 
 const CAPS = [...TEAM_CAPS, "translation.review", "review.request.send"];
-const APPROVER_CAPS = [...CAPS, "translation.approve_menuly"];
 const ADMIN = `/api/admin/restaurants/${RID}`;
 const SHEET = `GET ${ADMIN}/translations/kn`;
 const SAVE = `PUT ${ADMIN}/translations/kn`;
@@ -52,7 +51,7 @@ function row(n: number, english: string, over: Record<string, unknown> = {}) {
 }
 
 const sheet = (rows: unknown[], over: Record<string, unknown> = {}) => ({
-  body: { approver: "restaurant", waiting_for_english: 0, rows, ...over },
+  body: { waiting_for_english: 0, rows, ...over },
 });
 
 const field = (english: string, name: string) =>
@@ -138,31 +137,39 @@ describe("translation sheet", () => {
     });
   });
 
-  it("Menuly language shows Approve, restaurant language shows Send", async () => {
+  it("the team checks: it approves and sends nothing", async () => {
     mount(
-      APPROVER_CAPS,
-      { [SHEET]: sheet([row(1, "Masala Dosa", { open: translation(1, "checked") })]) },
-      PATH,
-    );
-    await loaded("Masala Dosa");
-    expect(screen.getByText("The restaurant approves Kannada.")).toBeDefined();
-    expect(screen.getByRole("button", { name: "Send for approval (1)" })).toBeDefined();
-    expect(screen.queryByRole("button", { name: /^Approve( \(\d+\))?$/ })).toBeNull();
-    cleanup();
-    mount(
-      APPROVER_CAPS,
+      CAPS,
       {
-        [SHEET]: sheet([row(1, "Masala Dosa", { open: translation(1, "checked") })], {
-          approver: "menuly_team",
-        }),
+        [SHEET]: sheet([
+          row(1, "Masala Dosa", { open: translation(1, "checked", { only_editor_is_me: true }) }),
+          row(2, "Idli", { open: translation(2, "draft") }),
+        ]),
       },
       PATH,
     );
     await loaded("Masala Dosa");
-    expect(screen.getByText("Menuly approves Kannada.")).toBeDefined();
-    expect(button("Masala Dosa", "Approve")).toBeDefined();
-    expect(screen.getByRole("button", { name: "Approve (1)" })).toBeDefined();
-    expect(screen.queryByRole("button", { name: /Send for approval/ })).toBeNull();
+    expect(button("Idli", "Mark as checked")).toBeDefined();
+    expect(screen.queryByRole("button", { name: /^Approve( |$)|Send for approval/ })).toBeNull();
+    expect(screen.queryByText(/approves Kannada/)).toBeNull();
+  });
+
+  it("a language the menu does not show is said", async () => {
+    mount(
+      CAPS,
+      {
+        [SHEET]: sheet([row(1, "Masala Dosa")]),
+        [SAVE]: problem(409, "language_not_picked"),
+      },
+      PATH,
+    );
+    await loaded("Masala Dosa");
+    fireEvent.change(field("Masala Dosa", "Name in Kannada"), { target: { value: "ದೋಸೆ" } });
+    fireEvent.click(button("Masala Dosa", "Save"));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The menu does not show this language.",
+    );
+    expect(field("Masala Dosa", "Name in Kannada").value).toBe("ದೋಸೆ");
   });
 
   it("still correct on an outdated row", async () => {
@@ -248,30 +255,6 @@ describe("translation sheet", () => {
     expect(alert.textContent).toBe("The English changed. Edit the translation and save it.");
   });
 
-  it("a refused send reads the sheet again", async () => {
-    let reads = 0;
-    mount(
-      CAPS,
-      {
-        "GET /api/admin/review-assignees": assignees,
-        [SHEET]: () => {
-          reads += 1;
-          const state = reads === 1 ? "checked" : "draft";
-          return sheet([row(1, "Masala Dosa", { open: translation(1, state) })]);
-        },
-        [post("review-requests")]: problem(422, "validation", {
-          "translation_ids[0]": "translation_not_checked",
-        }),
-      },
-      PATH,
-    );
-    await loaded("Masala Dosa");
-    fireEvent.click(screen.getByRole("button", { name: "Send for approval (1)" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Send" }));
-    await waitFor(() => expect(reads).toBe(2));
-    expect(screen.queryByRole("button", { name: /Send for approval/ })).toBeNull();
-  });
-
   it("discard asks first", async () => {
     const seen = mount(
       CAPS,
@@ -288,45 +271,20 @@ describe("translation sheet", () => {
     await waitFor(() => expect(posts(seen).length).toBe(1));
   });
 
-  it("approve my translation only for the sole editor with the capability", async () => {
-    const rows = [
-      row(1, "Masala Dosa", { open: translation(1, "draft", { only_editor_is_me: true }) }),
-      row(2, "Idli", { open: translation(2, "draft") }),
-    ];
+  it("mark all as checked sends each hash of the complete drafts", async () => {
     const seen = mount(
-      [...CAPS, "restaurants.own_edit.approve"],
-      { [SHEET]: sheet(rows), [post("approve-own")]: { status: 204 } },
-      PATH,
-    );
-    await loaded("Masala Dosa");
-    expect(
-      within(rowOf("Idli")).queryByRole("button", { name: "Approve my translation" }),
-    ).toBeNull();
-    fireEvent.click(button("Masala Dosa", "Approve my translation"));
-    await waitFor(() => expect(posts(seen).length).toBe(1));
-    cleanup();
-    mount(CAPS, { [SHEET]: sheet(rows) }, PATH);
-    await loaded("Masala Dosa");
-    expect(screen.queryByRole("button", { name: "Approve my translation" })).toBeNull();
-  });
-
-  it("approve all sends each hash", async () => {
-    const seen = mount(
-      APPROVER_CAPS,
+      CAPS,
       {
-        [SHEET]: sheet(
-          [
-            row(1, "Masala Dosa", { open: translation(1, "draft") }),
-            row(2, "Idli", { open: translation(2, "checked") }),
-            row(3, "Vada", { open: translation(3, "draft", { name: "" }) }),
-          ],
-          { approver: "menuly_team" },
-        ),
-        [post("approve")]: { status: 204 },
+        [SHEET]: sheet([
+          row(1, "Masala Dosa", { open: translation(1, "draft") }),
+          row(2, "Idli", { open: translation(2, "draft") }),
+          row(3, "Vada", { open: translation(3, "draft", { name: "" }) }),
+        ]),
+        [post("check")]: { status: 204 },
       },
       PATH,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Approve (2)" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mark as checked (2)" }));
     await waitFor(() => expect(posts(seen).length).toBe(1));
     expect(posts(seen)[0]).toMatchObject({
       body: {
@@ -338,31 +296,16 @@ describe("translation sheet", () => {
     });
   });
 
-  it("send names every checked translation and at most 300", async () => {
+  it("mark all as checked names at most 300", async () => {
     const rows = Array.from({ length: 301 }, (_, i) =>
-      row(i, `Dish ${i}`, { open: translation(i, "checked") }),
+      row(i, `Dish ${i}`, { open: translation(i, "draft") }),
     );
-    const seen = mount(
-      CAPS,
-      {
-        [SHEET]: sheet(rows),
-        "GET /api/admin/review-assignees": assignees,
-        [post("review-requests")]: { status: 201, body: { id: id(900) } },
-      },
-      PATH,
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "Send for approval (300)" }));
-    const dialog = await screen.findByRole("dialog", { name: "Send for approval" });
-    expect((within(dialog).getByLabelText("Title") as HTMLInputElement).value).toBe("Kannada");
-    await within(dialog).findByRole("option", { name: "Other Admin" });
-    fireEvent.change(within(dialog).getByLabelText("Assigned to"), { target: { value: ME } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send" }));
-    const link = await screen.findByRole("link", { name: "Open the request" });
-    expect(link.getAttribute("href")).toBe(`/restaurants/${RID}/reviews/${id(900)}`);
-    const sent = posts(seen)[0] as { body?: { title: string; translation_ids: string[] } };
-    expect(sent.body?.title).toBe("Kannada");
-    expect(sent.body?.translation_ids.length).toBe(300);
-    expect(sent.body?.translation_ids[0]).toBe(id(700));
+    const seen = mount(CAPS, { [SHEET]: sheet(rows), [post("check")]: { status: 204 } }, PATH);
+    fireEvent.click(await screen.findByRole("button", { name: "Mark as checked (300)" }));
+    await waitFor(() => expect(posts(seen).length).toBe(1));
+    const sent = posts(seen)[0] as { body?: { translations: { id: string }[] } };
+    expect(sent.body?.translations.length).toBe(300);
+    expect(sent.body?.translations[0]?.id).toBe(id(700));
   }, 30000);
 
   it("filters count", async () => {

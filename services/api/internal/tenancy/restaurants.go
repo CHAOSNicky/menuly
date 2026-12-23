@@ -2,11 +2,9 @@ package tenancy
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -18,6 +16,7 @@ import (
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
+	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
@@ -628,7 +627,7 @@ func (r *Restaurants) List(ctx context.Context, actor uuid.UUID, f ListFilter) (
 	}
 	p.Q = likeEscape(strings.ToLower(strings.TrimSpace(f.Q)))
 	if f.Cursor != "" {
-		at, id, err := decodeCursor(f.Cursor)
+		at, id, err := httpx.DecodeCursor(f.Cursor)
 		if err != nil {
 			return nil, "", ErrInvalidFilter
 		}
@@ -653,7 +652,7 @@ func (r *Restaurants) List(ctx context.Context, actor uuid.UUID, f ListFilter) (
 	if len(rows) > PageSize {
 		rows = rows[:PageSize]
 		last := rows[len(rows)-1]
-		next = encodeCursor(last.CreatedAt.Time, last.ID)
+		next = httpx.EncodeCursor(last.CreatedAt.Time, last.ID)
 	}
 	out := make([]RestaurantSummary, 0, len(rows))
 	for _, row := range rows {
@@ -666,32 +665,6 @@ func (r *Restaurants) List(ctx context.Context, actor uuid.UUID, f ListFilter) (
 // likeEscape makes s literal text in a LIKE pattern (backslash escapes).
 func likeEscape(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
-}
-
-// A cursor is base64url of "<microseconds since the epoch>.<id>" of the last
-// row of a page; it holds no secret and decides nothing but where to resume.
-func encodeCursor(at time.Time, id uuid.UUID) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(at.UnixMicro(), 10) + "." + id.String()))
-}
-
-func decodeCursor(s string) (time.Time, uuid.UUID, error) {
-	raw, err := base64.RawURLEncoding.DecodeString(s)
-	if err != nil {
-		return time.Time{}, uuid.Nil, ErrInvalidFilter
-	}
-	micro, rest, ok := strings.Cut(string(raw), ".")
-	if !ok {
-		return time.Time{}, uuid.Nil, ErrInvalidFilter
-	}
-	us, err := strconv.ParseInt(micro, 10, 64)
-	if err != nil {
-		return time.Time{}, uuid.Nil, ErrInvalidFilter
-	}
-	id, err := uuid.Parse(rest)
-	if err != nil {
-		return time.Time{}, uuid.Nil, ErrInvalidFilter
-	}
-	return time.UnixMicro(us).UTC(), id, nil
 }
 
 // Assignee is a Menuly team member a restaurant can be assigned to.

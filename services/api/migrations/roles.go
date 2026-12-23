@@ -12,7 +12,8 @@ import (
 )
 
 // SyncSystemRoles makes the system roles in roles and role_capabilities match
-// authz.SystemRoles (D-41, D-41a). It is idempotent and runs inside tx, as
+// authz.SystemRoles (D-41, D-41a), and the role switches match authz.Switches
+// (D-115). It is idempotent and runs inside tx, as
 // app_migrator, after the goose migrations: `menuly migrate up` does.
 //
 //   - A role is matched by key and keeps its id (memberships and internal role
@@ -52,6 +53,37 @@ INSERT INTO role_capabilities (role_id, capability)
 SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`, id, caps); err != nil {
 			return fmt.Errorf("sync capabilities of %q: %w", r.Key, err)
 		}
+	}
+	return syncSwitches(ctx, tx)
+}
+
+// syncSwitches stores authz.Switches and their capabilities, for the view
+// member_capabilities. A restaurant's own settings are not touched.
+func syncSwitches(ctx context.Context, tx pgx.Tx) error {
+	keys := make([]string, len(authz.Switches))
+	for i, s := range authz.Switches {
+		keys[i] = s.Key
+		caps := make([]string, len(s.Capabilities))
+		for j, c := range s.Capabilities {
+			caps[j] = string(c)
+		}
+		if _, err := tx.Exec(ctx, `
+INSERT INTO role_switches (key, role_id, default_on) SELECT $1, id, $3 FROM roles WHERE key = $2 AND is_system
+ON CONFLICT (key) DO UPDATE SET role_id = EXCLUDED.role_id, default_on = EXCLUDED.default_on`, s.Key, s.Role, s.DefaultOn); err != nil {
+			return fmt.Errorf("sync role switch %q: %w", s.Key, err)
+		}
+		if _, err := tx.Exec(ctx,
+			`DELETE FROM role_switch_capabilities WHERE switch_key = $1 AND capability <> ALL ($2::text[])`, s.Key, caps); err != nil {
+			return fmt.Errorf("sync capabilities of switch %q: %w", s.Key, err)
+		}
+		if _, err := tx.Exec(ctx, `
+INSERT INTO role_switch_capabilities (switch_key, capability)
+SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`, s.Key, caps); err != nil {
+			return fmt.Errorf("sync capabilities of switch %q: %w", s.Key, err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM role_switches WHERE key <> ALL ($1::text[])`, keys); err != nil {
+		return fmt.Errorf("sync role switches: %w", err)
 	}
 	return nil
 }

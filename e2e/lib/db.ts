@@ -19,7 +19,8 @@ export function snapshotSeed(): void {
   psql(`
     CREATE TABLE e2e_seed AS SELECT id, password_hash FROM users;
     CREATE TABLE e2e_seed_restaurants AS
-      SELECT id, slug, kind, assigned_to, tax_display, unavailable_default, version FROM restaurants;
+      SELECT id, slug, kind, assigned_to, tax_display, unavailable_default, version, status,
+             enabled_locales, onboarding_approved_at, onboarding_approved_by FROM restaurants;
     CREATE TABLE e2e_seed_slug_history AS SELECT restaurant_id, slug FROM restaurant_slug_history;
     CREATE TABLE e2e_seed_memberships AS SELECT id FROM restaurant_memberships;
     CREATE TABLE e2e_seed_profiles AS SELECT * FROM restaurant_profiles;
@@ -49,6 +50,10 @@ export function resetState(): void {
     ALTER TABLE review_targets ENABLE TRIGGER USER;
     DELETE FROM review_requests;
     DELETE FROM approvals;
+    DELETE FROM team_changes;
+    DELETE FROM change_requests;
+    DELETE FROM restaurant_role_switches;
+    DELETE FROM river.river_job;
     DELETE FROM translations;
     DELETE FROM restaurant_language_approvers;
     UPDATE vocab_labels l SET label = s.label, reviewed_by = s.reviewed_by, reviewed_at = s.reviewed_at
@@ -90,7 +95,10 @@ export function resetState(): void {
       WHERE NOT EXISTS (SELECT 1 FROM e2e_seed_slug_history s
                         WHERE s.restaurant_id = h.restaurant_id AND s.slug = h.slug);
     UPDATE restaurants r SET slug = s.slug, kind = s.kind, assigned_to = s.assigned_to,
-        tax_display = s.tax_display, unavailable_default = s.unavailable_default, version = s.version
+        tax_display = s.tax_display, unavailable_default = s.unavailable_default, version = s.version,
+        status = s.status, enabled_locales = s.enabled_locales,
+        onboarding_approved_at = s.onboarding_approved_at,
+        onboarding_approved_by = s.onboarding_approved_by
       FROM e2e_seed_restaurants s WHERE s.id = r.id;
     DELETE FROM restaurants WHERE id NOT IN (SELECT id FROM e2e_seed_restaurants);
     ALTER TABLE restaurants ENABLE TRIGGER USER;
@@ -112,12 +120,13 @@ export function approveEnglish(names: string[]): void {
   `);
 }
 
-// The restaurant of this slug approves the language itself (D-51).
-export function restaurantApproves(slug: string, locale: "kn" | "hi" | "ta"): void {
+// The restaurant of this slug is back in onboarding and its menu shows these languages besides
+// English, so the team writes without a recorded request (D-120, D-161).
+export function inOnboarding(slug: string, locales: ("kn" | "hi" | "ta")[]): void {
+  const list = ["en", ...locales].join(",");
   psql(`
-    INSERT INTO restaurant_language_approvers (restaurant_id, locale, approver_kind, set_by)
-      SELECT r.id, '${locale}', 'restaurant', u.id FROM restaurants r, users u
-       WHERE r.slug = '${slug}' AND u.email = 'owner@example.test';
+    UPDATE restaurants SET status = 'onboarding', enabled_locales = '{${list}}'
+     WHERE slug = '${slug}';
   `);
 }
 
@@ -144,25 +153,18 @@ export function addApprovedItems(count: number): void {
   `);
 }
 
+// The email about the team's changes waits for the end of its ten minutes. A journey does not:
+// the job is due now.
+export function teamChangeEmailDue(): void {
+  psql(`
+    UPDATE river.river_job SET scheduled_at = now()
+     WHERE kind = 'notify.team_changes_email' AND state = 'scheduled';
+  `);
+}
+
 // The dashboard language of a seeded user; the next reset puts English back.
 export function setUILocale(email: string, locale: "en" | "kn"): void {
   psql(`UPDATE users SET ui_locale = '${locale}' WHERE email = '${email}';`);
-}
-
-// A second Menuly Admin, with the first one's password and role: a journey in which one
-// admin edits and another approves needs two (D-101). The next reset removes the user.
-export function addMenulyAdmin(email: string, fullName: string): void {
-  psql(`
-    WITH added AS (
-      INSERT INTO users (id, email, email_verified_at, password_hash, full_name, kind, status)
-      SELECT gen_random_uuid(), '${email}', now(), password_hash, '${fullName}', 'internal', 'active'
-        FROM users WHERE email = 'admin@example.test'
-      RETURNING id)
-    INSERT INTO internal_role_assignments (user_id, role_id, granted_by, granted_at)
-      SELECT added.id, a.role_id, NULL, now()
-        FROM added, internal_role_assignments a JOIN users u ON u.id = a.user_id
-       WHERE u.email = 'admin@example.test';
-  `);
 }
 
 export interface ApprovalRow {

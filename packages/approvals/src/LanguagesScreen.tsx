@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
-import type { components } from "@menuly/api-client";
+import type { ApiClient, components } from "@menuly/api-client";
 import { useAuth } from "@menuly/auth-ui";
+import { outcome } from "@menuly/dashboard-shell";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { languagesApi } from "./approvalsApi";
 import type { ReviewApiKind } from "./approvalsApi";
 
 type Language = components["schemas"]["Language"];
-type Approver = Language["approver"];
 type Load =
   { status: "loading" } | { status: "error" } | { status: "ready"; languages: Language[] };
-type Result = { kind: "ok" | "error"; message: MessageKey };
 
 // Each language in its own script, the same in either UI language.
 const OWN_NAMES: Record<Language["locale"], string> = { kn: "ಕನ್ನಡ", hi: "हिन्दी", ta: "தமிழ்" };
@@ -22,29 +22,27 @@ const COUNTS: { field: "waiting" | "outdated" | "missing"; message: MessageKey }
   { field: "missing", message: "languages.count.missing" },
 ];
 
-// Who approves each translation language, with its progress (D-51). `sheetPath` gives the route
-// of a language's translation sheet, for the team.
+// The translation languages with their progress. `sheetPath` gives the route of a language's
+// translation sheet, for the team.
 export function LanguagesScreen({
   api,
   rid,
-  canSelect,
   sheetPath,
+  mayPick = false,
+  change,
 }: {
   api: ReviewApiKind;
   rid: string;
-  canSelect: boolean;
   sheetPath?: ((locale: Language["locale"]) => string) | undefined;
+  // The person picks which languages the menu shows.
+  mayPick?: boolean;
+  // The team's change request: the client that names it, and what to show of it.
+  change?: { client: ApiClient; locked: boolean; bar: ReactNode } | undefined;
 }) {
   const t = useT();
   const { client } = useAuth();
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [tick, setTick] = useState(0);
-  const [results, setResults] = useState<Partial<Record<Language["locale"], Result>>>({});
-  // The choice being saved, shown until the server answers.
-  const [saving, setSaving] = useState<{ locale: Language["locale"]; approver: Approver } | null>(
-    null,
-  );
-
   useEffect(() => {
     let current = true;
     languagesApi(client, api, rid)
@@ -57,7 +55,6 @@ export function LanguagesScreen({
               ? { status: "ready", languages: result.data.languages }
               : { status: "error" },
           );
-          setSaving(null);
         },
         () => {
           if (current) setLoad({ status: "error" });
@@ -72,44 +69,6 @@ export function LanguagesScreen({
     setLoad({ status: "loading" });
     setTick((n) => n + 1);
   }, []);
-
-  async function select(language: Language, approver: Approver) {
-    const { locale } = language;
-    const say = (result: Result) => setResults((old) => ({ ...old, [locale]: result }));
-    setResults((old) => ({ ...old, [locale]: undefined }));
-    setSaving({ locale, approver });
-    try {
-      const result = await languagesApi(client, api, rid).setApprover(
-        locale,
-        approver,
-        language.approver,
-      );
-      if (result.ok) {
-        setLoad((old) =>
-          old.status === "ready"
-            ? {
-                status: "ready",
-                languages: old.languages.map((l) => (l.locale === locale ? { ...l, approver } : l)),
-              }
-            : old,
-        );
-        say({ kind: "ok", message: "languages.saved" });
-        setSaving(null);
-      } else if (result.status === 409) {
-        say({ kind: "error", message: "languages.conflict" });
-        setTick((n) => n + 1);
-      } else {
-        say({
-          kind: "error",
-          message: result.status === 403 ? "item.error.forbidden" : "languages.save_failed",
-        });
-        setSaving(null);
-      }
-    } catch {
-      say({ kind: "error", message: "languages.save_failed" });
-      setSaving(null);
-    }
-  }
 
   if (load.status === "loading") return <p role="status">{t("common.loading")}</p>;
   if (load.status === "error") {
@@ -127,45 +86,26 @@ export function LanguagesScreen({
   if (load.languages.length === 0) return <p>{t("languages.empty")}</p>;
   return (
     <>
-      <p className="auth-hint">{t("languages.later_approvals")}</p>
+      {change?.bar}
+      {mayPick ? (
+        <Picker
+          key={load.languages.map((l) => `${l.locale}${String(l.enabled)}`).join()}
+          api={api}
+          rid={rid}
+          languages={load.languages}
+          change={change}
+          onReread={() => setTick((n) => n + 1)}
+        />
+      ) : null}
       <ul className="review-list">
         {load.languages.map((language) => {
           const { locale } = language;
           const name = t(`language.name.${locale}`);
-          const id = `approver-${locale}`;
-          const result = results[locale];
           return (
             <li key={locale} className="review-list-item">
               <h2>
                 {name} <span lang={locale}>{OWN_NAMES[locale]}</span>
               </h2>
-              <div className="auth-field">
-                <label htmlFor={id}>{t("languages.who_approves", { language: name })}</label>
-                <select
-                  id={id}
-                  className="shell-select"
-                  disabled={!canSelect || saving !== null}
-                  value={saving?.locale === locale ? saving.approver : language.approver}
-                  onChange={(e) => void select(language, e.target.value as Approver)}
-                >
-                  <option value="restaurant">
-                    {t(
-                      api === "admin"
-                        ? "languages.approver.restaurant_team"
-                        : "languages.approver.restaurant",
-                    )}
-                  </option>
-                  <option value="menuly_team">{t("languages.approver.menuly")}</option>
-                </select>
-              </div>
-              {result ? (
-                <p
-                  role={result.kind === "error" ? "alert" : "status"}
-                  className={result.kind === "error" ? "auth-error" : undefined}
-                >
-                  {t(result.message)}
-                </p>
-              ) : null}
               {language.total === 0 ? (
                 <span>{t("languages.count.nothing")}</span>
               ) : (
@@ -189,5 +129,89 @@ export function LanguagesScreen({
         })}
       </ul>
     </>
+  );
+}
+
+// Which languages the menu shows. English is always one of them.
+function Picker({
+  api,
+  rid,
+  languages,
+  change,
+  onReread,
+}: {
+  api: ReviewApiKind;
+  rid: string;
+  languages: Language[];
+  change: { client: ApiClient; locked: boolean } | undefined;
+  onReread: () => void;
+}) {
+  const t = useT();
+  const { client } = useAuth();
+  const from = ["en", ...languages.filter((l) => l.enabled).map((l) => l.locale)];
+  const [picked, setPicked] = useState(() =>
+    languages.filter((l) => l.enabled).map((l) => l.locale),
+  );
+  const [note, setNote] = useState<{ key: MessageKey; ok: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    setBusy(true);
+    setNote(null);
+    const send = change?.client ?? client;
+    const init = { params: { path: { rid } }, body: { enabled: ["en", ...picked], from } };
+    try {
+      const result = outcome(
+        api === "admin"
+          ? await send.PUT("/api/admin/restaurants/{rid}/languages", init)
+          : await send.PUT("/api/restaurants/{rid}/languages", init),
+      );
+      if (result.ok) {
+        setNote({ key: "languages.saved", ok: true });
+        onReread();
+      } else if (result.status === 409 && result.code === "version_conflict") {
+        setNote({ key: "languages.conflict", ok: false });
+        onReread();
+      } else {
+        setNote({
+          key: result.status === 403 ? "item.error.forbidden" : "auth.error.generic",
+          ok: false,
+        });
+      }
+    } catch {
+      setNote({ key: "auth.error.generic", ok: false });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <fieldset className="menu-prices" disabled={change?.locked ?? false}>
+      <legend>{t("languages.pick")}</legend>
+      <label className="menu-choice">
+        <input type="checkbox" checked disabled readOnly />
+        {t("languages.english")}
+      </label>
+      {languages.map(({ locale }) => (
+        <label key={locale} className="menu-choice">
+          <input
+            type="checkbox"
+            checked={picked.includes(locale)}
+            onChange={(e) =>
+              setPicked((p) => (e.target.checked ? [...p, locale] : p.filter((l) => l !== locale)))
+            }
+          />
+          {t(`language.name.${locale}`)}
+        </label>
+      ))}
+      {note ? (
+        <p role={note.ok ? "status" : "alert"} className={note.ok ? "shell-ok" : "auth-error"}>
+          {t(note.key)}
+        </p>
+      ) : null}
+      <button type="button" className="auth-primary" disabled={busy} onClick={() => void save()}>
+        {t("languages.save")}
+      </button>
+    </fieldset>
   );
 }

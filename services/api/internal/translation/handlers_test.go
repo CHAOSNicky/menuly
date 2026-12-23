@@ -54,9 +54,7 @@ func TestTranslationRoutesPermissionMatrix(t *testing.T) {
 		{http.MethodGet, "/translations/kn", nil, 200},
 		{http.MethodPut, "/translations/kn", x.saveBody(x.a, categorySub(x.cat[x.a]), mealKN), 200},
 		{http.MethodPost, "/translations/kn/check", missing, 404},
-		{http.MethodPost, "/translations/kn/approve", missing, 404},
 		{http.MethodPost, "/translations/kn/discard", missing, 404},
-		{http.MethodPost, "/translations/kn/approve-own", missing, 409}, // Menuly approves Kannada here
 		{http.MethodPost, "/translations/kn/confirm", confirm, 404},
 	}
 	checked := 0
@@ -65,9 +63,6 @@ func TestTranslationRoutesPermissionMatrix(t *testing.T) {
 			status, code := r.holder, ""
 			switch role {
 			case "menuly_admin":
-				if strings.HasSuffix(r.tail, "approve-own") { // the Platform Owner's alone
-					status, code = 403, "forbidden_capability"
-				}
 				if i == 1 { // the platform owner saved first
 					status, code = 409, "version_conflict"
 				}
@@ -81,7 +76,7 @@ func TestTranslationRoutesPermissionMatrix(t *testing.T) {
 			checked++
 		}
 	}
-	if checked != 49 {
+	if checked != 35 {
 		t.Errorf("%d pairs checked", checked)
 	}
 }
@@ -91,15 +86,11 @@ func TestForeignTranslationIsNotFound(t *testing.T) {
 	theirs := x.draft(x.b, x.staff, itemSub(x.item[x.b]), nil, dosaKN)
 	admin := x.as("menuly_admin")
 	body := batchBody(entry(theirs.ID, theirs.ContentSHA256))
-	for _, tail := range []string{"/translations/kn/check", "/translations/kn/approve", "/translations/kn/discard"} {
+	for _, tail := range []string{"/translations/kn/check", "/translations/kn/discard"} {
 		expect(t, "B's row through A, "+tail, x.send(admin, http.MethodPost, adminPath(x.a, tail), body), http.StatusNotFound, "not_found")
 	}
 	confirm := batchBody(map[string]any{"id": theirs.ID, "content_sha256": hexOf(theirs.ContentSHA256), "source_sha256": hexOf([32]byte{})})
 	expect(t, "B's row through A, confirm", x.send(admin, http.MethodPost, adminPath(x.a, "/translations/kn/confirm"), confirm),
-		http.StatusNotFound, "not_found")
-	// Approve-own is for a language the restaurant approves.
-	x.exec(`INSERT INTO restaurant_language_approvers (restaurant_id, locale, approver_kind, set_by) VALUES ($1, 'kn', 'restaurant', $2)`, x.a, x.staff)
-	expect(t, "B's row through A, approve-own", x.send(x.as("platform_owner"), http.MethodPost, adminPath(x.a, "/translations/kn/approve-own"), body),
 		http.StatusNotFound, "not_found")
 	save := x.saveBody(x.b, itemSub(x.item[x.b]), dosaKN)
 	expect(t, "B's item through A", x.send(admin, http.MethodPut, adminPath(x.a, "/translations/kn"), save), http.StatusNotFound, "not_found")
@@ -137,7 +128,9 @@ func TestTranslationRoutesOverHTTP(t *testing.T) {
 	}
 	list := batchBody(entry(saved.ID, saved.ContentSHA256))
 	expect(t, "check", x.send(admin, http.MethodPost, path("/check"), list), http.StatusNoContent, "")
-	expect(t, "approve", x.send(admin, http.MethodPost, path("/approve"), list), http.StatusNoContent, "")
+	if err := x.migFx.approve(x.a, x.staff, []translation.Seen{{ID: saved.ID, SHA256: saved.ContentSHA256}}); err != nil {
+		t.Fatal(err)
+	}
 	if live := sheet().Rows[1].Live; live == nil || live.State != "approved" {
 		t.Errorf("live %+v", live)
 	}
@@ -168,6 +161,28 @@ func TestTranslationRoutesOverHTTP(t *testing.T) {
 	}
 }
 
+// After onboarding a save over HTTP names the recorded request and goes live.
+func TestSaveWithRequestOverHTTP(t *testing.T) {
+	x := newLhx(t)
+	x.endOnboarding(x.a)
+	admin := x.as("menuly_admin")
+	path := adminPath(x.a, "/translations/kn")
+	body := x.saveBody(x.a, categorySub(x.cat[x.a]), mealKN)
+	expect(t, "without a request", x.send(admin, http.MethodPut, path, body), http.StatusConflict, "change_request_required")
+	named := admin
+	named.request = "not-a-request"
+	expect(t, "a malformed request", x.send(named, http.MethodPut, path, body), http.StatusConflict, "change_request_invalid")
+	rec := x.send(admin, http.MethodPost, adminPath(x.a, "/change-requests"), map[string]any{
+		"asked_by": "The Owner", "asked_via": "phone", "asked_at": "2026-01-05T10:00:00Z", "note": "Asked on the phone."})
+	expect(t, "record the request", rec, http.StatusCreated, "")
+	admin.request = idOf(t, rec)
+	rec = x.send(admin, http.MethodPut, path, body)
+	expect(t, "with the request", rec, http.StatusOK, "")
+	if !strings.Contains(rec.Body.String(), `"state":"approved"`) {
+		t.Errorf("body %s", rec.Body.String())
+	}
+}
+
 // A body that does not read is 400, and nothing of it reaches the log.
 func TestMalformedBodyIsBadRequest(t *testing.T) {
 	x := newLhx(t)
@@ -179,7 +194,7 @@ func TestMalformedBodyIsBadRequest(t *testing.T) {
 	} {
 		expect(t, method+" "+path, x.send(admin, method, path, body), http.StatusBadRequest, "invalid_request")
 	}
-	expect(t, "approver", x.send(admin, http.MethodPut, adminPath(x.a, "/languages/kn/approver"), body), http.StatusBadRequest, "invalid_request")
+	expect(t, "languages", x.send(admin, http.MethodPut, adminPath(x.a, "/languages"), body), http.StatusBadRequest, "invalid_request")
 	expect(t, "vocabulary", x.send(admin, http.MethodPost, "/api/admin/vocabulary/kn/approve", body), http.StatusBadRequest, "invalid_request")
 	if logs := x.logs.String(); strings.Contains(logs, "zzsecret") {
 		t.Errorf("the body reached the log: %s", logs)

@@ -74,3 +74,12 @@ export async function acceptInvitation(page: Page, link: string, password: strin
   await page.getByRole("button", { name: en["auth.invite.submit"] }).click();
   await expect(page.getByRole("status")).toHaveText(en["auth.invite.done_new"]);
 }
+
+// The team sends the whole menu of a restaurant for its first approval (D-162), from the
+// admin dashboard's restaurant list.
+export async function sendMenu(page: Page, restaurant = "E2E Cafe"): Promise<void> {
+  await listEveryone(page);
+  await page.getByRole("link", { name: restaurant }).click();
+  await page.getByRole("button", { name: en["send_menu.send"] }).click();
+  await expect(page.getByText(en["send_menu.sent"])).toBeVisible();
+}

@@ -1,12 +1,14 @@
 package translation
 
-// Drafting, Menuly's check and approval, and "Still correct" (D-17, D-51, D-64,
-// D-111, D-112).
+// Drafting, Menuly's check and "Still correct" (D-17, D-64, D-111, D-120,
+// D-144, D-161). Until the onboarding approval the team translates its own
+// English draft into the languages picked for the menu, and the restaurant
+// approves English and translations together. Afterwards each of the team's
+// writes needs the restaurant's recorded request and is live at once.
 //
-// Every write locks in one order: the restaurant row (when the approver
-// matters), the menu row, categories, items and translations, each by
-// ascending ID. A refusal returns an error, and the caller's transaction
-// writes nothing.
+// Every write locks in one order: the restaurant row (teamchange.Gate), the
+// menu row, categories, items and translations, each by ascending ID. A refusal
+// returns an error, and the caller's transaction writes nothing.
 
 import (
 	"bytes"
@@ -25,18 +27,18 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/translation/store"
 )
 
 // MaxBatch is the most translations one check or decision names.
 const MaxBatch = 300
 
-// Capacities and channels of a translation's approval (doc 05 §3.5).
+// The capacity and channel of a team member's translation made on a request of
+// the restaurant (doc 05 §3.5); content has the same values for revisions.
 const (
-	capacityMenulyLanguage = "menuly_language_approver"
-	capacityOwnEdit        = "platform_owner_own_edit"
-	channelReview          = "in_app_review"
-	channelSaveAndApprove  = "in_app_save_and_approve"
+	capacityOnRequest     = "menuly_on_request"
+	channelSaveAndApprove = "in_app_save_and_approve"
 )
 
 var (
@@ -47,14 +49,8 @@ var (
 	errTranslationLocked  = apperr.New(apperr.Conflict, "translation_locked", "This translation is waiting for approval and cannot be changed now.")
 	errTranslationState   = apperr.New(apperr.Conflict, "translation_state", "The translation is not in a state that allows this.")
 	errTranslationOpen    = apperr.New(apperr.Conflict, "translation_open", "A newer translation is in progress; finish or discard it first.")
-	errLanguageNotMenuly  = apperr.New(apperr.Conflict, "language_not_menuly", "The restaurant approves this language.")
-	errNotOwnEdit         = apperr.New(apperr.Conflict, "not_own_edit", "Only the Platform Owner's own translation, with no other editor, is approved this way.")
-	errApproveCapability  = apperr.New(apperr.Forbidden, "forbidden_capability", "You may not approve translations.")
+	errLanguageNotPicked  = apperr.New(apperr.Conflict, "language_not_picked", "The menu does not show this language. Pick it first.")
 )
-
-// ErrLanguageNotRestaurant refuses what only a language the restaurant approves
-// allows.
-var ErrLanguageNotRestaurant = apperr.New(apperr.Conflict, "language_not_restaurant", "Menuly approves this language.")
 
 // StaleSave is a save over a version of the open translation that is no longer
 // current. It is an ErrVersionConflict.
@@ -129,8 +125,8 @@ type Seen struct {
 type source struct {
 	text     Text
 	hash     [32]byte
-	revision *uuid.UUID // an item's approved revision
-	approved bool       // false: an item without approved English
+	revision *uuid.UUID // the version of an item's English
+	known    bool       // false: an item without English to translate
 }
 
 func itemText(name string, description pgtype.Text, ingredients []string, portion pgtype.Text) Text {
@@ -139,24 +135,25 @@ func itemText(name string, description pgtype.Text, ingredients []string, portio
 
 func nameSource(name string) source {
 	text := Text{Name: name, Ingredients: []string{}}
-	return source{text: text, hash: SourceHash(text), approved: true}
+	return source{text: text, hash: SourceHash(text), known: true}
 }
 
 // readSources returns the current English of the named subjects. An archived or
 // foreign item or category is absent. With inUse, so is a label that no
-// unarchived item has; otherwise a label is its own English.
-func readSources(ctx context.Context, q *store.Queries, rid uuid.UUID, items, categories []uuid.UUID, labels []string, inUse bool) (map[subjectKey]source, error) {
+// unarchived item has; otherwise a label is its own English. With drafts, a
+// dish's open version counts (drafting).
+func readSources(ctx context.Context, q *store.Queries, rid uuid.UUID, items, categories []uuid.UUID, labels []string, inUse, drafts bool) (map[subjectKey]source, error) {
 	out := map[subjectKey]source{}
 	if len(items) > 0 {
-		rows, err := q.ItemsByID(ctx, store.ItemsByIDParams{RestaurantID: rid, Ids: items})
+		rows, err := q.ItemsByID(ctx, store.ItemsByIDParams{RestaurantID: rid, Ids: items, Drafts: drafts})
 		if err != nil {
 			return nil, fmt.Errorf("load the items' English: %w", err)
 		}
 		for _, r := range rows {
 			var s source
-			if r.ApprovedRevisionID.Valid {
+			if r.RevisionID.Valid {
 				text := itemText(r.NameEn.String, r.DescriptionEn, r.IngredientsEn, r.PortionEn)
-				s = source{text: text, hash: SourceHash(text), revision: &r.ApprovedRevisionID.UUID, approved: true}
+				s = source{text: text, hash: SourceHash(text), revision: &r.RevisionID.UUID, known: true}
 			}
 			out[subjectKey{SubjectItem, r.ID.String()}] = s
 		}
@@ -184,8 +181,8 @@ func readSources(ctx context.Context, q *store.Queries, rid uuid.UUID, items, ca
 }
 
 // Source returns the current English of s, its hash and, for an item, the ID of
-// the approved revision. An archived or foreign subject is not found, and an
-// item without approved English is refused. With lock, the item or category row
+// the version it is from (drafting). An archived or foreign subject is not
+// found, and an item without such a version is refused. With lock, the item or category row
 // is held until tx ends. A label is its own English; whether an item still has
 // it is LabelInUse.
 func Source(ctx context.Context, tx pgx.Tx, rid uuid.UUID, s Subject, lock bool) (Text, [32]byte, *uuid.UUID, error) {
@@ -213,7 +210,11 @@ func Source(ctx context.Context, tx pgx.Tx, rid uuid.UUID, s Subject, lock bool)
 	default:
 		return Text{}, [32]byte{}, nil, apperr.Invalid("validation", map[string]string{"subject_type": "invalid"})
 	}
-	found, err := readSources(ctx, q, rid, items, categories, labels, false)
+	drafts, err := drafting(ctx, tx, rid)
+	if err != nil {
+		return Text{}, [32]byte{}, nil, err
+	}
+	found, err := readSources(ctx, q, rid, items, categories, labels, false, drafts)
 	if err != nil {
 		return Text{}, [32]byte{}, nil, err
 	}
@@ -221,7 +222,7 @@ func Source(ctx context.Context, tx pgx.Tx, rid uuid.UUID, s Subject, lock bool)
 	switch {
 	case !ok:
 		return Text{}, [32]byte{}, nil, errNotFound
-	case !src.approved:
+	case !src.known:
 		return Text{}, [32]byte{}, nil, errEnglishNotApproved
 	}
 	return src.text, src.hash, src.revision, nil
@@ -325,16 +326,62 @@ func move(ctx context.Context, tx pgx.Tx, row store.Translation, to string, now 
 	return record(ctx, tx, "translation.state_changed", row, row.State, to)
 }
 
-// Save keeps a draft of the translation of a subject, by the team member by. It
+// teamWrite opens a change of the translations of locale by a: the rule for the
+// team first (teamchange.Gate) and, while the menu is being prepared, only a
+// language it shows.
+func teamWrite(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, locale string, now time.Time) (teamchange.Pass, error) {
+	if !slices.Contains(Locales, locale) {
+		return teamchange.Pass{}, errUnknownLocale
+	}
+	pass, err := teamchange.Gate(ctx, tx, rid, a, teamchange.Op{}, now)
+	if err != nil || pass.Ended {
+		return pass, err
+	}
+	enabled, err := enabledLocales(ctx, store.New(tx), rid)
+	if err != nil {
+		return pass, err
+	}
+	if !slices.Contains(enabled, locale) {
+		return pass, errLanguageNotPicked
+	}
+	return pass, nil
+}
+
+// publish makes row live on the request the change is made on, and tells the
+// Owner.
+func publish(ctx context.Context, tx pgx.Tx, row store.Translation, a teamchange.Actor, pass teamchange.Pass, now time.Time) error {
+	var event uuid.UUID
+	in := ApproveInput{ID: row.ID, SHA256: Hash(row.ContentSha256), Approver: a.UserID, Capacity: capacityOnRequest,
+		Channel: channelSaveAndApprove, ApprovedAt: now, ChangeRequest: pass.Request, Event: &event}
+	if _, err := approveRow(ctx, tx, row, in, now); err != nil {
+		return err
+	}
+	// The Owner's notice names the dish or category; a price label has no ID of
+	// its own, so its translation stands for it.
+	subjectType, subject := "translation", row.ID
+	switch {
+	case row.ItemID.Valid:
+		subjectType, subject = "item", row.ItemID.UUID
+	case row.CategoryID.Valid:
+		subjectType, subject = "category", row.CategoryID.UUID
+	}
+	return pass.Tell(ctx, tx, row.RestaurantID, a, teamchange.Change{Kind: teamchange.KindTranslation, SubjectType: subjectType,
+		SubjectID: subject, EventID: event, Detail: teamchange.Detail{Fields: []string{row.Locale}}}, now)
+}
+
+// Save keeps a draft of the translation of a subject, by the team member a. It
 // updates the open draft or checked row, which is then an unchecked draft. A row
 // whose text was sent, or has changes requested, is discarded and replaced by a
 // new one that names its editors too, so that what was sent never changes. It is
 // refused while the open row waits for approval, when the English is not the one
-// named, and when the open row is not the one named.
-func Save(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, in SaveInput, now time.Time) (Translation, error) {
-	if !slices.Contains(Locales, in.Locale) {
-		return Translation{}, errUnknownLocale
+// named, and when the open row is not the one named. After onboarding the text
+// must be complete, and it is checked, approved and told to the Owner at once.
+func Save(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, in SaveInput, now time.Time) (Translation, error) {
+	pass, err := teamWrite(ctx, tx, rid, a, in.Locale, now)
+	if err != nil {
+		return Translation{}, err
 	}
+	by := a.UserID
 	english, hash, revision, err := Source(ctx, tx, rid, in.Subject, true)
 	if err != nil {
 		return Translation{}, err
@@ -370,6 +417,11 @@ func Save(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, in SaveInput, now t
 	if err != nil {
 		return Translation{}, err
 	}
+	if pass.Ended {
+		if err := Complete(english, t); err != nil {
+			return Translation{}, err
+		}
+	}
 	editors := with(open.Editors, by)
 	src := source{text: english, hash: hash, revision: revision}
 
@@ -396,6 +448,14 @@ func Save(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, in SaveInput, now t
 		row, err = insert(ctx, tx, newRow(rid, by, in.Locale, in.Subject, src, t, StateDraft, editors, now))
 		if err != nil {
 			return Translation{}, err
+		}
+	}
+	if pass.Ended {
+		if err := publish(ctx, tx, row, a, pass, now); err != nil {
+			return Translation{}, err
+		}
+		if row, err = q.LockTranslationByID(ctx, store.LockTranslationByIDParams{RestaurantID: rid, ID: row.ID}); err != nil {
+			return Translation{}, fmt.Errorf("load the translation: %w", err)
 		}
 	}
 	out := viewOf(row, hash)
@@ -439,7 +499,8 @@ func errBatchSize() error {
 
 // lockBatch locks the translations of list, of one locale, all of which must be
 // the restaurant's, and before them their subjects.
-func lockBatch(ctx context.Context, q *store.Queries, rid uuid.UUID, locale string, list []Seen, what readBatch) (batch, error) {
+func lockBatch(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string, list []Seen, what readBatch) (batch, error) {
+	q := store.New(tx)
 	if !slices.Contains(Locales, locale) {
 		return batch{}, errUnknownLocale
 	}
@@ -479,7 +540,11 @@ func lockBatch(ctx context.Context, q *store.Queries, rid uuid.UUID, locale stri
 		if err := lockSubjects(ctx, q, rid, items, categories); err != nil {
 			return batch{}, err
 		}
-		if out.sources, err = readSources(ctx, q, rid, items, categories, labels, what == withUse); err != nil {
+		drafts, err := drafting(ctx, tx, rid)
+		if err != nil {
+			return batch{}, err
+		}
+		if out.sources, err = readSources(ctx, q, rid, items, categories, labels, what == withUse, drafts); err != nil {
 			return batch{}, err
 		}
 	}
@@ -557,10 +622,15 @@ func (b batch) seenIn(i int, e Seen) error {
 	return entryError(i, Complete(src.text, textOf(row)))
 }
 
-// Check is Menuly's check of complete drafts (D-64), all or none.
-func Check(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale string, list []Seen, now time.Time) error {
+// Check is Menuly's check of complete drafts (D-64), all or none. After
+// onboarding, where a draft is left over from before, the check also approves it.
+func Check(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, locale string, list []Seen, now time.Time) error {
+	pass, err := teamWrite(ctx, tx, rid, a, locale, now)
+	if err != nil {
+		return err
+	}
 	q := store.New(tx)
-	b, err := lockBatch(ctx, q, rid, locale, list, withUse)
+	b, err := lockBatch(ctx, tx, rid, locale, list, withUse)
 	if err != nil {
 		return err
 	}
@@ -571,10 +641,17 @@ func Check(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale string, lis
 		if err := b.seenIn(i, list[i]); err != nil {
 			return err
 		}
-		if err := q.MarkChecked(ctx, store.MarkCheckedParams{RestaurantID: rid, ID: row.ID, CheckedBy: nullID(&by), Now: stamp(now)}); err != nil {
+		if err := q.MarkChecked(ctx, store.MarkCheckedParams{RestaurantID: rid, ID: row.ID, CheckedBy: nullID(&a.UserID), Now: stamp(now)}); err != nil {
 			return fmt.Errorf("mark the translation checked: %w", err)
 		}
 		if err := record(ctx, tx, "translation.state_changed", row, row.State, StateChecked); err != nil {
+			return err
+		}
+		if !pass.Ended {
+			continue
+		}
+		row.State = StateChecked
+		if err := publish(ctx, tx, row, a, pass, now); err != nil {
 			return err
 		}
 	}
@@ -584,7 +661,7 @@ func Check(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale string, lis
 // Discard drops drafts, checked rows and rows with changes requested, all or
 // none. A live translation of the same subject stays.
 func Discard(ctx context.Context, tx pgx.Tx, rid, _ uuid.UUID, locale string, list []Seen, now time.Time) error {
-	b, err := lockBatch(ctx, store.New(tx), rid, locale, list, rowsOnly)
+	b, err := lockBatch(ctx, tx, rid, locale, list, rowsOnly)
 	if err != nil {
 		return err
 	}
@@ -613,13 +690,15 @@ type Evidence struct {
 
 // ApproveInput is one approval of the translation ID, of the text with hash
 // SHA256. ReviewTarget, ReviewRequest and SentAt name the review request that
-// asked, when one did.
+// asked, when one did; ChangeRequest the restaurant's recorded request of a
+// team member's approval. Event, when set, receives the approval's audit event.
 type ApproveInput struct {
 	ID                          uuid.UUID
 	SHA256                      [32]byte
 	Approver                    uuid.UUID
 	Capacity, Channel           string
-	RecordedBy                  *uuid.UUID
+	ChangeRequest               *uuid.UUID
+	Event                       *uuid.UUID
 	ApprovedAt                  time.Time
 	Evidence                    *Evidence
 	ReviewTarget, ReviewRequest *uuid.UUID
@@ -648,10 +727,10 @@ func approveRow(ctx context.Context, tx pgx.Tx, row store.Translation, in Approv
 	id := ids.New()
 	p := store.InsertTranslationApprovalParams{ID: id, RestaurantID: rid, TargetType: target, TargetID: row.ID, TargetContentSha256: row.ContentSha256,
 		ApproverUserID: in.Approver, ApproverCapacity: in.Capacity, ApprovedAt: stamp(in.ApprovedAt), Channel: in.Channel,
-		RecordedByUserID: nullID(in.RecordedBy), Now: stamp(now), ReviewTargetID: nullID(in.ReviewTarget)}
-	var recorder, method, agreedBy, request, seconds any
-	if in.RecordedBy != nil {
-		recorder = in.RecordedBy.String()
+		Now: stamp(now), ReviewTargetID: nullID(in.ReviewTarget), ChangeRequestID: nullID(in.ChangeRequest)}
+	var method, agreedBy, request, seconds, changeRequest any
+	if in.ChangeRequest != nil {
+		changeRequest = in.ChangeRequest.String()
 	}
 	if e := in.Evidence; e != nil {
 		p.EvidenceMethod, p.EvidenceNote, p.EvidenceAgreedAt = text(e.Method), text(e.Note), stamp(e.AgreedAt)
@@ -667,12 +746,16 @@ func approveRow(ctx context.Context, tx pgx.Tx, row store.Translation, in Approv
 	if err := q.InsertTranslationApproval(ctx, p); err != nil {
 		return uuid.Nil, fmt.Errorf("insert approval: %w", err)
 	}
-	if _, err := audit.Record(ctx, tx, audit.Event{Name: "approval.recorded", RestaurantID: rid, TargetType: "translation", TargetID: row.ID, Payload: map[string]any{
+	event, err := audit.Record(ctx, tx, audit.Event{Name: "approval.recorded", RestaurantID: rid, TargetType: "translation", TargetID: row.ID, Payload: map[string]any{
 		"approval_id": id.String(), "target_type": target, "target_id": row.ID.String(), "target_content_sha256": hex.EncodeToString(row.ContentSha256),
 		"approver_user_id": in.Approver.String(), "approver_capacity": in.Capacity, "channel": in.Channel, "approved_at": in.ApprovedAt.UTC().Format(time.RFC3339),
-		"recorded_by_user_id": recorder, "evidence_asset_id": nil, "evidence_method": method, "agreed_by_user_id": agreedBy,
-		"review_request_id": request, "seconds_since_sent": seconds}}); err != nil {
+		"recorded_by_user_id": nil, "evidence_asset_id": nil, "evidence_method": method, "agreed_by_user_id": agreedBy,
+		"review_request_id": request, "seconds_since_sent": seconds, "change_request_id": changeRequest}})
+	if err != nil {
 		return uuid.Nil, err
+	}
+	if in.Event != nil {
+		*in.Event = event
 	}
 	return id, record(ctx, tx, "translation.state_changed", row, row.State, StateApproved)
 }
@@ -685,79 +768,18 @@ func targetType(subject string) string {
 	return "text_translation"
 }
 
-// ownApproval is an approval given in the app by the person signed in.
-func ownApproval(row store.Translation, by uuid.UUID, capacity, channel string, now time.Time) ApproveInput {
-	return ApproveInput{ID: row.ID, SHA256: Hash(row.ContentSha256), Approver: by, Capacity: capacity, Channel: channel, ApprovedAt: now}
-}
-
-// ApproveMenuly approves complete drafts and checked rows of a language that
-// Menuly approves, all or none; the approval is also the check (D-112).
-func ApproveMenuly(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale string, list []Seen, now time.Time) error {
-	approver, err := LockApprover(ctx, tx, rid, locale)
-	if err != nil {
-		return err
-	}
-	if approver != ApproverMenuly {
-		return errLanguageNotMenuly
-	}
-	b, err := lockBatch(ctx, store.New(tx), rid, locale, list, withEnglish)
-	if err != nil {
-		return err
-	}
-	for i, row := range b.rows {
-		if err := b.seenIn(i, list[i]); err != nil {
-			return err
-		}
-		if _, err := approveRow(ctx, tx, row, ownApproval(row, by, capacityMenulyLanguage, channelReview, now), now); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// ApproveOwn approves the Platform Owner's own translations, with no other
-// editor, in a language the restaurant approves (D-13, D-101 (h), D-109), all
-// or none.
-func ApproveOwn(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale string, list []Seen, now time.Time) error {
-	approver, err := LockApprover(ctx, tx, rid, locale)
-	if err != nil {
-		return err
-	}
-	if approver != ApproverRestaurant {
-		return ErrLanguageNotRestaurant
-	}
-	b, err := lockBatch(ctx, store.New(tx), rid, locale, list, withEnglish)
-	if err != nil {
-		return err
-	}
-	for i, row := range b.rows {
-		if err := b.seenIn(i, list[i]); err != nil {
-			return err
-		}
-		if !slices.Equal(row.Editors, []uuid.UUID{by}) {
-			return errNotOwnEdit
-		}
-		if _, err := approveRow(ctx, tx, row, ownApproval(row, by, capacityOwnEdit, channelSaveAndApprove, now), now); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // Confirm is "Still correct": the text of an outdated translation is copied to
-// the current English, without retyping (D-111). In a language Menuly approves
-// the copy is approved, which needs canApprove; in a restaurant's language it is
-// checked and waits to be sent. All or none.
-func Confirm(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale string, list []Seen, canApprove bool, now time.Time) error {
-	approver, err := LockApprover(ctx, tx, rid, locale)
+// the current English, without retyping (D-111). While the menu is being
+// prepared the copy is checked and waits for the onboarding approval, and the
+// live row stays as it is; afterwards the copy is approved at once. All or none.
+func Confirm(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, locale string, list []Seen, now time.Time) error {
+	pass, err := teamWrite(ctx, tx, rid, a, locale, now)
 	if err != nil {
 		return err
 	}
-	if approver == ApproverMenuly && !canApprove {
-		return errApproveCapability
-	}
+	by := a.UserID
 	q := store.New(tx)
-	b, err := lockBatch(ctx, q, rid, locale, list, withUse)
+	b, err := lockBatch(ctx, tx, rid, locale, list, withUse)
 	if err != nil {
 		return err
 	}
@@ -790,7 +812,8 @@ func Confirm(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale string, l
 		if err := Complete(src.text, t); err != nil {
 			return entryError(i, err)
 		}
-		if row.State == StateApproved {
+		// A draft of the English never marks an approved translation outdated.
+		if row.State == StateApproved && pass.Ended {
 			if err := move(ctx, tx, row, StateOutdated, now); err != nil {
 				return err
 			}
@@ -805,10 +828,10 @@ func Confirm(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale string, l
 		if err != nil {
 			return err
 		}
-		if approver != ApproverMenuly {
+		if !pass.Ended {
 			continue
 		}
-		if _, err := approveRow(ctx, tx, copied, ownApproval(copied, by, capacityMenulyLanguage, channelReview, now), now); err != nil {
+		if err := publish(ctx, tx, copied, a, pass, now); err != nil {
 			return err
 		}
 	}
@@ -818,9 +841,8 @@ func Confirm(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale string, l
 // Sheet is everything there is to translate into one language, in menu order:
 // each category with its items, then the custom price labels.
 type Sheet struct {
-	Approver          string `json:"approver"`
-	WaitingForEnglish int    `json:"waiting_for_english"` // items without approved English
-	Rows              []Row  `json:"rows"`
+	WaitingForEnglish int   `json:"waiting_for_english"` // items without English to translate
+	Rows              []Row `json:"rows"`
 }
 
 // Row is one subject of the sheet: its English, the approved translation and
@@ -840,12 +862,12 @@ func LoadSheet(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string) (Sh
 	if !slices.Contains(Locales, locale) {
 		return Sheet{}, errUnknownLocale
 	}
-	approver, err := ApproverOf(ctx, tx, rid, locale)
+	drafts, err := drafting(ctx, tx, rid)
 	if err != nil {
 		return Sheet{}, err
 	}
 	q := store.New(tx)
-	menu, err := q.SheetMenu(ctx, rid)
+	menu, err := q.SheetMenu(ctx, store.SheetMenuParams{RestaurantID: rid, Drafts: drafts})
 	if err != nil {
 		return Sheet{}, fmt.Errorf("load the menu: %w", err)
 	}
@@ -866,7 +888,7 @@ func LoadSheet(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string) (Sh
 		}
 	}
 
-	out := Sheet{Approver: approver, Rows: []Row{}}
+	out := Sheet{Rows: []Row{}}
 	add := func(row Row, key subjectKey, src Text) {
 		row.Source, row.SourceSHA256 = src, SourceHash(src)
 		if t, ok := live[key]; ok {

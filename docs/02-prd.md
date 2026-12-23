@@ -1,7 +1,7 @@
 # 02 — Product Requirements Document
 
 **Product:** Menuly (domain `menuly.co.in`; customer-facing brand Menuly; no registered company for now, D-33)
-**Phases:** 1 (the menu) and 2 (roles and one Save, ordering, bills, phone login, AI menu reader, plans; D-115 to D-180). Phase 2 is built before the first restaurant. The finished tasks follow the phase 1 approval flow until Roles and one Save is built ([`STATUS.md`](STATUS.md))
+**Phases:** 1 (the menu) and 2 (roles and one Save, ordering, bills, phone login, AI menu reader, plans; D-115 to D-180). Phase 2 is built before the first restaurant ([`STATUS.md`](STATUS.md) says which tasks are built)
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision). Legal work is deferred until scaling, except the advice of D-141 (D-96); gates are in doc 07 §2.
 **Build marker:** each epic shows **Thin release: Yes / Partial / Later**, or **Phase 2** with the task that builds it. "Later" means still in Phase 1, built after the pilot validates the core workflow. Nothing is removed from Phase 1 (D-29).
@@ -227,7 +227,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 ### E8 — Translations — Thin release: **Yes** (D-53)
 
-- FR-8.1 Locales `en`, `kn`, `hi`, `ta` in Phase 1, including the thin release. **[C]** D-53. English is the canonical source language; the others are separate translations. **[C]** D-17 The team translates items, category names and custom price labels, beside the English, in the admin dashboard, and translates approved English only. **[C]** D-111. Owners and Managers get the same for their own menu with Restaurant's own menu upload **[C]**.
+- FR-8.1 Locales `en`, `kn`, `hi`, `ta` in Phase 1, including the thin release. **[C]** D-53. English is the canonical source language; the others are separate translations. **[C]** D-17 The team translates items, category names and custom price labels, beside the English, in the admin dashboard, and translates approved English only. **[C]** D-111. Until onboarding ends it may also translate its own English draft, only into the picked languages; both are approved together. **[C]** D-161. Owners and Managers get the same for their own menu with Restaurant's own menu upload **[C]**.
 - FR-8.2 AI translations are drafts only and never auto-publish; an unapproved AI translation is never displayed. **[C]** D-18, D-64. AI drafts from English into the other languages come later; until then a person writes the translations **[C]**.
 - FR-8.3 The Owner or a Manager picks the languages the menu shows; the team can set them at onboarding and, on request, later (D-101 (c), D-144) **[C]**. An Owner's or Manager's own translation goes live with their Save; the team's follows the menu rules (§4.3). Each language has its own status; only approved translations are published. **[C]** D-120
 - FR-8.4 A change to English source content marks affected translations as potentially outdated; they must be saved again or confirmed before publication. **[C]** D-17. Only a change of the English text (name, description, ingredients, portion) does this, not a price, offer, dietary or allergen change; an Owner, a Manager or the team can confirm an outdated translation as "Still correct" without retyping it. **[C]** D-111, D-120. Binding each translation to the English text it translates **[R]**.

@@ -24,13 +24,15 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 )
 
 // Handlers serves the translation endpoints.
 type Handlers struct {
-	Pool   *pgxpool.Pool
-	Now    func() time.Time // nil: time.Now
-	Logger *slog.Logger     // class B events (edit.validation_failed); nil: none
+	Pool     *pgxpool.Pool
+	Now      func() time.Time    // nil: time.Now
+	Logger   *slog.Logger        // class B events (edit.validation_failed); nil: none
+	Notifier teamchange.Notifier // the Owner's email of the team's changes; nil: none
 }
 
 func (h *Handlers) now() time.Time {
@@ -117,30 +119,51 @@ func (h *Handlers) Languages(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"languages": out})
 }
 
-// SetApprover is PUT …/languages/{locale}/approver.
-func (h *Handlers) SetApprover(w http.ResponseWriter, r *http.Request) {
+// teamActor is p as the maker of a change; it has answered when ok is false.
+func (h *Handlers) teamActor(w http.ResponseWriter, r *http.Request, p authz.Principal) (teamchange.Actor, bool) {
+	a, err := teamchange.ActorOf(r, p)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return teamchange.Actor{}, false
+	}
+	a.Notify = h.Notifier
+	return a, true
+}
+
+// SetEnabled is PUT …/languages: the languages the menu shows. The team needs
+// the restaurant's recorded request after onboarding.
+func (h *Handlers) SetEnabled(w http.ResponseWriter, r *http.Request) {
 	p, ok := principal(w, r)
 	if !ok {
 		return
 	}
-	locale, ok := localeOf(w, r)
+	a, ok := h.teamActor(w, r, p)
 	if !ok {
 		return
 	}
 	var req struct {
-		Approver string `json:"approver"`
-		From     string `json:"from"`
+		Enabled []string `json:"enabled"`
+		From    []string `json:"from"`
 	}
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		httpx.BadRequest(w, r)
 		return
 	}
 	if !h.run(w, r, p, "restaurant", func(ctx context.Context, tx pgx.Tx) error {
-		return SetApprover(ctx, tx, p.RestaurantID, p.UserID, locale, req.From, req.Approver, h.now())
+		pass, err := teamchange.Gate(ctx, tx, p.RestaurantID, a, teamchange.Op{UpdatesRestaurant: true}, h.now())
+		if err != nil {
+			return err
+		}
+		event, err := SetEnabled(ctx, tx, p.RestaurantID, req.From, req.Enabled)
+		if err != nil || event == uuid.Nil {
+			return err
+		}
+		return pass.Tell(ctx, tx, p.RestaurantID, a, teamchange.Change{Kind: teamchange.KindLanguages, SubjectType: "restaurant",
+			SubjectID: p.RestaurantID, EventID: event}, h.now())
 	}) {
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"locale": locale, "approver": req.Approver})
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"enabled": inOrder(req.Enabled)})
 }
 
 // Sheet is GET …/translations/{locale}.
@@ -171,6 +194,10 @@ func (h *Handlers) Sheet(w http.ResponseWriter, r *http.Request) {
 // Save is PUT …/translations/{locale}: one draft.
 func (h *Handlers) Save(w http.ResponseWriter, r *http.Request) {
 	p, ok := principal(w, r)
+	if !ok {
+		return
+	}
+	a, ok := h.teamActor(w, r, p)
 	if !ok {
 		return
 	}
@@ -215,7 +242,7 @@ func (h *Handlers) Save(w http.ResponseWriter, r *http.Request) {
 		if err := invalid(fields); err != nil {
 			return err
 		}
-		out, err = Save(ctx, tx, p.RestaurantID, p.UserID, in, h.now())
+		out, err = Save(ctx, tx, p.RestaurantID, a, in, h.now())
 		return err
 	}) {
 		return
@@ -257,8 +284,12 @@ func seenList(entries []batchEntry, withSource bool) ([]Seen, error) {
 // batch serves a route that decides a list of translations, all or none, and
 // answers 204.
 func (h *Handlers) batch(w http.ResponseWriter, r *http.Request, withSource bool,
-	fn func(ctx context.Context, tx pgx.Tx, p authz.Principal, locale string, list []Seen) error) {
+	fn func(ctx context.Context, tx pgx.Tx, p authz.Principal, a teamchange.Actor, locale string, list []Seen) error) {
 	p, ok := principal(w, r)
+	if !ok {
+		return
+	}
+	a, ok := h.teamActor(w, r, p)
 	if !ok {
 		return
 	}
@@ -278,7 +309,7 @@ func (h *Handlers) batch(w http.ResponseWriter, r *http.Request, withSource bool
 		if err != nil {
 			return err
 		}
-		return fn(ctx, tx, p, locale, list)
+		return fn(ctx, tx, p, a, locale, list)
 	}) {
 		return
 	}
@@ -287,36 +318,22 @@ func (h *Handlers) batch(w http.ResponseWriter, r *http.Request, withSource bool
 
 // Check is POST …/translations/{locale}/check.
 func (h *Handlers) Check(w http.ResponseWriter, r *http.Request) {
-	h.batch(w, r, false, func(ctx context.Context, tx pgx.Tx, p authz.Principal, locale string, list []Seen) error {
-		return Check(ctx, tx, p.RestaurantID, p.UserID, locale, list, h.now())
-	})
-}
-
-// Approve is POST …/translations/{locale}/approve: Menuly's approval.
-func (h *Handlers) Approve(w http.ResponseWriter, r *http.Request) {
-	h.batch(w, r, false, func(ctx context.Context, tx pgx.Tx, p authz.Principal, locale string, list []Seen) error {
-		return ApproveMenuly(ctx, tx, p.RestaurantID, p.UserID, locale, list, h.now())
+	h.batch(w, r, false, func(ctx context.Context, tx pgx.Tx, p authz.Principal, a teamchange.Actor, locale string, list []Seen) error {
+		return Check(ctx, tx, p.RestaurantID, a, locale, list, h.now())
 	})
 }
 
 // Discard is POST …/translations/{locale}/discard.
 func (h *Handlers) Discard(w http.ResponseWriter, r *http.Request) {
-	h.batch(w, r, false, func(ctx context.Context, tx pgx.Tx, p authz.Principal, locale string, list []Seen) error {
+	h.batch(w, r, false, func(ctx context.Context, tx pgx.Tx, p authz.Principal, _ teamchange.Actor, locale string, list []Seen) error {
 		return Discard(ctx, tx, p.RestaurantID, p.UserID, locale, list, h.now())
-	})
-}
-
-// ApproveOwn is POST …/translations/{locale}/approve-own.
-func (h *Handlers) ApproveOwn(w http.ResponseWriter, r *http.Request) {
-	h.batch(w, r, false, func(ctx context.Context, tx pgx.Tx, p authz.Principal, locale string, list []Seen) error {
-		return ApproveOwn(ctx, tx, p.RestaurantID, p.UserID, locale, list, h.now())
 	})
 }
 
 // Confirm is POST …/translations/{locale}/confirm: "Still correct".
 func (h *Handlers) Confirm(w http.ResponseWriter, r *http.Request) {
-	h.batch(w, r, true, func(ctx context.Context, tx pgx.Tx, p authz.Principal, locale string, list []Seen) error {
-		return Confirm(ctx, tx, p.RestaurantID, p.UserID, locale, list, p.Has(authz.TranslationApproveMenuly), h.now())
+	h.batch(w, r, true, func(ctx context.Context, tx pgx.Tx, p authz.Principal, a teamchange.Actor, locale string, list []Seen) error {
+		return Confirm(ctx, tx, p.RestaurantID, a, locale, list, h.now())
 	})
 }
 

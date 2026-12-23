@@ -24,7 +24,7 @@ The first release is a pilot with 5–10 restaurants, each on a 30-day free tria
 | Restaurant dashboard | `app.menuly.co.in` | Owner, Managers, Staff |
 | Admin dashboard | `admin.menuly.co.in` | The Menuly team: Platform Owner, Menuly Admin, Photographer, Support |
 
-What each role may do: [domain model §6 and §6A](04-domain-model.md#6-permission-matrix-c-d-41-d-41a).
+What each role may do: [domain model §6](04-domain-model.md#6-permission-matrix-c-d-41-d-41a-d-115-to-d-117-d-120-d-143-d-144).
 
 ## 3. Confirmed product basics
 

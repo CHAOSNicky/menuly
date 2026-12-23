@@ -1,0 +1,15 @@
+Menuly: changes to {{.RestaurantName}}
+
+Hello,
+
+The Menuly team changed this for {{.RestaurantName}}:
+{{range .Changes}}
+- {{if .Name}}{{.Name}}: {{if eq .Kind "text"}}text changed{{else if eq .Kind "price"}}price changed{{else if eq .Kind "availability"}}availability changed{{else if eq .Kind "structure"}}added, moved or removed{{else if eq .Kind "visibility"}}shown or hidden{{else if eq .Kind "settings"}}settings changed{{else if eq .Kind "translation"}}translation changed{{else if eq .Kind "languages"}}languages changed{{else if eq .Kind "dietary"}}diet and allergen details confirmed{{end}}{{else}}{{if eq .Kind "text"}}Menu text changed{{else if eq .Kind "price"}}Prices changed{{else if eq .Kind "availability"}}Availability changed{{else if eq .Kind "structure"}}The order of the menu changed{{else if eq .Kind "visibility"}}Something was shown or hidden{{else if eq .Kind "settings"}}Menu settings changed{{else if eq .Kind "translation"}}A translation changed{{else if eq .Kind "languages"}}Menu languages changed{{else if eq .Kind "dietary"}}Diet and allergen details confirmed{{end}}{{end}}{{end}}
+{{if .More}}
+and {{.More}} more
+{{end}}
+See who asked and what changed in your dashboard:
+
+{{.Link}}
+
+Menuly

@@ -1,7 +1,7 @@
 package translation_test
 
-// Tests of drafting, Menuly's check and approval, "Still correct" and the sheet
-// (D-17, D-51, D-64, D-111, D-112). They run against MENULY_TEST_DATABASE_URL
+// Tests of drafting, Menuly's check, "Still correct", the restaurant's approval
+// and the sheet (D-17, D-64, D-111, D-120). They run against MENULY_TEST_DATABASE_URL
 // and are skipped without it.
 
 import (
@@ -18,6 +18,7 @@ import (
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/catalog"
+	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
@@ -97,7 +98,7 @@ func (f *migFx) input(rid uuid.UUID, locale string, s translation.Subject, open 
 func (f *migFx) save(rid, by uuid.UUID, in translation.SaveInput) (translation.Translation, error) {
 	var out translation.Translation
 	err := f.team(rid, by, func(ctx context.Context, tx pgx.Tx) (err error) {
-		out, err = translation.Save(ctx, tx, rid, by, in, now)
+		out, err = translation.Save(ctx, tx, rid, teamActor(by), in, now)
 		return err
 	})
 	return out, err
@@ -123,20 +124,47 @@ func seen(trs ...translation.Translation) []translation.Seen {
 
 func (f *migFx) check(rid, by uuid.UUID, list []translation.Seen) error {
 	return f.team(rid, by, func(ctx context.Context, tx pgx.Tx) error {
-		return translation.Check(ctx, tx, rid, by, "kn", list, now)
+		return translation.Check(ctx, tx, rid, teamActor(by), "kn", list, now)
 	})
 }
 
+// approve makes rows of one language live, as the restaurant does: checked,
+// sent and approved by the Owner.
 func (f *migFx) approve(rid, by uuid.UUID, list []translation.Seen) error {
-	return f.team(rid, by, func(ctx context.Context, tx pgx.Tx) error {
-		return translation.ApproveMenuly(ctx, tx, rid, by, "kn", list, now)
+	return f.approveLocale(rid, by, "kn", list)
+}
+
+func (f *migFx) approveLocale(rid, by uuid.UUID, locale string, list []translation.Seen) error {
+	return f.asOwner(rid, func(ctx context.Context, tx pgx.Tx) error {
+		ids := make([]uuid.UUID, len(list))
+		for i, e := range list {
+			var state string
+			if err := tx.QueryRow(ctx, `SELECT state FROM translations WHERE id = $1`, e.ID).Scan(&state); err != nil {
+				return err
+			}
+			if state == translation.StateDraft {
+				if err := translation.Check(ctx, tx, rid, teamActor(by), locale, []translation.Seen{e}, now); err != nil {
+					return err
+				}
+			}
+			ids[i] = e.ID
+		}
+		if _, err := translation.Send(ctx, tx, rid, locale, ids, now); err != nil {
+			return err
+		}
+		return f.decide(ctx, tx, rid, list)
 	})
 }
 
-func (f *migFx) approveOwn(rid, by uuid.UUID, list []translation.Seen) error {
-	return f.team(rid, by, func(ctx context.Context, tx pgx.Tx) error {
-		return translation.ApproveOwn(ctx, tx, rid, by, "kn", list, now)
-	})
+// decide is the Owner's approval of waiting rows.
+func (f *migFx) decide(ctx context.Context, tx pgx.Tx, rid uuid.UUID, list []translation.Seen) error {
+	for _, e := range list {
+		if _, err := translation.Approve(ctx, tx, rid, translation.ApproveInput{ID: e.ID, SHA256: e.SHA256, Approver: f.owner,
+			Capacity: content.CapacityRestaurantApprover, Channel: content.ChannelReview, ApprovedAt: now}, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (f *migFx) discard(rid, by uuid.UUID, list []translation.Seen) error {
@@ -145,9 +173,9 @@ func (f *migFx) discard(rid, by uuid.UUID, list []translation.Seen) error {
 	})
 }
 
-func (f *migFx) confirm(rid, by uuid.UUID, canApprove bool, list []translation.Seen) error {
+func (f *migFx) confirm(rid, by uuid.UUID, list []translation.Seen) error {
 	return f.team(rid, by, func(ctx context.Context, tx pgx.Tx) error {
-		return translation.Confirm(ctx, tx, rid, by, "kn", list, canApprove, now)
+		return translation.Confirm(ctx, tx, rid, teamActor(by), "kn", list, now)
 	})
 }
 
@@ -388,7 +416,7 @@ func TestTwoFirstSavesConflict(t *testing.T) {
 			in := f.input(f.a, "kn", c.s, nil, c.text)
 			done := make(chan error, 1)
 			err := f.team(f.a, f.staff, func(ctx context.Context, tx pgx.Tx) error {
-				if _, err := translation.Save(ctx, tx, f.a, f.staff, in, now); err != nil {
+				if _, err := translation.Save(ctx, tx, f.a, teamActor(f.staff), in, now); err != nil {
 					return err
 				}
 				go func() {
@@ -455,8 +483,9 @@ func TestItemWithoutApprovedEnglishRefused(t *testing.T) {
 	f.draft(f.a, f.staff, itemSub(f.item[f.a]), nil, dosaKN) // the control
 }
 
-func TestDraftEnglishIsNotTheSource(t *testing.T) {
+func TestDraftEnglishIsNotTheSourceAfterOnboarding(t *testing.T) {
 	f := newMigFx(t)
+	f.endOnboarding(f.a)
 	s := itemSub(f.item[f.a])
 	before := f.sourceHash(f.a, s)
 	f.exec(`INSERT INTO menu_item_revisions (id, restaurant_id, item_id, revision_no, name_en, content_sha256, created_by, state)
@@ -493,7 +522,7 @@ func TestDiscardThenConfirm(t *testing.T) {
 	open := f.draft(f.a, f.staff, s, nil, crispKN)
 
 	confirm := []translation.Seen{{ID: live.ID, SHA256: live.ContentSHA256, SourceSHA256: f.sourceHash(f.a, s)}}
-	wantCode(t, "confirm beside an open row", f.confirm(f.a, f.staff, true, confirm), "translation_open")
+	wantCode(t, "confirm beside an open row", f.confirm(f.a, f.staff, confirm), "translation_open")
 	if err := f.discard(f.a, f.staff, seen(open)); err != nil {
 		t.Fatal(err)
 	}
@@ -501,10 +530,10 @@ func TestDiscardThenConfirm(t *testing.T) {
 	f.wantState("the live row", live.ID, translation.StateOutdated)
 	wantCode(t, "discard again", f.discard(f.a, f.staff, seen(open)), "translation_state")
 	wantCode(t, "discard a live row", f.discard(f.a, f.staff, seen(live)), "translation_state")
-	if err := f.confirm(f.a, f.staff, true, confirm); err != nil {
+	if err := f.confirm(f.a, f.staff, confirm); err != nil {
 		t.Fatal(err)
 	}
-	f.wantState("the old row", live.ID, translation.StateSuperseded)
+	f.wantState("the live row stays until the copy is approved", live.ID, translation.StateOutdated)
 }
 
 func TestDiscardAwaitingIsLocked(t *testing.T) {
@@ -564,34 +593,7 @@ func TestCheckStaleHashConflicts(t *testing.T) {
 	wantCode(t, "English changed", f.check(f.a, f.staff, seen(other)), "source_changed")
 }
 
-func TestMenulyApprovesOwnTranslation(t *testing.T) {
-	f := newMigFx(t)
-	row := f.draft(f.a, f.staff, itemSub(f.item[f.a]), nil, dosaKN)
-	cat := f.checked(f.a, categorySub(f.cat[f.a]), mealKN)
-	if err := f.approve(f.a, f.staff, seen(row, cat)); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []struct {
-		id     uuid.UUID
-		target string
-	}{{row.ID, "item_translation"}, {cat.ID, "text_translation"}} {
-		f.wantState(c.target, c.id, translation.StateApproved)
-		want := []approvalRow{{c.target, "menuly_language_approver", "in_app_review", f.staff}}
-		if got := f.approvals(c.id); !slices.Equal(got, want) {
-			t.Errorf("approvals %+v, want %+v", got, want)
-		}
-	}
-	want := []string{"translation.created >draft", "approval.recorded >menuly_language_approver", "translation.state_changed draft>approved"}
-	if got := f.events(row.ID); !slices.Equal(got, want) {
-		t.Errorf("events %v", got)
-	}
-	var unchecked int
-	if err := f.d.Admin.QueryRow(context.Background(), `SELECT count(*) FROM translations WHERE state = 'approved' AND checked_by IS NULL`).Scan(&unchecked); err != nil || unchecked != 0 {
-		t.Errorf("%d approved rows without a check (%v)", unchecked, err)
-	}
-}
-
-func TestMenulyApproveSupersedesLive(t *testing.T) {
+func TestApprovalSupersedesLive(t *testing.T) {
 	f := newMigFx(t)
 	s := itemSub(f.item[f.a])
 	old := f.draft(f.a, f.staff, s, nil, dosaKN)
@@ -607,76 +609,6 @@ func TestMenulyApproveSupersedesLive(t *testing.T) {
 	f.wantState("next", next.ID, translation.StateApproved)
 }
 
-func TestMenulyApproveRestaurantLanguageRefused(t *testing.T) {
-	f := newMigFx(t)
-	row := f.checked(f.a, itemSub(f.item[f.a]), dosaKN)
-	if err := f.setApprover(f.a, "kn", translation.ApproverMenuly, translation.ApproverRestaurant); err != nil {
-		t.Fatal(err)
-	}
-	wantCode(t, "Menuly approves the restaurant's language", f.approve(f.a, f.staff, seen(row)), "language_not_menuly")
-	f.wantState("unchanged", row.ID, translation.StateChecked)
-}
-
-func TestMenulyApproveRacesLanguageChange(t *testing.T) {
-	f := newMigFx(t)
-	row := f.draft(f.a, f.staff, itemSub(f.item[f.a]), nil, dosaKN)
-	done := make(chan error, 1)
-	err := f.acting(f.a, func(ctx context.Context, tx pgx.Tx) error {
-		if err := translation.SetApprover(ctx, tx, f.a, f.owner, "kn", translation.ApproverMenuly, translation.ApproverRestaurant, now); err != nil {
-			return err
-		}
-		go func() {
-			err := errors.New("the goroutine did not finish")
-			defer func() { done <- err }()
-			err = f.approve(f.a, f.staff, seen(row))
-		}()
-		f.waitBlocked("%for share%", done)
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantCode(t, "approval after the change", <-done, "language_not_menuly")
-	f.wantState("unchanged", row.ID, translation.StateDraft)
-}
-
-func TestApproveOwnTranslation(t *testing.T) {
-	f := newMigFx(t)
-	if err := f.setApprover(f.a, "kn", translation.ApproverMenuly, translation.ApproverRestaurant); err != nil {
-		t.Fatal(err)
-	}
-	draft := f.draft(f.a, f.staff, itemSub(f.item[f.a]), nil, dosaKN)
-	cat := f.checked(f.a, categorySub(f.cat[f.a]), mealKN)
-	if err := f.approveOwn(f.a, f.staff, seen(draft, cat)); err != nil {
-		t.Fatal(err)
-	}
-	want := []approvalRow{{"item_translation", "platform_owner_own_edit", "in_app_save_and_approve", f.staff}}
-	if got := f.approvals(draft.ID); !slices.Equal(got, want) {
-		t.Errorf("approvals %+v, want %+v", got, want)
-	}
-	f.wantState("category", cat.ID, translation.StateApproved)
-}
-
-func TestApproveOwnRefusedWithAnotherEditor(t *testing.T) {
-	f := newMigFx(t)
-	if err := f.setApprover(f.a, "kn", translation.ApproverMenuly, translation.ApproverRestaurant); err != nil {
-		t.Fatal(err)
-	}
-	s := itemSub(f.item[f.a])
-	row := f.draft(f.a, f.user("internal"), s, nil, dosaKN)
-	row = f.draft(f.a, f.staff, s, &row, crispKN)
-	wantCode(t, "two editors", f.approveOwn(f.a, f.staff, seen(row)), "not_own_edit")
-	theirs := f.draft(f.a, f.user("internal"), categorySub(f.cat[f.a]), nil, mealKN)
-	wantCode(t, "another's text", f.approveOwn(f.a, f.staff, seen(theirs)), "not_own_edit")
-	f.wantState("unchanged", row.ID, translation.StateDraft)
-}
-
-func TestApproveOwnRefusedInMenulyLanguage(t *testing.T) {
-	f := newMigFx(t)
-	row := f.draft(f.a, f.staff, itemSub(f.item[f.a]), nil, dosaKN)
-	wantCode(t, "a Menuly language", f.approveOwn(f.a, f.staff, seen(row)), "language_not_restaurant")
-}
-
 func TestBatchIsAtomic(t *testing.T) {
 	f := newMigFx(t)
 	good := f.draft(f.a, f.staff, itemSub(f.item[f.a]), nil, dosaKN)
@@ -689,7 +621,7 @@ func TestBatchIsAtomic(t *testing.T) {
 	wantFields(t, "none", f.check(f.a, f.staff, nil), map[string]string{"translations": "count"})
 	wantFields(t, "too many", f.check(f.a, f.staff, make([]translation.Seen, 301)), map[string]string{"translations": "count"})
 	err := f.team(f.a, f.staff, func(ctx context.Context, tx pgx.Tx) error {
-		return translation.Check(ctx, tx, f.a, f.staff, "hi", seen(good), now)
+		return translation.Check(ctx, tx, f.a, teamActor(f.staff), "hi", seen(good), now)
 	})
 	wantCode(t, "a Kannada row as Hindi", err, "not_found")
 	f.wantState("still a draft", good.ID, translation.StateDraft)
@@ -812,24 +744,24 @@ func (f *migFx) newest(rid uuid.UUID) (id uuid.UUID, state, name string, editors
 	return id, state, name, editors
 }
 
-func TestConfirmMenulyLanguageApproves(t *testing.T) {
+func TestConfirmCopiesAndKeepsTheLiveRow(t *testing.T) {
 	f := newMigFx(t)
 	old := f.outdated(f.a, dosaKN, "")
-	wantCode(t, "without the approval capability", f.confirm(f.a, f.staff, false, f.still(f.a, old)), "forbidden_capability")
-	wantCode(t, "English seen is not current", f.confirm(f.a, f.staff, true, []translation.Seen{{ID: old.ID, SHA256: old.ContentSHA256}}), "source_changed")
-	if err := f.confirm(f.a, f.staff, true, f.still(f.a, old)); err != nil {
+	wantCode(t, "English seen is not current", f.confirm(f.a, f.staff, []translation.Seen{{ID: old.ID, SHA256: old.ContentSHA256}}), "source_changed")
+	if err := f.confirm(f.a, f.staff, f.still(f.a, old)); err != nil {
 		t.Fatal(err)
 	}
 	id, state, name, _ := f.newest(f.a)
-	if id == old.ID || state != translation.StateApproved || name != dosaKN.Name {
+	if id == old.ID || state != translation.StateChecked || name != dosaKN.Name || len(f.approvals(id)) != 0 {
 		t.Errorf("copy %s %s %q", id, state, name)
 	}
-	f.wantState("old", old.ID, translation.StateSuperseded)
-	want := []approvalRow{{"item_translation", "menuly_language_approver", "in_app_review", f.staff}}
-	if got := f.approvals(id); !slices.Equal(got, want) {
-		t.Errorf("approvals %+v", got)
+	f.wantState("the live row stays", old.ID, translation.StateOutdated)
+	wantCode(t, "twice", f.confirm(f.a, f.staff, f.still(f.a, old)), "translation_open")
+	if err := f.approve(f.a, f.staff, []translation.Seen{{ID: id, SHA256: f.contentHash(id)}}); err != nil {
+		t.Fatal(err)
 	}
-	wantCode(t, "confirm a current row", f.confirm(f.a, f.staff, true,
+	f.wantState("old", old.ID, translation.StateSuperseded)
+	wantCode(t, "confirm a current row", f.confirm(f.a, f.staff,
 		[]translation.Seen{{ID: id, SHA256: f.contentHash(id), SourceSHA256: f.sourceHash(f.a, itemSub(f.item[f.a]))}}), "translation_state")
 }
 
@@ -842,28 +774,10 @@ func (f *migFx) contentHash(id uuid.UUID) [32]byte {
 	return [32]byte(raw)
 }
 
-func TestConfirmRestaurantLanguageIsChecked(t *testing.T) {
-	f := newMigFx(t)
-	old := f.outdated(f.a, dosaKN, "")
-	if err := f.setApprover(f.a, "kn", translation.ApproverMenuly, translation.ApproverRestaurant); err != nil {
-		t.Fatal(err)
-	}
-	// No approval capability is needed: the restaurant approves.
-	if err := f.confirm(f.a, f.staff, false, f.still(f.a, old)); err != nil {
-		t.Fatal(err)
-	}
-	id, state, _, _ := f.newest(f.a)
-	if state != translation.StateChecked || len(f.approvals(id)) != 0 {
-		t.Errorf("copy %s", state)
-	}
-	f.wantState("the live row stays", old.ID, translation.StateOutdated)
-	wantCode(t, "twice", f.confirm(f.a, f.staff, false, f.still(f.a, old)), "translation_open")
-}
-
 func TestConfirmWhenEnglishGainedDescription(t *testing.T) {
 	f := newMigFx(t)
 	old := f.outdated(f.a, dosaKN, "Thin and crisp")
-	wantFields(t, "a new description", f.confirm(f.a, f.staff, true, f.still(f.a, old)),
+	wantFields(t, "a new description", f.confirm(f.a, f.staff, f.still(f.a, old)),
 		map[string]string{"translations[0].description": "description_required"})
 	f.wantState("unchanged", old.ID, translation.StateOutdated)
 	if n := f.rowsOf(f.a, ""); n != 1 {
@@ -875,39 +789,11 @@ func TestConfirmKeepsEditors(t *testing.T) {
 	f := newMigFx(t)
 	old := f.outdated(f.a, dosaKN, "")
 	confirmer := f.user("internal")
-	if err := f.confirm(f.a, confirmer, true, f.still(f.a, old)); err != nil {
+	if err := f.confirm(f.a, confirmer, f.still(f.a, old)); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, _, editors := f.newest(f.a); !slices.Equal(editors, []uuid.UUID{f.staff, confirmer}) {
 		t.Errorf("editors %v", editors)
-	}
-}
-
-func TestConfirmRacesLanguageChange(t *testing.T) {
-	f := newMigFx(t)
-	old := f.outdated(f.a, dosaKN, "")
-	list := f.still(f.a, old)
-	done := make(chan error, 1)
-	err := f.acting(f.a, func(ctx context.Context, tx pgx.Tx) error {
-		if err := translation.SetApprover(ctx, tx, f.a, f.owner, "kn", translation.ApproverMenuly, translation.ApproverRestaurant, now); err != nil {
-			return err
-		}
-		go func() {
-			err := errors.New("the goroutine did not finish")
-			defer func() { done <- err }()
-			err = f.confirm(f.a, f.staff, false, list)
-		}()
-		f.waitBlocked("%for share%", done)
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := <-done; err != nil {
-		t.Fatalf("confirm after the change: %v", err)
-	}
-	if _, state, _, _ := f.newest(f.a); state != translation.StateChecked {
-		t.Errorf("copy %s, want checked: the restaurant approves now", state)
 	}
 }
 
@@ -919,10 +805,15 @@ func TestConfirmStaleApproved(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.newEnglish(f.a, f.item[f.a], "Crispy Dosa", "", nil, "")
+	f.endOnboarding(f.a)
 	if live := f.sheet(f.a).Rows[1].Live; live == nil || live.State != translation.StateOutdated {
 		t.Errorf("the sheet shows %+v", live)
 	}
-	if err := f.confirm(f.a, f.staff, true, f.still(f.a, row)); err != nil {
+	a := f.onRequest(f.a, f.staff)
+	err := f.team(f.a, f.staff, func(ctx context.Context, tx pgx.Tx) error {
+		return translation.Confirm(ctx, tx, f.a, a, "kn", f.still(f.a, row), now)
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	f.wantState("old", row.ID, translation.StateSuperseded)
@@ -957,7 +848,9 @@ func TestLabelTranslatedOncePerRestaurant(t *testing.T) {
 	open := f.draft(f.a, f.staff, labelSub("family pack"), nil, familyKN)
 	f.exec(`UPDATE menu_items SET archived_at = now() WHERE id = $1`, third)
 	wantCode(t, "check", f.check(f.a, f.staff, seen(open)), "not_found")
-	if err := f.approve(f.a, f.staff, seen(open)); err != nil {
+	f.exec(`UPDATE translations SET state = 'checked', checked_by = $2, checked_at = now() WHERE id = $1`, open.ID, f.staff)
+	f.sendDirectly(open.ID)
+	if err := f.asOwner(f.a, func(ctx context.Context, tx pgx.Tx) error { return f.decide(ctx, tx, f.a, seen(open)) }); err != nil {
 		t.Errorf("approve a label out of use: %v", err)
 	}
 }
@@ -1020,8 +913,8 @@ func TestSheetOrderAndCounts(t *testing.T) {
 	f.draft(f.a, f.staff, itemSub(soup), nil, crispKN)
 
 	got := f.sheet(f.a)
-	if got.Approver != translation.ApproverMenuly || got.WaitingForEnglish != 1 {
-		t.Errorf("approver %s, waiting %d", got.Approver, got.WaitingForEnglish)
+	if got.WaitingForEnglish != 1 {
+		t.Errorf("waiting %d", got.WaitingForEnglish)
 	}
 	var order []string
 	for _, r := range got.Rows {

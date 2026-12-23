@@ -1,0 +1,143 @@
+<!doctype html>
+<!--
+  UPI test page (doc 06 §1.2): tries a upi:// payment link on real phones. Not
+  linked from anywhere; removed in Bills and payments. Editing the style changes
+  its hash in the policy below (e2e/unit/upi.test.ts says which).
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'sha256-igxZQuEMQ3bYZijEzU91wMt5Cld+bYY5VWrGPn2evX0='; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>UPI test</title>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      body {
+        margin: 0;
+        font-family:
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          "Noto Sans",
+          "Noto Sans Kannada",
+          "Noto Sans Devanagari",
+          "Noto Sans Tamil",
+          sans-serif;
+        background: #f7f7f5;
+        color: #1f1f1f;
+        line-height: 1.5;
+      }
+      main {
+        max-width: 26rem;
+        margin: 0 auto;
+        padding: 1.5rem 1.25rem 3rem;
+      }
+      h1 {
+        font-size: 1.5rem;
+        line-height: 1.3;
+        margin: 1.25rem 0 1rem;
+      }
+      label {
+        display: block;
+        margin: 1rem 0 0.25rem;
+        font-weight: 600;
+      }
+      input,
+      select,
+      button,
+      .pay {
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 3rem;
+        border: 1px solid #6b6b6b;
+        border-radius: 0.5rem;
+        padding: 0.5rem 0.75rem;
+        font: inherit;
+        background: #fff;
+        color: inherit;
+      }
+      .warning {
+        margin: 0;
+        border: 2px solid #8a3b00;
+        border-radius: 0.5rem;
+        padding: 0.75rem;
+        background: #fff4e5;
+      }
+      .error {
+        margin: 0.25rem 0 0;
+        color: #a30000;
+      }
+      .pay {
+        display: block;
+        margin-top: 1.5rem;
+        border-color: #14532d;
+        background: #14532d;
+        color: #fff;
+        font-weight: 600;
+        text-align: center;
+        text-decoration: none;
+      }
+      svg {
+        display: block;
+        width: 100%;
+        max-width: 18rem;
+        margin: 0 auto;
+      }
+      #copy {
+        margin-top: 0.5rem;
+      }
+      [hidden] {
+        display: none;
+      }
+    </style>
+    <script type="module" src="upi.js"></script>
+  </head>
+  <body>
+    <main>
+      <label for="language" data-text="language">Language</label>
+      <select id="language" autocomplete="off">
+        <option value="en" lang="en">English</option>
+        <option value="kn" lang="kn">ಕನ್ನಡ</option>
+        <option value="hi" lang="hi">हिन्दी</option>
+        <option value="ta" lang="ta">தமிழ்</option>
+      </select>
+      <h1 data-text="title">UPI test</h1>
+      <p id="warning" class="warning" data-text="warning">
+        This is a test page. A payment made with it is real: real money leaves your account. Pay
+        only ₹1.
+      </p>
+      <form autocomplete="off">
+        <label for="upi-id" data-text="id">UPI ID</label>
+        <input
+          id="upi-id"
+          autocapitalize="none"
+          autocorrect="off"
+          spellcheck="false"
+          inputmode="email"
+          aria-describedby="id-error"
+        />
+        <p id="id-error" class="error" data-text="idError" role="alert" hidden></p>
+        <label for="upi-name" data-text="name">Name to show</label>
+        <input id="upi-name" />
+        <label for="upi-amount" data-text="amount">Amount (₹)</label>
+        <input id="upi-amount" inputmode="decimal" value="1" aria-describedby="amount-error" />
+        <p id="amount-error" class="error" data-text="amountError" role="alert" hidden></p>
+      </form>
+      <div id="output" hidden>
+        <a id="pay" class="pay" data-text="pay">Pay with UPI</a>
+        <p data-text="qr">Or scan this code with another phone</p>
+        <div id="qr"></div>
+        <label for="upi-link" data-text="link">Or copy this link</label>
+        <input id="upi-link" readonly />
+        <button id="copy" type="button" data-text="copy">Copy</button>
+      </div>
+    </main>
+  </body>
+</html>
