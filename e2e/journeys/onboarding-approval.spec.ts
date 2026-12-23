@@ -5,7 +5,7 @@ import { inOnboarding, teamChangeEmailDue } from "../lib/db";
 import { ADMIN_ORIGIN, APP_ORIGIN, SEED_PASSWORD, USERS } from "../lib/env";
 import { clearMail, mailCount, subjectsFor, waitForMail } from "../lib/mail";
 import { expect, test } from "../lib/test";
-import { expectHome, fillLogin, listEveryone, loginInternal, sendMenu } from "../lib/ui";
+import { expectHome, listEveryone, loginInternal, sendMenu } from "../lib/ui";
 
 const ADMIN = "admin@example.test";
 const MANAGER = "manager@example.test";
