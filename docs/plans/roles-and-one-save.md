@@ -4,7 +4,7 @@
 
 - **Done:** the plan is written; nothing is built.
 - **In progress:** Plan phase, waiting for the founder's approval.
-- **Questions for the founder:** design note 1: may the team translate its own English draft before the first approval? The plan assumes yes (recommended, not decided). If no, only Task 8 and the translation part of Task 7 change.
+- **Questions for the founder:** design note 1: may the team translate its own English draft before the first approval? The plan assumes yes (recommended, not decided). If no, Tasks 7 and 8 change in their translation parts, and the approval needs a second round.
 - **Traps:** the restaurant row is locked first, before review requests and items; `role_capabilities` is read in several places, all of which must respect the switches (Task 3); a retired capability stays stored for one release (Task 2).
 - **Next action:** after the approval, Build phase, Task 1 on Sonnet 5.6, `high`.
 
@@ -23,7 +23,7 @@
 - The repository is public: placeholders only in tests (`owner@example.test`, `Masala Dosa`).
 - **Migrations 00015 to 00019 only**, expand-only (D-75). The release on `main` today must still work on the migrated database: no column, table, constraint value or stored capability it uses goes away.
 - **Capability checks by name, never by role name** (invariant 12). Roles and switches are data in `internal/authz`.
-- **Lock order:** restaurant row, review requests (ascending ID), categories, items, translations (each ascending ID).
+- **Lock order:** restaurant row, review requests (ascending ID), the menu row, categories, items, translations (each ascending ID). Send and Approve take the menu row before the categories, as the reorder and the translations do.
 - **The rule for the team** (`teamchange.Gate`), checked in the transaction of the change:
 
   | State of the restaurant | Team member | Result |
@@ -47,8 +47,8 @@
 ## Review Focus
 
 1. **The Owner approves while something else changes the menu:** a Manager saves a dish, or Staff changes a price, between opening and pressing Approve. The approval is refused with "the menu changed, look again", never given to a menu the Owner did not see. Test: Task 7 `TestApproveAfterMenuChangeConflicts`.
-2. **The team saves in the second in which the Owner approves:** the save happens before the approval and is refused because one is open, or after it and needs proof; it never slips through without either. Test: Task 5 `TestSaveRacesOnboardingApproval`.
-3. **A team change touches the ingredients of a dish with confirmed allergens:** the old confirmation does not silently carry over. Test: Task 6 `TestIngredientChangeNeedsConfirmationAgain`.
+2. **The team saves in the second in which the Owner approves:** the save happens before the approval and is refused because one is open, or after it and needs proof; it never slips through without either. Test: Task 7 `TestSaveRacesOnboardingApproval`.
+3. **A team change touches the name or ingredients of a dish with confirmed allergens:** the old confirmation does not silently carry over. Test: Task 6 `TestIngredientChangeNeedsConfirmationAgain`.
 4. **A Manager's session is open when the Owner turns a switch off:** the next request is refused, without a new login, and a missing database policy cannot make the switch look "on". Tests: Task 3 `TestSwitchOffRefusesNextRequest`, `TestSwitchReadInUserScope`.
 5. **Many changes in a few minutes, or a mail failure:** the Owner gets one email with all of them, and none is lost when a change is saved while the email is being sent. Test: Task 9 `TestChangeDuringSendGoesToNextEmail`.
 
@@ -72,13 +72,14 @@
 2. **One approval for the whole menu.** Approve covers everything that waits. "Ask for changes" takes a comment per dish or translation, at least one, and closes the request; the team corrects and sends again. Nothing is approved in part.
 3. **While an approval waits, the team cannot change the menu.** It cancels the request first. The Owner, Managers and Staff can still change things; an Owner's Save on a waiting dish replaces the team's version.
 4. **A change request lasts 24 hours and belongs to the person who recorded it [R].** So one call covers several changes, but an old request is no blank cheque.
-5. **When a diet confirmation stays valid.** It is carried to a new version only if diet, allergens and ingredients are all unchanged; otherwise the details show as "not provided" until confirmed. An Owner's or Manager's Save confirms the details changed in it; details the team entered need the tick. Invariant 7 is worded this way.
+5. **When a diet confirmation stays valid.** Only for the exact version that was confirmed (invariant 7). A new version keeps it only when nothing but the offer changed; after a team change of the name, description, portion, ingredients or diet details they show as "not provided" until confirmed again. An Owner's or Manager's Save confirms the details changed in it and those already confirmed on the version they edited; details the team entered and nobody confirmed need the tick.
 6. **The Owner's notice:** every change shows in the dashboard at once. The email comes at most 11 minutes later and collects the changes of a 10-minute window. It names the dishes and what kind of change it was, and links to the dashboard; prices, notes and who asked are only in the dashboard. Managers see the list too (`audit.restaurant.view`); the email goes to the Owner only.
 7. **All seven switches are shown,** with a note on the three for orders, bills and sales that they take effect when those parts are built. Hiding a sold-out dish belongs to "mark dishes sold out".
 8. **Contact details, members and role switches are not the menu:** the team changes them without a change request, as today; they are audited.
 9. **Requests open at the release:** sent ones can still be approved or commented on, dish by dish, and do not end onboarding. Unsent ones are cancelled. Versions in internal review move to waiting; the next onboarding approval takes in everything that waits and closes the old requests.
 10. **The restaurant's own translation screens** come with Restaurant's own menu upload, as planned. Until then the team confirms "Still correct" and changes translations, after onboarding with a change request.
-11. **The UPI test page is in English only:** it is the founder's tool, is linked nowhere, and is removed in Bills and payments.
+11. **The UPI test page** has its few texts in all four languages too (D-139), with a language choice on the page.
+12. **"Hide" without a request means hiding a dish or category,** and the restaurant-wide default (D-107). The rule for one sold-out dish needs a request, like its availability.
 
 **Routes** (relative to `/api/restaurants/{rid}` and `/api/admin/restaurants/{rid}`; "—": not in that group)
 
@@ -91,14 +92,15 @@
 | `POST /items`, `POST /items/{iid}/revisions` (existing; the body loses `action` and `evidence`, gains `dietary_confirmed`) | existing; handler also `content.approve` | existing |
 | `GET /dietary-confirmations` (what waits) | `content.dietary_attributes.set` | `restaurants.dietary_attributes.set` |
 | `POST /dietary-confirmations` (1 to 300 of `revision_id`, `content_sha256`; internal also `confirmed_by`, `confirmed_via`, `confirmed_at`) | `content.dietary_attributes.set` | `restaurants.dietary_attributes.set` |
-| `POST /onboarding-approvals` (send) | — | `review.request.send` |
+| `POST /onboarding-approvals` (send; optional `assigned_to`) | — | `review.request.send` |
 | `POST /onboarding-approvals/{id}/cancel` (`version`) | — | `review.request.send` |
+| `PUT /onboarding-approvals/{id}/assignee` (`assigned_to`, `version`) | — | `review.request.send` |
 | `GET /onboarding-approvals/current` | `content.approve` | `restaurants.access_all` |
 | `POST /onboarding-approvals/{id}/approve` (`menu_sha256`, `dietary[]`) | `content.approve` | — |
 | `POST /onboarding-approvals/{id}/request-changes` (`comments[]` of `target_id`, `comment`) | `content.approve` | — |
 | `PUT /languages` (`enabled`, `from`; 409 `version_conflict`) | `translation.languages.select` | `restaurants.languages.select` |
 
-**Routes removed:** restaurant `revisions/{rev}/submit`, `approve`, `request-changes`; admin `revisions/{rev}/submit`, `internal-review`, `return`, `send`, `approve-on-behalf`, `request-changes`, `external-approvals`; admin `review-requests` POST, PATCH, `send`, `decisions`, `external-approvals`; `translations/{locale}/review-requests`, `approve`, `approve-own`; `languages/{locale}/approver` in both groups. **Kept for old requests:** both `review-requests` reads, the restaurant's `decisions`, the admin `cancel`, `withdraw`, the queue.
+**Routes removed:** restaurant `revisions/{rev}/submit`, `approve`, `request-changes`; admin `revisions/{rev}/submit`, `internal-review`, `return`, `send`, `approve-on-behalf`, `request-changes`, `external-approvals`; admin `review-requests` POST, PATCH, `send`, `decisions`, `external-approvals`; `translations/{locale}/review-requests`, `approve`, `approve-own`; `languages/{locale}/approver` in both groups. **Kept for old requests:** both `review-requests` reads, the restaurant's `decisions`, the admin `cancel`, `withdraw`. The queue and the list of assignees stay and show onboarding requests too (D-40).
 
 **Screens and what they must know**
 
@@ -115,9 +117,9 @@ Landing pages changed: the restaurant home and the admin restaurant page. Journe
 
 ```text
 services/api/migrations/00015_role_switches.sql           # switches, their capabilities, member_capabilities view
-services/api/migrations/00016_team_changes.sql            # onboarding end, change_requests, team_changes, approvals capacity
+services/api/migrations/00016_team_changes.sql            # request kind, onboarding end, change_requests, team_changes, approvals capacity
 services/api/migrations/00017_dietary_confirmation.sql    # columns, backfill
-services/api/migrations/00018_onboarding_approval.sql     # request kind, 'replaced' decision, open requests migrated
+services/api/migrations/00018_onboarding_approval.sql     # 'replaced' decision, open requests migrated
 services/api/migrations/00019_enabled_locales.sql
 services/api/internal/authz/{capabilities,roles,switches}.go
 services/api/internal/tenancy/{switches,handlers_switches}.go
@@ -138,7 +140,7 @@ e2e/journeys/{one-save,onboarding-approval,role-switches}.spec.ts
 
 ## Tasks
 
-Rounds for the build (`/handoff` between rounds): **A** Tasks 1 to 4, **B** Tasks 5 to 7, **C** Tasks 8 and 9, **D** Tasks 10 to 12, **E** Tasks 13 and 14 and the end checks. For every task, "quick checks" means: the named tests pass, `make go-lint` or the package's lint and typecheck pass, `sqlc` output is current; then commit, push and tick the steps here.
+Rounds for the build (`/handoff` between rounds): **A** Tasks 1 to 4, **B** Tasks 5 to 7, **C** Tasks 8 and 9, **D** Tasks 10 to 12, **E** Tasks 13 and 14 and the end checks. For every task, "quick checks" means: the named tests pass, `make go-lint` or the package's lint and typecheck pass, `sqlc` output is current; then commit, push and tick the steps here. An API task also regenerates `packages/api-client/src/schema.d.ts` and, where it removes or changes a route, removes the client call and the control that used it in the same commit, so the front end always typechecks; the new screens follow in Tasks 10 to 12.
 
 ### Task 1: Texts in one file per area
 
@@ -158,7 +160,7 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1 to 4, **B** Task
 
 Retired in this release (still stored for their roles, on no route, in no table row; removed from code in the next release that is not switched back): `restaurants.content.approve`, `restaurants.translation.approve`, `restaurants.branding.approve`, `restaurants.photos.approve`, `restaurants.own_edit.approve`, `content.external_approval.record`, `translation.approve_menuly`, `photos.source.view`.
 
-- [ ] Tests first: `TestRetiredCapabilityHasNoRowAndNoRoute`; `TestRetiredCapabilityStaysStored` (after `SyncSystemRoles` the roles that hold it today still have the row); `TestManagerIsOwnerWithoutRoleSwitches` replaces `TestOwnerAndManagerSame`; `TestSupportOnlyPriceAvailabilityAndRequests`; `TestNobodyInternalConfirmsDietaryInOwnName` (no internal role holds `content.dietary_attributes.set`). The exact Staff and Photographer sets change only by `photos.source.view`.
+- [ ] Tests first: `TestRetiredCapabilityHasNoRowAndNoRoute`; `TestRetiredCapabilityStaysStored` (after `SyncSystemRoles` the roles that hold it today still have the row); `TestManagerIsOwnerWithoutRoleSwitches` replaces `TestOwnerAndManagerSame`; `TestSupportOnlyPriceAvailabilityAndRequests`; `TestNobodyInternalConfirmsDietaryInOwnName` (no internal role holds `content.dietary_attributes.set`). The exact Staff set changes only by `photos.source.view`; the Photographer's does not change.
 - [ ] Rewrite §6.1 and §6.2 to the model of §6A for what is built; the rows of unbuilt parts (tables, bills, sales, plans, PIN) move word for word to a new §6.3 "Rows of tasks not built yet"; delete §6A. The matrix test must reset its section at every `### ` heading, so §6.3 is not read; add `TestMatrixReadsOnlyBuiltSections`.
 - [ ] The routes that use a retired capability are removed in Tasks 6 to 8, each with its handler; until then `TestRetiredCapabilityHasNoRowAndNoRoute` lists them in `routesRemovedLater`, a list Task 8 deletes.
 - [ ] Quick checks.
@@ -201,17 +203,20 @@ Migration: `restaurant_role_switches` as doc 05 §3.13, with an extra policy `me
 ```go
 type Kind string // text, price, availability, structure, visibility, settings, translation, languages, dietary
 type Actor struct { UserID uuid.UUID; Internal, HoldsDraft bool; Request *uuid.UUID }
+type Op struct { Hide, UpdatesRestaurant bool }          // UpdatesRestaurant: take the stronger row lock
 type Pass struct { Ended bool; Request *uuid.UUID }   // zero for a restaurant actor
-func Gate(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a Actor, hide bool, now time.Time) (Pass, error)
+func Gate(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a Actor, op Op, now time.Time) (Pass, error)
 type Change struct { Kind Kind; SubjectType string; SubjectID, EventID uuid.UUID; Detail Detail }
 type Detail struct { Fields []string; From, To string }
 func (p Pass) Tell(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a Actor, c Change, now time.Time) error // no-op for a restaurant actor and before onboarding ended, except Kind dietary
 func Ended(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (bool, error)
 ```
 
-Migration: `restaurants.onboarding_approved_at timestamptz`, `onboarding_approved_by uuid` (both or none), with `UPDATE` on the two columns for `app_tenant`; a restaurant whose status is not `onboarding` needs no backfill. `change_requests` as doc 05 §3.13; insert and select only; `screenshot_asset_id` without a foreign key until Photos; the service requires the note. `team_changes(id, restaurant_id, change_request_id, event_id NOT NULL, kind, subject_type, subject_id, detail jsonb, made_by, made_at, emailed_at)`: composite key to `change_requests`, insert and select for `app_tenant`, `UPDATE (emailed_at)` for `app_platform` only, index `(restaurant_id, made_at DESC, id)` and a partial index on `emailed_at IS NULL`. `approvals`: `change_request_id`, capacity `menuly_on_request` with channel `in_app_save_and_approve`; a check that the column is set exactly for that capacity; the existing checks are replaced by wider ones that accept every old pair.
+Migration: `review_requests.kind` (`items`, `onboarding`; default `items`) with a partial unique index for one open onboarding request per restaurant; the trigger `translations_reopen_on_cancel` also fires for `kind = 'onboarding'`, so the previous release can cancel such a request without stranding its translations (D-75); `restaurants.onboarding_approved_at timestamptz`, `onboarding_approved_by uuid` (both or none), with `UPDATE` on the two columns for `app_tenant`; a restaurant whose status is not `onboarding` needs no backfill. `change_requests` as doc 05 §3.13; insert and select only; `screenshot_asset_id` without a foreign key until Photos; the service requires the note. `team_changes(id, restaurant_id, change_request_id, event_id NOT NULL, kind, subject_type, subject_id, detail jsonb, made_by, made_at, emailed_at)`: composite key to `change_requests`, insert and select for `app_tenant`, `UPDATE (emailed_at)` for `app_platform` only, index `(restaurant_id, made_at DESC, id)` and a partial index on `emailed_at IS NULL`. `approvals`: `change_request_id`, capacity `menuly_on_request` with channel `in_app_save_and_approve`; a check that the column is set exactly for that capacity; the existing checks are replaced by wider ones that accept every old pair.
 
-`Gate` takes the restaurant row `FOR SHARE`; the settings paths, which update that row, take `FOR NO KEY UPDATE` instead, so two of them cannot deadlock.
+`Gate` takes the restaurant row `FOR SHARE`; with `UpdatesRestaurant` (tax display, unavailable default, picked languages) it takes `FOR UPDATE` at once, as `tenancy` does today, so two of them cannot deadlock.
+
+Grants: `app_tenant` and `app_platform` read `team_changes`, `change_requests` and the new tables of 00015 (the view runs with the caller's rights); `app_readonly` reads them through `readonly_read`, as the other tenant tables.
 
 - [ ] Tests first: `TestGate`, one named case per row of the rule table; `TestChangeRequestValidation` (`asked_by` 1 to 100 characters **[R]**, plain text; `asked_via` of the four; `asked_at` not in the future; note 1 to 2,000); `TestChangeRequestAppendOnly` (update and delete refused by the database); `TestRequestEventHasNoPersonalData` (`change_request.recorded` holds only `asked_via` and `has_screenshot`); `TestRequestOfOtherRestaurantInvalid`; `TestRequestAfter24HoursInvalid`; permission (Photographer refused, Support allowed) and isolation tests.
 - [ ] `make migrate`, `make rlscheck`; quick checks.
@@ -220,11 +225,10 @@ Migration: `restaurants.onboarding_approved_at timestamptz`, `onboarding_approve
 
 **Model:** Sonnet 5.6, `high` (concurrency, permissions).
 **Files:** `internal/catalog/{catalog,items,fastupdate,handlers}.go` and tests; `openapi.yaml` (header parameter `ChangeRequest`, the four 409 codes).
-**Interfaces — Consumes:** Task 4. **Produces:** `catalog.Actor` becomes `teamchange.Actor`; `func (s *Service) change(ctx context.Context, rid uuid.UUID, a Actor, hide bool, fn func(tx pgx.Tx, p teamchange.Pass) error) error`, used by every method that writes.
+**Interfaces — Consumes:** Task 4. **Produces:** `catalog.Actor` becomes `teamchange.Actor`; `func (s *Service) change(ctx context.Context, rid uuid.UUID, a Actor, op teamchange.Op, fn func(tx pgx.Tx, p teamchange.Pass) error) error`, used by every method that writes.
 
-- [ ] `TestEveryAdminMenuRouteIsGated`: reads the admin route table and, for each unsafe route of the catalog on a restaurant whose onboarding ended, sends a valid body without the header and expects 409 `change_request_required` and no changed row. A new route without the gate fails it. Exempt: hide a category, hide a dish, default `hide`.
-- [ ] `TestShowNeedsRequest` (making a hidden dish visible is not exempt); `TestSupportPriceInOnboardingRefused`; `TestSupportPriceWithRequest`; `TestOneRequestCoversSeveralChanges`; `TestRestaurantActorNeverGated`.
-- [ ] `TestSaveRacesOnboardingApproval`: two transactions, both orders, polling with a deadline, no sleep.
+- [ ] `TestEveryAdminMenuRouteIsGated`: walks every unsafe route under `/api/admin/restaurants/{rid}/` and, for each one that is not on an explicit list of exempt routes with a reason each (members, contacts, slug, ownership, switches, change requests, recorded diet confirmations and the like), on a restaurant whose onboarding ended, sends a valid body without the header and expects 409 `change_request_required` and no changed row. A new route without the gate fails it. Routes that Tasks 6 to 8 change or remove stand on the list as "until Task N" and leave it there. Hide a category, hide a dish and default `hide` are saved without the header.
+- [ ] `TestShowNeedsRequest` (making a hidden dish visible is not exempt); `TestSupportPriceInOnboardingRefused`; `TestSupportPriceWithRequest`; `TestOneRequestCoversSeveralChanges`; `TestRestaurantActorNeverGated`; `TestConcurrentSettingsChanges` (two settings saves at once: one wins, one is 409, no deadlock).
 - [ ] `TestTeamChangeIsTold`: each change after onboarding writes exactly one `team_changes` row with its audit event's ID; before onboarding ended, none.
 - [ ] The header is read once, in `actor()`; a header that is not a UUID is 409 `change_request_invalid`.
 - [ ] Quick checks.
@@ -246,12 +250,12 @@ func (s *Service) SaveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, in 
 
 What `SaveItem` and `CreateItem` do: restaurant actor → approved (`restaurant_approver`, `in_app_save_and_approve`); team in onboarding → draft; team after onboarding → approved (`menuly_on_request`, with the request).
 
-Migration: the four columns of doc 05 §3.13 with checks (by, at and via all or none; `recorded_by` set exactly when via is not `app`; never the confirmer). Backfill of approved revisions that have details: a `restaurant_approver` approval in the app confirms, via `app`; an approval with evidence by `phone` or `whatsapp` confirms for the person who agreed, recorded by the employee; every other one stays unconfirmed. Revisions in `internal_review` move to `awaiting_approval`.
+Migration: the four columns of doc 05 §3.13 with checks (by, at and via all or none; `recorded_by` set exactly when via is not `app`; never the confirmer). Backfill of approved revisions that have details: a `restaurant_approver` approval in the app confirms, via `app`; an approval with evidence by `phone` or `whatsapp` confirms for the person who agreed, recorded by the employee; every other one stays unconfirmed. Revisions in `internal_review` move to `awaiting_approval`, as the last statement: a deferred trigger on the state blocks a later `ALTER TABLE` in the same transaction. `TestMigrationWithInternalReviewRow` runs it on a filled database.
 
 - [ ] Tests first: `TestOwnerSaveApprovesAtOnce` and `TestOwnerNewItemApprovedAtOnce`; `TestStaffCannotSave`; `TestStaleSaveRefused` (409, nothing written); `TestOwnerSaveReplacesWaitingVersion` (old one `discarded`, new one approved, the waiting target set aside); `TestTeamSaveInOnboardingStaysDraft`; `TestTeamEditOfReturnedVersion` (a version waiting in no open request is replaced by a new draft); `TestSaveOldBodyRefused` (`action` or `evidence` in the body is 400).
-- [ ] `TestConfirmationMatrix`: details set in the Owner's own Save → confirmed; the team's details left as they were, without the tick → needed; with the tick → confirmed; team change of only the description → carried; price change → untouched; `TestIngredientChangeNeedsConfirmationAgain`; `TestPublicDietaryHidesUnconfirmed`, with "contains no allergens" also hidden.
+- [ ] `TestConfirmationMatrix`: details set in the Owner's own Save → confirmed; the team's details left as they were, without the tick → needed; with the tick → confirmed; team change of only the offer → carried; team change of the name or the description → needed; the Owner's change of the description of a confirmed dish → confirmed by the Owner; price change → untouched; `TestIngredientChangeNeedsConfirmationAgain`; `TestPublicDietaryHidesUnconfirmed`, with "contains no allergens" also hidden.
 - [ ] `TestRecordedConfirmation`: the confirmer must be an active Owner or Manager, `confirmed_via` `phone` or `whatsapp`, the time not before the version was made and not in the future; told to the Owner, in onboarding too; a changed hash is 409 `content_changed`; `TestConfirmBatchAllOrNothing`.
-- [ ] Event `item.dietary_confirmed` (`revision_id`, `via`, `confirmed_by`, `recorded_by`), never the values.
+- [ ] `audit/events.go`: `approval.recorded.approver_capacity` gains `menuly_on_request`, and the event gains `change_request_id` (null otherwise); `checkPairing` accepts the new pair. Event `item.dietary_confirmed` (`revision_id`, `via`, `confirmed_by`, `recorded_by`), never the values.
 - [ ] Remove the routes and handlers of single-version submit, internal review, return, send, approve, on behalf, request changes and external approval; keep `withdraw`. Quick checks.
 
 ### Task 7: The onboarding approval
@@ -261,20 +265,20 @@ Migration: the four columns of doc 05 §3.13 with checks (by, at and via all or 
 **Interfaces — Produces:**
 
 ```go
-func SendOnboarding(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, now time.Time) (SentMenu, error)
+func SendOnboarding(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, assignee *uuid.UUID, now time.Time) (SentMenu, error) // nil: the restaurant's assignee
 func CurrentOnboarding(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (*MenuForApproval, error)
 func MenuHash(m MenuForApproval) [32]byte
 func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, menu [32]byte, dietary []Seen, now time.Time) error
 func RequestOnboardingChanges(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, comments []TargetComment, now time.Time) error
 ```
 
-Migration: `review_requests.kind` (`items`, `onboarding`; default `items`), one open onboarding request per restaurant (partial unique index); target decision `replaced`; unsent requests cancelled.
+Migration: target decision `replaced`; unsent requests cancelled. (`kind` and its index come with 00016.)
 
-Rules: **Send** closes old open requests, then takes the open version of every dish that is not archived and every checked translation in a picked language; it is refused when a dish still has an unanswered comment (409 `changes_open`), when onboarding ended (409 `onboarding_ended`) and when the menu has no dish (409 `menu_empty`); its answer gives `unchecked_translations`. `MenuHash` covers, in menu order, category names and visibility, dish IDs, prices, visibility, availability, tax display, the content hash of each version (waiting or approved) and of each translation. **Approve** locks the restaurant row, compares the hash (409 `content_changed`), approves English first and then translations (`restaurant_approver`, `in_app_review`), confirms the ticked diet details, completes the request and sets `onboarding_approved_at`, all in one transaction. **Ask for changes** moves the named targets to `changes_requested`; the other versions keep waiting, in no request, and the other translations go back to `checked`. An onboarding request never completes by itself when its last target is set aside.
+Rules: **Send** closes old open requests, then takes the open version of every dish that is not archived and every checked translation in a picked language; it is refused when a dish still has an unanswered comment (409 `changes_open`), when onboarding ended (409 `onboarding_ended`) and when the menu has no dish (409 `menu_empty`); its answer gives `unchecked_translations`. `MenuHash` covers, in menu order, category names and visibility, dish IDs, prices, visibility, availability and the rule for a sold-out dish, the restaurant's unavailable default, tax display, the picked languages, the content hash of each version (waiting or approved) and of each translation. **Approve** locks everything it hashes, in the lock order (restaurant, request, menu, categories, items, translations), then compares the hash (409 `content_changed`), approves English first and then translations (`restaurant_approver`, `in_app_review`), confirms the ticked diet details, completes the request and sets `onboarding_approved_at`, all in one transaction. **Ask for changes** moves the named targets to `changes_requested`; the other versions keep waiting, in no request, and the other translations go back to `checked`. An onboarding request never completes by itself when its last target is set aside.
 
-- [ ] Tests first: `TestSendTakesWholeMenu`; `TestSendRefusals`; `TestSendMoreThan300` (400 dishes in three languages); `TestApproveAfterMenuChangeConflicts` (price, category name, Owner's Save, order: one case each); `TestApproveEndsOnboarding` (the next team save needs a request); `TestApproveWithoutTicksLeavesDetailsNeeded`; `TestApproveWhenOwnerSavedEverything` (no target left, still approvable); `TestTwoApproversOneWins`; `TestRequestChangesThenResend`; `TestCancelReturnsMenuToTeam`; `TestOldRequestStillDecidable` (and does not end onboarding); permission (Staff and every internal role refused to approve) and isolation tests.
+- [ ] Tests first: `TestSendTakesWholeMenu`; `TestAssigneeAndQueue` (default, change, filter); `TestSendRefusals`; `TestSendMoreThan300` (400 dishes in three languages); `TestApproveAfterMenuChangeConflicts` (price, category name, Owner's Save, order: one case each); `TestSaveRacesOnboardingApproval` (two transactions, both orders, polling with a deadline, no sleep); `TestPriceChangeDuringApprove` (a Staff price change that starts after Approve began waits for it); `TestOldRoutesRefuseOnboardingRequest` (`decisions` and the old `cancel` answer 409 `revision_state` and change nothing); `TestPreviousReleaseCancelReopensTranslations` (the old release's statement); `TestApproveEndsOnboarding` (the next team save needs a request); `TestApproveWithoutTicksLeavesDetailsNeeded`; `TestApproveWhenOwnerSavedEverything` (no target left, still approvable); `TestTwoApproversOneWins`; `TestRequestChangesThenResend`; `TestCancelReturnsMenuToTeam`; `TestOldRequestStillDecidable` (and does not end onboarding); permission (Staff and every internal role refused to approve) and isolation tests.
 - [ ] Measure: approve 300 dishes with 900 translations on the local stack; record the time under Evidence. Above 5 seconds **[R]**, batch the updates before going on.
-- [ ] Emails `menu_approval` (to the Owner and active Managers) and `menu_sent_back` (to the team members who edited, one per person and decision), each in four languages; events `onboarding.sent`, `onboarding.approved`, `onboarding.changes_requested` with counts only. The sentence in `review_requested.txt` that Menuly publishes the changes is removed.
+- [ ] `notify/templates.go` picks `<name>.<locale>.txt` and falls back to `<name>.txt` for the five old emails, which change in Four languages; `email.sent.template` in `audit/events.go` gains `menu_approval`, `menu_sent_back` and `team_changes`. Emails `menu_approval` (to the Owner and active Managers) and `menu_sent_back` (to the team members who edited, one per person and decision), each in four languages; events `onboarding.sent`, `onboarding.approved`, `onboarding.changes_requested` with counts only. The sentence in `review_requested.txt` that Menuly publishes the changes is removed.
 - [ ] Remove the admin routes that build, send and decide item requests. Quick checks.
 
 ### Task 8: Languages and translations
@@ -283,21 +287,21 @@ Rules: **Send** closes old open requests, then takes the open version of every d
 **Files:** `00019_enabled_locales.sql`, `internal/translation/{languages,translations,decisions,handlers}.go`, `queries.sql`, `internal/content/translation_requests.go`, `openapi.yaml`, `httpserver/server.go`.
 **Interfaces — Produces:** `func SetEnabled(ctx context.Context, tx pgx.Tx, rid uuid.UUID, from, to []string) error`; `Language` loses `Approver` and gains `Enabled bool`; `func SourceEdited(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, source [32]byte, now time.Time) error`.
 
-Migration: `restaurants.enabled_locales text[] NOT NULL DEFAULT '{en}'`, always containing `en`, only the four codes, no doubles; backfilled with the languages the restaurant had selected; `UPDATE` on the column for `app_tenant`.
+Migration: `restaurants.enabled_locales text[] NOT NULL DEFAULT '{en}'`, always containing `en`, only the four codes, no doubles; backfilled with the languages the restaurant had selected and every language that has an open, approved or outdated translation, so none that could be shown today is switched off; `UPDATE` on the column for `app_tenant`.
 
 - [ ] Tests first: `TestEnabledLocales` (English cannot be removed; unknown code 422; stale `from` 409; event `restaurant.languages_changed`); `TestTeamLanguagesNeedRequestAfterOnboarding`; `TestLanguageOffKeepsTranslations`.
 - [ ] Design note 1: `TestTranslateDraftInOnboarding` (the source is the open version, else the approved one); `TestDraftEnglishChangeReturnsTranslationToDraft`; `TestDraftEditNeverOutdatesApproved`; `TestAfterOnboardingOnlyApprovedEnglish`.
 - [ ] `TestTranslationSaveAfterOnboarding`: with a request, a complete translation is saved, checked and approved in one step and told to the Owner; an incomplete one is 422; without a request 409. `TestStillCorrect`: any holder of `translation.review`, in onboarding directly, later with a request.
-- [ ] Remove the per-language approver, Menuly's language approval, own approval and translation requests; old rows stay readable in the item's history. Delete `routesRemovedLater` (Task 2). `Publishable` gains the filter on `enabled_locales`. Quick checks.
+- [ ] Remove the per-language approver, Menuly's language approval, own approval and translation requests; old rows stay readable in the item's history. Delete `routesRemovedLater` (Task 2) and the last "until Task N" entries (Task 5). `Publishable` gains the filter on `enabled_locales`. Quick checks.
 
 ### Task 9: Telling the Owner
 
 **Model:** Sonnet 5.6, `high` (jobs).
-**Files:** `internal/teamchange/{notices,handlers}.go`, `internal/notify/team_changes_job.go`, `templates/team_changes.<locale>.txt`, `cmd/menuly` worker registration, `openapi.yaml` (tag `notices`).
-**Interfaces — Produces:** `Tell` also enqueues `notify.team_changes_email` with args `{restaurant_id, window}`; `window` is the start of the 10-minute window, the job is unique by its args and runs one minute after the window ends.
+**Files:** `internal/teamchange/{notices,handlers}.go`, `internal/notify/team_changes_job.go`, `templates/team_changes.<locale>.txt`, `cmd/menuly` worker registration, `httpserver/server.go`, `openapi.yaml` (tag `notices`).
+**Interfaces — Produces:** `type Notifier interface { TeamChanged(ctx context.Context, tx pgx.Tx, rid uuid.UUID, at time.Time) error }` in `teamchange`, implemented in `notify` and injected into `catalog`, `content` and `translation` as `content.Notifier` is today; `Service.change` and its counterparts call it after `Tell`. It enqueues `notify.team_changes_email` with args `{restaurant_id, window}`; `window` is the start of the 10-minute window, the job is unique by its args and runs one minute after the window ends.
 
 - [ ] Tests first: `TestNoticesList` (newest first, subject's current name, `asked_by`, `asked_via`, `asked_at` and what changed; hide and recorded diet confirmation without a request; Staff refused; isolation); `TestOneEmailPerWindow`; `TestChangeDuringSendGoesToNextEmail`; `TestEmailRunTwiceSendsOnce`; `TestEmailOnlyToActiveOwner` (after an ownership transfer, the new Owner); `TestEmailHasNoPriceNoNoteNoAsker`; `TestEmailInOwnersLanguage` (`ui_locale`, else English); at most 20 lines, then "and N more".
-- [ ] Templates are chosen by `<name>.<locale>.txt`, falling back to `<name>.txt` for the five old emails, which change in Four languages. `TestNewTemplatesInFourLanguages`.
+- [ ] `TestNewTemplatesInFourLanguages` (all three new emails).
 - [ ] Quick checks.
 
 ### Task 10: Menu screens with one Save
@@ -307,15 +311,15 @@ Migration: `restaurants.enabled_locales text[] NOT NULL DEFAULT '{en}'`, always 
 
 - [ ] Tests first (Testing Library, by role and label): `the Owner sees one Save button and no draft or approve button`; `after Save it says the menu is not live yet` (FR-6.3; "live" comes with Publishing); `a stale save keeps the typed text and explains`; `details entered by Menuly show a tick to confirm them`; `an unconfirmed detail reads "Not provided"`.
 - [ ] Admin: `after onboarding the form is locked until a request is recorded`; `the bar shows who asked and until when the request can be used, and offers a new one`; `Hide works without a request`; `while an approval waits, editing is off and says why`; the quick screen, prices, order and settings use the same bar. The request form: who asked, how, when (India time), call note.
-- [ ] Delete `RevisionActions` states that no longer exist and `ExternalApproval`. axe at 360 px and desktop; quick checks.
+- [ ] Delete what is left of `RevisionActions` for states that no longer exist. axe at 360 px and desktop; quick checks.
 
 ### Task 11: Approval screens
 
 **Model:** Sonnet 5.6, `medium`.
 **Files:** `packages/approvals/src/MenuApproval.tsx`, `apps/restaurant-dashboard/src/ApprovalRoute.tsx`, `apps/admin-dashboard/src/restaurants/SendMenu.tsx`, `reviews/`, `packages/i18n/src/*/menu_approval.ts`.
 
-- [ ] Tests first: `the whole menu is shown by category with prices and translations`; `diet and allergen details are listed apart, each with a tick`; `Approve says how many details stay unconfirmed and lets the person go on`; `a comment on one dish sends the menu back`; `a changed menu reloads and says so`; `Correct it yourself opens the dish`; admin: `Send says how many translations are unchecked`, `Cancel the request`.
-- [ ] Remove `RequestBuilder` and the send dialog of translations; `ReviewScreen` stays for old requests. The page with 300 dishes stays usable at 360 px. axe; quick checks.
+- [ ] Tests first: `the whole menu is shown by category with prices and translations`; `diet and allergen details are listed apart, each with a tick`; `Approve says how many details stay unconfirmed and lets the person go on`; `a comment on one dish sends the menu back`; `a changed menu reloads and says so`; `Correct it yourself opens the dish`; admin: `Send says how many translations are unchecked`, `Cancel the request`, `the person in charge can be changed`, `the queue shows the request`.
+- [ ] Remove `RequestBuilder`, the send dialog of translations and `ExternalApproval` with its use in `ReviewScreen`; `ReviewScreen` stays for old requests. The page with 300 dishes stays usable at 360 px. axe; quick checks.
 
 ### Task 12: Switches, languages, notices and the home page
 
@@ -328,11 +332,11 @@ Migration: `restaurants.enabled_locales text[] NOT NULL DEFAULT '{en}'`, always 
 ### Task 13: The UPI test page
 
 **Model:** Sonnet 5.6, `medium`.
-**Files:** `static/site/upi-test/{index.html,upi.js,qrcode.js}`, `static/site/upi-test/upi.test.ts`, `dev/Caddyfile` (site `menuly.localhost:8443`), `infra/scripts/check.sh` only if it lists the package's files.
+**Files:** `static/site/upi-test/{index.html,upi.js,qrcode.js}`, `e2e/unit/upi.test.ts` (outside `static/site`, which is published whole; `e2e` gets a Vitest `test` script, so `pnpm test` runs it), `dev/Caddyfile` (site `menuly.localhost:8443`), `infra/scripts/check.sh` only if it lists the package's files.
 
 The release script already copies `static/site` into the package, so no workflow changes. `qrcode.js` is a vendored copy of `qrcode-generator` (MIT) with version, licence and source in its header. The page carries `noindex` and a strict content policy (`default-src 'none'`, own script and style only), so it cannot send anything.
 
-- [ ] Tests first: `buildUpiLink({ id: "name@bank", name: "Test Café", amount: "1" })` gives `upi://pay?pa=name%40bank&pn=Test%20Caf%C3%A9&am=1.00&cu=INR&tn=Menuly%20test`; an ID without `@`, with a space or with a second `@` is refused; amount above ₹0 and at most ₹100 **[R]**, two decimals; the QR code and the copy field hold exactly the button's link; the UPI ID starts empty; no request leaves the page.
+- [ ] Tests first: `buildUpiLink({ id: "name@bank", name: "Test Café", amount: "1" })` gives `upi://pay?pa=name%40bank&pn=Test%20Caf%C3%A9&am=1.00&cu=INR&tn=Menuly%20test`; an ID without `@`, with a space or with a second `@` is refused; amount above ₹0 and at most ₹100 **[R]**, two decimals; the QR code and the copy field hold exactly the button's link; the UPI ID starts empty; `the page says it is a test page and that a payment made with it is real`, in the four languages; no request leaves the page.
 - [ ] `/upi-test` and `/upi-test/` both open locally; `make infra-check`; quick checks.
 
 ### Task 14: Journeys and documents
@@ -360,4 +364,4 @@ The release script already copies `static/site` into the package, so no workflow
 
 ## Evidence
 
-- Plan phase: no code, no tests run.
+- Plan phase: no code, no tests run. The spec review (2026-12-23) reported 2 high, 9 medium and 8 low findings; all are worked into the plan. Not checked by running: migrations, lock behaviour and the unique email job; their tests are in Tasks 4 to 9.
