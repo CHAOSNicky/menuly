@@ -21,6 +21,10 @@ import (
 // RequestLifetime is how long a recorded request allows its recorder's changes.
 const RequestLifetime = 24 * time.Hour
 
+// RequestHeader names, on an admin route that changes the menu, the change
+// request the change is made on.
+const RequestHeader = "X-Menuly-Change-Request"
+
 // statusOnboarding is the restaurant status before its menu first goes out.
 const statusOnboarding = "onboarding"
 
@@ -75,7 +79,8 @@ var (
 		"Only the people who prepare the menu change it before the restaurant has approved it.")
 	errRequestRequired = apperr.New(apperr.Conflict, "change_request_required",
 		"Record the restaurant's request first.")
-	errRequestInvalid = apperr.New(apperr.Conflict, "change_request_invalid",
+	// ErrRequestInvalid is a named request that cannot be used.
+	ErrRequestInvalid = apperr.New(apperr.Conflict, "change_request_invalid",
 		"That request cannot be used. Record the restaurant's request again.")
 )
 
@@ -129,7 +134,7 @@ func Gate(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a Actor, op Op, now tim
 		return Pass{}, fmt.Errorf("check change request: %w", err)
 	}
 	if !ok {
-		return Pass{}, errRequestInvalid
+		return Pass{}, ErrRequestInvalid
 	}
 	pass.Request = a.Request
 	return pass, nil

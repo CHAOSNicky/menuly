@@ -14,6 +14,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 )
 
 // Handlers serves the catalog endpoints. Each exists twice: in the
@@ -26,14 +27,25 @@ type Handlers struct {
 	Service *Service
 }
 
-// actor returns the restaurant of the route and the user of the request.
+// actor returns the restaurant of the route and the user of the request. A
+// team member's changes name the restaurant's recorded request in a header,
+// which the restaurant's own routes ignore.
 func actor(w http.ResponseWriter, r *http.Request) (uuid.UUID, Actor, bool) {
 	p, ok := authz.PrincipalFrom(r.Context())
 	if !ok || p.RestaurantID == uuid.Nil {
 		httpx.WriteStatus(w, r, http.StatusUnauthorized, "unauthenticated")
 		return uuid.Nil, Actor{}, false
 	}
-	return p.RestaurantID, Actor{UserID: p.UserID, Internal: p.Kind == "internal"}, true
+	a := Actor{UserID: p.UserID, Internal: p.Kind == "internal", HoldsDraft: p.Has(authz.RestaurantsDraftEdit)}
+	if h := r.Header.Get(teamchange.RequestHeader); a.Internal && h != "" && r.Method != http.MethodGet {
+		id, err := uuid.Parse(h)
+		if err != nil {
+			httpx.WriteError(w, r, teamchange.ErrRequestInvalid)
+			return uuid.Nil, Actor{}, false
+		}
+		a.Request = &id
+	}
+	return p.RestaurantID, a, true
 }
 
 // pathID parses a UUID path parameter; anything else is an unknown row.

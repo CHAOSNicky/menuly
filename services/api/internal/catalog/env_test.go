@@ -162,6 +162,8 @@ type client struct {
 	app  identity.App
 	raw  string
 	csrf string
+	// request is sent as the change request of a team member (D-144).
+	request string
 }
 
 func (e *env) session(user uuid.UUID, app identity.App) *client {
@@ -206,6 +208,9 @@ func (e *env) send(c *client, method, path string, body any) *httptest.ResponseR
 	if method != http.MethodGet {
 		req.Header.Set("Origin", "https://"+hostOf(c.app))
 		req.Header.Set("X-Menuly-CSRF", c.csrf)
+	}
+	if c.request != "" {
+		req.Header.Set("X-Menuly-Change-Request", c.request)
 	}
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, req)

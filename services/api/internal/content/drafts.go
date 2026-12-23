@@ -57,6 +57,9 @@ type Draft struct {
 	Provenance    map[string]string
 	Editors       []uuid.UUID
 	SHA256        [32]byte
+	// EventID is the audit event of the save that made or changed this draft;
+	// zero when it was read, or the save changed nothing.
+	EventID uuid.UUID
 }
 
 // fieldOrder is the order of the fields in the item form, in events and in
@@ -217,15 +220,16 @@ func insertRevision(ctx context.Context, tx pgx.Tx, rid, item, createdBy uuid.UU
 		basedID = basedOn.String()
 	}
 	present := presentFields(c)
-	if _, err := audit.Record(ctx, tx, audit.Event{Name: "revision.created", RestaurantID: rid, TargetType: "revision", TargetID: row.ID,
-		Payload: map[string]any{"revision_no": no, "based_on_revision_id": basedID, "fields_present": present, "provenance": prov}}); err != nil {
+	event, err := audit.Record(ctx, tx, audit.Event{Name: "revision.created", RestaurantID: rid, TargetType: "revision", TargetID: row.ID,
+		Payload: map[string]any{"revision_no": no, "based_on_revision_id": basedID, "fields_present": present, "provenance": prov}})
+	if err != nil {
 		return Draft{}, err
 	}
 	if err := allergenEvent(ctx, tx, rid, row.ID, c); err != nil {
 		return Draft{}, err
 	}
 	return Draft{ID: row.ID, RevisionNo: row.RevisionNo, Version: row.Version, State: StateDraft, Content: c, Provenance: prov,
-		Editors: editors, SHA256: Hash(c)}, nil
+		Editors: editors, SHA256: Hash(c), EventID: event}, nil
 }
 
 // ReviseDraft is the save on an item whose open revision from is
@@ -297,6 +301,7 @@ func OpenDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID) (*Draft, err
 func SaveDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, e Editor, cur Draft, c ItemContent) (Draft, error) {
 	changed := ChangedFields(cur.Content, c)
 	if len(changed) == 0 {
+		cur.EventID = uuid.Nil
 		return cur, nil
 	}
 	prov := map[string]string{}
@@ -337,7 +342,7 @@ func SaveDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, e Editor, cu
 	}
 	next := Draft{ID: cur.ID, RevisionNo: cur.RevisionNo, Version: cur.Version + 1, State: StateDraft, ReviewComment: cur.ReviewComment, Content: c,
 		Provenance: prov, Editors: editors, SHA256: Hash(c)}
-	if _, err := audit.Record(ctx, tx, audit.Event{Name: "revision.saved", RestaurantID: rid, TargetType: "revision", TargetID: cur.ID,
+	if next.EventID, err = audit.Record(ctx, tx, audit.Event{Name: "revision.saved", RestaurantID: rid, TargetType: "revision", TargetID: cur.ID,
 		Payload: map[string]any{"save_seq": next.Version, "fields_changed": changed}}); err != nil {
 		return Draft{}, err
 	}

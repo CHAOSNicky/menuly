@@ -81,11 +81,17 @@ func TestStaffUpdatesPricesAndAvailability(t *testing.T) {
 		group string
 	}
 	owner := e.restaurantUser(restA, "owner")
+	// After onboarding, so that Support, who holds no draft capability, changes
+	// prices too: on the restaurant's recorded request (D-143, D-144).
+	e.endOnboarding(restA)
 	for i, a := range []actor{
 		{"Staff", e.restaurantUser(restA, "staff"), "app"}, {"Owner", owner, "app"},
 		{"Manager", e.restaurantUser(restA, "manager"), "app"}, {"Support", e.internalUser("support"), "admin"},
 		{"Menuly Admin", e.internalUser("menuly_admin"), "admin"},
 	} {
+		if a.group == "admin" {
+			e.recordRequest(a.c)
+		}
 		amount := int64(13000 + 100*i)
 		rec := e.send(a.c, http.MethodPut, pricesPath(a.group, restA, item, "/prices"),
 			putPrices("listed", e.itemVersion(item), map[string]any{"id": entry, "amount_paise": amount}))

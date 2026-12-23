@@ -2295,6 +2295,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -2316,6 +2317,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
   /api/admin/restaurants/{rid}/categories/order:
@@ -2333,6 +2336,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -2367,6 +2371,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -2407,6 +2412,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -2447,6 +2453,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -2693,6 +2700,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -2714,6 +2722,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
   /api/admin/restaurants/{rid}/items/{iid}:
@@ -2732,6 +2742,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -2772,6 +2783,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -2808,6 +2820,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -2859,6 +2872,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -3146,6 +3160,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -3186,6 +3201,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -3226,6 +3242,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -3266,6 +3283,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -3305,6 +3323,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -3344,6 +3363,7 @@ paths:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -4791,6 +4811,20 @@ components:
       description: The session's `csrf_token`; the exact `Origin` is also required.
       schema:
         type: string
+    ChangeRequest:
+      name: X-Menuly-Change-Request
+      in: header
+      required: false
+      description: |
+        The restaurant's recorded request that the change is made on
+        (`POST …/change-requests`, D-144). After onboarding every change of the
+        menu by the team needs one, recorded by the same person in the last 24
+        hours; hiding a dish or a category, and setting the restaurant's
+        unavailable default to `hide`, need none. During onboarding it is not
+        used.
+      schema:
+        type: string
+        format: uuid
   responses:
     InvalidCode:
       description: |
@@ -4924,7 +4958,12 @@ components:
         in internal review or awaiting approval and cannot be saved;
         `in_open_review`: a review request holding the item was sent while the
         archive waited, so the archive is tried again; the codes of
-        `RevisionConflict` for a Save Changes & Approve.
+        `RevisionConflict` for a Save Changes & Approve. On the admin routes
+        also: `onboarding_approval_open`: the menu waits for the restaurant's
+        approval, which the team cancels first; `change_request_required`: after
+        onboarding, the change needs the restaurant's recorded request;
+        `change_request_invalid`: the named request is not the caller's own for
+        this restaurant from the last 24 hours, or the header is not an ID.
       content:
         application/problem+json:
           schema:
@@ -4932,7 +4971,7 @@ components:
               - $ref: "#/components/schemas/Problem"
               - properties:
                   code:
-                    enum: [version_conflict, order_stale, category_not_empty, revision_locked, revision_state, content_changed, own_edit, not_own_edit, in_open_review]
+                    enum: [version_conflict, order_stale, category_not_empty, revision_locked, revision_state, content_changed, own_edit, not_own_edit, in_open_review, onboarding_approval_open, change_request_required, change_request_invalid]
     RevisionConflict:
       description: |
         `version_conflict`: the draft changed since it was read; `revision_state`:

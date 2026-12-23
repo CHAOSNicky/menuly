@@ -4141,7 +4141,12 @@ export interface components {
          *     in internal review or awaiting approval and cannot be saved;
          *     `in_open_review`: a review request holding the item was sent while the
          *     archive waited, so the archive is tried again; the codes of
-         *     `RevisionConflict` for a Save Changes & Approve.
+         *     `RevisionConflict` for a Save Changes & Approve. On the admin routes
+         *     also: `onboarding_approval_open`: the menu waits for the restaurant's
+         *     approval, which the team cancels first; `change_request_required`: after
+         *     onboarding, the change needs the restaurant's recorded request;
+         *     `change_request_invalid`: the named request is not the caller's own for
+         *     this restaurant from the last 24 hours, or the header is not an ID.
          */
         CatalogConflict: {
             headers: {
@@ -4150,7 +4155,7 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
-                    code?: "version_conflict" | "order_stale" | "category_not_empty" | "revision_locked" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review";
+                    code?: "version_conflict" | "order_stale" | "category_not_empty" | "revision_locked" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review" | "onboarding_approval_open" | "change_request_required" | "change_request_invalid";
                 };
             };
         };
@@ -4305,6 +4310,15 @@ export interface components {
         PreSessionCSRF: "1";
         /** @description The session's `csrf_token`; the exact `Origin` is also required. */
         SessionCSRF: string;
+        /**
+         * @description The restaurant's recorded request that the change is made on
+         *     (`POST …/change-requests`, D-144). After onboarding every change of the
+         *     menu by the team needs one, recorded by the same person in the last 24
+         *     hours; hiding a dish or a category, and setting the restaurant's
+         *     unavailable default to `hide`, need none. During onboarding it is not
+         *     used.
+         */
+        ChangeRequest: string;
     };
     requestBodies: never;
     headers: never;
@@ -6300,6 +6314,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -6326,6 +6349,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -6335,6 +6359,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -6368,6 +6401,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -6406,6 +6448,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -6444,6 +6495,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -6660,6 +6720,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -6686,6 +6755,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -6695,6 +6765,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -6733,6 +6812,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -6768,6 +6856,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -6803,6 +6900,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -7065,6 +7171,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -7103,6 +7218,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -7141,6 +7265,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -7179,6 +7312,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -7217,6 +7359,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */
@@ -7253,6 +7404,15 @@ export interface operations {
             header: {
                 /** @description The session's `csrf_token`; the exact `Origin` is also required. */
                 "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
             };
             path: {
                 /** @description The restaurant ID. */

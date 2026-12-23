@@ -14,8 +14,8 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/catalog/store"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
-	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 )
 
 // Actions of the revisions route: save as a draft, or save and approve in one step.
@@ -93,7 +93,7 @@ func (s *Service) CreateItem(ctx context.Context, rid uuid.UUID, a Actor, in Ite
 		return MenuItem{}, s.invalid(ctx, "item", err)
 	}
 	var out MenuItem
-	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err := s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		// The category row lock keeps a concurrent archive from emptying and
 		// archiving it between this check and the insert.
@@ -114,17 +114,18 @@ func (s *Service) CreateItem(ctx context.Context, rid uuid.UUID, a Actor, in Ite
 		out = MenuItem{ID: row.ID, CategoryID: in.CategoryID, SortOrder: order, PriceMode: in.PriceMode, Availability: "available",
 			Visibility: VisibilityVisible, Version: row.Version, Prices: make([]PriceEntry, 0, len(prices))}
 		for i, e := range prices {
-			p := priceParams(rid, row.ID, e, i)
-			if err := q.InsertPriceEntry(ctx, p); err != nil {
+			price := priceParams(rid, row.ID, e, i)
+			if err := q.InsertPriceEntry(ctx, price); err != nil {
 				return fmt.Errorf("insert price entry: %w", err)
 			}
-			id := p.ID
+			id := price.ID
 			e.ID = &id
 			out.Prices = append(out.Prices, e)
 		}
 		actx := auditCtx(ctx, a)
-		if _, err := audit.Record(actx, tx, audit.Event{Name: "item.created", RestaurantID: rid, TargetType: "item", TargetID: row.ID,
-			Payload: map[string]any{"category_id": in.CategoryID.String(), "price_mode": in.PriceMode, "created_via": "manual"}}); err != nil {
+		event, err := audit.Record(actx, tx, audit.Event{Name: "item.created", RestaurantID: rid, TargetType: "item", TargetID: row.ID,
+			Payload: map[string]any{"category_id": in.CategoryID.String(), "price_mode": in.PriceMode, "created_via": "manual"}})
+		if err != nil {
 			return err
 		}
 		d, err := content.CreateDraft(actx, tx, rid, row.ID, editorOf(a), c, nil, s.now())
@@ -132,7 +133,7 @@ func (s *Service) CreateItem(ctx context.Context, rid uuid.UUID, a Actor, in Ite
 			return err
 		}
 		out.Draft = &d
-		return nil
+		return s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "item", row.ID, event, changed("created"))
 	})
 	if err != nil {
 		return MenuItem{}, err
@@ -170,7 +171,7 @@ func (s *Service) lockItemVersion(ctx context.Context, q *store.Queries, rid, ii
 // nothing. It returns the item's version.
 func (s *Service) MoveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, category uuid.UUID, version int32) (int32, error) {
 	newVersion := version
-	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err := s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		// The category first, then the item: the order of a reorder and of a
 		// batch of translations. An unknown category is answered after the item.
@@ -196,9 +197,12 @@ func (s *Service) MoveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, cat
 			return fmt.Errorf("move item: %w", err)
 		}
 		newVersion = version + 1
-		_, err = audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.structure_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
+		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.structure_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
 			Payload: map[string]any{"changes": []string{"category"}}})
-		return err
+		if err != nil {
+			return err
+		}
+		return s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "item", iid, event, changed("category"))
 	})
 	if err != nil {
 		return 0, err
@@ -211,7 +215,7 @@ func (s *Service) MoveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, cat
 // otherwise). It records item.structure_updated {changes: ["order"]} for each
 // item whose position changed, and nothing when none did.
 func (s *Service) ReorderItems(ctx context.Context, rid, cid uuid.UUID, a Actor, order []uuid.UUID) error {
-	return db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	return s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		if _, err := q.CategoryForUpdate(ctx, store.CategoryForUpdateParams{RestaurantID: rid, ID: cid}); errors.Is(err, pgx.ErrNoRows) {
 			return errCategoryNotFound
@@ -242,6 +246,7 @@ func (s *Service) ReorderItems(ctx context.Context, rid, cid uuid.UUID, a Actor,
 		// An item whose place changed records an event; every stored position
 		// that is not its place is rewritten, so gaps left by an archive never mix
 		// with the new places.
+		var first uuid.UUID // the first recorded event names the whole change to the Owner
 		for i, id := range order {
 			place := int32(i + 1) //nolint:gosec // G115: a menu has far fewer items than 2^31.
 			if stored[id] != place {
@@ -252,12 +257,19 @@ func (s *Service) ReorderItems(ctx context.Context, rid, cid uuid.UUID, a Actor,
 			if position[id] == i+1 {
 				continue
 			}
-			if _, err := audit.Record(actx, tx, audit.Event{Name: "item.structure_updated", RestaurantID: rid, TargetType: "item", TargetID: id,
-				Payload: map[string]any{"changes": []string{"order"}}}); err != nil {
+			event, err := audit.Record(actx, tx, audit.Event{Name: "item.structure_updated", RestaurantID: rid, TargetType: "item", TargetID: id,
+				Payload: map[string]any{"changes": []string{"order"}}})
+			if err != nil {
 				return err
 			}
+			if first == uuid.Nil {
+				first = event
+			}
 		}
-		return nil
+		if first == uuid.Nil {
+			return nil
+		}
+		return s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "category", cid, first, changed("item_order"))
 	})
 }
 
@@ -267,7 +279,7 @@ func (s *Service) ReorderItems(ctx context.Context, rid, cid uuid.UUID, a Actor,
 // requests close once the rest is decided. The requests are locked before the
 // item (lock order, T8 plan).
 func (s *Service) ArchiveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, version int32) error {
-	return db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	return s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		actx := auditCtx(ctx, a)
 		locked, err := content.LockRequestsOfItem(ctx, tx, rid, iid)
@@ -281,8 +293,12 @@ func (s *Service) ArchiveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, 
 		if err := q.ArchiveItem(ctx, store.ArchiveItemParams{RestaurantID: rid, ID: iid, Now: ts(now)}); err != nil {
 			return fmt.Errorf("archive item: %w", err)
 		}
-		if _, err := audit.Record(actx, tx, audit.Event{Name: "item.archived", RestaurantID: rid, TargetType: "item", TargetID: iid,
-			Payload: map[string]any{}}); err != nil {
+		event, err := audit.Record(actx, tx, audit.Event{Name: "item.archived", RestaurantID: rid, TargetType: "item", TargetID: iid,
+			Payload: map[string]any{}})
+		if err != nil {
+			return err
+		}
+		if err := s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "item", iid, event, changed("archived")); err != nil {
 			return err
 		}
 		return content.SetAsideTargetsOfItem(actx, tx, rid, iid, locked, now)
@@ -323,10 +339,12 @@ func (s *Service) SaveItemDraft(ctx context.Context, rid, iid uuid.UUID, a Actor
 		return content.Draft{}, s.invalid(ctx, "revision", err)
 	}
 	var out content.Draft
-	err = db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err = s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		var err error
-		out, err = s.saveInTx(ctx, tx, rid, iid, a, in, c)
-		return err
+		if out, err = s.saveInTx(ctx, tx, rid, iid, a, in, c); err != nil {
+			return err
+		}
+		return s.tellSaved(ctx, tx, p, rid, iid, a, out)
 	})
 	if err != nil {
 		return content.Draft{}, err
@@ -362,7 +380,7 @@ func (s *Service) SaveAndApprove(ctx context.Context, rid, iid uuid.UUID, a Acto
 	}
 	var out content.Draft
 	var approval uuid.UUID
-	err = db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err = s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		// New English sets the item's waiting translations aside: their requests
 		// are locked before the item (lock order).
 		requests, err := content.LockTranslationRequests(ctx, tx, rid, []uuid.UUID{iid}, nil)
@@ -378,13 +396,24 @@ func (s *Service) SaveAndApprove(ctx context.Context, rid, iid uuid.UUID, a Acto
 		approval, err = content.Approve(auditCtx(ctx, a), tx, rid, content.ApproveInput{Revision: out.ID, SHA256: out.SHA256,
 			Approver: content.Approver{UserID: a.UserID, Internal: a.Internal, HasDietary: ap.HasDietary}, Capacity: ap.Capacity,
 			Channel: content.ChannelSaveAndApprove, Evidence: ap.Evidence}, s.now())
-		return s.invalid(ctx, "revision", err)
+		if err != nil {
+			return s.invalid(ctx, "revision", err)
+		}
+		return s.tellSaved(ctx, tx, p, rid, iid, a, out)
 	})
 	if err != nil {
 		return content.Draft{}, uuid.Nil, err
 	}
 	out.State = content.StateApproved
 	return out, approval, nil
+}
+
+// tellSaved tells the Owner of a save that changed the content of an item.
+func (s *Service) tellSaved(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid, iid uuid.UUID, a Actor, d content.Draft) error {
+	if d.EventID == uuid.Nil {
+		return nil
+	}
+	return s.tell(ctx, tx, p, rid, a, teamchange.KindText, "item", iid, d.EventID, changed("content"))
 }
 
 // saveInTx is the save of SaveItemDraft inside the caller's transaction: c is

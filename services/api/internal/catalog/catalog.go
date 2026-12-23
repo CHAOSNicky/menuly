@@ -19,6 +19,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
@@ -49,10 +50,7 @@ type Service struct {
 
 // Actor is the user who changes the menu: a restaurant user, or an internal
 // user acting through the admin routes.
-type Actor struct {
-	UserID   uuid.UUID
-	Internal bool
-}
+type Actor = teamchange.Actor
 
 func (s *Service) now() time.Time {
 	if s.Now != nil {
@@ -77,6 +75,29 @@ func auditCtx(ctx context.Context, a Actor) context.Context {
 	}
 	return audit.WithActor(ctx, audit.Actor{Kind: kind, UserID: a.UserID})
 }
+
+// change runs one change of the menu: the rule for the team first, so its lock
+// on the restaurant row comes before every other (lock order), then fn in the
+// same transaction.
+func (s *Service) change(ctx context.Context, rid uuid.UUID, a Actor, op teamchange.Op, fn func(tx pgx.Tx, p teamchange.Pass) error) error {
+	return db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+		p, err := teamchange.Gate(ctx, tx, rid, a, op, s.now())
+		if err != nil {
+			return err
+		}
+		return fn(tx, p)
+	})
+}
+
+// tell records a change of the team for the Owner; event is the change's
+// audit event.
+func (s *Service) tell(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid uuid.UUID, a Actor, kind teamchange.Kind,
+	subjectType string, subject, event uuid.UUID, detail teamchange.Detail) error {
+	return p.Tell(ctx, tx, rid, a, teamchange.Change{Kind: kind, SubjectType: subjectType, SubjectID: subject, EventID: event, Detail: detail}, s.now())
+}
+
+// changed is the detail of a change that names what changed.
+func changed(names ...string) teamchange.Detail { return teamchange.Detail{Fields: names} }
 
 func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
 
@@ -263,7 +284,7 @@ func (s *Service) CreateCategory(ctx context.Context, rid uuid.UUID, a Actor, na
 		return Category{}, s.invalid(ctx, "category", err)
 	}
 	var out Category
-	err = db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err = s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		menu, err := ensureMenu(ctx, q, rid)
 		if err != nil {
@@ -279,9 +300,12 @@ func (s *Service) CreateCategory(ctx context.Context, rid uuid.UUID, a Actor, na
 			return fmt.Errorf("insert category: %w", err)
 		}
 		out = Category{ID: row.ID, Name: row.NameEn, SortOrder: row.SortOrder, Visibility: row.Visibility, Version: row.Version}
-		_, err = audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "category.created", RestaurantID: rid,
+		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "category.created", RestaurantID: rid,
 			TargetType: "category", TargetID: row.ID, Payload: map[string]any{"fields_changed": []string{"name"}}})
-		return err
+		if err != nil {
+			return err
+		}
+		return s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "category", row.ID, event, changed("created"))
 	})
 	if err != nil {
 		return Category{}, err
@@ -314,7 +338,7 @@ func (s *Service) RenameCategory(ctx context.Context, rid, cid uuid.UUID, a Acto
 		return 0, s.invalid(ctx, "category", err)
 	}
 	newVersion := version
-	err = db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err = s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		requests, err := content.LockTranslationRequests(ctx, tx, rid, nil, []uuid.UUID{cid})
 		if err != nil {
@@ -332,8 +356,12 @@ func (s *Service) RenameCategory(ctx context.Context, rid, cid uuid.UUID, a Acto
 		}
 		newVersion = version + 1
 		actx := auditCtx(ctx, a)
-		if _, err := audit.Record(actx, tx, audit.Event{Name: "category.updated", RestaurantID: rid,
-			TargetType: "category", TargetID: cid, Payload: map[string]any{"fields_changed": []string{"name"}}}); err != nil {
+		event, err := audit.Record(actx, tx, audit.Event{Name: "category.updated", RestaurantID: rid,
+			TargetType: "category", TargetID: cid, Payload: map[string]any{"fields_changed": []string{"name"}}})
+		if err != nil {
+			return err
+		}
+		if err := s.tell(ctx, tx, p, rid, a, teamchange.KindText, "category", cid, event, changed("name")); err != nil {
 			return err
 		}
 		// The new name outdates the translations of the old one (D-111).
@@ -359,7 +387,7 @@ func (s *Service) SetCategoryVisibility(ctx context.Context, rid, cid uuid.UUID,
 		return 0, s.invalid(ctx, "category", apperr.Invalid("validation", map[string]string{"visibility": "visibility_invalid"}))
 	}
 	newVersion := version
-	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err := s.change(ctx, rid, a, teamchange.Op{Hide: visibility == VisibilityHidden}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		cur, err := s.lockCategory(ctx, q, rid, cid, version)
 		if err != nil {
@@ -373,9 +401,13 @@ func (s *Service) SetCategoryVisibility(ctx context.Context, rid, cid uuid.UUID,
 			return fmt.Errorf("set category visibility: %w", err)
 		}
 		newVersion = version + 1
-		_, err = audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "category.updated", RestaurantID: rid,
+		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "category.updated", RestaurantID: rid,
 			TargetType: "category", TargetID: cid, Payload: map[string]any{"fields_changed": []string{"visibility"}}})
-		return err
+		if err != nil {
+			return err
+		}
+		return s.tell(ctx, tx, p, rid, a, teamchange.KindVisibility, "category", cid, event,
+			teamchange.Detail{From: cur.Visibility, To: visibility})
 	})
 	if err != nil {
 		return 0, err
@@ -389,7 +421,7 @@ func (s *Service) SetCategoryVisibility(ctx context.Context, rid, cid uuid.UUID,
 // restaurant's). It records one category.reordered with the number of
 // categories whose position changed, and nothing when none did.
 func (s *Service) ReorderCategories(ctx context.Context, rid uuid.UUID, a Actor, order []uuid.UUID) error {
-	return db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	return s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		menu, err := ensureMenu(ctx, q, rid)
 		if err != nil {
@@ -434,16 +466,19 @@ func (s *Service) ReorderCategories(ctx context.Context, rid uuid.UUID, a Actor,
 		if moved == 0 {
 			return nil
 		}
-		_, err = audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "category.reordered", RestaurantID: rid,
+		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "category.reordered", RestaurantID: rid,
 			TargetType: "menu", TargetID: menu, Payload: map[string]any{"moved_count": moved}})
-		return err
+		if err != nil {
+			return err
+		}
+		return s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "menu", menu, event, changed("category_order"))
 	})
 }
 
 // ArchiveCategory archives a category that has no unarchived item (FR-4.13);
 // a category with items is a 409 category_not_empty. There is no unarchive in T7.
 func (s *Service) ArchiveCategory(ctx context.Context, rid, cid uuid.UUID, a Actor, version int32) error {
-	return db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	return s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		requests, err := content.LockTranslationRequests(ctx, tx, rid, nil, []uuid.UUID{cid})
 		if err != nil {
@@ -463,8 +498,12 @@ func (s *Service) ArchiveCategory(ctx context.Context, rid, cid uuid.UUID, a Act
 			return fmt.Errorf("archive category: %w", err)
 		}
 		actx := auditCtx(ctx, a)
-		if _, err := audit.Record(actx, tx, audit.Event{Name: "category.archived", RestaurantID: rid,
-			TargetType: "category", TargetID: cid, Payload: map[string]any{"fields_changed": []string{}}}); err != nil {
+		event, err := audit.Record(actx, tx, audit.Event{Name: "category.archived", RestaurantID: rid,
+			TargetType: "category", TargetID: cid, Payload: map[string]any{"fields_changed": []string{}}})
+		if err != nil {
+			return err
+		}
+		if err := s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "category", cid, event, changed("archived")); err != nil {
 			return err
 		}
 		waiting, err := translation.Awaiting(actx, tx, rid, translation.Subject{Type: translation.SubjectCategory, ID: cid})
