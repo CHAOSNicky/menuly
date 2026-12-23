@@ -12,17 +12,24 @@ Sources of truth, in order: the register `docs/07-decision-register.md` (authori
 
 ## Check
 
-- Behaviour, permissions, data model, domain events and budgets match the documents; nothing from Phase 2 or the exclusions list is built.
+- Behaviour, permissions, data model, domain events and budgets match the documents; nothing from the non-goals or later candidates (doc 02 §1.3, §1.4) is built, and nothing a document marks as open is treated as decided. A decision marked "Replaced by" is not in force.
 - The task's exit check in doc 06 is covered by tests.
+- The code of a finished task may still follow a replaced decision until the task that changes it (doc 06 §1) is built: that is not drift. New code that follows a replaced decision is.
+- Migrations use the numbers, and endpoints the API sections, reserved for the session and task in doc 06 §1.1.
 - Drift: code that contradicts a document, or a document the change makes out of date.
 
 ## Core invariants, by name
 
-1. Governed changes are published only with Owner or Manager approval, with the exceptions the register lists (D-10, D-11, D-13, D-44, D-51, D-63; doc 04 §7 item 18). An employee who records an external approval is never the approver; dietary and allergen data are approved in the app by the Owner or a Manager, or on their behalf by a Platform Owner or Menuly Admin with evidence (D-12, D-101).
-2. Approval never publishes. Only a Platform Owner or Menuly Admin publishes, and only after Owner or Manager approval (D-13).
-3. Only content in the active baseline reaches the public snapshot and public endpoints: no draft, no revision awaiting approval or with changes requested, no approved revision outside the baseline, no unapproved or outdated translation (doc 04 §7 items 3 and 16).
-4. Capabilities are checked on the server, never as role-name comparisons, and RLS isolates the tenants (D-41, D-41a; doc 04 §7 items 12 and 17; doc 03).
+1. A menu goes live the first time only by an Owner's or Manager's Publish or approval (D-116, D-143). On a live menu their Save is live at once, with no review by Menuly. After onboarding the Menuly team saves no change, prices and availability included, without a recorded request (who asked, how, when, and a screenshot or call note), and the Owner is told after it; only hiding an item and pausing a menu need no request (D-144).
+2. Dietary and allergen details are public only when an Owner or Manager confirmed that exact version, in the app or recorded by the team with who, how and when; otherwise they show as "not provided". AI never confirms them, and a person checks all AI output before it goes live (D-117, D-145).
+3. Only content in the active baseline reaches the public snapshot and public endpoints: no draft, no revision waiting for approval or sent back, no approved revision outside the baseline, no unapproved or outdated translation (doc 04 §7 items 3 and 16).
+4. Capabilities are checked on the server, never as role-name comparisons, and RLS isolates the tenants. Role switches are enforced there too, and a Manager changes neither the Owner, a switch nor the cancel setting (D-41a, D-115, D-126; doc 04 §7 items 12 and 17; doc 03).
 5. Outage behaviour as decided: Caddy's static error page when the API does not answer, nothing while the instance is down, no fallback copy of the public menu (D-85, D-95).
+6. A diner's phone reaches only its own table's open visit or its own home order; a closed table never orders straight to the kitchen; a repeated send makes one order; an item is cancelled only by whom the restaurant's cancel setting allows, with name and reason, and only until the bill is made (D-121, D-123, D-126, D-127).
+7. Money is computed on the server in paise; a bill's content never changes after it is made, a cancelled bill keeps its number, and no number is repeated, also after a restore. Printing never changes a bill or its number; every print after the first says "Duplicate", and a cancelled bill says "Cancelled" (D-129, D-131, D-159).
+8. A customer's phone number is optional at a table and required, with a name, for takeaway from home; it is used only for that order and its bill, deleted 30 days after the bill or the end of the order (cancelled, rejected, "Payment not found", "Not collected"), and never in a log or event (D-132). No detail of a delivery app's customer is saved, and an uploaded delivery file is deleted once its orders are saved (D-154).
+9. Takeaway from home never reaches the kitchen before staff accepted it with its payment, nor while a changed time has no yes; every ended order has one outcome for its advance; Menuly holds no money (D-149 to D-151).
+10. Every order has a source, and an outside order number is unique per restaurant and source; delivery app orders are sales records only, never counted twice, with no alert and nothing in the kitchen (D-134, D-154, D-158).
 
 ## Report
 

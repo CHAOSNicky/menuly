@@ -45,6 +45,11 @@ export default tseslint.config(
           selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
           message: "dangerouslySetInnerHTML is not allowed (doc 03 §4 item 4).",
         },
+        {
+          // A `//` comment between JSX elements is shown to the user as text. A URL ("https://") is not one.
+          selector: "JSXText[value=/(^|\\s)\\u002F\\u002F/]",
+          message: "This // comment would be shown as text; write {/* ... */}.",
+        },
       ],
       "no-eval": "error",
       "no-implied-eval": "error",

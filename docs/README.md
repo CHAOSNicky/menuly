@@ -4,9 +4,9 @@ Start with [`STATUS.md`](STATUS.md), the only place that records status, then [`
 
 | # | Document | Contents |
 |---|---|---|
-| — | [Status](STATUS.md) | Finished tasks, current task, production, founder actions, open questions, task names |
+| — | [Status](STATUS.md) | Finished tasks, current task, production, founder actions, task names |
 | 00 | [Product overview](00-handover.md) | What Menuly is, product basics, guardrails, where each fact lives |
-| 02 | [PRD](02-prd.md) | Phase 1 requirements with thin-release markers |
+| 02 | [PRD](02-prd.md) | Requirements of phases 1 and 2 |
 | 03 | [System architecture](03-system-architecture.md) | Hosts and cookies, modules, authorization, publishing and fast updates, media, jobs, security, API conventions |
 | 04 | [Domain model](04-domain-model.md) | Entities, state machines, permission matrix, invariants |
 | 05 | [Database design](05-database-design.md) | PostgreSQL schema (illustrative DDL), RLS, retention, backups |
