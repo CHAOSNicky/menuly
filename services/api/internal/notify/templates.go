@@ -29,6 +29,9 @@ const (
 	// menu text or a comment.
 	TemplateMenuApproval = "menu_approval"
 	TemplateMenuSentBack = "menu_sent_back"
+	// TemplateTeamChanges tells the Owner what the team changed (D-144): names
+	// and kinds of change, with no price, note or person.
+	TemplateTeamChanges = "team_changes"
 )
 
 // emailLocales are the languages of the templates that exist in each.
@@ -50,7 +53,7 @@ func parseTemplates() (*template.Template, error) {
 	names := []string{TemplateInvitation, TemplatePasswordReset, TemplateReviewRequested, TemplateChangesRequested,
 		TemplateTranslationChangesRequested}
 	for _, locale := range emailLocales {
-		names = append(names, TemplateMenuApproval+"."+locale, TemplateMenuSentBack+"."+locale)
+		names = append(names, TemplateMenuApproval+"."+locale, TemplateMenuSentBack+"."+locale, TemplateTeamChanges+"."+locale)
 	}
 	for _, n := range names {
 		b, err := templateFS.ReadFile("templates/" + n + ".txt")
@@ -75,7 +78,15 @@ type templateData struct {
 	Count          int
 	// Language is set when what was sent is translations of one language.
 	Language string
+	// Changes and More are the lines of the team changes email and how many
+	// were left out.
+	Changes []changeLine
+	More    int
 }
+
+// changeLine is one subject of the team changes email, named as it is now
+// (empty for the menu or restaurant as a whole), with its kind of change.
+type changeLine struct{ Name, Kind string }
 
 func newTemplateData(link string) templateData {
 	return templateData{
@@ -128,8 +139,14 @@ func composeReview(name, to, link, restaurantName, locale string, count int) (Me
 // composeIn builds the message of a template that exists in each language, in
 // the reader's (English for one it does not have).
 func composeIn(name, locale, to, link, restaurantName string) (Message, error) {
+	return composeReview(name+"."+emailLocale(locale), to, link, restaurantName, "", 0)
+}
+
+// emailLocale is the reader's language, English for one the templates do not
+// have.
+func emailLocale(locale string) string {
 	if !slices.Contains(emailLocales, locale) {
-		locale = emailLocales[0]
+		return emailLocales[0]
 	}
-	return composeReview(name+"."+locale, to, link, restaurantName, "", 0)
+	return locale
 }

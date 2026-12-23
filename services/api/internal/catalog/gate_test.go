@@ -328,7 +328,12 @@ func TestTeamChangeIsTold(t *testing.T) {
 		method, _, _ := strings.Cut(key, " ")
 		path, body := gated[key].request(e)
 		n := told()
+		e.exec(`DELETE FROM river.river_job WHERE kind = 'notify.team_changes_email'`)
 		expect(t, key, e.send(admin, method, path, body), gated[key].status, "")
+		if j := e.count(`SELECT count(*) FROM river.river_job WHERE kind = 'notify.team_changes_email' AND args->>'restaurant_id' = $1::text`,
+			restA); j != 1 {
+			t.Errorf("%s: %d emails to the Owner asked for, want one", key, j)
+		}
 		if got := told() - n; got != 1 {
 			t.Errorf("%s: %d changes told, want one", key, got)
 			continue

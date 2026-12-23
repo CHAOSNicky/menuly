@@ -2331,6 +2331,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/notices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What the Menuly team changed
+         * @description One page of the changes the team made on the restaurant's request, and of the diet and allergen
+         *     confirmations it recorded, newest first, 20 to a page (D-144). `next_cursor` is null on the last page.
+         *     The request's note is not shown. Needs `audit.restaurant.view` (Owner, Manager).
+         */
+        get: operations["getNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/restaurants/{rid}/languages": {
         parameters: {
             query?: never;
@@ -3757,6 +3782,38 @@ export interface components {
             waiting: number;
             /** @description Neither an open nor a live translation. */
             missing: number;
+        };
+        NoticePage: {
+            notices: components["schemas"]["Notice"][];
+            next_cursor: string | null;
+        };
+        Notice: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "text" | "price" | "availability" | "structure" | "visibility" | "settings" | "translation" | "languages" | "dietary";
+            /** @enum {string} */
+            subject_type: "item" | "category" | "menu" | "restaurant" | "translation";
+            /** Format: uuid */
+            subject_id: string;
+            /** @description The dish's, category's or price label's name as it is now; null for the menu or the restaurant. */
+            name: string | null;
+            /**
+             * @description What changed, with no menu text: the names of the fields (a language for a translation), and for
+             *     some changes the old and new value (a price in paise).
+             */
+            detail: {
+                fields?: string[];
+                from?: string;
+                to?: string;
+            };
+            /** Format: date-time */
+            made_at: string;
+            /** @description Who asked for the change; null for one that needs no request. */
+            asked_by: string | null;
+            asked_via: string | null;
+            /** Format: date-time */
+            asked_at: string | null;
         };
         TranslationText: {
             name: string;
@@ -7814,6 +7871,36 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getNotices: {
+        parameters: {
+            query?: {
+                /** @description The `next_cursor` of the page before. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticePage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getLanguages: {

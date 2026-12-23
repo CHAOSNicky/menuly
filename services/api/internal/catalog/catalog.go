@@ -43,9 +43,10 @@ const (
 // fast-update fields. Every method runs in one transaction scoped to the
 // restaurant (db.InRestaurantTx) and records its events in that transaction.
 type Service struct {
-	Pool   *pgxpool.Pool
-	Now    func() time.Time // nil: time.Now
-	Logger *slog.Logger     // class B events (edit.conflict_detected); nil: none
+	Pool     *pgxpool.Pool
+	Now      func() time.Time    // nil: time.Now
+	Logger   *slog.Logger        // class B events (edit.conflict_detected); nil: none
+	Notifier teamchange.Notifier // the Owner's email of the team's changes; nil: none
 }
 
 // Actor is the user who changes the menu: a restaurant user, or an internal
@@ -93,6 +94,7 @@ func (s *Service) change(ctx context.Context, rid uuid.UUID, a Actor, op teamcha
 // audit event.
 func (s *Service) tell(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid uuid.UUID, a Actor, kind teamchange.Kind,
 	subjectType string, subject, event uuid.UUID, detail teamchange.Detail) error {
+	a.Notify = s.Notifier
 	return p.Tell(ctx, tx, rid, a, teamchange.Change{Kind: kind, SubjectType: subjectType, SubjectID: subject, EventID: event, Detail: detail}, s.now())
 }
 

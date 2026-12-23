@@ -121,3 +121,37 @@ FROM review_requests rr
 JOIN restaurants r ON r.id = rr.restaurant_id
 JOIN users u ON u.id = @user_id
 WHERE rr.restaurant_id = @restaurant_id AND rr.id = @id AND rr.kind = 'onboarding';
+
+-- name: TeamChangesEmailTarget :one
+-- The restaurant's name and its active Owner, whom the email of the team's
+-- changes goes to.
+SELECT r.display_name, u.id AS user_id, u.email, u.ui_locale
+FROM restaurants r
+JOIN restaurant_memberships m ON m.restaurant_id = r.id AND m.is_owner AND m.status = 'active'
+JOIN users u ON u.id = m.user_id AND u.status = 'active'
+WHERE r.id = @restaurant_id;
+
+-- name: UnsentTeamChanges :many
+-- The changes nobody was emailed about, oldest first and locked until the email
+-- is recorded, so two runs cannot both send them. Names as in ListNotices.
+SELECT c.id, c.kind, c.subject_type, c.subject_id,
+       coalesce(CASE c.subject_type
+         WHEN 'item' THEN (
+           SELECT v.name_en FROM menu_items i
+           JOIN menu_item_revisions v ON v.restaurant_id = i.restaurant_id AND v.id = coalesce((
+             SELECT o.id FROM menu_item_revisions o
+             WHERE o.restaurant_id = i.restaurant_id AND o.item_id = i.id
+               AND o.state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested')), i.approved_revision_id)
+           WHERE i.restaurant_id = c.restaurant_id AND i.id = c.subject_id)
+         WHEN 'category' THEN (
+           SELECT g.name_en FROM menu_categories g WHERE g.restaurant_id = c.restaurant_id AND g.id = c.subject_id)
+         WHEN 'translation' THEN (
+           SELECT t.label_text FROM translations t WHERE t.restaurant_id = c.restaurant_id AND t.id = c.subject_id)
+       END, '')::text AS name
+FROM team_changes c
+WHERE c.restaurant_id = @restaurant_id AND c.emailed_at IS NULL
+ORDER BY c.made_at, c.id
+FOR UPDATE OF c;
+
+-- name: MarkTeamChangesEmailed :exec
+UPDATE team_changes SET emailed_at = @now WHERE restaurant_id = @restaurant_id AND id = ANY (@ids::uuid[]);

@@ -29,9 +29,10 @@ import (
 
 // Handlers serves the translation endpoints.
 type Handlers struct {
-	Pool   *pgxpool.Pool
-	Now    func() time.Time // nil: time.Now
-	Logger *slog.Logger     // class B events (edit.validation_failed); nil: none
+	Pool     *pgxpool.Pool
+	Now      func() time.Time    // nil: time.Now
+	Logger   *slog.Logger        // class B events (edit.validation_failed); nil: none
+	Notifier teamchange.Notifier // the Owner's email of the team's changes; nil: none
 }
 
 func (h *Handlers) now() time.Time {
@@ -119,12 +120,13 @@ func (h *Handlers) Languages(w http.ResponseWriter, r *http.Request) {
 }
 
 // teamActor is p as the maker of a change; it has answered when ok is false.
-func teamActor(w http.ResponseWriter, r *http.Request, p authz.Principal) (teamchange.Actor, bool) {
+func (h *Handlers) teamActor(w http.ResponseWriter, r *http.Request, p authz.Principal) (teamchange.Actor, bool) {
 	a, err := teamchange.ActorOf(r, p)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return teamchange.Actor{}, false
 	}
+	a.Notify = h.Notifier
 	return a, true
 }
 
@@ -135,7 +137,7 @@ func (h *Handlers) SetEnabled(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a, ok := teamActor(w, r, p)
+	a, ok := h.teamActor(w, r, p)
 	if !ok {
 		return
 	}
@@ -195,7 +197,7 @@ func (h *Handlers) Save(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a, ok := teamActor(w, r, p)
+	a, ok := h.teamActor(w, r, p)
 	if !ok {
 		return
 	}
@@ -287,7 +289,7 @@ func (h *Handlers) batch(w http.ResponseWriter, r *http.Request, withSource bool
 	if !ok {
 		return
 	}
-	a, ok := teamActor(w, r, p)
+	a, ok := h.teamActor(w, r, p)
 	if !ok {
 		return
 	}

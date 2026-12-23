@@ -29,6 +29,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/plaintext"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 )
 
@@ -70,6 +71,9 @@ var (
 // Notifier enqueues the emails of review requests (Task 6) in the transaction
 // that sends or decides. A nil Notifier of Handlers sends nothing.
 type Notifier interface {
+	// The Owner's email of the team's changes, which the catalog and the
+	// translations ask for through the same queue.
+	teamchange.Notifier
 	// ReviewSent emails the users (the Owner and every active Manager) that a
 	// request was sent to the restaurant.
 	ReviewSent(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, users []uuid.UUID) error

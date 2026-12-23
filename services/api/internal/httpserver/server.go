@@ -137,8 +137,6 @@ func APIRoutes(d Deps) (Routes, error) {
 	restaurants := &tenancy.RestaurantHandlers{Restaurants: &tenancy.Restaurants{Pool: cfg.Pool, Members: members.Members},
 		Members: members.Members, Keys: d.Keys, Domain: d.Config.Domain}
 	restaurantRoutes(routes.App, restaurants)
-	menu := &catalog.Handlers{Service: &catalog.Service{Pool: cfg.Pool, Logger: d.Logger}}
-	catalogRoutes(routes.App, menu)
 	notifier := d.ReviewNotifier
 	if notifier == nil && d.Pools != nil && d.Pools.Tenant != nil {
 		var err error
@@ -146,10 +144,13 @@ func APIRoutes(d Deps) (Routes, error) {
 			return Routes{}, fmt.Errorf("review email queue: %w", err)
 		}
 	}
+	menu := &catalog.Handlers{Service: &catalog.Service{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}}
+	catalogRoutes(routes.App, menu)
 	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}
 	contentRoutes(routes.App, revisions)
-	translations := &translation.Handlers{Pool: cfg.Pool, Logger: d.Logger}
+	translations := &translation.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}
 	translationRoutes(routes.App, translations)
+	noticeRoutes(routes.App, &teamchange.NoticeHandlers{Pool: cfg.Pool})
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
@@ -189,6 +190,12 @@ func changeRequestRoutes(admin *authz.Routes, h *teamchange.Handlers) {
 	record := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsChangeRequestsRecord}
 	admin.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/change-requests", record, http.HandlerFunc(h.Record))
 	admin.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/change-requests/current", record, http.HandlerFunc(h.Current))
+}
+
+// noticeRoutes declares the Owner's list of the changes the team made (D-144).
+func noticeRoutes(rs *authz.Routes, h *teamchange.NoticeHandlers) {
+	view := authz.Rule{Access: authz.Restaurant, Capability: authz.AuditRestaurantView}
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/notices", view, http.HandlerFunc(h.List))
 }
 
 // memberRoutes declares the member endpoints of the restaurant dashboard.

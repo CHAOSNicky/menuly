@@ -54,6 +54,14 @@ type Actor struct {
 	HoldsDraft bool
 	// Request is the change request the team member named.
 	Request *uuid.UUID
+	// Notify emails the Owner about what Tell records; nil: no email.
+	Notify Notifier
+}
+
+// Notifier asks for the email that tells the Owner of the team's changes, in
+// the transaction of the change made at.
+type Notifier interface {
+	TeamChanged(ctx context.Context, tx pgx.Tx, rid uuid.UUID, at time.Time) error
 }
 
 // Op describes the change for the gate.
@@ -70,6 +78,7 @@ type Op struct {
 type Pass struct {
 	Ended   bool       // onboarding has ended
 	Request *uuid.UUID // the request the change is made on
+	asked   *bool      // the email was asked for in this transaction; nil: ask each time
 }
 
 var (
@@ -107,7 +116,7 @@ func Gate(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a Actor, op Op, now tim
 	if !a.Internal {
 		return Pass{}, nil
 	}
-	pass := Pass{Ended: ended(status, approved)}
+	pass := Pass{Ended: ended(status, approved), asked: new(bool)}
 	if op.Hide {
 		return pass, nil
 	}
@@ -213,6 +222,15 @@ func (p Pass) Tell(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a Actor, c Cha
 		SubjectType: c.SubjectType, SubjectID: c.SubjectID, Detail: detail, MadeBy: a.UserID, MadeAt: ts(now),
 	}); err != nil {
 		return fmt.Errorf("record team change: %w", err)
+	}
+	if a.Notify == nil || (p.asked != nil && *p.asked) {
+		return nil
+	}
+	if err := a.Notify.TeamChanged(ctx, tx, rid, now); err != nil {
+		return fmt.Errorf("ask for the Owner's email: %w", err)
+	}
+	if p.asked != nil {
+		*p.asked = true // one email job, however many changes the transaction tells
 	}
 	return nil
 }

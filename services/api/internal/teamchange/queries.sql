@@ -42,3 +42,28 @@ LIMIT 20;
 -- name: InsertTeamChange :exec
 INSERT INTO team_changes (id, restaurant_id, change_request_id, event_id, kind, subject_type, subject_id, detail, made_by, made_at)
 VALUES (@id, @restaurant_id, @change_request_id, @event_id, @kind, @subject_type, @subject_id, @detail, @made_by, @made_at);
+
+-- name: ListNotices :many
+-- The changes the team made, newest first, each with what was asked for and the
+-- subject's name as it is now: a dish's open version else its approved one, a
+-- category's name, a price label's text.
+SELECT c.id, c.kind, c.subject_type, c.subject_id, c.detail, c.made_at, r.asked_by, r.asked_via, r.asked_at,
+       coalesce(CASE c.subject_type
+         WHEN 'item' THEN (
+           SELECT v.name_en FROM menu_items i
+           JOIN menu_item_revisions v ON v.restaurant_id = i.restaurant_id AND v.id = coalesce((
+             SELECT o.id FROM menu_item_revisions o
+             WHERE o.restaurant_id = i.restaurant_id AND o.item_id = i.id
+               AND o.state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested')), i.approved_revision_id)
+           WHERE i.restaurant_id = c.restaurant_id AND i.id = c.subject_id)
+         WHEN 'category' THEN (
+           SELECT g.name_en FROM menu_categories g WHERE g.restaurant_id = c.restaurant_id AND g.id = c.subject_id)
+         WHEN 'translation' THEN (
+           SELECT t.label_text FROM translations t WHERE t.restaurant_id = c.restaurant_id AND t.id = c.subject_id)
+       END, '')::text AS name
+FROM team_changes c
+LEFT JOIN change_requests r ON r.restaurant_id = c.restaurant_id AND r.id = c.change_request_id
+WHERE c.restaurant_id = @restaurant_id
+  AND (NOT @has_cursor::boolean OR c.made_at < @cursor_at OR (c.made_at = @cursor_at AND c.id > @cursor_id))
+ORDER BY c.made_at DESC, c.id
+LIMIT @page_size;

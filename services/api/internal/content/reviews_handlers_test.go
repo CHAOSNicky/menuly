@@ -40,6 +40,8 @@ type noteTranslations struct {
 	Users               []uuid.UUID
 }
 
+func (n *noteRecorder) TeamChanged(context.Context, pgx.Tx, uuid.UUID, time.Time) error { return nil }
+
 func (n *noteRecorder) TranslationChanges(_ context.Context, _ pgx.Tx, rid, request uuid.UUID, decidedAt time.Time, users []uuid.UUID) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()

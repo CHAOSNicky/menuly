@@ -1121,7 +1121,7 @@ CREATE TABLE change_requests (                   -- D-144: proof that the restau
   CHECK (note IS NOT NULL OR screenshot_asset_id IS NOT NULL)
 );
 -- Every change by the team after onboarding, prices and availability included, names a change request in the
--- same transaction (service rule); hiding an item and pausing a menu do not. The Owner's notices read audit_logs and this table (who asked).
+-- same transaction (service rule); hiding an item and pausing a menu do not. The Owner's notices read team_changes and this table (who asked).
 CREATE TABLE owner_report_settings (             -- D-118
   restaurant_id uuid PRIMARY KEY REFERENCES restaurants(id),
   frequency     text NOT NULL DEFAULT 'daily' CHECK (frequency IN ('daily','weekly')),

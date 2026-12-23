@@ -58,6 +58,8 @@ tags:
       The approval workflow of governed item content: submit, internal review,
       withdraw, approve, request changes, external and on-behalf approvals
       (D-11, D-12, D-101, D-109). Approval never publishes (D-13).
+  - name: notices
+    description: What the Menuly team changed, for the restaurant (D-144).
   - name: translations
     description: |
       The menu in Kannada, Hindi and Tamil, translated from the approved
@@ -3882,6 +3884,42 @@ paths:
           $ref: "#/components/responses/Unauthenticated"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /api/restaurants/{rid}/notices:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getNotices
+      summary: What the Menuly team changed
+      description: |
+        One page of the changes the team made on the restaurant's request, and of the diet and allergen
+        confirmations it recorded, newest first, 20 to a page (D-144). `next_cursor` is null on the last page.
+        The request's note is not shown. Needs `audit.restaurant.view` (Owner, Manager).
+      tags: [notices]
+      security:
+        - appSession: []
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: The `next_cursor` of the page before.
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "200":
+          description: The page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NoticePage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/restaurants/{rid}/languages:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -6720,6 +6758,54 @@ components:
         missing:
           type: integer
           description: Neither an open nor a live translation.
+    NoticePage:
+      type: object
+      additionalProperties: false
+      required: [notices, next_cursor]
+      properties:
+        notices:
+          type: array
+          items:
+            $ref: "#/components/schemas/Notice"
+        next_cursor:
+          type: [string, "null"]
+    Notice:
+      type: object
+      additionalProperties: false
+      required: [id, kind, subject_type, subject_id, name, detail, made_at, asked_by, asked_via, asked_at]
+      properties:
+        id: {type: string, format: uuid}
+        kind:
+          type: string
+          enum: [text, price, availability, structure, visibility, settings, translation, languages, dietary]
+        subject_type:
+          type: string
+          enum: [item, category, menu, restaurant, translation]
+        subject_id: {type: string, format: uuid}
+        name:
+          type: [string, "null"]
+          description: The dish's, category's or price label's name as it is now; null for the menu or the restaurant.
+        detail:
+          type: object
+          additionalProperties: false
+          description: |
+            What changed, with no menu text: the names of the fields (a language for a translation), and for
+            some changes the old and new value (a price in paise).
+          properties:
+            fields:
+              type: array
+              items: {type: string}
+            from: {type: string}
+            to: {type: string}
+        made_at: {type: string, format: date-time}
+        asked_by:
+          type: [string, "null"]
+          description: Who asked for the change; null for one that needs no request.
+        asked_via:
+          type: [string, "null"]
+        asked_at:
+          type: [string, "null"]
+          format: date-time
     TranslationText:
       type: object
       required: [name, description, portion, ingredients]

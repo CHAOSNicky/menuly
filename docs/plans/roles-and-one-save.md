@@ -2,13 +2,13 @@
 
 ## Now
 
-- **Done:** the plan is written and approved; rounds A (Tasks 1 to 4) and B (Tasks 5 to 7) are built, committed and pushed.
-- **In progress:** Build phase, round C (Tasks 8 and 9). Task 8 is built.
+- **Done:** the plan is written and approved; rounds A (Tasks 1 to 4), B (Tasks 5 to 7) and C (Tasks 8 and 9) are built, committed and pushed.
+- **In progress:** Build phase, between rounds. Round C (Tasks 8 and 9) is built, committed and pushed; Tasks 10 to 14 and the build-phase end checks are not started.
 - **Questions for the founder:** none.
 - **Traps:** the restaurant row is locked first (`teamchange.Gate`), before review requests and items; `member_capabilities` is the only way to read a member's capabilities; a retired capability stays stored for one release.
 - **Traps in tests:** the fixture's `Admin` database connection is one connection, never used from two goroutines; only `make go-test` checks for races.
 - **Database tests here:** no Docker; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** Task 9 on Sonnet 5.6, `high`.
+- **Next action:** Task 10 on Sonnet 5.6, `medium`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax.
 
@@ -302,9 +302,9 @@ Migration: `restaurants.enabled_locales text[] NOT NULL DEFAULT '{en}'`, always 
 **Files:** `internal/teamchange/{notices,handlers}.go`, `internal/notify/team_changes_job.go`, `templates/team_changes.<locale>.txt`, `cmd/menuly` worker registration, `httpserver/server.go`, `openapi.yaml` (tag `notices`).
 **Interfaces — Produces:** `type Notifier interface { TeamChanged(ctx context.Context, tx pgx.Tx, rid uuid.UUID, at time.Time) error }` in `teamchange`, implemented in `notify` and injected into `catalog`, `content` and `translation` as `content.Notifier` is today; `Service.change` and its counterparts call it after `Tell`. It enqueues `notify.team_changes_email` with args `{restaurant_id, window}`; `window` is the start of the 10-minute window, the job is unique by its args and runs one minute after the window ends.
 
-- [ ] Tests first: `TestNoticesList` (newest first, subject's current name, `asked_by`, `asked_via`, `asked_at` and what changed; hide and recorded diet confirmation without a request; Staff refused; isolation); `TestOneEmailPerWindow`; `TestChangeDuringSendGoesToNextEmail`; `TestEmailRunTwiceSendsOnce`; `TestEmailOnlyToActiveOwner` (after an ownership transfer, the new Owner); `TestEmailHasNoPriceNoNoteNoAsker`; `TestEmailInOwnersLanguage` (`ui_locale`, else English); at most 20 lines, then "and N more".
-- [ ] `TestNewTemplatesInFourLanguages` (all three new emails).
-- [ ] Quick checks.
+- [x] Tests first: `TestNoticesList` (newest first, subject's current name, `asked_by`, `asked_via`, `asked_at` and what changed; hide and recorded diet confirmation without a request; Staff refused; isolation); `TestOneEmailPerWindow`; `TestChangeDuringSendGoesToNextEmail`; `TestEmailRunTwiceSendsOnce`; `TestEmailOnlyToActiveOwner` (after an ownership transfer, the new Owner); `TestEmailHasNoPriceNoNoteNoAsker`; `TestEmailInOwnersLanguage` (`ui_locale`, else English); at most 20 lines, then "and N more".
+- [x] `TestNewTemplatesInFourLanguages` (all three new emails).
+- [x] Quick checks.
 
 ### Task 10: Menu screens with one Save
 
@@ -376,3 +376,5 @@ The release script already copies `static/site` into the package, so no workflow
 - Task 7: `make go-test` (with race detection, local PostgreSQL 16), `make go-lint`, `make sqlc-check`, `make secrets-scan` and `pnpm check` passed. Playwright journeys: not run. Approving 300 dishes with 900 translations on the local stack took 3.8 to 4.2 seconds in three runs (under 5, so no batching); 400 dishes with 1,200 translations took 6.3 seconds; the server's write limit is 30 seconds.
 - Calls made while building Task 8: `SetEnabled` also returns the event, for the Owner's notice; "Check" after onboarding also approves and needs a request, so a draft left from before is not stuck; "Still correct" in onboarding leaves the approved row approved and marks it outdated only after onboarding; discard needs no request, since it changes nothing the menu shows; a changed English draft returns only checked translations to draft (waiting ones belong to old requests); a price label's translation change is told as subject `translation`; old translation requests stay decidable, and the on-behalf service code without a route stays with its tests until the old request machinery goes; the languages screen shows progress only until Task 12 adds picking, so until then a language is picked through the API; the translation sheet says when a language is not picked, and sends no request header until Task 11; the translation journeys were rewritten to what exists (team translates and checks in onboarding, new English asks again); the tests of the removed features went with them.
 - Task 8: `make go-test`, `make go-lint`, `make sqlc-check`, `make secrets-scan` and `pnpm check` passed. Playwright journeys: not run (they type-check).
+- Calls made while building Task 9: the notifier travels on the actor (`teamchange.Actor.Notify`), set in one place in `catalog` and one in `translation`, and `content` gets none because it tells nothing; one email job is asked for per transaction; the job holds the changes locked while it sends, so two runs cannot both send them; with no active Owner the changes stay unsent and go in a later email; the email names each dish, category or price label once per kind of change and links the restaurant's home until the notices screen exists (Task 12); the cursor helpers moved to `httpx`.
+- Task 9: `make go-test`, `make go-lint`, `make sqlc-check`, `make secrets-scan` and `pnpm check` passed. Playwright journeys: not run (no screen changed). The Kannada, Hindi and Tamil email texts are not yet checked by a native speaker.
