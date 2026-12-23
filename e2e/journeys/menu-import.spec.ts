@@ -9,6 +9,9 @@ import { listEveryone, loginInternal } from "../lib/ui";
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "");
 
+// The time now in India time, as a datetime-local value.
+const istNow = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 16);
+
 // A picture of a printed page, taken from a made-up one.
 async function photo(page: Page, heading: string): Promise<Buffer> {
   const printed = await page.context().newPage();
@@ -38,7 +41,7 @@ async function opened(page: Page, name: string): Promise<void> {
 
 // A Menuly Admin reads a two-page printed menu of E2E Cafe: a HEIC photo and a broken file
 // are refused, one page fails at the provider and is read again, a price is corrected, a dish
-// rejected, the rest translated into Kannada and accepted (D-137).
+// rejected, the rest translated into Kannada, accepted and added to the menu on the restaurant's request (D-137, D-144).
 test("menu-import", async ({ page }) => {
   // The second page is refused once.
   await fetch(`${FAKE_SARVAM}/control?failAfter=1`);
@@ -136,4 +139,38 @@ test("menu-import", async ({ page }) => {
     "Filter Coffee": { paise: 3000, state: "accepted" },
     "Badam Milk": { paise: 5000, state: "accepted" },
   });
+
+  // E2E Cafe is past onboarding: adding waits for the restaurant's recorded request (D-144).
+  // The accepted dishes then go to the menu once, after a confirmation.
+  const add = page.getByRole("button", { name: en["menuImport.add.title"] });
+  await expect(page.getByText(en["change_request.locked"])).toBeVisible();
+  await expect(add).toBeDisabled();
+  await page.getByLabel(en["change_request.asked_by"]).fill("Test Owner");
+  await page.getByLabel(en["change_request.when"]).fill(istNow());
+  await page.getByLabel(en["change_request.note"]).fill("Asked on the phone for the new dishes.");
+  await page.getByRole("button", { name: en["change_request.record"] }).click();
+  await expect(add).toBeEnabled();
+  await expectAccessible(page);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await add.click();
+  await expect(page.getByText(/Added\. Dishes: 3\./)).toBeVisible();
+  await expect(page.getByText(en["menuImport.add.told_note"])).toBeVisible();
+  await expect(page.getByText(`${en["menuImport.state.applied"]}.`)).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole("link", { name: en["menuImport.add.see_menu"] }).click();
+  // The new sections hold them; a dish of the same name elsewhere in the menu stays.
+  for (const [section, dish] of [
+    ["Dosas", "Masala Dosa"],
+    ["Drinks", "Filter Coffee"],
+    ["Drinks", "Badam Milk"],
+  ] as const) {
+    await expect(
+      page.getByRole("region", { name: section }).getByRole("link", { name: dish }),
+    ).toBeVisible();
+  }
+  await expect(page.getByText("Set Dosa", { exact: true })).toHaveCount(0);
+  // The next visit ticks the language the menu now shows.
+  await page.goBack();
+  await page.getByRole("link", { name: en["menuImport.title"] }).click();
+  await expect(page.getByRole("checkbox", { name: en["language.name.kn"] })).toBeChecked();
 });

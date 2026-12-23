@@ -3,6 +3,7 @@ import type { ApiClient, components } from "@menuly/api-client";
 
 export type MenuImport = components["schemas"]["MenuImport"];
 export type ImportRow = components["schemas"]["MenuImportRow"];
+export type Applied = components["schemas"]["MenuImportApplied"];
 export type ImportPage = components["schemas"]["MenuImportPage"];
 export type ImportText = ImportRow["texts"][number];
 export type RowEdit = components["schemas"]["MenuImportRowEdit"];
@@ -91,6 +92,8 @@ export function importApi(client: ApiClient, rid: string) {
       outcome(
         await client.POST("/api/admin/restaurants/{rid}/menu-imports/{mid}/translate", one(mid)),
       ),
+    apply: async (mid: string) =>
+      outcome(await client.POST("/api/admin/restaurants/{rid}/menu-imports/{mid}/apply", one(mid))),
   };
 }
 

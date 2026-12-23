@@ -2794,6 +2794,57 @@ paths:
                   - properties:
                       code:
                         enum: [import_closed]
+  /api/admin/restaurants/{rid}/menu-imports/{mid}/apply:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/MenuImportID"
+    post:
+      operationId: postAdminMenuImportApply
+      summary: Add the checked rows to the menu
+      description: |
+        Adds the accepted sections and dishes, once and all or nothing, and closes the import. Accepted dishes of a
+        section with the same English name join it; no dish is replaced. The translations of the ticked languages
+        come with them, and those languages are added to the ones the menu shows. Diet and allergen details stay
+        "not provided". Before onboarding ends everything added is a draft for the restaurant to approve. Afterwards
+        it needs the restaurant's recorded request, named in `X-Menuly-Change-Request`, is live at once and is told
+        to the Owner; a translation that does not cover all of its English is then left out.
+        Needs `restaurants.draft.edit`.
+      tags: [menu-import]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
+      responses:
+        "200":
+          description: What was added.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuImportApplied"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `import_closed`: added or discarded. `import_not_ready`: not read yet. `import_translating`: drafts are
+            being made. `nothing_to_add`: no accepted dish or new section. `onboarding_approval_open`,
+            `change_request_required`, `change_request_invalid`: the rule for the team's changes.
+            `version_conflict`: the menu languages changed meanwhile.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [import_closed, import_not_ready, import_translating, nothing_to_add,
+                          onboarding_approval_open, change_request_required, change_request_invalid, version_conflict]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/admin/restaurants/{rid}/categories:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -5755,6 +5806,38 @@ components:
           maxItems: 6
           items:
             $ref: "#/components/schemas/MenuImportPriceEdit"
+    MenuImportApplied:
+      type: object
+      additionalProperties: false
+      required: [state, sections, dishes, translations, translations_not_added, not_added]
+      properties:
+        state:
+          type: string
+          enum: [applied]
+        sections:
+          type: integer
+          description: New sections.
+        dishes:
+          type: integer
+        translations:
+          type: integer
+        translations_not_added:
+          type: integer
+          description: Translations that would be live at once and do not cover all of their English.
+        not_added:
+          type: array
+          description: Rows that are not rejected and stay out of the menu.
+          items:
+            type: object
+            additionalProperties: false
+            required: [row_id, reason]
+            properties:
+              row_id:
+                type: string
+                format: uuid
+              reason:
+                type: string
+                enum: [not_checked, section_not_added, english_name_missing, english_label_missing]
     MenuImportTranslationEstimate:
       type: object
       additionalProperties: false

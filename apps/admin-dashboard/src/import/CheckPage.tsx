@@ -5,11 +5,13 @@ import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { LoadError } from "../LoadError";
 import { useLoad } from "../useLoad";
+import { AddResult, AddToMenu } from "./AddToMenu";
+import type { Onboarding } from "./AddToMenu";
 import { failureKey } from "./codes";
-import { draftOf, editOf } from "./draft";
+import { draftOf, editOf, nameOf } from "./draft";
 import type { Draft } from "./draft";
 import { importApi } from "./importApi";
-import type { ImportRow, MenuImport, MenuLocale } from "./importApi";
+import type { Applied, ImportRow, MenuImport, MenuLocale } from "./importApi";
 import { PageView } from "./PageView";
 import { RowEditor } from "./RowEditor";
 import type { Problems } from "./RowEditor";
@@ -21,12 +23,6 @@ export function CheckPage() {
   const { rid = "", mid = "" } = useParams();
   return <Check key={`${rid}/${mid}`} rid={rid} mid={mid} />;
 }
-
-const nameOf = (row: ImportRow) =>
-  (
-    row.texts.find((x) => x.field === "name" && x.locale === "en") ??
-    row.texts.find((x) => x.field === "name")
-  )?.text ?? "";
 
 // Sections first, each with its dishes; dishes without a section last.
 function ordered(rows: ImportRow[]) {
@@ -56,6 +52,7 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
   const [problems, setProblems] = useState<Problems>({});
   const [notice, setNotice] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState<{ result: Applied; onboarding: Onboarding } | null>(null);
   const [estimate, setEstimate] = useState<{
     characters: Record<string, number>;
     waiting_for_english: number;
@@ -105,6 +102,9 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
   const characters = Object.entries(estimate?.characters ?? {});
   const total = characters.reduce((sum, [, n]) => sum + n, 0);
   const failed = upload.pages.filter((p) => p.state === "failed");
+  const unsaved = upload.rows.some(
+    (r) => typed[r.id] !== undefined && JSON.stringify(typed[r.id]) !== JSON.stringify(draftOf(r)),
+  );
 
   function choose(next: ImportRow) {
     setChosen(next.id);
@@ -296,6 +296,14 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
       {estimate && estimate.waiting_for_english > 0 && open ? (
         <p>{t("menuImport.waiting", { count: String(estimate.waiting_for_english) })}</p>
       ) : null}
+      {added ? (
+        <AddResult
+          rid={rid}
+          result={added.result}
+          onboarding={added.onboarding}
+          rows={upload.rows}
+        />
+      ) : null}
       <div className="import-split">
         <PageView
           pages={upload.pages}
@@ -324,6 +332,18 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
                 : []),
             ])}
           </ul>
+          {upload.state === "ready" && !upload.translating && !added ? (
+            <AddToMenu
+              rid={rid}
+              upload={upload}
+              unsaved={unsaved}
+              untranslated={total > 0}
+              onAdded={(result, onboarding) => {
+                setAdded({ result, onboarding });
+                reload();
+              }}
+            />
+          ) : null}
           {open ? (
             <div className="import-tools">
               <button type="button" disabled={busy} onClick={() => add("category")}>

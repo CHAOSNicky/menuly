@@ -1564,6 +1564,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/restaurants/{rid}/menu-imports/{mid}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The menu upload's ID. */
+                mid: components["parameters"]["MenuImportID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add the checked rows to the menu
+         * @description Adds the accepted sections and dishes, once and all or nothing, and closes the import. Accepted dishes of a
+         *     section with the same English name join it; no dish is replaced. The translations of the ticked languages
+         *     come with them, and those languages are added to the ones the menu shows. Diet and allergen details stay
+         *     "not provided". Before onboarding ends everything added is a draft for the restaurant to approve. Afterwards
+         *     it needs the restaurant's recorded request, named in `X-Menuly-Change-Request`, is live at once and is told
+         *     to the Owner; a translation that does not cover all of its English is then left out.
+         *     Needs `restaurants.draft.edit`.
+         */
+        post: operations["postAdminMenuImportApply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/restaurants/{rid}/categories": {
         parameters: {
             query?: never;
@@ -3245,6 +3276,23 @@ export interface components {
             /** @enum {string} */
             price_mode?: "listed" | "on_request";
             prices?: components["schemas"]["MenuImportPriceEdit"][];
+        };
+        MenuImportApplied: {
+            /** @enum {string} */
+            state: "applied";
+            /** @description New sections. */
+            sections: number;
+            dishes: number;
+            translations: number;
+            /** @description Translations that would be live at once and do not cover all of their English. */
+            translations_not_added: number;
+            /** @description Rows that are not rejected and stay out of the menu. */
+            not_added: {
+                /** Format: uuid */
+                row_id: string;
+                /** @enum {string} */
+                reason: "not_checked" | "section_not_added" | "english_name_missing" | "english_label_missing";
+            }[];
         };
         MenuImportTranslationEstimate: {
             /** @description Exact characters that would be sent, by target language. */
@@ -7291,6 +7339,64 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    postAdminMenuImportApply: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The menu upload's ID. */
+                mid: components["parameters"]["MenuImportID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was added. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuImportApplied"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /**
+             * @description `import_closed`: added or discarded. `import_not_ready`: not read yet. `import_translating`: drafts are
+             *     being made. `nothing_to_add`: no accepted dish or new section. `onboarding_approval_open`,
+             *     `change_request_required`, `change_request_invalid`: the rule for the team's changes.
+             *     `version_conflict`: the menu languages changed meanwhile.
+             */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "import_closed" | "import_not_ready" | "import_translating" | "nothing_to_add" | "onboarding_approval_open" | "change_request_required" | "change_request_invalid" | "version_conflict";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
         };
     };
     postAdminCategory: {

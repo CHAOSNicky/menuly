@@ -291,32 +291,40 @@ func (s *Service) CreateCategory(ctx context.Context, rid uuid.UUID, a Actor, na
 	}
 	var out Category
 	err = s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
-		q := store.New(tx)
-		menu, err := ensureMenu(ctx, q, rid)
-		if err != nil {
-			return err
-		}
-		order, err := q.NextCategoryOrder(ctx, store.NextCategoryOrderParams{RestaurantID: rid, MenuID: menu})
-		if err != nil {
-			return fmt.Errorf("next category position: %w", err)
-		}
-		row, err := q.InsertCategory(ctx, store.InsertCategoryParams{ID: ids.New(), RestaurantID: rid, MenuID: menu, NameEn: clean,
-			SortOrder: order, Now: ts(s.now())})
-		if err != nil {
-			return fmt.Errorf("insert category: %w", err)
-		}
-		out = Category{ID: row.ID, Name: row.NameEn, SortOrder: row.SortOrder, Visibility: row.Visibility, Version: row.Version}
-		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "category.created", RestaurantID: rid,
-			TargetType: "category", TargetID: row.ID, Payload: map[string]any{"fields_changed": []string{"name"}}})
-		if err != nil {
-			return err
-		}
-		return s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "category", row.ID, event, changed("created"))
+		var err error
+		out, err = s.insertCategory(ctx, tx, p, rid, a, clean)
+		return err
 	})
 	if err != nil {
 		return Category{}, err
 	}
 	return out, nil
+}
+
+// insertCategory adds the validated name at the end of the menu, inside the
+// transaction of a change.
+func (s *Service) insertCategory(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid uuid.UUID, a Actor, clean string) (Category, error) {
+	q := store.New(tx)
+	menu, err := ensureMenu(ctx, q, rid)
+	if err != nil {
+		return Category{}, err
+	}
+	order, err := q.NextCategoryOrder(ctx, store.NextCategoryOrderParams{RestaurantID: rid, MenuID: menu})
+	if err != nil {
+		return Category{}, fmt.Errorf("next category position: %w", err)
+	}
+	row, err := q.InsertCategory(ctx, store.InsertCategoryParams{ID: ids.New(), RestaurantID: rid, MenuID: menu, NameEn: clean,
+		SortOrder: order, Now: ts(s.now())})
+	if err != nil {
+		return Category{}, fmt.Errorf("insert category: %w", err)
+	}
+	out := Category{ID: row.ID, Name: row.NameEn, SortOrder: row.SortOrder, Visibility: row.Visibility, Version: row.Version}
+	event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "category.created", RestaurantID: rid,
+		TargetType: "category", TargetID: row.ID, Payload: map[string]any{"fields_changed": []string{"name"}}})
+	if err != nil {
+		return Category{}, err
+	}
+	return out, s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "category", row.ID, event, changed("created"))
 }
 
 // lockCategory loads and locks an unarchived category of the restaurant and

@@ -351,11 +351,38 @@ func (q *Queries) EnabledLocalesForUpdate(ctx context.Context, id uuid.UUID) ([]
 	return enabled_locales, err
 }
 
+const hasTranslation = `-- name: HasTranslation :one
+SELECT EXISTS (
+  SELECT 1 FROM translations
+  WHERE restaurant_id = $1 AND subject_type = $2 AND subject_key = $3 AND locale = $4
+    AND state IN ('draft','checked','awaiting_approval','changes_requested','approved','outdated'))
+`
+
+type HasTranslationParams struct {
+	RestaurantID uuid.UUID
+	SubjectType  string
+	SubjectKey   pgtype.Text
+	Locale       string
+}
+
+// Whether the subject has an open or live row in the language.
+func (q *Queries) HasTranslation(ctx context.Context, arg HasTranslationParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasTranslation,
+		arg.RestaurantID,
+		arg.SubjectType,
+		arg.SubjectKey,
+		arg.Locale,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertTranslation = `-- name: InsertTranslation :one
 INSERT INTO translations (id, restaurant_id, locale, subject_type, item_id, category_id, label_text, source_revision_id, source_sha256,
   name, description, ingredients, portion, origin, content_sha256, state, editors, checked_by, checked_at, created_by, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
-  $10, $11, $12, $13, 'human', $14, $15, $16, $17, $18, $19, $20, $20)
+  $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $21)
 RETURNING id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version
 `
 
@@ -373,6 +400,7 @@ type InsertTranslationParams struct {
 	Description      pgtype.Text
 	Ingredients      []string
 	Portion          pgtype.Text
+	Origin           string
 	ContentSha256    []byte
 	State            string
 	Editors          []uuid.UUID
@@ -397,6 +425,7 @@ func (q *Queries) InsertTranslation(ctx context.Context, arg InsertTranslationPa
 		arg.Description,
 		arg.Ingredients,
 		arg.Portion,
+		arg.Origin,
 		arg.ContentSha256,
 		arg.State,
 		arg.Editors,

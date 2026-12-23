@@ -18,6 +18,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/catalog"
 	"github.com/chaosnicky/menuly/services/api/internal/media"
 	"github.com/chaosnicky/menuly/services/api/internal/menuimport/store"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
@@ -66,8 +67,10 @@ func limitReached(left int) error {
 type Service struct {
 	Pool    *pgxpool.Pool
 	Storage media.Storage // nil: object storage is not configured
-	Queue   *river.Client[pgx.Tx]
-	Now     func() time.Time // nil: time.Now
+	// Menu adds what was checked to the menu (Apply).
+	Menu  *catalog.Service
+	Queue *river.Client[pgx.Tx]
+	Now   func() time.Time // nil: time.Now
 }
 
 func clock(now func() time.Time) time.Time {

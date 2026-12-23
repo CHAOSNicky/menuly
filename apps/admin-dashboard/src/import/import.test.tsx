@@ -92,6 +92,28 @@ const detail = (over: object = {}) => ({
   },
 });
 
+const menu = (onboarding: "open" | "waiting" | "ended") => ({
+  body: {
+    settings: { tax_display: "not_specified", unavailable_default: "show", version: 1 },
+    categories: [],
+    onboarding,
+  },
+});
+
+const picked = (...enabled: string[]) => ({
+  body: {
+    languages: ["kn", "hi", "ta"].map((locale) => ({
+      locale,
+      enabled: enabled.includes(locale),
+      total: 0,
+      approved: 0,
+      outdated: 0,
+      waiting: 0,
+      missing: 0,
+    })),
+  },
+});
+
 const check = (extra: Record<string, never> | object = {}) =>
   mount(
     CAPS,
@@ -100,6 +122,7 @@ const check = (extra: Record<string, never> | object = {}) =>
       [`GET ${IMPORTS}/${MID}/translation-estimate`]: {
         body: { characters: {}, waiting_for_english: 0 },
       },
+      [`GET ${ADMIN}/menu`]: menu("open"),
       ...extra,
     },
     CHECK_PATH,
@@ -110,7 +133,18 @@ const choose = async (name: string) =>
 const posts = (seen: { method: string }[]) => seen.filter((r) => r.method !== "GET");
 
 describe("upload page", () => {
-  const empty = { [`GET ${IMPORTS}`]: { body: { imports: [] } } };
+  const empty = {
+    [`GET ${IMPORTS}`]: { body: { imports: [] } },
+    [`GET ${ADMIN}/languages`]: picked(),
+  };
+
+  it("ticks the restaurant's saved languages at the start", async () => {
+    mount(CAPS, { ...empty, [`GET ${ADMIN}/languages`]: picked("kn", "ta") }, UPLOAD_PATH);
+    const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
+    await screen.findByRole("checkbox", { name: "Kannada" });
+    await waitFor(() => expect(box("Kannada").checked).toBe(true));
+    expect(["English", "Hindi", "Tamil"].map((n) => box(n).checked)).toEqual([true, false, true]);
+  });
 
   it("English cannot be unticked", async () => {
     mount(CAPS, empty, UPLOAD_PATH);
@@ -290,6 +324,110 @@ describe("check page", () => {
     expect(within(section).getByRole("link").textContent).toBe("Type the menu by hand");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(posts(seen)).toHaveLength(1));
+  });
+});
+
+describe("adding to the menu", () => {
+  const accepted = () => [
+    row(1, "category", "Dosa", { review_state: "accepted" }),
+    row(2, "item", "Idli", { review_state: "accepted" }),
+    row(3, "item", "Vada"),
+  ];
+  const result = {
+    body: {
+      state: "applied",
+      sections: 1,
+      dishes: 1,
+      translations: 0,
+      translations_not_added: 0,
+      not_added: [{ row_id: id(3), reason: "not_checked" }],
+    },
+  };
+  const addButton = async () =>
+    (await screen.findByRole("button", { name: "Add to the menu" })) as HTMLButtonElement;
+  // It waits until the onboarding state is read.
+  const ready = async () => {
+    const button = await addButton();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    return button;
+  };
+
+  it("says what goes and what stays, asks first, then names what was not added", async () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    const seen = check({
+      [`GET ${IMPORTS}/${MID}`]: detail({ rows: accepted() }),
+      [`POST ${IMPORTS}/${MID}/apply`]: result,
+    });
+    const add = await ready();
+    expect(screen.getByText("Dishes to add: 1.")).toBeDefined();
+    expect(screen.getByText(/Rows that stay out: 1/)).toBeDefined();
+    fireEvent.click(add);
+    expect(posts(seen)).toEqual([]);
+    confirm.mockReturnValue(true);
+    fireEvent.click(add);
+    expect(await screen.findByText(/Added\. Dishes: 1\. New sections: 1\./)).toBeDefined();
+    expect(screen.getByText("Vada: not checked")).toBeDefined();
+    expect(screen.getByText(en["menuImport.add.draft_note"])).toBeDefined();
+    expect(posts(seen)).toHaveLength(1);
+  });
+
+  it("has nothing to add until a dish or section is accepted", async () => {
+    check();
+    expect((await addButton()).disabled).toBe(true);
+    expect(screen.getByText(en["menuImport.add.nothing"])).toBeDefined();
+  });
+
+  it("after onboarding waits for the restaurant's request and names it", async () => {
+    vi.stubGlobal("confirm", () => true);
+    const seen = check({
+      [`GET ${IMPORTS}/${MID}`]: detail({ rows: accepted() }),
+      [`GET ${ADMIN}/menu`]: menu("ended"),
+      [`GET ${ADMIN}/change-requests/current`]: {
+        body: {
+          change_requests: [
+            {
+              id: id(700),
+              asked_by: "The Owner",
+              asked_via: "phone",
+              asked_at: "2026-12-23T05:00:00Z",
+              expires_at: "2099-01-01T00:00:00Z",
+              recorded_by: id(701),
+              recorded_by_name: "Test User",
+              recorded_at: "2026-12-23T05:00:00Z",
+              note: "Asked on the phone.",
+            },
+          ],
+        },
+      },
+      [`POST ${IMPORTS}/${MID}/apply`]: result,
+    });
+    await screen.findByText(/The Owner/);
+    fireEvent.click(await ready());
+    await screen.findByText(/Added\. Dishes: 1/);
+    expect(seen.find((r) => r.method === "POST")?.changeRequest).toBe(id(700));
+  });
+
+  it("cannot add without a request after onboarding", async () => {
+    check({
+      [`GET ${IMPORTS}/${MID}`]: detail({ rows: accepted() }),
+      [`GET ${ADMIN}/menu`]: menu("ended"),
+      [`GET ${ADMIN}/change-requests/current`]: { body: { change_requests: [] } },
+    });
+    await screen.findByRole("region", { name: en["change_request.title"] });
+    expect((await addButton()).disabled).toBe(true);
+  });
+
+  it("names the row the menu refuses", async () => {
+    vi.stubGlobal("confirm", () => true);
+    check({
+      [`GET ${IMPORTS}/${MID}`]: detail({ rows: accepted() }),
+      [`POST ${IMPORTS}/${MID}/apply`]: problem(422, "validation", {
+        [`rows.${id(2)}.name_en`]: "text_too_long",
+      }),
+    });
+    fireEvent.click(await ready());
+    expect(await screen.findByText(/“Idli” could not be added: This is too long\./)).toBeDefined();
   });
 });
 

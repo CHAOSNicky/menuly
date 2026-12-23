@@ -572,7 +572,7 @@ var definitions = []Definition{
   "properties": {
     "category_id": {"type": "string", "format": "uuid"},
     "price_mode": {"enum": ["listed", "on_request"]},
-    "created_via": {"enum": ["manual"]}
+    "created_via": {"enum": ["manual", "import"]}
   }
 }`,
 	},
@@ -955,7 +955,7 @@ var definitions = []Definition{
   "properties": {
     "locale": {"enum": ["kn", "hi", "ta"]},
     "subject_type": {"enum": ["item", "category_name", "price_label_custom"]},
-    "origin": {"enum": ["human"]},
+    "origin": {"enum": ["human", "ai_draft"]},
     "from": {"type": "null"},
     "to": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]}
   }
@@ -972,7 +972,7 @@ var definitions = []Definition{
   "properties": {
     "locale": {"enum": ["kn", "hi", "ta"]},
     "subject_type": {"enum": ["item", "category_name", "price_label_custom"]},
-    "origin": {"enum": ["human"]},
+    "origin": {"enum": ["human", "ai_draft"]},
     "from": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]},
     "to": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]}
   }
@@ -1093,6 +1093,22 @@ var definitions = []Definition{
     "decision": {"enum": ["accepted", "rejected"]},
     "corrected": {"type": "boolean"},
     "added": {"type": "boolean"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: the checked rows of an import were added to the menu, once.
+		// The target is the import; counts only.
+		Name: "import.applied", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["categories", "items", "translations", "not_added"],
+  "properties": {
+    "categories": {"type": "integer", "minimum": 0},
+    "items": {"type": "integer", "minimum": 0},
+    "translations": {"type": "integer", "minimum": 0},
+    "not_added": {"type": "integer", "minimum": 0}
   }
 }`,
 	},

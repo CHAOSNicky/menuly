@@ -137,7 +137,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 |---|---|---|---|
 | `category.created` / `category.updated` / `category.archived` | A | `fields_changed[]` (`name`, `visibility`; empty for `archived`) | ME-3 |
 | `category.reordered` | A | `moved_count` | |
-| `item.created` | A | `category_id`, `price_mode`, `created_via` (`manual`) | ME-3 |
+| `item.created` | A | `category_id`, `price_mode`, `created_via` (`manual`, `import`) | ME-3 |
 | `item.prices_updated` | A | `before` and `after` lists of `{label, amount_paise}`, `price_mode` before/after, `in_published_baseline` (bool) | UP-3, UP-4, PB-6 |
 | `item.availability_updated` | A | `from`, `to`, `unavailable_display` (the item's own rule, null for the restaurant's default), `in_published_baseline`; a change of the display rule records it with `from` equal to `to` | UP-3, UP-4, PB-6 |
 | `item.structure_updated` | A | `changes` (category, order, visibility; per D-44) | ME-3 |
@@ -229,6 +229,7 @@ Photography is in the thin release. Must-have events:
 | `import.created` | A | `files`, `pages`, `locales` | D-137 |
 | `import.extraction_completed` / `import.extraction_failed` | A | `pages`, `pages_failed`, `rows` (completed only) | D-137 |
 | `import.row_reviewed` | A | `kind`, `decision` (`accepted`, `rejected`), `corrected`, `added`; never the text | ME-4 |
+| `import.applied` | A | `categories`, `items`, `translations`, `not_added` (counts) | D-137 |
 | `ai_run.completed` | A | `provider`, `model`, `prompt_version`, `pages`, `latency_ms`, `error_code` when it failed; `input_tokens`, `output_tokens` and `cost_estimate_paise` only when the provider reports them | D-137 |
 | `photo_task.state_changed` | A | `item_id`, `from`, `to` | PH-7 |
 | `photo_version.created` | A | `version_no`, `source_asset_id`, `edited_asset_id` | PH-5, PH-6 |
@@ -243,7 +244,7 @@ Photography is in the thin release. Must-have events:
 
 Approvals of photo versions use `approval.recorded` (§4.6); public release uses `media.renditions_released` (§4.7). Team editing and shoot time come from the time log (`photo_editing`, `photo_shoot`, `photo_travel`).
 
-Later stages add: `import.applied`, `translation.state_changed` (`locale`, `from`, `to`) (translation workflow events themselves are must-have above; this list adds only the AI-run fields).
+Later stages add: `translation.state_changed` (`locale`, `from`, `to`) (translation workflow events themselves are must-have above; this list adds only the AI-run fields).
 
 ### 4.10 Operations and releases
 

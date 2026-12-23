@@ -148,3 +148,12 @@ WHERE restaurant_id = @restaurant_id AND row_id = @row_id AND field = @field AND
 
 -- name: AcceptTexts :exec
 UPDATE menu_import_texts SET state = 'accepted' WHERE restaurant_id = @restaurant_id AND row_id = @row_id;
+
+-- name: SetRowApplied :exec
+-- What the row became, so that it is added once.
+UPDATE menu_import_rows SET applied_entity_id = @applied_entity_id
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: SetImportApplied :exec
+UPDATE menu_imports SET state = 'applied', applied_at = @applied_at, applied_by = @applied_by
+WHERE restaurant_id = @restaurant_id AND id = @id;

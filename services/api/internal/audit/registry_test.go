@@ -108,6 +108,7 @@ func TestRegisteredEvents(t *testing.T) {
 		"import.extraction_failed":    ClassAudit,
 		"ai_run.completed":            ClassAudit,
 		"import.row_reviewed":         ClassAudit,
+		"import.applied":              ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

@@ -113,4 +113,26 @@ export const menuImport = {
   "menuImport.field.entries_count": 'Give 1 to 6 prices, or choose "Price on request".',
   "menuImport.field.category_not_accepted": "Accept the section of this dish first.",
   "menuImport.field.other": "This could not be saved.",
+  "menuImport.add.title": "Add to the menu",
+  "menuImport.add.ready": "Dishes to add: {dishes}.",
+  "menuImport.add.left":
+    "Rows that stay out: {count}. They are not checked, or their English is missing.",
+  "menuImport.add.no_translations":
+    "Some texts have no draft in a ticked language. Translate first, or type them later.",
+  "menuImport.add.unsaved": "Accept or reject the rows you changed first.",
+  "menuImport.add.nothing": "No accepted dish is waiting to be added.",
+  "menuImport.add.confirm": "Add the accepted dishes to the menu? This upload is then closed.",
+  "menuImport.add.done":
+    "Added. Dishes: {dishes}. New sections: {sections}. Translations: {translations}.",
+  "menuImport.add.draft_note": "Nothing is live until the restaurant approves the menu.",
+  "menuImport.add.told_note": "The restaurant's Owner is told of the change.",
+  "menuImport.add.translations_left":
+    "Translations left out because they are not complete: {count}.",
+  "menuImport.add.not_added": "Not added:",
+  "menuImport.add.reason.not_checked": "not checked",
+  "menuImport.add.reason.section_not_added": "its section is not added",
+  "menuImport.add.reason.english_name_missing": "no English name",
+  "menuImport.add.reason.english_label_missing": "a price label has no English",
+  "menuImport.add.refused": "“{name}” could not be added: {reason}",
+  "menuImport.add.see_menu": "Open the menu",
 };

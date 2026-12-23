@@ -117,6 +117,8 @@ type client struct {
 	user uuid.UUID
 	raw  string
 	csrf string
+	// request is the restaurant's recorded request that the calls name.
+	request string
 }
 
 // internalUser adds an internal user holding role, with a complete session.
@@ -174,6 +176,9 @@ func (e *env) call(c *client, method, path string, body any) (*http.Request, *ht
 	if method != http.MethodGet {
 		req.Header.Set("Origin", "https://admin."+testDomain)
 		req.Header.Set("X-Menuly-CSRF", c.csrf)
+		if c.request != "" {
+			req.Header.Set("X-Menuly-Change-Request", c.request)
+		}
 	}
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, req)

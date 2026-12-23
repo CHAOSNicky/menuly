@@ -163,3 +163,8 @@
   border-top: 1px solid var(--auth-line);
   padding: 0.5rem 0;
 }
+
+.import-add button {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}

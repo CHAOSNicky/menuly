@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { languagesApi } from "@menuly/approvals";
 import { useAuth } from "@menuly/auth-ui";
 import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey, Vars } from "@menuly/i18n";
@@ -42,7 +43,10 @@ function Upload({ rid }: { rid: string }) {
   const fetcher = useCallback(() => importApi(client, rid).list(), [client, rid]);
   const { state, retry } = useLoad(fetcher);
   const [files, setFiles] = useState<FileRow[]>([]);
-  const [ticked, setTicked] = useState<MenuLocale[]>(["en"]);
+  // The restaurant's saved menu languages (D-120); null until read.
+  const [saved, setSaved] = useState<MenuLocale[] | null>(null);
+  const [chosen, setChosen] = useState<MenuLocale[] | null>(null);
+  const ticked: MenuLocale[] = chosen ?? saved ?? ["en"];
   const [counted, setCounted] = useState<{ asked: string; value: Estimate } | null>(null);
   // The files the server refused to start for the page limit.
   const [refused, setRefused] = useState<string | null>(null);
@@ -56,6 +60,23 @@ function Upload({ rid }: { rid: string }) {
       alive.current = false;
     };
   }, []);
+
+  // A failed read ticks English alone; the boxes can still be ticked.
+  useEffect(() => {
+    let current = true;
+    const use = (locales: MenuLocale[]) => {
+      if (current) setSaved(MENU_LOCALES.filter((l) => l === "en" || locales.includes(l)));
+    };
+    languagesApi(client, "admin", rid)
+      .list()
+      .then(
+        (r) => use(r.data?.languages.filter((l) => l.enabled).map((l) => l.locale) ?? []),
+        () => use([]),
+      );
+    return () => {
+      current = false;
+    };
+  }, [client, rid]);
 
   const update = (key: number, change: Partial<FileRow>) =>
     setFiles((old) => old.map((f) => (f.key === key ? { ...f, ...change } : f)));
@@ -146,7 +167,7 @@ function Upload({ rid }: { rid: string }) {
   }
 
   const tick = (l: MenuLocale) =>
-    setTicked((old) => MENU_LOCALES.filter((x) => (x === l ? !old.includes(x) : old.includes(x))));
+    setChosen(MENU_LOCALES.filter((x) => (x === l ? !ticked.includes(x) : ticked.includes(x))));
 
   return (
     <div className="import-upload">
@@ -229,7 +250,7 @@ function Upload({ rid }: { rid: string }) {
       ) : null}
       <button
         type="button"
-        disabled={busy || waiting || over || assets.length === 0 || !estimate}
+        disabled={busy || waiting || over || assets.length === 0 || !estimate || saved === null}
         onClick={() => void start()}
       >
         {t("menuImport.start")}

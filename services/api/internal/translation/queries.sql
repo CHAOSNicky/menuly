@@ -123,7 +123,7 @@ FOR UPDATE;
 INSERT INTO translations (id, restaurant_id, locale, subject_type, item_id, category_id, label_text, source_revision_id, source_sha256,
   name, description, ingredients, portion, origin, content_sha256, state, editors, checked_by, checked_at, created_by, created_at, updated_at)
 VALUES (@id, @restaurant_id, @locale, @subject_type, @item_id, @category_id, @label_text, @source_revision_id, @source_sha256,
-  @name, @description, @ingredients, @portion, 'human', @content_sha256, @state, @editors, @checked_by, @checked_at, @created_by, @now, @now)
+  @name, @description, @ingredients, @portion, @origin, @content_sha256, @state, @editors, @checked_by, @checked_at, @created_by, @now, @now)
 RETURNING *;
 
 -- name: UpdateDraft :one
@@ -246,3 +246,10 @@ ORDER BY i.sort_order, i.id;
 SELECT * FROM translations
 WHERE restaurant_id = @restaurant_id AND state IN ('draft','checked','awaiting_approval','changes_requested','approved')
 ORDER BY id;
+
+-- name: HasTranslation :one
+-- Whether the subject has an open or live row in the language.
+SELECT EXISTS (
+  SELECT 1 FROM translations
+  WHERE restaurant_id = @restaurant_id AND subject_type = @subject_type AND subject_key = @subject_key AND locale = @locale
+    AND state IN ('draft','checked','awaiting_approval','changes_requested','approved','outdated'));

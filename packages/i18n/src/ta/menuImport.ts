@@ -116,4 +116,25 @@ export const menuImport: Record<keyof typeof english, string> = {
     '1 முதல் 6 விலைகள் தரவும், அல்லது "விலை கேட்டறியவும்" என்பதைத் தேர்ந்தெடுக்கவும்.',
   "menuImport.field.category_not_accepted": "முதலில் இந்த உணவின் பிரிவை ஏற்கவும்.",
   "menuImport.field.other": "இதைச் சேமிக்க முடியவில்லை.",
+  "menuImport.add.title": "மெனுவில் சேர்க்கவும்",
+  "menuImport.add.ready": "சேர்க்கப்படும் உணவுகள்: {dishes}.",
+  "menuImport.add.left":
+    "சேர்க்கப்படாத வரிசைகள்: {count}. அவை சரிபார்க்கப்படவில்லை, அல்லது அவற்றில் ஆங்கிலம் இல்லை.",
+  "menuImport.add.no_translations":
+    "சில உரைகளுக்கு தேர்ந்தெடுத்த மொழியில் வரைவு இல்லை. முதலில் மொழிபெயர்க்கவும், அல்லது பிறகு தட்டச்சு செய்யவும்.",
+  "menuImport.add.unsaved": "நீங்கள் மாற்றிய வரிசைகளை முதலில் ஏற்கவும் அல்லது நிராகரிக்கவும்.",
+  "menuImport.add.nothing": "சேர்ப்பதற்கு ஏற்கப்பட்ட உணவு எதுவும் இல்லை.",
+  "menuImport.add.confirm": "ஏற்கப்பட்ட உணவுகளை மெனுவில் சேர்க்கவா? அதன் பிறகு இந்தப் பதிவேற்றம் மூடப்படும்.",
+  "menuImport.add.done":
+    "சேர்க்கப்பட்டது. உணவுகள்: {dishes}. புதிய பிரிவுகள்: {sections}. மொழிபெயர்ப்புகள்: {translations}.",
+  "menuImport.add.draft_note": "உணவகம் மெனுவை அங்கீகரிக்கும் வரை எதுவும் நேரலையில் வராது.",
+  "menuImport.add.told_note": "இந்த மாற்றம் உணவகத்தின் உரிமையாளருக்குத் தெரிவிக்கப்படும்.",
+  "menuImport.add.translations_left": "முழுமையாக இல்லாததால் விடப்பட்ட மொழிபெயர்ப்புகள்: {count}.",
+  "menuImport.add.not_added": "சேர்க்கப்படாதவை:",
+  "menuImport.add.reason.not_checked": "சரிபார்க்கப்படவில்லை",
+  "menuImport.add.reason.section_not_added": "இதன் பிரிவு சேர்க்கப்படவில்லை",
+  "menuImport.add.reason.english_name_missing": "ஆங்கிலப் பெயர் இல்லை",
+  "menuImport.add.reason.english_label_missing": "ஒரு விலைப் பெயருக்கு ஆங்கிலம் இல்லை",
+  "menuImport.add.refused": "“{name}” சேர்க்க முடியவில்லை: {reason}",
+  "menuImport.add.see_menu": "மெனுவைத் திற",
 };

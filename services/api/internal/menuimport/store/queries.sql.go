@@ -733,6 +733,28 @@ func (q *Queries) RetryFailedPages(ctx context.Context, arg RetryFailedPagesPara
 	return result.RowsAffected(), nil
 }
 
+const setImportApplied = `-- name: SetImportApplied :exec
+UPDATE menu_imports SET state = 'applied', applied_at = $1, applied_by = $2
+WHERE restaurant_id = $3 AND id = $4
+`
+
+type SetImportAppliedParams struct {
+	AppliedAt    pgtype.Timestamptz
+	AppliedBy    uuid.NullUUID
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetImportApplied(ctx context.Context, arg SetImportAppliedParams) error {
+	_, err := q.db.Exec(ctx, setImportApplied,
+		arg.AppliedAt,
+		arg.AppliedBy,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
 const setImportState = `-- name: SetImportState :exec
 UPDATE menu_imports SET state = $1 WHERE restaurant_id = $2 AND id = $3
 `
@@ -774,6 +796,23 @@ func (q *Queries) SetPageState(ctx context.Context, arg SetPageStateParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setRowApplied = `-- name: SetRowApplied :exec
+UPDATE menu_import_rows SET applied_entity_id = $1
+WHERE restaurant_id = $2 AND id = $3
+`
+
+type SetRowAppliedParams struct {
+	AppliedEntityID uuid.NullUUID
+	RestaurantID    uuid.UUID
+	ID              uuid.UUID
+}
+
+// What the row became, so that it is added once.
+func (q *Queries) SetRowApplied(ctx context.Context, arg SetRowAppliedParams) error {
+	_, err := q.db.Exec(ctx, setRowApplied, arg.AppliedEntityID, arg.RestaurantID, arg.ID)
+	return err
 }
 
 const setTranslating = `-- name: SetTranslating :exec

@@ -2,13 +2,13 @@
 
 ## Now
 
-- **Done:** Tasks 1 to 8: the upload page and check screen, the reading and translating jobs, the journey, and the five test menus read with the real service.
-- **In progress:** Build phase. Task 9 (add the dishes to the menu) is open and not started. It waits for Roles and one Save on `main`, merged into this branch.
+- **Done:** Tasks 1 to 9: upload, reading, checking, translating and adding the checked dishes to the menu, with the journey to the end. `main` with Roles and one Save is merged in.
+- **In progress:** Build phase is complete. Review and close has not started.
 - **Questions for the founder:** none.
 - **Waiting for:** the founder's check of Sarvam's terms (doc 12 §1.2a, X1) before a restaurant's real menu is sent; before the first deploy, the founder applies the bucket's CORS rule and stores `sarvam-key`; the founder's upload from a real iPhone, from the camera and from the photo library.
-- **Checks:** the checks of Tasks 1 to 8 passed (see Evidence). `make check`, Firefox and WebKit, and CI not run.
-- **Traps:** local journeys need the three `menuly.localhost` hosts in `/etc/hosts`, PostgreSQL started, and Mailpit or a stand-in answering on port 8025. Go tests need SeaweedFS running (`scripts/seaweedfs.sh run`). Read a check's result before committing: do not chain the commit after it with `;`.
-- **Next action:** once Roles and one Save is on `main`, merge it and start Task 9 on Sonnet 5.6, effort `high`, after the founder's go.
+- **Checks:** see Task 9 in Evidence.
+- **Traps:** local journeys need the three `menuly.localhost` hosts in `/etc/hosts`, PostgreSQL started, and Mailpit. Go tests need SeaweedFS running (`scripts/seaweedfs.sh run`). Read a check's result before committing: do not chain the commit after it with `;`.
+- **Next action:** `/start AI menu reader` for Review and close on Opus 5.6, effort `medium`.
 
 ## Facts found (2026-12-23)
 
@@ -219,9 +219,9 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 
 **Produces:** `POST .../menu-imports/{id}/apply` (with the change request of Roles and one Save after onboarding): accepted rows become categories and items with English drafts; accepted texts become translation drafts (`origin` `ai_draft` or `human`) of the checked English; ticked languages are added to `enabled_locales`, none removed. All in one transaction; the import becomes `applied`; event `import.applied`. The upload page ticks the restaurant's saved languages at the start.
 
-- [ ] Before coding, read how the merged code treats translations of English that is not approved yet, and D-111 as changed there. A difference from the design above goes to the founder.
-- [ ] Failing tests: `TestApplyTwiceAddsOnce`, `TestOnlyAcceptedRowsAdded`, `TestApplyIsAllOrNothing`, `TestPrintedUntickedLanguageNotAdded`, `TestDietNotProvided`, `TestNothingApprovedByApply`, `TestAfterOnboardingNeedsProof`, `TestExistingDishNotReplaced`, `TestLocalesOnlyAdded`, and on the upload page: saved languages are ticked at the start; the journey of Task 7 ends with the dishes in the menu.
-- [ ] Implement; run the tests, `make check`, `make migrate`, `make rlscheck` and the journey; update the "Now" block; commit and push.
+- [x] Before coding, read how the merged code treats translations of English that is not approved yet, and D-111 as changed there. A difference from the design above goes to the founder.
+- [x] Failing tests: `TestApplyTwiceAddsOnce`, `TestOnlyAcceptedRowsAdded`, `TestApplyIsAllOrNothing`, `TestPrintedUntickedLanguageNotAdded`, `TestDietNotProvided`, `TestNothingApprovedByApply`, `TestAfterOnboardingNeedsProof`, `TestExistingDishNotReplaced`, `TestLocalesOnlyAdded`, and on the upload page: saved languages are ticked at the start; the journey of Task 7 ends with the dishes in the menu.
+- [x] Implement; run the tests, `make check`, `make migrate`, `make rlscheck` and the journey; update the "Now" block; commit and push.
 
 ## Evidence
 
@@ -331,3 +331,12 @@ The founder's five pictures (two English, one each in Hindi, Kannada and Tamil) 
 - Passed: the `menuimport` tests with `-race`, `make go-lint`. `TestBracketNoteStaysInName` and `TestExtraInsidePriceIsKeptInDescription` failed first.
 - Not run: the service again after the add-on change.
 
+### Task 9 (2026-12-23)
+
+- **Merge:** `main` (Roles and one Save) merged. `main`'s D-161 is kept; this branch's HEIC decision is D-181. The two `knip` configurations are one file, the menu reader's texts are split by language like the other areas, and the menu reader's and upload routes are listed in `TestEveryAdminMenuRouteIsGated`.
+- **The merged rules on translations:** before onboarding a team translation is a draft, only into a language of the menu. After onboarding it is live at once with the restaurant's recorded request. Applying follows this, so after onboarding the added translations are live at once, not drafts.
+- **Rulings:** a section with the same English name is reused; rows without English are named and not added; `nothing_to_add` keeps the import open; an incomplete translation is left out after onboarding; printed text is stored as `ai_draft` unless every text of it was typed; applying is gated as one change of kind structure.
+
+- Failed first: the `apply` tests (no route), and the upload and check page tests of the add step and the saved languages.
+- Passed: `make check`; `make migrate` and `make rlscheck` on an empty local database; the `menu-import` journey in Chromium, desktop and 360 px, from upload to the dishes in the menu. The other journeys passed on the merged code in the same session, before the last change to this journey.
+- Not run: Firefox and WebKit, CI, a native speaker's check of the new texts.

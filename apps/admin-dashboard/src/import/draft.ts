@@ -86,3 +86,36 @@ export function editOf(row: ImportRow, draft: Draft, state: "accepted" | "reject
   });
   return Object.keys(errors).length > 0 ? { errors } : { body };
 }
+
+export const nameOf = (row: ImportRow) =>
+  (
+    row.texts.find((x) => x.field === "name" && x.locale === "en") ??
+    row.texts.find((x) => x.field === "name")
+  )?.text ?? "";
+
+const inEnglish = (row: ImportRow, field: TextEdit["field"] = "name", position = 0) =>
+  row.texts.some((x) => x.field === field && x.position === position && x.locale === "en");
+
+// A price with its own label, and none in English.
+const lacksLabel = (row: ImportRow) =>
+  (row.prices ?? []).some(
+    (p, i) =>
+      !p.label_code &&
+      !inEnglish(row, "price_label", i) &&
+      row.texts.some((x) => x.field === "price_label" && x.position === i),
+  );
+
+// What adding the upload to the menu takes, by the server's rule, and how many rows that are
+// not rejected stay out.
+export function countRows(rows: ImportRow[]) {
+  const accepted = (r: ImportRow) => r.review_state === "accepted" && inEnglish(r);
+  const sections = new Set(
+    rows.filter((r) => r.kind === "category" && accepted(r)).map((r) => r.id),
+  );
+  const dishes = rows.filter(
+    (r) =>
+      r.kind === "item" && accepted(r) && sections.has(r.parent_row_id ?? "") && !lacksLabel(r),
+  ).length;
+  const kept = rows.filter((r) => r.review_state !== "rejected").length;
+  return { sections: sections.size, dishes, left: kept - sections.size - dishes };
+}

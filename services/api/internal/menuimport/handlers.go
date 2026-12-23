@@ -9,6 +9,7 @@ import (
 
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 )
 
 // Handlers serves the menu upload of the admin dashboard. The access
@@ -137,6 +138,27 @@ func (h *Handlers) Discard(w http.ResponseWriter, r *http.Request) {
 	}
 	s, err := h.Service.Discard(r.Context(), rid, user, id)
 	answer(w, r, http.StatusOK, s, err)
+}
+
+// Apply adds the accepted rows to the menu (POST …/menu-imports/{mid}/apply).
+// After onboarding the request names the restaurant's recorded request.
+func (h *Handlers) Apply(w http.ResponseWriter, r *http.Request) {
+	p, ok := authz.PrincipalFrom(r.Context())
+	if !ok || p.RestaurantID == uuid.Nil {
+		httpx.WriteStatus(w, r, http.StatusUnauthorized, "unauthenticated")
+		return
+	}
+	a, err := teamchange.ActorOf(r, p)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	id, ok := importID(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.Service.Apply(r.Context(), p.RestaurantID, a, id)
+	answer(w, r, http.StatusOK, out, err)
 }
 
 // rowID parses {row}; anything else is an unknown row.

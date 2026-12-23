@@ -159,7 +159,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	translationRoutes(routes.App, translations)
 	noticeRoutes(routes.App, &teamchange.NoticeHandlers{Pool: cfg.Pool})
 	uploads := &media.Handlers{Service: &media.Service{Pool: cfg.Pool, Storage: d.Storage}}
-	menuImports := &menuimport.Handlers{Service: &menuimport.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now}}
+	menuImports := &menuimport.Handlers{Service: &menuimport.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Menu: menu.Service}}
 	if d.Pools != nil && d.Pools.Tenant != nil {
 		var err error
 		if uploads.Service.Queue, err = media.NewQueue(d.Pools.Tenant); err != nil {
@@ -285,6 +285,7 @@ func adminMenuImportRoutes(rs *authz.Routes, h *menuimport.Handlers) {
 	rs.Handle(http.MethodPatch, base+"/{mid}/rows/{row}", edit, http.HandlerFunc(h.EditRow))
 	rs.Handle(http.MethodGet, base+"/{mid}/translation-estimate", edit, http.HandlerFunc(h.TranslationEstimate))
 	rs.Handle(http.MethodPost, base+"/{mid}/translate", edit, http.HandlerFunc(h.Translate))
+	rs.Handle(http.MethodPost, base+"/{mid}/apply", edit, http.HandlerFunc(h.Apply))
 }
 
 // catalogRoutes declares the menu endpoints of the restaurant dashboard
