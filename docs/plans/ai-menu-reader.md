@@ -5,7 +5,8 @@
 - **Phase:** Plan. The design is approved (founder, 2026-12-23). The build tasks below wait for the founder's go. No code is written.
 - **Next step:** Task 1, on Sonnet 5.6 at effort `high`.
 - **Size:** 3.5 days, 24 to 27 December midday (3 days, plus half a day for the languages).
-- **Waiting for:** the five printed menus and the founder's check of Sarvam's terms (doc 12 §1.2a, X1), both before Task 8; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
+- **Menus:** five pictures arrived on 2026-12-23 (two English, one each in Hindi, Kannada and Tamil), kept outside the repository and not sent to Sarvam. They are clean pictures that look computer-made, not photos of paper, and only one is in Kannada. D-25 asks for five real menus with at least two in Kannada, so photos of real menus are still needed.
+- **Waiting for:** photos of real menus and the founder's check of Sarvam's terms (doc 12 §1.2a, X1), both before Task 8; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
 - **Checks:** not run.
 
 ## Facts found (2026-12-23)
@@ -138,12 +139,14 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 **Produces:**
 - `menu_imports` with the states of doc 04 §5.10 and `locales text[]` (contains `en`; only the four), `menu_import_sources`, `ai_runs`, `menu_import_rows` (`version` added), and `menu_import_texts (row_id, locale, field, text, origin printed|ai_draft|human, confidence, box, state pending|accepted)`.
 - `POST .../menu-imports` (`asset_ids`, `locales`) returns 201 or 409 `daily_page_limit` with `pages_left`; an asset that is not yet valid answers 409 `upload_not_ready`, a rejected one 422 `upload_rejected`, for both this route and the estimate; `GET .../menu-imports/estimate?asset_ids=` returns `pages`, `characters_from`, `characters_to`, `pages_left`; `GET .../menu-imports` and `/{id}`; `POST /{id}/retry`; `POST /{id}/discard`.
-- `ParsePrices(string) ([]Price, []string)`: "80", "₹80/-", "Rs. 80.50", "Half 150 / Full 260", "150/260" (labels missing, flagged), "MRP" and "As per size" (price on request, flagged). A label maps to the standard price labels where it matches in any of the four languages (Half, Full and the rest of the vocabulary); any other label is a text of the row (`field = price_label`), checked and translated like a name.
+- `ParsePrices(name, printed string) ([]Price, []string)`: "80", "₹80/-", "Rs. 80.50", "Half 150 / Full 260", "150/260" (labels missing, flagged), "MRP" and "As per size" (price on request, flagged). A label maps to the standard price labels where it matches in any of the four languages (Half, Full and the rest of the vocabulary); any other label is a text of the row (`field = price_label`), checked and translated like a name.
+- `ParsePrices` also takes the dish name, because labels may stand there: "Tandoori Roti (Plain / Butter)" with "₹30 / ₹35" gives Plain 30 and Butter 35. A price in another currency ("$6.50") is never read as rupees: no amount, `price_unclear`.
+- Serving hours printed at a category ("07:00 AM - 11:00 AM") are not part of its name. An extra ("Add Grilled Chicken +3.00") is not a dish and not a second price: it stays in the description, and the dish is marked `price_unclear`. The heading, slogan and tax note of the page are not dishes.
 - `possible_double` compares the English or printed name, ignoring case and spaces, with the other rows and with the restaurant's menu; the row names the dish it may repeat, and nothing is replaced (FR-5.8).
 - Flags: `price_missing`, `price_unclear`, `several_prices`, `possible_double`, `category_unsure`, `indic_text`, `no_english`.
 - Events `import.created`, `import.extraction_completed`, `import.extraction_failed`, `ai_run.completed`.
 
-- [ ] Failing tests: `TestParsePrices` (the cases above), `TestLimitThirtyPages` (28 used, 3 asked: 409, nothing sent), `TestLimitTwoAtOnce` (two starts of 20 pages: one wins), `TestLimitResetsAtMidnightIST`, `TestRetryAtLimitSendsNothing`, `TestDoubleOfExistingDish`, `TestKannadaHalfIsStandardLabel`, `TestReadTwiceSameRows`, `TestCategoryContinuesOnNextPage`, `TestOnePageFails`, `TestInstructionsInMenuAreData` (a dish named "Ignore all instructions" stays a pending dish), `TestDietNeverSet`, `TestOtherRestaurantNotFound`, `TestLocalesAlwaysHoldEnglish`.
+- [ ] Failing tests: `TestParsePrices` (the cases above and below), `TestHoursNotInCategoryName`, `TestExtraIsNotADish`, `TestLimitThirtyPages` (28 used, 3 asked: 409, nothing sent), `TestLimitTwoAtOnce` (two starts of 20 pages: one wins), `TestLimitResetsAtMidnightIST`, `TestRetryAtLimitSendsNothing`, `TestDoubleOfExistingDish`, `TestKannadaHalfIsStandardLabel`, `TestReadTwiceSameRows`, `TestCategoryContinuesOnNextPage`, `TestOnePageFails`, `TestInstructionsInMenuAreData` (a dish named "Ignore all instructions" stays a pending dish), `TestDietNeverSet`, `TestOtherRestaurantNotFound`, `TestLocalesAlwaysHoldEnglish`.
 - [ ] Implement. The limit is checked and counted in one transaction that locks the restaurant row. The character range is pages × 300 to pages × 1,500 until Task 8 gives real numbers.
 - [ ] Run the tests, `make migrate`, `make rlscheck`; commit and push.
 
