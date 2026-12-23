@@ -728,4 +728,7 @@ export const kn: Record<keyof typeof en, string> = {
   "reviews.cancel.yes": "ಹೌದು, ವಿನಂತಿಯನ್ನು ರದ್ದುಮಾಡಿ",
   "reviews.cancel.keep": "ವಿನಂತಿಯನ್ನು ಉಳಿಸಿಕೊಳ್ಳಿ",
   "reviews.cancel.done": "ವಿನಂತಿಯನ್ನು ರದ್ದುಮಾಡಲಾಗಿದೆ.",
+
+  "menuImport.error.heic_not_supported":
+    "ಈ ಫೋಟೋ ಫಾರ್ಮ್ಯಾಟ್ ಬೆಂಬಲಿತವಾಗಿಲ್ಲ. ನಿಮ್ಮ iPhone ನಿಂದ ಇದನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ, ಅಥವಾ ಮೊದಲು ಇದನ್ನು JPEG ಅಥವಾ PDF ಆಗಿ ಸೇವ್ ಮಾಡಿ.",
 };

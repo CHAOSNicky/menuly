@@ -742,4 +742,8 @@ export const en = {
   "reviews.cancel.yes": "Yes, cancel the request",
   "reviews.cancel.keep": "Keep the request",
   "reviews.cancel.done": "The request was cancelled.",
+
+  // The menu reader (D-137). hi.menuImport.ts and ta.menuImport.ts hold these keys too.
+  "menuImport.error.heic_not_supported":
+    "This photo format is not supported. Upload it from your iPhone, or save it as JPEG or PDF first.",
 } as const;

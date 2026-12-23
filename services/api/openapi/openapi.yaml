@@ -4909,7 +4909,7 @@ components:
           maxLength: 255
         content_type:
           type: string
-          enum: [image/jpeg, image/png, image/webp, image/heic, image/heif, application/pdf]
+          enum: [image/jpeg, image/png, image/webp, application/pdf]
         byte_size:
           type: integer
           minimum: 1

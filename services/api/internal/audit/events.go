@@ -938,7 +938,7 @@ var definitions = []Definition{
   "required": ["reason", "detected_type", "bytes", "megapixels"],
   "properties": {
     "restaurant_id": {"type": "string", "format": "uuid"},
-    "reason": {"enum": ["too_large", "wrong_type", "too_many_pixels", "too_many_pages", "password_protected", "unreadable"]},
+    "reason": {"enum": ["too_large", "wrong_type", "heic_not_supported", "too_many_pixels", "too_many_pages", "password_protected", "unreadable"]},
     "detected_type": {"enum": ["", "image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"]},
     "bytes": {"type": "integer", "minimum": 0},
     "megapixels": {"type": "number", "minimum": 0}

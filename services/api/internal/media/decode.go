@@ -28,6 +28,7 @@ func (r rejection) Error() string { return string(r) }
 const (
 	errTooLarge          = rejection("too_large")
 	errWrongType         = rejection("wrong_type")
+	errHEIC              = rejection("heic_not_supported")
 	errTooManyPixels     = rejection("too_many_pixels")
 	errTooManyPages      = rejection("too_many_pages")
 	errPasswordProtected = rejection("password_protected")

@@ -94,7 +94,17 @@ func TestUploadRefusesBadInput(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM media_assets`); n != 0 {
 		t.Errorf("%d uploads stored", n)
 	}
-	for _, ct := range []string{"image/png", "image/webp", "image/heic", "image/heif", "application/pdf"} {
+	// HEIC is not accepted (D-161); its own code lets the page say what to do.
+	for _, ct := range []string{"image/heic", "image/heif"} {
+		body := menuPage()
+		body["content_type"] = ct
+		rec := e.do(admin, http.MethodPost, uploadsPath(restA), body)
+		expect(t, ct, rec, http.StatusUnprocessableEntity, "validation")
+		if errs, _ := decode(t, rec)["errors"].(map[string]any); errs["content_type"] != "heic_not_supported" {
+			t.Errorf("%s: errors %v, want heic_not_supported", ct, errs)
+		}
+	}
+	for _, ct := range []string{"image/png", "image/webp", "application/pdf"} {
 		body := menuPage()
 		body["content_type"] = ct
 		expect(t, ct, e.send(admin, http.MethodPost, uploadsPath(restA), body), http.StatusCreated, "")

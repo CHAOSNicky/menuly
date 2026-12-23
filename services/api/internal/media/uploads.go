@@ -40,7 +40,7 @@ const PurposeMenuSource = "menu_source"
 
 // uploadTypes are the content types an upload may declare. The declared type
 // only bounds the signed form; the worker decides from the file's first bytes.
-var uploadTypes = []string{"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"}
+var uploadTypes = []string{typeJPEG, typePNG, typeWebP, typePDF}
 
 const maxFilename = 255
 
@@ -63,7 +63,10 @@ func (u NewUpload) check() (NewUpload, error) {
 	if u.Filename == "" || !plaintext.Valid(u.Filename, maxFilename) {
 		bad["filename"] = "invalid"
 	}
-	if !slices.Contains(uploadTypes, u.ContentType) {
+	switch {
+	case u.ContentType == typeHEIC || u.ContentType == "image/heif":
+		bad["content_type"] = string(errHEIC) // not accepted (D-161)
+	case !slices.Contains(uploadTypes, u.ContentType):
 		bad["content_type"] = "unsupported"
 	}
 	if u.ByteSize < 1 || u.ByteSize > MaxUploadBytes {

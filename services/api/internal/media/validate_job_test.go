@@ -136,7 +136,7 @@ func TestRejectedUploads(t *testing.T) {
 		"over 25 MB":           {append(append([]byte{}, good...), make([]byte, media.MaxUploadBytes)...), "too_large"},
 		"a web page named jpg": {[]byte("<!DOCTYPE html><html><body>menu</body></html>"), "wrong_type"},
 		"a GIF":                {[]byte("GIF89a\x01\x00\x01\x00\x00\x00\x00;"), "wrong_type"},
-		"a HEIC photo":         {heic, "wrong_type"},
+		"a HEIC photo":         {heic, "heic_not_supported"},
 		"over 50 megapixels":   {pngHeader(8000, 6300), "too_many_pixels"},
 		"31 pages":             {pdfOf(31, 612, 792), "too_many_pages"},
 		"a locked PDF":         {lockedPDF(), "password_protected"},

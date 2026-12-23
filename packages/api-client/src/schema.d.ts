@@ -2851,7 +2851,7 @@ export interface components {
             purpose: "menu_source";
             filename: string;
             /** @enum {string} */
-            content_type: "image/jpeg" | "image/png" | "image/webp" | "image/heic" | "image/heif" | "application/pdf";
+            content_type: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
             byte_size: number;
         };
         SignedUpload: {

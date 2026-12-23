@@ -2,8 +2,8 @@
 
 ## Now
 
-- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 and 2 are done, except HEIC in Task 2.
-- **Next step:** the founder chooses how iPhone HEIC photos are handled (see Task 2 under Evidence). Then Task 3, on Sonnet 5.6 at effort `medium`.
+- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 and 2 are done.
+- **Next step:** Task 3, on Sonnet 5.6 at effort `medium`.
 - **Size:** 3.5 days, 24 to 27 December midday (3 days, plus half a day for the languages).
 - **Menus:** five pictures arrived on 2026-12-23 (two English, one each in Hindi, Kannada and Tamil), kept outside the repository and not sent to Sarvam. They are clean pictures that look computer-made, not photos of paper, and only one is in Kannada. D-25 asks for five real menus with at least two in Kannada, so photos of real menus are still needed.
 - **Waiting for:** photos of real menus and the founder's check of Sarvam's terms (doc 12 §1.2a, X1), both before Task 8; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
@@ -37,7 +37,7 @@ Tried with the real account and two made-up menus of one page each (a PNG pictur
   - Until Roles and one Save brings the saved languages (`enabled_locales`), only English is ticked at the start; Task 9 then ticks the saved languages.
 - **Translating at onboarding (founder, 2026-12-23):** the team may translate English that a person has checked, only into the ticked languages. Nothing goes live before the Owner approves the menu and its translations together. After onboarding D-111 applies. The change to D-111 is recorded by Roles and one Save, not here.
 - **Later (founder, 2026-12-23):** adding a language later and translating one edited dish again are the task Adding a language later, after 10 January. Until then a person types those translations.
-- **File work:** HEIC and PDF are handled inside the worker by libraries compiled to WebAssembly, so nothing is installed on the server and the release stays as it is. A HEIC above 16 megapixels is refused with "Please send this photo as JPEG"; an iPhone converts to JPEG by itself when the page asks for JPEG only.
+- **File work:** PDF is drawn inside the worker by a library compiled to WebAssembly, so nothing is installed on the server and the release stays as it is. HEIC is not accepted (D-161): the upload page asks for JPEG, and an iPhone converts by itself.
 
 ## Build tasks
 
@@ -51,7 +51,7 @@ Tried with the real account and two made-up menus of one page each (a PNG pictur
 
 ### Global constraints
 
-- Files: JPEG, PNG, WebP, HEIC, PDF; at most 25 MB each, 50 megapixels (HEIC 16), 30 pages in one import. The type comes from the first bytes, never from the browser.
+- Files: JPEG, PNG, WebP, PDF; at most 25 MB each, 50 megapixels, 30 pages in one import. HEIC is refused (D-161). The type comes from the first bytes, never from the browser.
 - 30 pages a day per restaurant, by the calendar day in `Asia/Kolkata`, counted in `ai_runs` before a page is sent. A repeated send counts again.
 - Languages `en`, `kn`, `hi`, `ta`; `en` is always in the list. A language is translated only when ticked and not printed on the paper for that dish.
 - `/translate` takes at most 2,000 characters a call.
@@ -95,11 +95,11 @@ Tried with the real account and two made-up menus of one page each (a PNG pictur
 
 **Files:** create `internal/media/{sniff,decode,pdf,validate_job}.go`, `internal/media/testdata/` (made by a generator, no real menu); change `cmd/menuly/main.go`, `go.mod`.
 
-**Produces:** job `media.validate {restaurant_id, asset_id}`: sniffs, checks size, pixels and pages from the header before decoding, turns by EXIF, scales to at most 3,000 px on the long side, writes `media/menu-pages/{rid}/{asset}/{n}.jpg` without metadata, moves the original to `media/originals/`, sets `valid` with `page_count`, or `rejected` with one of `too_large`, `wrong_type`, `too_many_pixels`, `too_many_pages`, `heic_too_large`, `password_protected`, `unreadable`.
+**Produces:** job `media.validate {restaurant_id, asset_id}`: sniffs, checks size, pixels and pages from the header before decoding, turns by EXIF, scales to at most 3,000 px on the long side, writes `media/menu-pages/{rid}/{asset}/{n}.jpg` without metadata, moves the original to `media/originals/`, sets `valid` with `page_count`, or `rejected` with one of `too_large`, `wrong_type`, `too_many_pixels`, `too_many_pages`, `heic_not_supported`, `password_protected`, `unreadable`.
 
-- [x] Failing tests, one per rejection reason (`heic_too_large` waits for the HEIC choice), plus `TestSidewaysPhotoIsTurned` (EXIF 6: width and height swap), `TestMetadataIsGone`, `TestPolyglotRejected` (a PDF named `.jpg` is treated as a PDF; an HTML file with JPEG extension is `wrong_type`), `TestBombRejectedBeforeDecode` (a PNG header of 60,000 × 60,000), `TestValidateTwiceSameResult`.
-- [x] Implement with `golang.org/x/image/webp` (`gen2brain/heic` not added, see Evidence) and `go-pdfium` (WebAssembly mode, one instance, 200 dpi).
-- [x] Measure the memory of a 16-megapixel HEIC (not run, no decoder) and a 30-page PDF (`/usr/bin/time -v`): below 900 MB. Record it under Evidence. If HEIC fails, lower its limit and tell the founder.
+- [x] Failing tests, one per rejection reason (HEIC included), plus `TestSidewaysPhotoIsTurned` (EXIF 6: width and height swap), `TestMetadataIsGone`, `TestPolyglotRejected` (a PDF named `.jpg` is treated as a PDF; an HTML file with JPEG extension is `wrong_type`), `TestBombRejectedBeforeDecode` (a PNG header of 60,000 × 60,000), `TestValidateTwiceSameResult`.
+- [x] Implement with `golang.org/x/image/webp` and `go-pdfium` (WebAssembly mode, one instance, 200 dpi).
+- [x] Measure the memory of the largest photo and a 30-page PDF (`/usr/bin/time -v`): below 900 MB. Record it under Evidence.
 - [x] Run the tests; commit and push.
 
 ### Task 3: Sarvam client
@@ -183,7 +183,7 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 
 - Upload page: files, four language boxes (English ticked and locked: "English is always included because Menuly uses it as the base text. If your menu has no English, we make a draft for you to check."), pages and rough characters, pages left today, Start.
 - Check page: two steps, "Check what was read", then "Check the translations" after the exact number of characters is shown. Doubtful fields have a text label, not colour alone. No "accept all". Enter accepts and moves on. At 360 px the page picture sits above the list.
-- On a touch device the file box asks for JPEG, PNG, WebP and PDF only, so an iPhone converts HEIC.
+- The file box asks for `image/jpeg,image/png,image/webp,application/pdf` on every device, so an iPhone converts HEIC. A chosen `.heic` or `.heif` file, a `content_type` error `heic_not_supported` and the rejection reason `heic_not_supported` all show `menuImport.error.heic_not_supported` (written, four languages).
 
 - [ ] Failing tests: English cannot be unticked; choosing a dish marks its box; a doubtful field has its label; no control accepts several rows; a 409 keeps the typed text and shows a message; every failure code has a text in four languages; limit reached shows "typing the menu by hand still works" with the link.
 - [ ] Implement; look at it in the browser at 360 px, tablet and desktop, in the languages the dashboard has; axe clean; commit and push.
@@ -194,7 +194,7 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 
 **Files:** create `e2e/journeys/menu-import.spec.ts` and a fake provider in `e2e/`; change `e2e/global-setup.ts`. `MENULY_SARVAM_URL` is accepted outside production only.
 
-- [ ] Journey with axe: upload two pages with one HEIC, tick Kannada, read, correct a price, reject a row, translate, accept; a refused file shows its reason; a provider failure offers "Try again".
+- [ ] Journey with axe: upload two pages, see a HEIC file refused with its message, tick Kannada, read, correct a price, reject a row, translate, accept; a refused file shows its reason; a provider failure offers "Try again".
 - [ ] Run only this journey, then commit and push.
 
 ### Task 8: Five real menus
@@ -237,10 +237,11 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 - Passed: all Go tests with a local database and SeaweedFS; the `media` tests also with `-race`; 30 s of fuzzing the type and orientation readers; `make sqlc`, `make go-lint`, `make go-vuln`, `make infra-check`, `make secrets-scan`; an arm64 build without cgo.
 - Not run: CI, `make check`, a real phone photo, the worker under systemd.
 - Peak memory, measured with made files: baseline JPEG 50 MP 132 MB; progressive JPEG 50 MP 775 MB; 16-bit PNG 49 MP 434 MB; PDF of 30 pages 542 MB; PDF with a 49 MP picture 627 MB. A PDF and then the progressive JPEG in one process took 1,085 MB; with `GOMEMLIMIT=700MiB`, now set in the worker's unit, 813 MB.
-- HEIC is not decoded: the decoder inside `gen2brain/heic` since v0.6 (the Rust crate `heic` 0.1.6) is licensed AGPL-3.0-only or commercial, which the design did not know. A HEIC upload is refused as `wrong_type`. Choices for the founder: (a) no HEIC, the upload page asks for JPEG and an iPhone converts by itself (recommended); (b) `gen2brain/heic` v0.5.0, which holds libheif and libde265 (LGPL-3.0), an older decoder; (c) buy the commercial licence.
+- HEIC is not accepted (D-161): the decoder inside `gen2brain/heic` since v0.6 (the Rust crate `heic` 0.1.6) is AGPL-3.0-only or commercial. The API refuses a declared HEIC type and the worker a HEIC file, both with `heic_not_supported`. Its message exists in four languages; the page that shows it is Task 6.
 - Choices made while building:
   - Photos are scaled by averaging areas, written here: `golang.org/x/image/draw` needs a buffer of about 670 MB for a large photo.
   - A PDF page larger than 3,000 px at 200 dpi is drawn smaller.
   - PDFium gets no filesystem, at most 512 MiB and is stopped when the job's time is up.
   - `media.upload_rejected` also carries `restaurant_id`.
   - No file in `testdata/`: the tests make their files.
+- Not run: the upload from a real iPhone, camera and photo library (with the page of Task 6, founder).

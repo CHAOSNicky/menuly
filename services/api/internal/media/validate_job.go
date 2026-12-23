@@ -112,6 +112,9 @@ func (w *ValidateWorker) inspect(ctx context.Context, a ValidateArgs, data []byt
 	if len(data) > MaxUploadBytes {
 		return found, errTooLarge
 	}
+	if found.detectedType == typeHEIC {
+		return found, errHEIC // not accepted (D-161)
+	}
 	emit := func(no int, page *image.RGBA) error {
 		var buf bytes.Buffer
 		// Go writes no metadata, so none of the file's survives.
