@@ -29,7 +29,8 @@ SELECT m.id, m.user_id, u.email,
        (CASE WHEN m.status = 'invited' THEN coalesce(m.invited_name, u.email::text) ELSE u.full_name END)::text AS full_name,
        ro.key AS role, m.is_owner, m.status, m.version, m.created_at,
        (m.status = 'active' AND u.status = 'active' AND EXISTS (
-          SELECT 1 FROM role_capabilities rc WHERE rc.role_id = m.role_id AND rc.capability = @approve_capability::text))::boolean AS can_approve
+          SELECT 1 FROM member_capabilities rc WHERE rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
+            AND rc.capability = @approve_capability::text))::boolean AS can_approve
 FROM restaurant_memberships m
 JOIN users u ON u.id = m.user_id
 JOIN roles ro ON ro.id = m.role_id
@@ -267,7 +268,7 @@ UPDATE restaurants SET unavailable_default = @unavailable_default, version = ver
 SELECT EXISTS (
   SELECT 1 FROM restaurant_memberships m
   JOIN users u ON u.id = m.user_id
-  JOIN role_capabilities rc ON rc.role_id = m.role_id
+  JOIN member_capabilities rc ON rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
   WHERE m.restaurant_id = @restaurant_id AND m.user_id = @user_id AND m.status = 'active'
     AND u.status = 'active' AND rc.capability = @capability::text
 )::boolean AS approver;
@@ -278,7 +279,7 @@ SELECT EXISTS (
 -- Manager, D-35).
 SELECT DISTINCT m.user_id FROM restaurant_memberships m
 JOIN users u ON u.id = m.user_id
-JOIN role_capabilities rc ON rc.role_id = m.role_id
+JOIN member_capabilities rc ON rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
 WHERE m.restaurant_id = @restaurant_id AND m.status = 'active' AND u.status = 'active'
   AND rc.capability = @capability::text
 ORDER BY m.user_id;
@@ -290,3 +291,17 @@ SELECT id, full_name FROM users WHERE kind = 'internal' AND id = ANY (@ids::uuid
 -- name: RestaurantNames :many
 -- The display names of the restaurants the transaction sees (internal_read).
 SELECT id, display_name FROM restaurants WHERE id = ANY (@ids::uuid[]);
+
+-- name: LockRestaurant :one
+-- The restaurant row, locked first by a change that two people could make at once.
+SELECT id FROM restaurants WHERE id = @id FOR UPDATE;
+
+-- name: RoleSwitchSettings :many
+-- The restaurant's stored switches; a switch without a row has its default.
+SELECT switch_key, is_on FROM restaurant_role_switches WHERE restaurant_id = @restaurant_id;
+
+-- name: SetRoleSwitch :exec
+INSERT INTO restaurant_role_switches (restaurant_id, switch_key, is_on, changed_by, changed_at)
+VALUES (@restaurant_id, @switch_key, @is_on, @changed_by, @changed_at)
+ON CONFLICT (restaurant_id, switch_key)
+DO UPDATE SET is_on = EXCLUDED.is_on, changed_by = EXCLUDED.changed_by, changed_at = EXCLUDED.changed_at;

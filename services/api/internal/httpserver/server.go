@@ -160,6 +160,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	adminTranslationRoutes(routes.Admin, translations)
 	vocabularyRoutes(routes.Admin, translations)
 	adminMemberRoutes(routes.Admin, members)
+	switchRoutes(routes.App, routes.Admin, &tenancy.SwitchHandlers{Switches: &tenancy.Switches{Pool: cfg.Pool}})
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
 	if d.Pools != nil && d.Pools.Public != nil {
@@ -167,6 +168,17 @@ func APIRoutes(d Deps) (Routes, error) {
 		routes.HostCheck = tenancy.NewHostCheck(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
 	}
 	return routes, nil
+}
+
+// switchRoutes declares the role switches (D-115): the Owner's in the
+// restaurant dashboard, a Platform Owner's in the admin dashboard.
+func switchRoutes(app, admin *authz.Routes, h *tenancy.SwitchHandlers) {
+	owner := authz.Rule{Access: authz.Restaurant, Capability: authz.RoleSwitchesManage}
+	app.Handle(http.MethodGet, "/api/restaurants/{rid}/role-switches", owner, http.HandlerFunc(h.List))
+	app.Handle(http.MethodPut, "/api/restaurants/{rid}/role-switches/{key}", owner, http.HandlerFunc(h.Set))
+	platform := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsRoleSwitchesManage}
+	admin.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/role-switches", platform, http.HandlerFunc(h.List))
+	admin.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/role-switches/{key}", platform, http.HandlerFunc(h.Set))
 }
 
 // memberRoutes declares the member endpoints of the restaurant dashboard.

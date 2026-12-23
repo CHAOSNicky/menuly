@@ -29,6 +29,10 @@ tags:
       A restaurant's members, their invitations and the ownership transfer
       (D-41). A restaurant has exactly one Owner; a Manager can neither change
       nor remove the Owner.
+  - name: role-switches
+    description: |
+      The seven switches by which the Owner limits what Managers and Staff may
+      do (D-115). A change takes effect with the member's next request.
   - name: restaurants
     description: |
       Restaurants for the Menuly team (create, kind, assignee, slug, contact
@@ -702,6 +706,176 @@ paths:
           $ref: "#/components/responses/Throttled"
         "503":
           $ref: "#/components/responses/Busy"
+  /api/restaurants/{rid}/role-switches:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getRestaurantRoleSwitches
+      summary: List the role switches
+      description: |
+        The seven switches in a fixed order, each with its setting.
+        `available` is false while nothing that the switch limits is built.
+        Needs `role_switches.manage` (the Owner).
+      tags: [role-switches]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: The switches.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [switches]
+                properties:
+                  switches:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RoleSwitch"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/role-switches/{key}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: key
+        in: path
+        required: true
+        description: The switch, for example `staff.prices`.
+        schema:
+          type: string
+          maxLength: 60
+    put:
+      operationId: putRestaurantRoleSwitch
+      summary: Turn a role switch on or off
+      description: |
+        `from` is the setting the caller saw: a different setting now is a 409
+        `version_conflict`. An unknown switch is a 404. Setting what is already
+        set succeeds without a change. Needs `role_switches.manage` (the Owner).
+      tags: [role-switches]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [is_on, from]
+              properties:
+                is_on:
+                  type: boolean
+                from:
+                  type: boolean
+      responses:
+        "200":
+          description: The switch as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleSwitch"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VersionConflict"
+  /api/admin/restaurants/{rid}/role-switches:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminRestaurantRoleSwitches
+      summary: List the role switches
+      description: |
+        The seven switches in a fixed order, each with its setting.
+        `available` is false while nothing that the switch limits is built.
+        Needs `restaurants.role_switches.manage` (Platform Owner) and a restaurant the user's access mode shows (D-08).
+      tags: [role-switches]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The switches.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [switches]
+                properties:
+                  switches:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RoleSwitch"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/role-switches/{key}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: key
+        in: path
+        required: true
+        description: The switch, for example `staff.prices`.
+        schema:
+          type: string
+          maxLength: 60
+    put:
+      operationId: putAdminRestaurantRoleSwitch
+      summary: Turn a role switch on or off
+      description: |
+        `from` is the setting the caller saw: a different setting now is a 409
+        `version_conflict`. An unknown switch is a 404. Setting what is already
+        set succeeds without a change. Needs `restaurants.role_switches.manage` (Platform Owner) and a restaurant the user's access mode shows (D-08).
+      tags: [role-switches]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [is_on, from]
+              properties:
+                is_on:
+                  type: boolean
+                from:
+                  type: boolean
+      responses:
+        "200":
+          description: The switch as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleSwitch"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/VersionConflict"
   /api/restaurants/{rid}/members:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -4644,7 +4818,7 @@ components:
                     enum: [version_conflict, content_changed, source_changed, english_not_approved, translation_locked,
                       translation_state, translation_open, language_not_menuly, language_not_restaurant, not_own_edit]
     VersionConflict:
-      description: "`version_conflict`: the member, restaurant or contact details changed since they were read."
+      description: "`version_conflict`: the member, restaurant, contact details or role switch changed since they were read."
       content:
         application/problem+json:
           schema:
@@ -5276,6 +5450,21 @@ components:
         expires_at:
           type: string
           format: date-time
+    RoleSwitch:
+      type: object
+      additionalProperties: false
+      required: [key, role, is_on, available]
+      properties:
+        key:
+          type: string
+          enum: [manager.members, manager.details, staff.prices, staff.availability, staff.orders, staff.bills, staff.sales]
+        role:
+          type: string
+          enum: [manager, staff]
+        is_on:
+          type: boolean
+        available:
+          type: boolean
     MemberRoleRequest:
       type: object
       additionalProperties: false

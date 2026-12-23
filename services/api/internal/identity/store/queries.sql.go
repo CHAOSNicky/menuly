@@ -75,7 +75,7 @@ SELECT m.restaurant_id, r.display_name, r.dashboard_access, ro.key AS role,
 FROM restaurant_memberships m
 JOIN restaurants r ON r.id = m.restaurant_id
 JOIN roles ro ON ro.id = m.role_id
-LEFT JOIN role_capabilities rc ON rc.role_id = ro.id
+LEFT JOIN member_capabilities rc ON rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
 WHERE m.user_id = $1 AND m.status = 'active'
 GROUP BY m.restaurant_id, r.display_name, r.dashboard_access, ro.key
 ORDER BY r.display_name, m.restaurant_id
@@ -90,8 +90,8 @@ type ActiveMembershipsRow struct {
 }
 
 // The user's active memberships, read through restaurant_memberships.self_read
-// and restaurants.member_read (app.user_id set), with the role's stored
-// capabilities.
+// and restaurants.member_read (app.user_id set), with the capabilities of the
+// role that the restaurant's switches leave on.
 func (q *Queries) ActiveMemberships(ctx context.Context, userID uuid.UUID) ([]ActiveMembershipsRow, error) {
 	rows, err := q.db.Query(ctx, activeMemberships, userID)
 	if err != nil {

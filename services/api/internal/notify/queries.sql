@@ -26,7 +26,7 @@ WHERE id = @id AND sent_at IS NULL AND token_hash = @token_hash;
 SELECT rr.state, rr.pending_count, rr.locale, r.display_name, u.email, u.status,
        EXISTS (
          SELECT 1 FROM restaurant_memberships m
-         JOIN role_capabilities rc ON rc.role_id = m.role_id
+         JOIN member_capabilities rc ON rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
          WHERE m.restaurant_id = rr.restaurant_id AND m.user_id = u.id
            AND m.status = 'active' AND rc.capability = @capability::text
        )::boolean AS approver
@@ -46,7 +46,7 @@ WHERE rr.restaurant_id = @restaurant_id AND rr.id = @id;
 SELECT v.state, v.item_id, r.display_name, u.email, u.kind, u.status,
        EXISTS (
          SELECT 1 FROM restaurant_memberships m
-         JOIN role_capabilities rc ON rc.role_id = m.role_id
+         JOIN member_capabilities rc ON rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
          WHERE m.restaurant_id = v.restaurant_id AND m.user_id = u.id AND m.status = 'active'
            AND rc.capability = @restaurant_capability::text
        )::boolean AS member,

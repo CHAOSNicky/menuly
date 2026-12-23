@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Done:** the plan is written and approved; Tasks 1 to 2.
+- **Done:** the plan is written and approved; Tasks 1 to 3.
 - **In progress:** Build phase, round A. The founder approved the plan on 2026-12-23 (D-161, D-162).
 - **Questions for the founder:** none.
 - **Traps:** the restaurant row is locked first, before review requests and items; `role_capabilities` is read in several places, all of which must respect the switches (Task 3); a retired capability stays stored for one release (Task 2).
-- **Next action:** Task 3 on Sonnet 5.6, `high` (Tasks 2 to 9 need it).
+- **Next action:** Task 4 on Sonnet 5.6, `high` (Tasks 2 to 9 need it).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax.
 
@@ -189,10 +189,10 @@ func (s *Switches) Set(ctx context.Context, rid, actor uuid.UUID, key string, fr
 
 Migration: `restaurant_role_switches` as doc 05 §3.13, with an extra policy `member_read` (SELECT, `app_tenant`, the condition of `restaurants.member_read`); platform tables `role_switches(key, role_id, default_on)` and `role_switch_capabilities(switch_key, capability)`, written only by `SyncSystemRoles`; view `member_capabilities(restaurant_id, user_id, role_id, capability)` `WITH (security_invoker = true)`: the role's capabilities minus those of a switch that is off, a missing row meaning `default_on`.
 
-- [ ] Tests first: `TestSwitchOffRefusesNextRequest` (each of the four available switches: 200, Owner turns it off, 403 with the same session, on again 200); `TestSwitchReadInUserScope` (the access query, which runs without a restaurant scope, sees the "off" row); `TestSessionEndpointFollowsSwitch`; `TestSwitchDefaultsWithoutRow`; `TestSwitchNeverAffectsOwner`; `TestUnknownSwitchIs404`; `TestConcurrentSwitchChangeConflicts`; `TestRoleSwitchPermissions` (Manager, Staff, Menuly Admin, Support, Photographer refused; Platform Owner allowed); isolation test.
-- [ ] Every read of a **member's** capabilities uses the view: `access.go` `restaurantAccess`, identity `ActiveMemberships`, tenancy `queries.sql` lines 32, 270, 281, notify `queries.sql` lines 29 and 49. Reads of internal roles stay. `TestNoMemberCapabilityBypassesSwitches` greps the SQL and Go sources for `restaurant_memberships` joined to `role_capabilities` outside the view.
-- [ ] Event `restaurant.role_switch_changed` (`switch_key`, `from`, `to`), in the same transaction.
-- [ ] `make migrate`, `make rlscheck`; quick checks.
+- [x] Tests first: `TestSwitchOffRefusesNextRequest` (each of the four available switches: 200, Owner turns it off, 403 with the same session, on again 200); `TestSwitchReadInUserScope` (the access query, which runs without a restaurant scope, sees the "off" row); `TestSessionEndpointFollowsSwitch`; `TestSwitchDefaultsWithoutRow`; `TestSwitchNeverAffectsOwner`; `TestUnknownSwitchIs404`; `TestConcurrentSwitchChangeConflicts`; `TestRoleSwitchPermissions` (Manager, Staff, Menuly Admin, Support, Photographer refused; Platform Owner allowed); isolation test.
+- [x] Every read of a **member's** capabilities uses the view: `access.go` `restaurantAccess`, identity `ActiveMemberships`, tenancy `queries.sql` lines 32, 270, 281, notify `queries.sql` lines 29 and 49. Reads of internal roles stay. `TestNoMemberCapabilityBypassesSwitches` greps the SQL and Go sources for `restaurant_memberships` joined to `role_capabilities` outside the view.
+- [x] Event `restaurant.role_switch_changed` (`switch_key`, `from`, `to`), in the same transaction.
+- [x] `make migrate`, `make rlscheck`; quick checks.
 
 ### Task 4: Change requests and the gate
 

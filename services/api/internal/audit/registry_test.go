@@ -35,6 +35,7 @@ func TestRegisteredEvents(t *testing.T) {
 		"user.invited":                     ClassAudit,
 		"user.invitation_accepted":         ClassAudit,
 		"membership.role_changed":          ClassAudit,
+		"restaurant.role_switch_changed":   ClassAudit,
 		"membership.removed":               ClassAudit,
 		"membership.ownership_transferred": ClassAudit,
 		// T5 Task 13 (doc 09 §4.4)

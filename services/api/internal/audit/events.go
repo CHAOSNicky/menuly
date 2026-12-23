@@ -357,6 +357,21 @@ var definitions = []Definition{
 }`,
 	},
 	{
+		// doc 09 §4.4: the Owner or a Platform Owner turned a role switch off
+		// or on (D-115).
+		Name: "restaurant.role_switch_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["switch_key", "from", "to"],
+  "properties": {
+    "switch_key": {"type": "string", "maxLength": 60},
+    "from": {"type": "boolean"},
+    "to": {"type": "boolean"}
+  }
+}`,
+	},
+	{
 		// doc 09 §4.4: a member was removed; never the Owner (D-41).
 		Name: "membership.removed", Class: ClassAudit, Version: 1,
 		Schema: `{

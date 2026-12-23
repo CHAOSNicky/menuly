@@ -383,6 +383,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/role-switches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the role switches
+         * @description The seven switches in a fixed order, each with its setting.
+         *     `available` is false while nothing that the switch limits is built.
+         *     Needs `role_switches.manage` (the Owner).
+         */
+        get: operations["getRestaurantRoleSwitches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/role-switches/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The switch, for example `staff.prices`. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn a role switch on or off
+         * @description `from` is the setting the caller saw: a different setting now is a 409
+         *     `version_conflict`. An unknown switch is a 404. Setting what is already
+         *     set succeeds without a change. Needs `role_switches.manage` (the Owner).
+         */
+        put: operations["putRestaurantRoleSwitch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/role-switches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the role switches
+         * @description The seven switches in a fixed order, each with its setting.
+         *     `available` is false while nothing that the switch limits is built.
+         *     Needs `restaurants.role_switches.manage` (Platform Owner) and a restaurant the user's access mode shows (D-08).
+         */
+        get: operations["getAdminRestaurantRoleSwitches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/role-switches/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The switch, for example `staff.prices`. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Turn a role switch on or off
+         * @description `from` is the setting the caller saw: a different setting now is a 409
+         *     `version_conflict`. An unknown switch is a 404. Setting what is already
+         *     set succeeds without a change. Needs `restaurants.role_switches.manage` (Platform Owner) and a restaurant the user's access mode shows (D-08).
+         */
+        put: operations["putAdminRestaurantRoleSwitch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/restaurants/{rid}/members": {
         parameters: {
             query?: never;
@@ -3041,6 +3145,14 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
         };
+        RoleSwitch: {
+            /** @enum {string} */
+            key: "manager.members" | "manager.details" | "staff.prices" | "staff.availability" | "staff.orders" | "staff.bills" | "staff.sales";
+            /** @enum {string} */
+            role: "manager" | "staff";
+            is_on: boolean;
+            available: boolean;
+        };
         MemberRoleRequest: {
             role: components["schemas"]["AssignableRole"];
             version: number;
@@ -3945,7 +4057,7 @@ export interface components {
                 };
             };
         };
-        /** @description `version_conflict`: the member, restaurant or contact details changed since they were read. */
+        /** @description `version_conflict`: the member, restaurant, contact details or role switch changed since they were read. */
         VersionConflict: {
             headers: {
                 [name: string]: unknown;
@@ -4744,6 +4856,142 @@ export interface operations {
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Busy"];
+        };
+    };
+    getRestaurantRoleSwitches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The switches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        switches: components["schemas"]["RoleSwitch"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putRestaurantRoleSwitch: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The switch, for example `staff.prices`. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    is_on: boolean;
+                    from: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The switch as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleSwitch"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["VersionConflict"];
+        };
+    };
+    getAdminRestaurantRoleSwitches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The switches. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        switches: components["schemas"]["RoleSwitch"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putAdminRestaurantRoleSwitch: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The switch, for example `staff.prices`. */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    is_on: boolean;
+                    from: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The switch as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoleSwitch"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["VersionConflict"];
         };
     };
     getRestaurantMembers: {

@@ -447,3 +447,21 @@ func TestOwnEditApproveIsPlatformOwnerOnly(t *testing.T) {
 		}
 	}
 }
+
+// D-115: a switch only turns off what its role holds.
+func TestEverySwitchCapabilityIsHeldByItsRole(t *testing.T) {
+	if len(authz.Switches) != 7 {
+		t.Fatalf("%d switches, want the seven of D-115", len(authz.Switches))
+	}
+	for _, s := range authz.Switches {
+		if s.Available != (len(s.Capabilities) > 0) {
+			t.Errorf("%s: available %t with %d capabilities", s.Key, s.Available, len(s.Capabilities))
+		}
+		held := role(t, s.Role).Capabilities
+		for _, c := range s.Capabilities {
+			if !slices.Contains(held, c) {
+				t.Errorf("%s: %s does not hold %s", s.Key, s.Role, c)
+			}
+		}
+	}
+}

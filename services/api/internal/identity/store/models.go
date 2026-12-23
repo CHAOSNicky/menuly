@@ -80,6 +80,13 @@ type InternalRoleAssignment struct {
 	GrantedAt pgtype.Timestamptz
 }
 
+type MemberCapability struct {
+	RestaurantID uuid.UUID
+	UserID       uuid.UUID
+	RoleID       uuid.UUID
+	Capability   string
+}
+
 type Menu struct {
 	ID           uuid.UUID
 	RestaurantID uuid.UUID
@@ -236,6 +243,14 @@ type RestaurantProfile struct {
 	Version      int32
 }
 
+type RestaurantRoleSwitch struct {
+	RestaurantID uuid.UUID
+	SwitchKey    string
+	IsOn         bool
+	ChangedBy    uuid.UUID
+	ChangedAt    pgtype.Timestamptz
+}
+
 type RestaurantSlugHistory struct {
 	RestaurantID uuid.UUID
 	Slug         string
@@ -286,6 +301,17 @@ type Role struct {
 
 type RoleCapability struct {
 	RoleID     uuid.UUID
+	Capability string
+}
+
+type RoleSwitch struct {
+	Key       string
+	RoleID    uuid.UUID
+	DefaultOn bool
+}
+
+type RoleSwitchCapability struct {
+	SwitchKey  string
 	Capability string
 }
 
