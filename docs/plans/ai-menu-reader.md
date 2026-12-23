@@ -35,6 +35,7 @@ Tried with the real account and two made-up menus of one page each (a PNG pictur
   - After an edit, the new AI text is a draft that a person checks; a price change translates nothing.
   - The English draft is made per dish: on a mixed menu, a dish without printed English gets one, because every dish needs an English name.
   - Until Roles and one Save brings the saved languages (`enabled_locales`), only English is ticked at the start; Task 9 then ticks the saved languages.
+- **A language that is not ticked (founder, 2026-12-23):** its printed text is used only to make a missing English name, which a person checks. It is not added to the menu and nothing is translated into it. Descriptions and price labels in it are not sent.
 - **Translating at onboarding (founder, 2026-12-23):** the team may translate English that a person has checked, only into the ticked languages. Nothing goes live before the Owner approves the menu and its translations together. After onboarding D-111 applies. The change to D-111 is recorded by Roles and one Save, not here.
 - **Later (founder, 2026-12-23):** adding a language later and translating one edited dish again are the task Adding a language later, after 10 January. Until then a person types those translations.
 - **File work:** PDF is drawn inside the worker by a library compiled to WebAssembly, so nothing is installed on the server and the release stays as it is. HEIC is not accepted (D-161): the upload page asks for JPEG, and an iPhone converts by itself.
@@ -275,9 +276,9 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
   - A row that gets a draft, or is changed, is `pending` again. A dish is accepted only under an accepted section, so the page shows sections first at both steps.
   - When the number of prices changes, the page sends the labels with them.
   - `translating` and `translation_error` of the import say whether drafts are being made and why they stopped.
-- For Task 9: add only accepted dishes whose section is accepted too; a section can be `pending` again while its dishes stay accepted.
+- For Task 9: add only accepted dishes whose section is accepted too; a section can be `pending` again while its dishes stay accepted. A row can be accepted without English (it was checked as printed), so adding needs an English name, and English for a label that is no standard one; rows without them are named, not added.
 - Choices made while building:
-  - A dish without English gets it from a ticked language if it has one, else from whatever is printed: only the target has to be ticked.
+  - A dish without English gets its English name from a ticked language if it has one, else from whatever is printed (see Design).
   - A rejected row, and the dishes of a rejected section, are not translated.
   - Migration 00021, not yet released, got the three new columns and the right to delete a draft text.
 - Known limit: translating has no daily limit of its own; each call is recorded with its characters.

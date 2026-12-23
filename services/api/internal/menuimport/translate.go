@@ -3,7 +3,9 @@ package menuimport
 // What is to be translated (D-137, D-145): only into the ticked languages,
 // never where a text is already there, and only from texts a person accepted.
 // English is made first, from the printed text, when a dish has none; the
-// other languages come from accepted English.
+// other languages come from accepted English. A language that is not ticked is
+// used for one thing only: to make a missing English name (founder,
+// 2026-12-23).
 
 import (
 	"context"
@@ -91,11 +93,20 @@ func needs(rows []Row, wanted []string) (out []*need, waiting int) {
 			english, ok := have["en"]
 			switch {
 			case !ok:
+				usable := false
 				for _, l := range sources {
-					if t, ok := have[l]; ok && t.State == reviewAccepted {
+					t, ok := have[l]
+					if !ok || (k.field != fieldName && !slices.Contains(wanted, l)) {
+						continue
+					}
+					usable = true
+					if t.State == reviewAccepted {
 						add(l, "en", t.Text, p)
 						break
 					}
+				}
+				if !usable {
+					continue // no English is made, so nothing waits for it
 				}
 			case english.State == reviewAccepted:
 				for _, l := range missing {

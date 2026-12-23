@@ -588,3 +588,27 @@ func TestDiscardWhileTranslating(t *testing.T) {
 		t.Errorf("%d finished runs", n)
 	}
 }
+
+// The founder, 2026-12-23: a language that is not ticked is used only to make
+// a missing English name, which a person checks. Nothing is translated into it.
+func TestUntickedPrintedTextOnlyMakesTheEnglishName(t *testing.T) {
+	c := newCheck(t, []string{"en", "kn"}, dish("6 pcs 40 / 12 pcs 70", map[string]string{"ta": "வடை", "description.ta": "மொறுமொறு"}))
+	c.acceptAll()
+	if e := c.estimate(); e.Waiting != 1 {
+		t.Errorf("waiting %d, want the name only", e.Waiting)
+	}
+	c.translate()
+	want := []string{"en>kn 12 pcs", "en>kn 6 pcs", "en>kn Dosa", "ta>en வடை"}
+	if got := c.translator.sent(); !slices.Equal(got, want) {
+		t.Fatalf("sent %v, want %v", got, want)
+	}
+	r := c.named("வடை")
+	if _, origin := r.text("name", "en"); origin != "ai_draft" || r.ReviewState != "pending" {
+		t.Errorf("English %q, row %s", origin, r.ReviewState)
+	}
+	c.acceptAll()
+	c.translate()
+	if got := c.translator.sent(); !slices.Equal(got, []string{"en>kn en:வடை"}) {
+		t.Errorf("sent %v", got)
+	}
+}
