@@ -5,7 +5,7 @@ import { expectAccessible } from "../lib/a11y";
 import { addApprovedItems, approveEnglish, inOnboarding, setUILocale } from "../lib/db";
 import { ADMIN_ORIGIN, APP_ORIGIN, USERS } from "../lib/env";
 import { expect, test } from "../lib/test";
-import { expectHome, fillLogin, listEveryone, loginInternal } from "../lib/ui";
+import { expectHome, fillLogin, listEveryone, loginInternal, sendMenu } from "../lib/ui";
 
 const ADMIN = "admin@example.test";
 const SEEDED = ["Masala Dosa", "Filter Coffee"];
@@ -72,8 +72,8 @@ async function checkAll(page: Page, names: string[]): Promise<void> {
 }
 
 // During onboarding the team translates the menu's draft English into the picked languages
-// and checks it; the Owner sees the progress.
-test("the team translates and checks during onboarding", async ({ page }) => {
+// and checks it; the Owner approves English and translations together (D-161).
+test("the team translates and the Owner approves once", async ({ page }) => {
   test.setTimeout(120_000);
   inOnboarding("e2e-cafe", ["kn"]);
 
@@ -84,17 +84,36 @@ test("the team translates and checks during onboarding", async ({ page }) => {
   await translate(page, "Kannada", "Masala Dosa", "ಮಸಾಲೆ ದೋಸೆ");
   await translate(page, "Kannada", "Beverages", "ಪಾನೀಯಗಳು");
   await translate(page, "Kannada", "Filter Coffee", "ಫಿಲ್ಟರ್ ಕಾಫಿ");
+  await translate(page, "Kannada", "Chef's Special", "ಇಂದಿನ ವಿಶೇಷ");
   await expectAccessible(page);
-  await checkAll(page, ["Breakfast", "Masala Dosa", "Beverages", "Filter Coffee"]);
+  await checkAll(page, [
+    "Breakfast",
+    "Masala Dosa",
+    "Chef's Special",
+    "Beverages",
+    "Filter Coffee",
+  ]);
   await expectAccessible(page);
 
   await fillLogin(page, APP_ORIGIN, USERS.owner);
   await expectHome(page, "restaurant");
   await openOwnerLanguages(page);
-  await expect(
-    page.getByText(fill(en["languages.count.approved"], { n: "0", total: "4" })).first(),
-  ).toBeVisible();
+  const approved = (n: string) =>
+    page.getByText(fill(en["languages.count.approved"], { n, total: "5" })).first();
+  await expect(approved("0")).toBeVisible();
   await expectAccessible(page);
+
+  await page.goto(`${ADMIN_ORIGIN}/restaurants`);
+  await sendMenu(page);
+
+  await page.goto(`${APP_ORIGIN}/`);
+  await page.getByRole("link", { name: en["dietary.approval_waiting"] }).click();
+  await expect(page.getByText("ಮಸಾಲೆ ದೋಸೆ")).toBeVisible();
+  await expectAccessible(page);
+  await page.getByRole("button", { name: en["menu_approval.approve"] }).click();
+  await expect(page.getByText(en["menu_approval.approved"])).toBeVisible();
+  await openOwnerLanguages(page);
+  await expect(approved("5")).toBeVisible();
 });
 
 // New English from the Owner leaves a checked translation waiting for a new save (D-111).

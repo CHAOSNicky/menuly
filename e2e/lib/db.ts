@@ -19,7 +19,8 @@ export function snapshotSeed(): void {
   psql(`
     CREATE TABLE e2e_seed AS SELECT id, password_hash FROM users;
     CREATE TABLE e2e_seed_restaurants AS
-      SELECT id, slug, kind, assigned_to, tax_display, unavailable_default, version FROM restaurants;
+      SELECT id, slug, kind, assigned_to, tax_display, unavailable_default, version, status,
+             enabled_locales, onboarding_approved_at, onboarding_approved_by FROM restaurants;
     CREATE TABLE e2e_seed_slug_history AS SELECT restaurant_id, slug FROM restaurant_slug_history;
     CREATE TABLE e2e_seed_memberships AS SELECT id FROM restaurant_memberships;
     CREATE TABLE e2e_seed_profiles AS SELECT * FROM restaurant_profiles;
@@ -49,6 +50,10 @@ export function resetState(): void {
     ALTER TABLE review_targets ENABLE TRIGGER USER;
     DELETE FROM review_requests;
     DELETE FROM approvals;
+    DELETE FROM team_changes;
+    DELETE FROM change_requests;
+    DELETE FROM restaurant_role_switches;
+    DELETE FROM river.river_job;
     DELETE FROM translations;
     DELETE FROM restaurant_language_approvers;
     UPDATE vocab_labels l SET label = s.label, reviewed_by = s.reviewed_by, reviewed_at = s.reviewed_at
@@ -91,7 +96,9 @@ export function resetState(): void {
                         WHERE s.restaurant_id = h.restaurant_id AND s.slug = h.slug);
     UPDATE restaurants r SET slug = s.slug, kind = s.kind, assigned_to = s.assigned_to,
         tax_display = s.tax_display, unavailable_default = s.unavailable_default, version = s.version,
-        status = s.status, enabled_locales = s.enabled_locales
+        status = s.status, enabled_locales = s.enabled_locales,
+        onboarding_approved_at = s.onboarding_approved_at,
+        onboarding_approved_by = s.onboarding_approved_by
       FROM e2e_seed_restaurants s WHERE s.id = r.id;
     DELETE FROM restaurants WHERE id NOT IN (SELECT id FROM e2e_seed_restaurants);
     ALTER TABLE restaurants ENABLE TRIGGER USER;
@@ -143,6 +150,15 @@ export function addApprovedItems(count: number): void {
     UPDATE menu_items i SET approved_revision_id = r.id
       FROM menu_item_revisions r, added a
      WHERE r.item_id = i.id AND a.item_id = i.id;
+  `);
+}
+
+// The email about the team's changes waits for the end of its ten minutes. A journey does not:
+// the job is due now.
+export function teamChangeEmailDue(): void {
+  psql(`
+    UPDATE river.river_job SET scheduled_at = now()
+     WHERE kind = 'notify.team_changes_email' AND state = 'scheduled';
   `);
 }
 
