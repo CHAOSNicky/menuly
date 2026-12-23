@@ -214,14 +214,6 @@ var retiredAndHolders = map[authz.Capability][]string{
 	authz.PhotosSourceView:              {"owner", "manager", "staff"},
 }
 
-// routesRemovedLater still use a retired capability until their handlers go in
-// Task 8 of Roles and one Save.
-var routesRemovedLater = []string{
-	"POST /api/admin/restaurants/{rid}/review-requests/{id}/external-approvals",
-	"POST /api/admin/restaurants/{rid}/translations/{locale}/approve",
-	"POST /api/admin/restaurants/{rid}/translations/{locale}/approve-own",
-}
-
 func TestRetiredCapabilityHasNoRowAndNoRoute(t *testing.T) {
 	retired := map[authz.Capability]bool{}
 	for _, c := range authz.All() {
@@ -250,10 +242,9 @@ func TestRetiredCapabilityHasNoRowAndNoRoute(t *testing.T) {
 			}
 		}
 	}
-	slices.Sort(used)
-	want := slices.Sorted(slices.Values(routesRemovedLater))
-	if !slices.Equal(used, want) {
-		t.Fatalf("routes on a retired capability = %v, want %v", used, want)
+	if len(used) != 0 {
+		slices.Sort(used)
+		t.Fatalf("routes on a retired capability = %v, want none", used)
 	}
 }
 

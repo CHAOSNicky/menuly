@@ -85,15 +85,14 @@ type Sent struct {
 
 // Send moves checked translations of locale to awaiting approval. One that is
 // not checked is a validation error on translation_ids[i]; one of another
-// restaurant or language, or of a label that went out of use, is not found. The
-// caller holds LockApprover.
+// restaurant or language, or of a label that went out of use, is not found.
 func Send(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string, list []uuid.UUID, now time.Time) (map[uuid.UUID]Sent, error) {
 	q := store.New(tx)
 	seen := make([]Seen, len(list))
 	for i, id := range list {
 		seen[i] = Seen{ID: id}
 	}
-	b, err := lockBatch(ctx, q, rid, locale, seen, withUse)
+	b, err := lockBatch(ctx, tx, rid, locale, seen, withUse)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +128,7 @@ func Lock(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string, list []u
 	for i, id := range list {
 		seen[i] = Seen{ID: id}
 	}
-	_, err := lockBatch(ctx, store.New(tx), rid, locale, seen, withEnglish)
+	_, err := lockBatch(ctx, tx, rid, locale, seen, withEnglish)
 	return err
 }
 
@@ -150,7 +149,7 @@ func waiting(ctx context.Context, q *store.Queries, rid, id uuid.UUID, sha [32]b
 	return row, nil
 }
 
-// Approve approves a waiting translation that was written for the current
+// Approve approves a waiting translation that was written for the approved
 // English. The caller holds Lock.
 func Approve(ctx context.Context, tx pgx.Tx, rid uuid.UUID, in ApproveInput, now time.Time) (uuid.UUID, error) {
 	q := store.New(tx)
@@ -168,7 +167,7 @@ func Approve(ctx context.Context, tx pgx.Tx, rid uuid.UUID, in ApproveInput, now
 	default:
 		labels = []string{row.LabelText.String}
 	}
-	sources, err := readSources(ctx, q, rid, items, categories, labels, false)
+	sources, err := readSources(ctx, q, rid, items, categories, labels, false, false)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -205,6 +204,27 @@ func Reopen(ctx context.Context, tx pgx.Tx, rid uuid.UUID, list []uuid.UUID, now
 			continue
 		}
 		if err := move(ctx, tx, row, StateChecked, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SourceEdited records, in the transaction that saves the team's draft of a
+// dish's English while the menu is being prepared, that the English is now
+// source: a checked translation written for other words is a draft again. An
+// approved one stays as it is, since what is live did not change (D-161).
+func SourceEdited(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, source [32]byte, now time.Time) error {
+	q := store.New(tx)
+	rows, err := q.CheckedOfOtherSource(ctx, store.CheckedOfOtherSourceParams{RestaurantID: rid, ItemID: item, SourceSha256: source[:]})
+	if err != nil {
+		return fmt.Errorf("load the translations of the edited English: %w", err)
+	}
+	for _, row := range rows {
+		if err := q.ReturnTranslationToDraft(ctx, store.ReturnTranslationToDraftParams{RestaurantID: rid, ID: row.ID, Now: stamp(now)}); err != nil {
+			return fmt.Errorf("return the translation to draft: %w", err)
+		}
+		if err := record(ctx, tx, "translation.state_changed", row, row.State, StateDraft); err != nil {
 			return err
 		}
 	}
@@ -255,7 +275,7 @@ func Proposals(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string, wan
 			labels = append(labels, r.LabelText.String)
 		}
 	}
-	sources, err := readSources(ctx, q, rid, items, categories, labels, false)
+	sources, err := readSources(ctx, q, rid, items, categories, labels, false, false)
 	if err != nil {
 		return nil, err
 	}

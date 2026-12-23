@@ -39,24 +39,12 @@ export function approvalsApi(client: ApiClient, api: ReviewApiKind, rid: string)
           body: { decisions },
         }),
       ),
-    // The team only: translations approved outside the app (D-110).
-    externalApproval: async (
-      id: string,
-      body: components["schemas"]["ExternalTranslationsRequest"],
-    ) =>
-      outcome(
-        await client.POST("/api/admin/restaurants/{rid}/review-requests/{id}/external-approvals", {
-          params: { path: { rid, id } },
-          body,
-        }),
-      ),
   };
 }
 
 export type TranslationLocale = components["schemas"]["Language"]["locale"];
-export type LanguageApprover = components["schemas"]["Language"]["approver"];
 
-// The language selection of one restaurant (D-51).
+// The languages of one restaurant.
 export function languagesApi(client: ApiClient, api: ReviewApiKind, rid: string) {
   const admin = api === "admin";
   return {
@@ -66,18 +54,6 @@ export function languagesApi(client: ApiClient, api: ReviewApiKind, rid: string)
         admin
           ? await client.GET("/api/admin/restaurants/{rid}/languages", params)
           : await client.GET("/api/restaurants/{rid}/languages", params),
-      );
-    },
-    setApprover: async (
-      locale: TranslationLocale,
-      approver: LanguageApprover,
-      from: LanguageApprover,
-    ) => {
-      const params = { params: { path: { rid, locale } }, body: { approver, from } };
-      return outcome(
-        admin
-          ? await client.PUT("/api/admin/restaurants/{rid}/languages/{locale}/approver", params)
-          : await client.PUT("/api/restaurants/{rid}/languages/{locale}/approver", params),
       );
     },
   };

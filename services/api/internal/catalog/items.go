@@ -16,6 +16,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
+	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
 
 var errItemNotFound = apperr.New(apperr.NotFound, "not_found", "No such item.")
@@ -138,7 +139,7 @@ func (s *Service) CreateItem(ctx context.Context, rid uuid.UUID, a Actor, in Ite
 		if err != nil {
 			return err
 		}
-		if _, err := s.finish(actx, tx, p, rid, a, &d, nil, nil, in.Confirmation); err != nil {
+		if _, err := s.finish(actx, tx, p, rid, row.ID, a, &d, nil, nil, in.Confirmation); err != nil {
 			return err
 		}
 		name := d.Content.NameEN
@@ -474,7 +475,7 @@ func (s *Service) saveInTx(ctx context.Context, tx pgx.Tx, p teamchange.Pass, ri
 	if err != nil {
 		return none, err
 	}
-	event, err := s.finish(actx, tx, p, rid, a, &d, prior, conf, in.Confirmation)
+	event, err := s.finish(actx, tx, p, rid, iid, a, &d, prior, conf, in.Confirmation)
 	if err != nil || event == uuid.Nil {
 		return d, err
 	}
@@ -491,7 +492,7 @@ func (s *Service) inApp(a Actor) *content.Confirmation {
 // restaurant, menuly_on_request for the team. prior and conf are the version
 // that was edited and its confirmation. It returns the approval's event, nil
 // when the draft stays a draft. d takes the new state and confirmation.
-func (s *Service) finish(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid uuid.UUID, a Actor, d *content.Draft,
+func (s *Service) finish(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid, item uuid.UUID, a Actor, d *content.Draft,
 	prior *content.ItemContent, conf *content.Confirmation, in Confirmation) (uuid.UUID, error) {
 	next := content.Carry(prior, conf, d.Content)
 	record := false
@@ -504,7 +505,10 @@ func (s *Service) finish(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid 
 	}
 	d.Confirmation = next
 	if a.Internal && !p.Ended {
-		return uuid.Nil, nil
+		// The team's draft is now the English its translations are written for.
+		english := translation.Text{Name: d.Content.NameEN, Description: d.Content.DescriptionEN, Ingredients: d.Content.IngredientsEN,
+			Portion: d.Content.PortionEN}
+		return uuid.Nil, translation.SourceEdited(ctx, tx, rid, item, translation.SourceHash(english), s.now())
 	}
 	input := content.ApproveInput{Revision: d.ID, SHA256: d.SHA256,
 		Approver: content.Approver{UserID: a.UserID, Internal: a.Internal, HasDietary: in.MayConfirm},

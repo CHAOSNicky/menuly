@@ -39,8 +39,6 @@ export const review: Record<keyof typeof english, string> = {
   "review.translation.english": "ಇಂಗ್ಲಿಷ್",
   "review.decision.replaced": "ಬದಲಾಯಿಸಲಾಗಿದೆ: ಈ ಐಟಂನ ಹೊಸ ಆವೃತ್ತಿಯನ್ನು ಉಳಿಸಲಾಗಿದೆ, ಇದಕ್ಕೆ ನಿರ್ಧಾರ ಬೇಕಿಲ್ಲ.",
   "review.decision.source_changed": "ಇಂಗ್ಲಿಷ್ ಬದಲಾಗಿದೆ; ಹೊಸ ಅನುವಾದವನ್ನು ಕಳುಹಿಸಲಾಗುತ್ತದೆ.",
-  "review.external": "ರೆಸ್ಟೋರೆಂಟ್‌ನ ಅನುಮೋದನೆಯನ್ನು ದಾಖಲಿಸಿ",
-  "review.external.done": "ಅನುಮೋದನೆಯನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ.",
   "review.error.own_edit":
     "ಈ ಅನುವಾದಗಳಲ್ಲಿ ಒಂದನ್ನು ನೀವು ಬರೆದಿದ್ದೀರಿ, ಆದ್ದರಿಂದ ಬೇರೆಯವರು ಅನುಮೋದಿಸಬೇಕು ಅಥವಾ ದಾಖಲಿಸಬೇಕು.",
   "review.approve_item": "ಅನುಮೋದಿಸಿ: {name}",

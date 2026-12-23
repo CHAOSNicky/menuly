@@ -11,10 +11,6 @@ export async function getQueue(client: ApiClient, assignee: AssigneeFilter, stat
   );
 }
 
-export async function getReviewAssignees(client: ApiClient) {
-  return outcome(await client.GET("/api/admin/review-assignees"));
-}
-
 export async function cancelReview(client: ApiClient, rid: string, id: string, version: number) {
   return outcome(
     await client.POST("/api/admin/restaurants/{rid}/review-requests/{id}/cancel", {

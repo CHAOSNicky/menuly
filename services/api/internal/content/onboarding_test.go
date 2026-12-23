@@ -20,6 +20,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
 
@@ -212,12 +213,12 @@ func (o *obFx) translate(locale string, s translation.Subject, name string, chec
 		if err != nil {
 			return err
 		}
-		out, err = translation.Save(ctx, tx, o.a, o.apFx.admin, translation.SaveInput{Locale: locale, Subject: s, SourceSHA256: hash,
+		out, err = translation.Save(ctx, tx, o.a, teamchange.Actor{UserID: o.apFx.admin, Internal: true, HoldsDraft: true}, translation.SaveInput{Locale: locale, Subject: s, SourceSHA256: hash,
 			Text: translation.Text{Name: name}}, time.Now())
 		if err != nil || !check {
 			return err
 		}
-		return translation.Check(ctx, tx, o.a, o.apFx.admin, locale, []translation.Seen{{ID: out.ID, SHA256: out.ContentSHA256}}, time.Now())
+		return translation.Check(ctx, tx, o.a, teamchange.Actor{UserID: o.apFx.admin, Internal: true, HoldsDraft: true}, locale, []translation.Seen{{ID: out.ID, SHA256: out.ContentSHA256}}, time.Now())
 	})
 	if err != nil {
 		o.t.Fatalf("translate %s %+v: %v", locale, s, err)
@@ -241,7 +242,7 @@ func categorySubject(id uuid.UUID) translation.Subject {
 
 func TestSendTakesWholeMenu(t *testing.T) {
 	o := newOb(t)
-	o.languages("{en,kn}")
+	o.languages("{en,kn,hi}")
 	fresh := o.dish(o.admin, obContent("Idli"))
 	edited := o.dish(o.owner, obContent("Vada"))
 	hxExpect(t, "team edit", o.teamSave(edited, obContent("Medu Vada")), http.StatusOK, "")
@@ -254,6 +255,7 @@ func TestSendTakesWholeMenu(t *testing.T) {
 	categoryKN := o.translate("kn", categorySubject(o.catOf[o.a]), trText["kn"], true)
 	dishKN := o.translate("kn", itemSubject(kept), trText["kn"], true)
 	notPicked := o.translate("hi", itemSubject(kept), trText["hi"], true)
+	o.languages("{en,kn}") // a language switched off keeps its translations
 
 	sent := o.sendMenu()
 	if sent["kind"] != "onboarding" || sent["state"] != "sent_to_owner" || sent["unchecked_translations"] != float64(0) {

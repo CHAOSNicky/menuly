@@ -932,16 +932,15 @@ var definitions = []Definition{
 }`,
 	},
 	{
-		// doc 09 §4.9: who approves a language changed (D-51, D-112).
-		Name: "restaurant.language_approver_changed", Class: ClassAudit, Version: 1,
+		// doc 09 §4.9: the languages the menu shows changed (D-120).
+		Name: "restaurant.languages_changed", Class: ClassAudit, Version: 1,
 		Schema: `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["locale", "from", "to"],
+  "required": ["from", "to"],
   "properties": {
-    "locale": {"enum": ["kn", "hi", "ta"]},
-    "from": {"enum": ["restaurant", "menuly_team"]},
-    "to": {"enum": ["restaurant", "menuly_team"]}
+    "from": {"type": "array", "items": {"enum": ["en", "kn", "hi", "ta"]}},
+    "to": {"type": "array", "items": {"enum": ["en", "kn", "hi", "ta"]}}
   }
 }`,
 	},

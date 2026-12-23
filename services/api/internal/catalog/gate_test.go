@@ -6,6 +6,7 @@ package catalog_test
 
 import (
 	"context"
+	"encoding/hex"
 	"maps"
 	"net/http"
 	"slices"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
+	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
 
 // gatedRoute is an admin route that changes the menu: the kind of change the
@@ -74,6 +76,29 @@ func at(tail string, id ...uuid.UUID) string {
 func gatedRoutes(menu uuid.UUID) map[string]gatedRoute {
 	const rid = "/api/admin/restaurants/{rid}"
 	return map[string]gatedRoute{
+		"PUT " + rid + "/languages": {"languages", http.StatusOK, func(e *env) (string, any) {
+			from, to := []string{"en"}, []string{"en", "kn"}
+			if e.count(`SELECT count(*) FROM restaurants WHERE id = $1 AND 'kn' = ANY (enabled_locales)`, restA) == 1 {
+				from, to = to, from
+			}
+			return at("/languages"), map[string]any{"from": from, "enabled": to}
+		}},
+		"PUT " + rid + "/translations/{locale}": {"translation", http.StatusOK, func(e *env) (string, any) {
+			cid := e.category(menu)
+			e.pickKannada()
+			source := translation.SourceHash(translation.Text{Name: "Section"})
+			return at("/translations/kn"), map[string]any{"subject_type": "category_name", "subject_id": cid,
+				"source_sha256": hex.EncodeToString(source[:]), "version": 0, "name": "ವಿಭಾಗ", "description": "", "portion": "", "ingredients": []string{}}
+		}},
+		"POST " + rid + "/translations/{locale}/check": {"translation", http.StatusNoContent, func(e *env) (string, any) {
+			id, content, _ := e.categoryTranslation(menu, translation.StateDraft)
+			return at("/translations/kn/check"), map[string]any{"translations": []any{map[string]any{"id": id, "content_sha256": content}}}
+		}},
+		"POST " + rid + "/translations/{locale}/confirm": {"translation", http.StatusNoContent, func(e *env) (string, any) {
+			id, content, source := e.categoryTranslation(menu, translation.StateOutdated)
+			return at("/translations/kn/confirm"), map[string]any{"translations": []any{
+				map[string]any{"id": id, "content_sha256": content, "source_sha256": source}}}
+		}},
 		"POST " + rid + "/categories": {"structure", http.StatusCreated, func(*env) (string, any) {
 			return at("/categories"), map[string]any{"name": "Desserts"}
 		}},
@@ -146,9 +171,36 @@ func gatedRoutes(menu uuid.UUID) map[string]gatedRoute {
 	}
 }
 
+func (e *env) pickKannada() {
+	e.t.Helper()
+	e.exec(`UPDATE restaurants SET enabled_locales = array_append(enabled_locales, 'kn') WHERE id = $1 AND NOT 'kn' = ANY (enabled_locales)`, restA)
+}
+
+// categoryTranslation adds a Kannada translation of a new category's name in
+// state, an outdated one written for an earlier name. It returns the row and
+// the hashes a person sees: of its text and of the current English.
+func (e *env) categoryTranslation(menu uuid.UUID, state string) (id uuid.UUID, content, source string) {
+	e.t.Helper()
+	cid := e.category(menu)
+	e.pickKannada()
+	current := translation.SourceHash(translation.Text{Name: "Section"})
+	written := current
+	if state == translation.StateOutdated {
+		written = translation.SourceHash(translation.Text{Name: "Earlier"})
+	}
+	text := translation.Text{Name: "ವಿಭಾಗ"}
+	hash := translation.ContentHash("kn", translation.SubjectCategory, written, text)
+	id, by := uuid.New(), e.user("internal")
+	e.exec(`INSERT INTO translations (id, restaurant_id, locale, subject_type, category_id, source_sha256, name, origin, content_sha256,
+		state, created_by, editors, checked_by, checked_at)
+		VALUES ($1, $2, 'kn', 'category_name', $3, $4, $5, 'human', $6, $7, $8, ARRAY[$8]::uuid[],
+		CASE WHEN $7 <> 'draft' THEN $8::uuid END, CASE WHEN $7 <> 'draft' THEN now() END)`,
+		id, restA, cid, written[:], text.Name, hash[:], state, by)
+	return id, hex.EncodeToString(hash[:]), hex.EncodeToString(current[:])
+}
+
 // ungatedRoutes are the unsafe routes of a restaurant that need no request,
-// each with the reason. "until Task N" is removed or gated by that task of the
-// plan roles-and-one-save.
+// each with the reason.
 var ungatedRoutes = map[string]string{
 	"POST /api/admin/restaurants/{rid}/members":                           "members are not the menu (design note 8)",
 	"PATCH /api/admin/restaurants/{rid}/members/{mid}":                    "members are not the menu",
@@ -166,16 +218,7 @@ var ungatedRoutes = map[string]string{
 	"POST /api/admin/restaurants/{rid}/onboarding-approvals/{id}/cancel":  "takes the menu back; changes nothing approved",
 	"PUT /api/admin/restaurants/{rid}/onboarding-approvals/{id}/assignee": "who follows up is not the menu",
 
-	"POST /api/admin/restaurants/{rid}/review-requests/{id}/external-approvals": "until Task 8",
-
-	"PUT /api/admin/restaurants/{rid}/languages/{locale}/approver":            "until Task 8",
-	"POST /api/admin/restaurants/{rid}/translations/{locale}/review-requests": "until Task 8",
-	"PUT /api/admin/restaurants/{rid}/translations/{locale}":                  "until Task 8",
-	"POST /api/admin/restaurants/{rid}/translations/{locale}/check":           "until Task 8",
-	"POST /api/admin/restaurants/{rid}/translations/{locale}/approve":         "until Task 8",
-	"POST /api/admin/restaurants/{rid}/translations/{locale}/discard":         "until Task 8",
-	"POST /api/admin/restaurants/{rid}/translations/{locale}/approve-own":     "until Task 8",
-	"POST /api/admin/restaurants/{rid}/translations/{locale}/confirm":         "until Task 8",
+	"POST /api/admin/restaurants/{rid}/translations/{locale}/discard": "drops an unsent translation; changes nothing the menu shows",
 }
 
 func (e *env) endOnboarding(rest uuid.UUID) {
@@ -208,6 +251,7 @@ func (e *env) menuState() string {
   (SELECT string_agg(to_jsonb(t)::text, ',' ORDER BY t.id) FROM menu_item_price_entries t WHERE restaurant_id = $1),
   (SELECT string_agg(to_jsonb(t)::text, ',' ORDER BY t.id) FROM menu_item_revisions t WHERE restaurant_id = $1),
   (SELECT to_jsonb(t)::text FROM restaurants t WHERE id = $1),
+  (SELECT string_agg(to_jsonb(t)::text, ',' ORDER BY t.id) FROM translations t WHERE restaurant_id = $1),
   (SELECT count(*)::text FROM team_changes WHERE restaurant_id = $1))`, restA).Scan(&out)
 	if err != nil {
 		e.t.Fatal(err)

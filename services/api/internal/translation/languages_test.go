@@ -1,7 +1,7 @@
 package translation_test
 
-// Tests of the language selection (D-51, D-112): the approver of each language,
-// the progress counts and the four routes. They run against
+// Tests of the menu languages (D-120): the selection, the progress counts and
+// the four routes. They run against
 // MENULY_TEST_DATABASE_URL and are skipped without it; every response is
 // checked against openapi.yaml.
 
@@ -12,6 +12,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +28,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/logging"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
 	"github.com/chaosnicky/menuly/services/api/migrations"
 )
@@ -41,10 +43,13 @@ func (f *migFx) acting(rid uuid.UUID, fn func(ctx context.Context, tx pgx.Tx) er
 	return db.InRestaurantTx(ctx, f.d.Pools.Tenant, db.Scope{RestaurantID: rid, UserID: f.owner}, func(tx pgx.Tx) error { return fn(ctx, tx) })
 }
 
-func (f *migFx) setApprover(rid uuid.UUID, locale, from, to string) error {
-	return f.acting(rid, func(ctx context.Context, tx pgx.Tx) error {
-		return translation.SetApprover(ctx, tx, rid, f.owner, locale, from, to, now)
+func (f *migFx) setEnabled(rid uuid.UUID, from, to []string) (changed bool, err error) {
+	err = f.acting(rid, func(ctx context.Context, tx pgx.Tx) error {
+		event, err := translation.SetEnabled(ctx, tx, rid, from, to)
+		changed = event != uuid.Nil
+		return err
 	})
+	return changed, err
 }
 
 func (f *migFx) languages(rid uuid.UUID) []translation.Language {
@@ -60,18 +65,18 @@ func (f *migFx) languages(rid uuid.UUID) []translation.Language {
 	return out
 }
 
-// approverEvents are the payloads of the recorded changes of the selection.
-func (f *migFx) approverEvents(rid uuid.UUID) []map[string]string {
+// languageEvents are the payloads of the recorded changes of the menu languages.
+func (f *migFx) languageEvents(rid uuid.UUID) []map[string][]string {
 	f.t.Helper()
 	rows, err := f.d.Admin.Query(context.Background(),
-		`SELECT payload FROM audit_logs WHERE restaurant_id = $1 AND event_name = 'restaurant.language_approver_changed' ORDER BY id`, rid)
+		`SELECT payload FROM audit_logs WHERE restaurant_id = $1 AND event_name = 'restaurant.languages_changed' ORDER BY id`, rid)
 	if err != nil {
 		f.t.Fatal(err)
 	}
 	defer rows.Close()
-	var out []map[string]string
+	var out []map[string][]string
 	for rows.Next() {
-		var p map[string]string
+		var p map[string][]string
 		if err := rows.Scan(&p); err != nil {
 			f.t.Fatal(err)
 		}
@@ -83,77 +88,61 @@ func (f *migFx) approverEvents(rid uuid.UUID) []map[string]string {
 	return out
 }
 
-func TestDefaultIsMenuly(t *testing.T) {
+func TestEnabledLocales(t *testing.T) {
 	f := newMigFx(t)
-	got := f.languages(f.a)
-	if len(got) != 3 {
-		t.Fatalf("%d languages", len(got))
-	}
+	f.pick(f.a, "en")
+	// The fixture has one category and one item with approved English.
 	for i, locale := range []string{"kn", "hi", "ta"} {
-		// The fixture has one category and one item with approved English.
-		want := translation.Language{Locale: locale, Approver: translation.ApproverMenuly, Total: 2, Missing: 2}
-		if got[i] != want {
-			t.Errorf("%+v, want %+v", got[i], want)
+		want := translation.Language{Locale: locale, Total: 2, Missing: 2}
+		if got := f.languages(f.a); len(got) != 3 || got[i] != want {
+			t.Errorf("%+v, want %+v", got, want)
 		}
 	}
-}
 
-func TestSetApproverAudited(t *testing.T) {
-	f := newMigFx(t)
-	if err := f.setApprover(f.a, "kn", translation.ApproverMenuly, translation.ApproverRestaurant); err != nil {
-		t.Fatal(err)
+	if changed, err := f.setEnabled(f.a, []string{"en"}, []string{"kn", "en"}); err != nil || !changed {
+		t.Fatalf("pick Kannada: changed %t, %v", changed, err)
 	}
-	// Setting the same value again changes and records nothing.
-	if err := f.setApprover(f.a, "kn", translation.ApproverRestaurant, translation.ApproverRestaurant); err != nil {
-		t.Fatal(err)
+	if got := f.languages(f.a); !got[0].Enabled || got[1].Enabled || got[2].Enabled {
+		t.Errorf("enabled %+v", got)
 	}
-	if got := f.languages(f.a); got[0].Approver != translation.ApproverRestaurant || got[1].Approver != translation.ApproverMenuly {
-		t.Errorf("approvers %s, %s", got[0].Approver, got[1].Approver)
+	// The same selection again changes and records nothing.
+	if changed, err := f.setEnabled(f.a, []string{"en", "kn"}, []string{"en", "kn"}); err != nil || changed {
+		t.Errorf("same selection: changed %t, %v", changed, err)
 	}
-	events := f.approverEvents(f.a)
-	if len(events) != 1 || events[0]["locale"] != "kn" || events[0]["from"] != "menuly_team" || events[0]["to"] != "restaurant" {
-		t.Errorf("events %v", events)
+	for name, c := range map[string]struct {
+		to   []string
+		code string
+	}{
+		"English removed": {[]string{"kn"}, "english_required"},
+		"unknown code":    {[]string{"en", "fr"}, "invalid"},
+		"a code twice":    {[]string{"en", "kn", "kn"}, "invalid"},
+		"nothing":         {nil, "english_required"},
+	} {
+		_, err := f.setEnabled(f.a, []string{"en", "kn"}, c.to)
+		wantFields(t, name, err, map[string]string{"enabled": c.code})
 	}
-	// And back.
-	if err := f.setApprover(f.a, "kn", translation.ApproverRestaurant, translation.ApproverMenuly); err != nil {
-		t.Fatal(err)
-	}
-	if events := f.approverEvents(f.a); len(events) != 2 || events[1]["to"] != "menuly_team" {
-		t.Errorf("events %v", events)
-	}
-}
-
-func TestSetApproverStaleConflicts(t *testing.T) {
-	f := newMigFx(t)
-	err := f.setApprover(f.a, "kn", translation.ApproverRestaurant, translation.ApproverMenuly)
+	_, err := f.setEnabled(f.a, []string{"en"}, []string{"en", "hi"})
 	if !errors.Is(err, translation.ErrVersionConflict) {
 		t.Errorf("a stale from: %v", err)
 	}
-	if events := f.approverEvents(f.a); len(events) != 0 {
+	events := f.languageEvents(f.a)
+	if len(events) != 1 || !slices.Equal(events[0]["from"], []string{"en"}) || !slices.Equal(events[0]["to"], []string{"en", "kn"}) {
 		t.Errorf("events %v", events)
 	}
 }
 
-// While a transaction holds the selection, it cannot be changed.
-func TestLockApproverHoldsTheSelection(t *testing.T) {
+func TestLanguageOffKeepsTranslations(t *testing.T) {
 	f := newMigFx(t)
-	if err := f.setApprover(f.a, "hi", translation.ApproverMenuly, translation.ApproverRestaurant); err != nil {
+	draft := f.draft(f.a, f.staff, categorySub(f.cat[f.a]), nil, mealKN)
+	if _, err := f.setEnabled(f.a, []string{"en", "kn", "hi", "ta"}, []string{"en"}); err != nil {
 		t.Fatal(err)
 	}
-	err := f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
-		kind, err := translation.LockApprover(ctx, tx, f.a, "hi")
-		if err != nil {
-			return err
-		}
-		if kind != translation.ApproverRestaurant {
-			t.Errorf("approver %s", kind)
-		}
-		_, err = f.d.Admin.Exec(ctx, `SELECT id FROM restaurants WHERE id = $1 FOR UPDATE NOWAIT`, f.a)
-		wantErr(t, "a change of the selection", err, "55P03")
-		return nil
-	})
-	if err != nil {
+	f.wantState("the draft of a language switched off", draft.ID, translation.StateDraft)
+	if _, err := f.setEnabled(f.a, []string{"en"}, []string{"en", "kn"}); err != nil {
 		t.Fatal(err)
+	}
+	if got := f.languages(f.a)[0]; !got.Enabled || got.Total-got.Missing != 1 {
+		t.Errorf("kn %+v, want its translation back", got)
 	}
 }
 
@@ -226,11 +215,11 @@ func TestLanguageCounts(t *testing.T) {
 	f.exec(`UPDATE menu_categories SET archived_at = now() WHERE id = $1`, goneCat)
 
 	got := f.languages(rid)
-	want := translation.Language{Locale: "kn", Approver: translation.ApproverMenuly, Total: 6, Approved: 2, Outdated: 2, Waiting: 1, Missing: 1}
+	want := translation.Language{Locale: "kn", Enabled: true, Total: 6, Approved: 2, Outdated: 2, Waiting: 1, Missing: 1}
 	if got[0] != want {
 		t.Errorf("kn %+v, want %+v", got[0], want)
 	}
-	want = translation.Language{Locale: "hi", Approver: translation.ApproverMenuly, Total: 6, Missing: 6}
+	want = translation.Language{Locale: "hi", Enabled: true, Total: 6, Missing: 6}
 	if got[1] != want {
 		t.Errorf("hi %+v, want %+v", got[1], want)
 	}
@@ -289,6 +278,7 @@ func newLhx(t *testing.T) *lhx {
 type client struct {
 	app       identity.App
 	raw, csrf string
+	request   string // the change request named on the calls
 }
 
 func (x *lhx) client(user uuid.UUID, app identity.App) client {
@@ -337,6 +327,9 @@ func (x *lhx) send(c client, method, path string, body any) *httptest.ResponseRe
 	req.Header.Set("Cookie", identity.CookieName(c.app)+"="+c.raw)
 	req.Header.Set("Origin", "https://"+req.Host)
 	req.Header.Set("X-Menuly-CSRF", c.csrf)
+	if c.request != "" {
+		req.Header.Set(teamchange.RequestHeader, c.request)
+	}
 	rec := httptest.NewRecorder()
 	x.h.ServeHTTP(rec, req)
 	openapitest.Check(x.t, req, rec)
@@ -359,22 +352,34 @@ func adminPath(rid uuid.UUID, tail string) string {
 	return "/api/admin/restaurants/" + rid.String() + tail
 }
 
-func approverBody(approver, from string) map[string]any {
-	return map[string]any{"approver": approver, "from": from}
+func idOf(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	var out struct {
+		ID uuid.UUID `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out.ID == uuid.Nil {
+		t.Fatalf("no id in %s (%v)", rec.Body.String(), err)
+	}
+	return out.ID.String()
+}
+
+func languagesBody(from []string, enabled ...string) map[string]any {
+	return map[string]any{"from": from, "enabled": enabled}
 }
 
 func TestLanguageRoutesPermissionMatrix(t *testing.T) {
 	x := newLhx(t)
-	same := approverBody("menuly_team", "menuly_team") // changes nothing, so every holder gets 200
+	all := []string{"en", "kn", "hi", "ta"}
+	same := languagesBody(all, all...) // changes nothing, so every holder gets 200
 	routes := []struct {
 		name, method, path string
 		body               any
 		want               map[string]int
 	}{
 		{"app list", http.MethodGet, appPath(x.a, "/languages"), nil, map[string]int{"owner": 200, "manager": 200, "staff": 403}},
-		{"app select", http.MethodPut, appPath(x.a, "/languages/kn/approver"), same, map[string]int{"owner": 200, "manager": 200, "staff": 403}},
+		{"app select", http.MethodPut, appPath(x.a, "/languages"), same, map[string]int{"owner": 200, "manager": 200, "staff": 403}},
 		{"admin list", http.MethodGet, adminPath(x.a, "/languages"), nil, map[string]int{"platform_owner": 200, "menuly_admin": 200, "support": 200, "photographer": 404}},
-		{"admin select", http.MethodPut, adminPath(x.a, "/languages/kn/approver"), same, map[string]int{"platform_owner": 200, "menuly_admin": 200, "support": 403, "photographer": 404}},
+		{"admin select", http.MethodPut, adminPath(x.a, "/languages"), same, map[string]int{"platform_owner": 200, "menuly_admin": 200, "support": 403, "photographer": 404}},
 	}
 	checked := 0
 	for _, r := range routes {
@@ -391,11 +396,14 @@ func TestLanguageRoutesPermissionMatrix(t *testing.T) {
 
 func TestLanguageSelectionOverHTTP(t *testing.T) {
 	x := newLhx(t)
+	x.pick(x.a, "en")
 	owner := x.as("owner")
-	rec := x.send(owner, http.MethodPut, appPath(x.a, "/languages/ta/approver"), approverBody("restaurant", "menuly_team"))
+	rec := x.send(owner, http.MethodPut, appPath(x.a, "/languages"), languagesBody([]string{"en"}, "en", "ta"))
 	expect(t, "select", rec, http.StatusOK, "")
-	var selected map[string]string
-	if err := json.Unmarshal(rec.Body.Bytes(), &selected); err != nil || selected["locale"] != "ta" || selected["approver"] != "restaurant" {
+	var selected struct {
+		Enabled []string `json:"enabled"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &selected); err != nil || !slices.Equal(selected.Enabled, []string{"en", "ta"}) {
 		t.Errorf("select answers %s", rec.Body.String())
 	}
 	rec = x.send(x.as("menuly_admin"), http.MethodGet, adminPath(x.a, "/languages"), nil)
@@ -403,29 +411,19 @@ func TestLanguageSelectionOverHTTP(t *testing.T) {
 		Languages []translation.Language `json:"languages"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Languages) != 3 ||
-		list.Languages[2] != (translation.Language{Locale: "ta", Approver: "restaurant", Total: 2, Missing: 2}) {
+		list.Languages[2] != (translation.Language{Locale: "ta", Enabled: true, Total: 2, Missing: 2}) {
 		t.Errorf("list %s", rec.Body.String())
 	}
-	if events := x.approverEvents(x.a); len(events) != 1 {
+	if events := x.languageEvents(x.a); len(events) != 1 {
 		t.Errorf("events %v", events)
 	}
 
-	expect(t, "a stale from", x.send(owner, http.MethodPut, appPath(x.a, "/languages/ta/approver"), approverBody("menuly_team", "menuly_team")),
+	expect(t, "a stale from", x.send(owner, http.MethodPut, appPath(x.a, "/languages"), languagesBody([]string{"en"}, "en", "kn")),
 		http.StatusConflict, "version_conflict")
-	expect(t, "English", x.send(owner, http.MethodPut, appPath(x.a, "/languages/en/approver"), approverBody("restaurant", "menuly_team")),
-		http.StatusNotFound, "not_found")
-	for name, body := range map[string]any{"approver": approverBody("nobody", "restaurant"), "from": approverBody("restaurant", "")} {
-		rec := x.send(owner, http.MethodPut, appPath(x.a, "/languages/ta/approver"), body)
-		expect(t, "a wrong "+name, rec, http.StatusUnprocessableEntity, "validation")
-		var p struct {
-			Errors map[string]string `json:"errors"`
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || p.Errors[name] != "invalid" {
-			t.Errorf("a wrong %s: %s", name, rec.Body.String())
-		}
-	}
-	// The refused saves are logged with their field names and codes, never a value.
-	if logs := x.logs.String(); strings.Count(logs, `"event":"edit.validation_failed"`) != 2 || strings.Contains(logs, "nobody") {
+	rec = x.send(owner, http.MethodPut, appPath(x.a, "/languages"), languagesBody([]string{"en", "ta"}, "en", "nobody"))
+	expect(t, "an unknown code", rec, http.StatusUnprocessableEntity, "validation")
+	// The refused save is logged with its field name and code, never a value.
+	if logs := x.logs.String(); strings.Count(logs, `"event":"edit.validation_failed"`) != 1 || strings.Contains(logs, "nobody") {
 		t.Errorf("logs %s", logs)
 	}
 }
@@ -433,13 +431,13 @@ func TestLanguageSelectionOverHTTP(t *testing.T) {
 func TestLanguagesForeignRestaurantIsNotFound(t *testing.T) {
 	x := newLhx(t)
 	outsider := x.client(x.outsider, identity.AppRestaurant)
+	body := languagesBody([]string{"en", "kn", "hi", "ta"}, "en")
 	expect(t, "B reads A", x.send(outsider, http.MethodGet, appPath(x.a, "/languages"), nil), http.StatusNotFound, "not_found")
-	expect(t, "B selects for A", x.send(outsider, http.MethodPut, appPath(x.a, "/languages/kn/approver"), approverBody("restaurant", "menuly_team")),
-		http.StatusNotFound, "not_found")
+	expect(t, "B selects for A", x.send(outsider, http.MethodPut, appPath(x.a, "/languages"), body), http.StatusNotFound, "not_found")
 	expect(t, "B reads its own", x.send(outsider, http.MethodGet, appPath(x.b, "/languages"), nil), http.StatusOK, "")
 	expect(t, "an unknown restaurant", x.send(x.as("menuly_admin"), http.MethodGet, adminPath(uuid.New(), "/languages"), nil), http.StatusNotFound, "not_found")
-	if got := x.languages(x.a); got[0].Approver != translation.ApproverMenuly {
-		t.Errorf("A's approver changed to %s", got[0].Approver)
+	if got := x.languages(x.a); !got[0].Enabled {
+		t.Errorf("A's languages changed: %+v", got)
 	}
 }
 
@@ -448,6 +446,6 @@ func TestReadOnlyRestaurantRefusesSelection(t *testing.T) {
 	x.exec(`UPDATE restaurants SET dashboard_access = 'read_only', dashboard_access_reason = 'trial_ended' WHERE id = $1`, x.a)
 	owner := x.as("owner")
 	expect(t, "read", x.send(owner, http.MethodGet, appPath(x.a, "/languages"), nil), http.StatusOK, "")
-	expect(t, "select", x.send(owner, http.MethodPut, appPath(x.a, "/languages/kn/approver"), approverBody("restaurant", "menuly_team")),
+	expect(t, "select", x.send(owner, http.MethodPut, appPath(x.a, "/languages"), languagesBody([]string{"en", "kn", "hi", "ta"}, "en")),
 		http.StatusForbidden, "restaurant_read_only")
 }

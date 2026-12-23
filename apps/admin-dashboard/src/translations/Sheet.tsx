@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router";
 import type { TranslationLocale } from "@menuly/approvals";
 import { useAuth } from "@menuly/auth-ui";
-import { useSession } from "@menuly/dashboard-shell";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { LoadError } from "../LoadError";
 import { useLoad } from "../useLoad";
 import { FILTERS, baseText, isComplete, keyOf, matches, sameText } from "./rows";
 import type { Filter } from "./rows";
-import { SendDialog } from "./SendDialog";
 import { SheetRow } from "./SheetRow";
 import type { RowAction } from "./SheetRow";
 import { BATCH_LIMIT, translationsApi } from "./translationsApi";
@@ -23,9 +20,7 @@ const CONFLICTS: Record<string, MessageKey> = {
   content_changed: "translation.conflict.row",
   translation_state: "translation.conflict.row",
   translation_open: "translation.conflict.row",
-  translation_not_checked: "translation.conflict.row",
-  language_not_menuly: "translation.conflict.language",
-  language_not_restaurant: "translation.conflict.language",
+  language_not_picked: "translation.conflict.not_picked",
   in_open_review: "translation.conflict.row",
 };
 
@@ -59,12 +54,10 @@ function useLeaveGuard(dirty: boolean, question: string) {
 }
 
 // The translation sheet of one restaurant in one language: the English beside what is typed,
-// with its check, approval and send (D-64, D-112, D-113).
+// with its check (D-64, D-112, D-113).
 export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale }) {
   const t = useT();
   const { client } = useAuth();
-  const { session } = useSession();
-  const held = session.internal_capabilities;
   const fetcher = useCallback(
     () => translationsApi(client, rid, locale).sheet(),
     [client, rid, locale],
@@ -76,8 +69,6 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
   const [notice, setNotice] = useState<Notice>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [busy, setBusy] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState<string | null>(null);
 
   const language = t(`language.name.${locale}`);
   const rows = load.status === "ready" ? load.data.rows : [];
@@ -187,64 +178,15 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
     return <LoadError message="translation.load_failed" onRetry={retry} />;
   }
   const sheet = load.data;
-  const menulyApproves = sheet.approver === "menuly_team";
-  const abilities = {
-    menulyApproves,
-    canApprove: held.includes("translation.approve_menuly"),
-    canApproveOwn: held.includes("restaurants.own_edit.approve"),
-  };
-  const ready = (states: string[]) =>
-    rows
-      .filter(
-        (r) =>
-          r.open &&
-          states.includes(r.open.state) &&
-          !r.open.source_changed &&
-          isComplete(r) &&
-          !isDirty(r),
-      )
-      .slice(0, BATCH_LIMIT);
-  const toCheck = menulyApproves ? [] : ready(["draft"]);
-  const toApprove = menulyApproves && abilities.canApprove ? ready(["draft", "checked"]) : [];
-  const toSend =
-    !menulyApproves && held.includes("review.request.send")
-      ? rows.filter((r) => r.open?.state === "checked" && !isDirty(r)).slice(0, BATCH_LIMIT)
-      : [];
+  const toCheck = rows
+    .filter(
+      (r) => r.open?.state === "draft" && !r.open.source_changed && isComplete(r) && !isDirty(r),
+    )
+    .slice(0, BATCH_LIMIT);
   const shown = rows.filter((row) => matches(row, filter));
-
-  async function send(title: string, assignee: string | null): Promise<MessageKey | null> {
-    try {
-      const result = await api().send(
-        title,
-        assignee,
-        toSend.map((r) => r.open?.id ?? ""),
-      );
-      if (result.ok && result.data) {
-        setSending(false);
-        setSent(result.data.id);
-        reload();
-        return null;
-      }
-      if (result.status === 422) {
-        // A row is no longer what the screen shows: read the sheet again.
-        setSending(false);
-        setNotice({ kind: "error", message: "translation.conflict.row" });
-        reload();
-        return null;
-      }
-      return refused(result, toSend) ?? "translation.conflict.row";
-    } catch {
-      return "auth.error.generic";
-    }
-  }
 
   return (
     <>
-      <p>
-        {t(menulyApproves ? "translation.approver.menuly" : "translation.approver.restaurant", {
-          language,
-        })}
-      </p>
       {sheet.waiting_for_english > 0 ? (
         <p className="shell-notice">
           {t("translation.waiting_for_english", { n: String(sheet.waiting_for_english) })}
@@ -256,12 +198,6 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
           className={notice.kind === "error" ? "auth-error" : undefined}
         >
           {t(notice.message)}
-        </p>
-      ) : null}
-      {sent ? (
-        <p role="status">
-          {t("translation.send.done")}{" "}
-          <Link to={`/restaurants/${rid}/reviews/${sent}`}>{t("translation.send.open")}</Link>
         </p>
       ) : null}
       {rows.length === 0 ? (
@@ -294,30 +230,7 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
                 {t("translation.check_all", { n: String(toCheck.length) })}
               </button>
             ) : null}
-            {toApprove.length > 0 ? (
-              <button
-                type="button"
-                className="auth-primary"
-                disabled={busy}
-                onClick={() => void batch("approve", toApprove, "translation.done")}
-              >
-                {t("translation.approve_all", { n: String(toApprove.length) })}
-              </button>
-            ) : null}
-            {toSend.length > 0 ? (
-              <button
-                type="button"
-                className="auth-primary"
-                disabled={busy}
-                onClick={() => setSending(true)}
-              >
-                {t("translation.send", { n: String(toSend.length) })}
-              </button>
-            ) : null}
           </div>
-          {sending ? (
-            <SendDialog language={language} onSend={send} onClose={() => setSending(false)} />
-          ) : null}
           {shown.length === 0 ? <p>{t("translation.filter.empty")}</p> : null}
           <ul className="review-list">
             {shown.map((row) => (
@@ -330,7 +243,6 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
                 dirty={isDirty(row)}
                 errors={errors[keyOf(row)] ?? {}}
                 busy={busy}
-                abilities={abilities}
                 onChange={(value) => setTyped((old) => ({ ...old, [keyOf(row)]: value }))}
                 onAction={(action) => act(row, action)}
               />

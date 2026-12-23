@@ -63,7 +63,8 @@ func newMigFx(t *testing.T) *migFx {
 	t.Helper()
 	f := &migFx{t: t, d: dbtest.New(t), a: uuid.New(), b: uuid.New(),
 		menu: map[uuid.UUID]uuid.UUID{}, cat: map[uuid.UUID]uuid.UUID{}, item: map[uuid.UUID]uuid.UUID{}, rev: map[uuid.UUID]uuid.UUID{}}
-	f.exec(`INSERT INTO restaurants (id, slug, display_name) VALUES ($1, 'bistro-a', 'Bistro A'), ($2, 'bistro-b', 'Bistro B')`, f.a, f.b)
+	f.exec(`INSERT INTO restaurants (id, slug, display_name, enabled_locales)
+		VALUES ($1, 'bistro-a', 'Bistro A', '{en,kn,hi,ta}'), ($2, 'bistro-b', 'Bistro B', '{en,kn,hi,ta}')`, f.a, f.b)
 	f.owner, f.staff = f.user("restaurant"), f.user("internal")
 	for _, rid := range []uuid.UUID{f.a, f.b} {
 		f.menu[rid] = uuid.New()

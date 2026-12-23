@@ -38,7 +38,7 @@ func (f *migFx) checkedIn(rid uuid.UUID, locale string, s translation.Subject) t
 	f.t.Helper()
 	out := f.draftIn(rid, locale, s)
 	err := f.team(rid, f.staff, func(ctx context.Context, tx pgx.Tx) error {
-		return translation.Check(ctx, tx, rid, f.staff, locale, seen(out), now)
+		return translation.Check(ctx, tx, rid, teamActor(f.staff), locale, seen(out), now)
 	})
 	if err != nil {
 		f.t.Fatalf("check: %v", err)
@@ -50,10 +50,7 @@ func (f *migFx) checkedIn(rid uuid.UUID, locale string, s translation.Subject) t
 func (f *migFx) approvedIn(rid uuid.UUID, locale string, s translation.Subject) translation.Translation {
 	f.t.Helper()
 	out := f.draftIn(rid, locale, s)
-	err := f.team(rid, f.staff, func(ctx context.Context, tx pgx.Tx) error {
-		return translation.ApproveMenuly(ctx, tx, rid, f.staff, locale, seen(out), now)
-	})
-	if err != nil {
+	if err := f.approveLocale(rid, f.staff, locale, seen(out)); err != nil {
 		f.t.Fatalf("approve: %v", err)
 	}
 	return out

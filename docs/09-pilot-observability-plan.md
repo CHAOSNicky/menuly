@@ -154,7 +154,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 
 ### 4.6 Owner or Manager review and approval
 
-An approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. A translation's approval is recorded the same way, with `target_type` `item_translation` or `text_translation`; Menuly's approval of a language the restaurant did not select has `approver_capacity` `menuly_language_approver` (D-51). The screenshot (`evidence_asset_id`) is null until T9, and the note is never in the event.
+An approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. A translation's approval is recorded the same way, with `target_type` `item_translation` or `text_translation`; `menuly_language_approver` is in old rows only. The screenshot (`evidence_asset_id`) is null until T9, and the note is never in the event.
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
@@ -230,7 +230,7 @@ Photography is in the thin release. Must-have events:
 | `media.renditions_generated` | A | `asset_id`, `formats[]`, `widths[]`, `ms` | performance |
 | `service_record.updated` | A | `kind`, `payment_state`, `usage_rights_status`, `agreement_signed` (bool) | D-22 |
 | `founder_exception.recorded` | A | `exception_id`, `rule` (`photo_payment`, `photo_usage_rights`), `approved_by`, `recorded_by` | D-22 |
-| `restaurant.language_approver_changed` | A | `locale`, `from`, `to` (`restaurant`, `menuly_team`) | D-51 |
+| `restaurant.languages_changed` | A | `from`, `to` (language codes) | D-120 |
 | `translation.created` / `translation.state_changed` | A | `locale`, `subject_type`, `origin` (`human`; `ai_draft` later), `from` (null for a created one), `to`; never the text | D-17, D-51, D-64 |
 | `vocabulary.label_approved` | A (platform) | `kind`, `code`, `locale`, `text_changed`; never the label | D-114 |
 | `translation.marked_outdated` | A | `locale`, `subject_type`, `source_revision_id` (null for a category name); the actor is whoever changed the English | D-17, D-111 |

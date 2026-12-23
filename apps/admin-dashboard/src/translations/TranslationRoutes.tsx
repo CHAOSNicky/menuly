@@ -19,7 +19,6 @@ export function RestaurantLanguagesRoute() {
         key={rid}
         api="admin"
         rid={rid}
-        canSelect={session.internal_capabilities.includes("restaurants.languages.select")}
         sheetPath={
           session.internal_capabilities.includes("translation.review")
             ? (locale) => `/restaurants/${rid}/translations/${locale}`

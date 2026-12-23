@@ -339,11 +339,6 @@ func adminContentRoutes(rs *authz.Routes, h *content.Handlers) {
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/review-requests", read, http.HandlerFunc(h.ListReviews))
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/review-requests/{id}", read, http.HandlerFunc(h.GetReview))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/cancel", send, http.HandlerFunc(h.CancelReview))
-	// Requests of translations (D-113): sent from the translation sheet; an
-	// approval given outside the app is recorded on the request.
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/translations/{locale}/review-requests", send, http.HandlerFunc(h.SendTranslations))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/external-approvals", rule(authz.ContentExternalApprovalRecord),
-		http.HandlerFunc(h.ExternalTranslations))
 }
 
 // reviewQueueRoutes declares the review routes that span restaurants (T8): the
@@ -355,13 +350,12 @@ func reviewQueueRoutes(rs *authz.Routes, h *content.Handlers) {
 	rs.Handle(http.MethodGet, "/api/admin/review-assignees", authz.Rule{Access: authz.Internal, Capability: authz.ReviewRequestSend}, http.HandlerFunc(h.ReviewAssignees))
 }
 
-// translationRoutes declares the translation endpoints of the restaurant
-// dashboard (T8a): the Owner and Managers select the languages the restaurant
-// approves itself (D-51).
+// translationRoutes declares the language endpoints of the restaurant
+// dashboard: the Owner and Managers pick the languages the menu shows (D-120).
 func translationRoutes(rs *authz.Routes, h *translation.Handlers) {
 	selectLanguages := authz.Rule{Access: authz.Restaurant, Capability: authz.TranslationLanguagesSelect}
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/languages", selectLanguages, http.HandlerFunc(h.Languages))
-	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/languages/{locale}/approver", selectLanguages, http.HandlerFunc(h.SetApprover))
+	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/languages", selectLanguages, http.HandlerFunc(h.SetEnabled))
 }
 
 // vocabularyRoutes declares the endpoints of the platform's fixed public words
@@ -373,24 +367,19 @@ func vocabularyRoutes(rs *authz.Routes, h *translation.Handlers) {
 }
 
 // adminTranslationRoutes declares the translation endpoints of the admin
-// dashboard: the team reads the languages of a restaurant it sees, selects them
-// on its behalf (D-101), and drafts, checks and approves translations (D-51,
-// D-64).
+// dashboard: the team reads the languages of a restaurant it sees, picks them
+// (D-101), and drafts and checks translations (D-64, D-144, D-161).
 func adminTranslationRoutes(rs *authz.Routes, h *translation.Handlers) {
 	rule := func(c authz.Capability) authz.Rule {
 		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
 	}
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/languages", rule(authz.RestaurantsAccessAll), http.HandlerFunc(h.Languages))
-	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/languages/{locale}/approver", rule(authz.RestaurantsLanguagesSelect), http.HandlerFunc(h.SetApprover))
+	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/languages", rule(authz.RestaurantsLanguagesSelect), http.HandlerFunc(h.SetEnabled))
 	sheet := "/api/admin/restaurants/{rid}/translations/{locale}"
 	rs.Handle(http.MethodGet, sheet, rule(authz.TranslationReview), http.HandlerFunc(h.Sheet))
 	rs.Handle(http.MethodPut, sheet, rule(authz.TranslationReview), http.HandlerFunc(h.Save))
 	rs.Handle(http.MethodPost, sheet+"/check", rule(authz.TranslationReview), http.HandlerFunc(h.Check))
-	rs.Handle(http.MethodPost, sheet+"/approve", rule(authz.TranslationApproveMenuly), http.HandlerFunc(h.Approve))
 	rs.Handle(http.MethodPost, sheet+"/discard", rule(authz.TranslationReview), http.HandlerFunc(h.Discard))
-	rs.Handle(http.MethodPost, sheet+"/approve-own", rule(authz.RestaurantsOwnEditApprove), http.HandlerFunc(h.ApproveOwn))
-	// The handler also asks for translation.approve_menuly when Menuly approves
-	// the language.
 	rs.Handle(http.MethodPost, sheet+"/confirm", rule(authz.TranslationReview), http.HandlerFunc(h.Confirm))
 }
 

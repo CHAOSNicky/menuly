@@ -26,23 +26,17 @@ type Handlers struct {
 	Service *Service
 }
 
-// actor returns the restaurant of the route and the user of the request. A
-// team member's changes name the restaurant's recorded request in a header,
-// which the restaurant's own routes ignore.
+// actor returns the restaurant of the route and the user of the request.
 func actor(w http.ResponseWriter, r *http.Request) (uuid.UUID, Actor, bool) {
 	p, ok := authz.PrincipalFrom(r.Context())
 	if !ok || p.RestaurantID == uuid.Nil {
 		httpx.WriteStatus(w, r, http.StatusUnauthorized, "unauthenticated")
 		return uuid.Nil, Actor{}, false
 	}
-	a := Actor{UserID: p.UserID, Internal: p.Kind == "internal", HoldsDraft: p.Has(authz.RestaurantsDraftEdit)}
-	if h := r.Header.Get(teamchange.RequestHeader); a.Internal && h != "" && r.Method != http.MethodGet {
-		id, err := uuid.Parse(h)
-		if err != nil {
-			httpx.WriteError(w, r, teamchange.ErrRequestInvalid)
-			return uuid.Nil, Actor{}, false
-		}
-		a.Request = &id
+	a, err := teamchange.ActorOf(r, p)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return uuid.Nil, Actor{}, false
 	}
 	return p.RestaurantID, a, true
 }

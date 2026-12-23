@@ -5,9 +5,6 @@ import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { approvalsApi } from "./approvalsApi";
 import type { ReviewApiKind, ReviewDecision, ReviewRequest } from "./approvalsApi";
-import { ExternalApproval } from "./ExternalApproval";
-import type { ExternalResult } from "./ExternalApproval";
-import type { EvidenceMember, EvidenceRequest } from "./evidence";
 import { formatIst } from "./format";
 import { RevisionDiff } from "./RevisionDiff";
 import { TranslationDiff } from "./TranslationDiff";
@@ -95,11 +92,6 @@ export function ReviewScreen({
   const [commentError, setCommentError] = useState<{ target: string; message: MessageKey } | null>(
     null,
   );
-  // The team is recording an approval given outside the app.
-  const [recording, setRecording] = useState(false);
-  const [members, setMembers] = useState<EvidenceMember[]>([]);
-  const [membersFailed, setMembersFailed] = useState(false);
-  const [membersTick, setMembersTick] = useState(0);
   const loaded = useRef(onLoaded);
   useEffect(() => {
     loaded.current = onLoaded;
@@ -110,18 +102,11 @@ export function ReviewScreen({
   const request = load.status === "ready" ? load.request : null;
   const translating = Boolean(request?.locale);
   const session = state.status === "signed_in" ? state.session : null;
-  const internal = session?.internal_capabilities ?? [];
   const member = session?.memberships.find((m) => m.restaurant_id === rid)?.capabilities ?? [];
   const deciding =
     !admin &&
     request?.state === "sent_to_owner" &&
     (!translating || member.includes("translation.approve"));
-  const records =
-    admin &&
-    request?.state === "sent_to_owner" &&
-    translating &&
-    internal.includes("content.external_approval.record");
-
   useEffect(() => {
     let live = true;
     calls()
@@ -143,24 +128,6 @@ export function ReviewScreen({
       live = false;
     };
   }, [calls, id, tick]);
-
-  useEffect(() => {
-    if (!records) return;
-    let live = true;
-    client.GET("/api/admin/restaurants/{rid}/members", { params: { path: { rid } } }).then(
-      (result) => {
-        if (!live) return;
-        if (result.data) setMembers(result.data.members);
-        else setMembersFailed(true);
-      },
-      () => {
-        if (live) setMembersFailed(true);
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [client, rid, records, membersTick]);
 
   function retry() {
     setLoad({ status: "loading" });
@@ -245,41 +212,6 @@ export function ReviewScreen({
     }
   }
 
-  // Records an approval given outside the app for every waiting translation.
-  async function recordExternal(approver: string, proof: EvidenceRequest): Promise<ExternalResult> {
-    setNotice(null);
-    setBusy(true);
-    try {
-      const result = await calls().externalApproval(id, {
-        approver_user_id: approver,
-        evidence: proof,
-        translations: (current.current?.translations ?? [])
-          .filter((target) => target.decision === "pending")
-          .map(({ target_id, content_sha256 }) => ({ target_id, content_sha256 })),
-      });
-      if (result.ok) {
-        setNotice({ kind: "ok", message: t("review.external.done") });
-        setTick((n) => n + 1);
-      } else if (result.status === 409) {
-        await reloadAfter(result.code ?? "");
-      } else if (result.status === 422) {
-        const fields = Object.keys(result.errors ?? {});
-        if (fields.some((f) => f.startsWith("translations"))) await reloadAfter("target_unknown");
-      } else {
-        setNotice({
-          kind: "error",
-          message: t(result.status === 403 ? "item.error.forbidden" : "auth.error.generic"),
-        });
-      }
-      return result;
-    } catch {
-      setNotice({ kind: "error", message: t("auth.error.generic") });
-      return { ok: false, status: 0 };
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function requestChanges(targetId: string, sha: string) {
     const text = comment.trim();
     if (text === "" || text.length > MAX_COMMENT) {
@@ -353,32 +285,6 @@ export function ReviewScreen({
         >
           {notice.message}
         </p>
-      ) : null}
-      {records && pending.length > 0 && membersFailed ? (
-        <>
-          <p role="alert" className="auth-error">
-            {t("actions.members_failed")}
-          </p>
-          <button
-            type="button"
-            className="auth-link-button"
-            onClick={() => {
-              setMembersFailed(false);
-              setMembersTick((n) => n + 1);
-            }}
-          >
-            {t("common.retry")}
-          </button>
-        </>
-      ) : null}
-      {records && pending.length > 0 ? (
-        <ExternalApproval
-          open={recording}
-          onOpen={setRecording}
-          members={members}
-          busy={busy}
-          onRecord={recordExternal}
-        />
       ) : null}
       {deciding && pending.length > 1 ? (
         <button

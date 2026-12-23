@@ -3730,82 +3730,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/ReviewConflict"
-  /api/admin/restaurants/{rid}/translations/{locale}/review-requests:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/TranslationLocale"
-    post:
-      operationId: postAdminTranslationReviewRequest
-      summary: Send translations to the restaurant (D-113)
-      description: |
-        Creates and sends one request of one language in one step: 1 to 300 `checked` translations of a language the restaurant approves (409 `language_not_restaurant` otherwise; 422 `translation_ids[i]: translation_not_checked`). Each moves to `awaiting_approval`; the Owner and every active Manager are emailed. A request of translations has no draft state; its title and targets never change.
-        Needs `review.request.send`.
-      tags: [content]
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TranslationReviewCreateRequest"
-      responses:
-        "201":
-          description: The sent request.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewRequestSummary"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/ReviewConflict"
-        "422":
-          $ref: "#/components/responses/ReviewValidationFailed"
-  /api/admin/restaurants/{rid}/review-requests/{id}/external-approvals:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/ReviewRequestID"
-    post:
-      operationId: postAdminReviewRequestExternalApprovals
-      summary: Record translations approved outside the app
-      description: |
-        An Owner or Manager approved translations of a sent request outside the app (D-12, D-110): they are the approver (422 `approver_user_id: approver_invalid`), the approval time is `evidence.agreed_at`, and the employee who records it never wrote one of the translations (409 `own_edit`). It approves only. All or none. A request of item revisions is 404.
-        Needs `content.external_approval.record`.
-      tags: [content]
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ExternalTranslationsRequest"
-      responses:
-        "204":
-          description: Done.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/ReviewConflict"
-        "422":
-          $ref: "#/components/responses/ReviewValidationFailed"
   /api/admin/review-requests:
     get:
       operationId: getAdminReviewQueue
@@ -3963,9 +3887,9 @@ paths:
       - $ref: "#/components/parameters/RestaurantID"
     get:
       operationId: getLanguages
-      summary: The languages, their approvers and their progress
+      summary: The translation languages and their progress
       description: |
-        The three languages of the restaurant's menu, in the order `kn`, `hi`, `ta`.
+        The three translation languages, in the order `kn`, `hi`, `ta`, each with whether the menu shows it.
         Needs `translation.languages.select` (Owner, Manager).
       tags: [translations]
       security:
@@ -3983,16 +3907,13 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-  /api/restaurants/{rid}/languages/{locale}/approver:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/TranslationLocale"
     put:
-      operationId: putLanguageApprover
-      summary: Select who approves a language
+      operationId: putLanguages
+      summary: Pick the languages the menu shows
       description: |
-        `from` is the approver the change was made from: 409 `version_conflict` when it is no longer the current
-        one. Selecting the current approver changes nothing and records nothing.
+        `enabled` holds `en` and any of `kn`, `hi`, `ta`, each once (422 `enabled`: `english_required` or `invalid`).
+        `from` is the selection the change was made from: 409 `version_conflict` when it is no longer the current one.
+        The current selection again changes nothing and records nothing. A language switched off keeps its translations.
         Needs `translation.languages.select` (Owner, Manager).
       tags: [translations]
       security:
@@ -4004,14 +3925,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/LanguageApproverRequest"
+              $ref: "#/components/schemas/LanguagesRequest"
       responses:
         "200":
-          description: The language's approver.
+          description: The languages the menu shows.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/LanguageApprover"
+                $ref: "#/components/schemas/EnabledLanguages"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -4029,9 +3950,9 @@ paths:
       - $ref: "#/components/parameters/RestaurantID"
     get:
       operationId: getAdminLanguages
-      summary: The languages, their approvers and their progress
+      summary: The translation languages and their progress
       description: |
-        The three languages of the restaurant's menu, in the order `kn`, `hi`, `ta`.
+        The three translation languages, in the order `kn`, `hi`, `ta`, each with whether the menu shows it.
         Needs `restaurants.access_all`.
       tags: [translations]
       security:
@@ -4049,35 +3970,33 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-  /api/admin/restaurants/{rid}/languages/{locale}/approver:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/TranslationLocale"
     put:
-      operationId: putAdminLanguageApprover
-      summary: Select who approves a language
+      operationId: putAdminLanguages
+      summary: Pick the languages the menu shows
       description: |
-        `from` is the approver the change was made from: 409 `version_conflict` when it is no longer the current
-        one. Selecting the current approver changes nothing and records nothing.
-        Needs `restaurants.languages.select`.
+        `enabled` holds `en` and any of `kn`, `hi`, `ta`, each once (422 `enabled`: `english_required` or `invalid`).
+        `from` is the selection the change was made from: 409 `version_conflict` when it is no longer the current one.
+        The current selection again changes nothing and records nothing. A language switched off keeps its translations.
+        Needs `restaurants.languages.select`. After onboarding it needs the restaurant's recorded request.
       tags: [translations]
       security:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/LanguageApproverRequest"
+              $ref: "#/components/schemas/LanguagesRequest"
       responses:
         "200":
-          description: The language's approver.
+          description: The languages the menu shows.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/LanguageApprover"
+                $ref: "#/components/schemas/EnabledLanguages"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -4087,7 +4006,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/VersionConflict"
+          $ref: "#/components/responses/LanguagesConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
   /api/admin/restaurants/{rid}/translations/{locale}:
@@ -4121,13 +4040,17 @@ paths:
       summary: Save one draft
       description: |
         Updates the open draft or checked row, or creates one. A row whose text was sent is replaced by a new one.
-        `source_sha256` is the English the text was written for: 409 `source_changed` when it moved on.
+        `source_sha256` is the English the text was written for: 409 `source_changed` when it moved on. Until onboarding
+        ends it is the open version of a dish, else the approved one, and only a language the menu shows can be written
+        (409 `language_not_picked`). After onboarding it is the approved English, the text must be complete, the save
+        needs the restaurant's recorded request, and it is checked, approved and told to the Owner at once.
         Needs `translation.review`.
       tags: [translations]
       security:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -4162,49 +4085,15 @@ paths:
       summary: Check drafts (D-64)
       description: |
         All entries or none; at most 300, each naming the content hash the person saw (D-11).
+        Until onboarding ends, only a language the menu shows (409 `language_not_picked`). After onboarding, for a
+        draft left from before, it needs the restaurant's recorded request and approves as well.
         Needs `translation.review`.
       tags: [translations]
       security:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TranslationBatch"
-      responses:
-        "204":
-          description: Done.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/TranslationConflict"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
-  /api/admin/restaurants/{rid}/translations/{locale}/approve:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/TranslationLocale"
-    post:
-      operationId: postTranslationApprove
-      summary: Approve a language Menuly approves
-      description: |
-        All entries or none; at most 300, each naming the content hash the person saw (D-11).
-        The approval is also the check (D-112).
-        Needs `translation.approve_menuly`.
-      tags: [translations]
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -4263,43 +4152,6 @@ paths:
           $ref: "#/components/responses/TranslationConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
-  /api/admin/restaurants/{rid}/translations/{locale}/approve-own:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/TranslationLocale"
-    post:
-      operationId: postTranslationApproveOwn
-      summary: Approve my own translation
-      description: |
-        All entries or none; at most 300, each naming the content hash the person saw (D-11).
-        Only in a language the restaurant approves, for text the caller alone wrote (D-13).
-        Needs `restaurants.own_edit.approve`.
-      tags: [translations]
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TranslationBatch"
-      responses:
-        "204":
-          description: Done.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/TranslationConflict"
-        "422":
-          $ref: "#/components/responses/ValidationFailed"
   /api/admin/restaurants/{rid}/translations/{locale}/confirm:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -4309,14 +4161,16 @@ paths:
       summary: Still correct (D-111)
       description: |
         All entries or none; at most 300, each naming the content hash the person saw (D-11).
-        Each entry also names the English the person saw. The copy is approved in a language Menuly approves
-        (also needs `translation.approve_menuly`) and checked in a language the restaurant approves.
+        Each entry also names the English the person saw. Until onboarding ends the copy is checked, in a language the
+        menu shows (409 `language_not_picked`), and the live row stays. After onboarding it needs the restaurant's
+        recorded request and the copy is approved at once.
         Needs `translation.review`.
       tags: [translations]
       security:
         - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
       requestBody:
         required: true
         content:
@@ -4834,8 +4688,9 @@ components:
         `version_conflict`: the open row changed since it was read; `content_changed`: the translation is not the one
         seen; `source_changed`: the English moved on; `english_not_approved`: the item has no approved English;
         `translation_locked`: it waits for approval; `translation_state`: its state does not allow this;
-        `translation_open`: a newer translation is in progress; `language_not_menuly`, `language_not_restaurant`:
-        someone else approves the language; `not_own_edit`: another person also wrote it.
+        `translation_open`: a newer translation is in progress; `language_not_picked`: the menu does not show the
+        language. On the team's writes also: `onboarding_approval_open`, `change_request_required` and
+        `change_request_invalid`, as in `CatalogConflict`.
       content:
         application/problem+json:
           schema:
@@ -4844,7 +4699,20 @@ components:
               - properties:
                   code:
                     enum: [version_conflict, content_changed, source_changed, english_not_approved, translation_locked,
-                      translation_state, translation_open, language_not_menuly, language_not_restaurant, not_own_edit]
+                      translation_state, translation_open, language_not_picked, onboarding_approval_open, change_request_required,
+                      change_request_invalid]
+    LanguagesConflict:
+      description: |
+        `version_conflict`: the selection changed since it was read; `onboarding_approval_open`,
+        `change_request_required` and `change_request_invalid`, as in `CatalogConflict`.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [version_conflict, onboarding_approval_open, change_request_required, change_request_invalid]
     VersionConflict:
       description: "`version_conflict`: the member, restaurant, contact details or role switch changed since they were read."
       content:
@@ -6586,48 +6454,6 @@ components:
           $ref: "#/components/schemas/TranslationText"
         content_sha256:
           $ref: "#/components/schemas/TranslationHash"
-    TranslationReviewCreateRequest:
-      type: object
-      additionalProperties: false
-      required: [title, translation_ids]
-      properties:
-        title:
-          type: string
-          description: Trimmed, 1 to 100 characters of plain text.
-        assigned_to:
-          type: [string, "null"]
-          format: uuid
-        translation_ids:
-          type: array
-          maxItems: 301
-          description: 1 to 300 (the schema allows 301 so that 301 gets the 422 `too_many_translations` answer, not a 400).
-          items:
-            type: string
-            format: uuid
-    ExternalTranslationsRequest:
-      type: object
-      additionalProperties: false
-      required: [approver_user_id, evidence, translations]
-      properties:
-        approver_user_id:
-          type: string
-          format: uuid
-          description: The Owner or Manager who agreed; `evidence` names nobody else.
-        evidence:
-          $ref: "#/components/schemas/Evidence"
-        translations:
-          type: array
-          maxItems: 301
-          items:
-            type: object
-            additionalProperties: false
-            required: [target_id, content_sha256]
-            properties:
-              target_id:
-                type: string
-                format: uuid
-              content_sha256:
-                $ref: "#/components/schemas/TranslationHash"
     ReviewQueueRow:
       type: object
       additionalProperties: false
@@ -6868,23 +6694,20 @@ components:
           enum: [hide, show_as_unavailable, null]
         version:
           type: integer
-    ApproverKind:
-      type: string
-      description: Who approves a language's translations; `menuly_team` unless the restaurant selected the language.
-      enum: [restaurant, menuly_team]
     Language:
       type: object
       additionalProperties: false
-      required: [locale, approver, total, approved, outdated, waiting, missing]
+      required: [locale, enabled, total, approved, outdated, waiting, missing]
       properties:
         locale:
           type: string
           enum: [kn, hi, ta]
-        approver:
-          $ref: "#/components/schemas/ApproverKind"
+        enabled:
+          type: boolean
+          description: The menu shows this language.
         total:
           type: integer
-          description: Items with approved English, categories and distinct custom price labels, none archived.
+          description: Items with English (after onboarding, approved English), categories and distinct custom price labels, none archived.
         approved:
           type: integer
           description: Approved and of the current English.
@@ -6933,10 +6756,9 @@ components:
         only_editor_is_me: {type: boolean}
     TranslationSheet:
       type: object
-      required: [approver, waiting_for_english, rows]
+      required: [waiting_for_english, rows]
       additionalProperties: false
       properties:
-        approver: {type: string, enum: [restaurant, menuly_team]}
         waiting_for_english: {type: integer, minimum: 0}
         rows:
           type: array
@@ -7056,25 +6878,29 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Language"
-    LanguageApproverRequest:
+    LanguagesRequest:
       type: object
       additionalProperties: false
-      required: [approver, from]
+      required: [enabled, from]
       properties:
-        approver:
-          $ref: "#/components/schemas/ApproverKind"
+        enabled:
+          type: array
+          maxItems: 8
+          items: {type: string}
         from:
-          $ref: "#/components/schemas/ApproverKind"
-    LanguageApprover:
+          type: array
+          maxItems: 8
+          items: {type: string}
+    EnabledLanguages:
       type: object
       additionalProperties: false
-      required: [locale, approver]
+      required: [enabled]
       properties:
-        locale:
-          type: string
-          enum: [kn, hi, ta]
-        approver:
-          $ref: "#/components/schemas/ApproverKind"
+        enabled:
+          type: array
+          items:
+            type: string
+            enum: [en, kn, hi, ta]
     TaxDisplayRequest:
       type: object
       additionalProperties: false

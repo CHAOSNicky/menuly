@@ -83,3 +83,18 @@ func (h *Handlers) Current(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"change_requests": out})
 }
+
+// ActorOf is p as the maker of a change. A team member's changes name the
+// restaurant's recorded request in RequestHeader, which the restaurant's own
+// routes ignore; a name that is not one is ErrRequestInvalid.
+func ActorOf(r *http.Request, p authz.Principal) (Actor, error) {
+	a := Actor{UserID: p.UserID, Internal: p.Kind == "internal", HoldsDraft: p.Has(authz.RestaurantsDraftEdit)}
+	if h := r.Header.Get(RequestHeader); a.Internal && h != "" && r.Method != http.MethodGet {
+		id, err := uuid.Parse(h)
+		if err != nil {
+			return Actor{}, ErrRequestInvalid
+		}
+		a.Request = &id
+	}
+	return a, nil
+}

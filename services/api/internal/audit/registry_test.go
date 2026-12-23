@@ -89,8 +89,8 @@ func TestRegisteredEvents(t *testing.T) {
 		"item.availability_updated":              ClassAudit,
 		"restaurant.tax_display_changed":         ClassAudit,
 		"restaurant.unavailable_default_changed": ClassAudit,
-		// T8a Task 3 (doc 09 §4.9)
-		"restaurant.language_approver_changed": ClassAudit,
+		// D-120 (doc 09 §4.9)
+		"restaurant.languages_changed": ClassAudit,
 		// T8a Task 4 (doc 09 §4.9)
 		"translation.created":       ClassAudit,
 		"translation.state_changed": ClassAudit,

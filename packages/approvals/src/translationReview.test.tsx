@@ -1,7 +1,7 @@
 import { cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
-import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
+import { renderAt, scripted } from "@menuly/auth-ui/testing";
 import { ReviewList } from "./ReviewList";
 import {
   REQ,
@@ -27,7 +27,6 @@ afterEach(() => cleanup());
 const GET = `GET ${base}/review-requests/${REQ}`;
 const DECIDE = `POST ${base}/review-requests/${REQ}/decisions`;
 const ADMIN_GET = `GET ${adminBase}/review-requests/${REQ}`;
-const EXTERNAL = `POST ${adminBase}/review-requests/${REQ}/external-approvals`;
 const MEMBERS = `GET ${adminBase}/members`;
 const posts = <T extends { method: string }>(seen: T[]) => seen.filter((s) => s.method === "POST");
 
@@ -211,124 +210,10 @@ describe("translation review", () => {
   it("the team decides nothing", async () => {
     renderReview(
       { [ADMIN_GET]: translationRequest([translation(1, "Masala Dosa")]), [MEMBERS]: members },
-      { api: "admin", caps: TEAM },
+      { api: "admin", caps: [...TEAM, "content.external_approval.record"] },
     );
     const row = await card("Masala Dosa");
     expect(within(row).queryByRole("button")).toBeNull();
-    expect(screen.queryByRole("group", { name: /agreement/i })).toBeNull();
-  });
-
-  it("retries the read of the restaurant's people", async () => {
-    let reads = 0;
-    renderReview(
-      {
-        [ADMIN_GET]: translationRequest([translation(1, "Masala Dosa")]),
-        [MEMBERS]: () => {
-          reads += 1;
-          return reads === 1 ? problem(500, "internal") : members;
-        },
-      },
-      { api: "admin", caps: ["content.external_approval.record"] },
-    );
-    expect(await screen.findByText("The restaurant's people could not be loaded.")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Record the restaurant's approval" }),
-    );
-    expect(
-      await screen.findByRole("option", { name: "Owner Person (owner@example.test)" }),
-    ).toBeDefined();
-    expect(screen.queryByText("The restaurant's people could not be loaded.")).toBeNull();
-  });
-
-  it("records an external approval", async () => {
-    const seen = renderReview(
-      {
-        [ADMIN_GET]: translationRequest([
-          translation(1, "Masala Dosa"),
-          translation(2, "Idli", { decision: "approved" }),
-        ]),
-        [MEMBERS]: members,
-        [EXTERNAL]: { status: 204 },
-      },
-      { api: "admin", caps: ["content.external_approval.record"] },
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Record the restaurant's approval" }),
-    );
-    await screen.findByRole("option", { name: "Owner Person (owner@example.test)" });
-    fireEvent.change(screen.getByLabelText("Who approved"), { target: { value: id(40) } });
-    fireEvent.change(screen.getByLabelText("How it was agreed"), { target: { value: "phone" } });
-    fireEvent.change(screen.getByLabelText("When it was agreed (India time)"), {
-      target: { value: "2026-12-20T11:00" },
-    });
-    fireEvent.change(screen.getByLabelText("Note on what was agreed"), {
-      target: { value: "Agreed on a call" },
-    });
-    expect(screen.queryByLabelText("Who agreed")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect(await screen.findByText("The approval is recorded.")).toBeDefined();
-    expect(posts(seen)[0]).toMatchObject({
-      body: {
-        approver_user_id: id(40),
-        evidence: { method: "phone", note: "Agreed on a call" },
-        translations: [{ target_id: id(601), content_sha256: hash(1) }],
-      },
-    });
-  });
-
-  it("the form for an outside approval closes again", async () => {
-    renderReview(
-      {
-        [ADMIN_GET]: translationRequest([translation(1, "Masala Dosa")]),
-        [MEMBERS]: members,
-      },
-      { api: "admin", caps: ["content.external_approval.record"] },
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Record the restaurant's approval" }),
-    );
-    expect(screen.getAllByRole("group", { name: /agreement/i })).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("group", { name: /agreement/i })).toBeNull();
-  });
-
-  it("an external approval by the translator is refused with a reason", async () => {
-    renderReview(
-      {
-        [ADMIN_GET]: translationRequest([translation(1, "Masala Dosa")]),
-        [MEMBERS]: members,
-        [EXTERNAL]: problem(409, "own_edit"),
-      },
-      { api: "admin", caps: ["content.external_approval.record"] },
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Record the restaurant's approval" }),
-    );
-    await screen.findByRole("option", { name: "Owner Person (owner@example.test)" });
-    fireEvent.change(screen.getByLabelText("Who approved"), { target: { value: id(40) } });
-    fireEvent.change(screen.getByLabelText("How it was agreed"), { target: { value: "phone" } });
-    fireEvent.change(screen.getByLabelText("When it was agreed (India time)"), {
-      target: { value: "2026-12-20T11:00" },
-    });
-    fireEvent.change(screen.getByLabelText("Note on what was agreed"), {
-      target: { value: "Agreed on a call" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "You wrote one of these translations",
-    );
-  });
-
-  it("external approval hidden without the capability", async () => {
-    renderReview(
-      {
-        [ADMIN_GET]: translationRequest([translation(1, "Masala Dosa")]),
-        [MEMBERS]: members,
-      },
-      { api: "admin", caps: TEAM },
-    );
-    await card("Masala Dosa");
     expect(screen.queryByRole("button", { name: "Record the restaurant's approval" })).toBeNull();
   });
 

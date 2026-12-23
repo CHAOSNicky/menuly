@@ -10,7 +10,7 @@ export { isoToIst, istToIso } from "./ist";
 export { approvalsApi } from "./approvalsApi";
 export type { ReviewApiKind, ReviewRequest, ReviewRequestSummary } from "./approvalsApi";
 export { languagesApi } from "./approvalsApi";
-export type { LanguageApprover, TranslationLocale } from "./approvalsApi";
+export type { TranslationLocale } from "./approvalsApi";
 export { LanguagesScreen } from "./LanguagesScreen";
 export { ReviewList } from "./ReviewList";
 export { ReviewScreen } from "./ReviewScreen";

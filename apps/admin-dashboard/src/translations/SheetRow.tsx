@@ -5,13 +5,7 @@ import type { TranslationLocale } from "@menuly/approvals";
 import { isComplete, keyOf, stateOf } from "./rows";
 import type { SheetRowData, TranslationText } from "./translationsApi";
 
-export type RowAction = "save" | "check" | "approve" | "approve-own" | "discard" | "confirm";
-
-export type RowAbilities = {
-  menulyApproves: boolean;
-  canApprove: boolean;
-  canApproveOwn: boolean;
-};
+export type RowAction = "save" | "check" | "discard" | "confirm";
 
 const FIELD_ERRORS: Record<string, MessageKey> = {
   wrong_script: "translation.error.wrong_script",
@@ -39,7 +33,6 @@ export function SheetRow({
   dirty,
   errors,
   busy,
-  abilities,
   onChange,
   onAction,
 }: {
@@ -50,7 +43,6 @@ export function SheetRow({
   dirty: boolean;
   errors: Record<string, string>;
   busy: boolean;
-  abilities: RowAbilities;
   onChange: (value: TranslationText) => void;
   onAction: (action: RowAction) => void;
 }) {
@@ -73,7 +65,6 @@ export function SheetRow({
     ...source.ingredients.map((_, i) => `ingredients[${i}]`),
   ];
   const unplaced = Object.keys(errors).some((name) => !inputs.includes(name));
-  const { menulyApproves, canApprove, canApproveOwn } = abilities;
 
   // One input with its error; `english` is what stands beside it.
   function input(
@@ -220,18 +211,8 @@ export function SheetRow({
               {t("translation.save")}
             </button>
           )}
-          {!menulyApproves && open?.state === "draft"
-            ? action("check", "translation.check", !ready)
-            : null}
-          {menulyApproves && canApprove && editable
-            ? action("approve", "translation.approve", !ready)
-            : null}
-          {!menulyApproves && canApproveOwn && editable && open.only_editor_is_me
-            ? action("approve-own", "translation.approve_own", !ready)
-            : null}
-          {state === "outdated" && (!menulyApproves || canApprove)
-            ? action("confirm", "translation.still_correct", dirty)
-            : null}
+          {open?.state === "draft" ? action("check", "translation.check", !ready) : null}
+          {state === "outdated" ? action("confirm", "translation.still_correct", dirty) : null}
           {open && !locked ? (
             <button
               type="button"

@@ -90,7 +90,8 @@ export function resetState(): void {
       WHERE NOT EXISTS (SELECT 1 FROM e2e_seed_slug_history s
                         WHERE s.restaurant_id = h.restaurant_id AND s.slug = h.slug);
     UPDATE restaurants r SET slug = s.slug, kind = s.kind, assigned_to = s.assigned_to,
-        tax_display = s.tax_display, unavailable_default = s.unavailable_default, version = s.version
+        tax_display = s.tax_display, unavailable_default = s.unavailable_default, version = s.version,
+        status = s.status, enabled_locales = s.enabled_locales
       FROM e2e_seed_restaurants s WHERE s.id = r.id;
     DELETE FROM restaurants WHERE id NOT IN (SELECT id FROM e2e_seed_restaurants);
     ALTER TABLE restaurants ENABLE TRIGGER USER;
@@ -112,12 +113,13 @@ export function approveEnglish(names: string[]): void {
   `);
 }
 
-// The restaurant of this slug approves the language itself (D-51).
-export function restaurantApproves(slug: string, locale: "kn" | "hi" | "ta"): void {
+// The restaurant of this slug is back in onboarding and its menu shows these languages besides
+// English, so the team writes without a recorded request (D-120, D-161).
+export function inOnboarding(slug: string, locales: ("kn" | "hi" | "ta")[]): void {
+  const list = ["en", ...locales].join(",");
   psql(`
-    INSERT INTO restaurant_language_approvers (restaurant_id, locale, approver_kind, set_by)
-      SELECT r.id, '${locale}', 'restaurant', u.id FROM restaurants r, users u
-       WHERE r.slug = '${slug}' AND u.email = 'owner@example.test';
+    UPDATE restaurants SET status = 'onboarding', enabled_locales = '{${list}}'
+     WHERE slug = '${slug}';
   `);
 }
 

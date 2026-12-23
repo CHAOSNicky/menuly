@@ -39,8 +39,6 @@ export const review = {
   "review.language": "Language: {language}",
   "review.translation.english": "English",
   "review.decision.source_changed": "The English changed; a new translation will be sent.",
-  "review.external": "Record the restaurant's approval",
-  "review.external.done": "The approval is recorded.",
   "review.error.own_edit":
     "You wrote one of these translations, so someone else has to approve or record it.",
   "review.approve_item": "Approve: {name}",

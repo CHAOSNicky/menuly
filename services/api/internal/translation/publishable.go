@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -19,13 +20,17 @@ type Published struct {
 	Text    Text
 }
 
-// Publishable returns the translations of rid that are approved and written for
-// the current English of a subject that is still on the menu. Anything else
-// shows English (D-18). The state alone is not enough: a release that does not
+// Publishable returns the translations of rid that are approved, in a language
+// the menu shows, and written for the approved English of a subject that is
+// still on the menu. Anything else shows English (D-18). The state alone is not enough: a release that does not
 // know translations may have changed the English without marking them.
 func Publishable(ctx context.Context, tx pgx.Tx, rid uuid.UUID) ([]Published, error) {
 	q := store.New(tx)
-	current, err := sources(ctx, q, rid)
+	current, err := sources(ctx, q, rid, false)
+	if err != nil {
+		return nil, err
+	}
+	enabled, err := enabledLocales(ctx, q, rid)
 	if err != nil {
 		return nil, err
 	}
@@ -36,7 +41,7 @@ func Publishable(ctx context.Context, tx pgx.Tx, rid uuid.UUID) ([]Published, er
 	var out []Published
 	for _, r := range rows {
 		source, ok := current[subjectKey{r.SubjectType, r.SubjectKey.String}]
-		if !ok || !bytes.Equal(source[:], r.SourceSha256) {
+		if !ok || !bytes.Equal(source[:], r.SourceSha256) || !slices.Contains(enabled, r.Locale) {
 			continue
 		}
 		out = append(out, Published{ID: r.ID, Locale: r.Locale,

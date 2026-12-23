@@ -7,7 +7,6 @@ package content
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -20,7 +19,6 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/content/store"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
-	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
@@ -99,96 +97,12 @@ type TranslationTarget struct {
 	translation.Proposal
 }
 
-// SendTranslations creates a review request of the checked translations of one
-// language that the restaurant approves and sends it, in one step: a request of
-// translations has no draft. It returns the request and the Owner and active
-// Managers, to be emailed.
-//
-// It locks the restaurant row (the language selection), then the subjects and
-// translations (translation.Send); the request row is new.
-func SendTranslations(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale, title string, assignee *uuid.UUID, list []uuid.UUID,
-	now time.Time,
-) (ReviewRequest, []uuid.UUID, error) {
-	none := ReviewRequest{}
-	if !slices.Contains(translation.Locales, locale) {
-		return none, nil, errReviewNotFound
-	}
-	errs := map[string]string{}
-	title = validTitle(errs, title)
-	if assignee != nil {
-		if err := checkAssignee(ctx, tx, errs, *assignee); err != nil {
-			return none, nil, err
-		}
-	}
-	switch {
-	case len(list) == 0:
-		errs["translation_ids"] = "translations_required"
-	case len(list) > MaxReviewTargets:
-		errs["translation_ids"] = "too_many_translations"
-	default:
-		seen := map[uuid.UUID]bool{}
-		for i, id := range list {
-			if seen[id] {
-				errs[fmt.Sprintf("translation_ids[%d]", i)] = "translation_duplicate"
-			}
-			seen[id] = true
-		}
-	}
-	if len(errs) != 0 {
-		return none, nil, apperr.Invalid("validation", errs)
-	}
-	approver, err := translation.LockApprover(ctx, tx, rid, locale)
-	if err != nil {
-		return none, nil, err
-	}
-	if approver != translation.ApproverRestaurant {
-		return none, nil, translation.ErrLanguageNotRestaurant
-	}
-	sent, err := translation.Send(ctx, tx, rid, locale, list, now)
-	if err != nil {
-		return none, nil, err
-	}
-	q := store.New(tx)
-	id := ids.New()
-	if err := q.InsertReview(ctx, store.InsertReviewParams{ID: id, RestaurantID: rid, Title: title, CreatedBy: by, AssignedTo: nullID(assignee),
-		TargetCount: int32(len(list)), Locale: pgtype.Text{String: locale, Valid: true}}); err != nil { //nolint:gosec // at most 300
-		return none, nil, fmt.Errorf("insert review request: %w", err)
-	}
-	types := map[string]int{}
-	for _, target := range list {
-		t := sent[target]
-		types[t.TargetType]++
-		if err := q.InsertTranslationTarget(ctx, store.InsertTranslationTargetParams{ID: ids.New(), RestaurantID: rid, ReviewRequestID: id,
-			TargetType: t.TargetType, TargetID: target, TargetContentSha256: t.SHA256[:]}); err != nil {
-			return none, nil, fmt.Errorf("insert review target: %w", err)
-		}
-	}
-	if _, err := q.SendReviewRow(ctx, store.SendReviewRowParams{RestaurantID: rid, ID: id, Now: ts(now)}); err != nil {
-		return none, nil, fmt.Errorf("send review request: %w", err)
-	}
-	for name, payload := range map[string]map[string]any{
-		"review_request.created": {"target_count": len(list), "target_types": types},
-		"review_request.sent":    {"target_count": len(list), "notify_channel": "email"},
-	} {
-		if _, err := audit.Record(ctx, tx, audit.Event{Name: name, RestaurantID: rid, TargetType: "review_request", TargetID: id, Payload: payload}); err != nil {
-			return none, nil, err
-		}
-	}
-	out, err := readReview(ctx, q, rid, id)
-	if err != nil {
-		return none, nil, err
-	}
-	users, err := tenancy.ActiveApprovers(ctx, tx, rid)
-	return out, users, err
-}
-
 // translationBatch is how the decisions of one batch are recorded.
 type translationBatch struct {
 	approver          uuid.UUID // who approves, and who decides each target
 	decider           uuid.UUID // not told about their own request for changes
 	onBehalf          bool
 	capacity, channel string
-	recordedBy        *uuid.UUID
 	evidence          *translation.Evidence
 	approvedAt        time.Time
 }
@@ -231,53 +145,6 @@ func decideTranslations(ctx context.Context, tx pgx.Tx, rid uuid.UUID, req store
 		how.evidence = &e
 	}
 	return applyTranslations(ctx, tx, rid, req, how, targets, decisions, comments, now)
-}
-
-// RecordExternalTranslations records that the Owner or Manager approver approved
-// translations of a sent request outside the app (D-12, D-110): the employee
-// recorder is never one who wrote them, the approval time is the time of the
-// agreement, and it only approves. All or none. A request without a locale is
-// not found.
-func RecordExternalTranslations(ctx context.Context, tx pgx.Tx, rid, id, approver, recorder uuid.UUID, ev Evidence, list []Decision, now time.Time) error {
-	req, err := store.New(tx).LockReview(ctx, store.LockReviewParams{RestaurantID: rid, ID: id})
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && !req.Locale.Valid {
-		return errReviewNotFound
-	}
-	if err != nil {
-		return fmt.Errorf("lock review request: %w", err)
-	}
-	if req.State != ReviewSent {
-		return errReviewClosed
-	}
-	for i, d := range list {
-		if d.Decision != DecisionApproved {
-			return fieldError(fmt.Sprintf("translations[%d].decision", i), "decision_invalid")
-		}
-	}
-	targets, comments, err := pendingTranslations(ctx, tx, rid, id, "translations", list)
-	if err != nil {
-		return err
-	}
-	ok, err := tenancy.ActiveMemberWith(ctx, tx, rid, approver, authz.TranslationApprove)
-	if err != nil {
-		return err
-	}
-	if !ok || approver == recorder {
-		return fieldError("approver_user_id", "approver_invalid")
-	}
-	if err := notAnEditor(ctx, tx, rid, recorder, targets); err != nil {
-		return err
-	}
-	ev.AgreedBy = approver // the approver is who agreed
-	out, err := checkEvidence(ctx, tx, rid, ev, timeOf(req.SentAt), now, false)
-	if err != nil {
-		return err
-	}
-	e := translation.Evidence(out)
-	how := translationBatch{approver: approver, decider: recorder, capacity: CapacityRestaurantApprover, channel: ChannelExternal,
-		recordedBy: &recorder, evidence: &e, approvedAt: out.AgreedAt}
-	_, err = applyTranslations(ctx, tx, rid, req, how, targets, list, comments, now)
-	return err
 }
 
 // pendingTranslations returns the target of each decision, in the decisions'
@@ -354,7 +221,7 @@ func applyTranslations(ctx context.Context, tx pgx.Tx, rid uuid.UUID, req store.
 			DecidedBy: uuid.NullUUID{UUID: how.approver, Valid: true}}
 		if d.Decision == DecisionApproved {
 			approval, err := translation.Approve(ctx, tx, rid, translation.ApproveInput{ID: t.TargetID, SHA256: d.SHA256, Approver: how.approver,
-				Capacity: how.capacity, Channel: how.channel, RecordedBy: how.recordedBy, ApprovedAt: how.approvedAt, Evidence: how.evidence,
+				Capacity: how.capacity, Channel: how.channel, ApprovedAt: how.approvedAt, Evidence: how.evidence,
 				ReviewTarget: &t.ID, ReviewRequest: &req.ID, SentAt: sentAt}, now)
 			if err != nil {
 				return nil, err

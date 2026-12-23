@@ -153,12 +153,6 @@ func rvRoutes() []rvRoute {
 		{"admin list", http.MethodGet, adm(""), true, "internal_restaurant", authz.RestaurantsAccessAll, nil, http.StatusOK},
 		{"admin detail", http.MethodGet, adm("/{id}"), true, "internal_restaurant", authz.RestaurantsAccessAll, nil, http.StatusNotFound},
 		{"admin cancel", http.MethodPost, adm("/{id}/cancel"), true, "internal_restaurant", authz.ReviewRequestSend, ver, http.StatusNotFound},
-		// A language Menuly approves refuses the send; an unknown request is not found.
-		{"admin send translations", http.MethodPost, func(rid, _ uuid.UUID) string { return hxAdmin(rid, "/translations/kn/review-requests") }, true,
-			"internal_restaurant", authz.ReviewRequestSend, map[string]any{"title": "Kannada", "translation_ids": []any{uuid.New()}}, http.StatusConflict},
-		{"admin external translations", http.MethodPost, adm("/{id}/external-approvals"), true, "internal_restaurant", authz.ContentExternalApprovalRecord,
-			map[string]any{"approver_user_id": uuid.New(), "evidence": hxEvidence(nil),
-				"translations": []any{map[string]any{"target_id": uuid.New(), "content_sha256": strings.Repeat("a", 64)}}}, http.StatusNotFound},
 		{"admin queue", http.MethodGet, fixed("/api/admin/review-requests"), true, "internal", authz.ContentReview, nil, http.StatusOK},
 		{"admin assignees", http.MethodGet, fixed("/api/admin/review-assignees"), true, "internal", authz.ReviewRequestSend, nil, http.StatusOK},
 	}
@@ -211,9 +205,8 @@ func TestReviewRoutesPermissionMatrix(t *testing.T) {
 	for name, holders := range map[string][]string{
 		"app list": {"owner", "manager"}, "app detail": {"owner", "manager"}, "app decisions": {"owner", "manager"},
 		"admin list": {"platform_owner", "menuly_admin", "support"}, "admin detail": {"platform_owner", "menuly_admin", "support"},
-		"admin cancel":            {"platform_owner", "menuly_admin"},
-		"admin send translations": {"platform_owner", "menuly_admin"}, "admin external translations": {"platform_owner", "menuly_admin"},
-		"admin queue": {"platform_owner", "menuly_admin"}, "admin assignees": {"platform_owner", "menuly_admin"},
+		"admin cancel": {"platform_owner", "menuly_admin"},
+		"admin queue":  {"platform_owner", "menuly_admin"}, "admin assignees": {"platform_owner", "menuly_admin"},
 	} {
 		for _, r := range rvRoutes() {
 			if r.name != name {
