@@ -2,7 +2,7 @@
 
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision).
-**Built and planned:** approvals, review requests and translation approval are described as they are in the code today. D-115 to D-159 change them: who puts a menu live is in doc 02 §4.3, the model in doc 04, and each task updates this document with its code (doc 06 §1.1).
+**Built and planned:** approvals, review requests and translation approval are described as they are in the code today. D-115 to D-160 change them: who puts a menu live is in doc 02 §4.3, the model in doc 04, and each task updates this document with its code (doc 06 §1.1).
 
 ---
 
@@ -194,7 +194,7 @@ sequenceDiagram
 ```
 
 - **Fast update** renders from the **current baseline**. Items absent from the baseline are ignored; their price/availability is stored and appears when the item goes live. It never reads `approved` revisions that are not in the baseline. This is the guarantee behind D-63.
-- **First publication and a published menu upload** show the Owner or Manager the menu as diners will see it before they approve or publish **[R]**. They take all approved content together and leave out drafts; the live menu stays unchanged until the new publication succeeds **[C]** D-42. A **Save on a live menu** adds only its own change to the current baseline **[R]**.
+- **First publication and a published menu upload** show the Owner or Manager the menu as diners will see it before they approve or publish **[C]**. They take all approved content together and leave out drafts; the live menu stays unchanged until the new publication succeeds **[C]** D-42. A **Save on a live menu** adds only its own change to the current baseline **[C]**.
 - **Rollback** makes an earlier baseline current and renders a new public snapshot from it with current fast-update fields; the historical snapshots stay stored.
 - **First successful publication** sets `restaurants.first_published_at` (never changed afterwards) and starts the 30-day trial (D-05).
 - The snapshot builder has one allow-list of public fields, validates against a JSON schema and fails closed (current snapshot stays live).
@@ -280,11 +280,11 @@ Failed jobs are visible in the admin dashboard with retry/discard actions. The w
 | AWS account (D-95, D-98) | One account with one production environment; root account with hardware/app MFA, no root access keys; human access via IAM Identity Center with MFA; instance access only through Session Manager (no SSH) |
 
 ## 11. AI integration (AI menu reader and delivery order upload, D-25, D-137, D-145, D-154)
-Provider-agnostic `Extractor` and `Translator` interfaces, so the provider can be replaced; a versioned JSON schema with its instructions; raw outputs stored; nothing applies or publishes itself. The provider is Sarvam AI **[C]** D-25. The points below are **[R]**, taken from Sarvam's published API client and documentation on 2026-12-23; the plan of AI menu reader checks them again with the real account.
+Provider-agnostic `Extractor` and `Translator` interfaces, so the provider can be replaced; a versioned JSON schema with its instructions; raw outputs stored; nothing applies or publishes itself. The provider is Sarvam AI **[C]** D-25. The points below are facts from Sarvam's published API client and documentation (2026-12-23), not yet tried; the plan of AI menu reader checks them again with the real account.
 
 - **Reading:** `POST https://api.sarvam.ai/doc-ai/v1/job/extract` with the file, the JSON schema and the document's language. It runs as a job: the worker asks for its status and then its results. Every field comes with a confidence from 0 to 1 and its place on the page, which drive the highlighting and the view beside the source. The key goes in the `api-subscription-key` header, read from the parameter store.
 - **English draft:** Extract does not document translation. For a menu without English, a second call, `POST /translate` with the model `sarvam-translate:v1`, turns the Kannada, Hindi or Tamil text into English, at most 2,000 characters a call. It gives no confidence, so every translated field is marked as a draft for the person who checks. The test on five real menus shows whether the drafts are good enough.
-- **Limits:** the daily page limits per restaurant, 30 for menus and a separate one for delivery orders, are counted in our own database before a page is sent. Sarvam's documentation gives different page limits for one request, so files are sent in small parts.
+- **Limits:** the daily page limits per restaurant, 30 for menus and 20 for delivery orders, are counted in our own database before a page is sent. Sarvam's documentation gives different page limits for one request, so files are sent in small parts.
 - **File types:** PDF, JPEG and PNG are documented. HEIC and WebP photos are converted to JPEG first.
 - **Not found in the documentation:** how long Sarvam keeps an uploaded file and whether it trains on it. The founder checks the terms before the first real menu is sent (doc 12 §1.2a, X1). For menus, only menu pages are sent, never a phone number or a user's details.
 - **Delivery orders (D-154):** Excel and CSV are read in our own worker and are not sent to Sarvam. A PDF or screenshot is sent, and may show a delivery app customer's name, phone number or address. So the page asks for files without them, the JSON schema asks only for the fields we save, everything else in the answer is dropped before it is stored, and our own copy is deleted after saving. What Sarvam keeps is part of the check of its terms (X1).

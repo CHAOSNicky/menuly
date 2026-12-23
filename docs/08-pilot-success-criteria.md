@@ -1,7 +1,7 @@
 # 08 — Pilot Success Criteria (Thin End-to-End Release)
 
 **Status:** accepted by the founder (D-65), including the targets. Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
-**Scope guard:** This document adds **no product features**. The approval criteria measure the onboarding approval, diet confirmations and changes on request (D-116, D-117, D-143, D-144). Criteria marked **[R]** are new or reworded for phase 2 and are proposals; the founder accepts them at the launch checks. Every measurement uses data the thin release already produces (audit log, workflow timestamps, publications, structured logs) or internal operations tooling (scripts, spreadsheets, web-server access logs, an issue tracker).
+**Scope guard:** This document adds **no product features**. The approval criteria measure the onboarding approval, diet confirmations and changes on request (D-116, D-117, D-143, D-144). Criteria marked **[C]** are new or reworded for phase 2 and accepted by the founder (D-160). Every measurement uses data the thin release already produces (audit log, workflow timestamps, publications, structured logs) or internal operations tooling (scripts, spreadsheets, web-server access logs, an issue tracker).
 
 ---
 
@@ -74,8 +74,8 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 
 | ID | Type | Metric | Target | How to measure | Why it matters |
 |---|---|---|---|---|---|
-| ON-1 | M | **[R]** Account setup completes end to end (create restaurant, invite owner, owner signs in with a code) without engineer help or direct DB edits | 100% of pilot restaurants | Audit log + team time log `account_setup`; any engineer involvement logged as an issue | Proves the foundation works without hand-holding; any DB edit is an unsupported workflow |
-| ON-2 | M | **[R]** Login codes delivered on WhatsApp and by email; team invitation and password-reset emails delivered | 100% delivered within 5 min in launch testing (WhatsApp on Android and iPhone; Gmail, Outlook, one Indian ISP mailbox) | Scripted test before launch; delivery status during the pilot | Nobody can work if the code never arrives |
+| ON-1 | M | **[C]** Account setup completes end to end (create restaurant, invite owner, owner signs in with a code) without engineer help or direct DB edits | 100% of pilot restaurants | Audit log + team time log `account_setup`; any engineer involvement logged as an issue | Proves the foundation works without hand-holding; any DB edit is an unsupported workflow |
+| ON-2 | M | **[C]** Login codes delivered on WhatsApp and by email; team invitation and password-reset emails delivered | 100% delivered within 5 min in launch testing (WhatsApp on Android and iPhone; Gmail, Outlook, one Indian ISP mailbox) | Scripted test before launch; delivery status during the pilot | Nobody can work if the code never arrives |
 | ON-3 | I | Elapsed time from `restaurant.created` to first publication | Median ≤ 5 working days; no restaurant > 10 working days | Audit log timestamps | Shows how fast restaurants see value; the 30-day trial starts at first publication (D-05) |
 | ON-4 | I | Team active time to first publication | Median ≤ 4 h for a menu of ≤ 60 items; report minutes per item for larger menus | Team time log until first publication. **D-73 (confirmed):** the four-hour target covers menu entry only; photography (`photo_shoot`, `photo_editing`, `photo_travel`, reported under PH-5/PH-9) and translation (`translation`) are excluded and reported separately; total onboarding effort is also reported | Main input for the setup fee and team capacity planning |
 | ON-5 | I | Owner active time to first publication | Median ≤ 60 min | Owner self-report at exit interview + observed sessions | High owner effort predicts drop-out during onboarding |
@@ -87,8 +87,8 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 |---|---|---|---|---|---|
 | ME-1 | M | No lost edits: every save either persists or shows a clear conflict/error | 0 lost edits in launch testing (including session expiry mid-edit, two editors on one item, network drop) | Scripted test cases before launch; issue tracker during pilot | Lost work destroys trust in the dashboard immediately |
 | ME-2 | M | Published prices match the restaurant's confirmed price list | 100% of items checked before go-live (second person compares public menu to the source the owner confirmed) | Pre-launch checklist per restaurant, signed off in the time log | A wrong price causes counter disputes; this is the highest customer-visible risk |
-| ME-3 | I | **[R]** Team data-entry time per item (name, category, price, short description) | Median ≤ 2 min/item | Team time log `data_entry` ÷ items created | Compares menus drafted by the AI menu reader with menus typed by hand |
-| ME-4 | I | **[R]** Items corrected after they were entered or drafted by AI | ≤ 15% of items | Rows corrected in the AI menu reader and items corrected in the onboarding approval, ÷ items | Measures data-collection and AI quality |
+| ME-3 | I | **[C]** Team data-entry time per item (name, category, price, short description) | Median ≤ 2 min/item | Team time log `data_entry` ÷ items created | Compares menus drafted by the AI menu reader with menus typed by hand |
+| ME-4 | I | **[C]** Items corrected after they were entered or drafted by AI | ≤ 15% of items | Rows corrected in the AI menu reader and items corrected in the onboarding approval, ÷ items | Measures data-collection and AI quality |
 | ME-5 | I | Items published with a description | Report per restaurant; no target | Snapshot inspection | Tells us how much content the team must write vs collect, an input to service pricing |
 | ME-6 | I | Data-entry friction issues logged by team | Trend down week over week | Issue tracker label `entry-ux` | Cheap usability fixes before scaling the team |
 
@@ -96,14 +96,14 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 
 | ID | Type | Metric | Target | How to measure | Why it matters |
 |---|---|---|---|---|---|
-| RV-1 | M | **[R]** All governed content on the public menu has a record of who put it live: an Owner's or Manager's Save, Publish or onboarding approval, or a team change with its proof and a notice to the Owner. Every public dietary or allergen detail has a recorded confirmation by an Owner or Manager | 100%, checked by the reconciliation script before launch and daily during the pilot | Reconciliation script (§3) | The restaurant answers for its menu, and can see what others changed (D-116, D-117, D-143, D-144) |
-| RV-2 | M | **[R]** Owners or Managers can edit with one Save and confirm dietary details on their own phone | In ≥ 4 of the first 5 restaurants, the observed task (§7, task T3) is done without help | Observed sessions | If they cannot, the team does all the work |
-| RV-3 | I | **[R]** Time from sending the onboarding menu to the Owner's or Manager's approval | Median ≤ 1 working day | Workflow timestamps | The menu cannot open before it |
-| RV-4 | I | **[R]** Owner or Manager active time to confirm dietary details of ~30 items | Median ≤ 15 min | Observed sessions + self-report | Long lists lead to confirming without reading |
-| RV-5 | I | **[R]** Share of menu changes after onboarding made by the restaurant itself | Report only | Audit log: restaurant users ÷ (restaurant users + team) | Shows whether the editing screens are clear enough |
-| RV-8 | I | **[R]** Changes the team makes on request after onboarding, per restaurant and month | Report only | Change requests | Shows how much the restaurant still leaves to the team; the turnaround is UP-6 |
-| RV-6 | I | **[R]** Reminders needed per dietary confirmation | Median ≤ 1 | Team time log `review_chasing` entries | Hidden cost of confirmations |
-| RV-7 | I | **[R]** Owner or Manager ease rating for editing and confirming | Median ≥ 4 on a 1–5 scale | One question at exit interview | Simple, comparable signal across restaurants |
+| RV-1 | M | **[C]** All governed content on the public menu has a record of who put it live: an Owner's or Manager's Save, Publish or onboarding approval, or a team change with its proof and a notice to the Owner. Every public dietary or allergen detail has a recorded confirmation by an Owner or Manager | 100%, checked by the reconciliation script before launch and daily during the pilot | Reconciliation script (§3) | The restaurant answers for its menu, and can see what others changed (D-116, D-117, D-143, D-144) |
+| RV-2 | M | **[C]** Owners or Managers can edit with one Save and confirm dietary details on their own phone | In ≥ 4 of the first 5 restaurants, the observed task (§7, task T3) is done without help | Observed sessions | If they cannot, the team does all the work |
+| RV-3 | I | **[C]** Time from sending the onboarding menu to the Owner's or Manager's approval | Median ≤ 1 working day | Workflow timestamps | The menu cannot open before it |
+| RV-4 | I | **[C]** Owner or Manager active time to confirm dietary details of ~30 items | Median ≤ 15 min | Observed sessions + self-report | Long lists lead to confirming without reading |
+| RV-5 | I | **[C]** Share of menu changes after onboarding made by the restaurant itself | Report only | Audit log: restaurant users ÷ (restaurant users + team) | Shows whether the editing screens are clear enough |
+| RV-8 | I | **[C]** Changes the team makes on request after onboarding, per restaurant and month | Report only | Change requests | Shows how much the restaurant still leaves to the team; the turnaround is UP-6 |
+| RV-6 | I | **[C]** Reminders needed per dietary confirmation | Median ≤ 1 | Team time log `review_chasing` entries | Hidden cost of confirmations |
+| RV-7 | I | **[C]** Owner or Manager ease rating for editing and confirming | Median ≥ 4 on a 1–5 scale | One question at exit interview | Simple, comparable signal across restaurants |
 
 ### 4.4 Publishing reliability and version correctness
 
@@ -118,7 +118,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | PB-7 | I | Publication jobs succeeding on first attempt | ≥ 99% (retries recover the rest; 0 permanently failed) | Job metrics | Early warning of fragile jobs |
 | PB-8 | I | Publication history explains every public change | 100% of sampled public changes trace to a public snapshot with trigger, baseline and actor | Weekly sample of 10 changes | Needed to answer "who changed my menu?" support questions |
 | PB-9 | M | A fast update never exposes drafts or approved-but-unpublished content | 0 occurrences: automated tests (approve a newer revision, then fast-update a price; public governed fields unchanged) + daily reconciliation | Test suite + reconciliation check `fast_update_matches_baseline` | Confirmed requirement D-63 |
-| PB-10 | M | **[R]** Governed content becomes public only by an Owner's or Manager's Save, Publish or approval, or by a team change with its recorded request. Prices, availability and visibility change only by a role that is allowed to, and by the team only with a recorded request; hiding, pausing and an offer that starts or ends need none | Proven in launch testing; daily reconciliation | Test + reconciliation | D-63, D-115, D-116, D-143, D-144 |
+| PB-10 | M | **[C]** Governed content becomes public only by an Owner's or Manager's Save, Publish or approval, or by a team change with its recorded request. Prices, availability and visibility change only by a role that is allowed to, and by the team only with a recorded request; hiding, pausing and an offer that starts or ends need none | Proven in launch testing; daily reconciliation | Test + reconciliation | D-63, D-115, D-116, D-143, D-144 |
 
 ### 4.5 QR accessibility and mobile performance
 
@@ -145,7 +145,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | UP-5 | I | Reports of an outdated public menu (from owner, staff or customers) | ≤ 1 per restaurant per month | Support log category `menu_outdated` | Direct measure of menu freshness |
 | UP-6 | I | Turnaround when the team makes a change on request | Median ≤ 4 working hours | Support log (request time → audit timestamp) | Sets the service level we can promise |
 
-### 4.6a Ordering, kitchen and bills **[R]**
+### 4.6a Ordering, kitchen and bills **[C]**
 
 | ID | Type | Metric | Target | How to measure | Why it matters |
 |---|---|---|---|---|---|
@@ -184,7 +184,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | PH-4 | M | Upload validation | Oversize, wrong type, polyglot, decompression-bomb and HEIC test files all handled correctly | Upload test corpus before launch | Security requirement |
 | PH-5 | I | Team editing time per photo | Median ≤ 20 min | Time log `photo_editing` ÷ photos edited | Input to photography package pricing |
 | PH-6 | I | Revision rounds per approved photo | Median ≤ 1 change request | Photo versions per task | Shows editing quality and owner expectations |
-| PH-7 | I | **[R]** Source received → photo approved or live | Median ≤ 5 working days | Photo task timestamps | Photography is likely the longest onboarding step |
+| PH-7 | I | **[C]** Source received → photo approved or live | Median ≤ 5 working days | Photo task timestamps | Photography is likely the longest onboarding step |
 | PH-8 | I | Items live with an original photo, an AI-generated image or the placeholder at first publication | Report per restaurant; no target | Baseline contents and `photo_versions.source` | Tells us how many items still lack an original photo (D-52, D-99) |
 | PH-9 | I | On-site shoot time per item photographed | Report only | Time log `photo_shoot` ÷ items | Input to on-site pricing and travel decisions |
 | PH-10 | I | Owner rating of photos | Median ≥ 4 on a 1–5 scale | Exit interview | Value of the photography service |

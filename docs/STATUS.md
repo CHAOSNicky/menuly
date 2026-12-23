@@ -17,13 +17,13 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Phase 2 plan:** written, with takeaway, live orders, the delivery app upload and printed bills included. It waits for the founder's approval and the merge of its pull request. Nothing of phase 2 is built.
+**Phase 2 plan:** approved by the founder on 2026-12-23 (D-160). It waits for the merge of its pull request. Nothing of phase 2 is built.
 
-**Next, after approval:** AI menu reader, the team's menu upload (Session 2), and Roles and one Save (Session 1), side by side. Each task needs the founder's go-ahead.
+**Next, after the merge:** AI menu reader, the team's menu upload (Session 2), and Roles and one Save (Session 1), side by side. Each task needs the founder's go-ahead.
 
 ## Phase 2 task list
 
-A working version to try by **10 January 2027**: realistic, but without a spare day and with half a day less for trying everything. The first restaurant on **Monday 1 February 2027**: 24 January is not realistic ("Why not 24 January" below). Dates and sizes are estimates and count on a start on 24 December. A size is in working days of one session, with its review. Two sessions run every day: **Session 1** builds the menu side, **Session 2** the ordering side.
+A working version to try by **10 January 2027**: realistic, but without a spare day and with half a day less for trying everything. The first restaurant opens on **Monday 1 February 2027**. Dates and sizes are estimates and count on a start on 24 December. A size is in working days of one session, with its review. Two sessions run every day: **Session 1** builds the menu side, **Session 2** the ordering side.
 
 **How to try anything:** merge the task, start the server, approve *Deploy*, then open the address below on your phone or laptop. "Test restaurant" means a restaurant of the kind `test` that you create in the admin dashboard.
 
@@ -57,7 +57,7 @@ A working version to try by **10 January 2027**: realistic, but without a spare 
 | 13 Jan | 2 | **Printed bills** | Staff can print any bill at the counter, from the computer's browser or on a counter printer. A second print says "Duplicate", a cancelled bill "Cancelled" | Kitchen printing; Bills and payments; a computer with an 80 mm printer, and an A4 printer (10 Jan); the CA's advice on the printed format | 1 | Print one bill from the browser on 80 mm paper and on A4, and on the counter printer. Print it again and look for "Duplicate" and the same bill number |
 | 14–15 Jan | 2 | **WhatsApp bills** | A diner who agrees gets the bill as a link on WhatsApp | Bills and payments; WhatsApp setup with Meta; for a restaurant that serves alcohol, Meta's rule checked first | 2 | Give your own number at billing and open the link |
 | 16–20 Jan | 2 | **Takeaway from home** | A customer orders from the online menu for pickup, with name and phone number, and pays an advance by UPI to the restaurant. Staff check the money and accept in one step, or change the time. The dashboard lists refunds due. The restaurant can switch it off or pause it | Ordering on the diner's phone; Kitchen printing; WhatsApp bills; the UPI button test on real phones; the CA's advice on advances | 5 | On your own phone, order from the test restaurant and send the small real advance to your UPI ID. Accept it on the dashboard, collect it and pay the rest. Then try a changed time, a cancellation with a refund, and "Payment not found" |
-| 17–19 Jan | 1 | **Delivery orders** (the upload) | The restaurant uploads its Swiggy, Zomato or Zaaroz report or screenshots, checks the list and saves it; the orders count in the day's sales. Typing one order or a day's total stays possible | Bills and payments; AI menu reader; one real report and one screenshot of each app, and the page limit (16 Jan) | 3 | Upload a real report, correct one row, save it and look at the day's sales. Upload it again: nothing changes |
+| 17–19 Jan | 1 | **Delivery orders** (the upload) | The restaurant uploads its Swiggy, Zomato or Zaaroz report or screenshots, checks the list and saves it; the orders count in the day's sales. Typing one order or a day's total stays possible | Bills and payments; AI menu reader; one real report and one screenshot of each app (16 Jan) | 3 | Upload a real report, correct one row, save it and look at the day's sales. Upload it again: nothing changes |
 | 20–21 Jan | 1 | **Monitoring** | The team is warned when something fails, ordering, printing and messages included | The working version | 2 | Watch a test alarm reach your phone |
 | 21 Jan | 2 | **Subscription plans** | Menuly offers a QR menu plan and a plan with ordering and switches features per restaurant; a Platform Owner changes prices | Bills and payments; Ordering on the diner's phone; your plans and prices (10 Jan) | 1 | Move the test restaurant to the QR menu plan and see ordering disappear |
 | 22–23 Jan | 2 | **Phone login**, the rest | Restaurant users sign in with a code on WhatsApp; the team helps with a forgotten PIN | WhatsApp setup with Meta | 2 | Invite your own second number as Staff and sign in with the WhatsApp code |
@@ -69,12 +69,11 @@ A working version to try by **10 January 2027**: realistic, but without a spare 
 | 30–31 Jan | 1 and 2 | Spare days | — | — | 2 | — |
 | 1 Feb | — | **First restaurant opens** | Real diners order | Launch checks | — | Eat there |
 
-### Why not 24 January
+### The way to 1 February
 
 - Takeaway from home takes 5 days, the delivery app upload 3 days and printed bills 1 day. Together with the menu rules and the restaurant's own menu upload, the work after 10 January fills the sessions until 23 January. The rehearsal and the launch checks need six days after that.
 - Takeaway from home itself can be tried from 20 January.
 - 1 February is a Monday, so support is open on the first days. Two spare days come before it. Without them the date moves with the first delay.
-- **To open on Thursday 28 January instead [R]:** move takeaway from home and on-site photo shoots after the first restaurant, and share the remaining work between both sessions. That leaves one spare day. 24 January is not possible even then: the checks would not be finished, and it is a Sunday, when support is closed.
 
 ### What does not fit by 10 January
 
@@ -111,9 +110,9 @@ A working version to try by **10 January 2027**: realistic, but without a spare 
 
 | By | What | What waits for it |
 |---|---|---|
-| 24 Dec | Approve this plan and merge its pull request | Every phase 2 task |
-| 24 Dec | Open a Sarvam AI account and add credit; check in its terms whether uploaded files are stored or used for training, also for delivery app files that show customer details. Put the key in the server's parameter store, and save it as a network secret for `api.sarvam.ai` in the cloud environment, so the sessions can test with it. Never paste the key into chat or the repository | AI menu reader |
-| 24 Dec | Five real printed menus as photos or PDFs, at least two in Kannada | AI menu reader |
+| 24 Dec | Merge the pull request of this plan | Every phase 2 task |
+| 24 Dec | The Sarvam AI account and key are ready. Put the key in the server's parameter store, and save it as a network secret for `api.sarvam.ai` in the cloud environment `menuly`, so the sessions can test with it. Check in Sarvam's terms whether uploaded files are stored or used for training, also for delivery app files that show customer details. Never paste the key into chat or the repository | AI menu reader |
+| 24 Dec | The five printed menus are ready, two of them in Kannada. Upload them to the session of AI menu reader; they stay out of the repository | AI menu reader |
 | 26 Dec | Start the WhatsApp setup with Meta: business account, phone number, payment in rupees, business verification. Ask whether a business without a registered company is accepted, and whether one number may send bills for many restaurants | Phone login, WhatsApp bills |
 | 28 Dec | Screenshots of the first menu design (the second by 10 Jan) | Branding and menu designs, Second menu design |
 | 30 Dec | A CA's advice on the three bill types, the bill format on screen and printed (80 mm and A4, with "Duplicate" and "Cancelled"; the printed part by 10 Jan at the latest), numbering, corrections and the tax rate; also the tax on the packing charge and on takeaway, and how to bill an advance, a kept advance and a refund (these by 14 Jan at the latest); also that delivery app orders need no GST bill | Bills and payments; Printed bills; Takeaway from home |
@@ -122,16 +121,13 @@ A working version to try by **10 January 2027**: realistic, but without a spare 
 | 10 Jan | A computer with an 80 mm printer installed, and any A4 printer. If the test printer cannot be installed on a computer, a second 80 mm printer | Printed bills |
 | 10 Jan | Subscription plans: what each includes, and prices | Subscription plans |
 | 16 Jan | One real report file and one screenshot each from Swiggy, Zomato and Zaaroz, with customer details removed. Never put them in the repository | Delivery orders |
-| 16 Jan | The daily page limit for delivery app orders. *Suggested:* 20 pages a restaurant | Delivery orders |
 | 20 Jan | Native speakers for Kannada, Hindi and Tamil | Wording fixes |
 | Before the first restaurant | Short advice on keeping phone numbers, the required one of takeaway from home included | Launch checks |
 | Every day | Merge both sessions' work and read two short reports | The next day's tasks |
 
 ## Open questions
 
-1. The date of the first restaurant: 1 February with takeaway from home, or 28 January without it? *Recommended:* 1 February.
-
-New questions found while building are added here and brought to the founder.
+None. New questions found while building are added here and brought to the founder.
 
 ## Task names
 

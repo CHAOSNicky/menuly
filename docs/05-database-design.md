@@ -1080,7 +1080,7 @@ River's own tables live in the schema `river`, created by River's migration tool
 - `app_migrator` owns the tables and has its own policy on `river_job`, because `FORCE` applies the policies to the owner.
 - Default privileges give `app_platform` access to tables a later River version adds. A River upgrade is an expand change (D-75).
 
-### 3.13 Phase 2 additions and changes (D-115 to D-159) **[R]**
+### 3.13 Phase 2 additions and changes (D-115 to D-160) **[C]**
 
 A starting point for each task's plan, not final DDL. Every table below has `restaurant_id` with RLS enabled and forced, `tenant_isolation`, `migrator_all`, `UNIQUE (restaurant_id, id)` and composite foreign keys (§1, §2), unless a comment says otherwise. Common columns (`id`, `created_at`, `version`) are left out.
 
@@ -1179,7 +1179,7 @@ CREATE TABLE orders (                            -- one table for every source (
   packing_mode text, packing_rate_paise bigint CHECK (packing_rate_paise >= 0),   -- the rate is fixed when the order is sent; the
                                                  -- charge is worked out from lines still takeaway and not cancelled (D-153)
   record_total_paise bigint CHECK (record_total_paise >= 0),   -- sales records only (D-134); 0 only if cancelled
-  record_state text CHECK (record_state IN ('done','cancelled','other')),   -- sales records only; only 'done' is a sale [R]
+  record_state text CHECK (record_state IN ('done','cancelled','other')),   -- sales records only; only 'done' is a sale [C]
   UNIQUE (restaurant_id, client_order_id),
   UNIQUE (restaurant_id, source, outside_order_no),
   CHECK ((source = 'table') = (table_id IS NOT NULL)),
@@ -1403,13 +1403,13 @@ D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved 
 |---|---|
 | Customer analytics events | none collected in the first pilot (D-23) |
 | Public traffic daily aggregates | see doc 09 §8 |
-| **Customer's phone number and name** (`bill_contacts`, `order_contacts`) | deleted 30 days after the bill or the end of the order (cancelled, rejected, "Payment not found" or "Not collected") by a daily job (D-132); for an order never sent, the next day **[R]**. The hourly dumps and snapshots that still hold them expire within 14 days more; the monthly exports leave both tables out **[R]**. Logs and events never hold it |
-| `visit_devices`, `waiter_calls`, `print_jobs`, `outbound_messages` | 30 days after the visit, or after a takeaway order ends **[R]** |
-| `home_orders`, `advances`, `refunds` | as billing records; the customer's UPI reference number is removed with the phone number unless the CA asks to keep it **[R]** |
-| `delivery_uploads` and their rows | 30 days after saving; the saved orders stay as sales records **[R]** |
-| Delivery app files (reports, screenshots) | deleted, every version, once the orders are saved; 1 day if the list is never saved **[R]** (D-154). The monthly exports leave them out |
+| **Customer's phone number and name** (`bill_contacts`, `order_contacts`) | deleted 30 days after the bill or the end of the order (cancelled, rejected, "Payment not found" or "Not collected") by a daily job (D-132); for an order never sent, the next day **[C]**. The hourly dumps and snapshots that still hold them expire within 14 days more; the monthly exports leave both tables out **[C]**. Logs and events never hold it |
+| `visit_devices`, `waiter_calls`, `print_jobs`, `outbound_messages` | 30 days after the visit, or after a takeaway order ends **[C]** |
+| `home_orders`, `advances`, `refunds` | as billing records; the customer's UPI reference number is removed with the phone number unless the CA asks to keep it **[C]** |
+| `delivery_uploads` and their rows | 30 days after saving; the saved orders stay as sales records **[C]** |
+| Delivery app files (reports, screenshots) | deleted, every version, once the orders are saved; 1 day if the list is never saved **[C]** (D-154). The monthly exports leave them out |
 | Bills, their lines, payments and print records | as billing records, below; the CA confirms the period (D-141) |
-| Menu files for the AI menu reader; screenshots of change requests | life of account, like photo originals **[R]** |
+| Menu files for the AI menu reader; screenshots of change requests | life of account, like photo originals **[C]** |
 | Quarantine uploads | 1 day |
 | Rejected uploads | deleted immediately (metadata 30 days) |
 | Originals and edited masters | life of account; preserved while paused and during the D-04 recovery period; afterwards per the retention and legal policy (D-04, D-22, D-31) |

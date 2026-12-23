@@ -1,7 +1,7 @@
 # 12 — Implementation Prerequisites, Stage-Specific Decisions and Launch Gates
 
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
-**Scope:** the single consolidated list of prerequisites and launch gates. The founder decisions for phase 2 are D-115 to D-159. What is finished and what the founder still has to do: [`STATUS.md`](STATUS.md). Confirming a decision does **not** authorize implementation: every task needs the founder's go-ahead.
+**Scope:** the single consolidated list of prerequisites and launch gates. The founder decisions for phase 2 are D-115 to D-160. What is finished and what the founder still has to do: [`STATUS.md`](STATUS.md). Confirming a decision does **not** authorize implementation: every task needs the founder's go-ahead.
 
 ---
 
@@ -39,7 +39,7 @@ Dates and progress: [`STATUS.md`](STATUS.md), "Founder still has to do".
 | X7 | Screenshots of both menu designs (D-37) | Branding and menu designs; Second menu design |
 | X8 | Plans, what each includes, and their prices (D-138) | Subscription plans |
 | X9 | Native speakers for Kannada, Hindi and Tamil (D-139) | Wording fixes |
-| X10 | One real report file and one screenshot each from Swiggy, Zomato and Zaaroz, without customer details and never in the repository; the daily page limit for delivery orders (D-154) | Delivery orders |
+| X10 | One real report file and one screenshot each from Swiggy, Zomato and Zaaroz, without customer details and never in the repository (D-154) | Delivery orders |
 
 ### 1.3 Stage-specific decisions (each blocks only its task)
 
@@ -165,7 +165,7 @@ The founder runs the pilot with 5–10 restaurants without legal counsel, withou
 - [ ] Live orders: every kind of order appears on the dashboard with a sound, also after a lost connection (D-146).
 - [ ] Takeaway at the table and at the counter: a split quantity, the pack mark on screen and ticket, one table bill, the packing charge in the cart and on the bill (D-147, D-152, D-153).
 - [ ] Takeaway from home (doc 08 OR-10), with small real payments: nothing in the kitchen before staff accept; repeated reference number; "Payment not found"; changed time agreed, refused and unanswered; a later pickup; cancel before and after cooking starts, on screen and with printed tickets only; closing time; "Not collected"; refund marked done; pause and off; name and number deleted after 30 days on back-dated orders (D-148 to D-151).
-- [ ] Delivery orders (doc 08 OR-11): a real report of each app and screenshots read; the same file twice changes nothing; a typed total replaced by an upload; cancelled orders no sale; no customer detail saved; the file and its older versions gone; no bill number, no alert, nothing in the kitchen (D-134, D-154).
+- [ ] Delivery orders (doc 08 OR-11): a real report of each app and screenshots read; the limit of 20 pages a day stops an upload before a page is sent; the same file twice changes nothing; a typed total replaced by an upload; cancelled orders no sale; no customer detail saved; the file and its older versions gone; no bill number, no alert, nothing in the kitchen (D-134, D-154).
 - [ ] Plans: a feature that is off is refused by the server; switching ordering off keeps open bills (D-138).
 
 ### G5 — Observability (doc 09 §13)

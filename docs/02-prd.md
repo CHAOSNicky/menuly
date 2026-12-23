@@ -1,7 +1,7 @@
 # 02 — Product Requirements Document
 
 **Product:** Menuly (domain `menuly.co.in`; customer-facing brand Menuly; no registered company for now, D-33)
-**Phases:** 1 (the menu) and 2 (roles and one Save, ordering, bills, phone login, AI menu reader, plans; D-115 to D-159). Phase 2 is built before the first restaurant. The finished tasks follow the phase 1 approval flow until Roles and one Save is built ([`STATUS.md`](STATUS.md))
+**Phases:** 1 (the menu) and 2 (roles and one Save, ordering, bills, phone login, AI menu reader, plans; D-115 to D-160). Phase 2 is built before the first restaurant. The finished tasks follow the phase 1 approval flow until Roles and one Save is built ([`STATUS.md`](STATUS.md))
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision). Legal work is deferred until scaling, except the advice of D-141 (D-96); gates are in doc 07 §2.
 **Build marker:** each epic shows **Thin release: Yes / Partial / Later**, or **Phase 2** with the task that builds it. "Later" means still in Phase 1, built after the pilot validates the core workflow. Nothing is removed from Phase 1 (D-29).
@@ -74,24 +74,24 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 ### 4.3 Menu rules **[C]** D-116, D-117, D-143 to D-145
 - **The restaurant does it.** An Owner or Manager uploads a menu photo or PDF, checks what the AI read, corrects it and publishes. Their later edits, photos and translations go live with one **Save**. Menuly reviews none of this. **[C]** D-116
-- **Menuly does it at onboarding.** The team photographs or uploads the menu and corrects the draft. An Owner or Manager approves it, and only then does it go live. **[C]** D-143. The approval covers the whole menu, translations, photos and branding included; the Owner or Manager can also correct it themselves or leave a comment **[R]**. Onboarding ends at the first publication **[R]**.
-- **Menuly changes it after onboarding, when the restaurant asks.** The change goes live without the restaurant's approval. Before saving, the team records proof: a screenshot or call note, who asked, how and when. The Owner is told after each such change. **[C]** D-144. Prices and availability are part of the menu, so this holds for them too. One record can cover several changes asked for together **[R]**.
+- **Menuly does it at onboarding.** The team photographs or uploads the menu and corrects the draft. An Owner or Manager approves it, and only then does it go live. **[C]** D-143. The approval covers the whole menu, translations, photos and branding included; the Owner or Manager can also correct it themselves or leave a comment **[C]**. Onboarding ends at the first publication **[C]**.
+- **Menuly changes it after onboarding, when the restaurant asks.** The change goes live without the restaurant's approval. Before saving, the team records proof: a screenshot or call note, who asked, how and when. The Owner is told after each such change. **[C]** D-144. Prices and availability are part of the menu, so this holds for them too. One record can cover several changes asked for together **[C]**.
 - **AI output** is always checked by a person before it goes live. **[C]** D-145
-- **Dietary and allergen details** are confirmed by an Owner or Manager, whoever entered them: in the app, or by phone or WhatsApp to the team, which records who confirmed, how and when; the Owner is told. AI never confirms them. Unconfirmed details show as "not provided". **[C]** D-117. An Owner's or Manager's own Save confirms the details they set in it; when they check an AI draft or approve the onboarding menu, the details are shown apart and confirmed by a tick **[R]**. A changed detail that is not yet confirmed shows as "not provided", not as the old value **[R]**.
-- **Menuly can hide a wrong item or pause a menu** at any time, without a request. **[C]** D-144. The Owner is told **[R]**.
+- **Dietary and allergen details** are confirmed by an Owner or Manager, whoever entered them: in the app, or by phone or WhatsApp to the team, which records who confirmed, how and when; the Owner is told. AI never confirms them. Unconfirmed details show as "not provided". **[C]** D-117. An Owner's or Manager's own Save confirms the details they set in it; when they check an AI draft or approve the onboarding menu, the details are shown apart and confirmed by a tick **[C]**. A changed detail that is not yet confirmed shows as "not provided", not as the old value **[C]**.
+- **Menuly can hide a wrong item or pause a menu** at any time, without a request. **[C]** D-144. The Owner is told **[C]**.
 - Each version that goes live records who put it live or approved it, when, and the exact version (revision ID and content hash); a change on request also names its proof. History is kept.
 - Translations: the restaurant picks the languages its menu shows (D-120). English is canonical; a change of the English text marks its translations outdated until someone allowed to edit them saves them again or confirms "Still correct" (D-17, D-111).
 
 ### 4.4 Publishing rules **[C]**
 - The menu goes live for the first time when an Owner or Manager publishes it or approves the team's menu (D-116, D-143). After that a Save puts its own change live. The live menu stays unchanged until the new publication succeeds (D-42).
-- Every publication creates an immutable, versioned snapshot; the public menu reads only the latest one; earlier snapshots are retained for rollback (D-62). A rollback by the team follows the rule for changes on request **[R]**.
+- Every publication creates an immutable, versioned snapshot; the public menu reads only the latest one; earlier snapshots are retained for rollback (D-62). A rollback by the team follows the rule for changes on request **[C]**.
 - Drafts, uploaded menus that nobody published and unapproved onboarding content never appear publicly, including through the fast-update workflow (D-62, D-63).
 
 ## 5. Functional requirements by epic
 
 ### E1 — Identity and access — Thin release: **Yes**
 
-- FR-1.1 The Menuly team signs in with email and password; restaurant users sign in by phone (E19). Until Phone login is built, restaurant users sign in with email and password. **[C]** D-135. Argon2id hashing. **[R]**
+- FR-1.1 The Menuly team signs in with email and password; restaurant users sign in by phone (E19). Until Phone login is built, restaurant users sign in with email and password. **[C]** D-135. Argon2id hashing. **[C]**
 - FR-1.2 Server-side sessions; session token in `__Host-` prefixed, `Secure`, `HttpOnly`, host-only cookies. Separate cookies and session scopes for `app.menuly.co.in` and `admin.menuly.co.in`; no cookie is ever scoped to `.menuly.co.in`. **[C]** D-01
 - FR-1.3 Password reset by emailed single-use link (60 min expiry), for the Menuly team, and for restaurant users until Phone login. **[C]** D-100, D-135
 - FR-1.4 Invitation flow: internal team invites owner; the Owner or a Manager invites Managers and Staff; single-use link (7-day expiry, **[C]** D-100). The Menuly team is invited by email; restaurant users by phone number (FR-19.5). **[C]** D-06, D-136
@@ -120,7 +120,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-2.3 Restaurant `kind`: `pilot`, `test`, `demo`, `internal`; only `pilot` counts in pilot metrics. **[C]** D-70
 - FR-2.4 Restaurant status: `onboarding`, `active`, `paused`, `churned`. A paused restaurant's QR shows a neutral paused page and its dashboard is read-only; data and photos are kept. After the 30-day recovery period, restaurant users have no dashboard access until a Menuly Admin reactivates the restaurant. **[C]** D-04.
 - FR-2.5 One outlet per account. **[C]**
-- FR-2.7 Onboarding also sets: where orders go (D-122), who may cancel an ordered item (D-126), kitchen screen or tickets and the kitchen's language (D-128), GST number, FSSAI number, tax type and tax rate (D-131). **[C]** Also whether a split is offered (D-129), the UPI ID (D-130), the menu languages (D-120) and the role switches (D-115); and, where used, takeaway from home with opening hours, advance percentage and minutes before pickup (D-148 to D-150), and the packing charge (D-153) **[R]**.
+- FR-2.7 Onboarding also sets: where orders go (D-122), who may cancel an ordered item (D-126), kitchen screen or tickets and the kitchen's language (D-128), GST number, FSSAI number, tax type and tax rate (D-131). **[C]** Also whether a split is offered (D-129), the UPI ID (D-130), the menu languages (D-120) and the role switches (D-115); and, where used, takeaway from home with opening hours, advance percentage and minutes before pickup (D-148 to D-150), and the packing charge (D-153) **[C]**.
 - FR-2.6 Onboarding checklist UI: **Later** (onboarding milestones are tracked from events and the roster sheet in the pilot, doc 09).
 
 **AC**
@@ -155,9 +155,9 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-4.10 Visibility `visible` / `hidden`. **[C]**
 - FR-4.11 Mobile-first quick availability screen. **[R]**
 - FR-4.12 Optimistic concurrency: stale saves return a conflict, never overwrite silently. **[R]**
-- FR-4.13 Archive (soft delete); archived items are never published. Archiving on a live menu takes the item off the public menu at once **[R]**.
+- FR-4.13 Archive (soft delete); archived items are never published. Archiving on a live menu takes the item off the public menu at once **[C]**.
 - FR-4.14 Taste tags for filters from a platform-maintained vocabulary, translated once: **Later**, with filters. **[C]** D-19
-- FR-4.15 **Offers (thin release):** an item or combo can carry an offer showing the original price and the offer price, with optional validity dates; an expired offer is hidden automatically; offer prices are governed (§4.3). An offer price counts in an order while the offer is valid (D-121). An item has at most one offer per price entry, keyed by the entry's ID: an offer price above ₹0 and below the entry's price, and optional start and end times (end after start, set in India time); an item priced on request has none. The offer is part of the revision's content and hash and goes live with it. **[C]** D-20. Mechanism **[R]**: the worker renders a new public snapshot from the current baseline when an offer starts or ends.
+- FR-4.15 **Offers (thin release):** an item or combo can carry an offer showing the original price and the offer price, with optional validity dates; an expired offer is hidden automatically; offer prices are governed (§4.3). An offer price counts in an order while the offer is valid (D-121). An item has at most one offer per price entry, keyed by the entry's ID: an offer price above ₹0 and below the entry's price, and optional start and end times (end after start, set in India time); an item priced on request has none. The offer is part of the revision's content and hash and goes live with it. **[C]** D-20. Mechanism **[C]**: the worker renders a new public snapshot from the current baseline when an offer starts or ends.
 
 **AC**
 - Changing an item's price entries changes the public menu within the propagation target only if the item is in the published baseline; otherwise it shows when the item goes live.
@@ -168,12 +168,12 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 - FR-5.1 Someone uploads photos or a PDF of a printed menu; AI drafts categories, items, price entries and descriptions. The Menuly team gets this first. Owners and Managers get it after 10 January 2027 and before the first restaurant (task Restaurant's own menu upload).
 - FR-5.2 It reads printed menus in English, Kannada, Hindi and Tamil. Handwritten boards are typed in.
-- FR-5.3 A menu without English also gets an English draft, because English is the base text (D-17). The printed Kannada, Hindi or Tamil text is kept as a translation draft **[R]**.
-- FR-5.4 The draft is shown beside the source, with the text as read. Fields read with low confidence are highlighted. **[C]** D-137. A person accepts, corrects or rejects each row; only accepted rows become items **[R]**.
+- FR-5.3 A menu without English also gets an English draft, because English is the base text (D-17). The printed Kannada, Hindi or Tamil text is kept as a translation draft **[C]**.
+- FR-5.4 The draft is shown beside the source, with the text as read. Fields read with low confidence are highlighted. **[C]** D-137. A person accepts, corrects or rejects each row; only accepted rows become items **[C]**.
 - FR-5.5 AI never confirms dietary or allergen details (D-117). Nothing publishes itself (D-64, D-145).
-- FR-5.6 Each restaurant may have 30 pages read a day. **[C]** D-137. A provider failure or a reached limit shows a clear message; typing the menu in by hand always works **[R]**.
+- FR-5.6 Each restaurant may have 30 pages read a day. **[C]** D-137. A provider failure or a reached limit shows a clear message; typing the menu in by hand always works **[C]**.
 - FR-5.7 The provider is Sarvam AI, Document AI Extract, with a JSON schema; it stays replaceable. **[C]** D-25. How it is used: doc 03 §11.
-- FR-5.8 A restaurant's upload never changes a live menu by itself: the draft goes live when the Owner or Manager publishes it. **[C]** D-116. Dishes that are already on the menu are shown as possible doubles, and nothing is replaced without a choice **[R]**.
+- FR-5.8 A restaurant's upload never changes a live menu by itself: the draft goes live when the Owner or Manager publishes it. **[C]** D-116. Dishes that are already on the menu are shown as possible doubles, and nothing is replaced without a choice **[C]**.
 
 **AC**
 - An accepted row is public only after the restaurant publishes it, approves it at onboarding, or asked for it (§4.3).
@@ -185,12 +185,12 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 - FR-6.1 Governed item content is stored as revisions; an item points separately to its **approved** revision and its **published** revision. **[R]**
 - FR-6.2 Revision states: [doc 04 §5.1](04-domain-model.md#51-item-revision-governed-content). There is no `published` state; publication is recorded on the publication itself. **[R]**
-- FR-6.3 The Owner's and a Manager's editing screen has one Save button. On a live menu it says that the change is live; before the first publication it says that the menu is not live yet. **[C]** D-116, wording **[R]**
-- FR-6.4 A Save on a version that someone else changed meanwhile is refused with a clear message, never overwritten (FR-4.12). **[R]**
-- FR-6.5 **Onboarding approval:** the team sends the prepared menu to the Owner and the Managers; one of them approves it and it goes live. They can correct it or comment first **[R]**. The menu is not live before that. **[C]** D-143
+- FR-6.3 The Owner's and a Manager's editing screen has one Save button. On a live menu it says that the change is live; before the first publication it says that the menu is not live yet. **[C]** D-116, wording **[C]**
+- FR-6.4 A Save on a version that someone else changed meanwhile is refused with a clear message, never overwritten (FR-4.12). **[C]**
+- FR-6.5 **Onboarding approval:** the team sends the prepared menu to the Owner and the Managers; one of them approves it and it goes live. They can correct it or comment first **[C]**. The menu is not live before that. **[C]** D-143
 - FR-6.6 **Change on request:** after onboarding the team cannot save a change without its proof: who asked, how, when, and a screenshot or call note. The change goes live with the save, and the Owner is told what changed. **[C]** D-144
 - FR-6.7 Dietary and allergen details entered by the team or the AI menu reader wait for confirmation, shown as a task in the restaurant dashboard. The team may record a confirmation given by phone or WhatsApp, with who confirmed, how and when; the Owner is told. **[C]** D-117
-- FR-6.8 The Owner's report of changes: every change made by others (who, what, old and new value, when), daily or weekly as the Owner chooses, daily by default, only when there are changes; in the Owner's language. It always shows in the dashboard, and goes by email when the Owner has one. **[C]** D-118, D-139. A change by the team is told at once (FR-6.6) and is in the report too **[R]**.
+- FR-6.8 The Owner's report of changes: every change made by others (who, what, old and new value, when), daily or weekly as the Owner chooses, daily by default, only when there are changes; in the Owner's language. It always shows in the dashboard, and goes by email when the Owner has one. **[C]** D-118, D-139. A change by the team is told at once (FR-6.6) and is in the report too **[C]**.
 
 **AC**
 - A Save by an Owner or Manager on a live menu is public within the propagation target, with no step by Menuly.
@@ -226,9 +226,9 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 ### E8 — Translations — Thin release: **Yes** (D-53)
 
-- FR-8.1 Locales `en`, `kn`, `hi`, `ta` in Phase 1, including the thin release. **[C]** D-53. English is the canonical source language; the others are separate translations. **[C]** D-17 The team translates items, category names and custom price labels, beside the English, in the admin dashboard, and translates approved English only. **[C]** D-111. Owners and Managers get the same for their own menu with Restaurant's own menu upload **[R]**.
-- FR-8.2 AI translations are drafts only and never auto-publish; an unapproved AI translation is never displayed. **[C]** D-18, D-64. AI drafts from English into the other languages come later; until then a person writes the translations **[R]**.
-- FR-8.3 The Owner or a Manager picks the languages the menu shows; the team can set them at onboarding and, on request, later (D-101 (c), D-144) **[R]**. An Owner's or Manager's own translation goes live with their Save; the team's follows the menu rules (§4.3). Each language has its own status; only approved translations are published. **[C]** D-120
+- FR-8.1 Locales `en`, `kn`, `hi`, `ta` in Phase 1, including the thin release. **[C]** D-53. English is the canonical source language; the others are separate translations. **[C]** D-17 The team translates items, category names and custom price labels, beside the English, in the admin dashboard, and translates approved English only. **[C]** D-111. Owners and Managers get the same for their own menu with Restaurant's own menu upload **[C]**.
+- FR-8.2 AI translations are drafts only and never auto-publish; an unapproved AI translation is never displayed. **[C]** D-18, D-64. AI drafts from English into the other languages come later; until then a person writes the translations **[C]**.
+- FR-8.3 The Owner or a Manager picks the languages the menu shows; the team can set them at onboarding and, on request, later (D-101 (c), D-144) **[C]**. An Owner's or Manager's own translation goes live with their Save; the team's follows the menu rules (§4.3). Each language has its own status; only approved translations are published. **[C]** D-120
 - FR-8.4 A change to English source content marks affected translations as potentially outdated; they must be saved again or confirmed before publication. **[C]** D-17. Only a change of the English text (name, description, ingredients, portion) does this, not a price, offer, dietary or allergen change; an Owner, a Manager or the team can confirm an outdated translation as "Still correct" without retyping it. **[C]** D-111, D-120. Binding each translation to the English text it translates **[R]**.
 - FR-8.5 If a translation is not approved (or is outdated), the English dish name is shown; no automatic transliteration; manually reviewed transliteration allowed where appropriate. **[C]** D-18. An outdated or unapproved translation is excluded from the next publication and the item shows English in that language; publication is not blocked (derived, D-17/D-18/D-42).
 - FR-8.6 Platform vocabulary (allergens, dietary labels, "Jain-friendly", "Vegan", price labels) is translated once by the platform; a label can be public only after a Platform Owner approves it. **[C]** D-114. The public menu's interface words follow the same rule when the public menu is built. **[R]**
@@ -236,11 +236,11 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 ### E9 — Publishing — Thin release: **Yes**
 
-- FR-9.1 **Publish:** the first publication, by an Owner's or Manager's Publish or approval, builds the published content baseline from all approved content (unconfirmed dietary or allergen details as "not provided", D-117) plus basic fields, then renders a public snapshot with current fast-update fields. Before it, the person sees the menu as diners will see it **[R]**. On a live menu each Save builds the next baseline from the current one plus that change **[R]**. **[C]** D-42, D-116, D-143, D-144
+- FR-9.1 **Publish:** the first publication, by an Owner's or Manager's Publish or approval, builds the published content baseline from all approved content (unconfirmed dietary or allergen details as "not provided", D-117) plus basic fields, then renders a public snapshot with current fast-update fields. Before it, the person sees the menu as diners will see it **[C]**. On a live menu each Save builds the next baseline from the current one plus that change **[C]**. **[C]** D-42, D-116, D-143, D-144
 - FR-9.2 **Fast update**: a price/availability change renders a new public snapshot from the **current published baseline** plus current fast-update fields. It never reads drafts or approved-but-unpublished revisions; items not in the baseline are unaffected. **[C]** D-63
 - FR-9.3 Every publish and every fast update creates an immutable, versioned record. **[C]** D-62
 - FR-9.4 Snapshot builder uses an explicit allow-list of public fields and validates against a schema; a failure leaves the current public snapshot live. **[R]**
-- FR-9.5 Rollback (internal, on the restaurant's recorded request **[R]**): re-activates an earlier published baseline, rendered with current fast-update fields; the exact earlier public snapshots remain stored for reference. **[R]**
+- FR-9.5 Rollback (internal, on the restaurant's recorded request **[C]**): re-activates an earlier published baseline, rendered with current fast-update fields; the exact earlier public snapshots remain stored for reference. **[R]**
 - FR-9.6 Draft preview renders unpublished content through the same templates, watermarked, never cached publicly. **[C]**
 - FR-9.7 Unpublish/pause menu (internal). **[C]**
 - FR-9.8 The first successful publication records `first_published_at` and starts the 30-day trial. **[C]** D-05
@@ -271,7 +271,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 ### E11 — QR — Thin release: **Yes**
 
 - FR-11.1 One permanent QR per restaurant encoding `https://menuly.co.in/q/{code}`, which opens the online menu. **[C]** D-03
-- FR-11.6 One permanent QR per table, with its own code; it opens the menu for that table. A removed table's code is never given to another table. **[C]** D-121, mechanism **[R]**
+- FR-11.6 One permanent QR per table, with its own code; it opens the menu for that table. A removed table's code is never given to another table. **[C]** D-121, mechanism **[C]**
 - FR-11.2 The redirect resolves the code to the restaurant's current menu URL and responds `302` with `Cache-Control: no-store`; it is logged as a QR open. **[C]**
 - FR-11.3 QR identity survives slug, branding and template changes; codes are never reassigned. **[C]**
 - FR-11.4 Downloads: PNG (high resolution) and SVG. Printable poster PDF: **Later**. **[R]**
@@ -287,7 +287,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 ### E13 — Subscription and service records — Thin release: **Partial**
 
 - FR-13.1 Plans configured as data: a QR menu plan and a QR menu with ordering plan. Menuly can switch a feature on or off for one restaurant; only a Platform Owner changes a restaurant's subscription price. **[C]** D-138. Names, contents and prices are the founder's to decide; until then the subscription price is ₹1,000 per month, with no GST in Phase 1 (D-93). Trial length 30 days stored as data. **[C]** D-05
-- FR-13.8 The server refuses a feature that is off. Switching ordering off never loses an open bill **[R]**. At a restaurant that takes orders the automatic pause comes at 5 in the morning, never during service, and staff can finish open bills. **[C]** D-04
+- FR-13.8 The server refuses a feature that is off. Switching ordering off never loses an open bill **[C]**. At a restaurant that takes orders the automatic pause comes at 5 in the morning, never during service, and staff can finish open bills. **[C]** D-04
 - FR-13.2 Trial starts at the first successful publication; later publications do not restart it. **[C]**
 - FR-13.3 Trial expiry **[C]** D-04: after the 30-day trial the public menu is paused (neutral paused page via the same QR), the dashboard becomes read-only, data and photos are preserved; a 30-day recovery period follows in which the restaurant can subscribe and reactivate without rebuilding; permanent deletion follows a separate retention and legal policy. No deletion is implemented (D-31). The pause is **automatic at day 30, always, with no extensions**; when the recovery period ends without a subscription the menu stays paused, restaurant users lose dashboard access (sessions revoked; login shows a paused notice), data is kept, export is offered on request (D-31), and a Menuly Admin can still reactivate, which restores access (D-04). A lapsed paid subscription gets a 7-day grace period with the menu live and notices to the owner, then the same pause. **[C]** D-04. The owner sees the trial end date in the dashboard.
 - FR-13.4 Photography service records with separate payment status and usage-rights status, agreement reference, and founder-approved exceptions. **[C]** D-22
@@ -307,18 +307,18 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 ### E15 — Tables and ordering — **Phase 2** (Tables and ordering, Ordering on the diner's phone, Offline ordering)
 
 - FR-15.1 The Owner, a Manager or the team sets up tables; each has a name or number and its own QR (FR-11.6). **[C]** D-121
-- FR-15.2 Staff open a table and close it. A closed table cannot send an order straight to the kitchen. **[C]** D-123. Making the bill stops new orders, and the paid bill closes the table **[R]**.
-- FR-15.3 A diner picks dishes, a price entry and a quantity, and sends the order. No account is needed. An unavailable or hidden dish cannot be ordered **[R]**. **[C]** D-121
+- FR-15.2 Staff open a table and close it. A closed table cannot send an order straight to the kitchen. **[C]** D-123. Making the bill stops new orders, and the paid bill closes the table **[C]**.
+- FR-15.3 A diner picks dishes, a price entry and a quantity, and sends the order. No account is needed. An unavailable or hidden dish cannot be ordered **[C]**. **[C]** D-121
 - FR-15.4 Table orders go to the dashboard and the kitchen at once, or to staff first, per restaurant. With staff first, an unconfirmed order keeps sounding an alert and the diner sees "Waiting for staff". **[C]** D-122
 - FR-15.5 A cooking request per item: ready-made choices in four languages plus free text of limited length. Free text reaches the kitchen as written. **[C]** D-125
 - FR-15.6 Call waiter alerts staff or the Manager with the table number until someone taps "On my way". **[C]** D-124
 - FR-15.7 Staff enter orders taken by hand; they join the table's bill. **[C]** D-126
-- FR-15.8 Cancelling an ordered item is possible only until the bill is made and always saves the name and the reason. Who may do it is a setting per restaurant: (a) Staff, Manager and Owner; (b) Manager and Owner only; (c) Staff until the kitchen starts cooking, then Manager and Owner only. The default is (c); it is set at onboarding and the Owner can change it later. **[C]** D-126. The kitchen has started cooking when it marks the item as being made; with printed tickets only, when the ticket was fetched by the printer **[R]**.
+- FR-15.8 Cancelling an ordered item is possible only until the bill is made and always saves the name and the reason. Who may do it is a setting per restaurant: (a) Staff, Manager and Owner; (b) Manager and Owner only; (c) Staff until the kitchen starts cooking, then Manager and Owner only. The default is (c); it is set at onboarding and the Owner can change it later. **[C]** D-126. The kitchen has started cooking when it marks the item as being made; with printed tickets only, when the ticket was fetched by the printer **[C]**.
 - FR-15.9 The price of a line is taken on the server when the order arrives and does not change later. A diner cannot order a dish with price on request; staff add it and type the price. An offer price counts while the offer is valid. **[C]** D-121
-- FR-15.10 **Internet drops:** the order waits on the diner's phone or the staff tablet with "Not sent yet, you can also tell the staff". Within 5 minutes it sends by itself; after that it asks "Still want to send this order?". The restaurant keeps a printed menu. **[C]** D-127. It sends itself only while the page is open **[R]**.
-- FR-15.11 Limits per phone and table protect against floods of orders and calls. **[R]**
-- FR-15.12 **Live orders:** every order appears on the dashboard at once with a sound: table, takeaway and home orders, and orders entered by hand. Each shows its type, table or customer name, items, cooking requests, status and payment. **[C]** D-146. The browser plays a sound only after one tap on the page, so the page says when the sound is off **[R]**.
-- FR-15.13 **Takeaway at the table:** in the cart the diner marks the whole order or single items as takeaway and can split a quantity; staff can mark items too. Everything stays on the table's bill. **[C]** D-147. Staff can change the mark until the kitchen starts cooking the item **[R]**.
+- FR-15.10 **Internet drops:** the order waits on the diner's phone or the staff tablet with "Not sent yet, you can also tell the staff". Within 5 minutes it sends by itself; after that it asks "Still want to send this order?". The restaurant keeps a printed menu. **[C]** D-127. It sends itself only while the page is open **[C]**.
+- FR-15.11 Limits per phone and table protect against floods of orders and calls. **[C]**
+- FR-15.12 **Live orders:** every order appears on the dashboard at once with a sound: table, takeaway and home orders, and orders entered by hand. Each shows its type, table or customer name, items, cooking requests, status and payment. **[C]** D-146. The browser plays a sound only after one tap on the page, so the page says when the sound is off **[C]**.
+- FR-15.13 **Takeaway at the table:** in the cart the diner marks the whole order or single items as takeaway and can split a quantity; staff can mark items too. Everything stays on the table's bill. **[C]** D-147. Staff can change the mark until the kitchen starts cooking the item **[C]**.
 - FR-15.14 Staff enter a takeaway order from the counter or a phone call with a name and no table; the customer pays at the counter, without an advance. **[C]** D-152
 - FR-15.15 Every order has a source and can hold an outside order number. **[C]** D-158
 
@@ -334,10 +334,10 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 ### E16 — Kitchen — **Phase 2** (Kitchen screen, Kitchen printing) **[C]** D-128
 
 - FR-16.1 The restaurant chooses a screen, printed tickets or both.
-- FR-16.2 The screen shows new orders at once with table, time, items, price entry, quantity and requests, and marks them being made and ready **[R]**. The screen and the tickets clearly mark items to pack. **[C]** D-147
+- FR-16.2 The screen shows new orders at once with table, time, items, price entry, quantity and requests, and marks them being made and ready **[C]**. The screen and the tickets clearly mark items to pack. **[C]** D-147
 - FR-16.3 80 mm printers that fetch tickets from the server by themselves; one model at first.
 - FR-16.4 The restaurant picks the kitchen's language. A typed request stays as the diner wrote it. Tickets in Indian scripts print as an image.
-- FR-16.5 Staff see a warning when a printer or screen has stopped fetching. **[R]**
+- FR-16.5 Staff see a warning when a printer or screen has stopped fetching. **[C]**
 
 **AC**
 - After a lost connection the screen shows every order it missed.
@@ -351,15 +351,15 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-17.4 Bill numbers run in order per restaurant, at most 16 characters, never repeated. An Owner or Manager cancels a wrong bill with a reason; its number stays used, and the new bill gets the next number. After a restore from a backup, bills start a new series with its own letter. **[C]** D-131
 - FR-17.5 The bill shows on the diner's screen in the chosen language, with tax words also in English, and a Download bill button. **[C]** D-131
 - FR-17.6 Pay with UPI opens the payment app with the amount filled in. The counter still takes QR, card and cash. Staff mark the bill paid and how. Menuly takes and checks no payment. **[C]** D-130
-- FR-17.7 At a table the diner may give a phone number while ordering or at billing, with a clear agreement line naming Menuly and the restaurant; it is used only to send the bill and deleted 30 days after the bill. Without a number the bill stays on screen. **[C]** D-132. The box appears once WhatsApp bills is built **[R]**.
+- FR-17.7 At a table the diner may give a phone number while ordering or at billing, with a clear agreement line naming Menuly and the restaurant; it is used only to send the bill and deleted 30 days after the bill. Without a number the bill stays on screen. **[C]** D-132. The box appears once WhatsApp bills is built **[C]**.
 - FR-17.8 The WhatsApp message holds a link and the total, never the item list. **[C]** D-133
 - FR-17.9 Delivery app orders are uploaded, or typed in as a backup (E21). They stay apart from the restaurant's own bills, get no GST bill, and count in the sales of the day they were placed. **[C]** D-134
-- FR-17.10 The day's sales: the restaurant's own bills by way of paying, and delivery orders per app, shown apart. **[R]**
-- FR-17.11 An optional packing charge, set by the restaurant per dish or per order. The customer sees it in the cart before ordering, and it is its own line on the bill. **[C]** D-153. "Per dish" counts each takeaway portion; "per order" counts once for each sent order with a takeaway item; it applies to every kind of takeaway in Menuly **[R]**.
-- FR-17.12 **Printed bills:** staff can print any bill: table, split, takeaway, home and counter. Printing is optional. **[C]** D-159. Whoever may make bills may print them **[R]**.
-- FR-17.13 Two ways to print: the browser's print window on the counter computer, to any printer installed on it; or a counter printer of the kitchen printer's type, which fetches the bill from the server. **[C]** D-159. The restaurant sets up a counter printer apart from its kitchen printer, and one printer can do both jobs **[R]**. Staff see a warning when it has stopped fetching **[R]**.
-- FR-17.14 The paper holds the same details as the bill on screen, the GST and FSSAI numbers and the bill number included. It fits 80 mm paper and also prints on A4. The languages follow FR-17.5, and Indian scripts print clearly. **[C]** D-159. On a counter printer they print as an image, like kitchen tickets **[R]**. A bill no diner opened on a phone prints in the language staff pick **[R]**. A takeaway customer's name and phone number are not printed **[R]**.
-- FR-17.15 Printing again shows "Duplicate" on the paper and keeps the bill number. A cancelled bill prints with "Cancelled". **[C]** D-159. The first press of Print counts as the first printing, in both ways, because the browser does not tell Menuly whether paper came out; after a paper jam or a closed print window the next one says "Duplicate" **[R]**. A cancelled bill printed again shows both words **[R]**.
+- FR-17.10 The day's sales: the restaurant's own bills by way of paying, and delivery orders per app, shown apart. **[C]**
+- FR-17.11 An optional packing charge, set by the restaurant per dish or per order. The customer sees it in the cart before ordering, and it is its own line on the bill. **[C]** D-153. "Per dish" counts each takeaway portion; "per order" counts once for each sent order with a takeaway item; it applies to every kind of takeaway in Menuly **[C]**.
+- FR-17.12 **Printed bills:** staff can print any bill: table, split, takeaway, home and counter. Printing is optional. **[C]** D-159. Whoever may make bills may print them **[C]**.
+- FR-17.13 Two ways to print: the browser's print window on the counter computer, to any printer installed on it; or a counter printer of the kitchen printer's type, which fetches the bill from the server. **[C]** D-159. The restaurant sets up a counter printer apart from its kitchen printer, and one printer can do both jobs **[C]**. Staff see a warning when it has stopped fetching **[C]**.
+- FR-17.14 The paper holds the same details as the bill on screen, the GST and FSSAI numbers and the bill number included. It fits 80 mm paper and also prints on A4. The languages follow FR-17.5, and Indian scripts print clearly. **[C]** D-159. On a counter printer they print as an image, like kitchen tickets **[C]**. A bill no diner opened on a phone prints in the language staff pick **[C]**. A takeaway customer's name and phone number are not printed **[C]**.
+- FR-17.15 Printing again shows "Duplicate" on the paper and keeps the bill number. A cancelled bill prints with "Cancelled". **[C]** D-159. The first press of Print counts as the first printing, in both ways, because the browser does not tell Menuly whether paper came out; after a paper jam or a closed print window the next one says "Duplicate" **[C]**. A cancelled bill printed again shows both words **[C]**.
 
 **AC**
 - A bill's content never changes after it is made; it can only be marked paid or cancelled.
@@ -389,16 +389,16 @@ See FR-13.1 and FR-13.8.
 
 ### E20 — Takeaway from home — **Phase 2** (Takeaway from home) **[C]** D-148 to D-151
 
-- FR-20.1 On the online menu a customer orders for pickup without a table. The restaurant can switch this off, or pause it when busy. The Owner and Managers switch it; Staff can pause it too **[R]**.
+- FR-20.1 On the online menu a customer orders for pickup without a table. The restaurant can switch this off, or pause it when busy. The Owner and Managers switch it; Staff can pause it too **[C]**.
 - FR-20.2 A name and phone number are required, without a code; what they are for stands beside the box (D-132).
-- FR-20.3 Pickup "as soon as possible", or a time that day during opening hours. The restaurant's opening hours are a new setting **[R]**; outside them the page takes no order **[R]**.
-- FR-20.4 **Advance:** the restaurant's percentage, 30% to start, of the total with tax and packing charge **[R]**. The page shows the amount, a Pay with UPI button and the UPI ID to copy, and asks for the UPI reference number. The order is sent with it. Dishes and prices are fixed when the customer goes to pay **[R]**.
+- FR-20.3 Pickup "as soon as possible", or a time that day during opening hours. The restaurant's opening hours are a new setting **[C]**; outside them the page takes no order **[C]**.
+- FR-20.4 **Advance:** the restaurant's percentage, 30% to start, of the total with tax and packing charge **[C]**. The page shows the amount, a Pay with UPI button and the UPI ID to copy, and asks for the UPI reference number. The order is sent with it. Dishes and prices are fixed when the customer goes to pay **[C]**.
 - FR-20.5 Before payment the page shows the refund rule. Where the kitchen has only printed tickets, it says plainly that an "as soon as possible" order can no longer be cancelled with a refund once its ticket is printed, which can be moments after staff accept.
 - FR-20.6 The alert sounds until staff answer. Staff check that the money arrived and accept in one step, with the pickup time or a new one, reject, or mark "Payment not found". A reference number the restaurant has already seen shows a warning. Nothing reaches the kitchen before staff accept, whatever the setting in FR-15.4.
 - FR-20.7 **Changed time:** the order goes to the kitchen only after the customer agrees on the page or staff record their yes from a call. After 10 minutes without an answer staff are alerted to call; if they cannot reach the customer they can cancel. A refusal and this cancellation bring a full refund.
 - FR-20.8 A later order waits on the dashboard and goes to the kitchen the restaurant's chosen number of minutes before pickup; staff can send it sooner.
-- FR-20.9 At closing time an unanswered order is rejected automatically, the customer is told on the page, and the refund is listed. An order still waiting for the customer's answer about a new time ends the same way **[R]**.
-- FR-20.10 **Refunds:** due when the restaurant rejects or cancels, or the customer cancels before cooking starts, which is when the kitchen starts the first dish **[R]**; not after that, and not when the customer never comes. The restaurant sends them itself by UPI. The dashboard lists refunds due, with amount, phone number and UPI reference **[R]**, until someone marks them done; the name and time are saved. If staff never checked the money (an early cancellation, or closing time), the list says "payment not checked", and staff can close the entry as "Payment not found", with name and time **[R]**.
+- FR-20.9 At closing time an unanswered order is rejected automatically, the customer is told on the page, and the refund is listed. An order still waiting for the customer's answer about a new time ends the same way **[C]**.
+- FR-20.10 **Refunds:** due when the restaurant rejects or cancels, or the customer cancels before cooking starts, which is when the kitchen starts the first dish **[C]**; not after that, and not when the customer never comes. The restaurant sends them itself by UPI. The dashboard lists refunds due, with amount, phone number and UPI reference **[C]**, until someone marks them done; the name and time are saved. If staff never checked the money (an early cancellation, or closing time), the list says "payment not checked", and staff can close the entry as "Payment not found", with name and time **[C]**.
 - FR-20.11 The customer follows the order's status on the page and pays the rest at pickup. The bill shows the advance; its form follows the CA's advice (D-141).
 - FR-20.12 Staff mark an order nobody collects "Not collected"; the advance is kept.
 - FR-20.13 The advance is stored so that a payment gateway can confirm it later without a rebuild. D-155
@@ -413,12 +413,12 @@ See FR-13.1 and FR-13.8.
 ### E21 — Delivery app orders — **Phase 2** (Delivery orders) **[C]** D-134, D-154
 
 - FR-21.1 The restaurant uploads a report (Excel, CSV or PDF) or screenshots from Swiggy, Zomato or Zaaroz. More apps can be added.
-- FR-21.2 Excel and CSV are read directly. PDFs and screenshots are read by Sarvam AI, with a daily page limit of their own, 20 pages a restaurant suggested **[R]**. A screenshot is one page **[R]**.
-- FR-21.3 Staff check and correct the list before saving; doubtful fields are highlighted. A row without an order number, date or amount cannot be saved until it is filled in **[R]**.
-- FR-21.4 Orders already saved are skipped by app and order number. If the amount or status now differs, the page shows it and staff choose whether to update it, so that an order cancelled later does not stay a sale **[R]**.
+- FR-21.2 Excel and CSV are read directly. PDFs and screenshots are read by Sarvam AI, with a daily page limit of their own: 20 pages a day per restaurant. **[C]** D-154. A screenshot is one page **[C]**.
+- FR-21.3 Staff check and correct the list before saving; doubtful fields are highlighted. A row without an order number, date or amount cannot be saved until it is filled in **[C]**.
+- FR-21.4 Orders already saved are skipped by app and order number. If the amount or status now differs, the page shows it and staff choose whether to update it, so that an order cancelled later does not stay a sale **[C]**.
 - FR-21.5 Orders count in the India-time day they were placed. Cancelled orders do not count. They bring no alert and never reach the kitchen.
-- FR-21.6 By hand, as a backup: one order with its order number **[R]**, or one total per app and day. An upload replaces that day's typed total for that app. The page shows the typed total beside the uploaded one before saving, because an incomplete upload would make the day too low **[R]**. A day with saved orders of an app takes no typed total for it **[R]**.
-- FR-21.7 Customer names, phone numbers and addresses are never saved, also not in the reader's raw answer **[R]**. The page asks for screenshots without them **[R]**. The file is deleted once the orders are saved; a file whose list is never saved is deleted after 1 day **[R]**.
+- FR-21.6 By hand, as a backup: one order with its order number **[C]**, or one total per app and day. An upload replaces that day's typed total for that app. The page shows the typed total beside the uploaded one before saving, because an incomplete upload would make the day too low **[C]**. A day with saved orders of an app takes no typed total for it **[C]**.
+- FR-21.7 Customer names, phone numbers and addresses are never saved, also not in the reader's raw answer **[C]**. The page asks for screenshots without them **[C]**. The file is deleted once the orders are saved; a file whose list is never saved is deleted after 1 day **[C]**.
 
 **AC**
 - The same file uploaded twice changes nothing the second time.
@@ -444,7 +444,7 @@ Capability-based authorization; tenant isolation; mandatory internal 2FA; an opt
 Hourly database dumps and daily volume snapshots, monthly long-term copies, restore drills before launch. During an outage of the single server the menu is unavailable; short downtime for deploys, patching and recovery is accepted; deploys run outside meal times (D-95, D-140). During an outage the restaurant works with its printed menu and by hand. Availability target 99.5% monthly during pilot (D-65).
 
 ### 6.6 Privacy **[C]**
-Minimal customer data (D-23): at a table the only personal detail is an optional phone number; takeaway from home needs a name and phone number, and takeaway entered by staff a name. All are deleted 30 days after the bill or the end of the order (cancelled, rejected, "Payment not found" or "Not collected") (D-132; the names **[R]**). No detail of a delivery app's customer is saved (D-154). Short advice on keeping phone numbers comes before the first restaurant (D-141); full legal review before Menuly scales beyond the 5–10 restaurant pilot, not before the pilot launch (D-71); no compliance claims based on technical controls alone.
+Minimal customer data (D-23): at a table the only personal detail is an optional phone number; takeaway from home needs a name and phone number, and takeaway entered by staff a name. All are deleted 30 days after the bill or the end of the order (cancelled, rejected, "Payment not found" or "Not collected") (D-132; the names **[C]**). No detail of a delivery app's customer is saved (D-154). Short advice on keeping phone numbers comes before the first restaurant (D-141); full legal review before Menuly scales beyond the 5–10 restaurant pilot, not before the pilot launch (D-71); no compliance claims based on technical controls alone.
 
 ### 6.7 Observability **[C]**
 As in doc 09: event IDs, server timestamps, restaurant IDs, actor and role, source app, release version; alerts tested before launch.
