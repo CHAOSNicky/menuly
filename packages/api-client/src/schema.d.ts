@@ -2758,10 +2758,10 @@ export interface components {
             };
         };
         /**
-         * @description The dashboard language (D-28).
+         * @description The dashboard language (D-139).
          * @enum {string}
          */
-        UILocale: "en" | "kn";
+        UILocale: "en" | "kn" | "hi" | "ta";
         LoginRequest: {
             email: string;
             password: string;

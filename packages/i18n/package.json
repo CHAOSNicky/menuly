@@ -2,7 +2,7 @@
   "name": "@menuly/i18n",
   "private": true,
   "version": "0.0.0",
-  "description": "English and Kannada UI strings and the locale provider shared by the dashboards (D-28).",
+  "description": "English, Kannada, Hindi and Tamil UI strings and the locale provider shared by the dashboards (D-139).",
   "type": "module",
   "exports": {
     ".": "./src/index.tsx"

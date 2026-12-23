@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useLocale, useT } from "@menuly/i18n";
 import { useAuth } from "./context";
-import { storeLocale } from "./strings";
+import { markLocaleChosen, storeLocale } from "./strings";
 
 // Switches the dashboard language. The choice is kept in localStorage for the
 // login page; a signed-in user also stores it on the account.
@@ -17,7 +17,11 @@ export function LanguageSwitch() {
     setLocale(next);
     storeLocale(next);
     setFailed(false);
-    if (state.status !== "signed_in") return;
+    // Signed in, the account takes it below; otherwise the next login sends it.
+    if (state.status !== "signed_in") {
+      markLocaleChosen();
+      return;
+    }
     try {
       const { response } = await client.PUT("/api/auth/me/ui-locale", {
         body: { ui_locale: next },

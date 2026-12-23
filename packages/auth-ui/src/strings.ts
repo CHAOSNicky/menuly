@@ -1,4 +1,5 @@
-import type { MessageKey } from "@menuly/i18n";
+import { isUILocale } from "@menuly/i18n";
+import type { MessageKey, UILocale } from "@menuly/i18n";
 
 // Password length limits of the API (PasswordResetCompleteRequest, doc 03 §12).
 const PASSWORD_MIN = 10;
@@ -9,28 +10,49 @@ export function passwordLengthOk(password: string): boolean {
   return length >= PASSWORD_MIN && length <= PASSWORD_MAX;
 }
 
-// The language chosen before login lives in this localStorage key (doc 03 §13).
+// The language shown before login lives in this localStorage key (doc 03 §13).
 const LOCALE_STORAGE_KEY = "menuly.ui_locale";
+// Set when a person picks a language before signing in. Only then does the login
+// send it: an account's language, remembered for the login screen, must not move
+// to the next person's account on a shared browser.
+const CHOSEN_STORAGE_KEY = "menuly.ui_locale_chosen";
 
-function isUILocale(value: unknown): value is "en" | "kn" {
-  return value === "en" || value === "kn";
-}
-
-export function storedLocale(): "en" | "kn" | undefined {
+function read(key: string): string | null {
   try {
-    const value = localStorage.getItem(LOCALE_STORAGE_KEY);
-    return isUILocale(value) ? value : undefined;
+    return localStorage.getItem(key);
   } catch {
-    return undefined;
+    return null;
   }
 }
 
-export function storeLocale(locale: "en" | "kn"): void {
+function write(key: string, value: string | null): void {
   try {
-    localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
   } catch {
     // Storage may be blocked; the language still applies for this visit.
   }
+}
+
+export function storedLocale(): UILocale | undefined {
+  const value = read(LOCALE_STORAGE_KEY);
+  return isUILocale(value) ? value : undefined;
+}
+
+export function storeLocale(locale: UILocale): void {
+  write(LOCALE_STORAGE_KEY, locale);
+}
+
+export function markLocaleChosen(): void {
+  write(CHOSEN_STORAGE_KEY, "1");
+}
+
+export function chosenLocale(): UILocale | undefined {
+  return read(CHOSEN_STORAGE_KEY) === null ? undefined : storedLocale();
+}
+
+export function clearLocaleChosen(): void {
+  write(CHOSEN_STORAGE_KEY, null);
 }
 
 // The message for a failed request that no screen words itself.

@@ -3,12 +3,12 @@
 ## Now
 
 - **Done:** the founder approved the plan and answered the invitation question (2026-12-23). Nothing is built.
-- **In progress:** Build phase; Tasks 1 and 2 done, Task 3 is next.
+- **In progress:** Build phase; Tasks 1 to 3 done, Task 4 is next.
 - **Questions for the founder:** none. An invitation email uses the language the inviter picks (option A).
 - **Merge order (founder, 2026-12-23):** the AI menu reader changes the same text files and merges first. Merge `main` into this branch after that merge and **before** the build-phase end checks (Task 9). Never open or merge this task's pull request before it.
 - **Traps:** our migration is 00025; 00020 to 00024 belong to the AI menu reader (doc 06 §1.1). `rowsWithoutCapability` quotes the language row of doc 04 §6.2 word for word. The style hash of the error pages is in `infra/instance/Caddyfile`: leave the `<style>` block as it is.
 - **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** Task 3 on Sonnet 5.6, `high`.
+- **Next action:** Task 4 on Sonnet 5.6, `medium`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -90,13 +90,13 @@ One task, because the API type and the screens' type must widen together or the 
 **Files:** create `services/api/migrations/00025_ui_locales.sql`; modify `internal/identity/{handlers_auth,handlers_invitation}.go`, `openapi/openapi.yaml` (`UILocale`), the generated client; `packages/i18n/src/index.tsx`; `packages/auth-ui/src/{strings.ts,LoginScreen.tsx,AuthGate.tsx,LanguageSwitch.tsx,testing.tsx}`; `packages/approvals/src/format.ts`; doc 04 §6.2, `internal/authz/matrix_test.go`, doc 05 (`users` and the planned-changes row).
 **Produces:** `identity.Locales = []string{"en", "kn", "hi", "ta"}`, used by `validLocale`; `type UILocale = "en" | "kn" | "hi" | "ta"`, `UI_LOCALES: readonly UILocale[]`, `OWN_NAMES: Record<UILocale, string>` = English, ಕನ್ನಡ, हिन्दी, தமிழ், `isUILocale(value: unknown): value is UILocale` in `@menuly/i18n`.
 
-- [ ] API tests first: `TestUILocaleFourLanguages` (login, `PUT /api/auth/me/ui-locale` and accept each store `hi` and `ta`; `fr` is refused with the same answer as today); `TestAcceptKeepsTheLanguageOfAnExistingAccount` (an active user with `ta` accepts with `ui_locale: "en"`: still `ta`).
-- [ ] Screen tests first: `useT shows Hindi and Tamil`; `an unknown language shows English`; `an unknown stored value is ignored`; `formatIst` with `hi-IN` and `ta-IN`, latin digits; `a login sends the language only when the person chose it since the last login`: user A (Tamil) logs out, user B (Kannada) logs in on the same browser, B's account stays Kannada.
-- [ ] Migration: drop the check constraint of `users.ui_locale` and add it again with the four codes, in one transaction.
-- [ ] `accept` stores `ui_locale` only when the account is new.
-- [ ] The switch marks its choice in localStorage (`menuly.ui_locale_chosen`); the login sends `ui_locale` only with that mark, and a successful login removes it. The language a signed-in account brings along is kept for the login screen without the mark. The test `sends the language chosen before login and goes to the second factor` sets the mark too. Update doc 03 §13.
-- [ ] The matrix row and the test read: `Choose dashboard UI language (English / Kannada / Hindi / Tamil, D-139): a per-user setting of every signed-in user, internal users included, not a capability (D-101)`. Delete the sentence of doc 04 §6.2 that says two are built.
-- [ ] `make migrate`, `make rlscheck`, tests of `identity` and `authz`, `pnpm api-client:check`, `pnpm typecheck`. Record the gzip size of both dashboards' scripts before and after under Evidence.
+- [x] API tests first: `TestUILocaleFourLanguages` (login, `PUT /api/auth/me/ui-locale` and accept each store `hi` and `ta`; `fr` is refused with the same answer as today); `TestAcceptKeepsTheLanguageOfAnExistingAccount` (an active user with `ta` accepts with `ui_locale: "en"`: still `ta`).
+- [x] Screen tests first: `useT shows Hindi and Tamil`; `an unknown language shows English`; `an unknown stored value is ignored`; `formatIst` with `hi-IN` and `ta-IN`, latin digits; `a login sends the language only when the person chose it since the last login`: user A (Tamil) logs out, user B (Kannada) logs in on the same browser, B's account stays Kannada.
+- [x] Migration: drop the check constraint of `users.ui_locale` and add it again with the four codes, in one transaction.
+- [x] `accept` stores `ui_locale` only when the account is new.
+- [x] The switch marks its choice in localStorage (`menuly.ui_locale_chosen`); the login sends `ui_locale` only with that mark, and a successful login removes it. The language a signed-in account brings along is kept for the login screen without the mark. The test `sends the language chosen before login and goes to the second factor` sets the mark too. Update doc 03 §13.
+- [x] The matrix row and the test read: `Choose dashboard UI language (English / Kannada / Hindi / Tamil, D-139): a per-user setting of every signed-in user, internal users included, not a capability (D-101)`. Delete the sentence of doc 04 §6.2 that says two are built.
+- [x] `make migrate`, `make rlscheck`, tests of `identity` and `authz`, `pnpm api-client:check`, `pnpm typecheck`. Record the gzip size of both dashboards' scripts before and after under Evidence.
 
 ### Task 4: The switch and the remaining two-language spots
 
@@ -175,4 +175,8 @@ One task, because the API type and the screens' type must widen together or the 
 
 ## Evidence
 
-Planning only: no check was run. `spec-reviewer` checked the plan: 9 findings, all accepted and worked in.
+Planning: no check was run. `spec-reviewer` checked the plan: 9 findings, all accepted and worked in.
+
+**Build.** Task 3: gzip size of the dashboards' scripts, before → after the four languages were bundled: restaurant 134,844 → 160,346 bytes, admin 141,951 → 167,477 (about 25 KB more each).
+
+**Decided while building.** The language switch marks a choice for the next login only when nobody is signed in; signed in, the account takes it at once, and a left-over mark would carry it to the next person on a shared browser.

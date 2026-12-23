@@ -156,11 +156,6 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 				return errInvalidToken // every membership was removed or is already active
 			}
 		}
-		if in.UILocale != nil {
-			if err := q.SetUILocale(ctx, store.SetUILocaleParams{UiLocale: *in.UILocale, Now: ts(now), ID: t.UserID}); err != nil {
-				return fmt.Errorf("set ui locale: %w", err)
-			}
-		}
 		if !existing {
 			var name pgtype.Text
 			if in.FullName != nil {
@@ -175,6 +170,13 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 				// password first: answer as for an existing account, and the
 				// password of this request is not set.
 				existing = true
+			}
+		}
+		// The language of the browser becomes that of a new account only; an
+		// account that exists keeps its own.
+		if !existing && in.UILocale != nil {
+			if err := q.SetUILocale(ctx, store.SetUILocaleParams{UiLocale: *in.UILocale, Now: ts(now), ID: t.UserID}); err != nil {
+				return fmt.Errorf("set ui locale: %w", err)
 			}
 		}
 		actor := audit.Actor{Kind: t.Kind, UserID: t.UserID, DeviceClass: DeviceClass(r.UserAgent())}

@@ -5,7 +5,7 @@ import { AuthLayout } from "./AuthLayout";
 import { useAuth } from "./context";
 import { Field } from "./Field";
 import { FormError } from "./FormError";
-import { storedLocale, storeLocale } from "./strings";
+import { chosenLocale, clearLocaleChosen, storeLocale } from "./strings";
 import { useAction } from "./useAction";
 
 export function LoginScreen() {
@@ -15,7 +15,7 @@ export function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const { busy, error, submit } = useAction(async () => {
-    const uiLocale = storedLocale();
+    const uiLocale = chosenLocale();
     const {
       data,
       response,
@@ -30,6 +30,7 @@ export function LoginScreen() {
     // One message for every other refusal: no account enumeration.
     if (!data) return response.status >= 500 ? "auth.error.generic" : "auth.login.error";
     // After login the user's stored setting wins.
+    clearLocaleChosen();
     setLocale(data.user.ui_locale);
     storeLocale(data.user.ui_locale);
     await refresh();

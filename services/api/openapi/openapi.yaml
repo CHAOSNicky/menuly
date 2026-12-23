@@ -4881,8 +4881,8 @@ components:
             type: string
     UILocale:
       type: string
-      enum: [en, kn]
-      description: The dashboard language (D-28).
+      enum: [en, kn, hi, ta]
+      description: The dashboard language (D-139).
     LoginRequest:
       type: object
       additionalProperties: false

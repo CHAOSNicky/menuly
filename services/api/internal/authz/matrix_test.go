@@ -76,7 +76,7 @@ func TestEveryCapabilityHasMatrixRow(t *testing.T) {
 // every signed-in user (D-101).
 var rowsWithoutCapability = map[string]bool{
 	"Capability": true,
-	"Choose dashboard UI language (English / Kannada, D-28): a per-user setting of every signed-in user, internal users included, not a capability (D-101)": true,
+	"Choose dashboard UI language (English / Kannada / Hindi / Tamil, D-139): a per-user setting of every signed-in user, internal users included, not a capability (D-101)": true,
 }
 
 // Every other row of doc 04 section 6 maps to at least one capability, so a

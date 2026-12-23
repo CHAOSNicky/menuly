@@ -106,7 +106,11 @@ type loginRequest struct {
 	UILocale *string `json:"ui_locale"`
 }
 
-func validLocale(l string) bool { return l == "en" || l == "kn" }
+// Locales are the languages of a dashboard and of the emails (D-139). The first
+// is the fallback.
+var Locales = []string{"en", "kn", "hi", "ta"}
+
+func validLocale(l string) bool { return slices.Contains(Locales, l) }
 
 // authLogger is the request logger with the client IP, which only the
 // authentication handlers log (doc 09 §5.2).
@@ -488,7 +492,7 @@ func (h *AuthHandlers) checkCurrentPassword(w http.ResponseWriter, r *http.Reque
 }
 
 // SetUILocale stores the user's dashboard language (PUT
-// /api/auth/me/ui-locale, D-28).
+// /api/auth/me/ui-locale, D-139).
 func (h *AuthHandlers) SetUILocale(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	sess, ok := session(w, r)

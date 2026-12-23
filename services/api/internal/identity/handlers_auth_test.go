@@ -683,6 +683,31 @@ func TestUILocale(t *testing.T) {
 	}
 }
 
+func TestUILocaleFourLanguages(t *testing.T) {
+	e := newAuthEnv(t)
+	u := e.user("owner@example.test", "restaurant", "active")
+	e.member(u, authRestA, "owner", "active")
+	stored := func(locale string) {
+		t.Helper()
+		if n := e.count(`SELECT count(*) FROM users WHERE id = $1 AND ui_locale = $2`, u, locale); n != 1 {
+			t.Errorf("ui_locale %s not stored", locale)
+		}
+	}
+	for _, locale := range []string{"hi", "ta"} {
+		c := &cl{app: identity.AppRestaurant}
+		rec, _ := e.login(c, "owner@example.test", testPassword, map[string]any{"ui_locale": locale})
+		expect(t, "login "+locale, rec, http.StatusOK, "")
+		stored(locale)
+	}
+	c := &cl{app: identity.AppRestaurant}
+	rec, _ := e.login(c, "owner@example.test", testPassword, nil)
+	expect(t, "login", rec, http.StatusOK, "")
+	for _, locale := range []string{"hi", "ta"} {
+		expect(t, "set "+locale, e.send(c, http.MethodPut, "/api/auth/me/ui-locale", map[string]any{"ui_locale": locale}), http.StatusNoContent, "")
+		stored(locale)
+	}
+}
+
 func TestClosedAccessUserCannotLogIn(t *testing.T) {
 	e := newAuthEnv(t)
 	u := e.user("owner@example.test", "restaurant", "active")

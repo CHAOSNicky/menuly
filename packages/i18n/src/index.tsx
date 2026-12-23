@@ -1,13 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { en } from "./en";
+import { hi } from "./hi";
 import { kn } from "./kn";
+import { ta } from "./ta";
 
-export type UILocale = "en" | "kn";
+export type UILocale = "en" | "kn" | "hi" | "ta";
+export const UI_LOCALES: readonly UILocale[] = ["en", "kn", "hi", "ta"];
+// Each language's name in its own script, so a person finds theirs whatever is shown.
+export const OWN_NAMES: Record<UILocale, string> = {
+  en: "English",
+  kn: "ಕನ್ನಡ",
+  hi: "हिन्दी",
+  ta: "தமிழ்",
+};
+export function isUILocale(value: unknown): value is UILocale {
+  return (UI_LOCALES as readonly unknown[]).includes(value);
+}
 export type MessageKey = keyof typeof en;
 export type Vars = Record<string, string>;
 
-const dictionaries: Record<UILocale, Record<MessageKey, string>> = { en, kn };
+const dictionaries: Record<UILocale, Record<MessageKey, string>> = { en, kn, hi, ta };
 
 interface LocaleState {
   locale: UILocale;
@@ -23,7 +36,9 @@ export function LocaleProvider({
   locale: UILocale;
   children: ReactNode;
 }) {
-  const [locale, setLocale] = useState<UILocale>(initial);
+  const [chosen, setLocale] = useState<UILocale>(initial);
+  // A value from storage or a server this build does not know shows English.
+  const locale = isUILocale(chosen) ? chosen : "en";
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);

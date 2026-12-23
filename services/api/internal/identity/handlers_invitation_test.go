@@ -273,6 +273,32 @@ func TestInvitationAcceptStoresUILocale(t *testing.T) {
 	}
 }
 
+func TestInvitationAcceptStoresHindiAndTamil(t *testing.T) {
+	e := newAuthEnv(t)
+	owner := e.ownerClient(authRestA, "owner@example.test")
+	for email, locale := range map[string]string{"cook@example.test": "hi", "waiter@example.test": "ta"} {
+		inv, token := e.invite(owner, authRestA, email, "staff")
+		expect(t, "accept "+locale, e.accept(map[string]any{"token": token, "password": invitedPassword, "ui_locale": locale}), http.StatusOK, "")
+		if n := e.count(`SELECT count(*) FROM users WHERE id = $1 AND ui_locale = $2`, inv.UserID, locale); n != 1 {
+			t.Errorf("ui_locale %s not stored", locale)
+		}
+	}
+}
+
+// An account that exists keeps its own language: the browser that opens the
+// invitation may be set to another one.
+func TestAcceptKeepsTheLanguageOfAnExistingAccount(t *testing.T) {
+	e := newAuthEnv(t)
+	owner := e.ownerClient(authRestA, "owner@example.test")
+	u := e.user("cook@example.test", "restaurant", "active")
+	e.exec(`UPDATE users SET ui_locale = 'ta' WHERE id = $1`, u)
+	_, token := e.invite(owner, authRestA, "cook@example.test", "staff")
+	expect(t, "accept", e.accept(map[string]any{"token": token, "ui_locale": "en"}), http.StatusOK, "")
+	if n := e.count(`SELECT count(*) FROM users WHERE id = $1 AND ui_locale = 'ta'`, u); n != 1 {
+		t.Error("the language of an existing account changed")
+	}
+}
+
 func TestInvitationAcceptRefusesBadBodies(t *testing.T) {
 	e := newAuthEnv(t)
 	for name, body := range map[string]any{
