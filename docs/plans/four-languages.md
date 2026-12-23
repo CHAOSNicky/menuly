@@ -2,13 +2,13 @@
 
 ## Now
 
-- **Done:** the plan is written. Nothing is built.
-- **In progress:** Plan phase; the founder reviews the plan.
-- **Questions for the founder:** which language an invitation email uses for a person who has no account yet (Design notes, "Invitation language"; recommendation: the person who invites picks it). Only Task 6 depends on the answer.
+- **Done:** the founder approved the plan and answered the invitation question (2026-12-23). Nothing is built.
+- **In progress:** Build phase; Task 1 is next.
+- **Questions for the founder:** none. An invitation email uses the language the inviter picks (option A).
 - **Merge order (founder, 2026-12-23):** the AI menu reader changes the same text files and merges first. Merge `main` into this branch after that merge and **before** the build-phase end checks (Task 9). Never open or merge this task's pull request before it.
 - **Traps:** our migration is 00025; 00020 to 00024 belong to the AI menu reader (doc 06 §1.1). `rowsWithoutCapability` quotes the language row of doc 04 §6.2 word for word. The style hash of the error pages is in `infra/instance/Caddyfile`: leave the `<style>` block as it is.
 - **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** the founder answers the question and gives the go; then Task 1 on Sonnet 5.6, `medium`.
+- **Next action:** Task 1 on Sonnet 5.6, `medium`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -46,11 +46,11 @@
 
 **Language switch.** Four languages do not fit one toggle button. The switch becomes a native `<select>` labelled "Language" that shows each language in its own script (English, ಕನ್ನಡ, हिन्दी, தமிழ்), so a person finds theirs whatever is shown now. Same places as today: login screens, dashboard header, account page.
 
-**Invitation language (open: the founder decides).** The invited person has no account, so no stored language.
+**Invitation language (founder, 2026-12-23: option A).** The invited person has no account, so no stored language.
 
 | Option | What happens | For and against |
 |---|---|---|
-| **A. The person who invites picks it (recommendation)** | The invite form gets "Language of the email", set to the inviter's own language. The email, the page it opens and the new account use it; the person can change it at any time | The inviter knows the person. One more field on the invite forms |
+| **A. The person who invites picks it (chosen)** | The invite form gets "Language of the email", set to the inviter's own language. The email, the page it opens and the new account use it; the person can change it at any time | The inviter knows the person. One more field on the invite forms |
 | B. The inviter's own language | No new field | Wrong for a Kannada-speaking cook invited by the Menuly team in English |
 | C. All four languages in one email | No new field, always readable | A long email that looks like spam; the page it opens still has to guess |
 
@@ -122,8 +122,6 @@ One task, because the API type and the screens' type must widen together or the 
 - [ ] The English texts do not change. Remove "English only (D-103)" from comments, `sender.go` and `e2e/journeys/restaurant-invitation.spec.ts`; update the email rows of doc 03 §9.
 
 ### Task 6: The language of an invitation
-
-Written for option A. Another answer changes only this task.
 
 **Model:** Sonnet 5.6, `high` (accounts and tokens).
 **Files:** `openapi.yaml` (`MemberInviteRequest`, `InternalUserInviteRequest`, the Owner invitation and `RestaurantCreateRequest.owner`: optional `ui_locale: UILocale`), `internal/tenancy/{members.go,restaurants.go,handlers_members.go,handlers_restaurants.go,queries.sql}`, `internal/identity/{internalusers.go,queries.sql}`, the handlers; `authemail_job.go`; the invite forms of both dashboards, `OwnerSection.tsx` and `Create.tsx` in `apps/admin-dashboard/src/restaurants/`; `e2e/lib/mail.ts` (`tokenLink` keeps an optional `&lang=[a-z]{2}`); `packages/auth-ui/src/InvitationAcceptScreen.tsx`; the text `members.invite.language` in four languages.
