@@ -53,16 +53,16 @@ type checked struct {
 
 func (c checked) megapixels() float64 { return float64(c.width) * float64(c.height) / 1e6 }
 
-// Work checks one upload. A file whose check ran out of time, or failed at the
-// last attempt, is refused, so the upload always gets a result.
+// Work checks one upload. A file whose check ran out of time, broke, or
+// failed at the last attempt is refused, so the upload always gets a result.
 func (w *ValidateWorker) Work(ctx context.Context, job *river.Job[ValidateArgs]) error {
 	a := job.Args
 	if a.RestaurantID == uuid.Nil || a.AssetID == uuid.Nil {
 		return river.JobCancel(jobs.Coded("invalid_args", errors.New("restaurant_id or asset_id is missing")))
 	}
-	err := w.check(ctx, a)
-	late := errors.Is(ctx.Err(), context.DeadlineExceeded)
-	if err == nil || (!late && job.Attempt < job.MaxAttempts) {
+	found, err := w.check(ctx, a)
+	final := errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, errPanicked) || job.Attempt >= job.MaxAttempts
+	if err == nil || !final {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
@@ -70,41 +70,49 @@ func (w *ValidateWorker) Work(ctx context.Context, job *river.Job[ValidateArgs])
 	if w.Storage == nil {
 		return err
 	}
-	if rejectErr := w.reject(ctx, a, checked{}, errUnreadable); rejectErr != nil {
+	if rejectErr := w.reject(ctx, a, found, errUnreadable); rejectErr != nil {
 		return errors.Join(err, rejectErr)
 	}
 	return river.JobCancel(err)
 }
 
-func (w *ValidateWorker) check(ctx context.Context, a ValidateArgs) error {
+// errPanicked: a decoder broke on the file.
+var errPanicked = errors.New("the check panicked")
+
+// check returns what it found also when it fails, so that it can be removed.
+func (w *ValidateWorker) check(ctx context.Context, a ValidateArgs) (found checked, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = jobs.Coded("check_panicked", errPanicked)
+		}
+	}()
 	if w.Storage == nil {
-		return jobs.Coded("no_storage", errNoStorage)
+		return found, jobs.Coded("no_storage", errNoStorage)
 	}
 	q := store.New(w.Pool)
 	asset, err := q.AssetToCheck(ctx, store.AssetToCheckParams{RestaurantID: a.RestaurantID, ID: a.AssetID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return found, nil
 	}
 	if err != nil {
-		return jobs.Coded("load_failed", err)
+		return found, jobs.Coded("load_failed", err)
 	}
 	if asset.ValidationState != "pending" {
-		return nil
+		return found, nil
 	}
 
 	data, err := w.read(ctx, asset.StorageKey)
-	var found checked
 	if err == nil {
-		found, err = w.inspect(ctx, a, data)
+		err = w.inspect(ctx, a, data, &found)
 	}
 	var refused rejection
 	switch {
 	case errors.As(err, &refused):
-		return w.reject(ctx, a, found, refused)
+		return found, w.reject(ctx, a, found, refused)
 	case err != nil:
-		return jobs.Coded("check_failed", err)
+		return found, jobs.Coded("check_failed", err)
 	}
-	return w.accept(ctx, a, asset.StorageKey, data, found)
+	return found, w.accept(ctx, a, asset.StorageKey, data, found)
 }
 
 // read returns the uploaded file, no more than one byte over the limit.
@@ -125,13 +133,13 @@ func (w *ValidateWorker) read(ctx context.Context, key string) ([]byte, error) {
 }
 
 // inspect checks the file and stores its page pictures.
-func (w *ValidateWorker) inspect(ctx context.Context, a ValidateArgs, data []byte) (checked, error) {
-	found := checked{size: len(data), detectedType: sniff(data)}
+func (w *ValidateWorker) inspect(ctx context.Context, a ValidateArgs, data []byte, found *checked) error {
+	found.size, found.detectedType = len(data), sniff(data)
 	if len(data) > MaxUploadBytes {
-		return found, errTooLarge
+		return errTooLarge
 	}
 	if found.detectedType == typeHEIC {
-		return found, errHEIC // not accepted (D-181)
+		return errHEIC // not accepted (D-181)
 	}
 	emit := func(no int, page *image.RGBA) error {
 		var buf bytes.Buffer
@@ -154,20 +162,24 @@ func (w *ValidateWorker) inspect(ctx context.Context, a ValidateArgs, data []byt
 		if err == nil {
 			found.width, found.height = found.pages[0].width, found.pages[0].height
 		}
-		return found, err
+		return err
 	}
 	page, width, height, err := photo(data, found.detectedType)
 	found.width, found.height = width, height
 	if err != nil {
-		return found, err
+		return err
 	}
-	return found, emit(1, page)
+	return emit(1, page)
+}
+
+func originalKey(a ValidateArgs) string {
+	return fmt.Sprintf("media/originals/%s/%s", a.RestaurantID, a.AssetID)
 }
 
 // accept moves the original out of quarantine, then records the file and its
 // pages in one transaction.
 func (w *ValidateWorker) accept(ctx context.Context, a ValidateArgs, quarantine string, data []byte, found checked) error {
-	original := fmt.Sprintf("media/originals/%s/%s", a.RestaurantID, a.AssetID)
+	original := originalKey(a)
 	if err := w.Storage.Put(ctx, original, found.detectedType, bytes.NewReader(data)); err != nil {
 		return jobs.Coded("store_failed", err)
 	}
@@ -222,6 +234,7 @@ func (w *ValidateWorker) reject(ctx context.Context, a ValidateArgs, found check
 		return nil
 	}
 	w.remove(ctx, a, quarantineKey(a.RestaurantID, a.AssetID))
+	w.remove(ctx, a, originalKey(a)) // moved, but not recorded
 	for _, p := range found.pages {
 		w.remove(ctx, a, p.key)
 	}

@@ -349,17 +349,24 @@ describe("check page", () => {
       });
       answer = detail({ rows: [rows()[0], idli, rows()[2]] });
       await vi.advanceTimersByTimeAsync(2100);
-      const kannada = () => screen.getByRole("textbox", { name: "Name in Kannada" });
-      await waitFor(() => expect((kannada() as HTMLInputElement).value).toBe("ಇಡ್ಲಿ"));
+      const kannada = () =>
+        (screen.getByRole("textbox", { name: "Name in Kannada" }) as HTMLInputElement).value;
+      await waitFor(() => expect(kannada()).toBe("ಇಡ್ಲಿ"));
+      // Typing on does not make the draft theirs: a colleague's correction still shows.
+      type("Name in English", "Idly");
+      type("Name in English", "Idlly");
+      idli.version = 3;
+      idli.texts = [text("name", "en", "Idli"), text("name", "kn", "ಇಡ್ಡಲಿ", { origin: "human" })];
       fireEvent.click(screen.getByRole("button", { name: "Accept" }));
       await screen.findByText(/changed meanwhile/);
       expect(body(seen, 0)?.["version"]).toBe(1);
+      await waitFor(() => expect(kannada()).toBe("ಇಡ್ಡಲಿ"));
       fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
       await waitFor(() => expect(posts(seen)).toHaveLength(2));
       expect(body(seen, 1)).toEqual({
-        version: 2,
+        version: 3,
         review_state: "accepted",
-        texts: [{ field: "name", position: 0, locale: "en", text: "Idly" }],
+        texts: [{ field: "name", position: 0, locale: "en", text: "Idlly" }],
       });
     } finally {
       vi.useRealTimers();

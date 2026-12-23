@@ -35,9 +35,9 @@ type ValidateArgs struct {
 // Kind is the River job kind.
 func (ValidateArgs) Kind() string { return ValidateKind }
 
-// InsertOpts limits the attempts: a file that fails every time must not hold
-// up the other jobs.
-func (ValidateArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 3} }
+// InsertOpts limits the attempts. Only a failure around the file (storage,
+// database) is tried again, over about a quarter of an hour.
+func (ValidateArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 6} }
 
 // PurposeMenuSource is a photo or PDF of a printed menu (D-137).
 const PurposeMenuSource = "menu_source"

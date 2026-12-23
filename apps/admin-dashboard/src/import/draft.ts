@@ -29,11 +29,11 @@ export function draftOf(row: ImportRow): Draft {
   };
 }
 
-// What a person typed on one row, over the row as it was when they began.
+// What a person typed on one row, over the row as it was on screen when they typed last.
 export type Typed = {
   base: ImportRow;
   draft: Draft;
-  // The version they have seen; null after a conflict, when the newest one is on screen.
+  // The version they began with; null after a conflict, when the newest one is on screen.
   seen: number | null;
 };
 

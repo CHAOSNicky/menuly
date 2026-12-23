@@ -4,8 +4,7 @@ package menuimport
 // never where a text is already there, and only from texts a person accepted.
 // English is made first, from the printed text, when a dish has none; the
 // other languages come from accepted English. A language that is not ticked is
-// used for one thing only: to make a missing English name (founder,
-// 2026-12-23).
+// used for one thing only: to make a missing English name.
 
 import (
 	"context"

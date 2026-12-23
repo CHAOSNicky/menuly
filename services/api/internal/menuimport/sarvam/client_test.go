@@ -267,7 +267,7 @@ func TestFailedJobIsRefused(t *testing.T) {
 func TestProviderStatuses(t *testing.T) {
 	for status, want := range map[int]error{
 		429: menuimport.ErrRateLimited, 500: menuimport.ErrProviderDown, 503: menuimport.ErrProviderDown,
-		400: menuimport.ErrRefused, 403: menuimport.ErrRefused,
+		400: menuimport.ErrRefused, 401: menuimport.ErrNotConfigured, 403: menuimport.ErrNotConfigured,
 	} {
 		f, c := newFake(t)
 		f.fail = status

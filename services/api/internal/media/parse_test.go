@@ -86,9 +86,9 @@ func TestExifOrientation(t *testing.T) {
 // for each.
 func jpegOfScans(sof byte, w, h uint16, components, n int, more ...byte) []byte {
 	out := append([]byte{0xff, 0xd8}, more...)
-	out = binary.BigEndian.AppendUint16(append(out, 0xff, sof), uint16(8+3*components))
+	out = binary.BigEndian.AppendUint16(append(out, 0xff, sof), uint16(8+3*components)) //nolint:gosec // G115: at most 4 components.
 	out = binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16(append(out, 8), h), w)
-	out = append(out, byte(components))
+	out = append(out, byte(components)) //nolint:gosec // G115: as above.
 	for i := range components {
 		out = append(out, byte(i+1), 0x11, 0)
 	}

@@ -340,3 +340,11 @@ The founder's five pictures (two English, one each in Hindi, Kannada and Tamil) 
 - Failed first: the `apply` tests (no route), and the upload and check page tests of the add step and the saved languages.
 - Passed: `make check`; `make migrate` and `make rlscheck` on an empty local database; the `menu-import` journey in Chromium, desktop and 360 px, from upload to the dishes in the menu. The other journeys passed on the merged code in the same session, before the last change to this journey.
 - Not run: Firefox and WebKit, CI, a native speaker's check of the new texts.
+
+### Review and close (2026-12-23)
+
+- Reviews: `/code-review`, `security-reviewer`, `spec-reviewer`, then `/code-review` over the fixes only. No finding on tenant isolation, capabilities or the change-request gate.
+- Fixed with tests: 14 findings of the code review, 7 of the second one, 3 on files (scans and memory of a JPEG, endless attempts), the checksum of `seaweedfs.sh`, a refused-role test over all import routes, a refused file is deleted at once, and the drift between documents and code.
+- Measured: a progressive CMYK photo of 31 megapixels takes 796 MB; a larger one is refused before decoding.
+- Not fixed: a worker killed by the system on the last attempt leaves a page or an upload waiting (known limit, doc 06 §5); the record of a refused upload is not purged after 30 days (known limit). "At least one Kannada menu" is the founder's decision, so doc 06 was changed to it.
+- To the founder: the three open questions in `docs/STATUS.md`.

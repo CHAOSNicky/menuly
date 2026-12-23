@@ -3109,6 +3109,10 @@ export interface components {
             asset_id: string;
             /** @enum {string} */
             state: "pending" | "valid" | "rejected";
+            /**
+             * @description Why the file was refused: `too_large`, `wrong_type`, `too_many_pixels`, `too_many_pages`,
+             *     `password_protected`, `unreadable` or `heic_not_supported`.
+             */
             rejection_reason: string | null;
             page_count: number | null;
         };

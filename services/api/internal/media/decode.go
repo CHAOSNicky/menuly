@@ -16,8 +16,8 @@ const (
 	// maxPixels is the largest photo that is decoded (doc 03 §8).
 	maxPixels = 50_000_000
 	// maxDecodeBytes keeps the worker below its 900 MB; an ordinary
-	// progressive photo of maxPixels takes 750 MB.
-	maxDecodeBytes = 800_000_000
+	// progressive photo of maxPixels takes just this.
+	maxDecodeBytes = 750_000_000
 	// maxScans of a JPEG: a progressive photo has about ten.
 	maxScans = 100
 	// maxSide is the longer side of a page picture.

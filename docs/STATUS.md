@@ -18,7 +18,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**AI menu reader** (Session 2) is built on its own branch, with Roles and one Save merged in; its Review and close comes next. Its plan file holds the details.
+**AI menu reader** (Session 2) is built and reviewed on its own branch; its pull request waits for the founder.
 
 **Next:** Four languages (Session 1), then Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
 
@@ -94,7 +94,7 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 
 ### Limits to expect
 
-- The AI menu reader makes mistakes, most likely with prices, Kannada names and the English draft. A person must compare every dish with the paper.
+- The AI menu reader makes mistakes, most likely in the English draft and in single letters of Kannada names. Photos of paper menus are not tested yet. A person must compare every dish with the paper.
 - Where the kitchen has only printed tickets, "cooking has started" means that the printer took the ticket.
 - The browser does not tell Menuly whether paper came out. After a paper jam or a closed print window, the next print of that bill says "Duplicate".
 - Printing from the browser uses the computer's own print window and paper size. Staff choose the printer there once.
@@ -142,7 +142,11 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 
 ## Open questions
 
-None. New questions found while building are added here and brought to the founder.
+Found in the review of the AI menu reader. The code works either way.
+
+1. **When is an English draft made?** The register says "only when the menu has no English" (D-137). The reader makes one for each dish or section without printed English, also on a mixed menu, because every dish needs an English name. Recommendation: confirm it per dish.
+2. **Does the menu test count as passed?** The five menus were computer-made pictures, not photos of paper. No dish was missed and every rupee price was right, but 16 of 77 English drafts were wrong or poor (doc 03 §11). Recommendation: accept these mistakes, and try two photos of paper menus after the deploy, one in Kannada.
+3. **How long are the pictures of menu pages, the reader's answers and the checked rows kept?** The retention table names only the menu files, for the life of the account (doc 05 §6). Recommendation: the same period.
 
 ## Task names
 

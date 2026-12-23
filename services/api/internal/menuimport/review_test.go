@@ -30,6 +30,8 @@ type translator struct {
 	err   error
 	// refuse is a text the provider takes in no call.
 	refuse string
+	// singles limits how many texts sent alone are answered; then the provider is busy.
+	singles int
 	// during runs while a call is on its way.
 	during func()
 }
@@ -49,6 +51,11 @@ func (f *translator) Translate(_ context.Context, from, to string, texts []strin
 	}
 	if f.refuse != "" && slices.Contains(texts, f.refuse) {
 		return nil, menuimport.ErrRefused
+	}
+	if f.singles > 0 && len(texts) == 1 {
+		if f.singles--; f.singles == 0 {
+			return nil, menuimport.ErrRateLimited
+		}
 	}
 	out := make([]string, len(texts))
 	for i, t := range texts {
@@ -662,7 +669,15 @@ func TestRefusedTextIsLeftOut(t *testing.T) {
 		dish("50", map[string]string{"en": "Poori"}))
 	c.acceptAll()
 	c.translator.refuse = "Vada"
-	c.translate()
+	c.translator.singles = 2 // busy after the first text: what is known is kept
+	c.startTranslating()
+	if err := c.workTranslate(1); err != nil {
+		t.Fatal(err)
+	}
+	if n := c.count(`SELECT count(*) FROM menu_import_texts WHERE origin = 'ai_draft'`); n != 1 {
+		t.Errorf("%d drafts after the busy round, want 1", n)
+	}
+	c.run()
 	for _, name := range []string{"Dosa", "Idli", "Poori"} {
 		if text, _ := c.named(name).text("name", "kn"); text != "kn:"+name {
 			t.Errorf("%s: %q", name, text)
@@ -677,6 +692,17 @@ func TestRefusedTextIsLeftOut(t *testing.T) {
 	unmarshal(t, c.send(c.admin, http.MethodGet, path(restA, "/", c.id.String()), nil), &d)
 	if d.Error != "texts_refused" {
 		t.Errorf("error %q", d.Error)
+	}
+}
+
+// When nothing of a group is taken, it is the provider that refuses.
+func TestEverythingRefusedStopsTranslating(t *testing.T) {
+	c := newCheck(t, []string{"en", "kn"}, dish("40", map[string]string{"en": "Idli"}), dish("30", map[string]string{"en": "Vada"}))
+	c.acceptAll()
+	c.translator.err = menuimport.ErrRefused
+	c.translate()
+	if n := c.count(`SELECT count(*) FROM menu_imports WHERE id = $1 AND translate_error = 'provider_refused'`, c.id); n != 1 {
+		t.Error("the reason is not provider_refused")
 	}
 }
 

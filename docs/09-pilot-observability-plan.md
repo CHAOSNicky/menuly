@@ -46,7 +46,6 @@
 | L5 | Distributed tracing (OpenTelemetry / X-Ray) | When latency causes cannot be found from logs |
 | L6 | Cross-region backup copies to AWS Hyderabad (`ap-south-2`), which keeps data in India | Before scaling beyond the pilot |
 | L7 | S3 Object Lock on the audit/log archive | Before scaling, or if counsel requires tamper-evidence |
-| L8 | AI extraction and AI translation-draft events (§4.9) | Both with AI menu reader (D-120, D-137). Photography and translation workflow events are must-have (§4.9) |
 | L9 | Alert routing to chat or a paging service | When on-call is formalised (until then: alarm emails with high-priority push on the founder's phone, D-47, §7.2) |
 | L10 | Self-service data export for restaurants | Post-pilot product decision |
 
@@ -225,7 +224,7 @@ Photography is in the thin release. Must-have events:
 | `photography_job.created` / `photography_job.state_changed` | A | `intake` (`restaurant_supplied`, `on_site`, `ai_generated`), `from`, `to`, `scheduled_start`, `assigned_to` | PH-7, PH-9 |
 | `media.upload_requested` | A | `purpose`, `declared_bytes` | PH-4 |
 | `media.upload_validated` | A | `asset_id`, `detected_type`, `bytes`, `width`, `height`, `megapixels`, `sha256_prefix` | PH-1 |
-| `media.upload_rejected` | B | `reason`, `detected_type`, `bytes`, `megapixels` | PH-4 |
+| `media.upload_rejected` | B | `restaurant_id`, `reason`, `detected_type`, `bytes`, `megapixels` | PH-4 |
 | `import.created` | A | `files`, `pages`, `locales` | D-137 |
 | `import.extraction_completed` / `import.extraction_failed` | A | `pages`, `pages_failed`, `rows` (completed only) | D-137 |
 | `import.row_reviewed` | A | `kind`, `decision` (`accepted`, `rejected`), `corrected`, `added`; never the text | ME-4 |
@@ -238,13 +237,11 @@ Photography is in the thin release. Must-have events:
 | `service_record.updated` | A | `kind`, `payment_state`, `usage_rights_status`, `agreement_signed` (bool) | D-22 |
 | `founder_exception.recorded` | A | `exception_id`, `rule` (`photo_payment`, `photo_usage_rights`), `approved_by`, `recorded_by` | D-22 |
 | `restaurant.languages_changed` | A | `from`, `to` (language codes) | D-120 |
-| `translation.created` / `translation.state_changed` | A | `locale`, `subject_type`, `origin` (`human`; `ai_draft` with AI menu reader), `from` (null for a created one), `to`; never the text | D-17, D-51, D-64 |
+| `translation.created` / `translation.state_changed` | A | `locale`, `subject_type`, `origin` (`human` or `ai_draft`), `from` (null for a created one), `to`; never the text | D-17, D-51, D-64 |
 | `vocabulary.label_approved` | A (platform) | `kind`, `code`, `locale`, `text_changed`; never the label | D-114 |
 | `translation.marked_outdated` | A | `locale`, `subject_type`, `source_revision_id` (null for a category name); the actor is whoever changed the English | D-17, D-111 |
 
 Approvals of photo versions use `approval.recorded` (§4.6); public release uses `media.renditions_released` (§4.7). Team editing and shoot time come from the time log (`photo_editing`, `photo_shoot`, `photo_travel`).
-
-Later stages add: `translation.state_changed` (`locale`, `from`, `to`) (translation workflow events themselves are must-have above; this list adds only the AI-run fields).
 
 ### 4.10 Operations and releases
 

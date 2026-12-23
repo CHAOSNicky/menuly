@@ -15,6 +15,8 @@ const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
 const CHECK_MS = 1500;
 // After this many the page says that it takes longer.
 const CHECKS = 40;
+// Half an hour: longer than every attempt of the server.
+const MAX_CHECKS = 1200;
 const MAX_FILES = 30;
 
 type FileRow = {
@@ -104,7 +106,8 @@ function Upload({ rid }: { rid: string }) {
     if (!(await api.completeUpload(asset)).ok) return fail("menuImport.upload_failed");
     update(key, { status: "checking" });
     // The server gives every upload a result; it may wait for other files first.
-    for (let i = 0; alive.current && !removed.current.has(key); i++) {
+    for (let i = 0; i < MAX_CHECKS; i++) {
+      if (!alive.current || removed.current.has(key)) return;
       // A lost answer is asked for again; a refused one is not.
       const answer = await api.upload(asset).catch(() => null);
       if (answer && !answer.ok && answer.status < 500 && answer.status !== 429) {
@@ -124,6 +127,7 @@ function Upload({ rid }: { rid: string }) {
       if (i === CHECKS) update(key, { message: "menuImport.still_checking" });
       await new Promise((resolve) => setTimeout(resolve, CHECK_MS));
     }
+    fail("menuImport.upload_failed");
   }
 
   function add(list: FileList | null) {

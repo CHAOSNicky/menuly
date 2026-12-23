@@ -13,6 +13,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -83,6 +84,9 @@ func (c *Client) send(ctx context.Context, method, path, contentType string, bod
 		return data, nil
 	case res.StatusCode == http.StatusTooManyRequests:
 		return nil, menuimport.ErrRateLimited
+	case slices.Contains([]int{http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden}, res.StatusCode):
+		// The key or the account, not what was sent.
+		return nil, fmt.Errorf("%w: status %d", menuimport.ErrNotConfigured, res.StatusCode)
 	case res.StatusCode >= http.StatusInternalServerError:
 		return nil, fmt.Errorf("%w: status %d", menuimport.ErrProviderDown, res.StatusCode)
 	default:

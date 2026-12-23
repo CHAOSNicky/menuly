@@ -177,7 +177,11 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
         if (next) choose(next);
       },
       () => {
-        if (mine) setTyped((old) => ({ ...old, [target.id]: { ...mine, seen: null } }));
+        // They may have typed on while it was sent.
+        setTyped((old) => {
+          const now = old[target.id];
+          return now ? { ...old, [target.id]: { ...now, seen: null } } : old;
+        });
       },
     );
   }
@@ -220,17 +224,9 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
           busy={busy}
           onChange={(draft) =>
             setTyped((old) => {
-              const before = old[r.id];
               // After a conflict the newest row is what they go on from.
-              const keep = before !== undefined && before.seen !== null;
-              return {
-                ...old,
-                [r.id]: {
-                  base: keep ? before.base : r,
-                  draft,
-                  seen: keep ? before.seen : r.version,
-                },
-              };
+              const seen = old[r.id]?.seen ?? r.version;
+              return { ...old, [r.id]: { base: r, draft, seen } };
             })
           }
           onAccept={() => decide(r, "accepted")}

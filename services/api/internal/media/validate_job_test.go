@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -317,7 +318,7 @@ func (slow) Open(ctx context.Context, _ string) (io.ReadCloser, error) {
 // A file whose check takes too long, or fails every time, gets a result and
 // does not hold up the worker again and again.
 func TestCheckThatNeverEndsRefusesTheFile(t *testing.T) {
-	if n := (media.ValidateArgs{}).InsertOpts().MaxAttempts; n < 1 || n > 5 {
+	if n := (media.ValidateArgs{}).InsertOpts().MaxAttempts; n < 3 || n > 8 {
 		t.Errorf("%d attempts", n)
 	}
 	c := newChecks(t)
@@ -346,6 +347,47 @@ func TestCheckThatNeverEndsRefusesTheFile(t *testing.T) {
 	}
 	if s := c.state(id); s["state"] != "rejected" {
 		t.Errorf("after the last attempt: %v", s)
+	}
+}
+
+// late stores pages until the job's time is up.
+type late struct{ media.Storage }
+
+func (s late) Put(ctx context.Context, key, contentType string, r io.Reader) error {
+	if strings.HasSuffix(key, "/2.jpg") {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return s.Storage.Put(ctx, key, contentType, r)
+}
+
+type panicking struct{ media.Storage }
+
+func (panicking) Open(context.Context, string) (io.ReadCloser, error) { panic("a decoder broke") }
+
+func TestFailedCheckLeavesNoPicture(t *testing.T) {
+	c := newChecks(t)
+	for name, tc := range map[string]struct {
+		storage media.Storage
+		limit   time.Duration
+	}{"out of time": {late{c.storage}, 8 * time.Second}, "a panic": {panicking{c.storage}, time.Minute}} {
+		id := c.stored(pdfOf(2, 100, 100))
+		w := &media.ValidateWorker{Pool: c.d.Pools.Platform, Storage: tc.storage, Logger: logging.New(&c.logs, "test", "v1")}
+		ctx, cancel := context.WithTimeout(audit.WithSource(context.Background(), "worker"), tc.limit)
+		err := w.Work(ctx, &river.Job[media.ValidateArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 6},
+			Args: media.ValidateArgs{RestaurantID: restA, AssetID: id}})
+		cancel()
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		if s := c.state(id); s["rejection_reason"] != "unreadable" {
+			t.Errorf("%s: %v", name, s)
+		}
+		for _, key := range []string{quarantineKey(restA, id), "media/menu-pages/" + restA.String() + "/" + id.String() + "/1.jpg"} {
+			if _, err := c.storage.Open(t.Context(), key); !errors.Is(err, media.ErrNoObject) {
+				t.Errorf("%s: %s is still stored: %v", name, key, err)
+			}
+		}
 	}
 }
 

@@ -569,7 +569,7 @@ CREATE TABLE translations (
   description        text CHECK (char_length(description) <= 750),
   ingredients        text[] NOT NULL DEFAULT '{}', -- at most 90 characters each
   portion            text CHECK (char_length(portion) <= 120),
-  origin             text NOT NULL CHECK (origin IN ('ai_draft','human')),
+  origin             text NOT NULL CHECK (origin IN ('ai_draft','human')), -- from a menu upload: ai_draft unless a person typed every text of it
   content_sha256     bytea NOT NULL,              -- the exact version a check, an approval and a decision name (D-11)
   state              text NOT NULL DEFAULT 'draft' CHECK (state IN
                      ('draft','checked','awaiting_approval','changes_requested','approved','outdated','superseded','discarded')),

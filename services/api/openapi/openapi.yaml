@@ -5476,6 +5476,9 @@ components:
           enum: [pending, valid, rejected]
         rejection_reason:
           type: [string, "null"]
+          description: |
+            Why the file was refused: `too_large`, `wrong_type`, `too_many_pixels`, `too_many_pages`,
+            `password_protected`, `unreadable` or `heic_not_supported`.
         page_count:
           type: [integer, "null"]
           minimum: 1
