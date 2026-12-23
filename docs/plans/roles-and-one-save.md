@@ -2,14 +2,15 @@
 
 ## Now
 
-- **Done:** the plan is approved; rounds A (Tasks 1 to 4), B (Tasks 5 to 7), C (Tasks 8 and 9) and D (Tasks 10 to 12) are built, committed and pushed. Their checks passed.
-- **In progress:** Build phase, round E. Tasks 13 and 14 are done; the end checks are running.
+- **Done:** the plan is approved; all five rounds (Tasks 1 to 14) are built and the build-phase end checks passed.
+- **In progress:** nothing. Next is the Review and close phase. Not started.
 - **Questions for the founder:** none.
-- **Not checked yet:** the new screens have not been seen in a running app: axe at 360 px and desktop, the 300-dish approval page and the Playwright journeys are Task 14's.
+- **Not checked yet:** the UPI page on a real phone (it needs a release); Firefox and WebKit journeys; the Kannada, Hindi and Tamil texts by a native speaker.
+- **For the review:** the Kannada languages screen shows each language name twice.
 - **Traps:** the restaurant row is locked first (`teamchange.Gate`), before review requests and items; `member_capabilities` is the only way to read a member's capabilities; a retired capability stays stored for one release; a team handler sets `Actor.Notify`, or the Owner gets no email.
 - **Traps in tests:** the fixture's `Admin` database connection is one connection, never used from two goroutines; only `make go-test` checks for races.
 - **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** the build-phase end checks.
+- **Next action:** the whole-branch review, the security review and the spec review.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax.
 
@@ -385,3 +386,4 @@ The release script already copies `static/site` into the package, so no workflow
 - Task 12: `pnpm check` passed (round D). axe and Playwright journeys: not run; the journeys are type-checked only.
 - Task 13: the unit tests, `pnpm format:check`, `lint`, `typecheck`, knip, `make infra-check` and `make secrets-scan` passed; `/upi-test` and `/upi-test/` open behind local Caddy, with no axe finding, sideways scroll, console message or request at 360 px (English, Tamil) and 1280 px. Not tried on a real phone. Calls made: the page has a language choice with English first; an empty name is left out of the link; `knip.jsonc` ignores the vendored encoder.
 - Task 14: `make e2e` passed, 46 of 46 (Chromium, 1280 px and 360 px; Firefox and WebKit are not installed here). Calls made: the journey reset learned the new tables and columns; the menu-entry journey starts in onboarding; the translations journey ends with the one approval; the email of the team's changes is made due at once by the journey; `seed.go` needed no change.
+- End checks: `make check` passed; `make migrate` and `make rlscheck` passed on an empty database and on one filled by the release of `main`; that release starts on the migrated database, and its Owner and Staff sign in and read the menu; `make e2e` 46 of 46. New screens seen at 360, 768 and 1280 px in English and Kannada with no axe finding or sideways scroll; the approval page with 303 dishes shows in under a second on this machine. PostgreSQL 16 here; production and CI use 17.
