@@ -17,9 +17,9 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Phase 2 plan:** approved by the founder on 2026-12-23 (D-160). It waits for the merge of its pull request. Nothing of phase 2 is built.
+**Roles and one Save** (Session 1): Plan phase. The plan is written and waits for the founder's approval; nothing is built.
 
-**Next, after the merge:** AI menu reader, the team's menu upload (Session 2), and Roles and one Save (Session 1), side by side. Each task needs the founder's go-ahead.
+**Can start side by side:** AI menu reader, the team's menu upload (Session 2). Each task needs the founder's go-ahead.
 
 ## Phase 2 task list
 
