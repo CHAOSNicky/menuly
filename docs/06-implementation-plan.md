@@ -191,9 +191,8 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 
 **Left by Roles and one Save** for later tasks:
 
-- **Publishing:** an approval or a Save makes the public snapshot; onboarding ends at the first publication instead of at the onboarding approval; the public menu shows only the languages in `enabled_locales` and reads diet and allergen details only through `content.PublicDietary`.
+- **Publishing:** an approval or a Save makes the public snapshot; onboarding ends at the first publication instead of at the onboarding approval; the public menu shows only the languages in `enabled_locales` and reads diet and allergen details only through `content.PublicDietary`; remove the `notify.review_email` job kind, which only ends jobs the release before queued.
 - **Photos:** the screenshot of a change request (its upload and foreign key).
-- **Four languages:** remove the retired capabilities and the email templates that are no longer sent.
 
 ### 1.2 The UPI test page **[C]**
 

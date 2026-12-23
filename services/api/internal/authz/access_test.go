@@ -831,18 +831,20 @@ func TestInternalAccessConcurrentFirstRequestsRecordOnce(t *testing.T) {
 	}
 }
 
-func TestRetiredCapabilityStaysStored(t *testing.T) {
+// The capabilities of the approval flow that ended with D-116 and D-143 are
+// gone: after the roles are synced no role stores one of them.
+func TestNoRetiredCapabilityIsStored(t *testing.T) {
 	e := newEnv(t)
-	for c, holders := range retiredAndHolders {
-		var got []string
-		err := e.d.Admin.QueryRow(context.Background(), `
-SELECT coalesce(array_agg(r.key ORDER BY r.key), '{}')
-FROM role_capabilities rc JOIN roles r ON r.id = rc.role_id WHERE rc.capability = $1`, string(c)).Scan(&got)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if want := slices.Sorted(slices.Values(holders)); !slices.Equal(got, want) {
-			t.Errorf("%s is stored for %v, want %v", c, got, want)
-		}
+	retired := []string{"restaurants.content.approve", "restaurants.translation.approve", "restaurants.branding.approve",
+		"restaurants.photos.approve", "restaurants.own_edit.approve", "content.external_approval.record",
+		"translation.approve_menuly", "photos.source.view"}
+	var got []string
+	err := e.d.Admin.QueryRow(context.Background(), `SELECT coalesce(array_agg(DISTINCT capability ORDER BY capability), '{}')
+FROM role_capabilities WHERE capability = ANY($1)`, retired).Scan(&got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 0 {
+		t.Errorf("retired capabilities still stored: %v", got)
 	}
 }

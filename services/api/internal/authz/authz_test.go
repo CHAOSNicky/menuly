@@ -62,7 +62,7 @@ func TestStaffWriteCapabilities(t *testing.T) {
 		// Read-only and personal settings in the Staff column of doc 04 §6.2.
 		authz.DashboardView, authz.QRDownload,
 	})
-	if got := names(inUse(role(t, "staff").Capabilities)); !slices.Equal(got, want) {
+	if got := names(role(t, "staff").Capabilities); !slices.Equal(got, want) {
 		t.Fatalf("staff = %v, want %v", got, want)
 	}
 }
@@ -87,11 +87,6 @@ func TestSupportOnlyPriceAvailabilityAndRequests(t *testing.T) {
 	if got := names(role(t, "support").Capabilities); !slices.Equal(got, want) {
 		t.Fatalf("support = %v, want %v", got, want)
 	}
-}
-
-// inUse drops the retired capabilities, which are stored but open nothing.
-func inUse(caps []authz.Capability) []authz.Capability {
-	return slices.DeleteFunc(slices.Clone(caps), func(c authz.Capability) bool { _, ok := retiredAndHolders[c]; return ok })
 }
 
 func internalCaps() []authz.Capability {
@@ -197,54 +192,6 @@ func TestNobodyInternalConfirmsDietaryInOwnName(t *testing.T) {
 		if r.Scope == authz.ScopeInternal && slices.Contains(r.Capabilities, authz.ContentDietaryAttributesSet) {
 			t.Errorf("%s holds %s", r.Key, authz.ContentDietaryAttributesSet)
 		}
-	}
-}
-
-// retiredAndHolders are the capabilities of the approval flow that ends with
-// D-116 and D-143, each with the roles that hold it. They stay stored for one
-// release, so that a switched-back release still works (D-75).
-var retiredAndHolders = map[authz.Capability][]string{
-	authz.RestaurantsContentApprove:     {"platform_owner", "menuly_admin"},
-	authz.RestaurantsTranslationApprove: {"platform_owner", "menuly_admin"},
-	authz.RestaurantsBrandingApprove:    {"platform_owner", "menuly_admin"},
-	authz.RestaurantsPhotosApprove:      {"platform_owner", "menuly_admin"},
-	authz.RestaurantsOwnEditApprove:     {"platform_owner"},
-	authz.ContentExternalApprovalRecord: {"platform_owner", "menuly_admin"},
-	authz.TranslationApproveMenuly:      {"platform_owner", "menuly_admin"},
-	authz.PhotosSourceView:              {"owner", "manager", "staff"},
-}
-
-func TestRetiredCapabilityHasNoRowAndNoRoute(t *testing.T) {
-	retired := map[authz.Capability]bool{}
-	for _, c := range authz.All() {
-		if !c.Retired {
-			continue
-		}
-		retired[c.Name] = true
-		if c.MatrixRow != "" {
-			t.Errorf("retired %s has the row %q", c.Name, c.MatrixRow)
-		}
-	}
-	if len(retired) != len(retiredAndHolders) {
-		t.Errorf("%d retired capabilities, want %d", len(retired), len(retiredAndHolders))
-	}
-	for c := range retiredAndHolders {
-		if !retired[c] {
-			t.Errorf("%s is not retired", c)
-		}
-	}
-	routes := realRoutes(t)
-	var used []string
-	for _, group := range []map[string]authz.Rule{routes.App.Rules(), routes.Admin.Rules()} {
-		for route, rule := range group {
-			if retired[rule.Capability] {
-				used = append(used, route)
-			}
-		}
-	}
-	if len(used) != 0 {
-		slices.Sort(used)
-		t.Fatalf("routes on a retired capability = %v, want none", used)
 	}
 }
 
@@ -364,10 +311,7 @@ func TestCheckStoredAllKnownAndQueryError(t *testing.T) {
 // approveOnBehalf are the internal capabilities that approve on a restaurant's
 // behalf, with evidence (D-101). Only the Platform Owner and Menuly Admin hold
 // them (invariant 17: Photographer and Support hold none).
-var approveOnBehalf = []authz.Capability{
-	authz.RestaurantsContentApprove, authz.RestaurantsTranslationApprove, authz.RestaurantsBrandingApprove,
-	authz.RestaurantsPhotosApprove, authz.RestaurantsDietaryAttributesSet,
-}
+var approveOnBehalf = []authz.Capability{authz.RestaurantsDietaryAttributesSet}
 
 func TestApproveOnBehalfOnlyForPlatformOwnerAndMenulyAdmin(t *testing.T) {
 	for _, key := range []string{"platform_owner", "menuly_admin"} {
@@ -390,8 +334,7 @@ func TestApproveOnBehalfOnlyForPlatformOwnerAndMenulyAdmin(t *testing.T) {
 	// Every internal capability that approves is listed above.
 	for _, c := range internalCaps() {
 		n := string(c)
-		if (strings.Contains(n, "approve") || strings.Contains(n, "dietary")) && !slices.Contains(approveOnBehalf, c) &&
-			c != authz.TranslationApproveMenuly && c != authz.ContentExternalApprovalRecord && c != authz.RestaurantsOwnEditApprove {
+		if (strings.Contains(n, "approve") || strings.Contains(n, "dietary")) && !slices.Contains(approveOnBehalf, c) {
 			t.Errorf("approve capability %s is not in the on-behalf list", c)
 		}
 	}
@@ -415,22 +358,6 @@ func TestContactCapabilities(t *testing.T) {
 			if c == authz.ProfileContactsEdit || c == authz.RestaurantsProfileEdit {
 				t.Errorf("%s holds %s", key, c)
 			}
-		}
-	}
-}
-
-// D-101 (h), D-109: approving their own edit without a separate approval is the
-// Platform Owner's alone; a Menuly Admin never approves their own edit.
-func TestOwnEditApproveIsPlatformOwnerOnly(t *testing.T) {
-	for _, r := range authz.SystemRoles {
-		has := slices.Contains(r.Capabilities, authz.RestaurantsOwnEditApprove)
-		if has != (r.Key == "platform_owner") {
-			t.Errorf("%s holds %s: %t", r.Key, authz.RestaurantsOwnEditApprove, has)
-		}
-	}
-	for _, c := range authz.All() {
-		if c.Name == authz.RestaurantsOwnEditApprove && c.Scope != authz.ScopeInternal {
-			t.Errorf("%s is %s scope, want internal", c.Name, c.Scope)
 		}
 	}
 }

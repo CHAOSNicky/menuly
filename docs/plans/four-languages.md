@@ -3,12 +3,12 @@
 ## Now
 
 - **Done:** the founder approved the plan and answered the invitation question (2026-12-23). Nothing is built.
-- **In progress:** Build phase; Tasks 1 to 7 done, Task 8 is next.
+- **In progress:** Build phase; Tasks 1 to 8 done. Task 9 waits for the AI menu reader to merge into main.
 - **Questions for the founder:** none. An invitation email uses the language the inviter picks (option A).
 - **Merge order (founder, 2026-12-23):** the AI menu reader changes the same text files and merges first. Merge `main` into this branch after that merge and **before** the build-phase end checks (Task 9). Never open or merge this task's pull request before it.
 - **Traps:** our migration is 00025; 00020 to 00024 belong to the AI menu reader (doc 06 §1.1). `rowsWithoutCapability` quotes the language row of doc 04 §6.2 word for word. The style hash of the error pages is in `infra/instance/Caddyfile`: leave the `<style>` block as it is.
 - **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** Task 8 on Sonnet 5.6, `high`.
+- **Next action:** Task 9 on Sonnet 5.6, `medium`, after the AI menu reader is merged.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -147,8 +147,8 @@ One task, because the API type and the screens' type must widen together or the 
 
 **Release rule (D-75):** the server runs the release before Roles and one Save, which still uses these eight. The founder deploys Roles and one Save on its own before this task is deployed; after that a switch back from this task goes to a release that does not use them. If this task would be deployed first, leave Task 8 out and move it to Photos in doc 06 §1.1.
 
-- [ ] Test first: `TestNoRetiredCapabilityIsStored` (after `SyncSystemRoles` none of the eight is in `role_capabilities`) replaces `TestRetiredCapabilityStaysStored`; the test that they have no row and no route goes with them.
-- [ ] Remove the eight, `retiredAndHolders` and the field `Retired` when nothing else uses it. Delete the line "Four languages" of doc 06 §1.1 "Left by Roles and one Save".
+- [x] Test first: `TestNoRetiredCapabilityIsStored` (after `SyncSystemRoles` none of the eight is in `role_capabilities`) replaces `TestRetiredCapabilityStaysStored`; the test that they have no row and no route goes with them.
+- [x] Remove the eight, `retiredAndHolders` and the field `Retired` when nothing else uses it. Delete the line "Four languages" of doc 06 §1.1 "Left by Roles and one Save".
 
 ### Task 9: `main`, journeys and end checks
 

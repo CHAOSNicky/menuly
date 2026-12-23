@@ -63,9 +63,6 @@ func TestEveryCapabilityHasMatrixRow(t *testing.T) {
 	}
 	want := map[string]string{authz.ScopeInternal: "6.1", authz.ScopeRestaurant: "6.2"}
 	for _, c := range authz.All() {
-		if c.Retired {
-			continue
-		}
 		if c.MatrixRow == "" || !rows[want[c.Scope]][c.MatrixRow] {
 			t.Errorf("%s (%s): MatrixRow %q is not a row of doc 04 section %s", c.Name, c.Scope, c.MatrixRow, want[c.Scope])
 		}

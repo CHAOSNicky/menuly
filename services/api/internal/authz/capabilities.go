@@ -33,9 +33,6 @@ type CapabilityInfo struct {
 	Name      Capability
 	Scope     string
 	MatrixRow string
-	// Retired capabilities open no route and have no row. They stay stored for
-	// their roles until the next release that is not switched back (D-75).
-	Retired bool
 }
 
 // Restaurant capabilities (doc 04 §6.2): held by restaurant roles.
@@ -56,7 +53,6 @@ const (
 	BrandingApprove              Capability = "branding.approve"
 	PhotosSuppliedUpload         Capability = "photos.supplied.upload"
 	PhotosApprove                Capability = "photos.approve"
-	PhotosSourceView             Capability = "photos.source.view"
 	PhotosRightsConfirm          Capability = "photos.rights.confirm"
 	ContentDietaryAttributesSet  Capability = "content.dietary_attributes.set"
 	QRDownload                   Capability = "qr.download"
@@ -85,12 +81,7 @@ const (
 	RestaurantsPhotosUpload          Capability = "restaurants.photos.upload"
 	RestaurantsPhotosRightsRecord    Capability = "restaurants.photos.rights_record"
 	RestaurantsMembersManage         Capability = "restaurants.members.manage"
-	RestaurantsContentApprove        Capability = "restaurants.content.approve"
-	RestaurantsTranslationApprove    Capability = "restaurants.translation.approve"
-	RestaurantsBrandingApprove       Capability = "restaurants.branding.approve"
-	RestaurantsPhotosApprove         Capability = "restaurants.photos.approve"
 	RestaurantsDietaryAttributesSet  Capability = "restaurants.dietary_attributes.set"
-	RestaurantsOwnEditApprove        Capability = "restaurants.own_edit.approve"
 	MenuPause                        Capability = "menu.pause"
 	TenancySlugChange                Capability = "tenancy.slug.change"
 	InternalUsersManage              Capability = "internal.users.manage"
@@ -101,8 +92,6 @@ const (
 	ContentReview                    Capability = "content.review"
 	TranslationReview                Capability = "translation.review"
 	ReviewRequestSend                Capability = "review.request.send"
-	ContentExternalApprovalRecord    Capability = "content.external_approval.record"
-	TranslationApproveMenuly         Capability = "translation.approve_menuly"
 	PublishingPublish                Capability = "publishing.publish"
 	PublishingRollback               Capability = "publishing.rollback"
 	MenuReactivate                   Capability = "menu.reactivate"
@@ -139,7 +128,6 @@ var registry = []CapabilityInfo{
 	{Name: BrandingApprove, Scope: ScopeRestaurant, MatrixRow: "Approve branding"},
 	{Name: PhotosSuppliedUpload, Scope: ScopeRestaurant, MatrixRow: "Upload restaurant-supplied photos"},
 	{Name: PhotosApprove, Scope: ScopeRestaurant, MatrixRow: "Approve photos, including AI-generated images (D-99)"},
-	{Name: PhotosSourceView, Scope: ScopeRestaurant, Retired: true},
 	{Name: PhotosRightsConfirm, Scope: ScopeRestaurant, MatrixRow: "Confirm usage rights for restaurant-supplied photos, with evidence (D-22)"},
 	{Name: ContentDietaryAttributesSet, Scope: ScopeRestaurant, MatrixRow: `Confirm dietary and allergen details, "Jain-friendly" and "Vegan" included (D-16, D-117)`},
 	{Name: QRDownload, Scope: ScopeRestaurant, MatrixRow: "Download QR"},
@@ -163,12 +151,7 @@ var registry = []CapabilityInfo{
 	{Name: RestaurantsVisibilityUpdate, Scope: ScopeInternal, MatrixRow: "Fast updates on a restaurant: unavailable display rule (including hide), item and category visibility, tax display (D-44, D-101, D-106)"},
 	{Name: RestaurantsTaxDisplayUpdate, Scope: ScopeInternal, MatrixRow: "Fast updates on a restaurant: unavailable display rule (including hide), item and category visibility, tax display (D-44, D-101, D-106)"},
 	{Name: RestaurantsMembersManage, Scope: ScopeInternal, MatrixRow: "Manage a restaurant's members (invite, change roles, remove; never the Owner, D-41, D-101)"},
-	{Name: RestaurantsContentApprove, Scope: ScopeInternal, Retired: true},
-	{Name: RestaurantsTranslationApprove, Scope: ScopeInternal, Retired: true},
-	{Name: RestaurantsBrandingApprove, Scope: ScopeInternal, Retired: true},
-	{Name: RestaurantsPhotosApprove, Scope: ScopeInternal, Retired: true},
 	{Name: RestaurantsDietaryAttributesSet, Scope: ScopeInternal, MatrixRow: "Record an Owner's or Manager's dietary or allergen confirmation given by phone or WhatsApp (D-117)"},
-	{Name: RestaurantsOwnEditApprove, Scope: ScopeInternal, Retired: true},
 	{Name: RestaurantsLanguagesSelect, Scope: ScopeInternal, MatrixRow: "Set the menu languages: at onboarding, later with proof (D-101 (c), D-144)"},
 	{Name: RestaurantsPhotosUpload, Scope: ScopeInternal, MatrixRow: "Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101)"},
 	{Name: RestaurantsPhotosRightsRecord, Scope: ScopeInternal, MatrixRow: "Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101)"},
@@ -178,8 +161,6 @@ var registry = []CapabilityInfo{
 	{Name: ContentReview, Scope: ScopeInternal, MatrixRow: "Review content and translations (D-41)"},
 	{Name: TranslationReview, Scope: ScopeInternal, MatrixRow: "Review content and translations (D-41)"},
 	{Name: ReviewRequestSend, Scope: ScopeInternal, MatrixRow: "Send the prepared menu for the Owner's or a Manager's approval (D-143)"},
-	{Name: ContentExternalApprovalRecord, Scope: ScopeInternal, Retired: true},
-	{Name: TranslationApproveMenuly, Scope: ScopeInternal, Retired: true},
 	{Name: PublishingPublish, Scope: ScopeInternal, MatrixRow: "**Publish / roll back** — only approved content; the team rolls back with proof (D-13, D-41, D-144)"},
 	{Name: PublishingRollback, Scope: ScopeInternal, MatrixRow: "**Publish / roll back** — only approved content; the team rolls back with proof (D-13, D-41, D-144)"},
 	{Name: MenuPause, Scope: ScopeInternal, MatrixRow: "Pause and reactivate a menu (D-04, D-101)"},
