@@ -31,15 +31,9 @@ export const item = {
   "item.error.version_conflict":
     "Someone else saved this item. The latest version is shown; try again.",
   "item.error.forbidden": "You do not have permission to change this item.",
-  "item.save_approve": "Save Changes & Approve",
-  "item.submit": "Submit for approval",
-  "item.submit_hint": "Save your changes before submitting.",
-  "item.submitted": "Submitted for approval.",
-  "item.approved": "Saved and approved.",
   "item.needs_dietary":
     "Changing Jain-friendly or Vegan needs the permission to set dietary attributes.",
   "item.changes_requested": "Changes were requested:",
-  "item.locked_note": "This item is in review. Its content cannot be edited.",
   "item.error.content_changed":
     "The content changed while you were looking at it. The latest version is shown; check it and try again.",
   "item.error.revision_locked":
@@ -54,5 +48,4 @@ export const item = {
     "An external approval cannot cover a change to dietary or allergen information. Approve it in the app or on the restaurant's behalf.",
   "item.error.comment_required": "Write a comment of 1 to 1,000 characters.",
   "item.error.comment_invalid": "Use plain text of up to 1,000 characters in the comment.",
-  "item.dietary_flags": "Jain-friendly and Vegan",
 };

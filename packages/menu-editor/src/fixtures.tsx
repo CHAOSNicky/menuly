@@ -72,6 +72,7 @@ function draft(name: string, over: Record<string, unknown> = {}) {
       ...over,
     },
     provenance: { name_en: "team_entered" },
+    dietary_state: "none",
   };
 }
 
@@ -100,6 +101,7 @@ function menuItem(
 
 export function menu(over: Record<string, unknown> = {}) {
   return {
+    onboarding: "open",
     settings: { tax_display: "not_specified", unavailable_default: "hide", version: 1 },
     categories: [
       {

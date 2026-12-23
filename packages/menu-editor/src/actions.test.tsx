@@ -39,7 +39,7 @@ describe("Save and withdraw on the item form", () => {
     const seen = renderForm({ [SAVE]: saved("approved") }, { itemId: item.dosa });
     fireEvent.change(await screen.findByLabelText("Description"), { target: { value: "Crisp" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Saved and approved.")).toBeDefined();
+    expect(await screen.findByText("Saved. The menu is not live yet.")).toBeDefined();
     expect(posts(seen)[0]?.body).toMatchObject({
       draft_id: REV,
       version: 1,

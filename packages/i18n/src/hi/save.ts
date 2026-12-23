@@ -1,0 +1,8 @@
+import type { save as english } from "../en/save";
+
+export const save: Record<keyof typeof english, string> = {
+  "save.not_live": "सहेज लिया गया। मेनू अभी लाइव नहीं है।",
+  "save.stale":
+    "आपके संपादन के दौरान किसी और ने यह आइटम सहेजा। आपका लिखा हुआ यहीं है। उनका बदलाव देखने के लिए नवीनतम संस्करण लोड करें।",
+  "save.load_latest": "नवीनतम संस्करण लोड करें",
+};

@@ -43,9 +43,34 @@ export const ALLERGEN_CODES: AllergenCode[] = [
   "sulphites",
 ];
 
+// The client whose changes name the restaurant's recorded request (D-144); only the
+// Menuly team's screens pass one.
+function naming(client: ApiClient, id: string): ApiClient {
+  type Send = (path: string, init?: { headers?: object }) => unknown;
+  const add =
+    (send: unknown): Send =>
+    (path, init) =>
+      (send as Send)(path, {
+        ...init,
+        headers: { ...init?.headers, "X-Menuly-Change-Request": id },
+      });
+  return {
+    ...client,
+    POST: add(client.POST),
+    PUT: add(client.PUT),
+    PATCH: add(client.PATCH),
+  } as unknown as ApiClient;
+}
+
 // The calls of the menu screens for one restaurant, through the restaurant's own
 // endpoints or the Menuly team's (the same bodies and answers).
-export function menuApi(client: ApiClient, api: MenuApiKind, rid: string) {
+export function menuApi(
+  base: ApiClient,
+  api: MenuApiKind,
+  rid: string,
+  changeRequest: string | null = null,
+) {
+  const client = changeRequest === null ? base : naming(base, changeRequest);
   const admin = api === "admin";
   const path = { rid };
   return {

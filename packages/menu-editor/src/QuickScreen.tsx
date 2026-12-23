@@ -6,12 +6,19 @@ import { menuApi } from "./menuApi";
 import type { MenuApiKind, MenuItem, PriceEntry, UnavailableRule } from "./menuApi";
 import { useCan } from "./access";
 import { useMenu } from "./useMenu";
+import { useChangeRequest } from "./useChangeRequest";
+import { CONFLICT_MESSAGE } from "./revisionErrors";
 import { LoadGate } from "./LoadGate";
 import { PriceLine } from "./PriceLine";
 import { PriceEditor } from "./PriceEditor";
 
 type Calls = ReturnType<typeof menuApi>;
-type Result = { ok: boolean; status: number; data?: { version: number } | undefined };
+type Result = {
+  ok: boolean;
+  status: number;
+  code?: string | undefined;
+  data?: { version: number } | undefined;
+};
 
 // The quick screen (FR-4.11): one row per item with the fast-update fields the person may
 // change, each saved at once. Staff use it on a phone. The server checks every request.
@@ -21,11 +28,17 @@ export function QuickScreen({ rid, api }: { rid: string; api: MenuApiKind }) {
   const can = useCan(api, rid);
   const { load, reload, retry } = useMenu(api, rid);
   const [openPrices, setOpenPrices] = useState<string | null>(null);
-  const calls = menuApi(client, api, rid);
+  const request = useChangeRequest(
+    api,
+    rid,
+    load.status === "ready" ? load.menu.onboarding : undefined,
+  );
+  const calls = menuApi(client, api, rid, request.requestId);
 
   return (
     <div className="menu-screen">
       <h2>{t("quick.title")}</h2>
+      {request.bar}
       <LoadGate load={load} retry={retry}>
         {(menu) =>
           menu.categories.every((c) => c.items.length === 0) ? (
@@ -47,6 +60,7 @@ export function QuickScreen({ rid, api }: { rid: string; api: MenuApiKind }) {
                         item={item}
                         defaultRule={menu.settings.unavailable_default}
                         can={can}
+                        locked={request.locked}
                         calls={calls}
                         reload={reload}
                         pricesOpen={openPrices === item.id}
@@ -67,6 +81,7 @@ function QuickRow({
   item,
   defaultRule,
   can,
+  locked,
   calls,
   reload,
   pricesOpen,
@@ -75,6 +90,7 @@ function QuickRow({
   item: MenuItem;
   defaultRule: UnavailableRule;
   can: ReturnType<typeof useCan>;
+  locked: boolean;
   calls: Calls;
   reload: () => void;
   pricesOpen: boolean;
@@ -115,12 +131,15 @@ function QuickRow({
         setSaved(true);
         reload();
       } else {
+        const refusal = CONFLICT_MESSAGE[result.code ?? ""];
         setProblem(
-          result.status === 409
-            ? "quick.error.version_conflict"
-            : result.status === 403
-              ? "quick.error.forbidden"
-              : "auth.error.generic",
+          refusal?.startsWith("change_request.")
+            ? refusal
+            : result.status === 409
+              ? "quick.error.version_conflict"
+              : result.status === 403
+                ? "quick.error.forbidden"
+                : "auth.error.generic",
         );
         if (result.status === 409) reload();
       }
@@ -149,7 +168,7 @@ function QuickRow({
               role="switch"
               aria-label={t("quick.available_for", vars)}
               checked={!unavailable}
-              disabled={busy}
+              disabled={busy || locked}
               onChange={() =>
                 void run(() =>
                   calls.setAvailability(
@@ -169,7 +188,7 @@ function QuickRow({
             <select
               aria-label={t("quick.rule_for", vars)}
               value={item.unavailable_display ?? "default"}
-              disabled={busy}
+              disabled={busy || locked}
               onChange={(event) =>
                 void run(() =>
                   calls.setUnavailableDisplay(
@@ -194,6 +213,7 @@ function QuickRow({
           <button
             type="button"
             className="auth-link-button"
+            disabled={locked}
             aria-expanded={pricesOpen}
             aria-label={t(pricesOpen ? "quick.close_prices_for" : "quick.edit_prices_for", vars)}
             onClick={onPrices}
@@ -205,7 +225,7 @@ function QuickRow({
           <button
             type="button"
             className="auth-link-button"
-            disabled={busy}
+            disabled={busy || (locked && hidden)}
             aria-label={t(hidden ? "menu.category.show" : "menu.category.hide", vars)}
             onClick={() =>
               void run(() =>
@@ -227,7 +247,7 @@ function QuickRow({
           {t("quick.saved")}
         </p>
       ) : null}
-      {pricesOpen && can("price") ? (
+      {pricesOpen && !locked && can("price") ? (
         <PriceEditor
           value={priceValue}
           onSave={async (body) => {

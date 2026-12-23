@@ -29,6 +29,8 @@ import { actions } from "./kn/actions";
 import { evidence } from "./kn/evidence";
 import { reviews } from "./kn/reviews";
 import { review } from "./kn/review";
+import { change_request } from "./kn/change_request";
+import { save } from "./kn/save";
 
 export const kn: Record<keyof typeof en, string> = {
   ...language,
@@ -58,4 +60,6 @@ export const kn: Record<keyof typeof en, string> = {
   ...evidence,
   ...reviews,
   ...review,
+  ...change_request,
+  ...save,
 };

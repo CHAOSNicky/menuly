@@ -107,27 +107,6 @@ describe("item form", () => {
     expect(screen.queryByText("Draft saved.")).toBeNull();
   });
 
-  it("a 409 reloads the item and says so", async () => {
-    let reads = 0;
-    form(
-      {
-        [`GET ${base}/menu`]: () => {
-          reads += 1;
-          return { body: menu() };
-        },
-        [`POST ${base}/items/${item.dosa}/revisions`]: problem(409, "version_conflict"),
-      },
-      { itemId: item.dosa },
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
-    expect(
-      await screen.findByText(
-        "Someone else saved this item. The latest version is shown; try again.",
-      ),
-    ).toBeDefined();
-    await waitFor(() => expect(reads).toBe(2));
-  });
-
   it("not provided is never shown as none", async () => {
     form({}, { itemId: item.special });
     const notProvided = (await screen.findByLabelText(

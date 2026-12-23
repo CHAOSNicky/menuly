@@ -309,3 +309,13 @@
   display: grid;
   gap: 0.75rem;
 }
+
+/* Turns a whole group of controls off without changing how they look. */
+.menu-lock {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
