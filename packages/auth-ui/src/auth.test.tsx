@@ -497,6 +497,51 @@ describe("invitation", () => {
   });
 });
 
+describe("invitation, the language of the link", () => {
+  function open(fragment: string) {
+    window.history.replaceState(null, "", `/invite#token=CHANGE_ME_invite${fragment}`);
+    const { client, seen } = scripted({
+      "GET /api/auth/session": unauthenticated,
+      "POST /api/auth/invitations/accept": { body: { existing_account: true } },
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        {home}
+      </AuthGate>,
+      "/invite",
+    );
+    return seen;
+  }
+
+  it("the invitation page opens in the language of the link", async () => {
+    // Someone else chose a language on this browser and did not log in.
+    localStorage.setItem("menuly.ui_locale", "kn");
+    localStorage.setItem("menuly.ui_locale_chosen", "1");
+    const seen = open("&lang=ta");
+    await screen.findByRole("heading", { name: "உங்கள் அழைப்பை ஏற்கவும்" });
+    expect(window.location.hash).toBe("");
+    expect(localStorage.getItem("menuly.ui_locale")).toBe("ta");
+    // The link's language is nobody's choice: the next login does not send it.
+    expect(localStorage.getItem("menuly.ui_locale_chosen")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "அழைப்பை ஏற்றுக்கொள்" }));
+    await waitFor(() =>
+      expect(seen.find((s) => s.path.endsWith("/accept"))?.body).toEqual({
+        token: "CHANGE_ME_invite",
+        ui_locale: "ta",
+      }),
+    );
+  });
+
+  it("ignores a language it does not know", async () => {
+    localStorage.setItem("menuly.ui_locale", "kn");
+    open("&lang=fr");
+    await screen.findByRole("heading", { name: "Accept your invitation" });
+    expect(window.location.hash).toBe("");
+    expect(localStorage.getItem("menuly.ui_locale")).toBe("kn");
+  });
+});
+
 describe("invitation, existing account ticked by mistake", () => {
   it("unticks the box and asks for a password when the API says a new user needs one", async () => {
     window.history.replaceState(null, "", "/invite#token=CHANGE_ME_invite");

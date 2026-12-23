@@ -23,6 +23,7 @@ export const members: Record<keyof typeof english, string> = {
   "members.invite.email": "ईमेल पता",
   "members.invite.name": "पूरा नाम",
   "members.invite.role": "भूमिका",
+  "members.invite.language": "ईमेल की भाषा",
   "members.invite.send": "निमंत्रण भेजें",
   "members.invite.sent": "निमंत्रण भेज दिया गया। लिंक 7 दिन तक काम करता है।",
   "members.error.email": "सही ईमेल पता डालें।",

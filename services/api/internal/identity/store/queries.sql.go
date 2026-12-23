@@ -400,14 +400,15 @@ func (q *Queries) InsertInternalRoleAssignment(ctx context.Context, arg InsertIn
 }
 
 const insertInvitedInternalUser = `-- name: InsertInvitedInternalUser :exec
-INSERT INTO users (id, email, full_name, kind, status, created_at, updated_at)
-VALUES ($1, $2, $3, 'internal', 'invited', $4, $4)
+INSERT INTO users (id, email, full_name, kind, status, ui_locale, created_at, updated_at)
+VALUES ($1, $2, $3, 'internal', 'invited', coalesce($4::text, 'en'), $5, $5)
 `
 
 type InsertInvitedInternalUserParams struct {
 	ID       uuid.UUID
 	Email    string
 	FullName string
+	UiLocale pgtype.Text
 	Now      pgtype.Timestamptz
 }
 
@@ -416,6 +417,7 @@ func (q *Queries) InsertInvitedInternalUser(ctx context.Context, arg InsertInvit
 		arg.ID,
 		arg.Email,
 		arg.FullName,
+		arg.UiLocale,
 		arg.Now,
 	)
 	return err
@@ -769,17 +771,24 @@ func (q *Queries) PasswordHashByID(ctx context.Context, id uuid.UUID) (pgtype.Te
 }
 
 const reinviteInternalUser = `-- name: ReinviteInternalUser :exec
-UPDATE users SET full_name = $1, updated_at = $2 WHERE id = $3 AND kind = 'internal' AND status = 'invited'
+UPDATE users SET full_name = $1, ui_locale = coalesce($2::text, ui_locale), updated_at = $3
+WHERE id = $4 AND kind = 'internal' AND status = 'invited'
 `
 
 type ReinviteInternalUserParams struct {
 	FullName string
+	UiLocale pgtype.Text
 	Now      pgtype.Timestamptz
 	ID       uuid.UUID
 }
 
 func (q *Queries) ReinviteInternalUser(ctx context.Context, arg ReinviteInternalUserParams) error {
-	_, err := q.db.Exec(ctx, reinviteInternalUser, arg.FullName, arg.Now, arg.ID)
+	_, err := q.db.Exec(ctx, reinviteInternalUser,
+		arg.FullName,
+		arg.UiLocale,
+		arg.Now,
+		arg.ID,
+	)
 	return err
 }
 

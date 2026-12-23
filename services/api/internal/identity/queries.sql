@@ -283,11 +283,12 @@ SELECT id, email, status FROM users WHERE id = @id AND kind = 'internal' FOR UPD
 SELECT id, kind, status FROM users WHERE id = @id FOR UPDATE;
 
 -- name: InsertInvitedInternalUser :exec
-INSERT INTO users (id, email, full_name, kind, status, created_at, updated_at)
-VALUES (@id, @email, @full_name, 'internal', 'invited', @now, @now);
+INSERT INTO users (id, email, full_name, kind, status, ui_locale, created_at, updated_at)
+VALUES (@id, @email, @full_name, 'internal', 'invited', coalesce(sqlc.narg('ui_locale')::text, 'en'), @now, @now);
 
 -- name: ReinviteInternalUser :exec
-UPDATE users SET full_name = @full_name, updated_at = @now WHERE id = @id AND kind = 'internal' AND status = 'invited';
+UPDATE users SET full_name = @full_name, ui_locale = coalesce(sqlc.narg('ui_locale')::text, ui_locale), updated_at = @now
+WHERE id = @id AND kind = 'internal' AND status = 'invited';
 
 -- name: DeleteInternalRoleAssignments :exec
 DELETE FROM internal_role_assignments WHERE user_id = @user_id;

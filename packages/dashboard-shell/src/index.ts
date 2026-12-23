@@ -3,6 +3,7 @@ export { DashboardApp } from "./DashboardApp";
 export { Home } from "./Home";
 export { ContactsForm } from "./ContactsForm";
 export { MembersPanel } from "./MembersPanel";
+export { InviteLanguage, useInviteLanguage } from "./InviteLanguage";
 export { outcome } from "./membersApi";
 export type { Outcome } from "./membersApi";
 export { TableRegion } from "./TableRegion";

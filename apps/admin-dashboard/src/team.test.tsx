@@ -142,12 +142,16 @@ describe("team screens", () => {
     });
     fireEvent.change(screen.getByLabelText("Full name"), { target: { value: "New Person" } });
     fireEvent.change(screen.getByLabelText("Role"), { target: { value: "support" } });
+    const language = screen.getByLabelText<HTMLSelectElement>("Language of the email");
+    expect(language.value).toBe("en");
+    fireEvent.change(language, { target: { value: "hi" } });
     fireEvent.click(screen.getByRole("button", { name: "Send invitation" }));
     expect(await screen.findByText("Invitation sent. The link works for 7 days.")).toBeDefined();
     expect(seen.find((s) => s.method === "POST")?.body).toEqual({
       email: "new@example.test",
       full_name: "New Person",
       role: "support",
+      ui_locale: "hi",
     });
   });
 

@@ -1,8 +1,10 @@
+import type { components } from "@menuly/api-client";
 import { useCallback, useEffect, useId, useState } from "react";
 import type { FormEvent } from "react";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { Field, FormError, useAuth } from "@menuly/auth-ui";
+import { InviteLanguage, useInviteLanguage } from "./InviteLanguage";
 import { changeRole, inviteMember, listMembers, removeMember } from "./membersApi";
 import type { AssignableRole, Member, MemberApi, Outcome } from "./membersApi";
 import { TableRegion } from "./TableRegion";
@@ -292,7 +294,7 @@ function InviteForm({
 }: {
   busy: boolean;
   onInvite: (
-    input: { email: string; full_name: string; role: AssignableRole },
+    input: components["schemas"]["MemberInviteRequest"],
     handled: (result: Outcome<unknown>) => boolean,
   ) => Promise<boolean>;
 }) {
@@ -300,6 +302,7 @@ function InviteForm({
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState<AssignableRole>("manager");
+  const [language, setLanguage] = useInviteLanguage();
   const [errors, setErrors] = useState<InviteErrors>({});
   const roleId = useId();
 
@@ -312,7 +315,8 @@ function InviteForm({
     if (cleanName === "" || [...cleanName].length > 120) found.name = "members.error.name";
     setErrors(found);
     if (found.email || found.name) return;
-    const sent = await onInvite({ email: cleanEmail, full_name: cleanName, role }, (result) => {
+    const input = { email: cleanEmail, full_name: cleanName, role, ui_locale: language };
+    const sent = await onInvite(input, (result) => {
       // The one refusal that belongs to a field: the person is a member already.
       if (result.status === 409 && result.code === "already_member") {
         setErrors({ email: "members.error.already_member" });
@@ -359,6 +363,7 @@ function InviteForm({
           ))}
         </select>
       </div>
+      <InviteLanguage value={language} onChange={setLanguage} />
       <button type="submit" className="auth-primary" disabled={busy}>
         {t("members.invite.send")}
       </button>

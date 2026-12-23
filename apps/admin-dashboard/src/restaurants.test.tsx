@@ -193,6 +193,7 @@ describe("create", () => {
       target: { value: "owner@example.test" },
     });
     fireEvent.change(screen.getByLabelText("Owner name"), { target: { value: "Olive Owner" } });
+    fireEvent.change(screen.getByLabelText("Language of the email"), { target: { value: "ta" } });
     await screen.findByRole("option", { name: "Test User" }); // the list loads after the form
     fireEvent.change(screen.getByLabelText("Assigned to"), { target: { value: ME } });
     fireEvent.click(screen.getByRole("button", { name: "Create restaurant" }));
@@ -202,7 +203,7 @@ describe("create", () => {
       slug: "new-cafe",
       kind: "test",
       assigned_to: ME,
-      owner: { email: "owner@example.test", full_name: "Olive Owner" },
+      owner: { email: "owner@example.test", full_name: "Olive Owner", ui_locale: "ta" },
     });
   });
 });
@@ -385,11 +386,17 @@ describe("owner section", () => {
       target: { value: "owner@example.test" },
     });
     fireEvent.change(screen.getByLabelText("Owner's name"), { target: { value: "Olive Owner" } });
+    // The members panel below has a picker of its own.
+    const form = screen.getByLabelText("Owner's email").closest("form") as HTMLElement;
+    fireEvent.change(within(form).getByLabelText("Language of the email"), {
+      target: { value: "kn" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Invite Owner" }));
     expect(await screen.findByText("Invitation sent. The link works for 7 days.")).toBeDefined();
     expect(seen.find((s) => s.path.endsWith("/owner-invitation"))?.body).toEqual({
       email: "owner@example.test",
       full_name: "Olive Owner",
+      ui_locale: "kn",
     });
   });
 
@@ -420,6 +427,7 @@ describe("owner section", () => {
     expect(seen.find((s) => s.path.endsWith("/owner-invitation"))?.body).toEqual({
       email: "olive.owner@example.test",
       full_name: "Olive Owner",
+      ui_locale: "en",
     });
   });
 

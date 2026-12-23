@@ -1057,6 +1057,8 @@ paths:
                   - properties:
                       code:
                         enum: [already_member]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/restaurants/{rid}/members/{mid}:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -1222,6 +1224,8 @@ paths:
                   - properties:
                       code:
                         enum: [already_member]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/admin/restaurants/{rid}/members/{mid}:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -1371,6 +1375,8 @@ paths:
                   - properties:
                       code:
                         enum: [owner_exists, already_member]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/restaurants/{rid}:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -5065,6 +5071,8 @@ components:
             full_name:
               type: string
               maxLength: 480
+            ui_locale:
+              $ref: "#/components/schemas/UILocale"
         profile:
           type: object
           additionalProperties: false
@@ -5269,6 +5277,8 @@ components:
           type: string
           maxLength: 100
           description: An internal role key.
+        ui_locale:
+          $ref: "#/components/schemas/UILocale"
     InternalInvitation:
       type: object
       additionalProperties: false
@@ -5316,6 +5326,8 @@ components:
           maxLength: 120
         role:
           $ref: "#/components/schemas/AssignableRole"
+        ui_locale:
+          $ref: "#/components/schemas/UILocale"
     MemberInvitation:
       type: object
       additionalProperties: false

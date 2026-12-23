@@ -51,7 +51,7 @@ func (h *AuthHandlers) AcceptInvitation(w http.ResponseWriter, r *http.Request) 
 	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Token == nil ||
 		tooLong(*in.Token, maxTokenInput) || (in.Password != nil && tooLong(*in.Password, maxPasswordInput)) ||
 		(in.FullName != nil && (strings.TrimSpace(*in.FullName) == "" || tooLong(*in.FullName, maxFullName))) ||
-		(in.UILocale != nil && !validLocale(*in.UILocale)) {
+		(in.UILocale != nil && !ValidLocale(*in.UILocale)) {
 		httpx.BadRequest(w, r)
 		return
 	}

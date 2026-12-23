@@ -3,12 +3,12 @@
 ## Now
 
 - **Done:** the founder approved the plan and answered the invitation question (2026-12-23). Nothing is built.
-- **In progress:** Build phase; Tasks 1 to 5 done, Task 6 is next.
+- **In progress:** Build phase; Tasks 1 to 6 done, Task 7 is next.
 - **Questions for the founder:** none. An invitation email uses the language the inviter picks (option A).
 - **Merge order (founder, 2026-12-23):** the AI menu reader changes the same text files and merges first. Merge `main` into this branch after that merge and **before** the build-phase end checks (Task 9). Never open or merge this task's pull request before it.
 - **Traps:** our migration is 00025; 00020 to 00024 belong to the AI menu reader (doc 06 §1.1). `rowsWithoutCapability` quotes the language row of doc 04 §6.2 word for word. The style hash of the error pages is in `infra/instance/Caddyfile`: leave the `<style>` block as it is.
 - **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** Task 6 on Sonnet 5.6, `high`.
+- **Next action:** Task 7 on Sonnet 5.6, `medium`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -127,10 +127,10 @@ One task, because the API type and the screens' type must widen together or the 
 **Files:** `openapi.yaml` (`MemberInviteRequest`, `InternalUserInviteRequest`, the Owner invitation and `RestaurantCreateRequest.owner`: optional `ui_locale: UILocale`), `internal/tenancy/{members.go,restaurants.go,handlers_members.go,handlers_restaurants.go,queries.sql}`, `internal/identity/{internalusers.go,queries.sql}`, the handlers; `authemail_job.go`; the invite forms of both dashboards, `OwnerSection.tsx` and `Create.tsx` in `apps/admin-dashboard/src/restaurants/`; `e2e/lib/mail.ts` (`tokenLink` keeps an optional `&lang=[a-z]{2}`); `packages/auth-ui/src/InvitationAcceptScreen.tsx`; the text `members.invite.language` in four languages.
 **Consumes:** `identity.Locales`, `Compose` with a locale.
 
-- [ ] Tests first (API): `an invitation stores the picked language on a new account and the email uses it`; `inviting again changes it while the person has not accepted`; `an active account keeps its language, and the answer does not differ`; `an Owner invited while the restaurant is created gets the picked language`; `without ui_locale the account is English` (also `menuly admin invite-platform-owner`); `fr is refused` (422).
-- [ ] Tests first (screens): `the form starts with the inviter's language and sends the picked one`; `the invitation page opens in the language of the link, and a wrong value is ignored`.
-- [ ] The link of an invitation gets `&lang=<code>` after the token, in the fragment. The page applies it before the first paint of the form and stores it as the browser's language. `useHashToken` still returns the token alone and clears the whole fragment.
-- [ ] No new event field: the language is not recorded.
+- [x] Tests first (API): `an invitation stores the picked language on a new account and the email uses it`; `inviting again changes it while the person has not accepted`; `an active account keeps its language, and the answer does not differ`; `an Owner invited while the restaurant is created gets the picked language`; `without ui_locale the account is English` (also `menuly admin invite-platform-owner`); `fr is refused` (422).
+- [x] Tests first (screens): `the form starts with the inviter's language and sends the picked one`; `the invitation page opens in the language of the link, and a wrong value is ignored`.
+- [x] The link of an invitation gets `&lang=<code>` after the token, in the fragment. The page applies it before the first paint of the form and stores it as the browser's language. `useHashToken` still returns the token alone and clears the whole fragment.
+- [x] No new event field: the language is not recorded.
 
 ### Task 7: Error pages and the list for the native speakers
 

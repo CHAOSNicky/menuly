@@ -123,6 +123,7 @@ type InviteInput struct {
 	Email    string
 	FullName string
 	Role     string
+	Locale   *string // the language of the email, nil when none was picked
 }
 
 // Invitation is what Invite created.
@@ -179,12 +180,16 @@ func (m *Members) invite(ctx context.Context, rid, actor uuid.UUID, in InviteInp
 	if err != nil {
 		return Invitation{}, err
 	}
+	locale, err := identity.PickedLocale(in.Locale)
+	if err != nil {
+		return Invitation{}, err
+	}
 	if m.EnqueueAuthEmail == nil {
 		return Invitation{}, errors.New("tenancy: no auth email queue")
 	}
 	var inv Invitation
 	err = db.InRestaurantTx(ctx, m.Pool, db.Scope{RestaurantID: rid, UserID: actor}, func(tx pgx.Tx) (err error) {
-		inv, err = m.inviteIn(ctx, tx, rid, actor, email, name, in.Role, owner)
+		inv, err = m.inviteIn(ctx, tx, rid, actor, email, name, in.Role, locale, owner)
 		return err
 	})
 	if err != nil {
@@ -218,7 +223,7 @@ func finishInvitation(inv Invitation) Invitation {
 // inviteIn is the invitation inside the caller's transaction, which runs as
 // app_tenant scoped to the restaurant and the actor. Creating a restaurant
 // with its Owner uses it, so a failing email queue rolls the creation back.
-func (m *Members) inviteIn(ctx context.Context, tx pgx.Tx, rid, actor uuid.UUID, email, name, role string, owner bool) (Invitation, error) {
+func (m *Members) inviteIn(ctx context.Context, tx pgx.Tx, rid, actor uuid.UUID, email, name, role string, locale pgtype.Text, owner bool) (Invitation, error) {
 	now := m.now()
 	inv := Invitation{InvitationID: ids.New(), ExpiresAt: now.Add(identity.InvitationLifetime)}
 	q := store.New(tx)
@@ -248,7 +253,7 @@ func (m *Members) inviteIn(ctx context.Context, tx pgx.Tx, rid, actor uuid.UUID,
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		inv.UserID = ids.New()
-		if err := q.InsertInvitedUser(ctx, store.InsertInvitedUserParams{ID: inv.UserID, Email: email, FullName: name, Now: ts(now)}); err != nil {
+		if err := q.InsertInvitedUser(ctx, store.InsertInvitedUserParams{ID: inv.UserID, Email: email, FullName: name, UiLocale: locale, Now: ts(now)}); err != nil {
 			return Invitation{}, fmt.Errorf("insert user: %w", err)
 		}
 	case err != nil:
@@ -258,6 +263,11 @@ func (m *Members) inviteIn(ctx context.Context, tx pgx.Tx, rid, actor uuid.UUID,
 		return inv, nil
 	default:
 		inv.UserID = u.ID
+		if locale.Valid {
+			if err := q.SetInvitedUserLocale(ctx, store.SetInvitedUserLocaleParams{UiLocale: locale.String, Now: ts(now), ID: u.ID}); err != nil {
+				return Invitation{}, fmt.Errorf("set invitation language: %w", err)
+			}
+		}
 	}
 	invitedBy := uuid.NullUUID{UUID: actor, Valid: actor != uuid.Nil}
 	invitedName := pgtype.Text{String: name, Valid: true}

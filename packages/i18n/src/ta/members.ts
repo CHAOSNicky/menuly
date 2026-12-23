@@ -23,6 +23,7 @@ export const members: Record<keyof typeof english, string> = {
   "members.invite.email": "மின்னஞ்சல் முகவரி",
   "members.invite.name": "முழுப் பெயர்",
   "members.invite.role": "பங்கு",
+  "members.invite.language": "மின்னஞ்சலின் மொழி",
   "members.invite.send": "அழைப்பை அனுப்பு",
   "members.invite.sent": "அழைப்பு அனுப்பப்பட்டது. இணைப்பு 7 நாட்கள் வேலை செய்யும்.",
   "members.error.email": "சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்.",

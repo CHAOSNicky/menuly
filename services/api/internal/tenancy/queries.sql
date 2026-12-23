@@ -54,8 +54,14 @@ SELECT id, kind, status FROM users WHERE email = @email;
 
 -- name: InsertInvitedUser :exec
 -- A user who has not accepted yet: no password, status 'invited'.
-INSERT INTO users (id, email, full_name, kind, status, created_at, updated_at)
-VALUES (@id, @email::text, @full_name, 'restaurant', 'invited', @now, @now);
+INSERT INTO users (id, email, full_name, kind, status, ui_locale, created_at, updated_at)
+VALUES (@id, @email::text, @full_name, 'restaurant', 'invited', coalesce(sqlc.narg('ui_locale')::text, 'en'), @now, @now);
+
+-- name: SetInvitedUserLocale :exec
+-- The language picked with a new invitation of a person who has not accepted
+-- yet. An accepted account keeps its own.
+UPDATE users SET ui_locale = @ui_locale::text, updated_at = @now
+WHERE id = @id AND kind = 'restaurant' AND status = 'invited';
 
 -- name: LockInviteEmail :exec
 -- Serializes the first invitations of one email across restaurants and the

@@ -317,14 +317,15 @@ func (q *Queries) InsertInvitedOwnerMembership(ctx context.Context, arg InsertIn
 }
 
 const insertInvitedUser = `-- name: InsertInvitedUser :exec
-INSERT INTO users (id, email, full_name, kind, status, created_at, updated_at)
-VALUES ($1, $2::text, $3, 'restaurant', 'invited', $4, $4)
+INSERT INTO users (id, email, full_name, kind, status, ui_locale, created_at, updated_at)
+VALUES ($1, $2::text, $3, 'restaurant', 'invited', coalesce($4::text, 'en'), $5, $5)
 `
 
 type InsertInvitedUserParams struct {
 	ID       uuid.UUID
 	Email    string
 	FullName string
+	UiLocale pgtype.Text
 	Now      pgtype.Timestamptz
 }
 
@@ -334,6 +335,7 @@ func (q *Queries) InsertInvitedUser(ctx context.Context, arg InsertInvitedUserPa
 		arg.ID,
 		arg.Email,
 		arg.FullName,
+		arg.UiLocale,
 		arg.Now,
 	)
 	return err
@@ -1111,6 +1113,24 @@ func (q *Queries) RoleSwitchSettings(ctx context.Context, restaurantID uuid.UUID
 		return nil, err
 	}
 	return items, nil
+}
+
+const setInvitedUserLocale = `-- name: SetInvitedUserLocale :exec
+UPDATE users SET ui_locale = $1::text, updated_at = $2
+WHERE id = $3 AND kind = 'restaurant' AND status = 'invited'
+`
+
+type SetInvitedUserLocaleParams struct {
+	UiLocale string
+	Now      pgtype.Timestamptz
+	ID       uuid.UUID
+}
+
+// The language picked with a new invitation of a person who has not accepted
+// yet. An accepted account keeps its own.
+func (q *Queries) SetInvitedUserLocale(ctx context.Context, arg SetInvitedUserLocaleParams) error {
+	_, err := q.db.Exec(ctx, setInvitedUserLocale, arg.UiLocale, arg.Now, arg.ID)
+	return err
 }
 
 const setMemberRole = `-- name: SetMemberRole :execrows

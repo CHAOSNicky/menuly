@@ -110,7 +110,20 @@ type loginRequest struct {
 // is the fallback.
 var Locales = []string{"en", "kn", "hi", "ta"}
 
-func validLocale(l string) bool { return slices.Contains(Locales, l) }
+// ValidLocale reports whether l is a dashboard language.
+func ValidLocale(l string) bool { return slices.Contains(Locales, l) }
+
+// PickedLocale checks the language an inviter picked, which may be none; an
+// unknown one is a validation error on ui_locale.
+func PickedLocale(l *string) (pgtype.Text, error) {
+	if l == nil {
+		return pgtype.Text{}, nil
+	}
+	if !ValidLocale(*l) {
+		return pgtype.Text{}, apperr.Invalid("validation", map[string]string{"ui_locale": "invalid"})
+	}
+	return pgtype.Text{String: *l, Valid: true}, nil
+}
 
 // authLogger is the request logger with the client IP, which only the
 // authentication handlers log (doc 09 §5.2).
@@ -129,7 +142,7 @@ func (h *AuthHandlers) Login(w http.ResponseWriter, r *http.Request) {
 	var in loginRequest
 	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Email == nil || in.Password == nil ||
 		tooLong(*in.Email, maxEmailLength) || tooLong(*in.Password, maxPasswordInput) ||
-		(in.UILocale != nil && !validLocale(*in.UILocale)) {
+		(in.UILocale != nil && !ValidLocale(*in.UILocale)) {
 		httpx.BadRequest(w, r)
 		return
 	}
@@ -502,7 +515,7 @@ func (h *AuthHandlers) SetUILocale(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		UILocale *string `json:"ui_locale"`
 	}
-	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.UILocale == nil || !validLocale(*in.UILocale) {
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.UILocale == nil || !ValidLocale(*in.UILocale) {
 		httpx.BadRequest(w, r)
 		return
 	}

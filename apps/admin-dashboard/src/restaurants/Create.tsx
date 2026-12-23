@@ -4,6 +4,7 @@ import { Navigate } from "react-router";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { Field, FormError, useAuth } from "@menuly/auth-ui";
+import { InviteLanguage, useInviteLanguage } from "@menuly/dashboard-shell";
 import { createRestaurant, KINDS, listAssignees } from "../adminApi";
 import type { Assignee, RestaurantKind } from "../adminApi";
 
@@ -40,6 +41,7 @@ export function CreateRestaurant() {
   const [withOwner, setWithOwner] = useState(false);
   const [ownerEmail, setOwnerEmail] = useState("");
   const [ownerName, setOwnerName] = useState("");
+  const [ownerLanguage, setOwnerLanguage] = useInviteLanguage();
   const [assignees, setAssignees] = useState<Assignee[]>([]);
   const [errors, setErrors] = useState<Errors>({});
   const [problem, setProblem] = useState<MessageKey | null>(null);
@@ -84,7 +86,15 @@ export function CreateRestaurant() {
         slug: cleanSlug,
         kind,
         ...(assignee === "" ? {} : { assigned_to: assignee }),
-        ...(withOwner ? { owner: { email: ownerEmail.trim(), full_name: ownerName.trim() } } : {}),
+        ...(withOwner
+          ? {
+              owner: {
+                email: ownerEmail.trim(),
+                full_name: ownerName.trim(),
+                ui_locale: ownerLanguage,
+              },
+            }
+          : {}),
       });
       if (result.ok && result.data) {
         setCreated(result.data.id);
@@ -189,6 +199,7 @@ export function CreateRestaurant() {
               autoComplete="off"
               error={errors.owner_full_name ? t(errors.owner_full_name) : null}
             />
+            <InviteLanguage value={ownerLanguage} onChange={setOwnerLanguage} />
           </>
         ) : null}
         <button type="submit" className="auth-primary" disabled={busy}>

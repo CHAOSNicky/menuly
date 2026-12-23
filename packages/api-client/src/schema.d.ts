@@ -2853,6 +2853,7 @@ export interface components {
             owner?: {
                 email: string;
                 full_name: string;
+                ui_locale?: components["schemas"]["UILocale"];
             };
             profile?: {
                 /** @description Indian mobile number, `+91` and ten digits starting 6 to 9. Empty or missing is not set. */
@@ -2974,6 +2975,7 @@ export interface components {
             full_name: string;
             /** @description An internal role key. */
             role: string;
+            ui_locale?: components["schemas"]["UILocale"];
         };
         InternalInvitation: {
             /** Format: uuid */
@@ -2997,6 +2999,7 @@ export interface components {
             email: string;
             full_name: string;
             role: components["schemas"]["AssignableRole"];
+            ui_locale?: components["schemas"]["UILocale"];
         };
         MemberInvitation: {
             /** Format: uuid */
@@ -5158,6 +5161,7 @@ export interface operations {
                     };
                 };
             };
+            422: components["responses"]["ValidationFailed"];
         };
     };
     deleteRestaurantMember: {
@@ -5303,6 +5307,7 @@ export interface operations {
                     };
                 };
             };
+            422: components["responses"]["ValidationFailed"];
         };
     };
     deleteAdminRestaurantMember: {
@@ -5426,6 +5431,7 @@ export interface operations {
                     };
                 };
             };
+            422: components["responses"]["ValidationFailed"];
         };
     };
     getRestaurant: {
