@@ -334,7 +334,7 @@ The founder's five pictures (two English, one each in Hindi, Kannada and Tamil) 
 ### Task 9 (2026-12-23)
 
 - **Merge:** `main` (Roles and one Save) merged. `main`'s D-161 is kept; this branch's HEIC decision is D-181. The two `knip` configurations are one file, the menu reader's texts are split by language like the other areas, and the menu reader's and upload routes are listed in `TestEveryAdminMenuRouteIsGated`.
-- **The merged rules on translations:** before onboarding a team translation is a draft, only into a language of the menu. After onboarding it is live at once with the restaurant's recorded request. Applying follows this, so after onboarding the added translations are live at once, not drafts.
+- **The merged rules on translations:** before onboarding a team translation is a draft, only into a language of the menu. After onboarding it is live at once with the restaurant's recorded request. Applying follows this, so after onboarding the added translations are live at once, not drafts. Confirmed by the founder (2026-12-23): like every other requested change; a person checks each first, the request is recorded and the Owner is told.
 - **Rulings:** a section with the same English name is reused; rows without English are named and not added; `nothing_to_add` keeps the import open; an incomplete translation is left out after onboarding; printed text is stored as `ai_draft` unless every text of it was typed; applying is gated as one change of kind structure.
 
 - Failed first: the `apply` tests (no route), and the upload and check page tests of the add step and the saved languages.
