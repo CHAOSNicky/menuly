@@ -87,8 +87,8 @@ VALUES (@id, @restaurant_id, @import_id, @ai_run_id, @kind, @parent_row_id, @sor
   @source_ref, @flags, @price_mode, @prices, @price_printed, @price_confidence, @double_of);
 
 -- name: InsertText :exec
-INSERT INTO menu_import_texts (restaurant_id, row_id, field, position, locale, text, origin, confidence, box)
-VALUES (@restaurant_id, @row_id, @field, @position, @locale, @text, @origin, @confidence, @box)
+INSERT INTO menu_import_texts (restaurant_id, row_id, field, position, locale, text, origin, made_from, confidence, box)
+VALUES (@restaurant_id, @row_id, @field, @position, @locale, @text, @origin, @made_from, @confidence, @box)
 ON CONFLICT (row_id, field, position, locale) DO NOTHING;
 
 -- name: LastCategoryBefore :one
@@ -106,7 +106,7 @@ WHERE restaurant_id = @restaurant_id AND import_id = @import_id
 ORDER BY sort_order, id;
 
 -- name: ImportTexts :many
-SELECT t.row_id, t.field, t.position, t.locale, t.text, t.origin, t.confidence, t.box, t.state
+SELECT t.row_id, t.field, t.position, t.locale, t.text, t.origin, t.made_from, t.confidence, t.box, t.state
 FROM menu_import_texts t
 JOIN menu_import_rows r ON r.restaurant_id = t.restaurant_id AND r.id = t.row_id
 WHERE t.restaurant_id = @restaurant_id AND r.import_id = @import_id
@@ -140,7 +140,7 @@ WHERE restaurant_id = @restaurant_id AND id = @id;
 INSERT INTO menu_import_texts (restaurant_id, row_id, field, position, locale, text, origin)
 VALUES (@restaurant_id, @row_id, @field, @position, @locale, @text, 'human')
 ON CONFLICT (row_id, field, position, locale)
-DO UPDATE SET text = excluded.text, origin = 'human', confidence = NULL, state = 'pending';
+DO UPDATE SET text = excluded.text, origin = 'human', made_from = NULL, confidence = NULL, state = 'pending';
 
 -- name: DeleteText :exec
 DELETE FROM menu_import_texts

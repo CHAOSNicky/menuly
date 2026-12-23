@@ -9,6 +9,8 @@ export const menuImport = {
   "menuImport.files_hint": "JPEG, PNG, WebP or PDF, at most 25 MB each.",
   "menuImport.uploading": "Uploading…",
   "menuImport.checking": "Checking the file…",
+  "menuImport.still_checking":
+    "Still checking the file. A long PDF, or several files, take some minutes.",
   "menuImport.file_ready": "Ready. Pages: {pages}",
   "menuImport.upload_failed": "The upload failed. Choose the file again.",
   "menuImport.remove": "Remove",
@@ -19,6 +21,7 @@ export const menuImport = {
   "menuImport.pages_left": "Pages left today: {left}",
   "menuImport.limit":
     "This is more than the pages left today. Typing the menu by hand still works.",
+  "menuImport.estimate_failed": "The pages could not be counted.",
   "menuImport.type_by_hand": "Type the menu by hand",
   "menuImport.start": "Start reading",
   "menuImport.earlier": "Earlier menu uploads",
@@ -97,6 +100,7 @@ export const menuImport = {
   "menuImport.failure.page_missing": "The page picture is missing.",
   "menuImport.failure.read_failed": "Reading failed.",
   "menuImport.failure.translate_failed": "Translating failed.",
+  "menuImport.failure.texts_refused": "Some texts could not be translated. Type them yourself.",
   "menuImport.rejected.too_large": "The file is larger than 25 MB.",
   "menuImport.rejected.wrong_type": "Only JPEG, PNG, WebP and PDF files are read.",
   "menuImport.rejected.too_many_pixels": "The photo is larger than 50 megapixels.",
@@ -112,6 +116,7 @@ export const menuImport = {
   "menuImport.field.amount_invalid": "Type the price in rupees, more than zero.",
   "menuImport.field.entries_count": 'Give 1 to 6 prices, or choose "Price on request".',
   "menuImport.field.category_not_accepted": "Accept the section of this dish first.",
+  "menuImport.field.category_missing": "Choose the section of this dish.",
   "menuImport.field.other": "This could not be saved.",
   "menuImport.add.title": "Add to the menu",
   "menuImport.add.ready": "Dishes to add: {dishes}.",

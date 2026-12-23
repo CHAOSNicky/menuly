@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -97,6 +98,22 @@ func decode(data []byte, v any) error {
 	return nil
 }
 
+// ask reads from a job that was started. The page is paid for, so a short
+// failure of the provider is waited out until the time of the call is up.
+func (c *Client) ask(ctx context.Context, path string) ([]byte, error) {
+	for {
+		data, err := c.send(ctx, http.MethodGet, path, "", nil)
+		if !errors.Is(err, menuimport.ErrRateLimited) && !errors.Is(err, menuimport.ErrProviderDown) {
+			return data, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(c.Poll):
+		}
+	}
+}
+
 // Extract sends one page, waits for the job and returns what was read.
 func (c *Client) Extract(ctx context.Context, page menuimport.Page) (menuimport.PageResult, error) {
 	var none menuimport.PageResult
@@ -111,7 +128,7 @@ func (c *Client) Extract(ctx context.Context, page menuimport.Page) (menuimport.
 		return none, err
 	}
 	for {
-		data, err := c.send(ctx, http.MethodGet, "/doc-ai/v1/job/"+job+"/status", "", nil)
+		data, err := c.ask(ctx, "/doc-ai/v1/job/"+job+"/status")
 		if err != nil {
 			return none, err
 		}
@@ -123,7 +140,7 @@ func (c *Client) Extract(ctx context.Context, page menuimport.Page) (menuimport.
 		}
 		switch s.Status {
 		case "completed", "partially_completed":
-			data, err := c.send(ctx, http.MethodGet, "/doc-ai/v1/job/"+job+"/results", "", nil)
+			data, err := c.ask(ctx, "/doc-ai/v1/job/"+job+"/results")
 			if err != nil {
 				return none, err
 			}

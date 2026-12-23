@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"errors"
 	"image"
 	"image/color"
 	"image/jpeg"
@@ -11,6 +12,7 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
@@ -151,6 +153,9 @@ func TestRejectedUploads(t *testing.T) {
 			id, got := c.check(tc.data)
 			if got["state"] != "rejected" || got["rejection_reason"] != tc.reason || got["page_count"] != nil {
 				t.Fatalf("upload is %v, want rejected for %s", got, tc.reason)
+			}
+			if _, err := c.storage.Open(t.Context(), quarantineKey(restA, id)); !errors.Is(err, media.ErrNoObject) {
+				t.Errorf("the refused file is still stored: %v", err)
 			}
 			if n := c.count(`SELECT count(*) FROM media_pages WHERE asset_id = $1`, id); n != 0 {
 				t.Errorf("%d pages of a rejected file", n)
@@ -299,6 +304,55 @@ func TestValidateTwiceSameResult(t *testing.T) {
 	if n := c.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'media.upload_validated' AND target_id = $1`, id); n != 1 {
 		t.Errorf("%d media.upload_validated events, want 1", n)
 	}
+}
+
+// slow is a storage that answers only when the job's time is up.
+type slow struct{ media.Storage }
+
+func (slow) Open(ctx context.Context, _ string) (io.ReadCloser, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// A file whose check takes too long, or fails every time, gets a result and
+// does not hold up the worker again and again.
+func TestCheckThatNeverEndsRefusesTheFile(t *testing.T) {
+	if n := (media.ValidateArgs{}).InsertOpts().MaxAttempts; n < 1 || n > 5 {
+		t.Errorf("%d attempts", n)
+	}
+	c := newChecks(t)
+	work := func(id uuid.UUID, storage media.Storage, attempt int) error {
+		w := &media.ValidateWorker{Pool: c.d.Pools.Platform, Storage: storage, Logger: logging.New(&c.logs, "test", "v1")}
+		ctx, cancel := context.WithTimeout(audit.WithSource(context.Background(), "worker"), 200*time.Millisecond)
+		defer cancel()
+		return w.Work(ctx, &river.Job[media.ValidateArgs]{JobRow: &rivertype.JobRow{Attempt: attempt, MaxAttempts: 3},
+			Args: media.ValidateArgs{RestaurantID: restA, AssetID: id}})
+	}
+	id := c.stored(nil)
+	if err := work(id, slow{c.storage}, 1); err == nil {
+		t.Error("the late check reports no error")
+	}
+	if s := c.state(id); s["state"] != "rejected" || s["rejection_reason"] != "unreadable" {
+		t.Errorf("after the time was up: %v", s)
+	}
+	id = c.stored(nil)
+	for attempt := 1; attempt <= 3; attempt++ {
+		if s := c.state(id); s["state"] != "pending" {
+			t.Fatalf("before attempt %d: %v", attempt, s)
+		}
+		if err := work(id, broken{c.storage}, attempt); err == nil {
+			t.Errorf("attempt %d reports no error", attempt)
+		}
+	}
+	if s := c.state(id); s["state"] != "rejected" {
+		t.Errorf("after the last attempt: %v", s)
+	}
+}
+
+type broken struct{ media.Storage }
+
+func (broken) Open(context.Context, string) (io.ReadCloser, error) {
+	return nil, errors.New("storage is down")
 }
 
 func TestValidateIgnoresOtherRestaurant(t *testing.T) {

@@ -2,6 +2,7 @@ package media
 
 import (
 	"encoding/binary"
+	"errors"
 	"image"
 	"image/color"
 	"testing"
@@ -81,6 +82,44 @@ func TestExifOrientation(t *testing.T) {
 	}
 }
 
+// jpegOfScans is a header and n empty scans; Go would walk the whole picture
+// for each.
+func jpegOfScans(sof byte, w, h uint16, components, n int, more ...byte) []byte {
+	out := append([]byte{0xff, 0xd8}, more...)
+	out = binary.BigEndian.AppendUint16(append(out, 0xff, sof), uint16(8+3*components))
+	out = binary.BigEndian.AppendUint16(binary.BigEndian.AppendUint16(append(out, 8), h), w)
+	out = append(out, byte(components))
+	for i := range components {
+		out = append(out, byte(i+1), 0x11, 0)
+	}
+	for range n {
+		out = append(out, 0xff, 0xda, 0, 8, 1, 1, 0, 0, 0, 0, 0x12, 0xff, 0, 0xff, 0xd0, 0x34)
+	}
+	return append(out, 0xff, 0xd9)
+}
+
+func TestJPEGCost(t *testing.T) {
+	adobeRGB := append([]byte{0xff, 0xee, 0, 14}, "Adobe\x00\x64\x00\x00\x00\x00\x00"...)
+	const baseline, progressive = 0xc0, 0xc2
+	for name, tc := range map[string]struct {
+		data   []byte
+		pixels int
+		want   error
+	}{
+		"a progressive photo of 50 MP":     {jpegOfScans(progressive, 8000, 6250, 3, 10), 50_000_000, nil},
+		"a CMYK picture of 50 MP":          {jpegOfScans(baseline, 8000, 6250, 4, 1), 50_000_000, nil},
+		"a progressive CMYK picture":       {jpegOfScans(progressive, 8000, 6250, 4, 10), 50_000_000, errTooManyPixels},
+		"a small progressive CMYK picture": {jpegOfScans(progressive, 6000, 5000, 4, 10), 30_000_000, nil},
+		"a progressive RGB picture":        {jpegOfScans(progressive, 8000, 6250, 3, 10, adobeRGB...), 50_000_000, errTooManyPixels},
+		"many scans":                       {jpegOfScans(progressive, 100, 100, 3, 101), 10_000, errUnreadable},
+		"cut off":                          {[]byte{0xff, 0xd8, 0xff, 0xda, 0xff}, 1, nil},
+	} {
+		if got := jpegCost(tc.data, tc.pixels); !errors.Is(got, tc.want) {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 func FuzzSniffAndOrientation(f *testing.F) {
 	f.Add(exifJPEG(binary.LittleEndian, "II", 6))
 	f.Add(exifJPEG(binary.BigEndian, "MM", 8))
@@ -88,6 +127,7 @@ func FuzzSniffAndOrientation(f *testing.F) {
 	f.Add([]byte("%PDF-"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		sniff(data)
+		_ = jpegCost(data, 1)
 		if o := exifOrientation(data); o < 1 || o > 8 {
 			t.Errorf("orientation %d", o)
 		}

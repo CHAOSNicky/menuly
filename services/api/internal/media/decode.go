@@ -15,6 +15,11 @@ import (
 const (
 	// maxPixels is the largest photo that is decoded (doc 03 §8).
 	maxPixels = 50_000_000
+	// maxDecodeBytes keeps the worker below its 900 MB; an ordinary
+	// progressive photo of maxPixels takes 750 MB.
+	maxDecodeBytes = 800_000_000
+	// maxScans of a JPEG: a progressive photo has about ten.
+	maxScans = 100
 	// maxSide is the longer side of a page picture.
 	maxSide     = 3000
 	pageQuality = 85
@@ -60,6 +65,11 @@ func photo(data []byte, contentType string) (page *image.RGBA, width, height int
 	if cfg.Width > maxPixels/cfg.Height {
 		return nil, cfg.Width, cfg.Height, errTooManyPixels
 	}
+	if contentType == typeJPEG {
+		if err := jpegCost(data, cfg.Width*cfg.Height); err != nil {
+			return nil, cfg.Width, cfg.Height, err
+		}
+	}
 	src, err := d.decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, cfg.Width, cfg.Height, errUnreadable
@@ -77,6 +87,50 @@ func photo(data []byte, contentType string) (page *image.RGBA, width, height int
 		width, height = height, width
 	}
 	return upright(shrink(wide), orientation), width, height, nil
+}
+
+// jpegCost refuses a JPEG that Go could only decode with more time or memory
+// than the worker has, from its markers alone. A decode cannot be stopped, and
+// a progressive one keeps 4 bytes per pixel and component until it ends.
+func jpegCost(data []byte, pixels int) error {
+	scans, components, progressive, converted := 0, 0, false, false
+	for i := 2; i+4 <= len(data); {
+		marker := data[i+1]
+		// What a scan holds, up to the next marker: 0 and the restart marks belong to it.
+		if data[i] != 0xff || marker == 0 || marker == 0xff || (marker >= 0xd0 && marker <= 0xd7) {
+			i++
+			continue
+		}
+		if marker == 0xd9 { // end of the picture
+			break
+		}
+		end := min(i+2+int(binary.BigEndian.Uint16(data[i+2:])), len(data))
+		body := data[i+4 : max(i+4, end)]
+		switch {
+		case marker == 0xda:
+			if scans++; scans > maxScans {
+				return errUnreadable
+			}
+		case marker >= 0xc0 && marker <= 0xc2 && len(body) >= 6:
+			progressive, components = marker == 0xc2, int(body[5])
+			ids := body[6:]
+			converted = converted || (len(ids) >= 9 && ids[0] == 'R' && ids[3] == 'G' && ids[6] == 'B')
+		case marker == 0xee && len(body) >= 12 && bytes.HasPrefix(body, []byte("Adobe")):
+			converted = converted || body[11] == 0 // stored as RGB or CMYK
+		}
+		i = max(i+4, end)
+	}
+	perPixel := components
+	if progressive {
+		perPixel += 4 * components
+	}
+	if components == 4 || (components == 3 && converted) {
+		perPixel += 4 // a second copy with the colors converted
+	}
+	if perPixel*pixels > maxDecodeBytes {
+		return errTooManyPixels
+	}
+	return nil
 }
 
 // shrink copies src onto white at most maxSide wide and high. Each pixel is

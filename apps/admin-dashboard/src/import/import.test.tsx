@@ -197,6 +197,46 @@ describe("upload page", () => {
     expect(start.disabled).toBe(true);
   });
 
+  it("says why nothing can start when the pages cannot be counted", async () => {
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 204 }));
+    const ready = uploaded(1, 30);
+    let failing = true;
+    mount(
+      CAPS,
+      {
+        ...ready,
+        [`GET ${IMPORTS}/estimate`]: () =>
+          failing ? problem(500, "internal") : ready[`GET ${IMPORTS}/estimate`],
+      },
+      UPLOAD_PATH,
+    );
+    await chooseFile(jpeg());
+    expect(await screen.findByText("The pages could not be counted.")).toBeDefined();
+    failing = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText(/Pages left today: 30/)).toBeDefined();
+  });
+
+  it("keeps waiting for a slow check and says so", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.stubGlobal("fetch", async () => new Response(null, { status: 204 }));
+      const upload = `GET ${ADMIN}/uploads/${id(900)}`;
+      const ready: Record<string, object> = uploaded(1, 30);
+      let answer = { body: { asset_id: id(900), state: "pending" } } as object;
+      mount(CAPS, { ...ready, [upload]: () => answer }, UPLOAD_PATH);
+      await chooseFile(jpeg());
+      await screen.findByText("Checking the file…");
+      await vi.advanceTimersByTimeAsync(130_000);
+      expect(screen.getByText(/Still checking the file/)).toBeDefined();
+      answer = ready[upload] ?? {};
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(await screen.findByText("Ready. Pages: 1")).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("sends the file to storage, then starts with the ticked languages", async () => {
     const sent: string[] = [];
     vi.stubGlobal("fetch", async (url: string) => {
@@ -285,6 +325,75 @@ describe("check page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Accept" }));
     expect(await screen.findByText(/changed meanwhile/)).toBeDefined();
     expect(name().value).toBe("Idly");
+  });
+
+  const body = (seen: { method: string }[], n: number) =>
+    (posts(seen)[n] as { body?: Record<string, unknown> } | undefined)?.body;
+  const PATCH_IDLI = `PATCH ${IMPORTS}/${MID}/rows/${id(2)}`;
+  const type = (name: string, value: string) =>
+    fireEvent.change(screen.getByRole("textbox", { name }), { target: { value } });
+
+  it("shows a draft that arrives while typing, and sends it only after a look", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let answer = detail({ translating: true });
+      const seen = check({
+        [`GET ${IMPORTS}/${MID}`]: () => answer,
+        [PATCH_IDLI]: problem(409, "version_conflict"),
+      });
+      await choose("Idli");
+      type("Name in English", "Idly");
+      const idli = row(2, "item", "Idli", {
+        version: 2,
+        texts: [text("name", "en", "Idli"), text("name", "kn", "ಇಡ್ಲಿ", { origin: "ai_draft" })],
+      });
+      answer = detail({ rows: [rows()[0], idli, rows()[2]] });
+      await vi.advanceTimersByTimeAsync(2100);
+      const kannada = () => screen.getByRole("textbox", { name: "Name in Kannada" });
+      await waitFor(() => expect((kannada() as HTMLInputElement).value).toBe("ಇಡ್ಲಿ"));
+      fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+      await screen.findByText(/changed meanwhile/);
+      expect(body(seen, 0)?.["version"]).toBe(1);
+      fireEvent.click(await screen.findByRole("button", { name: "Accept" }));
+      await waitFor(() => expect(posts(seen)).toHaveLength(2));
+      expect(body(seen, 1)).toEqual({
+        version: 2,
+        review_state: "accepted",
+        texts: [{ field: "name", position: 0, locale: "en", text: "Idly" }],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks for a section instead of keeping the old one", async () => {
+    const seen = check();
+    await choose("Idli");
+    fireEvent.change(screen.getByRole("combobox", { name: "Section of this dish" }), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    expect(await screen.findByText("Choose the section of this dish.")).toBeDefined();
+    expect(posts(seen)).toHaveLength(0);
+  });
+
+  it("sends no line breaks, and no own label beside a standard one", async () => {
+    const seen = check({ [PATCH_IDLI]: { body: row(2, "item", "Idli", { version: 2 }) } });
+    await choose("Idli");
+    type("Description in English", "Soft\nand white ");
+    type("Label of price 1 in English", "Halff");
+    fireEvent.change(screen.getByRole("combobox", { name: "Label of price 1" }), {
+      target: { value: "half" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(posts(seen)).toHaveLength(1));
+    expect(body(seen, 0)).toEqual({
+      version: 1,
+      review_state: "accepted",
+      texts: [{ field: "description", position: 0, locale: "en", text: "Soft and white" }],
+      price_mode: "listed",
+      prices: [{ label_code: "half", amount_paise: 4000 }],
+    });
   });
 
   it("names the field a refusal is about", async () => {

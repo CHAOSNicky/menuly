@@ -103,9 +103,11 @@ CREATE TABLE menu_import_texts (
   locale        text NOT NULL CHECK (locale IN ('en','kn','hi','ta')),
   text          text NOT NULL,
   origin        text NOT NULL CHECK (origin IN ('printed','ai_draft','human')),
+  made_from     text,                             -- a draft: the locale it was translated from
   confidence    real,
   box           jsonb,                            -- NULL for a printed text: no place on the page
   state         text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','accepted')),
+  CHECK ((origin = 'ai_draft') = (made_from IS NOT NULL)),
   PRIMARY KEY (row_id, field, position, locale),
   FOREIGN KEY (restaurant_id, row_id) REFERENCES menu_import_rows (restaurant_id, id)
 );

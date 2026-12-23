@@ -29,6 +29,42 @@ export function draftOf(row: ImportRow): Draft {
   };
 }
 
+// What a person typed on one row, over the row as it was when they began.
+export type Typed = {
+  base: ImportRow;
+  draft: Draft;
+  // The version they have seen; null after a conflict, when the newest one is on screen.
+  seen: number | null;
+};
+
+// The typed fields over the newest row, so that a text that arrived meanwhile is on screen.
+export function over(row: ImportRow, typed: Typed | undefined): Draft {
+  const now = draftOf(row);
+  if (!typed) return now;
+  const { draft } = typed;
+  const base = draftOf(typed.base);
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  // Labels stand at the place of their price, so they go with a changed number of prices.
+  const recount = draft.prices.length !== base.prices.length;
+  const mine = (key: string) =>
+    (recount && key.startsWith("price_label|")) ||
+    (draft.texts[key] ?? "") !== (base.texts[key] ?? "");
+  const keys = [...new Set([...Object.keys(now.texts), ...Object.keys(draft.texts)])];
+  return {
+    texts: Object.fromEntries(
+      keys
+        .map((key) => [key, (mine(key) ? draft : now).texts[key] ?? ""] as const)
+        .filter(([key, value]) => value !== "" || key in now.texts),
+    ),
+    mode: draft.mode === base.mode ? now.mode : draft.mode,
+    prices: same(draft.prices, base.prices) ? now.prices : draft.prices,
+    category: draft.category === base.category ? now.category : draft.category,
+  };
+}
+
+// The menu takes no line breaks, so they become spaces.
+const tidy = (value: string) => value.trim().replace(/\s+/g, " ");
+
 // The languages a field is shown in: English, the ticked ones, and any it has a text in.
 export function localesOf(
   draft: Draft,
@@ -50,10 +86,12 @@ function changedTexts(row: ImportRow, draft: Draft): TextEdit[] {
     const [field, position, locale] = key.split("|") as [TextEdit["field"], string, MenuLocale];
     const at = Number(position);
     const label = field === "price_label";
-    if (label && at >= draft.prices.length) return [];
-    const changed = value.trim() !== (before.texts[key] ?? "");
-    if (!changed && !(label && recount && value.trim() !== "")) return [];
-    return [{ field, position: at, locale, text: value.trim() }];
+    // A price without a place on screen, or with a standard label, has no label of its own.
+    if (label && (draft.mode === "on_request" || draft.prices[at]?.code !== "")) return [];
+    const text = tidy(value);
+    const changed = text !== tidy(before.texts[key] ?? "");
+    if (!changed && !(label && recount && text !== "")) return [];
+    return [{ field, position: at, locale, text }];
   });
 }
 
@@ -66,9 +104,8 @@ export function editOf(row: ImportRow, draft: Draft, state: "accepted" | "reject
   const texts = changedTexts(row, draft);
   if (texts.length > 0) body.texts = texts;
   if (row.kind !== "item") return { body };
-  if (draft.category !== before.category && draft.category !== "") {
-    body.category_row_id = draft.category;
-  }
+  if (draft.category === "") return { errors: { category_row_id: "category_missing" } };
+  if (draft.category !== before.category) body.category_row_id = draft.category;
   const onRequest = draft.mode === "on_request";
   const prices = onRequest ? [] : draft.prices;
   if (draft.mode === before.mode && JSON.stringify(prices) === JSON.stringify(before.prices)) {

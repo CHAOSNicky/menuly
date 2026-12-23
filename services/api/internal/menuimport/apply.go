@@ -247,6 +247,10 @@ func (s *Service) apply(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamcha
 	add := func(r Row, subject translation.Subject, field string, position int, locale string) error {
 		name := r.textOf(field, position, locale)
 		if name.Text == "" {
+			// A translation needs the name; its description alone is reported.
+			if field == fieldName && r.textOf(fieldDescription, 0, locale).Text != "" {
+				out.TranslationsNotAdded++
+			}
 			return nil
 		}
 		in := translation.Imported{Locale: locale, Subject: subject, Text: translation.Text{Name: name.Text},

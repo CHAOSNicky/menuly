@@ -34,7 +34,25 @@ const translateVersion = "translate.v1"
 type TranslateArgs struct {
 	RestaurantID uuid.UUID `json:"restaurant_id"`
 	ImportID     uuid.UUID `json:"import_id"`
+	// Refused are the texts the provider did not take since translating was
+	// started: they are left out, so they hold up no other.
+	Refused []RefusedText `json:"refused,omitempty"`
 }
+
+// RefusedText names a text that was not translated into Locale.
+type RefusedText struct {
+	Row      uuid.UUID `json:"row"`
+	Field    string    `json:"field"`
+	Position int       `json:"position"`
+	Locale   string    `json:"locale"`
+}
+
+// textsRefused is the reason when only single texts were not translated.
+const textsRefused = "texts_refused"
+
+// maxRefusedInARow is how many texts may be refused before one is taken: then
+// it is the provider that refuses, not a text.
+const maxRefusedInARow = 3
 
 // Kind is the River job kind.
 func (TranslateArgs) Kind() string { return TranslateKind }
@@ -111,6 +129,55 @@ func (w *TranslateWorker) stop(ctx context.Context, a TranslateArgs, code string
 	})
 }
 
+// open leaves out what the provider refused before.
+func (a TranslateArgs) open(all []*need) []*need {
+	return slices.DeleteFunc(all, func(n *need) bool {
+		return slices.ContainsFunc(n.places, func(p place) bool {
+			return slices.Contains(a.Refused, RefusedText{p.row, p.field, p.position, n.to})
+		})
+	})
+}
+
+// send translates a group. When the provider refuses it, the texts are sent
+// one by one; a text refused alone comes back empty.
+func (w *TranslateWorker) send(ctx context.Context, batch []*need) ([]string, error) {
+	call := func(batch []*need) ([]string, error) {
+		texts := make([]string, len(batch))
+		for i, n := range batch {
+			texts[i] = n.text
+		}
+		out, err := w.Translator.Translate(ctx, batch[0].from, batch[0].to, texts)
+		if err != nil {
+			return nil, err
+		}
+		for i := range out {
+			out[i] = clean(out[i])
+		}
+		if len(out) != len(batch) || slices.Contains(out, "") {
+			return nil, ErrRefused
+		}
+		return out, nil
+	}
+	out, err := call(batch)
+	if !errors.Is(err, ErrRefused) {
+		return out, err
+	}
+	out = make([]string, len(batch))
+	taken := false
+	for i := range batch {
+		one, err := call(batch[i : i+1])
+		switch {
+		case err == nil:
+			out[i], taken = one[0], true
+		case !errors.Is(err, ErrRefused):
+			return nil, err
+		case !taken && i+1 == maxRefusedInARow:
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
 func (w *TranslateWorker) translateNext(ctx context.Context, job *river.Job[TranslateArgs]) error {
 	a := job.Args
 	var batch []*need
@@ -122,8 +189,12 @@ func (w *TranslateWorker) translateNext(ctx context.Context, job *river.Job[Tran
 			return err
 		}
 		all, _ := needs(rows, imp.Locales)
-		if batch = group(all); len(batch) == 0 {
-			return w.mark(ctx, q, a, pgtype.Timestamptz{}, "")
+		if batch = group(a.open(all)); len(batch) == 0 {
+			code := ""
+			if len(a.Refused) > 0 {
+				code = textsRefused
+			}
+			return w.mark(ctx, q, a, pgtype.Timestamptz{}, code)
 		}
 		run.started = clock(w.Now)
 		if err := w.mark(ctx, q, a, timestamp(run.started.Add(translateStale)), ""); err != nil {
@@ -139,20 +210,13 @@ func (w *TranslateWorker) translateNext(ctx context.Context, job *river.Job[Tran
 	if err != nil || len(batch) == 0 {
 		return err
 	}
-	texts := make([]string, len(batch))
-	for i, n := range batch {
-		texts[i] = n.text
-	}
-	translated, sendErr := w.Translator.Translate(ctx, batch[0].from, batch[0].to, texts)
+	translated, sendErr := w.send(ctx, batch)
 	// What the provider answered is recorded even when the job's time is up.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
 	code, again := "", false
-	switch {
-	case sendErr != nil:
+	if sendErr != nil {
 		code, again = failure(sendErr)
-	case len(translated) != len(batch) || slices.ContainsFunc(translated, func(s string) bool { return clean(s) == "" }):
-		code = ErrRefused.Error()
 	}
 	if code != "" {
 		w.Logger.WarnContext(ctx, "menu texts not translated", "restaurant_id", a.RestaurantID, "import_id", a.ImportID,
@@ -197,7 +261,13 @@ func (w *TranslateWorker) write(ctx context.Context, a TranslateArgs, run aiRun,
 		wanted, _ := needs(rows, imp.Locales)
 		drafts := map[[3]string]string{}
 		for i, n := range batch {
-			drafts[[3]string{n.from, n.to, n.text}] = clean(translated[i])
+			if translated[i] != "" {
+				drafts[[3]string{n.from, n.to, n.text}] = translated[i]
+				continue
+			}
+			for _, p := range n.places {
+				a.Refused = append(a.Refused, RefusedText{p.row, p.field, p.position, n.to})
+			}
 		}
 		reopened := map[uuid.UUID]bool{}
 		for _, n := range wanted {
@@ -207,7 +277,8 @@ func (w *TranslateWorker) write(ctx context.Context, a TranslateArgs, run aiRun,
 			}
 			for _, p := range n.places {
 				if err := q.InsertText(ctx, store.InsertTextParams{RestaurantID: a.RestaurantID, RowID: p.row, Field: p.field,
-					Position: int32(p.position), Locale: n.to, Text: draft, Origin: originDraft}); err != nil { //nolint:gosec // G115: at most 6 prices
+					Position: int32(p.position), Locale: n.to, Text: draft, Origin: originDraft,
+					MadeFrom: pgtype.Text{String: n.from, Valid: true}}); err != nil { //nolint:gosec // G115: at most 6 prices
 					return fmt.Errorf("record a draft: %w", err)
 				}
 				if reopened[p.row] {

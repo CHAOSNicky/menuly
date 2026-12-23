@@ -3152,6 +3152,7 @@ export interface components {
             /**
              * @description Why translating stopped: `provider_rate_limited`, `provider_unavailable`, `provider_refused`,
              *     `provider_not_configured` or `translate_failed`. Translating can be started again.
+             *     `texts_refused`: all was translated but single texts that the provider did not take.
              */
             translation_error: string | null;
             /** Format: uuid */

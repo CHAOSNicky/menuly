@@ -8,8 +8,8 @@ import { useLoad } from "../useLoad";
 import { AddResult, AddToMenu } from "./AddToMenu";
 import type { Onboarding } from "./AddToMenu";
 import { failureKey } from "./codes";
-import { draftOf, editOf, nameOf } from "./draft";
-import type { Draft } from "./draft";
+import { draftOf, editOf, nameOf, over } from "./draft";
+import type { Typed } from "./draft";
 import { importApi } from "./importApi";
 import type { Applied, ImportRow, MenuImport, MenuLocale } from "./importApi";
 import { PageView } from "./PageView";
@@ -48,7 +48,7 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [seq, setSeq] = useState(1);
   // What was typed and is not saved, by row; it outlives a reload.
-  const [typed, setTyped] = useState<Record<string, Draft>>({});
+  const [typed, setTyped] = useState<Record<string, Typed>>({});
   const [problems, setProblems] = useState<Problems>({});
   const [notice, setNotice] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
@@ -64,9 +64,10 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
     data !== null && (data.state === "uploaded" || data.state === "reading" || data.translating);
   useEffect(() => {
     if (!working) return;
-    const timer = setInterval(reload, POLL_MS);
-    return () => clearInterval(timer);
-  }, [working, reload]);
+    // Asked again only after the answer: a slow one would never arrive otherwise.
+    const timer = setTimeout(reload, POLL_MS);
+    return () => clearTimeout(timer);
+  }, [working, reload, state]);
 
   // Changes when a row or the translating does, and the count is asked for again.
   const revision = data
@@ -103,7 +104,7 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
   const total = characters.reduce((sum, [, n]) => sum + n, 0);
   const failed = upload.pages.filter((p) => p.state === "failed");
   const unsaved = upload.rows.some(
-    (r) => typed[r.id] !== undefined && JSON.stringify(typed[r.id]) !== JSON.stringify(draftOf(r)),
+    (r) => JSON.stringify(over(r, typed[r.id])) !== JSON.stringify(draftOf(r)),
   );
 
   function choose(next: ImportRow) {
@@ -124,6 +125,7 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
       errors: Record<string, string> | undefined;
     }>,
     onOk?: () => void,
+    onStale?: () => void,
   ) {
     setNotice(null);
     setProblems({});
@@ -133,9 +135,10 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
       if (result.ok) {
         onOk?.();
         reload();
-      } else if (result.status === 422) {
+      } else if (result.status === 422 && Object.keys(result.errors ?? {}).length > 0) {
         setProblems(result.errors ?? {});
       } else if (result.status === 409) {
+        if (result.code === "version_conflict") onStale?.();
         setNotice(
           result.code === "version_conflict"
             ? "menuImport.conflict"
@@ -155,13 +158,16 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
   }
 
   function decide(target: ImportRow, decision: "accepted" | "rejected") {
-    const edit = editOf(target, typed[target.id] ?? draftOf(target), decision);
+    const mine = typed[target.id];
+    const edit = editOf(target, over(target, mine), decision);
     if ("errors" in edit) {
       setProblems(edit.errors);
       return;
     }
+    // What changed since they began is refused once, so that they look at it first.
+    const body = { ...edit.body, version: mine?.seen ?? target.version };
     void call(
-      () => importApi(client, rid).editRow(mid, target.id, edit.body),
+      () => importApi(client, rid).editRow(mid, target.id, body),
       () => {
         forget(target.id);
         const at = inOrder.findIndex((r) => r.id === target.id);
@@ -169,6 +175,9 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
           (r) => r.review_state === "pending",
         );
         if (next) choose(next);
+      },
+      () => {
+        if (mine) setTyped((old) => ({ ...old, [target.id]: { ...mine, seen: null } }));
       },
     );
   }
@@ -204,12 +213,26 @@ function Check({ rid, mid }: { rid: string; mid: string }) {
       {r.id === chosen && open ? (
         <RowEditor
           row={r}
-          draft={typed[r.id] ?? draftOf(r)}
+          draft={over(r, typed[r.id])}
           ticked={upload.locales}
           sections={sections}
           problems={problems}
           busy={busy}
-          onChange={(draft) => setTyped((old) => ({ ...old, [r.id]: draft }))}
+          onChange={(draft) =>
+            setTyped((old) => {
+              const before = old[r.id];
+              // After a conflict the newest row is what they go on from.
+              const keep = before !== undefined && before.seen !== null;
+              return {
+                ...old,
+                [r.id]: {
+                  base: keep ? before.base : r,
+                  draft,
+                  seen: keep ? before.seen : r.version,
+                },
+              };
+            })
+          }
           onAccept={() => decide(r, "accepted")}
           onReject={() => decide(r, "rejected")}
         />

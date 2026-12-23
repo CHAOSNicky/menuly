@@ -10,6 +10,8 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.files_hint": "JPEG, PNG, WebP அல்லது PDF, ஒவ்வொன்றும் அதிகபட்சம் 25 MB.",
   "menuImport.uploading": "பதிவேற்றப்படுகிறது…",
   "menuImport.checking": "கோப்பு சரிபார்க்கப்படுகிறது…",
+  "menuImport.still_checking":
+    "கோப்பு இன்னும் சரிபார்க்கப்படுகிறது. பெரிய PDF அல்லது பல கோப்புகளுக்குச் சில நிமிடங்கள் ஆகும்.",
   "menuImport.file_ready": "தயார். பக்கங்கள்: {pages}",
   "menuImport.upload_failed": "பதிவேற்றம் தோல்வியடைந்தது. கோப்பை மீண்டும் தேர்ந்தெடுக்கவும்.",
   "menuImport.remove": "நீக்கு",
@@ -20,6 +22,7 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.pages_left": "இன்று மீதமுள்ள பக்கங்கள்: {left}",
   "menuImport.limit":
     "இது இன்று மீதமுள்ள பக்கங்களை விட அதிகம். மெனுவைக் கையால் தட்டச்சு செய்வது இன்னும் முடியும்.",
+  "menuImport.estimate_failed": "பக்கங்களை எண்ண முடியவில்லை.",
   "menuImport.type_by_hand": "மெனுவைக் கையால் தட்டச்சு செய்",
   "menuImport.start": "படிக்கத் தொடங்கு",
   "menuImport.earlier": "முந்தைய மெனு பதிவேற்றங்கள்",
@@ -99,6 +102,8 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.failure.page_missing": "பக்கத்தின் படம் காணவில்லை.",
   "menuImport.failure.read_failed": "படித்தல் தோல்வியடைந்தது.",
   "menuImport.failure.translate_failed": "மொழிபெயர்ப்பு தோல்வியடைந்தது.",
+  "menuImport.failure.texts_refused":
+    "சில உரைகளை மொழிபெயர்க்க முடியவில்லை. அவற்றை நீங்களே தட்டச்சு செய்யுங்கள்.",
   "menuImport.rejected.too_large": "கோப்பு 25 MB-ஐ விடப் பெரியது.",
   "menuImport.rejected.wrong_type": "JPEG, PNG, WebP, PDF கோப்புகள் மட்டுமே படிக்கப்படும்.",
   "menuImport.rejected.too_many_pixels": "புகைப்படம் 50 மெகாபிக்சலை விடப் பெரியது.",
@@ -115,6 +120,7 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.field.entries_count":
     '1 முதல் 6 விலைகள் தரவும், அல்லது "விலை கேட்டறியவும்" என்பதைத் தேர்ந்தெடுக்கவும்.',
   "menuImport.field.category_not_accepted": "முதலில் இந்த உணவின் பிரிவை ஏற்கவும்.",
+  "menuImport.field.category_missing": "இந்த உணவின் பிரிவைத் தேர்ந்தெடுக்கவும்.",
   "menuImport.field.other": "இதைச் சேமிக்க முடியவில்லை.",
   "menuImport.add.title": "மெனுவில் சேர்க்கவும்",
   "menuImport.add.ready": "சேர்க்கப்படும் உணவுகள்: {dishes}.",

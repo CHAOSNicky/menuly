@@ -27,7 +27,8 @@ type fake struct {
 	uploads  []map[string]string
 	sent     []string // the input of each translation
 	answer   func(input string) string
-	fail     int // status of every call, when not 0
+	fail     int   // status of every call, when not 0
+	hiccups  []int // status of the next status and results calls
 }
 
 func newFake(t *testing.T) (*fake, *sarvam.Client) {
@@ -49,6 +50,11 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// An answer that repeats what it was sent, the key included.
 		w.WriteHeader(f.fail)
 		_, _ = io.WriteString(w, `{"error":{"message":"bad `+testKey+` Masala Dosa"}}`)
+		return
+	}
+	if r.Method == http.MethodGet && len(f.hiccups) > 0 {
+		w.WriteHeader(f.hiccups[0])
+		f.hiccups = f.hiccups[1:]
 		return
 	}
 	switch r.URL.Path {
@@ -208,6 +214,23 @@ func TestRawHasNoSignedLink(t *testing.T) {
 	}
 	if !strings.Contains(string(res.Raw), "Masala Dosa") || !strings.Contains(string(res.Raw), "annotations") {
 		t.Error("the raw answer lost its content")
+	}
+}
+
+// A page is paid for and counted when it is sent, so a short failure while
+// waiting asks again for the same job.
+func TestExtractWaitsThroughAShortFailure(t *testing.T) {
+	f, c := newFake(t)
+	f.statuses, f.hiccups = []string{"completed"}, []int{429, 502}
+	if _, err := c.Extract(t.Context(), page()); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.uploads) != 1 {
+		t.Errorf("the page was sent %d times", len(f.uploads))
+	}
+	f.hiccups = []int{404}
+	if _, err := c.Extract(t.Context(), page()); !errors.Is(err, menuimport.ErrRefused) {
+		t.Errorf("a lost job: %v, want ErrRefused", err)
 	}
 }
 

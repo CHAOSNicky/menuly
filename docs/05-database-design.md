@@ -940,6 +940,7 @@ CREATE TABLE menu_import_texts (
   locale        text NOT NULL CHECK (locale IN ('en','kn','hi','ta')),
   text          text NOT NULL,
   origin        text NOT NULL CHECK (origin IN ('printed','ai_draft','human')),
+  made_from     text,                            -- a draft: the locale it was translated from; set for ai_draft only
   confidence    real,                            -- from the provider; low values are highlighted (D-137)
   box           jsonb,                           -- NULL for a printed text: no place on the page, so it is highlighted
   state         text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','accepted')),

@@ -14,6 +14,7 @@
 # WEED_DIR (where the binary is kept), WEED_BIN (an existing binary) and
 # WEED_S3_PORT (default 8333) override the rest.
 set -euo pipefail
+shopt -s inherit_errexit # a wrong checksum also stops $(binary)
 
 version=4.57
 sha256=e20d33496bb982551add00186127794731c61933f49d50e3c37ffbc80853cee9 # linux_amd64.tar.gz

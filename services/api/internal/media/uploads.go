@@ -35,6 +35,10 @@ type ValidateArgs struct {
 // Kind is the River job kind.
 func (ValidateArgs) Kind() string { return ValidateKind }
 
+// InsertOpts limits the attempts: a file that fails every time must not hold
+// up the other jobs.
+func (ValidateArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 3} }
+
 // PurposeMenuSource is a photo or PDF of a printed menu (D-137).
 const PurposeMenuSource = "menu_source"
 
@@ -112,6 +116,11 @@ func (s *Service) now() pgtype.Timestamptz {
 	return pgtype.Timestamptz{Time: t, Valid: true}
 }
 
+// quarantineKey is where the browser puts a file until it is checked.
+func quarantineKey(rid, id uuid.UUID) string {
+	return "media/quarantine/" + rid.String() + "/" + id.String()
+}
+
 // Request signs an upload into quarantine and records it.
 func (s *Service) Request(ctx context.Context, rid, user uuid.UUID, in NewUpload) (uuid.UUID, Upload, error) {
 	in, err := in.check()
@@ -122,7 +131,7 @@ func (s *Service) Request(ctx context.Context, rid, user uuid.UUID, in NewUpload
 		return uuid.Nil, Upload{}, errNoStorage
 	}
 	id := ids.New()
-	key := "media/quarantine/" + rid.String() + "/" + id.String()
+	key := quarantineKey(rid, id)
 	up, err := s.Storage.PresignUpload(ctx, key, in.ContentType, MaxUploadBytes)
 	if err != nil {
 		return uuid.Nil, Upload{}, err

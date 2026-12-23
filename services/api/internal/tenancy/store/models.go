@@ -229,6 +229,7 @@ type MenuImportText struct {
 	Locale       string
 	Text         string
 	Origin       string
+	MadeFrom     pgtype.Text
 	Confidence   pgtype.Float4
 	Box          []byte
 	State        string

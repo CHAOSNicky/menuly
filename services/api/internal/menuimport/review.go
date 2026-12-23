@@ -113,22 +113,26 @@ func openImport(ctx context.Context, q *store.Queries, rid, id uuid.UUID) (store
 
 // change is what an edit does to a row's texts.
 type change struct {
+	stored  map[textKey]bool // what the row had before
+	sent    map[textKey]bool // what the edit names, changed or not
 	texts   map[textKey]Text
 	put     map[textKey]string
 	removed map[textKey]bool
 }
 
 func newChange(texts []Text) change {
-	c := change{texts: map[textKey]Text{}, put: map[textKey]string{}, removed: map[textKey]bool{}}
+	c := change{stored: map[textKey]bool{}, sent: map[textKey]bool{}, texts: map[textKey]Text{}, put: map[textKey]string{}, removed: map[textKey]bool{}}
 	for _, t := range texts {
+		c.stored[t.key()] = true
 		c.texts[t.key()] = t
 	}
 	return c
 }
 
 func (c change) remove(k textKey) {
-	if _, ok := c.texts[k]; ok {
-		delete(c.texts, k)
+	delete(c.texts, k)
+	delete(c.put, k)
+	if c.stored[k] {
 		c.removed[k] = true
 	}
 }
@@ -146,9 +150,13 @@ func (c change) apply(kind string, edits []TextEdit) error {
 		known := e.Field == fieldName && e.Position == 0 ||
 			kind == kindItem && e.Field == fieldDescription && e.Position == 0 ||
 			kind == kindItem && e.Field == fieldPriceLabel && e.Position >= 0 && e.Position < catalog.MaxPriceEntries
-		if !known || !slices.Contains(locales, e.Locale) || !plaintext.Valid(text, maxEditText) {
+		if !known || !slices.Contains(locales, e.Locale) {
 			return badField("texts", "invalid")
 		}
+		if code := textError(text, maxEditText); code != "" {
+			return badField(fieldPlace(e.Field, e.Position, e.Locale), code)
+		}
+		c.sent[k] = true
 		if text == "" {
 			c.remove(k)
 			continue
@@ -163,26 +171,29 @@ func (c change) apply(kind string, edits []TextEdit) error {
 	return nil
 }
 
-// dropStaleDrafts removes the drafts made from a text a person has changed:
-// those made from the English, or the English itself when it was a draft of
-// the changed text (D-111).
-func (c change) dropStaleDrafts() {
-	var edited []textKey
-	for k := range c.put {
-		edited = append(edited, k)
+// fieldPlace names one text in an error.
+func fieldPlace(field string, position int, locale string) string {
+	if field == fieldPriceLabel {
+		return fmt.Sprintf("prices[%d].label.%s", position, locale)
 	}
-	for _, k := range edited {
-		english := textKey{k.field, k.position, "en"}
-		if k.locale != "en" {
-			if t, ok := c.texts[english]; !ok || t.Origin != originDraft {
-				continue
-			}
-			c.remove(english)
-		}
+	return field + "." + locale
+}
+
+// dropStaleDrafts removes the drafts made from a text a person has changed,
+// and the drafts made from those (D-111).
+func (c change) dropStaleDrafts() {
+	var changed []textKey
+	for k := range c.put {
+		changed = append(changed, k)
+	}
+	for len(changed) > 0 {
+		k := changed[0]
+		changed = changed[1:]
 		for _, l := range locales {
-			other := textKey{k.field, k.position, l}
-			if t, ok := c.texts[other]; ok && l != "en" && t.Origin == originDraft {
-				c.remove(other)
+			draft := textKey{k.field, k.position, l}
+			if t, ok := c.texts[draft]; ok && t.Origin == originDraft && t.madeFrom == k.locale {
+				c.remove(draft)
+				changed = append(changed, draft)
 			}
 		}
 	}
@@ -245,18 +256,16 @@ func edit(rows []Row, row Row, e RowEdit) (Row, change, error) {
 	if e.PriceMode != nil {
 		row.PriceMode = e.PriceMode
 	}
+	recount := e.Prices != nil && len(*e.Prices) != len(row.Prices)
 	if e.Prices != nil {
-		recount := len(*e.Prices) != len(row.Prices)
 		row.Prices = *e.Prices
-		// A label belongs to the price at its place: a standard one needs no
-		// text, and when prices are added or removed the labels are typed anew.
-		for k := range c.texts {
-			if _, typed := c.put[k]; k.field != fieldPriceLabel || (typed && k.position < len(row.Prices)) {
-				continue
-			}
-			if recount || row.Prices[k.position].LabelCode != "" {
-				c.remove(k)
-			}
+	}
+	// A label belongs to the price at its place: a standard one needs no text,
+	// and when prices are added or removed only the labels sent with them stay.
+	for k := range c.texts {
+		if k.field == fieldPriceLabel &&
+			(k.position >= len(row.Prices) || row.Prices[k.position].LabelCode != "" || (recount && !c.sent[k])) {
+			c.remove(k)
 		}
 	}
 	c.dropStaleDrafts()
@@ -280,7 +289,7 @@ func byPlace(texts []Text) map[textKey]map[string]Text {
 	return out
 }
 
-func englishError(s string, limit int) string {
+func textError(s string, limit int) string {
 	switch {
 	case utf8.RuneCountInString(s) > limit:
 		return "too_long"
@@ -310,8 +319,8 @@ func acceptable(rows []Row, row Row) error {
 		subject, nameLimit = translation.SubjectCategory, catalog.MaxCategoryChars
 	}
 	source := translation.Text{Name: names["en"].Text, Description: descriptions["en"].Text}
-	add("name.en", englishError(source.Name, nameLimit))
-	add("description.en", englishError(source.Description, content.MaxDescriptionChars))
+	add("name.en", textError(source.Name, nameLimit))
+	add("description.en", textError(source.Description, content.MaxDescriptionChars))
 	// translated checks a text in another language, also before there is English.
 	translated := func(subject string, src, t translation.Text, locale string, rename func(string) string) error {
 		src.Description = max(src.Description, "-")
@@ -345,7 +354,7 @@ func acceptable(rows []Row, row Row) error {
 				if entries[i].LabelCustom == "" && p.LabelCode == "" {
 					entries[i].LabelCustom = firstRunes(t.Text, catalog.MaxLabelChars)
 				}
-				place := fmt.Sprintf("prices[%d].label.%s", i, locale)
+				place := fieldPlace(fieldPriceLabel, i, locale)
 				if err := translated(translation.SubjectLabel, translation.Text{Name: labels["en"].Text},
 					translation.Text{Name: t.Text}, locale, func(string) string { return place }); err != nil {
 					return err

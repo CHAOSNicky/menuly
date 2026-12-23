@@ -257,7 +257,7 @@ func (q *Queries) ImportRows(ctx context.Context, arg ImportRowsParams) ([]Impor
 }
 
 const importTexts = `-- name: ImportTexts :many
-SELECT t.row_id, t.field, t.position, t.locale, t.text, t.origin, t.confidence, t.box, t.state
+SELECT t.row_id, t.field, t.position, t.locale, t.text, t.origin, t.made_from, t.confidence, t.box, t.state
 FROM menu_import_texts t
 JOIN menu_import_rows r ON r.restaurant_id = t.restaurant_id AND r.id = t.row_id
 WHERE t.restaurant_id = $1 AND r.import_id = $2
@@ -276,6 +276,7 @@ type ImportTextsRow struct {
 	Locale     string
 	Text       string
 	Origin     string
+	MadeFrom   pgtype.Text
 	Confidence pgtype.Float4
 	Box        []byte
 	State      string
@@ -297,6 +298,7 @@ func (q *Queries) ImportTexts(ctx context.Context, arg ImportTextsParams) ([]Imp
 			&i.Locale,
 			&i.Text,
 			&i.Origin,
+			&i.MadeFrom,
 			&i.Confidence,
 			&i.Box,
 			&i.State,
@@ -460,8 +462,8 @@ func (q *Queries) InsertSource(ctx context.Context, arg InsertSourceParams) erro
 }
 
 const insertText = `-- name: InsertText :exec
-INSERT INTO menu_import_texts (restaurant_id, row_id, field, position, locale, text, origin, confidence, box)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO menu_import_texts (restaurant_id, row_id, field, position, locale, text, origin, made_from, confidence, box)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (row_id, field, position, locale) DO NOTHING
 `
 
@@ -473,6 +475,7 @@ type InsertTextParams struct {
 	Locale       string
 	Text         string
 	Origin       string
+	MadeFrom     pgtype.Text
 	Confidence   pgtype.Float4
 	Box          []byte
 }
@@ -486,6 +489,7 @@ func (q *Queries) InsertText(ctx context.Context, arg InsertTextParams) error {
 		arg.Locale,
 		arg.Text,
 		arg.Origin,
+		arg.MadeFrom,
 		arg.Confidence,
 		arg.Box,
 	)
@@ -635,7 +639,7 @@ const putText = `-- name: PutText :exec
 INSERT INTO menu_import_texts (restaurant_id, row_id, field, position, locale, text, origin)
 VALUES ($1, $2, $3, $4, $5, $6, 'human')
 ON CONFLICT (row_id, field, position, locale)
-DO UPDATE SET text = excluded.text, origin = 'human', confidence = NULL, state = 'pending'
+DO UPDATE SET text = excluded.text, origin = 'human', made_from = NULL, confidence = NULL, state = 'pending'
 `
 
 type PutTextParams struct {

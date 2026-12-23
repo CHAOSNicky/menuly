@@ -28,6 +28,8 @@ type translator struct {
 	mu    sync.Mutex
 	calls []string // "from>to text"
 	err   error
+	// refuse is a text the provider takes in no call.
+	refuse string
 	// during runs while a call is on its way.
 	during func()
 }
@@ -44,6 +46,9 @@ func (f *translator) Translate(_ context.Context, from, to string, texts []strin
 	}
 	if f.err != nil {
 		return nil, f.err
+	}
+	if f.refuse != "" && slices.Contains(texts, f.refuse) {
+		return nil, menuimport.ErrRefused
 	}
 	out := make([]string, len(texts))
 	for i, t := range texts {
@@ -162,7 +167,23 @@ func (c *check) workTranslate(attempt int) error {
 	defer cancel()
 	return c.worker.Work(ctx, &river.Job[menuimport.TranslateArgs]{
 		JobRow: &rivertype.JobRow{Attempt: attempt, MaxAttempts: menuimport.MaxAttempts},
-		Args:   menuimport.TranslateArgs{RestaurantID: restA, ImportID: c.id}})
+		Args:   c.nextTranslate()})
+}
+
+// nextTranslate is the job enqueued last.
+func (c *check) nextTranslate() menuimport.TranslateArgs {
+	c.t.Helper()
+	var raw []byte
+	var args menuimport.TranslateArgs
+	err := c.d.Admin.QueryRow(context.Background(), `SELECT args FROM river.river_job WHERE kind = $1 ORDER BY id DESC LIMIT 1`,
+		menuimport.TranslateKind).Scan(&raw)
+	if err == nil {
+		err = json.Unmarshal(raw, &args)
+	}
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return args
 }
 
 // run runs the translating job until it has nothing left.
@@ -380,6 +401,78 @@ func TestAcceptRefusesUnlabelledPrices(t *testing.T) {
 		http.StatusOK, "")
 }
 
+func label(position int, text string) map[string]any {
+	return map[string]any{"field": "price_label", "position": position, "locale": "en", "text": text}
+}
+
+func (r row) labels() []string {
+	var out []string
+	for _, x := range r.Texts {
+		if x.Field == "price_label" {
+			out = append(out, x.Text)
+		}
+	}
+	return out
+}
+
+// A label whose price is gone is dropped with it.
+func TestLabelWithoutItsPriceIsDropped(t *testing.T) {
+	c := newCheck(t, []string{"en"}, dish("", map[string]string{"en": "Fish"}))
+	c.accept(c.named("Dosa").ID)
+	id := c.named("Fish").ID
+	expect(t, "on request", c.patch(id, map[string]any{"review_state": "accepted", "price_mode": "on_request",
+		"prices": []map[string]any{}, "texts": []map[string]any{label(0, "Whole")}}), http.StatusOK, "")
+	if got := c.named("Fish").labels(); len(got) != 0 {
+		t.Errorf("labels %v", got)
+	}
+}
+
+func TestSentLabelsStayWhenThePricesChange(t *testing.T) {
+	c := newCheck(t, []string{"en"}, dish("Plain 100 / Family 180", map[string]string{"en": "Meals"}))
+	c.accept(c.named("Dosa").ID)
+	id := c.named("Meals").ID
+	if got := c.named("Meals").labels(); !slices.Equal(got, []string{"Plain", "Family"}) {
+		t.Fatalf("read labels %v", got)
+	}
+	expect(t, "add a price", c.patch(id, map[string]any{"review_state": "accepted", "price_mode": "listed",
+		"prices": []map[string]any{{"amount_paise": 10000}, {"amount_paise": 18000}, {"amount_paise": 25000}},
+		"texts":  []map[string]any{label(0, "Plain"), label(1, "Family"), label(2, "Party")}}), http.StatusOK, "")
+	expect(t, "remove two", c.patch(id, map[string]any{"review_state": "accepted", "price_mode": "listed",
+		"prices": []map[string]any{{"amount_paise": 10000}}, "texts": []map[string]any{label(0, "Plain")}}), http.StatusOK, "")
+	if got := c.named("Meals").labels(); !slices.Equal(got, []string{"Plain"}) {
+		t.Errorf("labels %v", got)
+	}
+}
+
+func TestStandardLabelReplacesATypedOne(t *testing.T) {
+	c := newCheck(t, []string{"en"}, dish("Plain 100", map[string]string{"en": "Meals"}))
+	c.accept(c.named("Dosa").ID)
+	expect(t, "accept", c.patch(c.named("Meals").ID, map[string]any{"review_state": "accepted", "price_mode": "listed",
+		"prices": []map[string]any{{"label_code": "half", "amount_paise": 10000}},
+		"texts":  []map[string]any{label(0, "Halff")}}), http.StatusOK, "")
+	if got := c.named("Meals").labels(); len(got) != 0 {
+		t.Errorf("labels %v", got)
+	}
+}
+
+func TestRefusedTextNamesItsField(t *testing.T) {
+	c := newCheck(t, []string{"en"}, dish("40", map[string]string{"en": "Idli"}))
+	id := c.named("Idli").ID
+	for field, e := range map[string]map[string]any{
+		"description.en":     {"field": "description", "locale": "en", "text": "Soft\nwhite"},
+		"name.kn":            {"field": "name", "locale": "kn", "text": strings.Repeat("a", 1001)},
+		"prices[0].label.en": label(0, "a\nb"),
+	} {
+		want := "invalid"
+		if field == "name.kn" {
+			want = "too_long"
+		}
+		if code := fieldError(t, c.patch(id, map[string]any{"texts": []map[string]any{e}}), field); code != want {
+			t.Errorf("%s: %q, want %q", field, code, want)
+		}
+	}
+}
+
 func TestAcceptRefusesLongName(t *testing.T) {
 	c := newCheck(t, []string{"en", "kn"}, dish("40", map[string]string{"en": strings.Repeat("a", 101), "kn": "Idli ಇಡ್ಲಿ"}))
 	c.accept(c.named("Dosa").ID)
@@ -464,6 +557,35 @@ func TestEditedEnglishDropsOldDrafts(t *testing.T) {
 	}
 }
 
+// Only the drafts made from the changed text go: correcting a translation
+// keeps the checked English it was made from.
+func TestCorrectedTranslationKeepsItsEnglish(t *testing.T) {
+	c := newCheck(t, []string{"en", "kn"}, dish("40", map[string]string{"hi": "इडली"}))
+	for range 2 { // English from Hindi, then Kannada from English
+		c.acceptAll()
+		c.translate()
+	}
+	c.accept(c.named("Dosa").ID)
+	id := c.named("इडली").ID
+	name := func(locale, text string) map[string]any {
+		return map[string]any{"review_state": "accepted", "texts": []map[string]any{{"field": "name", "locale": locale, "text": text}}}
+	}
+	for _, text := range []string{"ಇಡ್ಲಿ", "ಇಡ್ಡಲಿ"} { // corrected twice
+		expect(t, "correct the Kannada", c.patch(id, name("kn", text)), http.StatusOK, "")
+		if english, _ := c.named("इडली").text("name", "en"); english != "en:इडली" {
+			t.Fatalf("English %q after %q", english, text)
+		}
+	}
+	expect(t, "correct the Hindi", c.patch(id, name("hi", "इडलि")), http.StatusOK, "")
+	r := c.named("इडलि")
+	if english, _ := r.text("name", "en"); english != "" {
+		t.Errorf("English %q of the old Hindi", english)
+	}
+	if kannada, _ := r.text("name", "kn"); kannada != "ಇಡ್ಡಲಿ" {
+		t.Errorf("typed Kannada %q", kannada)
+	}
+}
+
 func TestAddMissedDishAndRowReviewed(t *testing.T) {
 	c := newCheck(t, []string{"en"}, dish("40", map[string]string{"en": "Idli"}))
 	category := c.named("Dosa")
@@ -534,6 +656,30 @@ func TestTranslatingFails(t *testing.T) {
 	}
 }
 
+// One text the provider does not take holds up no other.
+func TestRefusedTextIsLeftOut(t *testing.T) {
+	c := newCheck(t, []string{"en", "kn"}, dish("40", map[string]string{"en": "Idli"}), dish("30", map[string]string{"en": "Vada"}),
+		dish("50", map[string]string{"en": "Poori"}))
+	c.acceptAll()
+	c.translator.refuse = "Vada"
+	c.translate()
+	for _, name := range []string{"Dosa", "Idli", "Poori"} {
+		if text, _ := c.named(name).text("name", "kn"); text != "kn:"+name {
+			t.Errorf("%s: %q", name, text)
+		}
+	}
+	if text, _ := c.named("Vada").text("name", "kn"); text != "" {
+		t.Errorf("refused text %q", text)
+	}
+	var d struct {
+		Error string `json:"translation_error"`
+	}
+	unmarshal(t, c.send(c.admin, http.MethodGet, path(restA, "/", c.id.String()), nil), &d)
+	if d.Error != "texts_refused" {
+		t.Errorf("error %q", d.Error)
+	}
+}
+
 func TestChecksOfOtherRestaurantNotFound(t *testing.T) {
 	c := newCheck(t, []string{"en"}, dish("40", map[string]string{"en": "Idli"}))
 	id := c.named("Idli").ID
@@ -551,6 +697,34 @@ func TestChecksOfOtherRestaurantNotFound(t *testing.T) {
 	expect(t, "discard", c.send(c.admin, http.MethodPost, mine+"/discard", nil), http.StatusOK, "")
 	expect(t, "changed after discard", c.patch(id, map[string]any{"review_state": "rejected"}), http.StatusConflict, "import_closed")
 	expect(t, "translated after discard", c.send(c.admin, http.MethodPost, mine+"/translate", nil), http.StatusConflict, "import_closed")
+}
+
+// Every route of an import needs restaurants.draft.edit.
+func TestImportRoutesNeedDraftEdit(t *testing.T) {
+	c := newCheck(t, []string{"en"}, dish("40", map[string]string{"en": "Idli"}))
+	mine := path(restA, "/", c.id.String())
+	// A photographer sees no restaurant without a shoot there.
+	for role, status := range map[string]int{"support": http.StatusForbidden, "photographer": http.StatusNotFound} {
+		user := c.internalUser(role)
+		for _, r := range []struct {
+			method, path string
+			body         any
+		}{
+			{http.MethodGet, path(restA), nil},
+			{http.MethodPost, path(restA), map[string]any{"asset_ids": []string{uuid.NewString()}, "locales": []string{"en"}}},
+			{http.MethodGet, path(restA, "/estimate?asset_ids=", uuid.NewString()), nil},
+			{http.MethodGet, mine, nil},
+			{http.MethodPost, mine + "/retry", nil},
+			{http.MethodPost, mine + "/discard", nil},
+			{http.MethodPost, mine + "/rows", map[string]any{"kind": "category"}},
+			{http.MethodPatch, mine + "/rows/" + c.named("Idli").ID, map[string]any{"version": 1, "review_state": "rejected"}},
+			{http.MethodGet, mine + "/translation-estimate", nil},
+			{http.MethodPost, mine + "/translate", nil},
+			{http.MethodPost, mine + "/apply", nil},
+		} {
+			expect(t, role+" "+r.method+" "+r.path, c.send(user, r.method, r.path, r.body), status, "")
+		}
+	}
 }
 
 func TestEditWhileTranslating(t *testing.T) {

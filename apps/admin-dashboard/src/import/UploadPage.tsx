@@ -13,7 +13,9 @@ import "./import.css";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
 const CHECK_MS = 1500;
-const CHECKS = 80;
+// After this many the page says that it takes longer.
+const CHECKS = 40;
+const MAX_FILES = 30;
 
 type FileRow = {
   key: number;
@@ -54,6 +56,7 @@ function Upload({ rid }: { rid: string }) {
   const [busy, setBusy] = useState(false);
   const nextKey = useRef(0);
   const alive = useRef(true);
+  const removed = useRef(new Set<number>());
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -100,9 +103,14 @@ function Upload({ rid }: { rid: string }) {
     if (!(await sendFile(url, fields, file))) return fail("menuImport.upload_failed");
     if (!(await api.completeUpload(asset)).ok) return fail("menuImport.upload_failed");
     update(key, { status: "checking" });
-    for (let i = 0; i < CHECKS && alive.current; i++) {
-      const answer = await api.upload(asset);
-      if (answer.data?.state === "valid") {
+    // The server gives every upload a result; it may wait for other files first.
+    for (let i = 0; alive.current && !removed.current.has(key); i++) {
+      // A lost answer is asked for again; a refused one is not.
+      const answer = await api.upload(asset).catch(() => null);
+      if (answer && !answer.ok && answer.status < 500 && answer.status !== 429) {
+        return fail("menuImport.upload_failed");
+      }
+      if (answer?.data?.state === "valid") {
         return update(key, {
           status: "ready",
           asset,
@@ -110,12 +118,12 @@ function Upload({ rid }: { rid: string }) {
           vars: { pages: String(answer.data.page_count ?? 1) },
         });
       }
-      if (answer.data?.state === "rejected") {
+      if (answer?.data?.state === "rejected") {
         return fail(rejectionKey(answer.data.rejection_reason ?? ""));
       }
+      if (i === CHECKS) update(key, { message: "menuImport.still_checking" });
       await new Promise((resolve) => setTimeout(resolve, CHECK_MS));
     }
-    fail("menuImport.upload_failed");
   }
 
   function add(list: FileList | null) {
@@ -133,20 +141,29 @@ function Upload({ rid }: { rid: string }) {
   const asked = assets.join();
   // An answer counts only for the files it was asked for.
   const estimate = counted?.asked === asked ? counted.value : null;
-  const over = refused === asked || (estimate !== null && estimate.pages > estimate.pages_left);
+  const tooMany = assets.length > MAX_FILES;
+  const over =
+    tooMany || refused === asked || (estimate !== null && estimate.pages > estimate.pages_left);
+  // The files whose pages could not be counted.
+  const [uncounted, setUncounted] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (asked === "") return;
+    if (asked === "" || tooMany) return;
     let current = true;
+    const failed = () => {
+      if (current) setUncounted(asked);
+    };
     importApi(client, rid)
       .estimate(asked.split(","))
       .then((r) => {
-        if (current && r.ok && r.data) setCounted({ asked, value: r.data });
+        if (!r.ok || !r.data) return failed();
+        if (current) setCounted({ asked, value: r.data });
       })
-      .catch(() => undefined);
+      .catch(failed);
     return () => {
       current = false;
     };
-  }, [client, rid, asked]);
+  }, [client, rid, asked, tooMany, attempt]);
 
   async function start() {
     setBusy(true);
@@ -203,7 +220,10 @@ function Upload({ rid }: { rid: string }) {
             </span>
             <button
               type="button"
-              onClick={() => setFiles((old) => old.filter((x) => x.key !== f.key))}
+              onClick={() => {
+                removed.current.add(f.key);
+                setFiles((old) => old.filter((x) => x.key !== f.key));
+              }}
             >
               {t("menuImport.remove")}
             </button>
@@ -236,6 +256,15 @@ function Upload({ rid }: { rid: string }) {
           </p>
           <p>{t("menuImport.pages_left", { left: String(estimate.pages_left) })}</p>
         </>
+      ) : null}
+      {asked !== "" && uncounted === asked && !estimate && !tooMany ? (
+        <LoadError
+          message="menuImport.estimate_failed"
+          onRetry={() => {
+            setUncounted(null);
+            setAttempt((n) => n + 1);
+          }}
+        />
       ) : null}
       {over ? (
         <p role="alert" className="auth-error">

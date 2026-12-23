@@ -305,6 +305,15 @@ func TestIncompleteTranslationNotAddedAfterOnboarding(t *testing.T) {
 	}
 }
 
+// A description without its name in that language is not lost without a word.
+func TestDescriptionWithoutItsNameIsCounted(t *testing.T) {
+	c := newCheck(t, []string{"en", "kn"}, dish("40", idli(map[string]string{"description.kn": "ಮೃದು"})))
+	c.acceptAll()
+	if got := c.mustApply(); got.Translations != 0 || got.TranslationsNotAdded != 1 {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestExistingDishNotReplaced(t *testing.T) {
 	c := newCheck(t, []string{"en"}, dish("40", map[string]string{"en": "Masala Dosa"}))
 	c.existing(restA, "Masala Dosa")

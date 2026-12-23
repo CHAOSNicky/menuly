@@ -53,12 +53,30 @@ type checked struct {
 
 func (c checked) megapixels() float64 { return float64(c.width) * float64(c.height) / 1e6 }
 
-// Work checks one upload.
+// Work checks one upload. A file whose check ran out of time, or failed at the
+// last attempt, is refused, so the upload always gets a result.
 func (w *ValidateWorker) Work(ctx context.Context, job *river.Job[ValidateArgs]) error {
 	a := job.Args
 	if a.RestaurantID == uuid.Nil || a.AssetID == uuid.Nil {
 		return river.JobCancel(jobs.Coded("invalid_args", errors.New("restaurant_id or asset_id is missing")))
 	}
+	err := w.check(ctx, a)
+	late := errors.Is(ctx.Err(), context.DeadlineExceeded)
+	if err == nil || (!late && job.Attempt < job.MaxAttempts) {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	if w.Storage == nil {
+		return err
+	}
+	if rejectErr := w.reject(ctx, a, checked{}, errUnreadable); rejectErr != nil {
+		return errors.Join(err, rejectErr)
+	}
+	return river.JobCancel(err)
+}
+
+func (w *ValidateWorker) check(ctx context.Context, a ValidateArgs) error {
 	if w.Storage == nil {
 		return jobs.Coded("no_storage", errNoStorage)
 	}
@@ -203,6 +221,7 @@ func (w *ValidateWorker) reject(ctx context.Context, a ValidateArgs, found check
 	if n == 0 {
 		return nil
 	}
+	w.remove(ctx, a, quarantineKey(a.RestaurantID, a.AssetID))
 	for _, p := range found.pages {
 		w.remove(ctx, a, p.key)
 	}

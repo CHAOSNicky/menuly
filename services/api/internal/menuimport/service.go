@@ -296,6 +296,7 @@ type Text struct {
 	Box        *[4]float64 `json:"box"`
 	State      string      `json:"state"`
 	Doubtful   bool        `json:"doubtful"`
+	madeFrom   string      // of a draft: the language it was translated from
 }
 
 // Row is a section or a dish for a person to check.
@@ -420,7 +421,7 @@ func readRows(ctx context.Context, q *store.Queries, rid, id uuid.UUID) ([]Row, 
 	}
 	byRow := map[uuid.UUID][]Text{}
 	for _, t := range texts {
-		x := Text{Field: t.Field, Position: int(t.Position), Locale: t.Locale, Text: t.Text, Origin: t.Origin,
+		x := Text{Field: t.Field, Position: int(t.Position), Locale: t.Locale, Text: t.Text, Origin: t.Origin, madeFrom: t.MadeFrom.String,
 			Confidence: optional(t.Confidence.Valid, float64(t.Confidence.Float32)), State: t.State}
 		if err := unmarshalIf(t.Box, &x.Box); err != nil {
 			return nil, err

@@ -10,6 +10,7 @@ const FAILURES = [
   "page_missing",
   "read_failed",
   "translate_failed",
+  "texts_refused",
 ] as const;
 
 const REJECTIONS = [
@@ -35,6 +36,7 @@ const FIELDS: Record<string, MessageKey> = {
   label_duplicate: "menuImport.field.label_duplicate",
   amount_invalid: "menuImport.field.amount_invalid",
   entries_count: "menuImport.field.entries_count",
+  category_missing: "menuImport.field.category_missing",
   category_not_accepted: "menuImport.field.category_not_accepted",
 };
 
