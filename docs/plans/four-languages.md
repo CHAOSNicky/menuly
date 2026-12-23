@@ -3,12 +3,12 @@
 ## Now
 
 - **Done:** the founder approved the plan and answered the invitation question (2026-12-23). Nothing is built.
-- **In progress:** Build phase; Tasks 1 to 4 done, Task 5 is next.
+- **In progress:** Build phase; Tasks 1 to 5 done, Task 6 is next.
 - **Questions for the founder:** none. An invitation email uses the language the inviter picks (option A).
 - **Merge order (founder, 2026-12-23):** the AI menu reader changes the same text files and merges first. Merge `main` into this branch after that merge and **before** the build-phase end checks (Task 9). Never open or merge this task's pull request before it.
 - **Traps:** our migration is 00025; 00020 to 00024 belong to the AI menu reader (doc 06 §1.1). `rowsWithoutCapability` quotes the language row of doc 04 §6.2 word for word. The style hash of the error pages is in `infra/instance/Caddyfile`: leave the `<style>` block as it is.
 - **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** Task 5 on Sonnet 5.6, `medium`.
+- **Next action:** Task 6 on Sonnet 5.6, `high`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -116,10 +116,10 @@ One task, because the API type and the screens' type must widen together or the 
 **Files:** `services/api/internal/notify/`: replace `invitation`, `password_reset`, `changes_requested`, `translation_changes_requested` `.txt` by `<name>.<locale>.txt` (16 files); delete `review_requested.txt`; `templates.go`, `authemail_job.go`, `review_job.go`, `queries.sql` (add `u.ui_locale` to `AuthEmailToken`, `ChangesRequestedEmailTarget`, `TranslationChangesEmailTarget`); regenerated store; tests.
 **Produces:** `Compose(name, locale, to, link string)`, `ComposeReview(name, locale, to, link, restaurantName string, count int)`; every template exists in the four languages and goes through `emailLocale`.
 
-- [ ] Tests first: `TestEveryTemplateInFourLanguages` replaces `TestEmailsAreEnglishOnly` (each template and language: the link once, no `{` or `}`, four different texts, the script of the language in subject and body, `fr` gives English); `TestAuthEmailInTheUsersLanguage` replaces `TestAuthEmailIsEnglishWhateverTheUILocale` (a reset for a `ta` user is the Tamil template); the same for the two changes-requested jobs with a `hi` reader; `TestOldReviewEmailJobIsDropped`; counts 1 and 3 read correctly in each language; `email.sent` keeps `password_reset`.
-- [ ] Nothing sends `review_requested` since Roles and one Save (doc 06 §1.1 asks for its removal): remove the template, `ReviewSent` and its use in tests. The worker of `notify.review_email` stays for one release and ends an old queued job without sending.
-- [ ] `languageNames` becomes the name of each menu language in each email language.
-- [ ] The English texts do not change. Remove "English only (D-103)" from comments, `sender.go` and `e2e/journeys/restaurant-invitation.spec.ts`; update the email rows of doc 03 §9.
+- [x] Tests first: `TestEveryTemplateInFourLanguages` replaces `TestEmailsAreEnglishOnly` (each template and language: the link once, no `{` or `}`, four different texts, the script of the language in subject and body, `fr` gives English); `TestAuthEmailInTheUsersLanguage` replaces `TestAuthEmailIsEnglishWhateverTheUILocale` (a reset for a `ta` user is the Tamil template); the same for the two changes-requested jobs with a `hi` reader; `TestOldReviewEmailJobIsDropped`; counts 1 and 3 read correctly in each language; `email.sent` keeps `password_reset`.
+- [x] Nothing sends `review_requested` since Roles and one Save (doc 06 §1.1 asks for its removal): remove the template, `ReviewSent` and its use in tests. The worker of `notify.review_email` stays for one release and ends an old queued job without sending.
+- [x] `languageNames` becomes the name of each menu language in each email language.
+- [x] The English texts do not change. Remove "English only (D-103)" from comments, `sender.go` and `e2e/journeys/restaurant-invitation.spec.ts`; update the email rows of doc 03 §9.
 
 ### Task 6: The language of an invitation
 

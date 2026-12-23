@@ -14,7 +14,7 @@ import (
 
 const authEmailToken = `-- name: AuthEmailToken :one
 SELECT t.id, t.user_id, t.purpose, t.expires_at, t.used_at, t.sent_at,
-       u.email, u.kind, u.status
+       u.email, u.kind, u.status, u.ui_locale
 FROM auth_tokens t
 JOIN users u ON u.id = t.user_id
 WHERE t.id = $1
@@ -31,6 +31,7 @@ type AuthEmailTokenRow struct {
 	Email     string
 	Kind      string
 	Status    string
+	UiLocale  string
 }
 
 // The token of an auth email with its user, locked until the transaction
@@ -48,12 +49,13 @@ func (q *Queries) AuthEmailToken(ctx context.Context, id uuid.UUID) (AuthEmailTo
 		&i.Email,
 		&i.Kind,
 		&i.Status,
+		&i.UiLocale,
 	)
 	return i, err
 }
 
 const changesRequestedEmailTarget = `-- name: ChangesRequestedEmailTarget :one
-SELECT v.state, v.item_id, r.display_name, u.email, u.kind, u.status,
+SELECT v.state, v.item_id, r.display_name, u.email, u.kind, u.status, u.ui_locale,
        EXISTS (
          SELECT 1 FROM restaurant_memberships m
          JOIN member_capabilities rc ON rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
@@ -94,6 +96,7 @@ type ChangesRequestedEmailTargetRow struct {
 	Email       string
 	Kind        string
 	Status      string
+	UiLocale    string
 	Member      bool
 	CanEdit     bool
 }
@@ -122,6 +125,7 @@ func (q *Queries) ChangesRequestedEmailTarget(ctx context.Context, arg ChangesRe
 		&i.Email,
 		&i.Kind,
 		&i.Status,
+		&i.UiLocale,
 		&i.Member,
 		&i.CanEdit,
 	)
@@ -336,7 +340,7 @@ func (q *Queries) TeamChangesEmailTarget(ctx context.Context, restaurantID uuid.
 }
 
 const translationChangesEmailTarget = `-- name: TranslationChangesEmailTarget :one
-SELECT rr.locale, r.display_name, u.email, u.kind, u.status,
+SELECT rr.locale, r.display_name, u.email, u.kind, u.status, u.ui_locale,
        (EXISTS (
           SELECT 1 FROM internal_role_assignments ira
           JOIN role_capabilities rc ON rc.role_id = ira.role_id
@@ -375,6 +379,7 @@ type TranslationChangesEmailTargetRow struct {
 	Email       string
 	Kind        string
 	Status      string
+	UiLocale    string
 	Reviewer    bool
 	Waiting     int32
 }
@@ -401,6 +406,7 @@ func (q *Queries) TranslationChangesEmailTarget(ctx context.Context, arg Transla
 		&i.Email,
 		&i.Kind,
 		&i.Status,
+		&i.UiLocale,
 		&i.Reviewer,
 		&i.Waiting,
 	)

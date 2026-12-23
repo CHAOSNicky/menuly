@@ -8,8 +8,8 @@ import { expectHome, fillLogin } from "../lib/ui";
 
 const INVITEE = "e2e-invitee@example.test";
 
-// The Owner invites a Staff user (by API: T6 builds the screen). The English
-// email carries the link with the token in the fragment; no second factor is
+// The Owner invites a Staff user (by API: T6 builds the screen). The email
+// carries the link with the token in the fragment; no second factor is
 // asked of a restaurant user (D-36).
 test("restaurant-invitation", async ({ page }) => {
   const owner = await OwnerApi.login(USERS.owner);
@@ -22,7 +22,7 @@ test("restaurant-invitation", async ({ page }) => {
   const mail = await waitForMail(INVITEE);
   expect(mail.subject).toBeTruthy();
   expect(mail.text).toContain("You are invited to a Menuly dashboard");
-  expect(mail.text).not.toMatch(/[ಀ-೿]/); // English only (D-103)
+  expect(mail.text).not.toMatch(/[ಀ-೿]/); // no language picked: English
   const link = tokenLink(mail.text, "invite");
   expect(link.startsWith(`${APP_ORIGIN}/invite#token=`)).toBe(true);
 

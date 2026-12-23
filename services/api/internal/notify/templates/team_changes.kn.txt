@@ -1,8 +1,8 @@
-Menuly: {{.RestaurantName}} ನಲ್ಲಿ ಬದಲಾವಣೆಗಳು
+Menuly: ನಿಮ್ಮ ರೆಸ್ಟೋರೆಂಟ್‌ನಲ್ಲಿ ಬದಲಾವಣೆಗಳು ({{.RestaurantName}})
 
 ನಮಸ್ಕಾರ,
 
-Menuly ತಂಡವು {{.RestaurantName}} ಗಾಗಿ ಇವನ್ನು ಬದಲಾಯಿಸಿದೆ:
+ರೆಸ್ಟೋರೆಂಟ್: {{.RestaurantName}}. Menuly ತಂಡವು ಇವನ್ನು ಬದಲಾಯಿಸಿದೆ:
 {{range .Changes}}
 - {{if .Name}}{{.Name}}: {{if eq .Kind "text"}}ಪಠ್ಯ ಬದಲಾಗಿದೆ{{else if eq .Kind "price"}}ಬೆಲೆ ಬದಲಾಗಿದೆ{{else if eq .Kind "availability"}}ಲಭ್ಯತೆ ಬದಲಾಗಿದೆ{{else if eq .Kind "structure"}}ಸೇರಿಸಲಾಗಿದೆ, ಸರಿಸಲಾಗಿದೆ ಅಥವಾ ತೆಗೆಯಲಾಗಿದೆ{{else if eq .Kind "visibility"}}ತೋರಿಸಲಾಗಿದೆ ಅಥವಾ ಮರೆಮಾಡಲಾಗಿದೆ{{else if eq .Kind "settings"}}ಸೆಟ್ಟಿಂಗ್‌ಗಳು ಬದಲಾಗಿವೆ{{else if eq .Kind "translation"}}ಅನುವಾದ ಬದಲಾಗಿದೆ{{else if eq .Kind "languages"}}ಭಾಷೆಗಳು ಬದಲಾಗಿವೆ{{else if eq .Kind "dietary"}}ಆಹಾರ ಮತ್ತು ಅಲರ್ಜಿ ವಿವರಗಳನ್ನು ದೃಢೀಕರಿಸಲಾಗಿದೆ{{end}}{{else}}{{if eq .Kind "text"}}ಮೆನು ಪಠ್ಯ ಬದಲಾಗಿದೆ{{else if eq .Kind "price"}}ಬೆಲೆಗಳು ಬದಲಾಗಿವೆ{{else if eq .Kind "availability"}}ಲಭ್ಯತೆ ಬದಲಾಗಿದೆ{{else if eq .Kind "structure"}}ಮೆನುವಿನ ಕ್ರಮ ಬದಲಾಗಿದೆ{{else if eq .Kind "visibility"}}ಕೆಲವನ್ನು ತೋರಿಸಲಾಗಿದೆ ಅಥವಾ ಮರೆಮಾಡಲಾಗಿದೆ{{else if eq .Kind "settings"}}ಮೆನು ಸೆಟ್ಟಿಂಗ್‌ಗಳು ಬದಲಾಗಿವೆ{{else if eq .Kind "translation"}}ಒಂದು ಅನುವಾದ ಬದಲಾಗಿದೆ{{else if eq .Kind "languages"}}ಮೆನು ಭಾಷೆಗಳು ಬದಲಾಗಿವೆ{{else if eq .Kind "dietary"}}ಆಹಾರ ಮತ್ತು ಅಲರ್ಜಿ ವಿವರಗಳನ್ನು ದೃಢೀಕರಿಸಲಾಗಿದೆ{{end}}{{end}}{{end}}
 {{if .More}}

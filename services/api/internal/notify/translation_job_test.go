@@ -87,39 +87,18 @@ func (r *rvEnv) wantSkip(reason string) {
 	}
 }
 
-func TestReviewEmailNamesLanguage(t *testing.T) {
-	for _, c := range []struct {
-		count int
-		want  string
-	}{{1, "1 Kannada translation "}, {12, "12 Kannada translations "}} {
-		r := newRvEnv(t)
-		owner := r.member("owner@example.com", "owner", "active")
-		r.translationRequest("sent_to_owner", c.count)
-		if err := r.tenantTx(owner, func(tx pgx.Tx) error {
-			return r.queue.ReviewSent(r.t.Context(), tx, r.rid, r.req, []uuid.UUID{owner})
-		}); err != nil {
-			t.Fatal(err)
-		}
-		r.runReviewJobs()
-		got := r.sender.all()
-		if len(got) != 1 || !strings.Contains(got[0].Text, c.want) || strings.Contains(got[0].Text, "changes for") || strings.Contains(got[0].Text, "change for") {
-			t.Errorf("count %d: %+v", c.count, got)
-		}
-	}
-}
-
-func TestReviewEmailForItemsUnchanged(t *testing.T) {
+// The changes email to a translator is in the reader's language, naming the
+// language of the translations in it too (D-139).
+func TestTranslationChangesEmailInTheReadersLanguage(t *testing.T) {
 	r := newRvEnv(t)
-	owner := r.member("owner@example.com", "owner", "active")
-	r.request("sent_to_owner")
-	if err := r.tenantTx(owner, func(tx pgx.Tx) error {
-		return r.queue.ReviewSent(r.t.Context(), tx, r.rid, r.req, []uuid.UUID{owner})
-	}); err != nil {
-		t.Fatal(err)
-	}
-	r.runReviewJobs()
+	a := r.translator("a@example.com")
+	r.exec(`UPDATE users SET ui_locale = 'hi' WHERE id = $1`, a)
+	r.translationRequest("sent_to_owner", 2)
+	r.sentBack(a, decided, 2)
+	r.notifyTranslations(decided, a)
+	r.runTranslationJobs()
 	got := r.sender.all()
-	if len(got) != 1 || !strings.Contains(got[0].Text, "has sent 3 changes for Bistro A") {
+	if len(got) != 1 || !strings.Contains(got[0].Text, "कन्नड़") || strings.Contains(got[0].Text, "Kannada") {
 		t.Errorf("%+v", got)
 	}
 }

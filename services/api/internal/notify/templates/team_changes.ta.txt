@@ -1,8 +1,8 @@
-Menuly: {{.RestaurantName}} இல் மாற்றங்கள்
+Menuly: உங்கள் உணவகத்தில் மாற்றங்கள் ({{.RestaurantName}})
 
 வணக்கம்,
 
-Menuly குழு {{.RestaurantName}} க்காக இவற்றை மாற்றியுள்ளது:
+உணவகம்: {{.RestaurantName}}. Menuly குழு இவற்றை மாற்றியுள்ளது:
 {{range .Changes}}
 - {{if .Name}}{{.Name}}: {{if eq .Kind "text"}}உரை மாறியது{{else if eq .Kind "price"}}விலை மாறியது{{else if eq .Kind "availability"}}கிடைக்கும் நிலை மாறியது{{else if eq .Kind "structure"}}சேர்க்கப்பட்டது, நகர்த்தப்பட்டது அல்லது நீக்கப்பட்டது{{else if eq .Kind "visibility"}}காட்டப்பட்டது அல்லது மறைக்கப்பட்டது{{else if eq .Kind "settings"}}அமைப்புகள் மாறின{{else if eq .Kind "translation"}}மொழிபெயர்ப்பு மாறியது{{else if eq .Kind "languages"}}மொழிகள் மாறின{{else if eq .Kind "dietary"}}உணவு மற்றும் ஒவ்வாமை விவரங்கள் உறுதிசெய்யப்பட்டன{{end}}{{else}}{{if eq .Kind "text"}}மெனு உரை மாறியது{{else if eq .Kind "price"}}விலைகள் மாறின{{else if eq .Kind "availability"}}கிடைக்கும் நிலை மாறியது{{else if eq .Kind "structure"}}மெனுவின் வரிசை மாறியது{{else if eq .Kind "visibility"}}சில காட்டப்பட்டன அல்லது மறைக்கப்பட்டன{{else if eq .Kind "settings"}}மெனு அமைப்புகள் மாறின{{else if eq .Kind "translation"}}ஒரு மொழிபெயர்ப்பு மாறியது{{else if eq .Kind "languages"}}மெனு மொழிகள் மாறின{{else if eq .Kind "dietary"}}உணவு மற்றும் ஒவ்வாமை விவரங்கள் உறுதிசெய்யப்பட்டன{{end}}{{end}}{{end}}
 {{if .More}}

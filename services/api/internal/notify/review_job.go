@@ -30,9 +30,10 @@ const (
 	TranslationChangesEmailKind = "notify.translation_changes_email"
 )
 
-// ReviewEmailArgs names the sent review request and the user to email. The
-// restaurant is in the args because the river_job policy tenant_isolation
-// admits a tenant transaction only the jobs of its restaurant.
+// ReviewEmailArgs names the sent review request and the user to email, as the
+// previous release enqueued it. The restaurant is in the args of every email job
+// because the river_job policy tenant_isolation admits a tenant transaction only
+// the jobs of its restaurant.
 type ReviewEmailArgs struct {
 	RestaurantID    uuid.UUID `json:"restaurant_id"`
 	ReviewRequestID uuid.UUID `json:"review_request_id"`
@@ -41,11 +42,6 @@ type ReviewEmailArgs struct {
 
 // Kind is the River job kind.
 func (ReviewEmailArgs) Kind() string { return ReviewEmailKind }
-
-// InsertOpts makes the job unique by its args: one per request and recipient.
-func (ReviewEmailArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{UniqueOpts: river.UniqueOpts{ByArgs: true}}
-}
 
 // ChangesRequestedEmailArgs names the revision sent back and the editor to
 // email.
@@ -93,17 +89,6 @@ func NewReviewQueue(pool *pgxpool.Pool) (*ReviewQueue, error) {
 		return nil, err
 	}
 	return &ReviewQueue{client: c}, nil
-}
-
-// ReviewSent enqueues one email job per user in tx, the transaction that sent
-// the request, so a rolled-back send emails nobody.
-func (q *ReviewQueue) ReviewSent(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, users []uuid.UUID) error {
-	for _, u := range users {
-		if _, err := q.client.InsertTx(ctx, tx, ReviewEmailArgs{RestaurantID: rid, ReviewRequestID: id, UserID: u}, nil); err != nil {
-			return fmt.Errorf("enqueue %s: %w", ReviewEmailKind, err)
-		}
-	}
-	return nil
 }
 
 // ChangesRequested enqueues one email job per editor in tx, the transaction
@@ -178,39 +163,20 @@ func (m *ReviewMailer) run(ctx context.Context, kind string, user uuid.UUID, p p
 	return nil
 }
 
-// ReviewEmailWorker runs notify.review_email. It sends the link of the review
-// request only while the request is still sent_to_owner and the user is still
-// an active Owner or Manager of the restaurant; otherwise it skips.
+// ReviewEmailWorker runs notify.review_email, which the previous release
+// enqueued for a request sent to the restaurant. Nothing sends such a request
+// now, so a job still queued ends without an email. The kind stays registered
+// for one release (D-75); the next one removes it.
 type ReviewEmailWorker struct {
 	river.WorkerDefaults[ReviewEmailArgs]
 	ReviewMailer
 }
 
-// Work sends the email of the job's request to the job's user.
+// Work ends the job.
 func (w *ReviewEmailWorker) Work(ctx context.Context, job *river.Job[ReviewEmailArgs]) error {
-	a := job.Args
-	if a.RestaurantID == uuid.Nil || a.ReviewRequestID == uuid.Nil || a.UserID == uuid.Nil {
-		return river.JobCancel(jobs.Coded("invalid_args", errors.New("restaurant_id, review_request_id or user_id is missing")))
-	}
-	return w.run(ctx, ReviewEmailKind, a.UserID, func(ctx context.Context, tx pgx.Tx) (Message, string, string, error) {
-		t, err := store.New(tx).ReviewEmailTarget(ctx, store.ReviewEmailTargetParams{
-			RestaurantID: a.RestaurantID, ID: a.ReviewRequestID, UserID: a.UserID, Capability: string(authz.ContentApprove)})
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			return Message{}, "", "unknown_request", nil
-		case err != nil:
-			return Message{}, "", "", fmt.Errorf("load review request: %w", err)
-		case t.State != "sent_to_owner":
-			return Message{}, "", "not_sent", nil
-		case t.Status != "active":
-			return Message{}, "", "user_not_active", nil
-		case !t.Approver:
-			return Message{}, "", "not_an_approver", nil
-		}
-		link := httpx.Origin(httpx.GroupApp, w.Domain, w.OriginPort) + "/r/" + a.RestaurantID.String() + "/reviews/" + a.ReviewRequestID.String()
-		msg, err := composeReview(TemplateReviewRequested, t.Email, link, t.DisplayName, t.Locale.String, int(t.PendingCount))
-		return msg, TemplateReviewRequested, "", err
-	})
+	w.Logger.InfoContext(ctx, "review email skipped", slog.String("kind", ReviewEmailKind),
+		slog.String("user_id", job.Args.UserID.String()), slog.String("reason", "no_longer_sent"))
+	return nil
 }
 
 // ChangesRequestedEmailWorker runs notify.changes_requested_email. It sends
@@ -255,7 +221,7 @@ func (w *ChangesRequestedEmailWorker) Work(ctx context.Context, job *river.Job[C
 		} else {
 			link = httpx.Origin(httpx.GroupApp, w.Domain, w.OriginPort) + "/r/" + rid + "/menu/items/" + iid
 		}
-		msg, err := ComposeReview(TemplateChangesRequested, t.Email, link, t.DisplayName, 1)
+		msg, err := ComposeReview(TemplateChangesRequested, t.UiLocale, t.Email, link, t.DisplayName, 1)
 		return msg, TemplateChangesRequested, "", err
 	})
 }
@@ -293,7 +259,7 @@ func (w *TranslationChangesEmailWorker) Work(ctx context.Context, job *river.Job
 			return Message{}, "", "nothing_to_correct", nil
 		}
 		link := httpx.Origin(httpx.GroupAdmin, w.Domain, w.OriginPort) + "/restaurants/" + a.RestaurantID.String() + "/translations/" + t.Locale.String
-		msg, err := composeReview(TemplateTranslationChangesRequested, t.Email, link, t.DisplayName, t.Locale.String, int(t.Waiting))
+		msg, err := composeReview(TemplateTranslationChangesRequested, t.UiLocale, t.Email, link, t.DisplayName, t.Locale.String, int(t.Waiting))
 		return msg, TemplateTranslationChangesRequested, "", err
 	})
 }
