@@ -23,7 +23,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Phase 2 task list
 
-A working version to try by **10 January 2027**: realistic, but without a spare day and with half a day less for trying everything. The first restaurant opens on **Monday 1 February 2027**. Dates and sizes are estimates and count on a start on 24 December. A size is in working days of one session, with its review. Two sessions run every day: **Session 1** builds the menu side, **Session 2** the ordering side.
+A working version to try by **10 January 2027**: realistic, but without a spare day in either session and with half a day less for trying everything. The first restaurant opens on **Monday 1 February 2027**. Dates and sizes are estimates and count on a start on 24 December. A size is in working days of one session, with its review. Two sessions run every day: **Session 1** builds the menu side, **Session 2** the ordering side.
 
 **How to try anything:** merge the task, start the server, approve *Deploy*, then open the address below on your phone or laptop. "Test restaurant" means a restaurant of the kind `test` that you create in the admin dashboard.
 
@@ -31,18 +31,18 @@ A working version to try by **10 January 2027**: realistic, but without a spare 
 
 | Dates | Session | Task | What a user can do | Needs first | Days | How you try it |
 |---|---|---|---|---|---|---|
-| 24–26 Dec | 2 | **AI menu reader** (the team's menu upload) | The Menuly team uploads a photo or PDF of a printed menu, ticks the languages this menu needs, checks the draft with the doubtful fields highlighted, and corrects it | Sarvam AI account and key, five real menus (24 Dec); Roles and one Save for the last step, adding dishes. It also builds the safe file upload that Photos uses later | 3 | In the admin dashboard, upload a real printed menu, compare the draft with the paper, correct it and add it to the test restaurant. You also get a list of the mistakes found on the five menus |
+| 24–27 Dec | 2 | **AI menu reader** (the team's menu upload) | The Menuly team uploads a photo or PDF of a printed menu, ticks the languages this menu needs, checks the draft with the doubtful fields highlighted, corrects it, and gets drafts in the ticked languages | Sarvam AI account and key, five real menus (24 Dec); Roles and one Save for the last step, adding dishes. It also builds the safe file upload that Photos uses later | 3.5 | In the admin dashboard, upload a real printed menu, compare the draft with the paper, correct it and add it to the test restaurant. You also get a list of the mistakes found on the five menus |
 | 24–26 Dec | 1 | **Roles and one Save** | Owners and Managers change anything and press one Save, with no review by Menuly. An Owner or Manager approves the menu the team prepared. After that the team needs proof of the restaurant's request before it can save, and the Owner is told. The Owner switches what each role may do. **Also:** a small test page for the Pay with UPI button | Your approval of this plan | 3 | As the Owner, change a dish and press Save. As Menuly, send a prepared menu and approve it as the Owner; then try a change without proof (refused) and with it, and read the Owner's notice. For UPI: open the test page on each phone, type a UPI ID and ₹1, press Pay with UPI, and note which payment app opens and whether the amount is filled in |
 | 27 Dec | 1 | **Four languages** | Everyone uses both dashboards, the login screens and the emails in English, Kannada, Hindi or Tamil | Roles and one Save | 1 | Switch the language on the login screen and on a few pages; ask for a password reset and read the email |
 | 28–29 Dec | 1 | **Photos** (uploads only) | The restaurant or the team adds dish photos, by the same rules as the menu | Roles and one Save; AI menu reader (file upload) | 2 | Take a photo of a dish on your phone, upload it as the Owner and see it on the dish |
-| 27–30 Dec | 2 | **Tables and ordering: tables, live orders and the staff side** | Every order shows live on the dashboard with a sound. The team or the Owner sets up tables, each with its own QR code. Staff open a table, take an order by hand, mark items as takeaway, take a takeaway order at the counter or by phone call, confirm orders and answer a waiter call. The restaurant sets who may cancel an ordered item | Roles and one Save | 4 | Open the live orders page on a laptop. On a phone signed in as Staff, open a table, enter an order with one takeaway item and a counter order with a name, and hear both arrive. Cancel one item with a reason, then try cancelling under "Staff" and "Manager and Owner only". Orders and calls from a diner are test ones until 8 January |
+| 27–31 Dec | 2 | **Tables and ordering: tables, live orders and the staff side** | Every order shows live on the dashboard with a sound. The team or the Owner sets up tables, each with its own QR code. Staff open a table, take an order by hand, mark items as takeaway, take a takeaway order at the counter or by phone call, confirm orders and answer a waiter call. The restaurant sets who may cancel an ordered item | Roles and one Save | 4 | Open the live orders page on a laptop. On a phone signed in as Staff, open a table, enter an order with one takeaway item and a counter order with a name, and hear both arrive. Cancel one item with a reason, then try cancelling under "Staff" and "Manager and Owner only". Orders and calls from a diner are test ones until 8 January |
 | 30–31 Dec | 1 | **Branding and menu designs** (first design) | The restaurant gets its logo, colours and the first menu design | Photos; your screenshots of the first design (28 Dec) | 1.5 | Set a logo and colours and look at the preview |
 | 31 Dec – 2 Jan | 1 | **Publishing** | The menu goes live when an Owner or Manager publishes or approves it; after that every Save is live at once. Menuly can hide an item, pause the menu, or go back to an earlier version on request | Branding and menu designs | 2.5 | Approve the test restaurant's menu as the Owner, change a dish and, as Staff, a price, and see both change within a minute |
 | 31 Dec – 1 Jan | 2 | **Kitchen screen** | The kitchen sees each order on a screen in its own language, with the items to pack clearly marked, and marks it ready | Tables and the staff side | 1.5 | Open the kitchen screen on a tablet, enter an order on another phone and watch it arrive. Mark a dish as being made: Staff can no longer cancel it, a Manager can |
 | 1–5 Jan | 2 | **Bills and payments**, then **Split bill** | Staff make a numbered bill, with the packing charge on its own line where the restaurant has one. The diner sees it, downloads it or presses Pay with UPI; staff mark it paid. An Owner or Manager can cancel a wrong bill. With the split on, each phone pays for its own dishes | Tables and the staff side; the CA's advice, one UPI ID and two or three phones (30 Dec) | 4 | Make a bill for a table, scan the code staff show to open it on another phone, press Pay with UPI with a small real amount, mark it paid. Turn the split on, enter orders as "Phone 1" and "Phone 2", and compare the two bills |
 | 3–4 Jan | 1 | **Public menu and QR** | A customer scans the restaurant's QR and reads the menu in the languages the restaurant picked | Publishing | 2 | Scan the test restaurant's QR with an Android phone and an iPhone; switch the language |
 | 5–8 Jan | 1 | **Ordering on the diner's phone** | A diner scans the table's QR, picks dishes, adds a cooking request, marks the order or single items as takeaway, sees the packing charge, sends the order and calls the waiter | Public menu and QR; the staff side; Kitchen screen; Bills and payments | 3.5 | Sit at a test table and do one full meal: order three portions with one as takeaway, call the waiter, ask for the bill, pay |
-| 5–7 Jan | 2 | **Phone login**, first part: the code by email and the PIN; the WhatsApp code if Meta is ready | Restaurant users sign in with their phone number and a code, with an optional PIN | Roles and one Save; WhatsApp setup with Meta (started by 26 Dec) | 2.5 | Sign in with a code by email, set a PIN, sign in again; with Meta ready, invite your own second number as Staff |
+| 6–8 Jan | 2 | **Phone login**, first part: the code by email and the PIN; the WhatsApp code if Meta is ready | Restaurant users sign in with their phone number and a code, with an optional PIN | Roles and one Save; WhatsApp setup with Meta (started by 26 Dec) | 2.5 | Sign in with a code by email, set a PIN, sign in again; with Meta ready, invite your own second number as Staff |
 | 8–10 Jan | 1 and 2 | **Try everything** | One full order works from scan to paid bill at a test restaurant | All of the above | 2.5 | Run a mock service with two phones and a tablet, one takeaway order included; each problem goes on one list |
 
 ### After 10 January: ready for a real restaurant
@@ -62,24 +62,25 @@ A working version to try by **10 January 2027**: realistic, but without a spare 
 | 21 Jan | 2 | **Subscription plans** | Menuly offers a QR menu plan and a plan with ordering and switches features per restaurant; a Platform Owner changes prices | Bills and payments; Ordering on the diner's phone; your plans and prices (10 Jan) | 1 | Move the test restaurant to the QR menu plan and see ordering disappear |
 | 22–23 Jan | 2 | **Phone login**, the rest | Restaurant users sign in with a code on WhatsApp; the team helps with a forgotten PIN | WhatsApp setup with Meta | 2 | Invite your own second number as Staff and sign in with the WhatsApp code |
 | 22 Jan | 1 | **On-site photo shoots** | The team plans a shoot and assigns a photographer | Photos | 1 | Plan a shoot and open it as the photographer |
-| 23 Jan | 1 | Fixes from trying the tasks above | — | — | 1 | — |
-| 24–26 Jan | 1 | **Testing and rehearsal** | Nothing new: the real server is tested under load, with a restore and failures | Everything above | 3 | Read the results; a failed target comes to you |
-| 24–26 Jan | 2 | **Wording fixes** | Kannada, Hindi and Tamil read naturally | Native speakers (20 Jan) | 1 to 3 | The native speakers read the screens |
-| 27–29 Jan | 1 and 2 | **Launch checks** and fixes | The first restaurant can open | Testing and rehearsal | 3 | Go through the launch checklist and sign it |
-| 30–31 Jan | 1 and 2 | Spare days | — | — | 2 | — |
+| 23 Jan | 1 | **Adding a language later** | A language picked later is translated by AI, only for the dishes without it; an edited dish is translated again on its own. Until then a person types these translations | AI menu reader; Publishing | 1 | Add Hindi to the test restaurant and see only the missing dishes translated; change one description and see one new draft |
+| 24 Jan | 1 | Fixes from trying the tasks above | — | — | 1 | — |
+| 25–27 Jan | 1 | **Testing and rehearsal** | Nothing new: the real server is tested under load, with a restore and failures | Everything above | 3 | Read the results; a failed target comes to you |
+| 24–27 Jan | 2 | **Wording fixes** | Kannada, Hindi and Tamil read naturally | Native speakers (20 Jan) | 1 to 3 | The native speakers read the screens |
+| 28–30 Jan | 1 and 2 | **Launch checks** and fixes | The first restaurant can open | Testing and rehearsal | 3 | Go through the launch checklist and sign it |
+| 31 Jan | 1 and 2 | Spare day | — | — | 1 | — |
 | 1 Feb | — | **First restaurant opens** | Real diners order | Launch checks | — | Eat there |
 
 ### The way to 1 February
 
-- Takeaway from home takes 5 days, the delivery app upload 3 days and printed bills 1 day. Together with the menu rules and the restaurant's own menu upload, the work after 10 January fills the sessions until 23 January. The rehearsal and the launch checks need six days after that.
+- Takeaway from home takes 5 days, the delivery app upload 3 days and printed bills 1 day. Together with the menu rules and the restaurant's own menu upload, and Adding a language later, the work after 10 January fills the sessions until 24 January. The rehearsal and the launch checks need six days after that.
 - Takeaway from home itself can be tried from 20 January.
-- 1 February is a Monday, so support is open on the first days. Two spare days come before it. Without them the date moves with the first delay.
+- 1 February is a Monday, so support is open on the first days. One spare day comes before it. After that the date moves with the first delay.
 
 ### What does not fit by 10 January
 
-- **Not in the 10 January version:** the restaurant's own menu upload and translations (the team does both until then), offline ordering, printed kitchen tickets, printed bills, bills on WhatsApp, takeaway from home, delivery app orders, the second menu design, on-site photo shoots, subscription plans, monitoring, the rehearsal and the launch.
+- **Not in the 10 January version:** the restaurant's own menu upload and translations (the team does both until then), adding a language later with AI, offline ordering, printed kitchen tickets, printed bills, bills on WhatsApp, takeaway from home, delivery app orders, the second menu design, on-site photo shoots, subscription plans, monitoring, the rehearsal and the launch.
 - **The Owner report** is on 16 January, because the working version does not need it.
-- **Phone login** is split. The code by email and the PIN come by 7 January, the WhatsApp code by then only if Meta is ready, otherwise by 23 January.
+- **Phone login** is split. The code by email and the PIN come by 8 January, the WhatsApp code by then only if Meta is ready, otherwise by 23 January.
 - **The phone number box** on the bill appears together with WhatsApp bills, since the number has no other use.
 - **There is no spare day inside 24 December to 8 January.** The only buffer is the two and a half days of trying everything. The likeliest to run late are Roles and one Save, AI menu reader, Publishing, and Bills and payments. The split bill moves first, then phone login.
 - **The first ten days are for trying, not for real diners:** the restore test, the load test and the native speakers' check come later. If the CA's advice is not there by 30 December, the bill is built for trying only and is corrected before the first restaurant.
@@ -114,6 +115,7 @@ A working version to try by **10 January 2027**: realistic, but without a spare 
 | 24 Dec | The Sarvam AI account and key are ready. Put the key in the server's parameter store, and save it as a network secret for `api.sarvam.ai` in the cloud environment `menuly`, so the sessions can test with it. Check in Sarvam's terms whether uploaded files are stored or used for training, also for delivery app files that show customer details. Never paste the key into chat or the repository | AI menu reader |
 | 24 Dec | The five printed menus are ready, two of them in Kannada. Upload them to the session of AI menu reader; they stay out of the repository | AI menu reader |
 | 26 Dec | Start the WhatsApp setup with Meta: business account, phone number, payment in rupees, business verification. Ask whether a business without a registered company is accepted, and whether one number may send bills for many restaurants | Phone login, WhatsApp bills |
+| 27 Dec | Apply the file storage rule that lets the dashboards upload (a small server change this task prepares), before AI menu reader is deployed | AI menu reader, Photos |
 | 28 Dec | Screenshots of the first menu design (the second by 10 Jan) | Branding and menu designs, Second menu design |
 | 30 Dec | A CA's advice on the three bill types, the bill format on screen and printed (80 mm and A4, with "Duplicate" and "Cancelled"; the printed part by 10 Jan at the latest), numbering, corrections and the tax rate; also the tax on the packing charge and on takeaway, and how to bill an advance, a kept advance and a refund (these by 14 Jan at the latest); also that delivery app orders need no GST bill | Bills and payments; Printed bills; Takeaway from home |
 | 30 Dec | One restaurant's UPI ID and two or three phones, an iPhone included | The UPI button test; Takeaway from home |
@@ -127,7 +129,6 @@ A working version to try by **10 January 2027**: realistic, but without a spare 
 
 ## Open questions
 
-- **Translating before the approval (AI menu reader):** D-111 lets the team translate approved English only, but at onboarding the Owner approves the menu and its translations together (D-143). Proposed: the team may translate English that a person has checked; nothing goes live before the approval.
 - **The kitchen's language (Kitchen screen):** a kitchen may work in a language the menu does not show (D-128), and the menu is then not translated into it (D-120). To be asked before Kitchen screen is planned.
 
 New questions found while building are added here and brought to the founder.
@@ -167,6 +168,7 @@ Code comments, migrations, old commits and some documents use the short codes. A
 | — | Ordering on the diner's phone | `ordering-on-the-diners-phone.md` |
 | — | Phone login | `phone-login.md` |
 | — | Restaurant's own menu upload | `restaurant-menu-upload.md` |
+| — | Adding a language later | `adding-a-language-later.md` |
 | — | Takeaway from home | `takeaway-from-home.md` |
 | — | Offline ordering | `offline-ordering.md` |
 | — | Second menu design | `second-menu-design.md` |
