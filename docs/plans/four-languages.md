@@ -3,12 +3,12 @@
 ## Now
 
 - **Done:** the founder approved the plan and answered the invitation question (2026-12-23). Nothing is built.
-- **In progress:** Build phase; Tasks 1 to 6 done, Task 7 is next.
+- **In progress:** Build phase; Tasks 1 to 7 done, Task 8 is next.
 - **Questions for the founder:** none. An invitation email uses the language the inviter picks (option A).
 - **Merge order (founder, 2026-12-23):** the AI menu reader changes the same text files and merges first. Merge `main` into this branch after that merge and **before** the build-phase end checks (Task 9). Never open or merge this task's pull request before it.
 - **Traps:** our migration is 00025; 00020 to 00024 belong to the AI menu reader (doc 06 §1.1). `rowsWithoutCapability` quotes the language row of doc 04 §6.2 word for word. The style hash of the error pages is in `infra/instance/Caddyfile`: leave the `<style>` block as it is.
 - **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** Task 7 on Sonnet 5.6, `medium`.
+- **Next action:** Task 8 on Sonnet 5.6, `high`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -137,8 +137,8 @@ One task, because the API type and the screens' type must widen together or the 
 **Model:** Sonnet 5.6, `medium`.
 **Files:** `static/error-pages/{menu-unavailable,service-unavailable}.html`, `scripts/check-error-pages.mjs`, `scripts/list-texts.mjs`, `Makefile` (`texts-list`), `docs/12-prerequisites-and-launch-gates.md` (how to make the list), doc 03 (row Static error pages).
 
-- [ ] Check first: `check-error-pages.mjs` fails a page without one `<section lang>` for each of `en`, `kn`, `hi`, `ta`. Then write the texts. The `<style>` block stays as it is, so the hash in the Caddyfile holds; each page stays under 8 KB.
-- [ ] `make texts-list` writes `texts-for-review.csv` (ignored by git): area, key, English, Kannada, Hindi, Tamil, for all screen texts, emails and error pages. UTF-8 with a byte order mark, so a spreadsheet opens it correctly. The file is not committed: it is made again from the code when the speakers start.
+- [x] Check first: `check-error-pages.mjs` fails a page without one `<section lang>` for each of `en`, `kn`, `hi`, `ta`. Then write the texts. The `<style>` block stays as it is, so the hash in the Caddyfile holds; each page stays under 8 KB.
+- [x] `make texts-list` writes `texts-for-review.csv` (ignored by git): area, key, English, Kannada, Hindi, Tamil, for all screen texts, emails and error pages. UTF-8 with a byte order mark, so a spreadsheet opens it correctly. The file is not committed: it is made again from the code when the speakers start.
 
 ### Task 8: Remove the retired capabilities
 

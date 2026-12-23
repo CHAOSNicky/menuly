@@ -143,7 +143,7 @@ The founder runs the pilot with 5–10 restaurants without legal counsel, withou
 - [ ] Dietary class and attributes: they, and allergen details, appear only after an Owner's or Manager's confirmation, and show as "not provided" without it (D-117); FSSAI allergen list in use (D-16).
 - [ ] Trial and subscription (D-04): back-dated test restaurants show the automatic pause at day 30 with a read-only dashboard during the 30-day recovery period; after the recovery period ends, restaurant users have no dashboard access (sessions revoked, login shows the paused notice) until a Menuly Admin reactivates the restaurant, which restores access; and the 7-day paid-lapse grace followed by the pause. At a restaurant that takes orders the pause comes at 5 in the morning, and an open bill can still be finished.
 - [ ] Every place listed in D-139 is complete in English, Kannada, Hindi and Tamil; the language switch works per user.
-- [ ] A native speaker of each language has checked the Kannada, Hindi and Tamil text, and the corrections are in (D-139).
+- [ ] A native speaker of each language has checked the Kannada, Hindi and Tamil text, and the corrections are in (D-139). The speakers get one file with every screen, email and error page text side by side: `make texts-list` writes `texts-for-review.csv`, which opens in a spreadsheet and is made again from the code whenever it is needed.
 - [ ] Two templates render all four scripts with their paired fonts (D-37); items without a photo show the neutral placeholder (D-52); AI-generated images show no label on the public menu (D-99).
 - [ ] Indexing: per-restaurant setting honoured; paused and unpublished menus send `noindex` (D-34).
 - [ ] Allergen states render correctly; `not_provided` never shown as "none".

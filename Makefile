@@ -14,7 +14,7 @@ GITLEAKS := go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION)
 # Build tools with the same Go toolchain as the module (go.mod is the single source).
 export GOTOOLCHAIN := go$(shell sed -n 's/^go //p' $(API)/go.mod)
 
-.PHONY: help dev-init dev-up dev-down check secrets-scan security-check go-check go-lint go-test go-vuln sqlc sqlc-check web-check migrate rlscheck dev-web e2e infra-check uptime-lambda release
+.PHONY: help dev-init dev-up dev-down check secrets-scan security-check go-check go-lint go-test go-vuln sqlc sqlc-check web-check migrate rlscheck dev-web e2e texts-list infra-check uptime-lambda release
 
 help:
 	@echo "make dev-init   create .env and dev/seaweedfs/s3.json from the examples (never overwrites)"
@@ -27,6 +27,7 @@ help:
 	@echo "make rlscheck   verify row-level security on DATABASE_URL"
 	@echo "make dev-web    serve the built dashboards and proxy /api over local HTTPS (dev/Caddyfile, port 8443)"
 	@echo "make e2e        run the Playwright journeys on a throwaway database (see the target)"
+	@echo "make texts-list   texts-for-review.csv: every screen, email and error page text in four languages"
 	@echo "make infra-check   OpenTofu format and validate, shellcheck, user data, SSM document, Caddyfile (needs tofu, shellcheck)"
 	@echo "make uptime-lambda build infra/ops/dist/uptime-lambda.zip (arm64) for the uptime check"
 	@echo "make release       build dist/menuly-<git sha>.tar.zst for the production instance (clean tree)"
@@ -100,6 +101,11 @@ rlscheck:
 # Local HTTPS front (dev/Caddyfile): app., admin. and test-a.menuly.localhost on
 # port 8443, serving the built apps (pnpm build) and proxying /api/* to the API on
 # 127.0.0.1:8080, which needs MENULY_ORIGIN_PORT=8443. Needs caddy.
+# The texts of the screens, emails and error pages in the four languages, for the
+# native speakers (D-139).
+texts-list:
+	pnpm run texts:list
+
 dev-web:
 	MENULY_DEV_ROOT=$(CURDIR) caddy run --config dev/Caddyfile --adapter caddyfile
 

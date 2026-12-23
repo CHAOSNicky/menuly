@@ -17,6 +17,7 @@
     "openapi:lint": "REDOCLY_TELEMETRY=off redocly lint services/api/openapi/openapi.yaml",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm api-client:check && pnpm knip && pnpm test && pnpm openapi:lint && pnpm error-pages:check && pnpm build",
     "error-pages:check": "node scripts/check-error-pages.mjs",
+    "texts:list": "node scripts/list-texts.mjs",
     "knip": "knip",
     "api-client:generate": "node scripts/api-client.mjs generate",
     "api-client:check": "node scripts/api-client.mjs check"

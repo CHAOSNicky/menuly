@@ -54,7 +54,7 @@ All boxes labelled Caddy are one Caddy process on the same EC2 instance (D-95).
 | `apps/restaurant-dashboard` | React + TS, Vite | Files on the instance, served by Caddy | Mobile-first for price/availability and approvals; UI in English, Kannada, Hindi and Tamil (**[C]** D-139) |
 | `apps/admin-dashboard` | React + TS, Vite | Files on the instance, served by Caddy | Work queues, publishing, photography; UI in English, Kannada, Hindi and Tamil (**[C]** D-139) |
 | Main website | Static placeholder page | Files on the instance, served by Caddy | **[C]** D-54 |
-| Static error pages (`static/error-pages/`) | Self-contained HTML, no scripts | Served by Caddy when the API does not answer (502/503/504) | **[C]** D-85 (English wording confirmed; translations reviewed before the pilot) |
+| Static error pages (`static/error-pages/`) | Self-contained HTML, no scripts; each page says its message in English, Kannada, Hindi and Tamil (D-139) | Served by Caddy when the API does not answer (502/503/504) | **[C]** D-85 (English wording confirmed; a native speaker checks the other languages before launch) |
 
 The API and worker are one binary with two modes. Every deploy ships one release package (`menuly-<sha>.tar.zst`: the binary, the web apps, the error pages, Caddy and the instance files) through S3 (doc 10 §4.1). There is no public-menu fallback copy: while the instance is down the menu is unavailable (D-95).
 
