@@ -2,12 +2,12 @@
 
 ## Now
 
-- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 to 5 are done.
-- **Next step:** Task 6, on Sonnet 5.6 at effort `medium`.
+- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 to 6 are done.
+- **Next step:** Task 7 (journey), after the founder's go.
 - **Size:** 3.5 days, 24 to 27 December midday (3 days, plus half a day for the languages).
 - **Menus:** five pictures arrived on 2026-12-23 (two English, one each in Hindi, Kannada and Tamil), kept outside the repository and not sent to Sarvam. They are clean pictures that look computer-made, not photos of paper, and only one is in Kannada. D-25 asks for five real menus with at least two in Kannada, so photos of real menus are still needed.
 - **Waiting for:** photos of real menus and the founder's check of Sarvam's terms (doc 12 §1.2a, X1), both before Task 8; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
-- **Checks:** the checks of Tasks 1 to 5 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
+- **Checks:** the checks of Tasks 1 to 6 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
 
 ## Facts found (2026-12-23)
 
@@ -187,8 +187,8 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 - Check page: two steps, "Check what was read", then "Check the translations" after the exact number of characters is shown. Doubtful fields have a text label, not colour alone. No "accept all". Enter accepts and moves on. At 360 px the page picture sits above the list.
 - The file box asks for `image/jpeg,image/png,image/webp,application/pdf` on every device, so an iPhone converts HEIC. A chosen `.heic` or `.heif` file, a `content_type` error `heic_not_supported` and the rejection reason `heic_not_supported` all show `menuImport.error.heic_not_supported` (written, four languages).
 
-- [ ] Failing tests: English cannot be unticked; choosing a dish marks its box; a doubtful field has its label; no control accepts several rows; a 409 keeps the typed text and shows a message; every failure code has a text in four languages; limit reached shows "typing the menu by hand still works" with the link.
-- [ ] Implement; look at it in the browser at 360 px, tablet and desktop, in the languages the dashboard has; axe clean; commit and push.
+- [x] Failing tests: English cannot be unticked; choosing a dish marks its box; a doubtful field has its label; no control accepts several rows; a 409 keeps the typed text and shows a message; every failure code has a text in four languages; limit reached shows "typing the menu by hand still works" with the link.
+- [x] Implement; look at it in the browser at 360 px, tablet and desktop, in the languages the dashboard has; axe clean; commit and push.
 
 ### Task 7: Journey
 
@@ -282,3 +282,14 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
   - A rejected row, and the dishes of a rejected section, are not translated.
   - Migration 00021, not yet released, got the three new columns and the right to delete a draft text.
 - Known limit: translating has no daily limit of its own; each call is recorded with its characters.
+
+### Task 6 (2026-12-23)
+
+- Passed: `pnpm check`, `make secrets-scan`. In Chromium against the local API, worker and storage, at 360 px, 768 px and 1280 px: no axe violation and no sideways scroll on the upload page (English and Kannada), on a failed reading (English), on the check screen (English and Kannada) and on a refused accept (English). A JPEG went from the browser to local storage and passed the worker's check; a `.HEIC` file was refused on the page.
+- The rows on the check screen in that look were written into the database by hand: the reader had no key, so the reading ended in "not set up".
+- Not run: `make check` (end of the build phase), Firefox and WebKit, the journey (Task 7), the upload from a real iPhone (founder).
+- Choices made while building:
+  - The upload page lists earlier uploads, so a closed tab can be taken up again.
+  - Only English is ticked at the start; the saved languages are ticked with Task 9.
+  - `@menuly/menu-editor` now also exports its two rupee helpers, and `@menuly/i18n` its English texts (`./en`), for the tests.
+
