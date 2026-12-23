@@ -1,7 +1,7 @@
 # 02 — Product Requirements Document
 
 **Product:** Menuly (domain `menuly.co.in`; customer-facing brand Menuly; no registered company for now, D-33)
-**Phases:** 1 (the menu) and 2 (roles and one Save, ordering, bills, phone login, AI menu reader, plans; D-115 to D-158). Phase 2 is built before the first restaurant. The finished tasks follow the phase 1 approval flow until Roles and one Save is built ([`STATUS.md`](STATUS.md))
+**Phases:** 1 (the menu) and 2 (roles and one Save, ordering, bills, phone login, AI menu reader, plans; D-115 to D-159). Phase 2 is built before the first restaurant. The finished tasks follow the phase 1 approval flow until Roles and one Save is built ([`STATUS.md`](STATUS.md))
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision). Legal work is deferred until scaling, except the advice of D-141 (D-96); gates are in doc 07 §2.
 **Build marker:** each epic shows **Thin release: Yes / Partial / Later**, or **Phase 2** with the task that builds it. "Later" means still in Phase 1, built after the pilot validates the core workflow. Nothing is removed from Phase 1 (D-29).
@@ -21,10 +21,10 @@ Restaurant customers in Bengaluru often cannot tell what a dish looks like or co
 3. Let the restaurant run its own menu, prices and availability included, without waiting for the team. **[C]**
 4. Give the internal team an operational system for onboarding, photography, content preparation, the onboarding approval and changes on request. **[C]**
 5. Measure the pilot accurately (docs 08 and 09). **[C]**
-6. Let diners order from their table, the kitchen see the order, and staff bill the table, also when the internet drops for a short time. Take takeaway orders at the table, at the counter and from home, and count delivery app orders in the sales. **[C]** D-121 to D-134, D-146 to D-154
+6. Let diners order from their table, the kitchen see the order, and staff bill the table, also when the internet drops for a short time. Take takeaway orders at the table, at the counter and from home, and count delivery app orders in the sales. **[C]** D-121 to D-134, D-146 to D-154, D-159
 
 ### 1.3 Non-goals
-**[C]** no automatic AI image enhancement, no automatic background replacement, no in-app AI image generation (images made with an outside tool are allowed under D-99), no customization builder with priced extras (a cooking request is free of charge, D-125), no multi-branch management, no delivery by the restaurant from Menuly (ordering from home is for pickup, D-148), no payment handled by Menuly (the UPI button opens the diner's own app, D-130), no service charge (D-131), no direct connection to delivery apps (their orders are uploaded, D-154), no POS integration, no native customer app, no loyalty/CRM, no marketing automation, no AR/3D, no voice/chat assistant, no complex enterprise analytics.
+**[C]** no automatic AI image enhancement, no automatic background replacement, no in-app AI image generation (images made with an outside tool are allowed under D-99), no customization builder with priced extras (a cooking request is free of charge, D-125), no multi-branch management, no delivery by the restaurant from Menuly (ordering from home is for pickup, D-148), no payment handled by Menuly (the UPI button opens the diner's own app, D-130), no service charge (D-131), no direct connection to delivery apps (their orders are uploaded, D-154), no POS integration, no native customer app, no Windows app for billing (D-159), no loyalty/CRM, no marketing automation, no AR/3D, no voice/chat assistant, no complex enterprise analytics.
 
 ### 1.4 Later candidates (not commitments)
 In-app AI image generation from the dish details; AI image enhancement with human approval; background replacement within integrity rules; multi-branch accounts; customization options; custom domains; SMS login codes (after DLT registration); a payment gateway on the restaurant's own account (D-155); a direct connection to delivery apps (D-156); Wangoz (D-157); advanced analytics; AI menu assistant; more templates and branding controls; more content-operations automation; a CDN, a managed database or staging if the pilot needs them (doc 10 §8).
@@ -343,7 +343,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - After a lost connection the screen shows every order it missed.
 - A ticket printed again is marked as a copy.
 
-### E17 — Bills and payments — **Phase 2** (Bills and payments, Split bill, WhatsApp bills)
+### E17 — Bills and payments — **Phase 2** (Bills and payments, Split bill, Printed bills, WhatsApp bills)
 
 - FR-17.1 One bill per table by default. A restaurant can turn on a split, where each phone pays for what it ordered. **[C]** D-129. Staff put items entered by hand on one of the phones or on a separate part paid at the counter; each part is its own numbered bill.
 - FR-17.2 Three bill types from the restaurant's tax type: regular GST, composition (a "Bill of Supply", no GST added) and not registered. The CA confirms the format before the first restaurant. **[C]** D-131, D-141
@@ -356,6 +356,10 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-17.9 Delivery app orders are uploaded, or typed in as a backup (E21). They stay apart from the restaurant's own bills, get no GST bill, and count in the sales of the day they were placed. **[C]** D-134
 - FR-17.10 The day's sales: the restaurant's own bills by way of paying, and delivery orders per app, shown apart. **[R]**
 - FR-17.11 An optional packing charge, set by the restaurant per dish or per order. The customer sees it in the cart before ordering, and it is its own line on the bill. **[C]** D-153. "Per dish" counts each takeaway portion; "per order" counts once for each sent order with a takeaway item; it applies to every kind of takeaway in Menuly **[R]**.
+- FR-17.12 **Printed bills:** staff can print any bill: table, split, takeaway, home and counter. Printing is optional. **[C]** D-159. Whoever may make bills may print them **[R]**.
+- FR-17.13 Two ways to print: the browser's print window on the counter computer, to any printer installed on it; or a counter printer of the kitchen printer's type, which fetches the bill from the server. **[C]** D-159. The restaurant sets up a counter printer apart from its kitchen printer, and one printer can do both jobs **[R]**. Staff see a warning when it has stopped fetching **[R]**.
+- FR-17.14 The paper holds the same details as the bill on screen, the GST and FSSAI numbers and the bill number included. It fits 80 mm paper and also prints on A4. The languages follow FR-17.5, and Indian scripts print clearly. **[C]** D-159. On a counter printer they print as an image, like kitchen tickets **[R]**. A bill no diner opened on a phone prints in the language staff pick **[R]**. A takeaway customer's name and phone number are not printed **[R]**.
+- FR-17.15 Printing again shows "Duplicate" on the paper and keeps the bill number. A cancelled bill prints with "Cancelled". **[C]** D-159. The first press of Print counts as the first printing, in both ways, because the browser does not tell Menuly whether paper came out; after a paper jam or a closed print window the next one says "Duplicate" **[R]**. A cancelled bill printed again shows both words **[R]**.
 
 **AC**
 - A bill's content never changes after it is made; it can only be marked paid or cancelled.
@@ -363,6 +367,8 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - The parts of a split add up to the table's total exactly.
 - A cancelled item is not on the bill.
 - A phone number is gone 30 days after its bill.
+- Printing a bill twice, by either way or by two staff at the same moment, gives one paper without "Duplicate" and the same bill number on both.
+- A long bill with Kannada, Hindi and Tamil dish names is readable on 80 mm paper and on A4, with nothing cut off.
 
 ### E18 — Subscription plans
 See FR-13.1 and FR-13.8.

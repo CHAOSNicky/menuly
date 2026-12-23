@@ -2,7 +2,7 @@
 
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision).
-**Built and planned:** this document describes the model of D-115 to D-158. The code has the earlier approval flow until Roles and one Save is built; §6.1 and §6.2 are the permissions in the code today, and §6A is what replaces them.
+**Built and planned:** this document describes the model of D-115 to D-159. The code has the earlier approval flow until Roles and one Save is built; §6.1 and §6.2 are the permissions in the code today, and §6A is what replaces them.
 
 ---
 
@@ -25,8 +25,8 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 | translation | Translation (of an item, a category name or a custom price label), platform vocabulary labels (thin release, D-53) |
 | menuimport | MenuImport, ImportRow, AiRun (AI menu reader, D-137) |
 | ordering | OrderSource, DiningTable, TableVisit, Order, OrderLine, CookingRequestChoice, WaiterCall (D-121 to D-127, D-146, D-147, D-152, D-158); HomeOrder, Advance, RefundDue, OpeningHours (D-148 to D-151) |
-| kitchen | KitchenSettings, Printer, PrintJob (D-128) |
-| bills | BillSettings, Bill, BillLine, Payment, BillContact (D-129 to D-133), PackingCharge (D-153), DeliveryUpload, DeliveryUploadRow, DeliveryDayTotal (D-134, D-154). Separate from `billing`, which is Menuly's own subscription |
+| kitchen | KitchenSettings, Printer, PrintJob (D-128); bills use the same printers (D-159) |
+| bills | BillSettings, Bill, BillLine, Payment, BillContact (D-129 to D-133), BillPrint (D-159), PackingCharge (D-153), DeliveryUpload, DeliveryUploadRow, DeliveryDayTotal (D-134, D-154). Separate from `billing`, which is Menuly's own subscription |
 | messaging | OutboundMessage: WhatsApp codes and bills (D-133, D-135) |
 | later | analytics |
 
@@ -200,8 +200,8 @@ Same states and rules as 5.1, without the dietary confirmation.
 ### 5.14 Bill (D-129 to D-131)
 `made → paid` (staff, with UPI, card or cash). `made | paid → cancelled` by an Owner or Manager with a reason: the number stays used, and a new bill for the same lines gets the next number (D-131). A takeaway order without a table gets one bill of its own. In a split, one bill per part; the visit is `paid` when every part is.
 
-### 5.15 Print job (D-128)
-`queued → fetched → printed | failed → queued` (try again, marked as a copy) **[R]**.
+### 5.15 Print job (D-128, D-159)
+`queued → fetched → printed | failed → queued` (try again, marked as a copy; a bill says "Duplicate") **[R]**. A bill printed from the browser has no print job, only a record of the print.
 
 ### 5.16 WhatsApp message (D-133, D-135)
 `queued → sent → delivered | failed`. A failed login code offers the email code; a failed bill is shown to staff **[R]**.
@@ -317,7 +317,7 @@ Invariants: exactly one Owner per restaurant; a Manager cannot remove, demote or
 | Advance percentage and packing charge **[R]** | ✓ | ✓ (switch) | ✗ |
 | Restaurant, bill and tax details | ✓ | ✓ (switch) | ✗ |
 | Open tables, take, confirm and accept orders, takeaway included; answer calls; pause takeaway from home **[R]** | ✓ | ✓ | ✓ (switches) |
-| Make bills and mark them paid; upload or type in delivery orders (D-154); mark refunds done (D-151) **[R]** | ✓ | ✓ | ✓ (switches) |
+| Make bills, print them (D-159) and mark them paid; upload or type in delivery orders (D-154); mark refunds done (D-151) **[R]** | ✓ | ✓ | ✓ (switches) |
 | The day's sales | ✓ | ✓ | by switch |
 | Members (never the Owner) | ✓ | ✓ (switch) | ✗ |
 | Cancel an ordered item (D-126) | ✓ | ✓ | by the cancel setting |
@@ -397,6 +397,7 @@ Every other row of §6.1 and §6.2 stays (among them hide and show, photo rights
 40. An outside order number exists once per restaurant and source (D-158).
 41. An app's sales of a day come from its saved orders or from its typed total, never both; cancelled orders count in neither (D-154).
 42. The ids of a dish and of a price entry never change when it is edited, and are never given to another one (D-158).
+43. Printing never changes a bill or its number. Every print of a bill after the first says "Duplicate", and every print of a cancelled bill says "Cancelled" (D-159).
 
 ## 8. Domain events
 The authoritative event catalogue is [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §4.

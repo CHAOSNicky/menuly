@@ -1080,7 +1080,7 @@ River's own tables live in the schema `river`, created by River's migration tool
 - `app_migrator` owns the tables and has its own policy on `river_job`, because `FORCE` applies the policies to the owner.
 - Default privileges give `app_platform` access to tables a later River version adds. A River upgrade is an expand change (D-75).
 
-### 3.13 Phase 2 additions and changes (D-115 to D-158) **[R]**
+### 3.13 Phase 2 additions and changes (D-115 to D-159) **[R]**
 
 A starting point for each task's plan, not final DDL. Every table below has `restaurant_id` with RLS enabled and forced, `tenant_isolation`, `migrator_all`, `UNIQUE (restaurant_id, id)` and composite foreign keys (§1, §2), unless a comment says otherwise. Common columns (`id`, `created_at`, `version`) are left out.
 
@@ -1257,19 +1257,28 @@ CREATE TABLE waiter_calls (                      -- D-124
 );
 ```
 
-**Kitchen printing**
+**Kitchen printing and printed bills**
 
 ```sql
-CREATE TABLE printers (                          -- D-128
+CREATE TABLE printers (                          -- D-128, D-159
   name text NOT NULL, model text NOT NULL,
-  key_hash bytea NOT NULL UNIQUE,                -- the printer's own key; it can only fetch its own tickets
+  for_kitchen boolean NOT NULL, for_bills boolean NOT NULL, CHECK (for_kitchen OR for_bills),
+  key_hash bytea NOT NULL UNIQUE,                -- the printer's own key; it can only fetch its own tickets and bills
   last_seen_at timestamptz, removed_at timestamptz
 );
 CREATE TABLE print_jobs (
-  printer_id uuid NOT NULL, order_id uuid NOT NULL,
+  printer_id uuid NOT NULL, order_id uuid, bill_print_id uuid UNIQUE,   -- a kitchen ticket or a bill
   state text NOT NULL CHECK (state IN ('queued','fetched','printed','failed')),
   copy_no int NOT NULL DEFAULT 1,
-  UNIQUE (printer_id, order_id, copy_no)
+  UNIQUE (printer_id, order_id, copy_no),
+  CHECK ((order_id IS NULL) <> (bill_print_id IS NULL))
+);
+CREATE TABLE bill_prints (                       -- D-159; written before anything is printed; insert only
+  bill_id uuid NOT NULL,
+  print_no int NOT NULL CHECK (print_no > 0),    -- 1 is the original, from 2 on the paper says "Duplicate"
+  via text NOT NULL CHECK (via IN ('browser','printer')),
+  printed_by uuid NOT NULL REFERENCES users(id), locale text NOT NULL,
+  UNIQUE (bill_id, print_no)                     -- two staff at the same moment get 1 and 2; "Cancelled" comes from bills.state
 );
 ```
 
@@ -1399,7 +1408,7 @@ D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved 
 | `home_orders`, `advances`, `refunds` | as billing records; the customer's UPI reference number is removed with the phone number unless the CA asks to keep it **[R]** |
 | `delivery_uploads` and their rows | 30 days after saving; the saved orders stay as sales records **[R]** |
 | Delivery app files (reports, screenshots) | deleted, every version, once the orders are saved; 1 day if the list is never saved **[R]** (D-154). The monthly exports leave them out |
-| Bills, their lines and payments | as billing records, below; the CA confirms the period (D-141) |
+| Bills, their lines, payments and print records | as billing records, below; the CA confirms the period (D-141) |
 | Menu files for the AI menu reader; screenshots of change requests | life of account, like photo originals **[R]** |
 | Quarantine uploads | 1 day |
 | Rejected uploads | deleted immediately (metadata 30 days) |

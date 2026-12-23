@@ -31,7 +31,7 @@ What each role may do: [domain model §6 and §6A](04-domain-model.md#6-permissi
 These come from the founder's original brief, as changed by the decisions named:
 
 - Bengaluru first, all restaurant types; one individually branded menu per restaurant.
-- Ordering, bills and table QR codes are part of the product (D-121 to D-134), and so are takeaway, also from home, and the upload of delivery app orders (D-146 to D-154). Menuly takes no payment for food itself: the diner pays in their own UPI app or at the counter (D-130), and an advance for takeaway goes straight to the restaurant (D-149). No POS integration, no native app, and no custom domains at launch.
+- Ordering, bills and table QR codes are part of the product (D-121 to D-134), and so are takeaway, also from home, and the upload of delivery app orders (D-146 to D-154). Menuly takes no payment for food itself: the diner pays in their own UPI app or at the counter (D-130), and an advance for takeaway goes straight to the restaurant (D-149). No POS integration, no native app, no Windows app for billing (D-159), and no custom domains at launch.
 - Revenue: a setup fee, a recurring subscription with more than one plan (D-138), and optional photography packages by item count.
 - Prices are never hard-coded, and figures the documents leave open are never invented.
 

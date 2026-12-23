@@ -19,7 +19,7 @@
 | **Two** public templates with a manual language selector, on `{slug}.menuly.co.in` (D-37); offers section (D-20) | Printable QR poster |
 | **Table QR codes, ordering by phone, order taking by staff, live orders, call waiter, short internet drops** (D-121 to D-127, D-146) | Direct connection to delivery apps; Wangoz (D-156, D-157) |
 | **Takeaway at the table, at the counter and from home with an advance; packing charge** (D-147 to D-153) | Payment gateway on the restaurant's own account (D-155) |
-| **Kitchen screen and printed tickets; bills with UPI button, split, WhatsApp; delivery app orders by upload** (D-128 to D-134, D-154) | |
+| **Kitchen screen and printed tickets; bills with UPI button, split, printing at the counter, WhatsApp; delivery app orders by upload** (D-128 to D-134, D-154, D-159) | |
 | **Restaurant login by phone; plans with and without ordering** (D-135, D-138) | SMS login codes |
 | Permanent QR `menuly.co.in/q/{code}` and PNG/SVG download | |
 | Trial: automatic pause at day 30 with a neutral paused page, read-only dashboard, no dashboard access after the 30-day recovery period, 7-day grace for lapsed paid subscriptions; pilot restaurants on the standard trial, pause at day 30 unless subscribed (D-93); payments recorded manually (D-04, D-39) | |
@@ -158,6 +158,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | OR-7 | I | Orders by phone against orders taken by hand | Report per restaurant | Orders sent by a phone against orders entered by staff | Do diners use it? |
 | OR-8 | I | Bills where the UPI button was used, and staff reports of it failing | Report only | Payment method marked by staff; support log | Decides how strongly to offer the button |
 | OR-9 | I | Items cancelled, with reasons | Report only | Order lines | Wrong orders or misuse |
+| OR-14 | M | Printed bills that differ from the bill on screen, or a second print without "Duplicate" | 0 in launch testing, in both ways of printing | Scripted test with real printers | A second original could be paid or claimed twice (D-159) |
 | OR-10 | M | Takeaway orders from home that reached the kitchen before staff accepted them | 0 | Automated tests; daily check | The restaurant would cook without payment (D-149) |
 | OR-11 | M | Delivery app sales counted twice, or an order saved twice | 0 | Automated tests; daily check | The day's sales must be right (D-154) |
 | OR-12 | I | Refunds due and not marked done after one day | Report per restaurant | Refund list | Customers waiting for their money (D-151) |

@@ -3,7 +3,7 @@
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Status:** planning document. Finished tasks, the current task and what runs in production: [`STATUS.md`](STATUS.md). Every task needs the founder's separate go-ahead. Short codes in code comments and old commits: the table at the end of [`STATUS.md`](STATUS.md). The plans of finished tasks are in git history (`git log -- docs/plans/`). Dates, sizes and sessions are estimates in [`STATUS.md`](STATUS.md) (D-142).
 
-**Build order (D-29, D-142):** a working version first: the team creates the restaurant → the menu is entered or drafted by the AI menu reader → an Owner or Manager approves or publishes it → a diner scans a table's QR, orders, and gets a bill. The first restaurant opens after offline ordering, kitchen printing, WhatsApp bills, takeaway from home, the delivery app upload, plans, monitoring and the rehearsal. The remaining Phase 1 features (§2) follow the pilot.
+**Build order (D-29, D-142):** a working version first: the team creates the restaurant → the menu is entered or drafted by the AI menu reader → an Owner or Manager approves or publishes it → a diner scans a table's QR, orders, and gets a bill. The first restaurant opens after offline ordering, kitchen printing, printed bills, WhatsApp bills, takeaway from home, the delivery app upload, plans, monitoring and the rehearsal. The remaining Phase 1 features (§2) follow the pilot.
 
 ---
 
@@ -43,6 +43,7 @@ Each task lists what it depends on, the decisions and gates it relies on, and it
 | **Second menu design** | Branding and menu designs | D-37 | The second template from the founder's screenshots, in all four scripts, with cart and order screens |
 | **Owner report** | Roles and one Save; Publishing | D-118 | Every change by others (who, what, old and new, when), daily or weekly, only when there are changes, in the Owner's language; always in the dashboard, by email when the Owner has one |
 | **Kitchen printing** | Kitchen screen | D-128 | One 80 mm printer model that fetches tickets by itself; a fetched ticket counts as cooking started where there is no kitchen screen (D-126) **[R]**; its own key per printer; tickets as images in Indian scripts; a ticket never lost or printed twice without a mark; a warning when the printer stops asking |
+| **Printed bills** | Kitchen printing; Bills and payments; Split bill | D-131, D-141, D-159 | A Print button on every bill, for the browser's print window (80 mm and A4) and for a counter printer that fetches from the server; the same details as the bill on screen; each printing recorded before it starts, so every one after the first says "Duplicate", also when two staff print at the same moment; "Cancelled" on a cancelled bill; the bill number never changes; the bill's language, with tax words also in English; clear Indian scripts, as an image on the counter printer; Staff without the bill permission refused, another restaurant's bill is 404. Tried on a real 80 mm printer in both ways and on A4 paper. Bills for takeaway from home print the same way once that task is built. No Windows app |
 | **WhatsApp bills** | Bills and payments; WhatsApp setup with Meta | D-132, D-133 | Phone number with the agreement line; a link and the total only; a link that cannot be guessed and shows only that bill; numbers deleted 30 days after the bill by a daily job, with a test; failures shown to staff; the daily message limit watched |
 | **On-site photo shoots** | Photos | D-66, D-22, D-41a | Photography jobs with schedule, assignee and the Photographer's access to assigned jobs only; edit rounds |
 | **Subscription plans** | Ordering on the diner's phone; Bills and payments; the founder's plans and prices | D-138, D-93 | Only a Platform Owner changes a restaurant's subscription price; several plans as data, price changes that keep running subscriptions as agreed, a feature switched per restaurant, ordering off without losing open bills; the server refuses a feature that is off |
@@ -81,6 +82,9 @@ flowchart TD
   br --> sd[Second menu design]
   pu --> re[Owner report]
   ki --> kp[Kitchen printing]
+  kp --> pb[Printed bills]
+  sp --> pb
+  pb --> te
   ai --> ru[Restaurant's own menu upload]
   pu --> ru
   ru --> te
@@ -120,12 +124,13 @@ Session 1 and Session 2 each have their own branch and their own pull request. B
 | 7–8 Jan | then Ordering on the diner's phone: 00072–00075 | first Phone login: 00066–00071 |
 | 8–10 Jan | Fixes: 00076–00078 | then fixes: 00079–00081 |
 | 12 Jan | Restaurant's own menu upload: 00082–00084 | then Kitchen printing: 00085–00087 |
-| 14 Jan | Offline ordering: 00088–00089 | then WhatsApp bills: 00090–00093 |
-| 15–16 Jan | Second menu design: 00094; Owner report: 00095–00096 | |
-| 19 Jan | Delivery orders: 00097–00101 | then Takeaway from home: 00102–00109 |
-| 20–21 Jan | then Monitoring: 00114–00115 | first Subscription plans: 00110–00113 |
-| 22 Jan | On-site photo shoots: 00116–00117 | then the rest of Phone login: 00118–00123 |
-| 23–31 Jan | Fixes: 00124–00128 | then fixes: 00129–00133 |
+| 13–14 Jan | then Offline ordering: 00090–00091 | first Printed bills: 00088–00089 |
+| 15 Jan | Second menu design: 00092 | then WhatsApp bills: 00093–00096 |
+| 16 Jan | Owner report: 00097–00098 | |
+| 19–20 Jan | Delivery orders: 00099–00103 | then Takeaway from home: 00104–00111 |
+| 21 Jan | then Monitoring: 00116–00117 | first Subscription plans: 00112–00115 |
+| 22–23 Jan | On-site photo shoots: 00118–00119 | then the rest of Phone login: 00120–00125 |
+| 24–31 Jan | Fixes: 00126–00130 | then fixes: 00131–00135 |
 
 - Unused numbers stay unused.
 - **At every merge** the new files must be numbered above the highest number on `main`. A task that merges later than planned renumbers its unmerged files to the next numbers above it. If those belong to a task that is not merged yet, that task moves up in the same way at its own merge. A file that is already on `main` is never renumbered.
@@ -137,7 +142,7 @@ Session 1 and Session 2 each have their own branch and their own pull request. B
 |---|---|
 | Existing tags `members`, `restaurants`, `internal-users`, `catalog`, `content`, `translations` | New: `menu-import` (`/menu-imports`; Session 1 takes it over for Restaurant's own menu upload), `uploads` (`/uploads`; Photos only adds purposes) |
 | New: `role-switches` (`/role-switches`), `change-requests` (`/change-requests`), `onboarding-approvals` (`/onboarding-approvals`), `notices` (`/notices`) | `tables` (`/tables`), `orders` (`/orders`, `/waiter-calls`), `kitchen` (`/kitchen`) |
-| `photos` (`/photos`), `branding` (`/branding`) | `bills` (`/bills`, `/bill-settings`), `public-bills` (`/api/public/bills`: see a bill by its link) |
+| `photos` (`/photos`), `branding` (`/branding`) | `bills` (`/bills`, `/bill-settings`, printing included), `public-bills` (`/api/public/bills`: see a bill by its link) |
 | `publishing` (`/publications`), `public-menu` (`/api/public/menu`), `qr` (`/qr`) | Existing tag `auth`, from Phone login on; new `messages` (`/messages`) |
 | `public-ordering` (`/api/public/tables`, `/api/public/orders`, `/api/public/waiter-calls`, `/api/public/bill-requests`), `reports` (`/change-reports`), `delivery-orders` (`/delivery-orders`, `/delivery-uploads`), `sales` (`/sales`) | `home-orders` (`/home-orders`, `/refunds`, `/takeaway-settings`, `/api/public/home-orders`), `printers` (`/printers`), `plans` (`/plans`, `/features`) |
 
@@ -159,7 +164,7 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 | Bills and payments, Split bill | The diner's screen | A small bill page opened by its private link, which staff show as a QR code. For the split, staff pick "Phone 1" or "Phone 2" on orders at a test restaurant |
 | Tables and ordering, Kitchen screen, Bills and payments | The published menu | The approved menu, read directly; switched to the published menu in Ordering on the diner's phone |
 
-**Other documents.** Docs 03, 09 and 10 describe the design before D-115 to D-158. Where they differ, the register wins; each task updates its part of them in the same commit as its code. The names in doc 05 §3.13 are a starting point for each task's plan.
+**Other documents.** Docs 03, 09 and 10 describe the design before D-115 to D-159. Where they differ, the register wins; each task updates its part of them in the same commit as its code. The names in doc 05 §3.13 are a starting point for each task's plan.
 
 ### 1.2 The UPI test page **[R]**
 

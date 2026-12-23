@@ -1,7 +1,7 @@
 # 12 — Implementation Prerequisites, Stage-Specific Decisions and Launch Gates
 
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
-**Scope:** the single consolidated list of prerequisites and launch gates. The founder decisions for phase 2 are D-115 to D-158. What is finished and what the founder still has to do: [`STATUS.md`](STATUS.md). Confirming a decision does **not** authorize implementation: every task needs the founder's go-ahead.
+**Scope:** the single consolidated list of prerequisites and launch gates. The founder decisions for phase 2 are D-115 to D-159. What is finished and what the founder still has to do: [`STATUS.md`](STATUS.md). Confirming a decision does **not** authorize implementation: every task needs the founder's go-ahead.
 
 ---
 
@@ -32,10 +32,10 @@ Dates and progress: [`STATUS.md`](STATUS.md), "Founder still has to do".
 |---|---|---|
 | X1 | Sarvam AI account with credit, and the key in the parameter store; five real printed menus for the test, at least two in Kannada. To check in Sarvam's terms: whether uploaded files are stored or used for training, delivery app files with customer details included (D-25, D-137, D-154) | AI menu reader |
 | X2 | WhatsApp business account with Meta: phone number, payment in rupees, business verification, approved message texts in four languages (D-133, D-135). To confirm with Meta: accepted documents without a registered company, one number for many restaurants, messages about restaurants that serve alcohol | Phone login, WhatsApp bills |
-| X3 | The CA's written advice (if it is late, bills are built for trying only and corrected before the first restaurant): the three bill types and their format, numbering and the financial year, tax rate, rounding, corrections, numbers after a restore, delivery orders without a GST bill, the tax on the packing charge and on takeaway, how to bill an advance, a kept advance and a refund, how long bills are kept (D-141) | Bills and payments; the points on advances and refunds: Takeaway from home |
+| X3 | The CA's written advice (if it is late, bills are built for trying only and corrected before the first restaurant): the three bill types and their format on screen and printed (80 mm and A4, the words "Duplicate" and "Cancelled"), numbering and the financial year, tax rate, rounding, corrections, numbers after a restore, delivery orders without a GST bill, the tax on the packing charge and on takeaway, how to bill an advance, a kept advance and a refund, how long bills are kept (D-141) | Bills and payments; the points on advances and refunds: Takeaway from home |
 | X4 | Short advice on keeping customers' phone numbers: the agreement line, the required name and number of takeaway from home, 30 days, backups (D-141) | Launch checks |
 | X5 | A UPI ID and two or three phones for the UPI test page | Bills and payments; Takeaway from home |
-| X6 | One 80 mm printer that supports Server Direct Print (D-128) | Kitchen printing |
+| X6 | One 80 mm printer that supports Server Direct Print (D-128). For bills from the browser: a computer with an 80 mm printer installed, which can be the same printer if the seller confirms it, and any A4 printer (D-159) | Kitchen printing; Printed bills |
 | X7 | Screenshots of both menu designs (D-37) | Branding and menu designs; Second menu design |
 | X8 | Plans, what each includes, and their prices (D-138) | Subscription plans |
 | X9 | Native speakers for Kannada, Hindi and Tamil (D-139) | Wording fixes |
@@ -123,7 +123,7 @@ The founder runs the pilot with 5–10 restaurants without legal counsel, withou
 - [ ] Prices and totals are computed on the server; a changed request from the phone cannot change a price.
 - [ ] Floods of orders, waiter calls and login codes from one phone or address are limited.
 - [ ] A bill's link cannot be guessed, shows only that bill, and is not indexed.
-- [ ] A printer's key fetches only that printer's tickets and can be withdrawn.
+- [ ] A printer's key fetches only that printer's tickets and bills, and can be withdrawn.
 - [ ] Messages arriving from Meta are accepted only with a valid signature; the WhatsApp and AI keys are only in the parameter store.
 - [ ] A menu file with instructions written in it does not change what the AI menu reader does.
 - [ ] Phone numbers appear in no log, event or export (D-132).
@@ -161,6 +161,7 @@ The founder runs the pilot with 5–10 restaurants without legal counsel, withou
 - [ ] Ordering (doc 08 OR-1, OR-2): both routes, waiter call, cooking requests, orders by hand, cancelling under each of the three settings, closed table, and internet off for 2 and 10 minutes, on Android and iPhone (D-121 to D-127). Ordering cannot be switched on while the menu does not say whether prices include tax (D-131); a dish with price on request is added only by staff, and a price stays as it was when the order was sent (D-121).
 - [ ] Kitchen: screen and tickets in each of the four languages with the chosen printer (doc 08 OR-5, D-128).
 - [ ] Bills (doc 08 OR-3, OR-4): three bill types, numbering, a cancelled wrong bill, the new series after a restore, split, UPI button on the tested phones, WhatsApp bill, the phone number deleted after 30 days on a back-dated bill (D-129 to D-133).
+- [ ] Printed bills (doc 08 OR-14): a table, split, counter and home bill printed from the browser on 80 mm and A4 and on the counter printer; the same details as on screen; "Duplicate" on the second print with the same bill number; "Cancelled" on a cancelled bill; each of the four languages readable (D-159).
 - [ ] Live orders: every kind of order appears on the dashboard with a sound, also after a lost connection (D-146).
 - [ ] Takeaway at the table and at the counter: a split quantity, the pack mark on screen and ticket, one table bill, the packing charge in the cart and on the bill (D-147, D-152, D-153).
 - [ ] Takeaway from home (doc 08 OR-10), with small real payments: nothing in the kitchen before staff accept; repeated reference number; "Payment not found"; changed time agreed, refused and unanswered; a later pickup; cancel before and after cooking starts, on screen and with printed tickets only; closing time; "Not collected"; refund marked done; pause and off; name and number deleted after 30 days on back-dated orders (D-148 to D-151).
@@ -198,7 +199,7 @@ The founder runs the pilot with 5–10 restaurants without legal counsel, withou
 - [ ] `kind = pilot`; owner account active; managers and staff invited as needed; the menu languages picked (D-120); the role switches (D-115) and the cancel setting (D-126) set; internal assignee set (D-40).
 - [ ] Menu entered; prices double-checked against the owner-confirmed list (ME-2).
 - [ ] The Owner's or a Manager's approval of the whole menu recorded (D-143), or the menu published by them (D-116); dietary and allergen details confirmed by the Owner or a Manager (D-117); photos with the integrity checklist.
-- [ ] For a restaurant with ordering: tables created, each table's QR printed and scanned at its table; where orders go, kitchen screen or printer and kitchen language set and tried; GST number, FSSAI number, tax type, tax rate and UPI ID checked against the restaurant's papers; one full test order from scan to paid bill; staff trained; the printed menu in the house (D-121 to D-131). Where used: opening hours, advance percentage, minutes before pickup and packing charge set, and one order from home tried (D-148 to D-153).
+- [ ] For a restaurant with ordering: tables created, each table's QR printed and scanned at its table; where orders go, kitchen screen or printer and kitchen language set and tried; if the restaurant prints bills, one printed at the counter; GST number, FSSAI number, tax type, tax rate and UPI ID checked against the restaurant's papers; one full test order from scan to paid bill; staff trained; the printed menu in the house (D-121 to D-131). Where used: opening hours, advance percentage, minutes before pickup and packing charge set, and one order from home tried (D-148 to D-153).
 - [ ] The trial terms (D-93: ₹0 for 30 days from the first publication, then an automatic pause unless subscribed) communicated to the owner before the first publication.
 - [ ] The menu is live; host-swap test passed (PB-2); QR printed, placed and scan-tested in venue lighting (QR-2).
 - [ ] Support contacts and hours communicated (BG-4).
