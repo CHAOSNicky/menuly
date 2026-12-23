@@ -18,7 +18,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**AI menu reader** (Session 2) is being built on its own branch; its plan file holds the progress.
+**AI menu reader** (Session 2) is built on its own branch, with Roles and one Save merged in; its Review and close comes next. Its plan file holds the details.
 
 **Next:** Four languages (Session 1), then Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
 
