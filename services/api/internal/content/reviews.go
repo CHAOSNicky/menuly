@@ -79,6 +79,12 @@ type Notifier interface {
 	// TranslationChanges emails the writers of the translations of a request,
 	// other than the decider, that changes were requested at decidedAt.
 	TranslationChanges(ctx context.Context, tx pgx.Tx, rid, request uuid.UUID, decidedAt time.Time, users []uuid.UUID) error
+	// OnboardingSent emails the users (the Owner and every active Manager) that
+	// the menu waits for their approval.
+	OnboardingSent(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, users []uuid.UUID) error
+	// MenuSentBack emails the team members who wrote what the restaurant sent
+	// back at decidedAt.
+	MenuSentBack(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, decidedAt time.Time, users []uuid.UUID) error
 }
 
 // ReviewRequest is a review request without its targets. The four counts are
@@ -87,6 +93,7 @@ type Notifier interface {
 type ReviewRequest struct {
 	ID, RestaurantID uuid.UUID
 	Title, State     string
+	Kind             string  // KindItems or KindOnboarding
 	Locale           *string // set for a request of one language's translations
 	CreatedBy        uuid.UUID
 	AssignedTo       *uuid.UUID
@@ -100,7 +107,7 @@ type ReviewRequest struct {
 }
 
 func reviewOf(r store.ReviewRequest) ReviewRequest {
-	out := ReviewRequest{ID: r.ID, RestaurantID: r.RestaurantID, Title: r.Title, State: r.State, CreatedBy: r.CreatedBy,
+	out := ReviewRequest{ID: r.ID, RestaurantID: r.RestaurantID, Title: r.Title, Kind: r.Kind, State: r.State, CreatedBy: r.CreatedBy,
 		SentAt: timeOf(r.SentAt), FirstViewedAt: timeOf(r.FirstViewedAt), ClosedAt: timeOf(r.ClosedAt), CreatedAt: r.CreatedAt.Time.UTC(), Version: r.Version,
 		TargetCount: r.TargetCount, PendingCount: r.PendingCount, ApprovedCount: r.ApprovedCount, ChangesRequestedCount: r.ChangesRequestedCount}
 	if r.AssignedTo.Valid {
@@ -444,26 +451,20 @@ func SendReview(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, version int32
 // CancelReview cancels a draft or sent request if version is its current
 // version. Its targets keep their state: pending targets stay pending, count for
 // nothing, and are no longer shown to the restaurant. Waiting translations are
-// checked again, ready to be sent once more.
+// checked again, ready to be sent once more. The onboarding approval has its own
+// cancel (CancelOnboarding).
 func CancelReview(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, version int32, now time.Time) error {
-	q := store.New(tx)
-	cur, err := lockReview(ctx, q, rid, id, version)
+	cur, err := lockReview(ctx, store.New(tx), rid, id, version)
 	if err != nil {
 		return err
+	}
+	if cur.Kind == KindOnboarding {
+		return errRevisionState
 	}
 	if cur.State != ReviewDraft && cur.State != ReviewSent {
 		return errReviewState
 	}
-	if cur.Locale.Valid {
-		if err := reopenTranslations(ctx, tx, rid, id, now); err != nil {
-			return err
-		}
-	}
-	if _, err := q.CancelReviewRow(ctx, store.CancelReviewRowParams{RestaurantID: rid, ID: id, Now: ts(now)}); err != nil {
-		return fmt.Errorf("cancel review request: %w", err)
-	}
-	return closedEvent(ctx, tx, rid, id, ReviewCancelled, counts{cur.ApprovedCount, cur.ChangesRequestedCount, cur.PendingCount, cur.ArchivedCount},
-		timeOf(cur.SentAt), now)
+	return cancelLocked(ctx, tx, cur, now)
 }
 
 // counts are a request's target counts by decision when it closes.
@@ -550,7 +551,7 @@ func countSetAside(ctx context.Context, tx pgx.Tx, rid uuid.UUID, set, locked []
 		if err != nil {
 			return fmt.Errorf("update review request counts: %w", err)
 		}
-		if req.PendingCount == 0 {
+		if req.PendingCount == 0 && req.State != ReviewSent { // an onboarding approval stays open
 			if err := closedEvent(ctx, tx, rid, id, req.State, counts{req.ApprovedCount, req.ChangesRequestedCount, 0, req.ArchivedCount},
 				timeOf(req.SentAt), now); err != nil {
 				return err
@@ -599,6 +600,9 @@ func DecideReview(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, by Approver
 	}
 	if err != nil {
 		return nil, fmt.Errorf("lock review request: %w", err)
+	}
+	if req.Kind == KindOnboarding {
+		return nil, errRevisionState // it is decided as a whole (onboarding.go)
 	}
 	if req.State != ReviewSent {
 		return nil, errReviewClosed

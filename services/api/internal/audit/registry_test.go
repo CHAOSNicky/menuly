@@ -76,6 +76,9 @@ func TestRegisteredEvents(t *testing.T) {
 		"item.dietary_confirmed":   ClassAudit,
 		"review.changes_requested": ClassAudit,
 		// T8 Task 5 (doc 09 §4.6)
+		"onboarding.sent":                 ClassAudit,
+		"onboarding.approved":             ClassAudit,
+		"onboarding.changes_requested":    ClassAudit,
 		"review_request.created":          ClassAudit,
 		"review_request.sent":             ClassAudit,
 		"review_request.viewed":           ClassAudit,

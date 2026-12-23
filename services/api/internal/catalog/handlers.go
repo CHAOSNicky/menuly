@@ -175,6 +175,7 @@ func (h *Handlers) Menu(w http.ResponseWriter, r *http.Request) {
 		"settings": map[string]any{"tax_display": m.Settings.TaxDisplay, "unavailable_default": m.Settings.UnavailableDefault,
 			"version": m.Settings.Version},
 		"categories": cats,
+		"onboarding": m.Onboarding,
 	})
 }
 

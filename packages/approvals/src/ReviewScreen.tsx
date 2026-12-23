@@ -7,14 +7,7 @@ import { approvalsApi } from "./approvalsApi";
 import type { ReviewApiKind, ReviewDecision, ReviewRequest } from "./approvalsApi";
 import { ExternalApproval } from "./ExternalApproval";
 import type { ExternalResult } from "./ExternalApproval";
-import { EvidenceFields } from "./EvidenceFields";
-import { emptyEvidence, evidenceErrorsFrom, toEvidence } from "./evidence";
-import type {
-  FieldErrors as EvidenceErrors,
-  EvidenceMember,
-  EvidenceRequest,
-  EvidenceValue,
-} from "./evidence";
+import type { EvidenceMember, EvidenceRequest } from "./evidence";
 import { formatIst } from "./format";
 import { RevisionDiff } from "./RevisionDiff";
 import { TranslationDiff } from "./TranslationDiff";
@@ -69,13 +62,12 @@ function entriesOf(request: ReviewRequest) {
   }));
 }
 
-// A review request: each item with its changes against what is approved, and, while the
-// request is waiting, Approve, Request changes (with a comment) and Approve all. Every decision
-// names the hash of the content that was shown; a 409 reads the request again and says which
-// item changed. For the Menuly team (`api="admin"`) the decisions are made on the restaurant's
-// behalf and carry the restaurant's agreement as evidence (D-101); it needs
-// `restaurants.content.approve`. A request of translations is decided in the same way and needs
-// the translation capability too; the team can also record an approval given outside the app.
+// A review request: each item with its changes against what is approved and, for the restaurant
+// while the request is waiting, Approve, Request changes (with a comment) and Approve all. Every
+// decision names the hash of the content that was shown; a 409 reads the request again and says
+// which item changed. A request of translations also needs the translation capability. The Menuly
+// team (`api="admin"`) reads and decides nothing; for translations it can record an approval
+// given outside the app.
 export function ReviewScreen({
   api,
   rid,
@@ -103,10 +95,8 @@ export function ReviewScreen({
   const [commentError, setCommentError] = useState<{ target: string; message: MessageKey } | null>(
     null,
   );
-  // The team is recording an approval given outside the app: the other decisions are put away.
+  // The team is recording an approval given outside the app.
   const [recording, setRecording] = useState(false);
-  const [evidence, setEvidence] = useState<EvidenceValue>(emptyEvidence);
-  const [evidenceErrors, setEvidenceErrors] = useState<EvidenceErrors>({});
   const [members, setMembers] = useState<EvidenceMember[]>([]);
   const [membersFailed, setMembersFailed] = useState(false);
   const [membersTick, setMembersTick] = useState(0);
@@ -122,17 +112,15 @@ export function ReviewScreen({
   const session = state.status === "signed_in" ? state.session : null;
   const internal = session?.internal_capabilities ?? [];
   const member = session?.memberships.find((m) => m.restaurant_id === rid)?.capabilities ?? [];
-  let held: boolean;
-  if (admin) {
-    held = internal.includes(
-      translating ? "restaurants.translation.approve" : "restaurants.content.approve",
-    );
-  } else held = !translating || member.includes("translation.approve");
-  const sent = request?.state === "sent_to_owner";
-  const deciding = sent && held && !recording;
+  const deciding =
+    !admin &&
+    request?.state === "sent_to_owner" &&
+    (!translating || member.includes("translation.approve"));
   const records =
-    admin && sent && translating && internal.includes("content.external_approval.record");
-  const needsMembers = (admin && deciding) || records;
+    admin &&
+    request?.state === "sent_to_owner" &&
+    translating &&
+    internal.includes("content.external_approval.record");
 
   useEffect(() => {
     let live = true;
@@ -157,7 +145,7 @@ export function ReviewScreen({
   }, [calls, id, tick]);
 
   useEffect(() => {
-    if (!needsMembers) return;
+    if (!records) return;
     let live = true;
     client.GET("/api/admin/restaurants/{rid}/members", { params: { path: { rid } } }).then(
       (result) => {
@@ -172,7 +160,7 @@ export function ReviewScreen({
     return () => {
       live = false;
     };
-  }, [client, rid, needsMembers, membersTick]);
+  }, [client, rid, records, membersTick]);
 
   function retry() {
     setLoad({ status: "loading" });
@@ -213,22 +201,9 @@ export function ReviewScreen({
   async function decide(decisions: ReviewDecision[], done: MessageKey) {
     setNotice(null);
     setCommentError(null);
-    setEvidenceErrors({});
-    let body: ReturnType<typeof toEvidence> | undefined;
-    if (admin) {
-      body = toEvidence(evidence);
-      if ("errors" in body) {
-        setEvidenceErrors(body.errors);
-        return;
-      }
-    }
     setBusy(true);
     try {
-      const result = await calls().decide(
-        id,
-        decisions,
-        body && "evidence" in body ? body.evidence : undefined,
-      );
+      const result = await calls().decide(id, decisions);
       if (result.ok) {
         setOpen(null);
         setComment("");
@@ -238,9 +213,7 @@ export function ReviewScreen({
         await reloadAfter(result.code ?? "");
       } else if (result.status === 422) {
         const errors = result.errors ?? {};
-        const fields = evidenceErrorsFrom(errors);
-        let shown = Object.keys(fields).length > 0;
-        setEvidenceErrors(fields);
+        let shown = false;
         for (const [field, code] of Object.entries(errors)) {
           const m = /^decisions\[(\d+)\]\.comment$/.exec(field);
           const sent = m ? decisions[Number(m[1])] : undefined;
@@ -381,7 +354,7 @@ export function ReviewScreen({
           {notice.message}
         </p>
       ) : null}
-      {needsMembers && pending.length > 0 && membersFailed ? (
+      {records && pending.length > 0 && membersFailed ? (
         <>
           <p role="alert" className="auth-error">
             {t("actions.members_failed")}
@@ -397,14 +370,6 @@ export function ReviewScreen({
             {t("common.retry")}
           </button>
         </>
-      ) : null}
-      {admin && deciding && pending.length > 0 ? (
-        <EvidenceFields
-          value={evidence}
-          onChange={setEvidence}
-          members={members}
-          errors={evidenceErrors}
-        />
       ) : null}
       {records && pending.length > 0 ? (
         <ExternalApproval

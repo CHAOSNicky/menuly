@@ -148,6 +148,7 @@ func ensureMenu(ctx context.Context, q *store.Queries, rid uuid.UUID) (uuid.UUID
 type Menu struct {
 	Settings   tenancy.Settings
 	Categories []MenuCategory
+	Onboarding string // teamchange.OnboardingOpen, Waiting or Ended
 }
 
 // MenuCategory is a category with its items in order.
@@ -185,6 +186,9 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts b
 	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
 		var err error
 		if m.Settings, err = tenancy.MenuSettings(ctx, tx, rid); err != nil {
+			return err
+		}
+		if m.Onboarding, err = teamchange.State(ctx, tx, rid); err != nil {
 			return err
 		}
 		q := store.New(tx)

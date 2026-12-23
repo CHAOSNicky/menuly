@@ -215,9 +215,8 @@ var retiredAndHolders = map[authz.Capability][]string{
 }
 
 // routesRemovedLater still use a retired capability until their handlers go in
-// Tasks 7 and 8 of Roles and one Save.
+// Task 8 of Roles and one Save.
 var routesRemovedLater = []string{
-	"POST /api/admin/restaurants/{rid}/review-requests/{id}/decisions",
 	"POST /api/admin/restaurants/{rid}/review-requests/{id}/external-approvals",
 	"POST /api/admin/restaurants/{rid}/translations/{locale}/approve",
 	"POST /api/admin/restaurants/{rid}/translations/{locale}/approve-own",

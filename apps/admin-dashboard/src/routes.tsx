@@ -6,12 +6,7 @@ import {
   AdminQuickRoute,
   AdminSettingsRoute,
 } from "./menu/MenuRoutes";
-import {
-  NewReviewRoute,
-  RestaurantReviewsRoute,
-  ReviewQueueRoute,
-  ReviewRoute,
-} from "./reviews/ReviewRoutes";
+import { RestaurantReviewsRoute, ReviewQueueRoute, ReviewRoute } from "./reviews/ReviewRoutes";
 import { CreateRestaurant } from "./restaurants/Create";
 import { RestaurantDetailPage } from "./restaurants/Detail";
 import { RestaurantList } from "./restaurants/List";
@@ -84,12 +79,6 @@ export const routes: ShellRoute[] = [
     scope: "internal",
     capability: "review.request.send",
     element: <RestaurantReviewsRoute />,
-  },
-  {
-    path: "/restaurants/:rid/reviews/new",
-    scope: "internal",
-    capability: "review.request.send",
-    element: <NewReviewRoute />,
   },
   {
     path: "/restaurants/:rid/reviews/:id",

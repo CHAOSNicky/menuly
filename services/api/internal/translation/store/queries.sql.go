@@ -1076,6 +1076,60 @@ func (q *Queries) MarkSent(ctx context.Context, arg MarkSentParams) error {
 	return err
 }
 
+const openAndApproved = `-- name: OpenAndApproved :many
+SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version FROM translations
+WHERE restaurant_id = $1 AND state IN ('draft','checked','awaiting_approval','changes_requested','approved')
+ORDER BY id
+`
+
+// Every row that is open or approved, for the approval of the whole menu.
+func (q *Queries) OpenAndApproved(ctx context.Context, restaurantID uuid.UUID) ([]Translation, error) {
+	rows, err := q.db.Query(ctx, openAndApproved, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Translation
+	for rows.Next() {
+		var i Translation
+		if err := rows.Scan(
+			&i.ID,
+			&i.RestaurantID,
+			&i.Locale,
+			&i.SubjectType,
+			&i.ItemID,
+			&i.CategoryID,
+			&i.LabelText,
+			&i.SubjectKey,
+			&i.SourceRevisionID,
+			&i.SourceSha256,
+			&i.Name,
+			&i.Description,
+			&i.Ingredients,
+			&i.Portion,
+			&i.Origin,
+			&i.ContentSha256,
+			&i.State,
+			&i.Editors,
+			&i.ReviewComment,
+			&i.CheckedBy,
+			&i.CheckedAt,
+			&i.SubmittedAt,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Version,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openTranslation = `-- name: OpenTranslation :one
 SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, subject_key, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version FROM translations
 WHERE restaurant_id = $1 AND subject_type = $2 AND subject_key = $3::text AND locale = $4

@@ -88,6 +88,27 @@ func (q *Queries) OnboardingApprovalOpen(ctx context.Context, restaurantID uuid.
 	return exists, err
 }
 
+const onboardingStanding = `-- name: OnboardingStanding :one
+SELECT r.status, r.onboarding_approved_at,
+       EXISTS (SELECT 1 FROM review_requests q
+         WHERE q.restaurant_id = r.id AND q.kind = 'onboarding' AND q.state IN ('draft','sent_to_owner')) AS waiting
+FROM restaurants r WHERE r.id = $1
+`
+
+type OnboardingStandingRow struct {
+	Status               string
+	OnboardingApprovedAt pgtype.Timestamptz
+	Waiting              bool
+}
+
+// The restaurant's status with whether its approval waits, in one read.
+func (q *Queries) OnboardingStanding(ctx context.Context, id uuid.UUID) (OnboardingStandingRow, error) {
+	row := q.db.QueryRow(ctx, onboardingStanding, id)
+	var i OnboardingStandingRow
+	err := row.Scan(&i.Status, &i.OnboardingApprovedAt, &i.Waiting)
+	return i, err
+}
+
 const onboardingState = `-- name: OnboardingState :one
 SELECT status, onboarding_approved_at FROM restaurants WHERE id = $1
 `

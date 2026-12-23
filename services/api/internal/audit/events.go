@@ -151,7 +151,8 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["template", "provider_message_id"],
   "properties": {
-    "template": {"enum": ["invitation", "password_reset", "review_requested", "changes_requested", "translation_changes_requested"]},
+    "template": {"enum": ["invitation", "password_reset", "review_requested", "changes_requested", "translation_changes_requested",
+      "menu_approval", "menu_sent_back", "team_changes"]},
     "provider_message_id": {"type": "string", "minLength": 1, "maxLength": 256}
   }
 }`,
@@ -726,6 +727,52 @@ var definitions = []Definition{
     "on_behalf": {"type": "boolean"},
     "evidence_method": {"enum": ["whatsapp", "phone", "in_person", "email", null]},
     "agreed_by_user_id": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: the team sent the whole menu for the restaurant's approval
+		// (D-143); counts only.
+		Name: "onboarding.sent", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision_count", "translation_count", "unchecked_translation_count"],
+  "properties": {
+    "revision_count": {"type": "integer", "minimum": 0},
+    "translation_count": {"type": "integer", "minimum": 0},
+    "unchecked_translation_count": {"type": "integer", "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: an Owner or a Manager approved the whole menu, which ends
+		// onboarding.
+		Name: "onboarding.approved", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision_count", "translation_count", "dietary_confirmed_count", "seconds_since_sent"],
+  "properties": {
+    "revision_count": {"type": "integer", "minimum": 0},
+    "translation_count": {"type": "integer", "minimum": 0},
+    "dietary_confirmed_count": {"type": "integer", "minimum": 0},
+    "seconds_since_sent": {"type": "integer", "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: an Owner or a Manager sent the menu back; never the
+		// comments.
+		Name: "onboarding.changes_requested", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision_count", "translation_count", "seconds_since_sent"],
+  "properties": {
+    "revision_count": {"type": "integer", "minimum": 0},
+    "translation_count": {"type": "integer", "minimum": 0},
+    "seconds_since_sent": {"type": "integer", "minimum": 0}
   }
 }`,
 	},

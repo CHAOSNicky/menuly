@@ -223,6 +223,7 @@ type Restaurant struct {
 	TaxDisplay            string
 	OnboardingApprovedAt  pgtype.Timestamptz
 	OnboardingApprovedBy  uuid.NullUUID
+	EnabledLocales        []string
 }
 
 type RestaurantLanguageApprover struct {

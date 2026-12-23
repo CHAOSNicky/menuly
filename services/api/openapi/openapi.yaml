@@ -63,6 +63,10 @@ tags:
       The menu in Kannada, Hindi and Tamil, translated from the approved
       English (D-111). For each language the restaurant or Menuly approves
       its translations (D-51, D-112).
+  - name: onboarding-approvals
+    description: |
+      The approval of the whole menu before onboarding ends (D-143): the team
+      sends it, an Owner or a Manager approves all of it or sends it back.
 paths:
   /health/live:
     get:
@@ -3666,42 +3670,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-    post:
-      operationId: postAdminReviewRequest
-      summary: Create a review request
-      description: |
-        A draft request with a title (1 to 100 characters), an optional assignee (an active internal user who holds `content.review`: 422 `assigned_to: assignee_invalid`) and 1 to 300 item revisions of the restaurant that are in `draft`, `internal_review` or `awaiting_approval` (422 on `revision_ids`: `revisions_required`, `too_many_revisions`, or on `revision_ids[i]`: `revision_duplicate`, `revision_unknown`, `revision_not_open`). A revision that is a pending target of a sent request is 409 `target_in_open_review`. No revision changes yet.
-        Needs `review.request.send`.
-      tags: [content]
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ReviewCreateRequest"
-      responses:
-        "201":
-          description: The draft request.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewRequestSummary"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/ReviewConflict"
-        "422":
-          $ref: "#/components/responses/ReviewValidationFailed"
   /api/admin/restaurants/{rid}/review-requests/{id}:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -3728,76 +3696,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
-    patch:
-      operationId: patchAdminReviewRequest
-      summary: Edit a review request
-      description: |
-        With the request's current `version` (409 `version_conflict` otherwise). The title and the targets (`revision_ids` replaces them; a target that stays keeps its ID) change while the request is a draft; the assignee (`null` clears it) also after it was sent. Any other state is 409 `review_state`. Field errors as for create.
-        Needs `review.request.send`.
-      tags: [content]
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ReviewUpdateRequest"
-      responses:
-        "200":
-          description: The request.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReviewRequestSummary"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/ReviewConflict"
-        "422":
-          $ref: "#/components/responses/ReviewValidationFailed"
-  /api/admin/restaurants/{rid}/review-requests/{id}/send:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/ReviewRequestID"
-    post:
-      operationId: postAdminReviewRequestSend
-      summary: Send a review request to the restaurant
-      description: |
-        Each target in `draft` or `internal_review` moves to `awaiting_approval` with `submitted_at`; every target's hash is frozen; the request becomes `sent_to_owner` and the Owner and every active Manager are emailed. A target that is no longer open (decided or withdrawn) is 409 `target_not_open`, one that is a pending target of another sent request 409 `target_in_open_review`, a request that is not a draft 409 `review_state`; nothing changes then.
-        Needs `review.request.send`.
-      tags: [content]
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ReviewVersionRequest"
-      responses:
-        "204":
-          description: Done.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/ReviewConflict"
   /api/admin/restaurants/{rid}/review-requests/{id}/cancel:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -3832,43 +3730,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/ReviewConflict"
-  /api/admin/restaurants/{rid}/review-requests/{id}/decisions:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/ReviewRequestID"
-    post:
-      operationId: postAdminReviewRequestDecisions
-      summary: Decide targets on the restaurant's behalf
-      description: |
-        A request with a `locale` also needs `restaurants.translation.approve`, and 409 `own_edit` covers a translation the user wrote.
-        As the restaurant's decisions, by the Platform Owner or a Menuly Admin with `evidence` of the restaurant's agreement (one for all the decisions: 422 `evidence_required`, `evidence.*`; capacity `menuly_on_behalf`). 409 `own_edit` for a revision the user edited. Approving content that sets or changes `jain_friendly` or `vegan` also needs `restaurants.dietary_attributes.set`.
-        Needs `restaurants.content.approve`.
-      tags: [content]
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ReviewDecisionsRequest"
-      responses:
-        "204":
-          description: Done.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/ReviewConflict"
-        "422":
-          $ref: "#/components/responses/ReviewValidationFailed"
   /api/admin/restaurants/{rid}/translations/{locale}/review-requests:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -4477,6 +4338,257 @@ paths:
           $ref: "#/components/responses/TranslationConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/onboarding-approvals/current:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getOnboardingApproval
+      summary: Read the menu that waits for approval
+      description: |
+        The menu that waits for the restaurant's approval: categories in order, every dish with its prices, the version the
+        approval covers and its translations, the custom price labels, and `menu_sha256`, which an approval names. A version or
+        translation with a `target_id` waits for this approval; one without is approved already. 404 when no approval waits.
+        The first read sets `first_viewed_at`.
+        Needs `content.approve`.
+      tags: [onboarding-approvals]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnboardingApproval"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/onboarding-approvals/{id}/approve:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ReviewRequestID"
+    post:
+      operationId: postOnboardingApprovalApprove
+      summary: Approve the whole menu
+      description: |
+        Approves every waiting version, the English first and then the translations, confirms the diet details of the versions
+        in `dietary`, and ends onboarding, all or none. Details that are not listed stay as they were.
+        409 `content_changed` when the menu is not the one of `menu_sha256`; 409 `review_closed` when the approval is no longer
+        open; 409 `onboarding_ended`. Ticking details needs `content.dietary_attributes.set`.
+        Needs `content.approve`.
+      tags: [onboarding-approvals]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OnboardingApproveRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/ReviewConflict"
+        "422":
+          $ref: "#/components/responses/ReviewValidationFailed"
+  /api/restaurants/{rid}/onboarding-approvals/{id}/request-changes:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ReviewRequestID"
+    post:
+      operationId: postOnboardingApprovalRequestChanges
+      summary: Send the menu back with comments
+      description: |
+        At least one comment, each on the `target_id` of a waiting version or translation (422 `validation` otherwise). Those
+        move to changes requested, the other versions keep waiting, the other translations are checked again, and the approval
+        closes. Nothing is approved. The team members who wrote what was sent back are emailed.
+        409 `review_closed` when the approval is no longer open.
+        Needs `content.approve`.
+      tags: [onboarding-approvals]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OnboardingChangesRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/ReviewConflict"
+        "422":
+          $ref: "#/components/responses/ReviewValidationFailed"
+  /api/admin/restaurants/{rid}/onboarding-approvals:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminOnboardingApproval
+      summary: Send the whole menu for approval
+      description: |
+        Closes the requests still open, takes the open version of every dish and every checked translation in a picked
+        language, and emails the Owner and every active Manager. `assigned_to` absent or `null` is the restaurant's assignee.
+        While it waits the team cannot change the menu (409 `onboarding_approval_open` elsewhere).
+        409 `changes_open` when a dish still has a comment, `onboarding_ended`, `menu_empty`.
+        Needs `review.request.send`.
+      tags: [onboarding-approvals]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OnboardingSendRequest"
+      responses:
+        "201":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnboardingSent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/ReviewConflict"
+        "422":
+          $ref: "#/components/responses/ReviewValidationFailed"
+  /api/admin/restaurants/{rid}/onboarding-approvals/current:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminOnboardingApproval
+      summary: Read the menu that waits for approval
+      description: |
+        The menu that waits for the restaurant's approval: categories in order, every dish with its prices, the version the
+        approval covers and its translations, the custom price labels, and `menu_sha256`, which an approval names. A version or
+        translation with a `target_id` waits for this approval; one without is approved already. 404 when no approval waits.
+        Needs `restaurants.access_all`.
+      tags: [onboarding-approvals]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnboardingApproval"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/onboarding-approvals/{id}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ReviewRequestID"
+    post:
+      operationId: postAdminOnboardingApprovalCancel
+      summary: Take the menu back from the restaurant
+      description: |
+        The approval is cancelled, its translations are checked again, and the team can change the menu.
+        409 `version_conflict` or `review_state`.
+        Needs `review.request.send`.
+      tags: [onboarding-approvals]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewVersionRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/ReviewConflict"
+  /api/admin/restaurants/{rid}/onboarding-approvals/{id}/assignee:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/ReviewRequestID"
+    put:
+      operationId: putAdminOnboardingApprovalAssignee
+      summary: Change who follows the approval up
+      description: |
+        `assigned_to` is a team member who holds `content.review` (422 `assignee_invalid`), or `null`.
+        409 `version_conflict` or `review_state`.
+        Needs `review.request.send`.
+      tags: [onboarding-approvals]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OnboardingAssigneeRequest"
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewRequestSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/ReviewConflict"
+        "422":
+          $ref: "#/components/responses/ReviewValidationFailed"
 components:
   securitySchemes:
     appSession:
@@ -4490,6 +4602,14 @@ components:
       name: __Host-menuly_admin
       description: The admin dashboard's session cookie (admin.<domain>).
   parameters:
+    ReviewRequestID:
+      name: id
+      in: path
+      required: true
+      description: The review request ID.
+      schema:
+        type: string
+        format: uuid
     RestaurantID:
       name: rid
       in: path
@@ -4519,14 +4639,6 @@ components:
       in: path
       required: true
       description: The revision ID.
-      schema:
-        type: string
-        format: uuid
-    ReviewRequestID:
-      name: id
-      in: path
-      required: true
-      description: The review request ID.
       schema:
         type: string
         format: uuid
@@ -4576,6 +4688,49 @@ components:
         type: string
         format: uuid
   responses:
+    ReviewValidationFailed:
+      description: |
+        `validation`: `errors` names the fields. `title` (`title_required`,
+        `title_invalid`), `assigned_to` (`assignee_invalid`), `revision_ids`
+        (`revisions_required`, `too_many_revisions`), `revision_ids[i]`
+        (`revision_duplicate`, `revision_unknown`, `revision_not_open`),
+        `decisions` (`decisions_required`, `too_many_decisions`),
+        `decisions[i].target_id` (`target_unknown`, `target_duplicate`),
+        `decisions[i].decision` (`decision_invalid`), `decisions[i].comment`
+        (`comment_required`, `comment_invalid`, `comment_not_allowed`);
+        `translation_ids` (`translations_required`, `too_many_translations`),
+        `translation_ids[i]` (`translation_duplicate`,
+        `translation_not_checked`); the `translations[i]` of a recorded approval as
+        `decisions[i]`; evidence and approver errors as in
+        `RevisionValidationFailed`.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [validation]
+    ReviewConflict:
+      description: |
+        `version_conflict`: the request changed since it was read; `review_state`:
+        the request is not in a state that allows this; `review_closed`: a
+        decision on a request that is not sent; `target_not_open`: a target was
+        decided, withdrawn or archived before the send or the decision; `target_in_open_review`: a target is
+        a pending target of another sent request; `target_decided`: a decided
+        target; `source_changed`, `translation_state`, `language_not_restaurant`: as for a translation
+        (`TranslationConflict`); the other codes are those of a decision on a revision
+        (`RevisionConflict`); `onboarding_ended`, `menu_empty`, `changes_open`: a
+        menu cannot be sent for approval.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [version_conflict, review_state, review_closed, target_not_open, target_in_open_review, target_decided, revision_state, content_changed, own_edit, in_open_review,
+                      source_changed, translation_state, language_not_restaurant, onboarding_ended, menu_empty, changes_open]
     InvalidCode:
       description: |
         `unauthenticated`: no live session; `mfa_required`: the session waits
@@ -4739,48 +4894,6 @@ components:
               - properties:
                   code:
                     enum: [version_conflict, revision_state, content_changed, own_edit, not_own_edit, in_open_review]
-    ReviewConflict:
-      description: |
-        `version_conflict`: the request changed since it was read; `review_state`:
-        the request is not in a state that allows this; `review_closed`: a
-        decision on a request that is not sent; `target_not_open`: a target was
-        decided, withdrawn or archived before the send or the decision; `target_in_open_review`: a target is
-        a pending target of another sent request; `target_decided`: a decided
-        target; `source_changed`, `translation_state`, `language_not_restaurant`: as for a translation
-        (`TranslationConflict`); the other codes are those of a decision on a revision
-        (`RevisionConflict`).
-      content:
-        application/problem+json:
-          schema:
-            allOf:
-              - $ref: "#/components/schemas/Problem"
-              - properties:
-                  code:
-                    enum: [version_conflict, review_state, review_closed, target_not_open, target_in_open_review, target_decided, revision_state, content_changed, own_edit, in_open_review,
-                      source_changed, translation_state, language_not_restaurant]
-    ReviewValidationFailed:
-      description: |
-        `validation`: `errors` names the fields. `title` (`title_required`,
-        `title_invalid`), `assigned_to` (`assignee_invalid`), `revision_ids`
-        (`revisions_required`, `too_many_revisions`), `revision_ids[i]`
-        (`revision_duplicate`, `revision_unknown`, `revision_not_open`),
-        `decisions` (`decisions_required`, `too_many_decisions`),
-        `decisions[i].target_id` (`target_unknown`, `target_duplicate`),
-        `decisions[i].decision` (`decision_invalid`), `decisions[i].comment`
-        (`comment_required`, `comment_invalid`, `comment_not_allowed`);
-        `translation_ids` (`translations_required`, `too_many_translations`),
-        `translation_ids[i]` (`translation_duplicate`,
-        `translation_not_checked`); the `translations[i]` of a recorded approval as
-        `decisions[i]`; evidence and approver errors as in
-        `RevisionValidationFailed`.
-      content:
-        application/problem+json:
-          schema:
-            allOf:
-              - $ref: "#/components/schemas/Problem"
-              - properties:
-                  code:
-                    enum: [validation]
     NotFound:
       description: "`not_found`: the path is not served on this host, or the user has no access to the restaurant."
       content:
@@ -5736,8 +5849,12 @@ components:
     Menu:
       type: object
       additionalProperties: false
-      required: [settings, categories]
+      required: [settings, categories, onboarding]
       properties:
+        onboarding:
+          type: string
+          enum: [open, waiting, ended]
+          description: The team prepares the menu; it waits for the restaurant's approval; or onboarding has ended.
         settings:
           $ref: "#/components/schemas/MenuSettings"
         categories:
@@ -6004,7 +6121,7 @@ components:
     ReviewRequestSummary:
       type: object
       additionalProperties: false
-      required: [id, title, state, locale, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count]
+      required: [id, title, state, kind, locale, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count]
       properties:
         id:
           type: string
@@ -6014,6 +6131,10 @@ components:
         state:
           type: string
           enum: [draft, sent_to_owner, completed, partially_completed, cancelled]
+        kind:
+          type: string
+          enum: [items, onboarding]
+          description: A request of single versions or translations, or the approval of the whole menu.
         locale:
           type: [string, "null"]
           enum: [kn, hi, ta, null]
@@ -6045,6 +6166,260 @@ components:
           type: integer
         changes_requested_count:
           type: integer
+    OnboardingSendRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        assigned_to:
+          type: [string, "null"]
+          format: uuid
+    OnboardingAssigneeRequest:
+      type: object
+      additionalProperties: false
+      required: [assigned_to, version]
+      properties:
+        assigned_to:
+          type: [string, "null"]
+          format: uuid
+        version:
+          type: integer
+    OnboardingSent:
+      type: object
+      additionalProperties: false
+      required: [id, title, state, kind, locale, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count, unchecked_translations]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        state:
+          type: string
+          enum: [draft, sent_to_owner, completed, partially_completed, cancelled]
+        kind:
+          type: string
+          enum: [items, onboarding]
+        locale:
+          type: [string, "null"]
+        assigned_to:
+          type: [string, "null"]
+          format: uuid
+        sent_at:
+          type: [string, "null"]
+          format: date-time
+        first_viewed_at:
+          type: [string, "null"]
+          format: date-time
+        closed_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+        target_count:
+          type: integer
+        pending_count:
+          type: integer
+        approved_count:
+          type: integer
+        changes_requested_count:
+          type: integer
+        unchecked_translations:
+          type: integer
+          description: Open translations in a picked language that were left out.
+    OnboardingApproval:
+      type: object
+      additionalProperties: false
+      required: [id, title, state, kind, locale, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count, menu_sha256, tax_display, unavailable_default, languages, categories, labels]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        state:
+          type: string
+          enum: [draft, sent_to_owner, completed, partially_completed, cancelled]
+        kind:
+          type: string
+          enum: [items, onboarding]
+        locale:
+          type: [string, "null"]
+        assigned_to:
+          type: [string, "null"]
+          format: uuid
+        sent_at:
+          type: [string, "null"]
+          format: date-time
+        first_viewed_at:
+          type: [string, "null"]
+          format: date-time
+        closed_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+        target_count:
+          type: integer
+        pending_count:
+          type: integer
+        approved_count:
+          type: integer
+        changes_requested_count:
+          type: integer
+        menu_sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        tax_display:
+          type: string
+          enum: [inclusive, exclusive, not_specified]
+        unavailable_default:
+          type: string
+          enum: [hide, show_as_unavailable]
+        languages:
+          type: array
+          items:
+            type: string
+            enum: [en, kn, hi, ta]
+        categories:
+          type: array
+          items:
+            $ref: "#/components/schemas/OnboardingCategory"
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/OnboardingLabel"
+    OnboardingTranslation:
+      type: object
+      additionalProperties: false
+      required: [id, target_id, locale, text, content_sha256]
+      properties:
+        id:
+          type: string
+          format: uuid
+        target_id:
+          type: [string, "null"]
+          format: uuid
+          description: What a comment names; `null` for one that is approved already.
+        locale:
+          type: string
+          enum: [kn, hi, ta]
+        text:
+          $ref: "#/components/schemas/TranslationText"
+        content_sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+    OnboardingTranslations:
+      type: array
+      items:
+        $ref: "#/components/schemas/OnboardingTranslation"
+    OnboardingCategory:
+      type: object
+      additionalProperties: false
+      required: [id, name, visibility, translations, dishes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        visibility:
+          type: string
+          enum: [visible, hidden]
+        translations:
+          $ref: "#/components/schemas/OnboardingTranslations"
+        dishes:
+          type: array
+          items:
+            $ref: "#/components/schemas/OnboardingDish"
+    OnboardingDish:
+      type: object
+      additionalProperties: false
+      required: [id, price_mode, prices, availability, unavailable_display, visibility, revision, translations]
+      properties:
+        id:
+          type: string
+          format: uuid
+        price_mode:
+          type: string
+          enum: [listed, on_request]
+        prices:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewPriceEntry"
+        availability:
+          type: string
+          enum: [available, unavailable]
+        unavailable_display:
+          type: [string, "null"]
+          enum: [hide, show_as_unavailable, null]
+        visibility:
+          type: string
+          enum: [visible, hidden]
+        revision:
+          type: object
+          additionalProperties: false
+          required: [revision_id, target_id, content_sha256, content, dietary_state]
+          properties:
+            revision_id:
+              type: string
+              format: uuid
+            target_id:
+              type: [string, "null"]
+              format: uuid
+              description: What a comment names; `null` for a version that is approved already.
+            content_sha256:
+              type: string
+              pattern: "^[0-9a-f]{64}$"
+            content:
+              $ref: "#/components/schemas/ItemContent"
+            dietary_state:
+              $ref: "#/components/schemas/DietaryState"
+        translations:
+          $ref: "#/components/schemas/OnboardingTranslations"
+    OnboardingLabel:
+      type: object
+      additionalProperties: false
+      required: [label, translations]
+      properties:
+        label:
+          type: string
+        translations:
+          $ref: "#/components/schemas/OnboardingTranslations"
+    OnboardingApproveRequest:
+      type: object
+      additionalProperties: false
+      required: [menu_sha256, dietary]
+      properties:
+        menu_sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        dietary:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeenVersion"
+    OnboardingChangesRequest:
+      type: object
+      additionalProperties: false
+      required: [comments]
+      properties:
+        comments:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [target_id, comment]
+            properties:
+              target_id:
+                type: string
+                format: uuid
+              comment:
+                type: string
     ReviewRequestList:
       type: object
       additionalProperties: false
@@ -6123,7 +6498,7 @@ components:
     ReviewRequest:
       type: object
       additionalProperties: false
-      required: [id, title, state, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count, locale, targets, translations]
+      required: [id, title, state, kind, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count, locale, targets, translations]
       properties:
         id:
           type: string
@@ -6133,6 +6508,10 @@ components:
         state:
           type: string
           enum: [draft, sent_to_owner, completed, partially_completed, cancelled]
+        kind:
+          type: string
+          enum: [items, onboarding]
+          description: A request of single versions or translations, or the approval of the whole menu.
         locale:
           type: [string, "null"]
           enum: [kn, hi, ta, null]
@@ -6252,7 +6631,7 @@ components:
     ReviewQueueRow:
       type: object
       additionalProperties: false
-      required: [id, title, state, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count, locale, restaurant_id, restaurant_name, assignee_name]
+      required: [id, title, state, kind, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count, locale, restaurant_id, restaurant_name, assignee_name]
       properties:
         id:
           type: string
@@ -6262,6 +6641,10 @@ components:
         state:
           type: string
           enum: [draft, sent_to_owner, completed, partially_completed, cancelled]
+        kind:
+          type: string
+          enum: [items, onboarding]
+          description: A request of single versions or translations, or the approval of the whole menu.
         locale:
           type: [string, "null"]
           enum: [kn, hi, ta, null]
@@ -6326,44 +6709,6 @@ components:
                 format: uuid
               full_name:
                 type: string
-    ReviewCreateRequest:
-      type: object
-      additionalProperties: false
-      required: [title, revision_ids]
-      properties:
-        title:
-          type: string
-          description: Trimmed, 1 to 100 characters of plain text.
-        assigned_to:
-          type: [string, "null"]
-          format: uuid
-        revision_ids:
-          type: array
-          maxItems: 301
-          description: 1 to 300 revisions of the restaurant (422 otherwise); the schema allows 301 so that 301 reaches the service and gets the 422 `too_many_revisions` answer, not a 400.
-          items:
-            type: string
-            format: uuid
-    ReviewUpdateRequest:
-      type: object
-      additionalProperties: false
-      required: [version]
-      properties:
-        version:
-          type: integer
-        title:
-          type: string
-        assigned_to:
-          type: [string, "null"]
-          format: uuid
-          description: "Absent: unchanged; `null`: cleared."
-        revision_ids:
-          type: array
-          maxItems: 301
-          description: Replaces the targets; 1 to 300 (the schema allows 301 so that 301 gets the 422 `too_many_revisions` answer, not a 400).
-          items:
-            type: string
-            format: uuid
     ReviewVersionRequest:
       type: object
       additionalProperties: false

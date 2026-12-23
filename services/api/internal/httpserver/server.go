@@ -306,7 +306,14 @@ func adminCatalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
 func contentRoutes(rs *authz.Routes, h *content.Handlers) {
 	rule := func(c authz.Capability) authz.Rule { return authz.Rule{Access: authz.Restaurant, Capability: c} }
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/withdraw", rule(authz.ContentDraftEdit), http.HandlerFunc(h.Withdraw))
-	// Review requests: the Owner and Managers read the sent and closed ones and decide their targets.
+	// The onboarding approval: the Owner and Managers read the whole menu and
+	// approve it or send it back.
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/onboarding-approvals/current", rule(authz.ContentApprove), http.HandlerFunc(h.CurrentOnboarding))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/onboarding-approvals/{id}/approve", rule(authz.ContentApprove), http.HandlerFunc(h.ApproveOnboarding))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/onboarding-approvals/{id}/request-changes", rule(authz.ContentApprove),
+		http.HandlerFunc(h.RequestOnboardingChanges))
+	// Review requests of the previous release: the Owner and Managers read the sent
+	// and closed ones and decide their targets.
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/review-requests", rule(authz.ContentApprove), http.HandlerFunc(h.ListReviews))
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/review-requests/{id}", rule(authz.ContentApprove), http.HandlerFunc(h.GetReview))
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/review-requests/{id}/decisions", rule(authz.ContentApprove), http.HandlerFunc(h.DecideReview))
@@ -321,16 +328,17 @@ func adminContentRoutes(rs *authz.Routes, h *content.Handlers) {
 	}
 	edit := rule(authz.RestaurantsDraftEdit)
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/withdraw", edit, http.HandlerFunc(h.Withdraw))
-	// Review requests: the team reads every request of the restaurant, builds, sends and
-	// cancels them (review.request.send) and decides on the restaurant's behalf.
+	// The onboarding approval (D-143): the team sends the whole menu, cancels and
+	// assigns it. No internal role decides it.
 	read, send := rule(authz.RestaurantsAccessAll), rule(authz.ReviewRequestSend)
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/onboarding-approvals", send, http.HandlerFunc(h.SendOnboarding))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/onboarding-approvals/{id}/cancel", send, http.HandlerFunc(h.CancelOnboarding))
+	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/onboarding-approvals/{id}/assignee", send, http.HandlerFunc(h.AssignOnboarding))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/onboarding-approvals/current", read, http.HandlerFunc(h.CurrentOnboarding))
+	// Review requests of the previous release: read and cancelled only.
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/review-requests", read, http.HandlerFunc(h.ListReviews))
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/review-requests/{id}", read, http.HandlerFunc(h.GetReview))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests", send, http.HandlerFunc(h.CreateReview))
-	rs.Handle(http.MethodPatch, "/api/admin/restaurants/{rid}/review-requests/{id}", send, http.HandlerFunc(h.UpdateReview))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/send", send, http.HandlerFunc(h.SendReview))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/cancel", send, http.HandlerFunc(h.CancelReview))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/decisions", rule(authz.RestaurantsContentApprove), http.HandlerFunc(h.DecideReview))
 	// Requests of translations (D-113): sent from the translation sheet; an
 	// approval given outside the app is recorded on the request.
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/translations/{locale}/review-requests", send, http.HandlerFunc(h.SendTranslations))

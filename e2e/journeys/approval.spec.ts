@@ -2,26 +2,14 @@ import type { Page } from "@playwright/test";
 import { en } from "../../packages/i18n/src/en";
 import { expectAccessible } from "../lib/a11y";
 import { approvalsOf, approvedOffersOf } from "../lib/db";
-import { ADMIN_ORIGIN, APP_ORIGIN, USERS } from "../lib/env";
-import { mailCount, subjectsFor, waitForMail } from "../lib/mail";
+import { APP_ORIGIN, USERS } from "../lib/env";
 import { expect, test } from "../lib/test";
-import { expectHome, fillLogin, listEveryone, loginInternal } from "../lib/ui";
-
-const MANAGER = "manager@example.test";
+import { expectHome, fillLogin } from "../lib/ui";
 
 // The page of a restaurant dashboard user's menu (E2E Cafe).
 async function ownerMenu(page: Page, email = USERS.owner): Promise<void> {
   await fillLogin(page, APP_ORIGIN, email);
   await expectHome(page, "restaurant");
-  await page.getByRole("link", { name: en["menu.link.edit"] }).click();
-  await expect(page.getByRole("heading", { level: 2, name: en["menu.title"] })).toBeVisible();
-}
-
-// A Menuly Admin opens E2E Cafe's menu editor.
-async function adminCafeMenu(page: Page): Promise<void> {
-  await listEveryone(page);
-  await page.getByRole("link", { name: "E2E Cafe" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "E2E Cafe" })).toBeVisible();
   await page.getByRole("link", { name: en["menu.link.edit"] }).click();
   await expect(page.getByRole("heading", { level: 2, name: en["menu.title"] })).toBeVisible();
 }
@@ -36,18 +24,6 @@ async function openItem(page: Page, name: string): Promise<void> {
 function istValue(hours = 0): string {
   const shifted = new Date(Date.now() + (5.5 + hours) * 3_600_000);
   return shifted.toISOString().slice(0, 16);
-}
-
-async function addItem(page: Page, name: string, amount: string): Promise<void> {
-  await page
-    .getByRole("region", { name: "Breakfast" })
-    .getByRole("link", { name: en["menu.item.add"] })
-    .click();
-  await expect(page.getByRole("heading", { name: en["item.title_new"] })).toBeVisible();
-  await page.getByLabel(en["item.name"], { exact: true }).fill(name);
-  await page.getByLabel("Amount in rupees for price 1").fill(amount);
-  await page.getByRole("button", { name: en["item.create"] }).click();
-  await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
 }
 
 // The menu read of E2E Cafe as the signed-in Owner sees it: item name to its approved name.
@@ -69,110 +45,6 @@ async function approvedNames(page: Page): Promise<Record<string, string | null>>
   }
   return out;
 }
-
-// A Menuly Admin adds two items to E2E Cafe and sends them to the Owner in one review request,
-// titled "New breakfast items".
-async function sendBreakfastReview(page: Page): Promise<void> {
-  await loginInternal(page, "admin@example.test");
-  await adminCafeMenu(page);
-  await addItem(page, "Idli", "40");
-  await addItem(page, "Vada", "50");
-  await expectAccessible(page);
-
-  await page.goto(`${ADMIN_ORIGIN}/restaurants`);
-  await page.getByLabel(en["admin.field.assignee"]).selectOption("all");
-  await page.getByRole("link", { name: "E2E Cafe" }).click();
-  await page.getByRole("link", { name: en["reviews.restaurant.link"] }).click();
-  await expect(
-    page.getByRole("heading", { level: 1, name: en["reviews.restaurant.title"] }),
-  ).toBeVisible();
-  await expect(page.getByText(en["reviews.list.empty"])).toBeVisible();
-  await expectAccessible(page);
-  await page.getByRole("link", { name: en["reviews.new"] }).click();
-  await expect(
-    page.getByRole("heading", { level: 1, name: en["reviews.builder.title_new"] }),
-  ).toBeVisible();
-  await page.getByLabel(en["reviews.builder.title_field"]).fill("New breakfast items");
-  await page.getByLabel(en["admin.field.assignee"]).selectOption({ label: "Menuly Admin" });
-  await page.getByRole("checkbox", { name: "Idli" }).check();
-  await page.getByRole("checkbox", { name: "Vada" }).check();
-  await expectAccessible(page);
-  await page.getByRole("button", { name: en["reviews.builder.send"] }).click();
-  await expect(page.getByText("New breakfast items").first()).toBeVisible();
-  await expect(page.getByText(en["review.state.sent_to_owner"]).first()).toBeVisible();
-  await expectAccessible(page);
-}
-
-// The review link of the Owner's email.
-async function ownerReviewLink(): Promise<string> {
-  const ownerMail = await waitForMail(USERS.owner);
-  const link = /https:\/\/[^\s"<>]+\/r\/[^\s"<>]+\/reviews\/[^\s"<>]+/.exec(ownerMail.text)?.[0];
-  expect(link, "the review link in the email").toBeTruthy();
-  expect(link).toContain(APP_ORIGIN);
-  return link ?? "";
-}
-
-// The Menuly team sends two new items for approval; the Owner and the Manager (not Staff)
-// are emailed; the Owner approves one and asks for changes on the other (D-35, D-40).
-test("team request, owner approves by email link", async ({ page }) => {
-  await sendBreakfastReview(page);
-
-  // One email for the Owner and one for the Manager; none for Staff or anyone else.
-  const link = await ownerReviewLink();
-  await waitForMail(MANAGER);
-  expect(await subjectsFor(USERS.owner)).toHaveLength(1);
-  expect(await subjectsFor(MANAGER)).toHaveLength(1);
-  expect(await subjectsFor(USERS.staff)).toHaveLength(0);
-  expect(await mailCount()).toBe(2);
-
-  // The Owner opens the link signed out, signs in, lands on the review, approves Idli and asks
-  // for changes on Vada.
-  await page.goto(link);
-  await expect(page.getByRole("heading", { name: en["auth.login.title"] })).toBeVisible();
-  await page.getByLabel(en["auth.email.label"]).fill(USERS.owner);
-  await page.getByLabel(en["auth.password.label"]).fill("CHANGE_ME_E2E_PASSWORD");
-  await page.getByRole("button", { name: en["auth.login.submit"] }).click();
-  await expect(page).toHaveURL(link);
-  await expect(page.getByRole("button", { name: "Approve: Idli" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Request changes: Vada" })).toBeVisible();
-  await expectAccessible(page);
-  await page.getByRole("button", { name: "Approve: Idli" }).click();
-  await expect(
-    page.getByRole("status").filter({ hasText: en["review.decision.approved"] }),
-  ).toBeVisible();
-
-  await page.getByRole("button", { name: "Request changes: Vada" }).click();
-  await page.getByLabel("Comment: Vada").fill("Please add the portion size.");
-  await expectAccessible(page);
-  await page.getByRole("button", { name: en["actions.confirm"] }).click();
-  await expect(
-    page.getByRole("status").filter({ hasText: en["review.decision.changes_requested"] }),
-  ).toBeVisible();
-  await expect(page.getByText("Comment: Please add the portion size.")).toBeVisible();
-  await expectAccessible(page);
-
-  // The menu read shows the approved name; the other item has none.
-  const names = await approvedNames(page);
-  expect(names["Idli"]).toBe("Idli");
-  expect(names["Vada"]).toBeNull();
-  const approvals = approvalsOf("Idli");
-  expect(approvals).toHaveLength(1);
-  expect(approvals[0]).toMatchObject({
-    approver: USERS.owner,
-    capacity: "restaurant_approver",
-    channel: "in_app_review",
-  });
-
-  // The admin queue shows the request as closed with changes requested.
-  await page.goto(`${ADMIN_ORIGIN}/reviews`);
-  await expect(page.getByRole("heading", { level: 1, name: en["reviews.title"] })).toBeVisible();
-  await page.getByLabel(en["reviews.queue.state"]).selectOption("closed");
-  const row = page.getByRole("listitem").filter({ hasText: "New breakfast items" });
-  await expect(row).toContainText(en["review.state.partially_completed"]);
-  await expect(row).toContainText("E2E Cafe");
-  await expect(row).toContainText("0 waiting, 1 approved, 1 with changes requested");
-  await expectAccessible(page);
-});
 
 // The Owner edits a description and presses Save: it is approved at once (D-116).
 test("owner saves and approves", async ({ page }) => {
@@ -223,19 +95,4 @@ test("offer on a price entry", async ({ page }) => {
   expect(offers[0]).toMatchObject({ label: "full", paise: 8500 });
   expect(offers[0]?.validTo).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z$/);
   expect(approvalsOf("Masala Dosa")).toHaveLength(1);
-});
-
-// The emailed review link, opened signed out, survives login: the Owner lands on that review.
-test("the review link survives login", async ({ page }) => {
-  await sendBreakfastReview(page);
-  const link = await ownerReviewLink();
-  // The Owner has no session at the restaurant app: the admin session is a separate cookie.
-  await page.goto(link);
-  await expect(page.getByRole("heading", { name: en["auth.login.title"] })).toBeVisible();
-  await page.getByLabel(en["auth.email.label"]).fill(USERS.owner);
-  await page.getByLabel(en["auth.password.label"]).fill("CHANGE_ME_E2E_PASSWORD");
-  await page.getByRole("button", { name: en["auth.login.submit"] }).click();
-  await expect(page).toHaveURL(link);
-  await expect(page.getByRole("button", { name: "Approve: Idli" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Approve: Vada" })).toBeVisible();
 });

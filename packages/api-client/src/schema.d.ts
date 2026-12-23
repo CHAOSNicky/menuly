@@ -2186,12 +2186,7 @@ export interface paths {
          */
         get: operations["getAdminReviewRequests"];
         put?: never;
-        /**
-         * Create a review request
-         * @description A draft request with a title (1 to 100 characters), an optional assignee (an active internal user who holds `content.review`: 422 `assigned_to: assignee_invalid`) and 1 to 300 item revisions of the restaurant that are in `draft`, `internal_review` or `awaiting_approval` (422 on `revision_ids`: `revisions_required`, `too_many_revisions`, or on `revision_ids[i]`: `revision_duplicate`, `revision_unknown`, `revision_not_open`). A revision that is a pending target of a sent request is 409 `target_in_open_review`. No revision changes yet.
-         *     Needs `review.request.send`.
-         */
-        post: operations["postAdminReviewRequest"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2221,37 +2216,6 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Edit a review request
-         * @description With the request's current `version` (409 `version_conflict` otherwise). The title and the targets (`revision_ids` replaces them; a target that stays keeps its ID) change while the request is a draft; the assignee (`null` clears it) also after it was sent. Any other state is 409 `review_state`. Field errors as for create.
-         *     Needs `review.request.send`.
-         */
-        patch: operations["patchAdminReviewRequest"];
-        trace?: never;
-    };
-    "/api/admin/restaurants/{rid}/review-requests/{id}/send": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The restaurant ID. */
-                rid: components["parameters"]["RestaurantID"];
-                /** @description The review request ID. */
-                id: components["parameters"]["ReviewRequestID"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Send a review request to the restaurant
-         * @description Each target in `draft` or `internal_review` moves to `awaiting_approval` with `submitted_at`; every target's hash is frozen; the request becomes `sent_to_owner` and the Owner and every active Manager are emailed. A target that is no longer open (decided or withdrawn) is 409 `target_not_open`, one that is a pending target of another sent request 409 `target_in_open_review`, a request that is not a draft 409 `review_state`; nothing changes then.
-         *     Needs `review.request.send`.
-         */
-        post: operations["postAdminReviewRequestSend"];
-        delete?: never;
-        options?: never;
-        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -2275,33 +2239,6 @@ export interface paths {
          *     Needs `review.request.send`.
          */
         post: operations["postAdminReviewRequestCancel"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/admin/restaurants/{rid}/review-requests/{id}/decisions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The restaurant ID. */
-                rid: components["parameters"]["RestaurantID"];
-                /** @description The review request ID. */
-                id: components["parameters"]["ReviewRequestID"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Decide targets on the restaurant's behalf
-         * @description A request with a `locale` also needs `restaurants.translation.approve`, and 409 `own_edit` covers a translation the user wrote.
-         *     As the restaurant's decisions, by the Platform Owner or a Menuly Admin with `evidence` of the restaurant's agreement (one for all the decisions: 422 `evidence_required`, `evidence.*`; capacity `menuly_on_behalf`). 409 `own_edit` for a revision the user edited. Approving content that sets or changes `jain_friendly` or `vegan` also needs `restaurants.dietary_attributes.set`.
-         *     Needs `restaurants.content.approve`.
-         */
-        post: operations["postAdminReviewRequestDecisions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2709,6 +2646,198 @@ export interface paths {
          *     Needs `translation.review`.
          */
         post: operations["postTranslationConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/onboarding-approvals/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the menu that waits for approval
+         * @description The menu that waits for the restaurant's approval: categories in order, every dish with its prices, the version the
+         *     approval covers and its translations, the custom price labels, and `menu_sha256`, which an approval names. A version or
+         *     translation with a `target_id` waits for this approval; one without is approved already. 404 when no approval waits.
+         *     The first read sets `first_viewed_at`.
+         *     Needs `content.approve`.
+         */
+        get: operations["getOnboardingApproval"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/onboarding-approvals/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The review request ID. */
+                id: components["parameters"]["ReviewRequestID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve the whole menu
+         * @description Approves every waiting version, the English first and then the translations, confirms the diet details of the versions
+         *     in `dietary`, and ends onboarding, all or none. Details that are not listed stay as they were.
+         *     409 `content_changed` when the menu is not the one of `menu_sha256`; 409 `review_closed` when the approval is no longer
+         *     open; 409 `onboarding_ended`. Ticking details needs `content.dietary_attributes.set`.
+         *     Needs `content.approve`.
+         */
+        post: operations["postOnboardingApprovalApprove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/onboarding-approvals/{id}/request-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The review request ID. */
+                id: components["parameters"]["ReviewRequestID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the menu back with comments
+         * @description At least one comment, each on the `target_id` of a waiting version or translation (422 `validation` otherwise). Those
+         *     move to changes requested, the other versions keep waiting, the other translations are checked again, and the approval
+         *     closes. Nothing is approved. The team members who wrote what was sent back are emailed.
+         *     409 `review_closed` when the approval is no longer open.
+         *     Needs `content.approve`.
+         */
+        post: operations["postOnboardingApprovalRequestChanges"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/onboarding-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the whole menu for approval
+         * @description Closes the requests still open, takes the open version of every dish and every checked translation in a picked
+         *     language, and emails the Owner and every active Manager. `assigned_to` absent or `null` is the restaurant's assignee.
+         *     While it waits the team cannot change the menu (409 `onboarding_approval_open` elsewhere).
+         *     409 `changes_open` when a dish still has a comment, `onboarding_ended`, `menu_empty`.
+         *     Needs `review.request.send`.
+         */
+        post: operations["postAdminOnboardingApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/onboarding-approvals/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the menu that waits for approval
+         * @description The menu that waits for the restaurant's approval: categories in order, every dish with its prices, the version the
+         *     approval covers and its translations, the custom price labels, and `menu_sha256`, which an approval names. A version or
+         *     translation with a `target_id` waits for this approval; one without is approved already. 404 when no approval waits.
+         *     Needs `restaurants.access_all`.
+         */
+        get: operations["getAdminOnboardingApproval"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/onboarding-approvals/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The review request ID. */
+                id: components["parameters"]["ReviewRequestID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take the menu back from the restaurant
+         * @description The approval is cancelled, its translations are checked again, and the team can change the menu.
+         *     409 `version_conflict` or `review_state`.
+         *     Needs `review.request.send`.
+         */
+        post: operations["postAdminOnboardingApprovalCancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/onboarding-approvals/{id}/assignee": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The review request ID. */
+                id: components["parameters"]["ReviewRequestID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change who follows the approval up
+         * @description `assigned_to` is a team member who holds `content.review` (422 `assignee_invalid`), or `null`.
+         *     409 `version_conflict` or `review_state`.
+         *     Needs `review.request.send`.
+         */
+        put: operations["putAdminOnboardingApprovalAssignee"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3200,6 +3329,11 @@ export interface components {
             version: number;
         };
         Menu: {
+            /**
+             * @description The team prepares the menu; it waits for the restaurant's approval; or onboarding has ended.
+             * @enum {string}
+             */
+            onboarding: "open" | "waiting" | "ended";
             settings: components["schemas"]["MenuSettings"];
             categories: components["schemas"]["MenuCategory"][];
         };
@@ -3354,6 +3488,11 @@ export interface components {
             /** @enum {string} */
             state: "draft" | "sent_to_owner" | "completed" | "partially_completed" | "cancelled";
             /**
+             * @description A request of single versions or translations, or the approval of the whole menu.
+             * @enum {string}
+             */
+            kind: "items" | "onboarding";
+            /**
              * @description The language of a request of translations; `null` for a request of item revisions.
              * @enum {string|null}
              */
@@ -3377,6 +3516,139 @@ export interface components {
             pending_count: number;
             approved_count: number;
             changes_requested_count: number;
+        };
+        OnboardingSendRequest: {
+            /** Format: uuid */
+            assigned_to?: string | null;
+        };
+        OnboardingAssigneeRequest: {
+            /** Format: uuid */
+            assigned_to: string | null;
+            version: number;
+        };
+        OnboardingSent: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @enum {string} */
+            state: "draft" | "sent_to_owner" | "completed" | "partially_completed" | "cancelled";
+            /** @enum {string} */
+            kind: "items" | "onboarding";
+            locale: string | null;
+            /** Format: uuid */
+            assigned_to: string | null;
+            /** Format: date-time */
+            sent_at: string | null;
+            /** Format: date-time */
+            first_viewed_at: string | null;
+            /** Format: date-time */
+            closed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            version: number;
+            target_count: number;
+            pending_count: number;
+            approved_count: number;
+            changes_requested_count: number;
+            /** @description Open translations in a picked language that were left out. */
+            unchecked_translations: number;
+        };
+        OnboardingApproval: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @enum {string} */
+            state: "draft" | "sent_to_owner" | "completed" | "partially_completed" | "cancelled";
+            /** @enum {string} */
+            kind: "items" | "onboarding";
+            locale: string | null;
+            /** Format: uuid */
+            assigned_to: string | null;
+            /** Format: date-time */
+            sent_at: string | null;
+            /** Format: date-time */
+            first_viewed_at: string | null;
+            /** Format: date-time */
+            closed_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            version: number;
+            target_count: number;
+            pending_count: number;
+            approved_count: number;
+            changes_requested_count: number;
+            menu_sha256: string;
+            /** @enum {string} */
+            tax_display: "inclusive" | "exclusive" | "not_specified";
+            /** @enum {string} */
+            unavailable_default: "hide" | "show_as_unavailable";
+            languages: ("en" | "kn" | "hi" | "ta")[];
+            categories: components["schemas"]["OnboardingCategory"][];
+            labels: components["schemas"]["OnboardingLabel"][];
+        };
+        OnboardingTranslation: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description What a comment names; `null` for one that is approved already.
+             */
+            target_id: string | null;
+            /** @enum {string} */
+            locale: "kn" | "hi" | "ta";
+            text: components["schemas"]["TranslationText"];
+            content_sha256: string;
+        };
+        OnboardingTranslations: components["schemas"]["OnboardingTranslation"][];
+        OnboardingCategory: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            visibility: "visible" | "hidden";
+            translations: components["schemas"]["OnboardingTranslations"];
+            dishes: components["schemas"]["OnboardingDish"][];
+        };
+        OnboardingDish: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            price_mode: "listed" | "on_request";
+            prices: components["schemas"]["ReviewPriceEntry"][];
+            /** @enum {string} */
+            availability: "available" | "unavailable";
+            /** @enum {string|null} */
+            unavailable_display: "hide" | "show_as_unavailable" | null;
+            /** @enum {string} */
+            visibility: "visible" | "hidden";
+            revision: {
+                /** Format: uuid */
+                revision_id: string;
+                /**
+                 * Format: uuid
+                 * @description What a comment names; `null` for a version that is approved already.
+                 */
+                target_id: string | null;
+                content_sha256: string;
+                content: components["schemas"]["ItemContent"];
+                dietary_state: components["schemas"]["DietaryState"];
+            };
+            translations: components["schemas"]["OnboardingTranslations"];
+        };
+        OnboardingLabel: {
+            label: string;
+            translations: components["schemas"]["OnboardingTranslations"];
+        };
+        OnboardingApproveRequest: {
+            menu_sha256: string;
+            dietary: components["schemas"]["SeenVersion"][];
+        };
+        OnboardingChangesRequest: {
+            comments: {
+                /** Format: uuid */
+                target_id: string;
+                comment: string;
+            }[];
         };
         ReviewRequestList: {
             review_requests: components["schemas"]["ReviewRequestSummary"][];
@@ -3426,6 +3698,11 @@ export interface components {
             title: string;
             /** @enum {string} */
             state: "draft" | "sent_to_owner" | "completed" | "partially_completed" | "cancelled";
+            /**
+             * @description A request of single versions or translations, or the approval of the whole menu.
+             * @enum {string}
+             */
+            kind: "items" | "onboarding";
             /**
              * @description The language of a request of translations; `null` for a request of item revisions.
              * @enum {string|null}
@@ -3506,6 +3783,11 @@ export interface components {
             /** @enum {string} */
             state: "draft" | "sent_to_owner" | "completed" | "partially_completed" | "cancelled";
             /**
+             * @description A request of single versions or translations, or the approval of the whole menu.
+             * @enum {string}
+             */
+            kind: "items" | "onboarding";
+            /**
              * @description The language of a request of translations; `null` for a request of item revisions.
              * @enum {string|null}
              */
@@ -3543,25 +3825,6 @@ export interface components {
                 id: string;
                 full_name: string;
             }[];
-        };
-        ReviewCreateRequest: {
-            /** @description Trimmed, 1 to 100 characters of plain text. */
-            title: string;
-            /** Format: uuid */
-            assigned_to?: string | null;
-            /** @description 1 to 300 revisions of the restaurant (422 otherwise); the schema allows 301 so that 301 reaches the service and gets the 422 `too_many_revisions` answer, not a 400. */
-            revision_ids: string[];
-        };
-        ReviewUpdateRequest: {
-            version: number;
-            title?: string;
-            /**
-             * Format: uuid
-             * @description Absent: unchanged; `null`: cleared.
-             */
-            assigned_to?: string | null;
-            /** @description Replaces the targets; 1 to 300 (the schema allows 301 so that 301 gets the 422 `too_many_revisions` answer, not a 400). */
-            revision_ids?: string[];
         };
         ReviewVersionRequest: {
             version: number;
@@ -3775,6 +4038,54 @@ export interface components {
     };
     responses: {
         /**
+         * @description `validation`: `errors` names the fields. `title` (`title_required`,
+         *     `title_invalid`), `assigned_to` (`assignee_invalid`), `revision_ids`
+         *     (`revisions_required`, `too_many_revisions`), `revision_ids[i]`
+         *     (`revision_duplicate`, `revision_unknown`, `revision_not_open`),
+         *     `decisions` (`decisions_required`, `too_many_decisions`),
+         *     `decisions[i].target_id` (`target_unknown`, `target_duplicate`),
+         *     `decisions[i].decision` (`decision_invalid`), `decisions[i].comment`
+         *     (`comment_required`, `comment_invalid`, `comment_not_allowed`);
+         *     `translation_ids` (`translations_required`, `too_many_translations`),
+         *     `translation_ids[i]` (`translation_duplicate`,
+         *     `translation_not_checked`); the `translations[i]` of a recorded approval as
+         *     `decisions[i]`; evidence and approver errors as in
+         *     `RevisionValidationFailed`.
+         */
+        ReviewValidationFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "validation";
+                };
+            };
+        };
+        /**
+         * @description `version_conflict`: the request changed since it was read; `review_state`:
+         *     the request is not in a state that allows this; `review_closed`: a
+         *     decision on a request that is not sent; `target_not_open`: a target was
+         *     decided, withdrawn or archived before the send or the decision; `target_in_open_review`: a target is
+         *     a pending target of another sent request; `target_decided`: a decided
+         *     target; `source_changed`, `translation_state`, `language_not_restaurant`: as for a translation
+         *     (`TranslationConflict`); the other codes are those of a decision on a revision
+         *     (`RevisionConflict`); `onboarding_ended`, `menu_empty`, `changes_open`: a
+         *     menu cannot be sent for approval.
+         */
+        ReviewConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "version_conflict" | "review_state" | "review_closed" | "target_not_open" | "target_in_open_review" | "target_decided" | "revision_state" | "content_changed" | "own_edit" | "in_open_review" | "source_changed" | "translation_state" | "language_not_restaurant" | "onboarding_ended" | "menu_empty" | "changes_open";
+                };
+            };
+        };
+        /**
          * @description `unauthenticated`: no live session; `mfa_required`: the session waits
          *     for its second factor and the route needs a complete one;
          *     `invalid_code`: the code is wrong or already used.
@@ -3968,53 +4279,6 @@ export interface components {
                 };
             };
         };
-        /**
-         * @description `version_conflict`: the request changed since it was read; `review_state`:
-         *     the request is not in a state that allows this; `review_closed`: a
-         *     decision on a request that is not sent; `target_not_open`: a target was
-         *     decided, withdrawn or archived before the send or the decision; `target_in_open_review`: a target is
-         *     a pending target of another sent request; `target_decided`: a decided
-         *     target; `source_changed`, `translation_state`, `language_not_restaurant`: as for a translation
-         *     (`TranslationConflict`); the other codes are those of a decision on a revision
-         *     (`RevisionConflict`).
-         */
-        ReviewConflict: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["Problem"] & {
-                    /** @enum {unknown} */
-                    code?: "version_conflict" | "review_state" | "review_closed" | "target_not_open" | "target_in_open_review" | "target_decided" | "revision_state" | "content_changed" | "own_edit" | "in_open_review" | "source_changed" | "translation_state" | "language_not_restaurant";
-                };
-            };
-        };
-        /**
-         * @description `validation`: `errors` names the fields. `title` (`title_required`,
-         *     `title_invalid`), `assigned_to` (`assignee_invalid`), `revision_ids`
-         *     (`revisions_required`, `too_many_revisions`), `revision_ids[i]`
-         *     (`revision_duplicate`, `revision_unknown`, `revision_not_open`),
-         *     `decisions` (`decisions_required`, `too_many_decisions`),
-         *     `decisions[i].target_id` (`target_unknown`, `target_duplicate`),
-         *     `decisions[i].decision` (`decision_invalid`), `decisions[i].comment`
-         *     (`comment_required`, `comment_invalid`, `comment_not_allowed`);
-         *     `translation_ids` (`translations_required`, `too_many_translations`),
-         *     `translation_ids[i]` (`translation_duplicate`,
-         *     `translation_not_checked`); the `translations[i]` of a recorded approval as
-         *     `decisions[i]`; evidence and approver errors as in
-         *     `RevisionValidationFailed`.
-         */
-        ReviewValidationFailed: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["Problem"] & {
-                    /** @enum {unknown} */
-                    code?: "validation";
-                };
-            };
-        };
         /** @description `not_found`: the path is not served on this host, or the user has no access to the restaurant. */
         NotFound: {
             headers: {
@@ -4061,6 +4325,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The review request ID. */
+        ReviewRequestID: string;
         /** @description The restaurant ID. */
         RestaurantID: string;
         /** @description The category ID. */
@@ -4069,8 +4335,6 @@ export interface components {
         ItemID: string;
         /** @description The revision ID. */
         RevisionID: string;
-        /** @description The review request ID. */
-        ReviewRequestID: string;
         /** @description The user ID. */
         UserID: string;
         /** @description The language; any other value is 404. */
@@ -7510,42 +7774,6 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    postAdminReviewRequest: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
-                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
-            };
-            path: {
-                /** @description The restaurant ID. */
-                rid: components["parameters"]["RestaurantID"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReviewCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description The draft request. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReviewRequestSummary"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["ReviewConflict"];
-            422: components["responses"]["ReviewValidationFailed"];
-        };
-    };
     getAdminReviewRequest: {
         parameters: {
             query?: never;
@@ -7572,79 +7800,6 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-        };
-    };
-    patchAdminReviewRequest: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
-                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
-            };
-            path: {
-                /** @description The restaurant ID. */
-                rid: components["parameters"]["RestaurantID"];
-                /** @description The review request ID. */
-                id: components["parameters"]["ReviewRequestID"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReviewUpdateRequest"];
-            };
-        };
-        responses: {
-            /** @description The request. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReviewRequestSummary"];
-                };
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["ReviewConflict"];
-            422: components["responses"]["ReviewValidationFailed"];
-        };
-    };
-    postAdminReviewRequestSend: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
-                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
-            };
-            path: {
-                /** @description The restaurant ID. */
-                rid: components["parameters"]["RestaurantID"];
-                /** @description The review request ID. */
-                id: components["parameters"]["ReviewRequestID"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReviewVersionRequest"];
-            };
-        };
-        responses: {
-            /** @description Done. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["ReviewConflict"];
         };
     };
     postAdminReviewRequestCancel: {
@@ -7680,42 +7835,6 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["ReviewConflict"];
-        };
-    };
-    postAdminReviewRequestDecisions: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
-                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
-            };
-            path: {
-                /** @description The restaurant ID. */
-                rid: components["parameters"]["RestaurantID"];
-                /** @description The review request ID. */
-                id: components["parameters"]["ReviewRequestID"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReviewDecisionsRequest"];
-            };
-        };
-        responses: {
-            /** @description Done. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["BadRequest"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["ReviewConflict"];
-            422: components["responses"]["ReviewValidationFailed"];
         };
     };
     postAdminTranslationReviewRequest: {
@@ -8296,6 +8415,239 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["TranslationConflict"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getOnboardingApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingApproval"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postOnboardingApprovalApprove: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The review request ID. */
+                id: components["parameters"]["ReviewRequestID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["ReviewConflict"];
+            422: components["responses"]["ReviewValidationFailed"];
+        };
+    };
+    postOnboardingApprovalRequestChanges: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The review request ID. */
+                id: components["parameters"]["ReviewRequestID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingChangesRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["ReviewConflict"];
+            422: components["responses"]["ReviewValidationFailed"];
+        };
+    };
+    postAdminOnboardingApproval: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingSendRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingSent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["ReviewConflict"];
+            422: components["responses"]["ReviewValidationFailed"];
+        };
+    };
+    getAdminOnboardingApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingApproval"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postAdminOnboardingApprovalCancel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The review request ID. */
+                id: components["parameters"]["ReviewRequestID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["ReviewConflict"];
+        };
+    };
+    putAdminOnboardingApprovalAssignee: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The review request ID. */
+                id: components["parameters"]["ReviewRequestID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingAssigneeRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewRequestSummary"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["ReviewConflict"];
+            422: components["responses"]["ReviewValidationFailed"];
         };
     };
 }

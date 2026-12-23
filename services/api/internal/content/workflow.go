@@ -388,7 +388,7 @@ func countDecision(ctx context.Context, tx pgx.Tx, rid, request uuid.UUID, decis
 		return nil, fmt.Errorf("update review request counts: %w", err)
 	}
 	sent := &sentRequest{ID: request, SentAt: req.SentAt.Time}
-	if req.PendingCount == 0 {
+	if req.PendingCount == 0 && req.State != ReviewSent { // an onboarding approval stays open
 		if err := closedEvent(ctx, tx, rid, sent.ID, req.State, counts{req.ApprovedCount, req.ChangesRequestedCount, 0, req.ArchivedCount}, &sent.SentAt, now); err != nil {
 			return nil, err
 		}

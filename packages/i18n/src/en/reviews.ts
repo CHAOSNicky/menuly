@@ -14,29 +14,11 @@ export const reviews = {
     "{pending} waiting, {approved} approved, {changes} with changes requested",
   "reviews.restaurant.title": "Review requests",
   "reviews.restaurant.link": "Review requests",
-  "reviews.new": "New review request",
-  "reviews.builder.title_new": "New review request",
-  "reviews.builder.title_edit": "Review request (draft)",
   "reviews.builder.title_field": "Title",
-  "reviews.builder.items": "Items to review",
-  "reviews.builder.items_empty": "No item has an open revision.",
-  "reviews.builder.load_failed": "The items and team members could not be loaded.",
-  "reviews.builder.save": "Save",
-  "reviews.builder.send": "Send to the restaurant",
-  "reviews.builder.saved": "Saved.",
   "reviews.builder.error.title_required": "Enter a title.",
   "reviews.builder.error.title_invalid": "The title must be 1 to 100 characters.",
-  "reviews.builder.error.revisions_required": "Choose at least one item.",
-  "reviews.builder.error.too_many_revisions": "Choose at most 300 items.",
-  "reviews.builder.error.revisions_changed":
-    "An item changed since you opened this page. The list is refreshed; check it and try again.",
   "reviews.builder.error.version_conflict":
     "Someone else changed this request. The latest version is shown; check it and try again.",
-  "reviews.builder.error.review_state": "This request can no longer be changed.",
-  "reviews.builder.error.target_not_open":
-    "An item is no longer open for review. The list was refreshed; check the items and send again.",
-  "reviews.builder.error.target_in_open_review":
-    "An item is already waiting in another request that was sent. The list was refreshed; check the items and send again.",
   "reviews.cancel": "Cancel request",
   "reviews.cancel.confirm":
     "Cancel this review request? Items still waiting stay as they are, but the restaurant no longer sees them.",

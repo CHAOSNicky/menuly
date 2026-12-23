@@ -116,7 +116,7 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `change_request.recorded` | A | `asked_via`, `has_screenshot` | content changes |
 | `membership.removed` | A | `membership_id` | OP-1 |
 | `membership.ownership_transferred` | A (by a Platform Owner or Menuly Admin, D-41, D-101) | `from_user_id`, `to_user_id`, `evidence` (how the restaurant agreed, at most 2000 characters; the former Owner becomes a Manager) | permissions |
-| `email.sent` | A (system, platform) | `template` (`invitation`, `password_reset`, `review_requested`, `changes_requested`, `translation_changes_requested`), `provider_message_id` (the SMTP Message-ID or the SES message ID) | ON-2 |
+| `email.sent` | A (system, platform) | `template` (`invitation`, `password_reset`, `review_requested`, `changes_requested`, `translation_changes_requested`, `menu_approval`, `menu_sent_back`, `team_changes`), `provider_message_id` (the SMTP Message-ID or the SES message ID) | ON-2 |
 | `auth.login_succeeded` | A (platform when internal; for a restaurant user one tenant event per restaurant with an active membership, platform when it has none) | `app`, `session_id_hash` | engagement |
 | `auth.login_failed` | B (with `client_ip`) | `reason` (`bad_password`, `unknown_user`, `throttled`, `disabled`, `wrong_app`, `access_closed`), `email_hash` | security, ON-1 friction |
 | `auth.password_reset_requested` | A for an active user of the dashboard (scoped like `auth.login_succeeded`); otherwise B (with `client_ip`) | `email_hash`; on B also `reason` (`unknown_user`, `wrong_app`, `disabled`, `invited`, `reset_limited`: the account had 3 reset emails in the last hour, D-102, and the line also carries `user_id`) | ON-2 |
@@ -158,7 +158,10 @@ An approval given by the Platform Owner or Menuly Admin on the restaurant's beha
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
-| `review_request.created` | A | `target_count`, `target_types{}` | RV-3 |
+| `onboarding.sent` | A | `revision_count`, `translation_count`, `unchecked_translation_count` (open translations in a picked language that were left out) | RV-3 start |
+| `onboarding.approved` | A | `revision_count`, `translation_count`, `dietary_confirmed_count`, `seconds_since_sent` | RV-1, RV-3 |
+| `onboarding.changes_requested` | A | `revision_count`, `translation_count` (those sent back), `seconds_since_sent`; never the comments | RV-3, ME-4 |
+| `review_request.created` | A | `target_count`, `target_types{}` (requests of translations and of the previous release) | RV-3 |
 | `review_request.sent` | A | `target_count`, `notify_channel` (`email`) | RV-3 start |
 | `review_request.viewed` | A | `first_view` (bool; recorded on the first open by a restaurant user only, so always true), `seconds_since_sent` | RV-3 breakdown (sent → seen → decided) |
 | `review_request.assignee_changed` | A | `from`, `to` (user IDs, null for none) | D-40 |

@@ -224,3 +224,9 @@ FOR UPDATE;
 UPDATE vocab_labels
 SET label = @label, reviewed_by = @reviewed_by, reviewed_at = @now
 WHERE kind = @kind AND code = @code AND locale = @locale;
+
+-- name: OpenAndApproved :many
+-- Every row that is open or approved, for the approval of the whole menu.
+SELECT * FROM translations
+WHERE restaurant_id = @restaurant_id AND state IN ('draft','checked','awaiting_approval','changes_requested','approved')
+ORDER BY id;

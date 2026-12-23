@@ -68,14 +68,23 @@ func (e *env) teamItem(admin *client, cid uuid.UUID, c map[string]any) (uuid.UUI
 }
 
 // sendForReview puts the team's draft into a sent request of the previous kind.
+// Its admin routes are gone, so it calls the service as they did.
 func (e *env) sendForReview(admin *client, revision string) uuid.UUID {
 	e.t.Helper()
-	rec := e.send(admin, http.MethodPost, adminPath(restA, "/review-requests"), map[string]any{"title": "Menu", "revision_ids": []string{revision}})
-	expect(e.t, "create request", rec, http.StatusCreated, "")
-	body := decode(e.t, rec)
-	id := idOf(e.t, body)
-	rec = e.send(admin, http.MethodPost, adminPath(restA, "/review-requests/"+id.String()+"/send"), map[string]any{"version": body["version"]})
-	expect(e.t, "send request", rec, http.StatusNoContent, "")
+	var id uuid.UUID
+	ctx := audit.WithActor(context.Background(), audit.Actor{Kind: "internal", UserID: admin.user})
+	err := db.InRestaurantTx(ctx, e.d.Pools.Tenant, db.Scope{RestaurantID: restA, UserID: admin.user}, func(tx pgx.Tx) error {
+		r, err := content.CreateReview(ctx, tx, restA, admin.user, "Menu", nil, []uuid.UUID{uuid.MustParse(revision)})
+		if err != nil {
+			return err
+		}
+		id = r.ID
+		_, err = content.SendReview(ctx, tx, restA, r.ID, r.Version, time.Now())
+		return err
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
 	return id
 }
 

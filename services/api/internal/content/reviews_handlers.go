@@ -1,8 +1,9 @@
 package content
 
-// The HTTP endpoints of review requests (T8 Task 5): create, edit, send,
-// cancel, read and decide a request, the team's queue across restaurants and
-// the assignees. They share the request type, the transaction runner and the
+// The HTTP endpoints of review requests (T8 Task 5): read, decide and cancel
+// the requests of single versions, send and record the requests of
+// translations, the team's queue across restaurants and the assignees. The
+// onboarding approval is in onboarding_handlers.go. They share the request type, the transaction runner and the
 // Notifier of handlers.go.
 
 import (
@@ -37,6 +38,7 @@ type reviewSummaryJSON struct {
 	ID                    uuid.UUID  `json:"id"`
 	Title                 string     `json:"title"`
 	State                 string     `json:"state"`
+	Kind                  string     `json:"kind"`
 	Locale                *string    `json:"locale"`
 	AssignedTo            *uuid.UUID `json:"assigned_to"`
 	SentAt                *string    `json:"sent_at"`
@@ -51,7 +53,7 @@ type reviewSummaryJSON struct {
 }
 
 func summaryJSON(r ReviewRequest, internal bool) reviewSummaryJSON {
-	out := reviewSummaryJSON{ID: r.ID, Title: r.Title, State: r.State, Locale: r.Locale, SentAt: rfc3339(r.SentAt), FirstViewedAt: rfc3339(r.FirstViewedAt), ClosedAt: rfc3339(r.ClosedAt),
+	out := reviewSummaryJSON{ID: r.ID, Title: r.Title, State: r.State, Kind: r.Kind, Locale: r.Locale, SentAt: rfc3339(r.SentAt), FirstViewedAt: rfc3339(r.FirstViewedAt), ClosedAt: rfc3339(r.ClosedAt),
 		CreatedAt: r.CreatedAt.UTC().Format(time.RFC3339), Version: r.Version, TargetCount: r.TargetCount, PendingCount: r.PendingCount,
 		ApprovedCount: r.ApprovedCount, ChangesRequestedCount: r.ChangesRequestedCount}
 	if internal {
@@ -178,6 +180,9 @@ func (h *Handlers) ListReviews(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]reviewSummaryJSON, 0, len(list))
 	for _, rr := range list {
+		if !internal && rr.Kind == KindOnboarding {
+			continue // the restaurant reads it as the menu (onboarding_handlers.go)
+		}
 		out = append(out, summaryJSON(rr, internal))
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"review_requests": out})
@@ -199,7 +204,7 @@ func (h *Handlers) GetReview(w http.ResponseWriter, r *http.Request) {
 		if q.internal {
 			return nil
 		}
-		if !visibleToRestaurant(d.State) {
+		if !visibleToRestaurant(d.State) || d.Kind == KindOnboarding {
 			return errReviewNotFound
 		}
 		if d.Locale != nil && !q.p.Has(authz.TranslationApprove) {
@@ -238,65 +243,6 @@ func (o *optionalUUID) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-// CreateReview is POST …/review-requests (the team): a draft request.
-func (h *Handlers) CreateReview(w http.ResponseWriter, r *http.Request) {
-	p, ok := authz.PrincipalFrom(r.Context())
-	if !ok || p.RestaurantID == uuid.Nil {
-		httpx.WriteStatus(w, r, http.StatusUnauthorized, "unauthenticated")
-		return
-	}
-	var in struct {
-		Title       *string      `json:"title"`
-		AssignedTo  optionalUUID `json:"assigned_to"`
-		RevisionIDs []uuid.UUID  `json:"revision_ids"`
-	}
-	if err := httpx.DecodeJSON(w, r, &in); err != nil {
-		httpx.BadRequest(w, r)
-		return
-	}
-	title := ""
-	if in.Title != nil {
-		title = *in.Title
-	}
-	q := request{rid: p.RestaurantID, p: p, internal: true, targetType: "review_request"}
-	var out ReviewRequest
-	if h.run(w, r, q, 0, func(ctx context.Context, tx pgx.Tx) error {
-		var err error
-		out, err = CreateReview(ctx, tx, q.rid, p.UserID, title, in.AssignedTo.Value, in.RevisionIDs)
-		return err
-	}) {
-		httpx.WriteJSON(w, http.StatusCreated, summaryJSON(out, true))
-	}
-}
-
-// UpdateReview is PATCH …/review-requests/{id}: title, assignee and targets of a
-// draft, the assignee of a sent request.
-func (h *Handlers) UpdateReview(w http.ResponseWriter, r *http.Request) {
-	q, ok := beginReview(w, r)
-	if !ok {
-		return
-	}
-	var in struct {
-		Version     *int32       `json:"version"`
-		Title       *string      `json:"title"`
-		AssignedTo  optionalUUID `json:"assigned_to"`
-		RevisionIDs *[]uuid.UUID `json:"revision_ids"`
-	}
-	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Version == nil {
-		httpx.BadRequest(w, r)
-		return
-	}
-	patch := ReviewPatch{Title: in.Title, SetAssignee: in.AssignedTo.Set, Assignee: in.AssignedTo.Value, Revisions: in.RevisionIDs}
-	var out ReviewRequest
-	if h.run(w, r, q, *in.Version, func(ctx context.Context, tx pgx.Tx) error {
-		var err error
-		out, err = UpdateReview(ctx, tx, q.rid, q.target, *in.Version, patch)
-		return err
-	}) {
-		httpx.WriteJSON(w, http.StatusOK, summaryJSON(out, true))
-	}
-}
-
 // versionBody reads the body of the send and cancel routes: the request's version.
 func versionBody(w http.ResponseWriter, r *http.Request) (int32, bool) {
 	var in struct {
@@ -307,28 +253,6 @@ func versionBody(w http.ResponseWriter, r *http.Request) (int32, bool) {
 		return 0, false
 	}
 	return *in.Version, true
-}
-
-// SendReview is POST …/review-requests/{id}/send (the team). The Owner and every
-// active Manager are emailed through the Notifier.
-func (h *Handlers) SendReview(w http.ResponseWriter, r *http.Request) {
-	q, ok := beginReview(w, r)
-	if !ok {
-		return
-	}
-	version, ok := versionBody(w, r)
-	if !ok {
-		return
-	}
-	if h.run(w, r, q, version, func(ctx context.Context, tx pgx.Tx) error {
-		users, err := SendReview(ctx, tx, q.rid, q.target, version, h.now())
-		if err != nil || h.Notifier == nil {
-			return err
-		}
-		return h.Notifier.ReviewSent(ctx, tx, q.rid, q.target, users)
-	}) {
-		noContent(w)
-	}
 }
 
 // SendTranslations is POST …/translations/{locale}/review-requests (the team):
@@ -440,8 +364,8 @@ func (h *Handlers) CancelReview(w http.ResponseWriter, r *http.Request) {
 const MaxDecisionsBody = 64 << 10
 
 // DecideReview is POST …/review-requests/{id}/decisions: the Owner or a Manager
-// decides targets in the app; the team decides on the restaurant's behalf with
-// evidence (D-101). All the decisions are applied or none.
+// decides targets of a request of the previous release in the app. All the
+// decisions are applied or none.
 func (h *Handlers) DecideReview(w http.ResponseWriter, r *http.Request) {
 	q, ok := beginReview(w, r)
 	if !ok {
@@ -478,9 +402,6 @@ func (h *Handlers) DecideReview(w http.ResponseWriter, r *http.Request) {
 		decisions = append(decisions, dec)
 	}
 	by := Approver{UserID: q.p.UserID, HasDietary: q.p.Has(authz.ContentDietaryAttributesSet)}
-	if q.internal {
-		by = Approver{UserID: q.p.UserID, Internal: true, HasDietary: q.p.Has(authz.RestaurantsDietaryAttributesSet)}
-	}
 	if h.run(w, r, q, 0, func(ctx context.Context, tx pgx.Tx) error {
 		row, err := readReview(ctx, store.New(tx), q.rid, q.target)
 		if err != nil {
@@ -488,14 +409,10 @@ func (h *Handlers) DecideReview(w http.ResponseWriter, r *http.Request) {
 		}
 		// A request the restaurant never saw (a draft, or one cancelled as a
 		// draft) is not found; a sent one that was cancelled is 409 review_closed.
-		if !q.internal && (row.State == ReviewDraft || row.State == ReviewCancelled && row.SentAt == nil) {
+		if row.State == ReviewDraft || row.State == ReviewCancelled && row.SentAt == nil {
 			return errReviewNotFound
 		}
-		translations := authz.TranslationApprove
-		if q.internal {
-			translations = authz.RestaurantsTranslationApprove
-		}
-		if row.Locale != nil && !q.p.Has(translations) {
+		if row.Locale != nil && !q.p.Has(authz.TranslationApprove) {
 			return errForbiddenTranslations
 		}
 		now := h.now()

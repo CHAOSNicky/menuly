@@ -15,6 +15,13 @@ SELECT status, onboarding_approved_at FROM restaurants WHERE id = @id;
 SELECT EXISTS (SELECT 1 FROM review_requests
   WHERE restaurant_id = @restaurant_id AND kind = 'onboarding' AND state IN ('draft','sent_to_owner'));
 
+-- name: OnboardingStanding :one
+-- The restaurant's status with whether its approval waits, in one read.
+SELECT r.status, r.onboarding_approved_at,
+       EXISTS (SELECT 1 FROM review_requests q
+         WHERE q.restaurant_id = r.id AND q.kind = 'onboarding' AND q.state IN ('draft','sent_to_owner')) AS waiting
+FROM restaurants r WHERE r.id = @id;
+
 -- name: OwnChangeRequest :one
 -- Whether the request belongs to the restaurant and the person and was
 -- recorded after since.

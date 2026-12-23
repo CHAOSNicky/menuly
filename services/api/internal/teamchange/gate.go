@@ -140,6 +140,28 @@ func Gate(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a Actor, op Op, now tim
 	return pass, nil
 }
 
+// Where the restaurant's onboarding stands, as the menu read gives it.
+const (
+	OnboardingOpen    = "open"    // the team prepares the menu
+	OnboardingWaiting = "waiting" // the menu waits for the restaurant's approval
+	OnboardingEnded   = "ended"
+)
+
+// State is where the onboarding of rid stands.
+func State(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (string, error) {
+	row, err := store.New(tx).OnboardingStanding(ctx, rid)
+	if err != nil {
+		return "", fmt.Errorf("load onboarding state: %w", err)
+	}
+	switch {
+	case ended(row.Status, row.OnboardingApprovedAt):
+		return OnboardingEnded, nil
+	case row.Waiting:
+		return OnboardingWaiting, nil
+	}
+	return OnboardingOpen, nil
+}
+
 // Ended reports whether onboarding has ended for rid: the menu was approved, or
 // the restaurant is past that status (doc 06 §1.1). Publishing replaces this
 // rule with the first publication.

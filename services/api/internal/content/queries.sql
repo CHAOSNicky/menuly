@@ -279,10 +279,10 @@ SET pending_count = pending_count - 1,
     approved_count = approved_count + @approved::int,
     changes_requested_count = changes_requested_count + @changes::int,
     version = version + 1,
-    state = CASE WHEN pending_count - 1 = 0
+    state = CASE WHEN pending_count - 1 = 0 AND kind <> 'onboarding'
                  THEN CASE WHEN changes_requested_count + @changes::int = 0 THEN 'completed' ELSE 'partially_completed' END
                  ELSE state END,
-    closed_at = CASE WHEN pending_count - 1 = 0 THEN @now ELSE closed_at END
+    closed_at = CASE WHEN pending_count - 1 = 0 AND kind <> 'onboarding' THEN @now ELSE closed_at END
 WHERE restaurant_id = @restaurant_id AND id = @id
 RETURNING state, sent_at, approved_count, changes_requested_count, pending_count, archived_count;
 
@@ -322,10 +322,10 @@ UPDATE review_requests
 SET pending_count = pending_count - @n::int,
     archived_count = archived_count + @n::int,
     version = version + 1,
-    state = CASE WHEN pending_count - @n::int = 0
+    state = CASE WHEN pending_count - @n::int = 0 AND kind <> 'onboarding'
                  THEN CASE WHEN changes_requested_count = 0 THEN 'completed' ELSE 'partially_completed' END
                  ELSE state END,
-    closed_at = CASE WHEN pending_count - @n::int = 0 THEN @now ELSE closed_at END
+    closed_at = CASE WHEN pending_count - @n::int = 0 AND kind <> 'onboarding' THEN @now ELSE closed_at END
 WHERE restaurant_id = @restaurant_id AND id = @id
 RETURNING state, sent_at, approved_count, changes_requested_count, pending_count, archived_count;
 
@@ -518,3 +518,66 @@ JOIN menu_categories c ON c.restaurant_id = i.restaurant_id AND c.id = i.categor
 WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL AND r.dietary_confirmed_by IS NULL
   AND (r.dietary_class IS NOT NULL OR r.jain_friendly OR r.vegan OR r.allergen_state <> 'not_provided')
 ORDER BY c.sort_order, c.id, i.sort_order, i.id;
+
+-- name: OnboardingRestaurant :one
+-- What the approval of the whole menu needs of the restaurant.
+SELECT status, onboarding_approved_at, unavailable_default, tax_display, enabled_locales, assigned_to
+FROM restaurants WHERE id = @id;
+
+-- name: LockOnboardingRestaurant :one
+-- The same, locked first (lock order): no change of the menu passes it, since
+-- each takes this row before anything else.
+SELECT status, onboarding_approved_at, unavailable_default, tax_display, enabled_locales, assigned_to
+FROM restaurants WHERE id = @id FOR UPDATE;
+
+-- name: LockAllOpenRequests :many
+SELECT * FROM review_requests
+WHERE restaurant_id = @restaurant_id AND state IN ('draft','sent_to_owner')
+ORDER BY id
+FOR UPDATE;
+
+-- name: LockDefaultMenu :many
+SELECT id FROM menus WHERE restaurant_id = @restaurant_id AND is_default FOR UPDATE;
+
+-- name: LockMenuCategories :many
+SELECT id FROM menu_categories WHERE restaurant_id = @restaurant_id AND archived_at IS NULL ORDER BY id FOR UPDATE;
+
+-- name: LockMenuItems :many
+SELECT id FROM menu_items WHERE restaurant_id = @restaurant_id AND archived_at IS NULL ORDER BY id FOR UPDATE;
+
+-- name: ApprovalCategories :many
+SELECT id, name_en, visibility FROM menu_categories
+WHERE restaurant_id = @restaurant_id AND archived_at IS NULL
+ORDER BY sort_order, id;
+
+-- name: ApprovalItems :many
+SELECT id, category_id, price_mode, availability, unavailable_display, visibility FROM menu_items
+WHERE restaurant_id = @restaurant_id AND archived_at IS NULL
+ORDER BY sort_order, id;
+
+-- name: ApprovalPrices :many
+SELECT e.id, e.item_id, e.label_code, e.label_custom, e.amount_paise
+FROM menu_item_price_entries e
+JOIN menu_items i ON i.restaurant_id = e.restaurant_id AND i.id = e.item_id
+WHERE e.restaurant_id = @restaurant_id AND i.archived_at IS NULL
+ORDER BY e.item_id, e.sort_order, e.id;
+
+-- name: RequestTargets :many
+SELECT id, target_type, target_id, target_content_sha256, decision FROM review_targets
+WHERE restaurant_id = @restaurant_id AND review_request_id = @review_request_id
+ORDER BY target_id;
+
+-- name: InsertOnboardingReview :exec
+INSERT INTO review_requests (id, restaurant_id, title, created_by, assigned_to, target_count, pending_count, kind)
+VALUES (@id, @restaurant_id, @title, @created_by, @assigned_to, @target_count, @target_count, 'onboarding');
+
+-- name: CloseOnboardingReview :one
+UPDATE review_requests SET state = @state, closed_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id
+RETURNING *;
+
+-- name: EndOnboarding :exec
+UPDATE restaurants SET onboarding_approved_at = @now, onboarding_approved_by = @approved_by WHERE id = @id;
+
+-- name: OpenOnboardingReview :one
+SELECT * FROM review_requests WHERE restaurant_id = @restaurant_id AND kind = 'onboarding' AND state = 'sent_to_owner';

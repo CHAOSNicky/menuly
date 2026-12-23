@@ -718,8 +718,8 @@ func TestMenuReadQueryCount(t *testing.T) {
 	if items != 300 {
 		t.Fatalf("%d items read, want 300", items)
 	}
-	if len(counter.data) != 6 {
-		t.Errorf("%d queries for a 300-item menu, want 6 (settings, categories, items, price entries, drafts, approved revisions):\n%s",
+	if len(counter.data) != 7 {
+		t.Errorf("%d queries for a 300-item menu, want 7 (settings, onboarding state, categories, items, price entries, drafts, approved revisions):\n%s",
 			len(counter.data), strings.Join(counter.data, "\n"))
 	}
 }

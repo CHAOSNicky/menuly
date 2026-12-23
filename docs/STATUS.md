@@ -17,7 +17,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Roles and one Save** (Session 1): the founder approved the plan on 2026-12-23. The build comes next; nothing is built.
+**Roles and one Save** (Session 1): the founder approved the plan on 2026-12-23. The build is under way: the first two of five rounds are built and pushed.
 
 **Can start side by side:** AI menu reader, the team's menu upload (Session 2). Each task needs the founder's go-ahead.
 

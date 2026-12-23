@@ -148,8 +148,75 @@ func (q *Queries) MarkTokenSent(ctx context.Context, arg MarkTokenSentParams) (i
 	return result.RowsAffected(), nil
 }
 
+const menuSentBackEmailTarget = `-- name: MenuSentBackEmailTarget :one
+SELECT r.display_name, u.email, u.kind, u.status, u.ui_locale,
+       (EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = $1::text)
+        AND EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = $2::text)
+        AND ((SELECT internal_access_mode FROM platform_settings) = 'all_restaurants'
+             OR EXISTS (SELECT 1 FROM internal_restaurant_assignments a
+                        WHERE a.user_id = u.id AND a.restaurant_id = rr.restaurant_id))
+       )::boolean AS can_edit,
+       (SELECT count(*) FROM review_targets t
+        WHERE t.restaurant_id = rr.restaurant_id AND t.review_request_id = rr.id
+          AND t.decision = 'changes_requested' AND t.decided_at = $3) AS waiting
+FROM review_requests rr
+JOIN restaurants r ON r.id = rr.restaurant_id
+JOIN users u ON u.id = $4
+WHERE rr.restaurant_id = $5 AND rr.id = $6 AND rr.kind = 'onboarding'
+`
+
+type MenuSentBackEmailTargetParams struct {
+	EditCapability   string
+	AccessCapability string
+	DecidedAt        pgtype.Timestamptz
+	UserID           uuid.UUID
+	RestaurantID     uuid.UUID
+	ID               uuid.UUID
+}
+
+type MenuSentBackEmailTargetRow struct {
+	DisplayName string
+	Email       string
+	Kind        string
+	Status      string
+	UiLocale    string
+	CanEdit     bool
+	Waiting     int64
+}
+
+// The onboarding approval of a sent back email with the restaurant's name and
+// the user. can_edit as in ChangesRequestedEmailTarget; waiting counts what was
+// sent back at decided_at.
+func (q *Queries) MenuSentBackEmailTarget(ctx context.Context, arg MenuSentBackEmailTargetParams) (MenuSentBackEmailTargetRow, error) {
+	row := q.db.QueryRow(ctx, menuSentBackEmailTarget,
+		arg.EditCapability,
+		arg.AccessCapability,
+		arg.DecidedAt,
+		arg.UserID,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	var i MenuSentBackEmailTargetRow
+	err := row.Scan(
+		&i.DisplayName,
+		&i.Email,
+		&i.Kind,
+		&i.Status,
+		&i.UiLocale,
+		&i.CanEdit,
+		&i.Waiting,
+	)
+	return i, err
+}
+
 const reviewEmailTarget = `-- name: ReviewEmailTarget :one
-SELECT rr.state, rr.pending_count, rr.locale, r.display_name, u.email, u.status,
+SELECT rr.state, rr.pending_count, rr.locale, r.display_name, u.email, u.status, u.ui_locale,
        EXISTS (
          SELECT 1 FROM restaurant_memberships m
          JOIN member_capabilities rc ON rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
@@ -176,6 +243,7 @@ type ReviewEmailTargetRow struct {
 	DisplayName  string
 	Email        string
 	Status       string
+	UiLocale     string
 	Approver     bool
 }
 
@@ -197,6 +265,7 @@ func (q *Queries) ReviewEmailTarget(ctx context.Context, arg ReviewEmailTargetPa
 		&i.DisplayName,
 		&i.Email,
 		&i.Status,
+		&i.UiLocale,
 		&i.Approver,
 	)
 	return i, err

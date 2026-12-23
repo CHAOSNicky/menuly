@@ -208,26 +208,37 @@ describe("translation review", () => {
     expect(within(row).queryByRole("button")).toBeNull();
   });
 
-  it("the team needs the translation capability to decide", async () => {
+  it("the team decides nothing", async () => {
     renderReview(
-      { [ADMIN_GET]: translationRequest([translation(1, "Masala Dosa")]) },
-      { api: "admin", caps: ["restaurants.content.approve"] },
+      { [ADMIN_GET]: translationRequest([translation(1, "Masala Dosa")]), [MEMBERS]: members },
+      { api: "admin", caps: TEAM },
     );
     const row = await card("Masala Dosa");
     expect(within(row).queryByRole("button")).toBeNull();
     expect(screen.queryByRole("group", { name: /agreement/i })).toBeNull();
   });
 
-  it("the team decides with evidence", async () => {
+  it("retries the read of the restaurant's people", async () => {
+    let reads = 0;
     renderReview(
       {
         [ADMIN_GET]: translationRequest([translation(1, "Masala Dosa")]),
-        [MEMBERS]: members,
+        [MEMBERS]: () => {
+          reads += 1;
+          return reads === 1 ? problem(500, "internal") : members;
+        },
       },
-      { api: "admin", caps: TEAM },
+      { api: "admin", caps: ["content.external_approval.record"] },
     );
-    expect(await screen.findByLabelText("How it was agreed")).toBeDefined();
-    expect(screen.getByRole("button", { name: "Approve: Masala Dosa" })).toBeDefined();
+    expect(await screen.findByText("The restaurant's people could not be loaded.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Record the restaurant's approval" }),
+    );
+    expect(
+      await screen.findByRole("option", { name: "Owner Person (owner@example.test)" }),
+    ).toBeDefined();
+    expect(screen.queryByText("The restaurant's people could not be loaded.")).toBeNull();
   });
 
   it("records an external approval", async () => {
@@ -266,22 +277,20 @@ describe("translation review", () => {
     });
   });
 
-  it("recording an outside approval puts the on-behalf decisions away", async () => {
+  it("the form for an outside approval closes again", async () => {
     renderReview(
       {
-        [ADMIN_GET]: translationRequest([translation(1, "Masala Dosa"), translation(2, "Idli")]),
+        [ADMIN_GET]: translationRequest([translation(1, "Masala Dosa")]),
         [MEMBERS]: members,
       },
-      { api: "admin", caps: [...TEAM, "content.external_approval.record"] },
+      { api: "admin", caps: ["content.external_approval.record"] },
     );
     fireEvent.click(
       await screen.findByRole("button", { name: "Record the restaurant's approval" }),
     );
     expect(screen.getAllByRole("group", { name: /agreement/i })).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Approve all (2)" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Approve: Idli" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("button", { name: "Approve all (2)" })).toBeDefined();
+    expect(screen.queryByRole("group", { name: /agreement/i })).toBeNull();
   });
 
   it("an external approval by the translator is refused with a reason", async () => {

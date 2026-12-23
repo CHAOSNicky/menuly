@@ -23,7 +23,7 @@ WHERE id = @id AND sent_at IS NULL AND token_hash = @token_hash;
 -- The request of a review email with the restaurant's name, and the user and
 -- whether the user is still an active Owner or Manager of the restaurant (an
 -- active membership whose role holds the capability, content.approve).
-SELECT rr.state, rr.pending_count, rr.locale, r.display_name, u.email, u.status,
+SELECT rr.state, rr.pending_count, rr.locale, r.display_name, u.email, u.status, u.ui_locale,
        EXISTS (
          SELECT 1 FROM restaurant_memberships m
          JOIN member_capabilities rc ON rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
@@ -96,3 +96,28 @@ FROM review_requests rr
 JOIN restaurants r ON r.id = rr.restaurant_id
 JOIN users u ON u.id = @user_id
 WHERE rr.restaurant_id = @restaurant_id AND rr.id = @id;
+
+-- name: MenuSentBackEmailTarget :one
+-- The onboarding approval of a sent back email with the restaurant's name and
+-- the user. can_edit as in ChangesRequestedEmailTarget; waiting counts what was
+-- sent back at decided_at.
+SELECT r.display_name, u.email, u.kind, u.status, u.ui_locale,
+       (EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = @edit_capability::text)
+        AND EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = @access_capability::text)
+        AND ((SELECT internal_access_mode FROM platform_settings) = 'all_restaurants'
+             OR EXISTS (SELECT 1 FROM internal_restaurant_assignments a
+                        WHERE a.user_id = u.id AND a.restaurant_id = rr.restaurant_id))
+       )::boolean AS can_edit,
+       (SELECT count(*) FROM review_targets t
+        WHERE t.restaurant_id = rr.restaurant_id AND t.review_request_id = rr.id
+          AND t.decision = 'changes_requested' AND t.decided_at = @decided_at) AS waiting
+FROM review_requests rr
+JOIN restaurants r ON r.id = rr.restaurant_id
+JOIN users u ON u.id = @user_id
+WHERE rr.restaurant_id = @restaurant_id AND rr.id = @id AND rr.kind = 'onboarding';
