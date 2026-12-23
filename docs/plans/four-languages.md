@@ -5,8 +5,8 @@
 - **Done:** the plan is written. Nothing is built.
 - **In progress:** Plan phase; the founder reviews the plan.
 - **Questions for the founder:** which language an invitation email uses for a person who has no account yet (Design notes, "Invitation language"; recommendation: the person who invites picks it). Only Task 6 depends on the answer.
-- **Merge order (founder, 2026-12-23):** the AI menu reader changes the same text files and merges first. Merge `main` into this branch after that merge and **before** the build-phase end checks (Task 8). Never open or merge this task's pull request before it.
-- **Traps:** the AI menu reader may add a migration too: ours takes the next free number after `main` is merged in. `rowsWithoutCapability` quotes the language row of doc 04 §6.2 word for word. The style hash of the error pages is in `infra/instance/Caddyfile`: leave the `<style>` block as it is.
+- **Merge order (founder, 2026-12-23):** the AI menu reader changes the same text files and merges first. Merge `main` into this branch after that merge and **before** the build-phase end checks (Task 9). Never open or merge this task's pull request before it.
+- **Traps:** our migration is 00025; 00020 to 00024 belong to the AI menu reader (doc 06 §1.1). `rowsWithoutCapability` quotes the language row of doc 04 §6.2 word for word. The style hash of the error pages is in `infra/instance/Caddyfile`: leave the `<style>` block as it is.
 - **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
 - **Next action:** the founder answers the question and gives the go; then Task 1 on Sonnet 5.6, `medium`.
 
@@ -36,6 +36,7 @@
 - A person who already has an account accepts an invitation in a browser set to another language: the language of their account must not change (today `accept` stores the browser's).
 - `localStorage` or the account holds a code the page does not know: English, not a blank page.
 - A Hindi or Tamil user requests a password reset from a browser set to English: the email is in the language of the account.
+- Two people use one browser: the login of one never changes the language of the other's account.
 - The language cannot be saved (offline): the screen still changes and says that the choice was not saved.
 - The longest Tamil labels in the navigation, buttons and tables at 360 px.
 
@@ -49,7 +50,7 @@
 
 | Option | What happens | For and against |
 |---|---|---|
-| **A. The person who invites picks it (recommendation)** | The invite form gets "Language of the email", set to the inviter's own language. The email, the page it opens and the new account use it; the person can change it at any time | The inviter knows the person. One more field on two forms |
+| **A. The person who invites picks it (recommendation)** | The invite form gets "Language of the email", set to the inviter's own language. The email, the page it opens and the new account use it; the person can change it at any time | The inviter knows the person. One more field on the invite forms |
 | B. The inviter's own language | No new field | Wrong for a Kannada-speaking cook invited by the Menuly team in English |
 | C. All four languages in one email | No new field, always readable | A long email that looks like spam; the page it opens still has to guess |
 
@@ -63,19 +64,7 @@ A person who already has an account always gets the email in their own language,
 
 Commit and push after each task.
 
-### Task 1: The account stores four languages
-
-**Model:** Sonnet 5.6, `medium`.
-**Files:** create `services/api/migrations/000NN_ui_locales.sql` (next free number); modify `internal/identity/handlers_auth.go`, `openapi/openapi.yaml` (`UILocale`), generated client; `docs/05-database-design.md` (`users`), `docs/04-domain-model.md` §6.2, `internal/authz/matrix_test.go`. Tests: `handlers_auth_test.go`, `handlers_invitation_test.go`.
-**Produces:** `identity.Locales = []string{"en", "kn", "hi", "ta"}`, used by `validLocale`; API schema `UILocale` with the enum `[en, kn, hi, ta]`.
-
-- [ ] Tests first: `TestUILocaleFourLanguages` (login, `PUT /api/auth/me/ui-locale` and accept each store `hi` and `ta`; `fr` is refused as today, 422 or 400 by route); `TestAcceptKeepsTheLanguageOfAnExistingAccount` (an active user with `ta` accepts with `ui_locale: "en"`: still `ta`). Both fail.
-- [ ] Migration: drop the check constraint of `users.ui_locale` and add it again with the four codes, in one transaction.
-- [ ] `accept` stores `ui_locale` only when the account is new.
-- [ ] The matrix row and the test read: `Choose dashboard UI language (English / Kannada / Hindi / Tamil, D-139): a per-user setting of every signed-in user, internal users included, not a capability (D-101)`. Delete the sentence of doc 04 §6.2 that says two are built, and the "added in Four languages" note of doc 05.
-- [ ] `make migrate`, `make rlscheck`, tests of `identity` and `authz`, `pnpm api-client:check`.
-
-### Task 2: Hindi and Tamil texts, first half
+### Task 1: Hindi and Tamil texts, first half
 
 **Model:** Sonnet 5.6, `medium`.
 **Files:** create `packages/i18n/src/{hi,ta}/<area>.ts` for: `language`, `common`, `auth`, `home`, `shell`, `members`, `restaurant`, `contacts`, `admin`, `settings`, `vocabulary`, `translation`; modify `areas.ts`, `areas.test.ts`.
@@ -84,35 +73,51 @@ Commit and push after each task.
 - [ ] Write the texts, each file typed `Record<keyof typeof english, string>` like `hi/languages.ts`.
 - [ ] `pnpm --filter @menuly/i18n test`, format, lint.
 
-### Task 3: Second half, and the languages become selectable
+### Task 2: Hindi and Tamil texts, second half
 
 **Model:** Sonnet 5.6, `medium`.
-**Files:** create the `hi/` and `ta/` files of the remaining areas (`menu`, `item`, `allergen`, `prices`, `label`, `quick`, `rule`, `offers`, `view`, `actions`, `evidence`, `reviews`, `review`), `hi.ts`, `ta.ts`; modify `index.tsx`, `areas.test.ts`, `kannada.test.ts`, `package.json` (description); delete `areas.ts`.
-**Produces:** `type UILocale = "en" | "kn" | "hi" | "ta"`; `UI_LOCALES: readonly UILocale[]`; `OWN_NAMES: Record<UILocale, string>` = English, ಕನ್ನಡ, हिन्दी, தமிழ்; `isUILocale(value: unknown): value is UILocale`.
+**Files:** the same for `menu`, `item`, `allergen`, `prices`, `label`, `quick`, `rule`, `offers`, `view`, `actions`, `evidence`, `reviews`, `review`; create `hi.ts` and `ta.ts` (merges like `kn.ts`); delete `areas.ts`.
 
-- [ ] Tests first: the area tests cover **every** area found in `en/`, so a new area without its three files fails and the list is not needed; `each language is exactly the merge of its areas` for all four; `useT shows Hindi and Tamil`; `an unknown language shows English`.
-- [ ] Write the texts, then the merges and `index.tsx`.
-- [ ] Correct the comments that name English and Kannada or D-28, D-103, D-104 in `packages/i18n`.
-- [ ] Record the size of both dashboards' scripts (gzip) before and after under Evidence.
+- [ ] Tests first: the area tests cover **every** area found in `en/`, so a new area without its three files fails and the list is not needed; `each language is exactly the merge of its areas` for all four.
+- [ ] Write the texts, then the merges.
+- [ ] Correct the comments that name only English and Kannada, or D-28, D-103, D-104, in `packages/i18n`.
 
-### Task 4: The switch and every two-language spot in the screens
+### Task 3: Four languages in the account and the types
+
+One task, because the API type and the screens' type must widen together or the typecheck fails.
+
+**Model:** Sonnet 5.6, `high` (sign-in, database rule).
+**Files:** create `services/api/migrations/00025_ui_locales.sql`; modify `internal/identity/{handlers_auth,handlers_invitation}.go`, `openapi/openapi.yaml` (`UILocale`), the generated client; `packages/i18n/src/index.tsx`; `packages/auth-ui/src/{strings.ts,LoginScreen.tsx,AuthGate.tsx,LanguageSwitch.tsx,testing.tsx}`; `packages/approvals/src/format.ts`; doc 04 §6.2, `internal/authz/matrix_test.go`, doc 05 (`users` and the planned-changes row).
+**Produces:** `identity.Locales = []string{"en", "kn", "hi", "ta"}`, used by `validLocale`; `type UILocale = "en" | "kn" | "hi" | "ta"`, `UI_LOCALES: readonly UILocale[]`, `OWN_NAMES: Record<UILocale, string>` = English, ಕನ್ನಡ, हिन्दी, தமிழ், `isUILocale(value: unknown): value is UILocale` in `@menuly/i18n`.
+
+- [ ] API tests first: `TestUILocaleFourLanguages` (login, `PUT /api/auth/me/ui-locale` and accept each store `hi` and `ta`; `fr` is refused with the same answer as today); `TestAcceptKeepsTheLanguageOfAnExistingAccount` (an active user with `ta` accepts with `ui_locale: "en"`: still `ta`).
+- [ ] Screen tests first: `useT shows Hindi and Tamil`; `an unknown language shows English`; `an unknown stored value is ignored`; `formatIst` with `hi-IN` and `ta-IN`, latin digits; `a login sends the language only when the person chose it since the last login`: user A (Tamil) logs out, user B (Kannada) logs in on the same browser, B's account stays Kannada.
+- [ ] Migration: drop the check constraint of `users.ui_locale` and add it again with the four codes, in one transaction.
+- [ ] `accept` stores `ui_locale` only when the account is new.
+- [ ] The switch marks its choice in localStorage (`menuly.ui_locale_chosen`); the login sends `ui_locale` only with that mark, and a successful login removes it. The language a signed-in account brings along is kept for the login screen without the mark. The test `sends the language chosen before login and goes to the second factor` sets the mark too. Update doc 03 §13.
+- [ ] The matrix row and the test read: `Choose dashboard UI language (English / Kannada / Hindi / Tamil, D-139): a per-user setting of every signed-in user, internal users included, not a capability (D-101)`. Delete the sentence of doc 04 §6.2 that says two are built.
+- [ ] `make migrate`, `make rlscheck`, tests of `identity` and `authz`, `pnpm api-client:check`, `pnpm typecheck`. Record the gzip size of both dashboards' scripts before and after under Evidence.
+
+### Task 4: The switch and the remaining two-language spots
 
 **Model:** Sonnet 5.6, `medium`.
-**Files:** `packages/auth-ui/src/{LanguageSwitch,strings,testing}.tsx|ts`, `packages/approvals/src/{format.ts,LanguagesScreen.tsx}`, `shell.css`, `auth.css`, the test helpers typed `"en" | "kn"`, the `language` area.
-**Consumes:** `UI_LOCALES`, `OWN_NAMES`, `isUILocale`, `UILocale` of Task 3.
+**Files:** `packages/auth-ui/src/LanguageSwitch.tsx`, `packages/approvals/src/LanguagesScreen.tsx`, `shell.css`, `auth.css`, the `language` area, `packages/i18n/src/i18n.test.tsx`, `e2e/lib/{ui,db}.ts`, `e2e/journeys/ui-language.spec.ts`, the test helpers typed for two languages.
+**Consumes:** `UI_LOCALES`, `OWN_NAMES`, `UILocale` of Task 3.
 
-- [ ] Tests first: `the switch lists the four languages in their own script and marks the current one`; `choosing Tamil changes the screen, localStorage and the account`; `a failed save keeps the language and shows language.save_failed`; `an unknown stored value is ignored`; `formatIst` in `hi` and `ta` (`hi-IN`, `ta-IN`, latin digits as in the other two); `the languages screen shows a name once when the UI language is that language` (in Kannada: one "ಕನ್ನಡ").
-- [ ] Implement: `<label>` with `language.label` and a `<select>`, each `<option lang>`; remove `language.switch_to` in all four languages. `LanguagesScreen` uses `OWN_NAMES` of `@menuly/i18n` and shows it only when it differs from the translated name.
+- [ ] Tests first: `the switch lists the four languages in their own script and marks the current one`; `choosing Tamil changes the screen, localStorage and the account`; `a failed save keeps the language and shows language.save_failed`; `the languages screen shows a name once when the UI language is that language` (in Kannada: one "ಕನ್ನಡ").
+- [ ] Implement: `<label>` with `language.label` and a `<select>`, each `<option lang>`; remove `language.switch_to` in all four languages and where tests use it. `LanguagesScreen` uses `OWN_NAMES` of `@menuly/i18n` and shows it only when it differs from the translated name.
 - [ ] Fonts: `system-ui, "Noto Sans Kannada", "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif` in both style files.
-- [ ] No `"en" | "kn"` is left outside generated code: `grep -rn '"en" | "kn"' apps packages e2e` finds nothing.
+- [ ] `it.each(["en", "kn"])` in `menu.test.tsx` and `quick.test.tsx` of `packages/menu-editor` runs over `UI_LOCALES`; `expectHome` (`locale === "kn" ? kn : en`) and `setUILocale` take any `UILocale`.
+- [ ] `git grep -nE '"en" \| "kn"($|[^ ]| [^|])' -- apps packages e2e` finds nothing.
 
 ### Task 5: Emails in the reader's language
 
 **Model:** Sonnet 5.6, `medium`.
-**Files:** `services/api/internal/notify/`: replace `invitation`, `password_reset`, `review_requested`, `changes_requested`, `translation_changes_requested` `.txt` by `<name>.<locale>.txt` (20 files); `templates.go`, `authemail_job.go`, `review_job.go`, `queries.sql` (add `u.ui_locale` to `AuthEmailToken`, `ChangesRequestedEmailTarget`, `TranslationChangesEmailTarget`); regenerated store; tests.
+**Files:** `services/api/internal/notify/`: replace `invitation`, `password_reset`, `changes_requested`, `translation_changes_requested` `.txt` by `<name>.<locale>.txt` (16 files); delete `review_requested.txt`; `templates.go`, `authemail_job.go`, `review_job.go`, `queries.sql` (add `u.ui_locale` to `AuthEmailToken`, `ChangesRequestedEmailTarget`, `TranslationChangesEmailTarget`); regenerated store; tests.
 **Produces:** `Compose(name, locale, to, link string)`, `ComposeReview(name, locale, to, link, restaurantName string, count int)`; every template exists in the four languages and goes through `emailLocale`.
 
-- [ ] Tests first: `TestEveryTemplateInFourLanguages` replaces `TestEmailsAreEnglishOnly` (each template and language: the link once, no `{` or `}`, four different texts, the script of the language in subject and body, `fr` gives English); `TestAuthEmailInTheUsersLanguage` replaces `TestAuthEmailIsEnglishWhateverTheUILocale` (a reset for a `ta` user is the Tamil template); the same for the three review jobs with a `hi` reader; counts 1 and 3 read correctly in each language; `email.sent` keeps `password_reset`.
+- [ ] Tests first: `TestEveryTemplateInFourLanguages` replaces `TestEmailsAreEnglishOnly` (each template and language: the link once, no `{` or `}`, four different texts, the script of the language in subject and body, `fr` gives English); `TestAuthEmailInTheUsersLanguage` replaces `TestAuthEmailIsEnglishWhateverTheUILocale` (a reset for a `ta` user is the Tamil template); the same for the two changes-requested jobs with a `hi` reader; `TestOldReviewEmailJobIsDropped`; counts 1 and 3 read correctly in each language; `email.sent` keeps `password_reset`.
+- [ ] Nothing sends `review_requested` since Roles and one Save (doc 06 §1.1 asks for its removal): remove the template, `ReviewSent` and its use in tests. The worker of `notify.review_email` stays for one release and ends an old queued job without sending.
 - [ ] `languageNames` becomes the name of each menu language in each email language.
 - [ ] The English texts do not change. Remove "English only (D-103)" from comments, `sender.go` and `e2e/journeys/restaurant-invitation.spec.ts`; update the email rows of doc 03 §9.
 
@@ -121,10 +126,10 @@ Commit and push after each task.
 Written for option A. Another answer changes only this task.
 
 **Model:** Sonnet 5.6, `high` (accounts and tokens).
-**Files:** `openapi.yaml` (`MemberInviteRequest`, `InternalUserInviteRequest`, the Owner invitation: optional `ui_locale: UILocale`), `internal/tenancy/{members.go,queries.sql}` and the Owner invitation beside it, `internal/identity/{internalusers.go,queries.sql}`, the handlers; `authemail_job.go`; the two invite forms and `apps/admin-dashboard/src/restaurants/OwnerSection.tsx`; `packages/auth-ui/src/InvitationAcceptScreen.tsx`; the text `members.invite.language` in four languages.
+**Files:** `openapi.yaml` (`MemberInviteRequest`, `InternalUserInviteRequest`, the Owner invitation and `RestaurantCreateRequest.owner`: optional `ui_locale: UILocale`), `internal/tenancy/{members.go,restaurants.go,handlers_members.go,handlers_restaurants.go,queries.sql}`, `internal/identity/{internalusers.go,queries.sql}`, the handlers; `authemail_job.go`; the invite forms of both dashboards, `OwnerSection.tsx` and `Create.tsx` in `apps/admin-dashboard/src/restaurants/`; `e2e/lib/mail.ts` (`tokenLink` keeps an optional `&lang=[a-z]{2}`); `packages/auth-ui/src/InvitationAcceptScreen.tsx`; the text `members.invite.language` in four languages.
 **Consumes:** `identity.Locales`, `Compose` with a locale.
 
-- [ ] Tests first (API): `an invitation stores the picked language on a new account and the email uses it`; `inviting again changes it while the person has not accepted`; `an active account keeps its language, and the answer does not differ`; `without ui_locale the account is English`; `fr is refused` (422).
+- [ ] Tests first (API): `an invitation stores the picked language on a new account and the email uses it`; `inviting again changes it while the person has not accepted`; `an active account keeps its language, and the answer does not differ`; `an Owner invited while the restaurant is created gets the picked language`; `without ui_locale the account is English` (also `menuly admin invite-platform-owner`); `fr is refused` (422).
 - [ ] Tests first (screens): `the form starts with the inviter's language and sends the picked one`; `the invitation page opens in the language of the link, and a wrong value is ignored`.
 - [ ] The link of an invitation gets `&lang=<code>` after the token, in the fragment. The page applies it before the first paint of the form and stores it as the browser's language. `useHashToken` still returns the token alone and clears the whole fragment.
 - [ ] No new event field: the language is not recorded.
@@ -137,27 +142,39 @@ Written for option A. Another answer changes only this task.
 - [ ] Check first: `check-error-pages.mjs` fails a page without one `<section lang>` for each of `en`, `kn`, `hi`, `ta`. Then write the texts. The `<style>` block stays as it is, so the hash in the Caddyfile holds; each page stays under 8 KB.
 - [ ] `make texts-list` writes `texts-for-review.csv` (ignored by git): area, key, English, Kannada, Hindi, Tamil, for all screen texts, emails and error pages. UTF-8 with a byte order mark, so a spreadsheet opens it correctly. The file is not committed: it is made again from the code when the speakers start.
 
-### Task 8: `main`, journeys and end checks
+### Task 8: Remove the retired capabilities
+
+**Model:** Sonnet 5.6, `high` (permissions).
+**Files:** `internal/authz/{capabilities,roles,authz_test,matrix_test}.go`, the constants' last uses, doc 04 or 06 where they are named.
+
+**Release rule (D-75):** the server runs the release before Roles and one Save, which still uses these eight. The founder deploys Roles and one Save on its own before this task is deployed; after that a switch back from this task goes to a release that does not use them. If this task would be deployed first, leave Task 8 out and move it to Photos in doc 06 §1.1.
+
+- [ ] Test first: `TestNoRetiredCapabilityIsStored` (after `SyncSystemRoles` none of the eight is in `role_capabilities`) replaces `TestRetiredCapabilityStaysStored`; the test that they have no row and no route goes with them.
+- [ ] Remove the eight, `retiredAndHolders` and the field `Retired` when nothing else uses it. Delete the line "Four languages" of doc 06 §1.1 "Left by Roles and one Save".
+
+### Task 9: `main`, journeys and end checks
 
 **Model:** Sonnet 5.6, `medium`.
 
-- [ ] **Wait for the AI menu reader to be merged**, then `git fetch origin main` and merge `origin/main` (no rebase, no force push). Resolve `en.ts`, `kn.ts` and `areas.ts` by keeping both sides' areas; add its areas to `hi.ts` and `ta.ts`; write any Hindi or Tamil text it lacks; give our migration the next free number; look for new `"en" | "kn"` types and one-language emails.
-- [ ] `e2e/journeys/ui-language.spec.ts`: choose Hindi, then Tamil, on the login screen; log in; the fresh browser follows the account. `password-reset.spec.ts`: a Tamil user gets the Tamil email. `restaurant-invitation.spec.ts`: a person invited in Hindi reads a Hindi email and a Hindi page. `expectHome` takes any `UILocale`.
+- [ ] **Wait for the AI menu reader to be merged**, then `git fetch origin main` and merge `origin/main` (no rebase, no force push). Resolve `en.ts` and `kn.ts` by keeping both sides' areas; `areas.ts` stays deleted, and its new areas go into `hi.ts` and `ta.ts`; write any Hindi or Tamil text it lacks; keep 00025 unless `main` holds a higher number (doc 06 §1.1); look for new `"en" | "kn"` types and one-language emails.
+- [ ] `e2e/journeys/ui-language.spec.ts`: choose Hindi, then Tamil, on the login screen; log in; the fresh browser follows the account. `password-reset.spec.ts`: a Tamil user gets the Tamil email. `restaurant-invitation.spec.ts`: a person invited in Hindi reads a Hindi email and a Hindi page.
 - [ ] Line wrapping: a journey opens login, home, members, menu, item, languages, reviews and account of the restaurant dashboard and restaurants, one restaurant and the review queue of the admin dashboard at 360 px in the four languages: `scrollWidth <= clientWidth`, axe passes. Look at the Tamil screenshots once.
+- [ ] Documents: doc 03 (both dashboards, `auth-ui`), doc 06 line on every new screen and §5 (the limit in the exit check), `.claude/rules/frontend.md`, the Gotchas line of `CLAUDE.md`, the descriptions in the `package.json` files, D-28 in `openapi.yaml`: four languages, D-139.
 - [ ] After the merge: `make check`; `make migrate` and `make rlscheck`; the journeys above and the ones the merge touched.
 
 ## Exit check
 
 - [ ] Both dashboards, login, invitation and account screens in the four languages; the tests fail when a text is missing in one.
 - [ ] The switch, the stored language and the migration.
-- [ ] The five older emails in the reader's language; the invitation as the founder decided.
+- [ ] The four older emails that are still sent, in the reader's language; the one nothing sends is removed; the invitation as the founder decided.
 - [ ] Both error pages in the four languages.
 - [ ] Fonts and wrapping checked at 360 px.
 - [ ] Doc 04 §6.2 and its test name the four languages.
+- [ ] The retired capabilities are removed, or moved to a later task by the release rule of Task 8.
 - [ ] The list for the native speakers can be made with one command.
 - [ ] Known limit written in doc 06 §5: after a switch back to the release before this task, a user whose language is Hindi or Tamil cannot open the dashboard until the language is set back to English.
 - [ ] `main` with the AI menu reader merged in before the final checks.
 
 ## Evidence
 
-Nothing was run: planning only.
+Planning only: no check was run. `spec-reviewer` checked the plan: 9 findings, all accepted and worked in.
