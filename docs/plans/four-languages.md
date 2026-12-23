@@ -3,12 +3,12 @@
 ## Now
 
 - **Done:** the founder approved the plan and answered the invitation question (2026-12-23). Nothing is built.
-- **In progress:** Build phase; Task 1 done, Task 2 is next.
+- **In progress:** Build phase; Tasks 1 and 2 done, Task 3 is next.
 - **Questions for the founder:** none. An invitation email uses the language the inviter picks (option A).
 - **Merge order (founder, 2026-12-23):** the AI menu reader changes the same text files and merges first. Merge `main` into this branch after that merge and **before** the build-phase end checks (Task 9). Never open or merge this task's pull request before it.
 - **Traps:** our migration is 00025; 00020 to 00024 belong to the AI menu reader (doc 06 §1.1). `rowsWithoutCapability` quotes the language row of doc 04 §6.2 word for word. The style hash of the error pages is in `infra/instance/Caddyfile`: leave the `<style>` block as it is.
 - **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** Task 2 on Sonnet 5.6, `medium`.
+- **Next action:** Task 3 on Sonnet 5.6, `high`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -78,9 +78,9 @@ Commit and push after each task.
 **Model:** Sonnet 5.6, `medium`.
 **Files:** the same for `menu`, `item`, `allergen`, `prices`, `label`, `quick`, `rule`, `offers`, `view`, `actions`, `evidence`, `reviews`, `review`; create `hi.ts` and `ta.ts` (merges like `kn.ts`); delete `areas.ts`.
 
-- [ ] Tests first: the area tests cover **every** area found in `en/`, so a new area without its three files fails and the list is not needed; `each language is exactly the merge of its areas` for all four.
-- [ ] Write the texts, then the merges.
-- [ ] Correct the comments that name only English and Kannada, or D-28, D-103, D-104, in `packages/i18n`.
+- [x] Tests first: the area tests cover **every** area found in `en/`, so a new area without its three files fails and the list is not needed; `each language is exactly the merge of its areas` for all four.
+- [x] Write the texts, then the merges.
+- [x] Correct the comments that name only English and Kannada, or D-28, D-103, D-104, in `packages/i18n`.
 
 ### Task 3: Four languages in the account and the types
 

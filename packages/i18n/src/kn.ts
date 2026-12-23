@@ -1,4 +1,4 @@
-// Kannada UI strings, written by Claude (D-28, D-104), one file per area in kn/.
+// Kannada UI strings, written by Claude (D-139), one file per area in kn/.
 // A placeholder stands alone, never followed by a case suffix, because the suffix
 // depends on the word filled in.
 import type { en } from "./en";

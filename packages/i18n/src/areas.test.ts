@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { FOUR_LANGUAGE_AREAS } from "./areas";
 import { en } from "./en";
+import { hi } from "./hi";
 import { kn } from "./kn";
+import { ta } from "./ta";
 
 type Texts = Record<string, string>;
 
@@ -20,11 +21,15 @@ const sameInEveryLanguage = new Set(["Menuly"]);
 const scripts = { hi: /[\u0900-\u097F]/, ta: /[\u0B80-\u0BFF]/ };
 const placeholders = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
 const keys = (texts: Texts) => Object.keys(texts).sort();
+// Every area English has; a new one fails these tests until it has its other three files.
+const allAreas = Object.keys(areasOf("en"));
 
 describe("text areas", () => {
   it.each([
     ["en", en],
     ["kn", kn],
+    ["hi", hi],
+    ["ta", ta],
   ])("%s is exactly the merge of its areas", (language, merged) => {
     const fromAreas = Object.values(areasOf(language)).flatMap((texts) => Object.keys(texts));
     expect(fromAreas.length).toBeGreaterThan(0);
@@ -42,8 +47,9 @@ describe("text areas", () => {
     expect(misplaced).toEqual([]);
   });
 
-  it("every area listed in FOUR_LANGUAGE_AREAS has the same keys in en, kn, hi and ta", () => {
-    for (const area of FOUR_LANGUAGE_AREAS) {
+  it("every area has the same keys in en, kn, hi and ta", () => {
+    expect(allAreas.length).toBeGreaterThan(0);
+    for (const area of allAreas) {
       const english = keys(textsOf("en", area));
       expect(english.length, area).toBeGreaterThan(0);
       for (const language of ["kn", "hi", "ta"]) {
@@ -52,16 +58,16 @@ describe("text areas", () => {
     }
   });
 
-  it("every Hindi or Tamil file belongs to a listed area", () => {
-    const unlisted = [...Object.keys(areasOf("hi")), ...Object.keys(areasOf("ta"))].filter(
-      (area) => !FOUR_LANGUAGE_AREAS.includes(area),
+  it("no Kannada, Hindi or Tamil file is without an English one", () => {
+    const extra = ["kn", "hi", "ta"].flatMap((language) =>
+      Object.keys(areasOf(language)).filter((area) => !allAreas.includes(area)),
     );
-    expect(unlisted).toEqual([]);
+    expect(extra).toEqual([]);
   });
 
   it("Hindi values are in Devanagari and Tamil values in Tamil script", () => {
     const wrong = (["hi", "ta"] as const).flatMap((language) =>
-      FOUR_LANGUAGE_AREAS.flatMap((area) =>
+      allAreas.flatMap((area) =>
         Object.entries(textsOf(language, area))
           .filter(([, value]) => !sameInEveryLanguage.has(value) && !scripts[language].test(value))
           .map(([key]) => `${language}: ${key}`),
@@ -81,7 +87,7 @@ describe("text areas", () => {
   };
 
   it("no letter follows a placeholder", () => {
-    const wrong = FOUR_LANGUAGE_AREAS.flatMap((area) =>
+    const wrong = allAreas.flatMap((area) =>
       (["kn", "hi", "ta"] as const).flatMap((language) =>
         Object.entries(textsOf(language, area))
           .filter(([, value]) => suffix[language].test(value))
@@ -96,7 +102,7 @@ describe("text areas", () => {
   });
 
   it("placeholders match the English value", () => {
-    const wrong = FOUR_LANGUAGE_AREAS.flatMap((area) =>
+    const wrong = allAreas.flatMap((area) =>
       ["kn", "hi", "ta"].flatMap((language) =>
         Object.entries(textsOf(language, area))
           .filter(

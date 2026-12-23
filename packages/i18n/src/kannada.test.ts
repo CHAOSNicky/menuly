@@ -2,12 +2,11 @@ import { describe, expect, it } from "vitest";
 import { en } from "./en";
 import { kn } from "./kn";
 
-// Brand and format strings that read the same in both languages (emails are English
-// only, D-103, so there is no Kannada email test).
+// Brand and format strings that read the same in both languages.
 const sameInBothLanguages = new Set<string>(["Menuly"]);
 
 const entries = Object.keys(en) as (keyof typeof en)[];
-// A Kannada case suffix glued to a placeholder breaks for any value (D-104).
+// A Kannada case suffix glued to a placeholder breaks for any value.
 const hasSuffixAfterPlaceholder = (s: string) => /\}\s?[ಀ-೿]/.test(s);
 const placeholders = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
 
