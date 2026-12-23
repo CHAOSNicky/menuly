@@ -898,6 +898,19 @@ var definitions = []Definition{
   }
 }`,
 	},
+	{
+		// doc 09 §4.7: the team asked to upload a file. The target is the upload.
+		Name: "media.upload_requested", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["purpose", "declared_bytes"],
+  "properties": {
+    "purpose": {"enum": ["menu_source"]},
+    "declared_bytes": {"type": "integer", "minimum": 1}
+  }
+}`,
+	},
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's

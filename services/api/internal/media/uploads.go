@@ -1,0 +1,187 @@
+package media
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+
+	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/jobs"
+	"github.com/chaosnicky/menuly/services/api/internal/media/store"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/plaintext"
+)
+
+// ValidateKind is the job that checks a confirmed upload (doc 03 §9).
+const ValidateKind = "media.validate"
+
+// ValidateArgs names the upload to check.
+type ValidateArgs struct {
+	RestaurantID uuid.UUID `json:"restaurant_id"`
+	AssetID      uuid.UUID `json:"asset_id"`
+}
+
+// Kind is the River job kind.
+func (ValidateArgs) Kind() string { return ValidateKind }
+
+// PurposeMenuSource is a photo or PDF of a printed menu (D-137).
+const PurposeMenuSource = "menu_source"
+
+// uploadTypes are the content types an upload may declare. The declared type
+// only bounds the signed form; the worker decides from the file's first bytes.
+var uploadTypes = []string{"image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"}
+
+const maxFilename = 255
+
+var errUploadNotFound = apperr.New(apperr.NotFound, "not_found", "No such upload.")
+
+// NewUpload is what the uploader says about the file.
+type NewUpload struct {
+	Purpose     string
+	Filename    string
+	ContentType string
+	ByteSize    int64
+}
+
+func (u NewUpload) check() (NewUpload, error) {
+	u.Filename = strings.TrimSpace(u.Filename)
+	bad := map[string]string{}
+	if u.Purpose != PurposeMenuSource {
+		bad["purpose"] = "unknown"
+	}
+	if u.Filename == "" || !plaintext.Valid(u.Filename, maxFilename) {
+		bad["filename"] = "invalid"
+	}
+	if !slices.Contains(uploadTypes, u.ContentType) {
+		bad["content_type"] = "unsupported"
+	}
+	if u.ByteSize < 1 || u.ByteSize > MaxUploadBytes {
+		bad["byte_size"] = "too_large"
+		if u.ByteSize < 1 {
+			bad["byte_size"] = "empty"
+		}
+	}
+	if len(bad) > 0 {
+		return u, apperr.Invalid("validation", bad)
+	}
+	return u, nil
+}
+
+// Asset is the state of an upload.
+type Asset struct {
+	ID              uuid.UUID
+	State           string // pending, valid or rejected
+	RejectionReason string
+	PageCount       int // 0 until the check
+}
+
+// Service is a restaurant's uploads. Every method runs in one transaction
+// scoped to the restaurant.
+type Service struct {
+	Pool    *pgxpool.Pool
+	Storage Storage // nil: object storage is not configured
+	Queue   *river.Client[pgx.Tx]
+	Now     func() time.Time // nil: time.Now
+}
+
+// NewQueue returns the client that enqueues media jobs on pool, the API's
+// app_tenant pool.
+func NewQueue(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) { return jobs.NewInsertClient(pool) }
+
+var errNoStorage = errors.New("object storage is not configured (MENULY_S3_BUCKET)")
+
+func (s *Service) now() pgtype.Timestamptz {
+	t := time.Now()
+	if s.Now != nil {
+		t = s.Now()
+	}
+	return pgtype.Timestamptz{Time: t, Valid: true}
+}
+
+// Request signs an upload into quarantine and records it.
+func (s *Service) Request(ctx context.Context, rid, user uuid.UUID, in NewUpload) (uuid.UUID, Upload, error) {
+	in, err := in.check()
+	if err != nil {
+		return uuid.Nil, Upload{}, err
+	}
+	if s.Storage == nil {
+		return uuid.Nil, Upload{}, errNoStorage
+	}
+	id := ids.New()
+	key := "media/quarantine/" + rid.String() + "/" + id.String()
+	up, err := s.Storage.PresignUpload(ctx, key, in.ContentType, MaxUploadBytes)
+	if err != nil {
+		return uuid.Nil, Upload{}, err
+	}
+	err = db.InRestaurantTx(ctx, s.Pool, db.Scope{RestaurantID: rid, UserID: user}, func(tx pgx.Tx) error {
+		if err := store.New(tx).InsertAsset(ctx, store.InsertAssetParams{
+			ID: id, RestaurantID: rid, Purpose: in.Purpose, Bucket: s.Storage.Bucket(), StorageKey: key,
+			OriginalFilename: pgtype.Text{String: in.Filename, Valid: true},
+			ByteSize:         pgtype.Int8{Int64: in.ByteSize, Valid: true},
+			UploadedBy:       user, CreatedAt: s.now(),
+		}); err != nil {
+			return fmt.Errorf("record the upload: %w", err)
+		}
+		_, err := audit.Default.Record(ctx, tx, audit.Event{Name: "media.upload_requested", RestaurantID: rid,
+			TargetType: "media_asset", TargetID: id,
+			Payload: map[string]any{"purpose": in.Purpose, "declared_bytes": in.ByteSize}})
+		return err
+	})
+	if err != nil {
+		return uuid.Nil, Upload{}, err
+	}
+	return id, up, nil
+}
+
+// Complete enqueues the check of an upload, once. A second call answers the
+// upload's state and changes nothing.
+func (s *Service) Complete(ctx context.Context, rid, user, id uuid.UUID) (Asset, error) {
+	var out Asset
+	err := db.InRestaurantTx(ctx, s.Pool, db.Scope{RestaurantID: rid, UserID: user}, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		first, err := q.CompleteAsset(ctx, store.CompleteAssetParams{CompletedAt: s.now(), RestaurantID: rid, ID: id})
+		if err != nil {
+			return fmt.Errorf("confirm the upload: %w", err)
+		}
+		if out, err = read(ctx, q, rid, id); err != nil || first == 0 {
+			return err
+		}
+		if _, err := s.Queue.InsertTx(ctx, tx, ValidateArgs{RestaurantID: rid, AssetID: id}, nil); err != nil {
+			return fmt.Errorf("enqueue %s: %w", ValidateKind, err)
+		}
+		return nil
+	})
+	return out, err
+}
+
+// Get returns the state of an upload.
+func (s *Service) Get(ctx context.Context, rid, user, id uuid.UUID) (Asset, error) {
+	var out Asset
+	err := db.InRestaurantTx(ctx, s.Pool, db.Scope{RestaurantID: rid, UserID: user}, func(tx pgx.Tx) (err error) {
+		out, err = read(ctx, store.New(tx), rid, id)
+		return err
+	})
+	return out, err
+}
+
+func read(ctx context.Context, q *store.Queries, rid, id uuid.UUID) (Asset, error) {
+	row, err := q.Asset(ctx, store.AssetParams{RestaurantID: rid, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Asset{}, errUploadNotFound
+	}
+	if err != nil {
+		return Asset{}, fmt.Errorf("read the upload: %w", err)
+	}
+	return Asset{ID: row.ID, State: row.ValidationState, RejectionReason: row.RejectionReason.String, PageCount: int(row.PageCount.Int32)}, nil
+}

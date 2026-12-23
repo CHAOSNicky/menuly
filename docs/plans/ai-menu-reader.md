@@ -2,12 +2,12 @@
 
 ## Now
 
-- **Phase:** Plan. The design is approved (founder, 2026-12-23). The build tasks below wait for the founder's go. No code is written.
-- **Next step:** Task 1, on Sonnet 5.6 at effort `high`.
+- **Phase:** Build (founder's go, 2026-12-23). Task 1 is done: the upload addresses, the two tables and the storage.
+- **Next step:** Task 2, on Sonnet 5.6 at effort `high`. It also makes the worker require the bucket in production, as `serve` does.
 - **Size:** 3.5 days, 24 to 27 December midday (3 days, plus half a day for the languages).
 - **Menus:** five pictures arrived on 2026-12-23 (two English, one each in Hindi, Kannada and Tamil), kept outside the repository and not sent to Sarvam. They are clean pictures that look computer-made, not photos of paper, and only one is in Kannada. D-25 asks for five real menus with at least two in Kannada, so photos of real menus are still needed.
 - **Waiting for:** photos of real menus and the founder's check of Sarvam's terms (doc 12 §1.2a, X1), both before Task 8; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
-- **Checks:** not run.
+- **Checks:** Task 1's checks passed (see Evidence). `make check` not run; it runs at the end of the build phase.
 
 ## Facts found (2026-12-23)
 
@@ -85,9 +85,9 @@ Tried with the real account and two made-up menus of one page each (a PNG pictur
 - `POST /api/admin/restaurants/{rid}/uploads` (`purpose`, `filename`, `content_type`, `byte_size`) returns 201 with `asset_id`, `url`, `fields`; `POST .../uploads/{id}/complete` returns 202 and enqueues `media.validate` once; `GET .../uploads/{id}` returns `state`, `rejection_reason`, `page_count`. Events `media.upload_requested`, `_validated`, `_rejected` (the last two written by Task 2).
 - Config `MENULY_S3_BUCKET` for API and worker, `S3_ENDPOINT` refused in production. `menuly-env` sends `sarvam-key` to the worker's file only.
 
-- [ ] Failing tests: `TestUploadOverLimitRefusedByStorage` (25 MB + 1 byte gets 4xx from SeaweedFS), `TestUploadKeyIsUnderQuarantine`, `TestUploadOfOtherRestaurantNotFound`, `TestUploadNeedsDraftEdit` (Support and Photographer 403), `TestCompleteTwiceEnqueuesOnce`, `TestUploadStateReadable`; in `test-menuly-env.sh`: `sarvam-key` is in `worker.env` and not in `api.env`.
-- [ ] Implement. The bucket gets a CORS rule: `POST` and `GET` from `https://admin.<domain>` and `https://app.<domain>` only.
-- [ ] Run the tests, `make migrate`, `make rlscheck`, `make infra-check`; commit and push.
+- [x] Failing tests: `TestUploadOverLimitRefusedByStorage` (25 MB + 1 byte gets 4xx from SeaweedFS), `TestUploadKeyIsUnderQuarantine`, `TestUploadOfOtherRestaurantNotFound`, `TestUploadNeedsDraftEdit` (Support and Photographer 403), `TestCompleteTwiceEnqueuesOnce`, `TestUploadStateReadable`; in `test-menuly-env.sh`: `sarvam-key` is in `worker.env` and not in `api.env`.
+- [x] Implement. The bucket gets a CORS rule: `POST` and `GET` from `https://admin.<domain>` and `https://app.<domain>` only.
+- [x] Run the tests, `make migrate`, `make rlscheck`, `make infra-check`; commit and push.
 
 ### Task 2: File checks and clean page pictures
 
@@ -221,4 +221,13 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 
 ## Evidence
 
-None yet.
+### Task 1 (2026-12-23)
+
+- Passed: all Go tests with a local database and SeaweedFS; the `media` tests also with `-race`; `make migrate`, `make rlscheck`, `make sqlc-check`, `make go-lint`, `make go-vuln`, `make secrets-scan`, `make security-check`, `make infra-check`; Prettier, ESLint, typecheck, knip, Vitest, OpenAPI lint; the journey `menu-entry` in Chromium (desktop and 360 px), whose setup now starts the storage.
+- Not run: CI (no pull request), the other journeys, the upload against real Amazon S3, the CORS rule (not applied).
+- Choices made while building:
+  - A Photographer gets 404, not 403: the role sees no restaurant through these routes (D-08). Support gets 403.
+  - `media_assets.completed_at` makes a repeated "complete" enqueue nothing, also after River has removed the finished job.
+  - `media.Storage` has `Bucket()` besides the five methods, for the `bucket` column.
+  - `scripts/seaweedfs.sh` holds the version and checksum once, for CI, cloud sessions and the journeys; `browser.yml` needed no change.
+- For Task 6: in local development the page posts from `https://admin.menuly.localhost` to `http://127.0.0.1:8333`; check in a browser that this is allowed.

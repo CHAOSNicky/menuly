@@ -24,6 +24,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
+	"github.com/chaosnicky/menuly/services/api/internal/media"
 	"github.com/chaosnicky/menuly/services/api/internal/notify"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
@@ -87,6 +88,9 @@ type Deps struct {
 	// requested; nil: the enqueuing queue on the tenant pool, or none without
 	// a database.
 	ReviewNotifier content.Notifier
+	// Storage is the bucket uploads go to; nil: uploads answer an error
+	// (serve requires one in production).
+	Storage media.Storage
 }
 
 // newAuthEmailQueue builds the enqueue path of the auth emails; tests
@@ -149,12 +153,20 @@ func APIRoutes(d Deps) (Routes, error) {
 	contentRoutes(routes.App, revisions)
 	translations := &translation.Handlers{Pool: cfg.Pool, Logger: d.Logger}
 	translationRoutes(routes.App, translations)
+	uploads := &media.Handlers{Service: &media.Service{Pool: cfg.Pool, Storage: d.Storage}}
+	if d.Pools != nil && d.Pools.Tenant != nil {
+		var err error
+		if uploads.Service.Queue, err = media.NewQueue(d.Pools.Tenant); err != nil {
+			return Routes{}, fmt.Errorf("media queue: %w", err)
+		}
+	}
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
 	ownershipRoutes(routes.Admin, members)
 	adminRestaurantRoutes(routes.Admin, restaurants)
 	adminCatalogRoutes(routes.Admin, menu)
+	adminUploadRoutes(routes.Admin, uploads)
 	adminContentRoutes(routes.Admin, revisions)
 	reviewQueueRoutes(routes.Admin, revisions)
 	adminTranslationRoutes(routes.Admin, translations)
@@ -211,6 +223,16 @@ func adminRestaurantRoutes(rs *authz.Routes, h *tenancy.RestaurantHandlers) {
 		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsCreate}, http.HandlerFunc(h.InviteOwner))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/slug",
 		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.TenancySlugChange}, http.HandlerFunc(h.ChangeSlug))
+}
+
+// adminUploadRoutes declares the upload endpoints of the admin dashboard: the
+// team uploads a restaurant's printed menu (D-137), under the capability that
+// edits its drafts.
+func adminUploadRoutes(rs *authz.Routes, h *media.Handlers) {
+	edit := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsDraftEdit}
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/uploads", edit, http.HandlerFunc(h.Request))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/uploads/{aid}/complete", edit, http.HandlerFunc(h.Complete))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/uploads/{aid}", edit, http.HandlerFunc(h.Get))
 }
 
 // catalogRoutes declares the menu endpoints of the restaurant dashboard

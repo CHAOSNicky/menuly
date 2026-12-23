@@ -34,6 +34,10 @@ tags:
       Restaurants for the Menuly team (create, kind, assignee, slug, contact
       details) and the restaurant dashboard's own read and contact endpoints.
       A slug is never reused (D-02).
+  - name: media
+    description: |
+      Files the Menuly team uploads: a signed upload straight into private
+      storage, then a check in the background (doc 03 §8).
   - name: internal-users
     description: |
       The Menuly team's accounts: invitations, roles, disabling and second-factor
@@ -2011,6 +2015,99 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Menu"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/uploads:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminUpload
+      summary: Ask to upload a file
+      description: |
+        Returns a signed form that takes one file of at most 25 MB into quarantine for 15 minutes.
+        The browser posts `fields`, then the file as `file`, to `url`, and then completes the upload.
+        The declared type only bounds the form; the check decides from the file's first bytes.
+        Needs `restaurants.draft.edit`.
+      tags: [media]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadRequest"
+      responses:
+        "201":
+          description: The signed form.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignedUpload"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/uploads/{aid}/complete:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    post:
+      operationId: postAdminUploadComplete
+      summary: Say the file is uploaded
+      description: |
+        Enqueues the check of the file, once; a repeated call changes nothing.
+        Needs `restaurants.draft.edit`.
+      tags: [media]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "202":
+          description: The upload's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/uploads/{aid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    get:
+      operationId: getAdminUpload
+      summary: Read an upload's state
+      description: |
+        `pending` until the check has decided; then `valid` with its page count, or `rejected` with a reason.
+        Needs `restaurants.draft.edit`.
+      tags: [media]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The upload's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -4465,6 +4562,14 @@ components:
       schema:
         type: string
         format: uuid
+    UploadID:
+      name: aid
+      in: path
+      required: true
+      description: The upload's asset ID.
+      schema:
+        type: string
+        format: uuid
     CategoryID:
       name: cid
       in: path
@@ -4790,6 +4895,56 @@ components:
                   code:
                     enum: [busy]
   schemas:
+    UploadRequest:
+      type: object
+      additionalProperties: false
+      required: [purpose, filename, content_type, byte_size]
+      properties:
+        purpose:
+          type: string
+          enum: [menu_source]
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 255
+        content_type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp, image/heic, image/heif, application/pdf]
+        byte_size:
+          type: integer
+          minimum: 1
+          maximum: 26214400
+    SignedUpload:
+      type: object
+      additionalProperties: false
+      required: [asset_id, url, fields]
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+    Upload:
+      type: object
+      additionalProperties: false
+      required: [asset_id, state, rejection_reason, page_count]
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [pending, valid, rejected]
+        rejection_reason:
+          type: [string, "null"]
+        page_count:
+          type: [integer, "null"]
+          minimum: 1
     Problem:
       type: object
       description: |

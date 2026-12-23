@@ -73,6 +73,7 @@ jobs:
     env:
       DATABASE_URL: postgres://postgres@localhost:5432/menuly_ci?sslmode=disable
       MENULY_TEST_DATABASE_URL: postgres://postgres@localhost:5432/menuly_ci?sslmode=disable
+      MENULY_TEST_S3_ENDPOINT: http://127.0.0.1:8333
       MENULY_ENV: test
     defaults:
       run:
@@ -93,6 +94,13 @@ jobs:
         run: go run ./cmd/menuly migrate status
       - name: RLS-coverage check
         run: go run ./cmd/rlscheck
+      # SeaweedFS as a pinned, checksummed binary (D-88), for the upload tests.
+      - name: Object storage
+        working-directory: .
+        run: |
+          scripts/seaweedfs.sh install
+          nohup scripts/seaweedfs.sh run >"$RUNNER_TEMP/seaweedfs.log" 2>&1 &
+          scripts/seaweedfs.sh ready
       - name: Database integration tests
         run: go test -count=1 ./...
 

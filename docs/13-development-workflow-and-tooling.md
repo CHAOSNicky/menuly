@@ -77,7 +77,7 @@ The gopls-lsp and typescript-lsp plugins. Library documentation is read locally 
 
 The setup script installs Node 24, OpenTofu, ShellCheck, gopls, typescript-language-server, Caddy, zizmor and Checkov, pinned. The founder approves each change to it. A new session first checks that it ran (Node 24 and `tofu` on the path).
 
-The container has no Docker daemon, so database tests use its own PostgreSQL 16: `pg_ctlcluster 16 main start`, create a throwaway superuser, set `MENULY_TEST_DATABASE_URL`. A restarted container stops the cluster and drops the `*.menuly.localhost` lines from `/etc/hosts`. For the journeys, see the README, with `E2E_BROWSERS=chromium` and `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromium`.
+The container has no Docker daemon, so database tests use its own PostgreSQL 16: `pg_ctlcluster 16 main start`, create a throwaway superuser, set `MENULY_TEST_DATABASE_URL`. Upload tests use SeaweedFS as a binary: `scripts/seaweedfs.sh run` (it downloads and checks the pinned release), set `MENULY_TEST_S3_ENDPOINT=http://127.0.0.1:8333`. A restarted container stops the cluster and drops the `*.menuly.localhost` lines from `/etc/hosts`. For the journeys, see the README, with `E2E_BROWSERS=chromium` and `PLAYWRIGHT_CHROMIUM_EXECUTABLE=/opt/pw-browsers/chromium`.
 
 ### 3.8 Account plugins
 

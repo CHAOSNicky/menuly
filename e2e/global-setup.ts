@@ -116,6 +116,26 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       await waitFor("Mailpit", mailUp);
     }
 
+    // Object storage: a server that is already running, else SeaweedFS as a
+    // binary, which the script downloads once and checks (no Docker needed).
+    const storage = {
+      S3_ENDPOINT: "http://127.0.0.1:8333",
+      S3_ACCESS_KEY_ID: process.env["S3_ACCESS_KEY_ID"] ?? "CHANGE_ME_LOCAL_ACCESS_KEY",
+      S3_SECRET_ACCESS_KEY: process.env["S3_SECRET_ACCESS_KEY"] ?? "CHANGE_ME_LOCAL_SECRET_KEY",
+    };
+    const seaweed = path.join(root, "scripts/seaweedfs.sh");
+    const storageEnv = { ...process.env, ...storage };
+    // Any answer, a refusal included, means a server is there.
+    const storageUp = async () => (await fetch(storage.S3_ENDPOINT)).status > 0;
+    if (!(await storageUp().catch(() => false))) {
+      start("storage", seaweed, ["run"], storageEnv);
+      // The first run downloads the binary.
+      await waitFor("object storage", storageUp, 180_000);
+    }
+    for (const args of [["ready"], ["bucket", "menuly-e2e"]]) {
+      execFileSync(seaweed, args, { env: storageEnv, stdio: ["ignore", "ignore", "inherit"] });
+    }
+
     adminSql(db.admin, `CREATE DATABASE ${db.name}`);
     process.env["E2E_DATABASE_URL"] = db.e2e;
 
@@ -127,6 +147,9 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       MENULY_ORIGIN_PORT: HTTPS_PORT,
       SMTP_HOST: "127.0.0.1",
       SMTP_PORT,
+      ...storage,
+      MENULY_S3_BUCKET: "menuly-e2e",
+      AWS_REGION: "ap-south-1",
     };
     for (const args of [
       ["db", "roles"],

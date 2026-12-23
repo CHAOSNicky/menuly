@@ -80,6 +80,36 @@ type InternalRoleAssignment struct {
 	GrantedAt pgtype.Timestamptz
 }
 
+type MediaAsset struct {
+	ID               uuid.UUID
+	RestaurantID     uuid.UUID
+	Purpose          string
+	Bucket           string
+	StorageKey       string
+	OriginalFilename pgtype.Text
+	DetectedType     pgtype.Text
+	ByteSize         pgtype.Int8
+	Sha256           []byte
+	Width            pgtype.Int4
+	Height           pgtype.Int4
+	PageCount        pgtype.Int4
+	ValidationState  string
+	RejectionReason  pgtype.Text
+	UploadedBy       uuid.UUID
+	CreatedAt        pgtype.Timestamptz
+	CompletedAt      pgtype.Timestamptz
+	DeletedAt        pgtype.Timestamptz
+}
+
+type MediaPage struct {
+	RestaurantID uuid.UUID
+	AssetID      uuid.UUID
+	PageNo       int32
+	StorageKey   string
+	Width        int32
+	Height       int32
+}
+
 type Menu struct {
 	ID           uuid.UUID
 	RestaurantID uuid.UUID

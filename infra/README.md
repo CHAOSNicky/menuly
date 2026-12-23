@@ -327,10 +327,15 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   gets 200 for a restaurant host and 404 for an unknown one, and that the
   deploy log shows the `release.deployed` line.
 - Application keys live under `/menuly/production/app/` in SSM; each becomes
-  `MENULY_<NAME>` in `/etc/menuly/api.env`. The worker's
-  file takes only the parameters on the allow-list in `menuly-env`
-  (`mail-from`); a new setting for the worker is added to that list.
-  OpenTofu creates `session-key` and `totp-key` write-only.
+  `MENULY_<NAME>` in `/etc/menuly/api.env`. The worker's file takes only the
+  parameters named in `menuly-env`: `mail-from` (both files) and `sarvam-key`
+  (the worker's file only); a new setting for the worker is added there.
+  OpenTofu creates `session-key` and `totp-key` write-only; the founder stores
+  `sarvam-key` as a SecureString.
+- **Uploads.** The dashboards post files straight to
+  `s3://<bucket>/media/quarantine/` with a form the API signs. The bucket's
+  CORS rule (`storage.tf`) must be applied before the first release that
+  uploads, or the browser is refused.
 - Published renditions are written to `s3://<bucket>/media/published/` and to
   `/var/lib/menuly/media/` with content-addressed names; Caddy serves them as
   immutable.

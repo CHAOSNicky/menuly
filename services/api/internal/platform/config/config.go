@@ -37,7 +37,14 @@ type Config struct {
 	MailFrom      string // MENULY_MAIL_FROM; default "Menuly <noreply@<domain>>"
 	MailTransport string // MENULY_MAIL_TRANSPORT: smtp (default outside production) or ses (default and only value in production)
 	SMTPAddr      string // SMTP_HOST:SMTP_PORT; empty when SMTP_HOST is unset
-	AWSRegion     string // AWS_REGION; the ses transport's region
+	AWSRegion     string // AWS_REGION; the ses transport's and the bucket's region
+
+	// The private bucket (D-95). The endpoint and keys name a local
+	// S3-compatible server and are refused in production.
+	S3Bucket          string // MENULY_S3_BUCKET
+	S3Endpoint        string // S3_ENDPOINT
+	S3AccessKeyID     string // S3_ACCESS_KEY_ID
+	S3SecretAccessKey string // S3_SECRET_ACCESS_KEY
 }
 
 // Mail transports accepted in MENULY_MAIL_TRANSPORT.
@@ -97,6 +104,10 @@ func fromLookup(lookup func(string) (string, bool)) (Config, error) {
 	cfg.MailFrom, _ = lookup("MENULY_MAIL_FROM")
 	cfg.MailTransport, _ = lookup("MENULY_MAIL_TRANSPORT")
 	cfg.AWSRegion, _ = lookup("AWS_REGION")
+	cfg.S3Bucket, _ = lookup("MENULY_S3_BUCKET")
+	cfg.S3Endpoint, _ = lookup("S3_ENDPOINT")
+	cfg.S3AccessKeyID, _ = lookup("S3_ACCESS_KEY_ID")
+	cfg.S3SecretAccessKey, _ = lookup("S3_SECRET_ACCESS_KEY")
 	if host, _ := lookup("SMTP_HOST"); host != "" {
 		cfg.SMTPAddr = net.JoinHostPort(host, valueOr(lookup, "SMTP_PORT", "1025"))
 	}
@@ -116,6 +127,17 @@ func fromLookup(lookup func(string) (string, bool)) (Config, error) {
 	production := cfg.Env == EnvProduction
 	if production && cfg.OriginPort != "" {
 		return Config{}, errors.New("MENULY_ORIGIN_PORT is not allowed in production")
+	}
+	if production {
+		for _, v := range []struct{ name, value string }{
+			{"S3_ENDPOINT", cfg.S3Endpoint},
+			{"S3_ACCESS_KEY_ID", cfg.S3AccessKeyID},
+			{"S3_SECRET_ACCESS_KEY", cfg.S3SecretAccessKey},
+		} {
+			if v.value != "" {
+				return Config{}, fmt.Errorf("%s is not allowed in production", v.name)
+			}
+		}
 	}
 	if !production {
 		if cfg.SessionKey == "" {
@@ -170,6 +192,15 @@ func (c Config) RequireAPIKeys() error {
 	}
 	if c.SessionKey == c.TOTPKey {
 		return errors.New("MENULY_SESSION_KEY and MENULY_TOTP_KEY must differ")
+	}
+	return nil
+}
+
+// RequireStorage returns an error in production without a bucket: the API
+// would otherwise answer every upload with 500.
+func (c Config) RequireStorage() error {
+	if c.Env == EnvProduction && c.S3Bucket == "" {
+		return errors.New("MENULY_S3_BUCKET is not set (required in production)")
 	}
 	return nil
 }

@@ -675,6 +675,7 @@ CREATE TABLE media_assets (
   restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
   purpose          text NOT NULL CHECK (purpose IN
                    ('photo_source','photo_edited','logo','cover','approval_evidence','menu_source')),
+                                                 -- the migrations allow a purpose from the task that builds its upload
   bucket           text NOT NULL,                -- always the private bucket
   storage_key      text NOT NULL UNIQUE,
   original_filename text,
@@ -686,10 +687,22 @@ CREATE TABLE media_assets (
   rejection_reason text,
   uploaded_by      uuid NOT NULL REFERENCES users(id),
   created_at       timestamptz NOT NULL DEFAULT now(),
+  completed_at     timestamptz,                  -- the uploader said the file is there; the check is enqueued once
   deleted_at       timestamptz,
   UNIQUE (restaurant_id, id)
 );
 CREATE INDEX ON media_assets (restaurant_id, sha256);
+-- app_tenant may insert and set completed_at only; the worker writes the result of the check.
+
+CREATE TABLE media_pages (                       -- clean page pictures of a menu source (D-137)
+  restaurant_id uuid NOT NULL,
+  asset_id      uuid NOT NULL,
+  page_no       int NOT NULL CHECK (page_no >= 1),
+  storage_key   text NOT NULL UNIQUE,
+  width         int NOT NULL, height int NOT NULL,
+  PRIMARY KEY (asset_id, page_no),
+  FOREIGN KEY (restaurant_id, asset_id) REFERENCES media_assets (restaurant_id, id)
+);
 
 CREATE TABLE media_renditions (                  -- generated at approval into private storage
   id            uuid PRIMARY KEY,

@@ -241,3 +241,51 @@ func TestMailAndSMTPDefaults(t *testing.T) {
 		t.Fatalf("override: %q %q", cfg.MailFrom, cfg.SMTPAddr)
 	}
 }
+
+func TestStorageValues(t *testing.T) {
+	cfg, err := fromLookup(lookupFrom(map[string]string{
+		"MENULY_S3_BUCKET": "menuly-local", "S3_ENDPOINT": "http://127.0.0.1:8333",
+		"S3_ACCESS_KEY_ID": "CHANGE_ME_A", "S3_SECRET_ACCESS_KEY": "CHANGE_ME_B",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.S3Bucket != "menuly-local" || cfg.S3Endpoint != "http://127.0.0.1:8333" ||
+		cfg.S3AccessKeyID != "CHANGE_ME_A" || cfg.S3SecretAccessKey != "CHANGE_ME_B" {
+		t.Fatalf("storage config: %+v", cfg)
+	}
+}
+
+// Production reaches Amazon S3 through the instance role: an endpoint or keys
+// from the environment would send restaurants' files elsewhere.
+func TestStorageInProduction(t *testing.T) {
+	production := func(extra map[string]string) (Config, error) {
+		m := map[string]string{"MENULY_ENV": EnvProduction, "MENULY_DOMAIN": "menuly.co.in"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return fromLookup(lookupFrom(m))
+	}
+	for name, value := range map[string]string{
+		"S3_ENDPOINT": "http://127.0.0.1:8333", "S3_ACCESS_KEY_ID": "CHANGE_ME_A", "S3_SECRET_ACCESS_KEY": "CHANGE_ME_B",
+	} {
+		if _, err := production(map[string]string{name: value}); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s in production: %v", name, err)
+		}
+	}
+	cfg, err := production(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.RequireStorage(); err == nil || !strings.Contains(err.Error(), "MENULY_S3_BUCKET") {
+		t.Errorf("production without a bucket: %v", err)
+	}
+	cfg, err = production(map[string]string{"MENULY_S3_BUCKET": "menuly-data"})
+	if err != nil || cfg.RequireStorage() != nil {
+		t.Errorf("production with a bucket: %v, %v", err, cfg.RequireStorage())
+	}
+	local, err := fromLookup(lookupFrom(nil))
+	if err != nil || local.RequireStorage() != nil {
+		t.Errorf("local without a bucket: %v", err)
+	}
+}

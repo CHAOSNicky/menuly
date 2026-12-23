@@ -49,6 +49,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/jobs"
+	"github.com/chaosnicky/menuly/services/api/internal/media"
 	"github.com/chaosnicky/menuly/services/api/internal/notify"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/buildinfo"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
@@ -165,6 +166,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		logger.Warn("DATABASE_URL not set: readiness has no database check (local/test only)")
 	}
 
+	storage, err := apiStorage(ctx, cfg)
+	if err != nil {
+		return err
+	}
 	h := health.New(logger, readinessTimeout, checks...)
 	routes, err := apiRoutes(httpserver.Deps{
 		Config:   cfg,
@@ -172,6 +177,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Keys:     identity.DeriveKeys(cfg.SessionKey, cfg.TOTPKey),
 		Sessions: &identity.Sessions{},
 		Logger:   logger,
+		Storage:  storage,
 	})
 	if err != nil {
 		return err
@@ -183,6 +189,19 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	logger.Info("listening", "addr", ln.Addr().String())
 	return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger)
+}
+
+// apiStorage is the bucket uploads go to, or nil when none is configured
+// (local development and tests only).
+func apiStorage(ctx context.Context, cfg config.Config) (media.Storage, error) {
+	if err := cfg.RequireStorage(); err != nil {
+		return nil, err
+	}
+	if cfg.S3Bucket == "" {
+		return nil, nil
+	}
+	return media.NewS3(ctx, media.S3Config{Bucket: cfg.S3Bucket, Region: cfg.AWSRegion, Endpoint: cfg.S3Endpoint,
+		AccessKeyID: cfg.S3AccessKeyID, SecretAccessKey: cfg.S3SecretAccessKey})
 }
 
 // checkStoredCapabilities logs stored capabilities this release does not know
