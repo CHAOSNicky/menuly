@@ -17,9 +17,10 @@
 | **Photography: restaurant-supplied and team-captured photos, AI-generated images for items without an original photo (D-99), editing, previews** | Payment gateway and recurring billing (D-39) |
 | **First publication by an Owner's or Manager's Publish or approval**; immutable snapshots; rollback | Templates 3–5, search, filters, other featured sections |
 | **Two** public templates with a manual language selector, on `{slug}.menuly.co.in` (D-37); offers section (D-20) | Printable QR poster |
-| **Table QR codes, ordering by phone, order taking by staff, live orders, call waiter, short internet drops** (D-121 to D-127, D-146) | Direct connection to delivery apps; Wangoz (D-156, D-157) |
+| **Coupons, saved spend and offers on WhatsApp** (D-177 to D-179) | |
+| **Table QR codes, table PIN, ordering by phone, order taking by staff, live orders, call waiter, moving and joining tables, short internet drops** (D-121 to D-127, D-146, D-170, D-171, D-175) | Direct connection to delivery apps; Wangoz (D-156, D-157) |
 | **Takeaway at the table, at the counter and from home with an advance; packing charge** (D-147 to D-153) | Payment gateway on the restaurant's own account (D-155) |
-| **Kitchen screen and printed tickets; bills with UPI button, split, printing at the counter, WhatsApp; delivery app orders by upload** (D-128 to D-134, D-154, D-159) | |
+| **Kitchen screen and printed tickets; bills with UPI button, split, corrections, refunds, discounts, printing at the counter, WhatsApp; cash count; Counter access; delivery app orders by upload** (D-128 to D-134, D-154, D-159, D-172 to D-176) | |
 | **Restaurant login by phone; plans with and without ordering** (D-135, D-138) | SMS login codes |
 | Permanent QR `menuly.co.in/q/{code}` and PNG/SVG download | |
 | Trial: automatic pause at day 30 with a neutral paused page, read-only dashboard, no dashboard access after the 30-day recovery period, 7-day grace for lapsed paid subscriptions; pilot restaurants on the standard trial, pause at day 30 unless subscribed (D-93); payments recorded manually (D-04, D-39) | |
@@ -150,9 +151,9 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | ID | Type | Metric | Target | How to measure | Why it matters |
 |---|---|---|---|---|---|
 | OR-1 | M | Orders lost, doubled or shown at the wrong table | 0 in launch testing, internet drops included; 0 known during the pilot | Scripted tests; reconciliation of orders against bills; issue tracker | One lost order costs a restaurant's trust |
-| OR-2 | M | A closed table's order at a "straight to the kitchen" restaurant reaches the kitchen | 0 | Automated test | Fake orders (D-123) |
+| OR-2 | M | An order of a phone without its PIN entered or the main phone's Yes reaches the kitchen, at any restaurant | 0 | Automated test; daily check | Fake orders (D-170, D-171) |
 | OR-3 | M | Bills with a wrong total, a wrong tax line, or a repeated number | 0: automated tests with the CA's examples; daily check during the pilot | Test suite + reconciliation | Money and tax documents |
-| OR-4 | M | A customer's phone number kept past 30 days after the bill or the end of the order (D-132), or used for anything else | 0 | Daily check of the deletion job | D-132 |
+| OR-4 | M | A phone number kept past its time (30 days after the bill or the end of the order, D-132; a joined customer's 12 months after the last visit, D-178), or used for anything it was not given for | 0 | Daily check of the deletion jobs | D-132, D-178 |
 | OR-5 | M | Kitchen tickets lost, or a copy not marked as a copy | 0 in launch testing with the chosen printer | Scripted test: paper out, power off, network off | A lost ticket is a lost order |
 | OR-6 | I | Time from the diner's send to the kitchen screen | Report only until measured | Order timestamps | Shows whether one server is enough (D-140) |
 | OR-7 | I | Orders by phone against orders taken by hand | Report per restaurant | Orders sent by a phone against orders entered by staff | Do diners use it? |
@@ -163,6 +164,10 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | OR-11 | M | Delivery app sales counted twice, or an order saved twice | 0 | Automated tests; daily check | The day's sales must be right (D-154) |
 | OR-12 | I | Refunds due and not marked done after one day | Report per restaurant | Refund list | Customers waiting for their money (D-151) |
 | OR-13 | I | Takeaway from home: accepted, rejected, "Payment not found", "Not collected" | Report only | Home orders | Shows whether the advance works |
+| OR-15 **[R]** | I | Time from a phone's first order to its PIN entered, and first orders cancelled after 15 minutes | Report only until measured | Phone and order timestamps | Shows whether the PIN slows the service (D-170) |
+| OR-16 **[R]** | I | Undone payments, refunds, discounts and corrected bills, per person | Report per restaurant, in the Owner's report | Audit log | Mistakes or misuse (D-176) |
+| OR-17 **[R]** | M | A coupon used twice, or a coupon or offer sent to a number that did not join or has stopped | 0 | Automated tests; daily check | Money and trust (D-177, D-178) |
+| OR-18 **[R]** | I | Customers who joined, skipped, stopped; coupons earned and used | Report per restaurant, as numbers only | Joined customers, coupons | Do coupons bring customers back? |
 
 ### 4.7 Operational effort from the Menuly team
 
@@ -262,8 +267,8 @@ Run with the Owner or a Manager in each of the first 5 restaurants and at least 
 | T6 Scan the printed QR at a table and find a named dish | Customer stand-in (staff or friend) | Unaided, ≤ 30 s from scan to dish |
 | T7 Add a photo to a dish and save | Owner or Manager | Unaided |
 | T8 Edit a description and press Save | Owner or Manager | Unaided; the participant understands that the change is live at once |
-| T9 Open a table, enter an order by hand, cancel one item with a reason, make the bill and mark it paid | Staff | Unaided |
-| T10 Scan a table's QR, order two dishes with a cooking request, call the waiter | Customer stand-in | Unaided |
+| T9 Enter the PIN of a waiting phone, add an order by hand, cancel one item with a reason, make the bill and mark it paid | Staff | Unaided |
+| T10 Scan a table's QR, order two dishes with a cooking request, show the PIN to the waiter, call the waiter, make the bill | Customer stand-in | Unaided |
 
 Exit interview (5 minutes): ease rating (1–5) for updating prices, editing content, and ordering, and the public menu; "What would stop you using this?"; "What did you ask the Menuly team to do for you?"
 

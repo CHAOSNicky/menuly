@@ -11,7 +11,7 @@
 ## 1. Principles
 
 1. **Collect as much as possible about the system and about business users' work.** This covers every state change, failure, latency and team action.
-2. **Collect as little as possible about anonymous customers.** This follows confirmed guardrail #11 ("do not over-collect customer analytics data") and the DPDP Act's restrictions on tracking children, whose age we cannot know. The thin release stores **no persistent identifier** for menu visitors.
+2. **Collect as little as possible about anonymous customers.** This follows confirmed guardrail #11 ("do not over-collect customer analytics data") and the DPDP Act's restrictions on tracking children, whose age we cannot know. The thin release stores **no persistent identifier** for menu visitors. A customer who joins for coupons gives a phone number by choice (D-178); it is never used for analytics, and reports hold only counts.
 3. **One authoritative source per measurement.** Every metric in doc 08 maps to exactly one primary source. Other sources are cross-checks only.
 4. **Record facts at the moment they happen, on the server.** Domain events are written in the same database transaction as the change they describe. Client clocks are never authoritative.
 5. **Never lose the raw record within the retention period.** Aggregates can always be recomputed from raw records, so reports are reproducible.
@@ -456,7 +456,9 @@ Counsel confirms everything in this section before Menuly scales beyond the pilo
 | Restaurant owners and staff | Name, email, phone (optional), role, login times, device class, IP on auth events, actions in audit log | DB, logs | Account, security, accountability, pilot measurement |
 | Restaurant owners | Contact details, support conversations, interview answers, usability observations | Sheets (restricted tabs) | Support and pilot evaluation |
 | Menuly team | Name, role, actions, time log entries | DB, Sheets | Operations and capacity measurement |
-| Menu visitors (customers) | User agent in the Caddy access log (no IP address, no query string); no identifiers, no cookies, no localStorage ID in the thin release | Logs bucket (180 days) | Security, reliability, aggregate traffic counts |
+| Menu visitors (customers) | User agent in the Caddy access log (no IP address, no query string); no identifiers, no cookies, no localStorage ID for reading the menu | Logs bucket (180 days) | Security, reliability, aggregate traffic counts |
+| Diners who order | A random key on the phone for one visit; an optional phone number (D-132); takeaway: name and phone number | DB, 30 days (doc 05 §6) | The order and its bill |
+| Joined customers | Phone number, agreement, spend and coupons at one restaurant, last visit (D-177, D-178) | DB, until they leave or 12 months after the last visit | Bill, coupons and offers on WhatsApp |
 
 ### 9.2 Digital Personal Data Protection Act, 2023 and DPDP Rules, 2025
 
@@ -464,7 +466,7 @@ The Act's obligations commence in phases under the Rules. Check which provisions
 
 1. **Notice and lawful basis.** Owners, staff and team members get a clear notice of what is recorded and why (including the audit log and the time log), with consent where required. Account data the owner provides for the service may fall under the Act's "legitimate uses"; counsel to confirm.
 2. **Visitors.** The Caddy access log keeps no client IP address and no query string; the user agent may still be personal data. The privacy notice on the public menu (PRD FR-10.7) must describe this logging. Counsel to confirm the basis for processing it.
-3. **Children.** The Act restricts tracking and behavioural monitoring of children. We cannot know a visitor's age. This is a key reason the thin release uses no persistent visitor identifiers, and why L1 needs a privacy review first.
+3. **Children.** The Act restricts tracking and behavioural monitoring of children. We cannot know a visitor's age. This is a key reason the thin release uses no persistent visitor identifiers, and why L1 needs a privacy review first. Saved spend and offers for joined customers (D-177 to D-179) touch this rule: the advice before the first restaurant covers customers under 18 (doc 12 §1.2a, X4).
 4. **Purpose limitation and minimisation.** Traffic is reduced to aggregates nightly. Raw logs are kept only for security and legal retention, access-restricted, and never joined to individuals.
 5. **Reasonable security safeguards.** Encryption at rest (EBS, S3) and in transit, access control, access logging (CloudTrail, PostgreSQL logs), backups. The Rules also include log-retention provisions (reported as at least one year for certain logs). Counsel to confirm whether these apply and reconcile them with the 180-day values in §8.1.
 6. **Breach notification.** A personal data breach must be reported to the Data Protection Board and to affected individuals as the Rules prescribe (an initial intimation without delay and a detailed report within a set period, reported as 72 hours). The incident template includes this assessment.
