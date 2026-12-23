@@ -8,14 +8,15 @@ paths:
 
 Design: [doc 03](../../docs/03-system-architecture.md) §13, [doc 02](../../docs/02-prd.md), budgets in [doc 08](../../docs/08-pilot-success-criteria.md). ESLint and Prettier enforce style.
 
-- **Strings:** every new text a user sees exists in English, Kannada, Hindi and Tamil (D-28). Claude writes all four values together; no pending marker; a native speaker checks them before launch (D-104). Existing screens change in the task Four languages. Never hard-code visible text.
+- **Strings:** every new text a user sees exists in English, Kannada, Hindi and Tamil (D-139). Claude writes all four values together; no pending marker; a native speaker checks them before launch. Existing screens change in the task Four languages. Never hard-code visible text.
 - **No raw HTML injection:** no `dangerouslySetInnerHTML`, `innerHTML` or `eval`. Restaurant content is text.
 - **Accessibility (QR-5):** semantic elements, a label for every input, visible focus, alt text for every image, colour contrast AA, usable at 200% zoom and on a 360 px wide screen.
 - **Public menu budgets (QR-4):** the public menu app stays small. Before adding a dependency to `apps/public-menu`, state its gzipped size in the commit message. Lazy-load images; serve the renditions the API provides.
 - **API types:** use the types generated from `services/api/openapi/openapi.yaml`; never write API response types by hand.
 - **Templates (D-37):** the founder's screenshots are the specification. Build, screenshot at the reference mobile viewport, compare, fix, repeat.
-- **Dashboards:** "Save Changes & Approve" and "Save as Draft" follow the user's capabilities from the API; the UI hides what the API would refuse, the API still checks.
+- **Dashboards:** an Owner or Manager has one Save button, live at once on a live menu (D-116); existing "Save Changes & Approve" and "Save as Draft" buttons change in Roles and one Save. Screens follow the user's capabilities from the API; the UI hides what the API would refuse, the API still checks.
 - Long Indic strings: allow wrapping; never fixed widths for text.
+- **State and secrets:** state that follows a prop changes during render, and a secret leaves the address in a layout effect, never in `useEffect`.
 - **Session state in the client:** the CSRF token and the signed-in flag are tested against each 401 and 403 code the contract lists, not the status alone. The CSRF value sent per route follows the server's rule for that route (the pre-session routes always send `1`), with a test that holds a session token.
 
 ## Dashboard design (restaurant and admin dashboards only; templates follow D-37 above)

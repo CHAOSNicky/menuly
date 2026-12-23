@@ -2,6 +2,7 @@
 
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision).
+**Built and planned:** approvals, review requests and translation approval are described as they are in the code today. D-115 to D-145 change them: who puts a menu live is in doc 02 §4.3, the model in doc 04, and each task updates this document with its code (doc 06 §1.1).
 
 ---
 
@@ -163,43 +164,45 @@ request
 
 DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: column-restricted `SELECT` plus RLS policies that expose only current snapshots, non-revoked QR codes and slug history; no BYPASSRLS), `app_platform` (BYPASSRLS; only the worker and the `menuly admin` commands use it, never the API, which reads across restaurants only through RLS policies keyed on `app.user_id`: `self_read`, `member_read`, `internal_read`; later admin queues add their own `internal_read`-style policies), `app_migrator`, `app_readonly`.
 
-## 7. Approval, publishing and fast updates **[C]** D-11, D-13, D-62, D-63
+## 7. Approval, publishing and fast updates **[C]** D-62, D-63, D-116, D-143, D-144
 
 ### 7.1 Concepts
-- **Approved revision:** governed content the Owner or a Manager (or the Menuly team: for languages it approves, and on the restaurant's behalf with evidence, D-101) has approved; a Platform Owner's own edit is approved by the Platform Owner in the same save, with no separate approval, and carries evidence of the restaurant's agreement only when it sets or changes dietary or allergen data (D-101, D-109). Approval never changes the public menu.
-- **Published baseline** (`publications`): created only by an explicit **full publish** by an authorized internal user. It freezes, for every item, which approved revision, photo version and branding revision are published, plus basic fields (D-44). It is internal (never served directly) and immutable.
+- **Approved revision** (the code today; from Roles and one Save on: doc 04 §5.1)**:** governed content the Owner or a Manager (or the Menuly team: for languages it approves, and on the restaurant's behalf with evidence, D-101) has approved; a Platform Owner's own edit is approved by the Platform Owner in the same save, with no separate approval, and carries evidence of the restaurant's agreement only when it sets or changes dietary or allergen data (D-101, D-109). In the code today approval does not change the public menu, because Publishing is not built.
+- **Published baseline** (`publications`): created by the first publication (an Owner's or Manager's Publish or onboarding approval), by a published menu upload, and by each Save on a live menu; the team's Save after onboarding needs a change request (D-116, D-143, D-144). It freezes, for every item, which approved revision, photo version and branding revision are published, plus basic fields (D-44). It is internal (never served directly) and immutable.
 - **Public snapshot** (`public_snapshots`): the JSON document customers receive. Always rendered from exactly one baseline plus the current fast-update fields. Immutable and versioned. `restaurants.current_public_snapshot_id` points to the live one.
 
 ### 7.2 Flows
 
 ```mermaid
 sequenceDiagram
-  participant O as Owner
-  participant T as Internal publisher
+  participant O as Owner or Manager
+  participant T as Menuly team
   participant A as API/Worker
   participant DB as Postgres
   participant C as Customer (via Caddy)
-  O->>A: Save Changes & Approve (description v3)
-  A->>DB: revision v3 approved (approver, hash) — public unchanged
-  T->>A: Review diff, Publish
-  A->>DB: new baseline B7 (approved revisions, photos, branding) 
-  A->>DB: render public snapshot S21 = B7 + live fields; set current
+  T->>A: Send the prepared menu (onboarding)
+  O->>A: Approve the menu
+  A->>DB: approval, first baseline B1, snapshot S1; the trial starts
+  O->>A: Save (description v3) on the live menu
+  A->>DB: revision v3 approved, baseline B2 = B1 + v3, snapshot S2 = B2 + live fields
+  T->>A: Save on request, with proof (who asked, how, when, screenshot or note)
+  A->>DB: change request, new baseline B3 and snapshot S3; the Owner is told
   O->>A: Price Half 140 → 150 (fast update)
   A->>DB: update price entries + enqueue render (debounced 5 s)
-  A->>DB: render S22 = B7 + live fields (no drafts, no newer approvals)
-  C->>A: GET /api/public/menus/{slug} → S22
+  A->>DB: render S4 = B3 + live fields (no drafts)
+  C->>A: GET /api/public/menus/{slug} → S4
 ```
 
-- **Fast update** renders from the **current baseline**. Items absent from the baseline are ignored; their price/availability is stored and appears only after a later full publish. It never reads `approved` revisions that are not in the baseline. This is the guarantee behind D-63.
-- **Full publish** shows the publisher a diff (items added/removed, governed fields changed, photos changed, branding changed) and requires confirmation. Scope: all currently approved content, excluding content awaiting Owner, Manager or Menuly approval **[C]** D-42.
+- **Fast update** renders from the **current baseline**. Items absent from the baseline are ignored; their price/availability is stored and appears when the item goes live. It never reads `approved` revisions that are not in the baseline. This is the guarantee behind D-63.
+- **First publication and a published menu upload** show the Owner or Manager the menu as diners will see it before they approve or publish **[R]**. They take all approved content together and leave out drafts; the live menu stays unchanged until the new publication succeeds **[C]** D-42. A **Save on a live menu** adds only its own change to the current baseline **[R]**.
 - **Rollback** makes an earlier baseline current and renders a new public snapshot from it with current fast-update fields; the historical snapshots stay stored.
-- **First successful full publish** sets `restaurants.first_published_at` (never changed afterwards) and starts the 30-day trial (D-05).
+- **First successful publication** sets `restaurants.first_published_at` (never changed afterwards) and starts the 30-day trial (D-05).
 - The snapshot builder has one allow-list of public fields, validates against a JSON schema and fails closed (current snapshot stays live).
 
 ### 7.3 Caching (D-95; D-46)
 - `GET /api/public/menus/{slug}` **[R]** (the slug in the path must equal the slug of the request host, otherwise 404; checked by the API; no query parameters): `Cache-Control: public, max-age=30` and an `ETag`. There is no CDN and no shared cache: each browser revalidates after 30 s. Propagation target p95 ≤ 60 s (D-65): the worst case is the fast-update debounce (5 s) plus snapshot rendering plus the 30 s browser cache, well under 60 s; the probe (`ops.propagation_probe`) measures it.
-- **Emergency correction (D-46):** there is no CDN invalidation. A Menuly Admin fixes the content (rollback or fast update); it reaches visitors within about a minute because of the 30 s browser cache. Harmful images: the publication without the image stops referencing it, and the worker removes renditions no published baseline references from the instance disk.
-- **Restaurant emergency path [C] D-94:** publishing stays internal. Out of hours a restaurant hides a wrong or harmful item at once with a fast update (item visibility, Owner and Manager; or unavailable with the `hide` display rule, all restaurant roles), which reaches the public menu within the propagation target; Menuly then corrects the content and publishes after Owner or Manager approval.
+- **Emergency correction (D-46):** there is no CDN invalidation. The item is hidden or the menu paused at once, then the restaurant corrects it, or the team does on request (D-144); it reaches visitors within about a minute because of the 30 s browser cache. Harmful images: the publication without the image stops referencing it, and the worker removes renditions no published baseline references from the instance disk.
+- **Restaurant emergency path [C] D-94:** at any hour a restaurant hides a wrong or harmful item at once with a fast update (item visibility, Owner and Manager; or unavailable with the `hide` display rule, all restaurant roles), which reaches the public menu within the propagation target; an Owner or Manager then corrects the content with a Save, or asks the team.
 - **Slug change [C] D-02:** the old host permanently redirects to the new host. Mechanism **[R]** (D-95): before serving the public-menu app, Caddy asks the API's internal `/internal/host-check` (Caddy `forward_auth`); the API answers `200` for a current slug and `301` with the new host for a retired one, which Caddy returns to the visitor; any other host or an unknown slug is a `404`. Only a process on the instance may call it: the TCP peer must be a loopback address and the `Host` a restaurant host (`forward_auth` sends the visitor's `Host`, so `Loopback` does not fit), and Caddy never proxies `/internal/*` from outside (`make infra-check` checks both Caddyfiles). The redirect keeps the original path and query only when the path starts with a single `/` and holds printable ASCII; otherwise it goes to the root of the new host. Old slugs are never reused. Verified in V2.
 - `/q/*`: `Cache-Control: no-store`; every open reaches the API and is logged.
 - **Outage behaviour (D-95):** while the instance or the API is down, there is no fallback copy. If the API alone is down, Caddy returns the static error page (D-85); if the whole instance is down, the visitor's browser shows a connection error. Accepted (D-95).
@@ -218,7 +221,7 @@ flowchart LR
   W -->|6. sniff, decode, pixel limit, hash| Q
   W -->|7. valid → originals/ or masters/| P1[(S3 private)]
   W -->|8. on approval: derivatives → private renditions/| P1
-  W -->|9. on full publish: copy renditions of published versions| PUBIMG[(S3 media/published/ + instance disk copy)]
+  W -->|9. on publication: copy renditions of published versions| PUBIMG[(S3 media/published/ + instance disk copy)]
 ```
 
 - Private bucket: `quarantine/` (1-day lifecycle), `originals/`, `masters/` (edited), `renditions/` (derivatives of approved versions), `evidence/` (external-approval evidence). Versioning on.
@@ -226,7 +229,7 @@ flowchart LR
 - On rollback, renditions needed by the restored baseline are copied (idempotent). Unpublished renditions are never copied, so approved-but-unpublished photos cannot be fetched.
 - Accepted input: JPEG, PNG, WebP, HEIC/HEIF; no SVG. Limits **[R]**: 25 MB/file, 50 megapixels. WebP + JPEG renditions at 320/640/1280 px (**[C]** D-30); AVIF only by a later founder decision.
 - Integrity checklist stored on each photo version; publishing a version without a completed checklist is blocked.
-- AI-generated images (D-99) are created outside Menuly and uploaded through the same pipeline with the source `ai_generated`. Every photo version carries its source; both dashboards show it ("AI image" badge, list of items without an original photo); the published snapshot and renditions never carry it, so the public menu shows no AI label. In-app generation is phase 2.
+- AI-generated images (D-99) are created outside Menuly and uploaded through the same pipeline with the source `ai_generated`. Every photo version carries its source; it is stored and not shown in the dashboards for now (D-119); the published snapshot and renditions never carry it, so the public menu shows no AI label. In-app generation is phase 2.
 
 ## 9. Background jobs
 
@@ -249,7 +252,7 @@ Postgres-backed queue (River) **[R]**: transactional enqueue, retries, unique/de
 | `ops.reconciliation` | Daily 04:00 IST |
 | `ops.traffic_rollup` | Nightly: daily public-menu request counts from the Caddy access logs (D-95) |
 | `ops.weekly_report` | Monday 06:00 IST |
-| `billing.trial_dates` | On first publish: records trial dates. Daily: sends reminders before the trial ends; **pauses the public menu automatically at day 30** unless a subscription is recorded (no extensions); at the end of the recovery period closes restaurant users' dashboard access (sessions revoked, login shows a paused notice) and keeps the menu paused (a Menuly Admin can reactivate, which restores access; D-04); starts a 7-day grace period for a lapsed paid subscription (menu live, owner notices) and then pauses (**[C]** D-04). Each pause renders a paused-state snapshot and is audited |
+| `billing.trial_dates` | On first publish: records trial dates. Daily: sends reminders before the trial ends; **pauses the public menu automatically at day 30** unless a subscription is recorded (no extensions), at 05:00 India time at a restaurant that takes orders, whose staff can still finish open bills; at the end of the recovery period closes restaurant users' dashboard access (sessions revoked, login shows a paused notice) and keeps the menu paused (a Menuly Admin can reactivate, which restores access; D-04); starts a 7-day grace period for a lapsed paid subscription (menu live, owner notices) and then pauses (**[C]** D-04). Each pause renders a paused-state snapshot and is audited |
 | `publishing.offer_window` | An offer's `valid_from` or `valid_to` passes: renders a new public snapshot from the current baseline so the offer appears or disappears (**[C]** D-20; mechanism **[R]**) |
 
 Failed jobs are visible in the admin dashboard with retry/discard actions. The worker stops with a 90 s soft deadline, then cancels the running jobs, which are retried after the restart (the unit allows 120 s). A job that was killed stays `running` until River frees it after an hour; accepted for the pilot **[R]**.
@@ -276,8 +279,14 @@ Failed jobs are visible in the admin dashboard with retry/discard actions. The w
 | Audit | Append-only `audit_logs`; CloudTrail; PostgreSQL connection logs in journald; break-glass procedure (doc 09) |
 | AWS account (D-95, D-98) | One account with one production environment; root account with hardware/app MFA, no root access keys; human access via IAM Identity Center with MFA; instance access only through Session Manager (no SSH) |
 
-## 11. AI integration (later stage)
-Design: provider-agnostic `Extractor`/`Translator` interfaces, versioned prompts, raw outputs stored, nothing auto-applies or auto-publishes. Not part of the thin release (D-29). The provider is chosen by a bake-off on real menus (**[C]** D-25); until then the team drafts translations.
+## 11. AI integration (AI menu reader, D-25, D-137, D-145)
+Provider-agnostic `Extractor` and `Translator` interfaces, so the provider can be replaced; a versioned JSON schema with its instructions; raw outputs stored; nothing applies or publishes itself. The provider is Sarvam AI **[C]** D-25. The points below are **[R]**, taken from Sarvam's published API client and documentation on 2026-12-23; the plan of AI menu reader checks them again with the real account.
+
+- **Reading:** `POST https://api.sarvam.ai/doc-ai/v1/job/extract` with the file, the JSON schema and the document's language. It runs as a job: the worker asks for its status and then its results. Every field comes with a confidence from 0 to 1 and its place on the page, which drive the highlighting and the view beside the source. The key goes in the `api-subscription-key` header, read from the parameter store.
+- **English draft:** Extract does not document translation. For a menu without English, a second call, `POST /translate` with the model `sarvam-translate:v1`, turns the Kannada, Hindi or Tamil text into English, at most 2,000 characters a call. It gives no confidence, so every translated field is marked as a draft for the person who checks. The test on five real menus shows whether the drafts are good enough.
+- **Limits:** the daily page limit per restaurant is counted in our own database before a page is sent. Sarvam's documentation gives different page limits for one request, so files are sent in small parts.
+- **File types:** PDF, JPEG and PNG are documented. HEIC and WebP photos are converted to JPEG first.
+- **Not found in the documentation:** how long Sarvam keeps an uploaded file and whether it trains on it. The founder checks the terms before the first real menu is sent (doc 12 §1.2a, X1). Only menu pages are sent, never a phone number or a user's details.
 
 ## 12. API conventions **[R]**
 REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers are written by hand and every handler test validates its responses against the contract (`internal/httpx/openapitest`); RFC 9457 errors (a busy password-hashing pool is 503 `busy` with `Retry-After`, §10); `version`/`If-Match` optimistic concurrency; cursor pagination; idempotency keys on uploads and publish.
@@ -293,7 +302,7 @@ REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers 
 | Content | `POST .../items/{iid}/revisions` (`action`: `save_draft`, or `save_and_approve`; with an open draft the request carries `draft_id` and `version`, otherwise neither; a stale one is 409 `version_conflict`; `content` carries `offers` (`price_entry_id`, `amount_paise`) and `offer_valid_from`/`offer_valid_to`, D-20; `save_and_approve` needs `content.approve` in the restaurant and `restaurants.own_edit.approve` (Platform Owner only, D-109) in the team, with `evidence` only for the Platform Owner's dietary or allergen change), `POST .../revisions/{rev}/submit` (`version`), `POST .../revisions/{rev}/withdraw`, `POST .../revisions/{rev}/approve` (`content_sha256`, 64 lowercase hex characters, else 400; a different current hash is 409 `content_changed`), `POST .../revisions/{rev}/request-changes` (`content_sha256`, `comment`; the team adds `evidence`); admin only: `POST /api/admin/restaurants/{rid}/revisions/{rev}/internal-review` (`version`), `.../return` (optional `comment`), `.../send` (the last two need `content.review`), `.../approve-on-behalf` (`content_sha256`, `evidence`; `restaurants.content.approve`), `.../external-approvals` (`content_sha256`, `approver_user_id`, `evidence` without `agreed_by_user_id`, which is 400: the approver is who agreed; `content.external_approval.record`); field errors are listed in `openapi.yaml`; `GET /api/restaurants/{rid}/review-requests` and `.../{id}` (the sent and closed requests, with each target's content, `content_sha256`, approved content, `changed_fields` and price entries; the first open by a user with `content.approve` sets `first_viewed_at`; `content.approve`), `POST /api/restaurants/{rid}/review-requests/{id}/decisions` (`decisions[]` of `target_id`, `decision` `approved` or `changes_requested`, `content_sha256`, `comment`; all or none; `content.approve`); admin: `GET /api/admin/restaurants/{rid}/review-requests` and `.../{id}` (every state; `restaurants.access_all`), `POST .../review-requests` (`title`, `assigned_to`, `revision_ids`), `PATCH .../review-requests/{id}` (`version`, `title`, `assigned_to`, `revision_ids`), `POST .../review-requests/{id}/send` and `/cancel` (`version`; these four need `review.request.send`), `POST .../review-requests/{id}/decisions` (as above plus one `evidence` for the batch; `restaurants.content.approve`), and across restaurants `GET /api/admin/review-requests` (`assignee` `me`, `unassigned` or `any`; `state` `open` or `closed`; `content.review`) and `GET /api/admin/review-assignees` (`review.request.send`); 409 `review_state`, `review_closed`, `target_not_open`, `target_in_open_review`, `target_decided` |
 | Branding | `POST .../branding/revisions` |
 | Media/photos | `POST .../uploads`, `POST .../uploads/{id}/complete`, `/api/admin/.../photo-jobs`, `.../photo-tasks/{id}/versions` |
-| Publishing (admin) | `GET /api/admin/restaurants/{rid}/publish-preview` (diff), `POST .../publications`, `POST .../publications/{id}/rollback` |
+| Publishing | `GET /api/admin/restaurants/{rid}/publish-preview` (diff), `POST .../publications`, `POST .../publications/{id}/rollback`; the restaurant's Publish and approval routes are named in the plan of Publishing (D-116, D-143) |
 | Public | `GET /api/public/menus/{slug}` **[R]**, `GET /q/{code}` |
 | Languages | `GET .../languages` (each of `kn`, `hi`, `ta` with its `approver`, `restaurant` or `menuly_team`, and the counts `total`, `approved`, `outdated`, `waiting`, `missing`), `PUT .../languages/{locale}/approver` (`approver`, `from`; 409 `version_conflict` when `from` is not the current approver; D-51, D-112; `translation.languages.select`, for the team `restaurants.access_all` to read and `restaurants.languages.select` to select) |
 | Vocabulary (admin) | `GET /api/admin/vocabulary` (every fixed public word with its English label and, per language, the label and whether it is approved), `POST /api/admin/vocabulary/{locale}/approve` (`labels[]` of `kind`, `code`, `seen`, `label`; all or none; 409 `content_changed` when `seen` is not the stored label; D-114; `platform.settings.manage`) |

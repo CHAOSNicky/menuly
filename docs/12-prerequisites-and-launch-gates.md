@@ -1,7 +1,7 @@
 # 12 — Implementation Prerequisites, Stage-Specific Decisions and Launch Gates
 
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
-**Scope:** the single consolidated list of prerequisites and launch gates. The founder decisions for phase 2 are D-115 to D-142; what is still open is in [`STATUS.md`](STATUS.md). What is finished, what the founder still has to do and the open questions: [`STATUS.md`](STATUS.md). Confirming a decision does **not** authorize implementation: every task needs the founder's go-ahead.
+**Scope:** the single consolidated list of prerequisites and launch gates. The founder decisions for phase 2 are D-115 to D-145. What is finished and what the founder still has to do: [`STATUS.md`](STATUS.md). Confirming a decision does **not** authorize implementation: every task needs the founder's go-ahead.
 
 ---
 
@@ -30,14 +30,14 @@ Dates and progress: [`STATUS.md`](STATUS.md), "Founder still has to do".
 
 | # | What | Needed before |
 |---|---|---|
-| X1 | AI provider account, key in the parameter store, monthly limit (D-137) | AI menu reader |
+| X1 | Sarvam AI account with credit, and the key in the parameter store; the figure of the daily page limit; five real printed menus for the test, at least two in Kannada. To check in Sarvam's terms: whether uploaded menus are stored or used for training (D-25, D-137) | AI menu reader |
 | X2 | WhatsApp business account with Meta: phone number, payment in rupees, business verification, approved message texts in four languages (D-133, D-135). To confirm with Meta: accepted documents without a registered company, one number for many restaurants, messages about restaurants that serve alcohol | Phone login, WhatsApp bills |
-| X3 | The CA's written advice: the three bill types and their format, numbering and the financial year, tax rate, rounding, corrections, numbers after a restore, delivery orders without a GST bill, how long bills are kept (D-141) | Bills and payments |
+| X3 | The CA's written advice (if it is late, bills are built for trying only and corrected before the first restaurant): the three bill types and their format, numbering and the financial year, tax rate, rounding, corrections, numbers after a restore, delivery orders without a GST bill, how long bills are kept (D-141) | Bills and payments |
 | X4 | Short advice on keeping diners' phone numbers: the agreement line, 30 days, backups (D-141) | Launch checks |
 | X5 | A UPI ID and two or three phones for the UPI test page | Bills and payments |
 | X6 | One 80 mm printer that supports Server Direct Print (D-128) | Kitchen printing |
 | X7 | Screenshots of both menu designs (D-37) | Branding and menu designs; Second menu design |
-| X8 | Plans, what each includes, prices, who may change them (D-138) | Subscription plans |
+| X8 | Plans, what each includes, and their prices (D-138) | Subscription plans |
 | X9 | Native speakers for Kannada, Hindi and Tamil (D-139) | Wording fixes |
 
 ### 1.3 Stage-specific decisions (each blocks only its task)
@@ -47,14 +47,14 @@ Dates and progress: [`STATUS.md`](STATUS.md), "Founder still has to do".
 | P2 | Infrastructure (D-95): production only; one EC2 `t4g.small` with Caddy, the API, the worker and PostgreSQL 17; one S3 bucket; SSM Parameter Store; OpenTofu and GitHub OIDC; below ₹4,000/month | Confirmed; V1 passed, V2–V7 not completed | First `tofu apply` (V1); pilot launch (all gates) |
 | P6 | Backups (D-27): hourly `pg_dump` to S3 (14 days), daily EBS snapshots (7), RPO ≤ 1 h, RTO ≤ 4 h | Confirmed | Restore drill (Testing and rehearsal) |
 | P12 | Error tracking (D-26): the application logs only | Confirmed | Monitoring |
-| P3 | Permission model (D-41, D-41a; from Roles and one Save on D-115 to D-117) | Confirmed; the switches are open question 1 | Roles and one Save |
+| P3 | Permission model (D-41, D-41a; from Roles and one Save on D-115 to D-117, D-126, D-143, D-144) | Confirmed | Roles and one Save |
 | P4 | Platform Owner recovery (D-50): two Platform Owners (the second named by the founder), MFA, offline recovery codes, audited procedure | Confirmed | Login and roles |
-| P24 | Restaurant login by phone (D-135, D-136) and four languages everywhere (D-139) | Confirmed; limits are open question 10 | Phone login; Four languages |
+| P24 | Restaurant login by phone (D-135, D-136) and four languages everywhere (D-139) | Confirmed | Phone login; Four languages |
 | P13 | Slug rules (D-02) | Confirmed | Restaurants and teams |
 | P14 | Catalog rules (D-15, D-43, D-44, D-16, D-20) | Confirmed | Menu editing |
-| P19 | Report of changes to the Owner (D-118) | Confirmed; an Owner without email is open question 9 | Owner report |
+| P19 | Report of changes to the Owner (D-118) | Confirmed | Owner report |
 | P16 | Templates (D-37: two before the pilot, from the founder's screenshots), placeholder (D-52), previews (D-21), images (D-30), assignment (D-40) | Confirmed; the screenshots are an input from the founder | Photos, Branding and menu designs |
-| P15 | Publish scope (D-42); emergency corrections (D-46) | Confirmed | Publishing |
+| P15 | Who puts a menu live (D-116, D-143, D-144); publish scope (D-42); emergency corrections (D-46) | Confirmed | Publishing |
 | P17 | Photography rights and payment (D-22): no written agreement and no usage-rights record for Menuly-shot photos in the pilot; payment gate; rights confirmation for restaurant-supplied photos | Confirmed | Publishing any pilot photo |
 | P23 | Trial and subscription (D-04, D-05, D-31, D-39) | Confirmed | Publishing |
 | P26 | Pilot terms (D-93): the standard trial, ₹0 for 30 days | Confirmed. The subscription price is ₹1,000 per month with no GST in Phase 1 (D-93), until the plans of D-138 are decided | Pilot launch (Launch checks) |
@@ -104,7 +104,7 @@ The founder runs the pilot with 5–10 restaurants without legal counsel, withou
 - [ ] Session ID rotated at login and at 2FA completion; logout and password/2FA changes revoke sessions. Evidence (`services/api/internal/identity`): `TestLoginSetsRotatedCookie`, `TestVerifyRotatesSession`, `TestRotateRevokesOld`, `TestLogoutRevokes`, `TestPasswordChangeRevokesOtherSessions`, `TestResetRevokesAllSessions`, `TestTOTPResetRevokesSessionsAndForcesEnrolment`.
 
 **Authorization and isolation**
-- [ ] Tenant-isolation suite covers 100% of tenant endpoints; permission (capability) suite green, including: Staff can update prices and availability but cannot edit governed content, approve or publish; Manager holds the Owner's capabilities but cannot change the Owner or a role switch, and cannot publish (D-115); each role switch, on and off, is enforced on the server; nothing is published that Menuly did not accept (D-116); no internal user can confirm dietary or allergen details (D-117); Photographer reaches only assigned jobs and cannot change prices, approve or publish; Support can read and update prices and availability (audited) but cannot approve, publish or edit governed content (D-41a). A diner's phone reaches only its own visit: not another table, an earlier visit, another restaurant or a dashboard endpoint (D-121). Evidence: `TestIsolationSuite`, `TestPermissionSuite`, `TestEveryRouteHasARule` (`services/api/internal/authz`); `TestStaffWriteCapabilities`, `TestPhotographerAndSupportNeverPublishOrApprove`, (`services/api/internal/authz`); Roles and one Save adds the tests of the new rules; `TestManagerCannotChangeOwner`, `TestOtherRestaurantMemberIs404` (`services/api/internal/tenancy`).
+- [ ] Tenant-isolation suite covers 100% of tenant endpoints; permission (capability) suite green, including: Staff can update prices and availability but cannot edit governed content, approve or publish; Manager holds the Owner's capabilities, publishing included, but cannot change the Owner, a role switch or the cancel setting (D-115, D-126); each role switch, on and off, is enforced on the server; before the first publication nothing is public without an Owner's or Manager's Publish or approval (D-116, D-143); after it no team member can save a change without its proof (D-144); no internal user confirms dietary or allergen details in their own name, and a confirmation they record names who, how and when (D-117); Photographer reaches only assigned jobs and cannot change prices, approve or publish; Support can read and update prices and availability (audited, with proof) but cannot approve, publish or edit governed content (D-41a). A diner's phone reaches only its own visit: not another table, an earlier visit, another restaurant or a dashboard endpoint (D-121). Evidence: `TestIsolationSuite`, `TestPermissionSuite`, `TestEveryRouteHasARule` (`services/api/internal/authz`); `TestStaffWriteCapabilities`, `TestPhotographerAndSupportNeverPublishOrApprove`, (`services/api/internal/authz`); Roles and one Save adds the tests of the new rules; `TestManagerCannotChangeOwner`, `TestOtherRestaurantMemberIs404` (`services/api/internal/tenancy`).
 
 **Cookies (shared parent domain `menuly.co.in`)**
 - [ ] Session cookies use the `__Host-` prefix, `Secure`, `HttpOnly`, `Path=/`, no `Domain` attribute; separate names for `app.` and `admin.`; no cookie is ever set with `Domain=.menuly.co.in`. Evidence: `TestCookieAttributes`, `TestSessionLimitsFollowD100` (`services/api/internal/identity`); journey `admin-cookie-not-on-app`.
@@ -138,9 +138,9 @@ The founder runs the pilot with 5–10 restaurants without legal counsel, withou
 - [ ] All accepted M criteria in doc 08 met: PB-1…PB-6, QR-1…QR-6, UP-1, UP-2, ME-1, ME-2, ON-1, ON-2, RV-1, RV-2, OP-1, BG-1…BG-4.
 - [ ] M criteria PB-9, PB-10 (fast updates isolated; nothing public without a chosen publish) and PH-1…PH-4 (photo retention, release only at publish, integrity checklist, upload validation) met (launch criteria, D-65).
 - [ ] Price entries, "price on request" and tax display render correctly; the restaurant's one QR offers no ordering; an amount of ₹0 is rejected; with 2–6 entries every entry is labelled (D-43).
-- [ ] Offers (D-20): original and offer price shown; an offer outside its validity window is not shown; an offer change needs Menuly's review and an internal publish.
-- [ ] Dietary class and attributes: they, and allergen details, appear only after an Owner's or Manager's confirmation (D-117); FSSAI allergen list in use (D-16).
-- [ ] Trial and subscription (D-04): back-dated test restaurants show the automatic pause at day 30 with a read-only dashboard during the 30-day recovery period; after the recovery period ends, restaurant users have no dashboard access (sessions revoked, login shows the paused notice) until a Menuly Admin reactivates the restaurant, which restores access; and the 7-day paid-lapse grace followed by the pause.
+- [ ] Offers (D-20): original and offer price shown; an offer outside its validity window is not shown; an offer goes live by the same rules as the rest of the menu.
+- [ ] Dietary class and attributes: they, and allergen details, appear only after an Owner's or Manager's confirmation, and show as "not provided" without it (D-117); FSSAI allergen list in use (D-16).
+- [ ] Trial and subscription (D-04): back-dated test restaurants show the automatic pause at day 30 with a read-only dashboard during the 30-day recovery period; after the recovery period ends, restaurant users have no dashboard access (sessions revoked, login shows the paused notice) until a Menuly Admin reactivates the restaurant, which restores access; and the 7-day paid-lapse grace followed by the pause. At a restaurant that takes orders the pause comes at 5 in the morning, and an open bill can still be finished.
 - [ ] Every place listed in D-139 is complete in English, Kannada, Hindi and Tamil; the language switch works per user.
 - [ ] A native speaker of each language has checked the Kannada, Hindi and Tamil text, and the corrections are in (D-139).
 - [ ] Two templates render all four scripts with their paired fonts (D-37); items without a photo show the neutral placeholder (D-52); AI-generated images show no label on the public menu (D-99).
@@ -151,14 +151,15 @@ The founder runs the pilot with 5–10 restaurants without legal counsel, withou
 - [ ] Price entries: at most six; standard and custom labels shown as entered (D-43).
 - [ ] Slug change: old host redirects permanently; a retired slug cannot be assigned again (D-02).
 - [ ] Languages: only approved translations are published; an English change marks translations outdated; unapproved or outdated translations fall back to English; no automatic transliteration; only the languages the restaurant picked are shown (D-17, D-18, D-120).
-- [ ] Photos: an unpaid or rights-pending photo is never published unless a founder-approved exception is recorded (D-22); an AI-generated image is published only with its AI integrity checklist and Menuly's review (D-99, D-116).
+- [ ] Photos: an unpaid or rights-pending photo is never published unless a founder-approved exception is recorded (D-22); an AI-generated image is published only with its AI integrity checklist (D-99), and every photo goes live by the menu rules (D-116, D-143, D-144).
 - [ ] Emergency correction: a wrong price fixed by fast update reaches the public menu within 60 s, with no CDN purge (D-46).
 
-- [ ] One Save: a restaurant's change is public only after Menuly's review; sent back needs a comment; prices and availability go live at once (D-116).
+- [ ] Menu rules: an Owner's Save is live at once; a menu the team prepared is not public before the approval; a team change after onboarding is refused without proof, and the Owner is told after it; hiding and pausing work without a request (D-116, D-143, D-144).
+- [ ] AI menu reader: five real menus read, at least two in Kannada, and the mistakes accepted by the founder; low-confidence fields highlighted; the daily page limit stops an upload before a page is sent; no diet or allergen detail is confirmed by AI; the restaurant's own upload goes from photo to live menu without the team (D-25, D-137, D-145).
 - [ ] Owner's report: daily, weekly, and nothing on a period without changes (D-118).
-- [ ] Ordering (doc 08 OR-1, OR-2): both routes, waiter call, cooking requests, orders by hand, cancelling, closed table, and internet off for 2 and 10 minutes, on Android and iPhone (D-121 to D-127).
+- [ ] Ordering (doc 08 OR-1, OR-2): both routes, waiter call, cooking requests, orders by hand, cancelling under each of the three settings, closed table, and internet off for 2 and 10 minutes, on Android and iPhone (D-121 to D-127). Ordering cannot be switched on while the menu does not say whether prices include tax (D-131); a dish with price on request is added only by staff, and a price stays as it was when the order was sent (D-121).
 - [ ] Kitchen: screen and tickets in each of the four languages with the chosen printer (doc 08 OR-5, D-128).
-- [ ] Bills (doc 08 OR-3, OR-4): three bill types, numbering, split, UPI button on the tested phones, WhatsApp bill, the phone number deleted after 30 days on a back-dated bill (D-129 to D-133).
+- [ ] Bills (doc 08 OR-3, OR-4): three bill types, numbering, a cancelled wrong bill, the new series after a restore, split, UPI button on the tested phones, WhatsApp bill, the phone number deleted after 30 days on a back-dated bill (D-129 to D-133).
 - [ ] Delivery orders are in the day's sales, apart, and without a bill number (D-134).
 - [ ] Plans: a feature that is off is refused by the server; switching ordering off keeps open bills (D-138).
 
@@ -183,18 +184,18 @@ The founder runs the pilot with 5–10 restaurants without legal counsel, withou
 - [ ] Runbooks: server or internet down during service, printer stopped, WhatsApp stopped, restore, deploy rollback, publication rollback, pause menu, secret rotation, compromised account, instance rebuild (`infra/README.md`), Platform Owner recovery (D-50).
 
 ### G7 — Operations
-- [ ] Support hours (Mon–Sat, 9 AM–9 PM IST), primary support contact and escalation path documented and rehearsed (D-67); out-of-hours contact is the founder by phone (D-47).
+- [ ] Support hours (Mon–Sat, 9 AM–9 PM IST), primary support contact and escalation path documented and rehearsed (D-67); the first restaurant knows that outside them it calls the founder and works by hand until the problem is fixed; out-of-hours contact is the founder by phone (D-47).
 - [ ] Trial terms communicated to each pilot restaurant at onboarding: the menu pauses automatically at day 30 unless a subscription is recorded; no extensions (D-04).
 - [ ] Pilot Operations Owner onboarded: workbook, weekly routine, completeness checks, summary template (D-69).
 - [ ] GitHub labels/templates in place; restaurant codes (R01…) assigned in the restricted roster.
 - [ ] Usability session script (T1–T10) and consent form ready.
 
 ### G8 — Per-restaurant go-live (for each restaurant)
-- [ ] `kind = pilot`; owner account active; managers and staff invited as needed; the menu languages picked (D-120); the role switches set (D-115); internal assignee set (D-40).
+- [ ] `kind = pilot`; owner account active; managers and staff invited as needed; the menu languages picked (D-120); the role switches (D-115) and the cancel setting (D-126) set; internal assignee set (D-40).
 - [ ] Menu entered; prices double-checked against the owner-confirmed list (ME-2).
-- [ ] Menuly's review recorded for everything public (D-116); dietary and allergen details confirmed by the Owner or a Manager (D-117); photos accepted with the integrity checklist.
+- [ ] The Owner's or a Manager's approval of the whole menu recorded (D-143), or the menu published by them (D-116); dietary and allergen details confirmed by the Owner or a Manager (D-117); photos with the integrity checklist.
 - [ ] For a restaurant with ordering: tables created, each table's QR printed and scanned at its table; where orders go, kitchen screen or printer and kitchen language set and tried; GST number, FSSAI number, tax type, tax rate and UPI ID checked against the restaurant's papers; one full test order from scan to paid bill; staff trained; the printed menu in the house (D-121 to D-131).
 - [ ] The trial terms (D-93: ₹0 for 30 days from the first publication, then an automatic pause unless subscribed) communicated to the owner before the first publication.
-- [ ] Internal publish done; host-swap test passed (PB-2); QR printed, placed and scan-tested in venue lighting (QR-2).
+- [ ] The menu is live; host-swap test passed (PB-2); QR printed, placed and scan-tested in venue lighting (QR-2).
 - [ ] Support contacts and hours communicated (BG-4).
 - [ ] First publication timestamp and trial end date shown to the owner.

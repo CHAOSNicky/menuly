@@ -1,6 +1,6 @@
 # Menuly
 
-Menuly gives restaurants a hosted digital menu (public menu at `{slug}.menuly.co.in`, a restaurant dashboard and an internal admin dashboard), with approvals before anything is published. Go modular monolith (`services/api`), React + TypeScript apps (`apps/*`), PostgreSQL with row-level security, OpenTofu on AWS `ap-south-1` (`infra/`).
+Menuly gives restaurants a hosted digital menu (public menu at `{slug}.menuly.co.in`, a restaurant dashboard and an internal admin dashboard), put live by the restaurant itself or, at onboarding, with its approval. Go modular monolith (`services/api`), React + TypeScript apps (`apps/*`), PostgreSQL with row-level security, OpenTofu on AWS `ap-south-1` (`infra/`).
 
 **Authority:** the decision register [`docs/07-decision-register.md`](docs/07-decision-register.md) wins over every other document. The current state and next steps are in [`docs/STATUS.md`](docs/STATUS.md), the only place that records status. Architecture lives in docs 02–05 and 08–12, not here. The workflow is [`docs/13-development-workflow-and-tooling.md`](docs/13-development-workflow-and-tooling.md).
 
@@ -52,13 +52,13 @@ Test first. Evidence before "done": a check that was not run is reported as "not
 | Review and close, before the pull request | `make check`, after the review fixes; then CI green on the pull request                                                                                            |
 
 **Each build task:** failing test written first and now passing; quick checks pass; no new lint suppression without a one-line reason; committed, pushed, plan file updated. CI runs only on pull requests and `main`; when it fails, fix it before the next task.
-**Each task of the roadmap:** doc 06's exit check met with evidence in the plan file; migrations, OpenAPI, isolation and permission tests, domain events and documents updated; English, Kannada, Hindi and Tamil text for everything new a user sees, emails included, written by Claude (D-28, D-103, D-104); Review and close complete; CI green on the pull request; `docs/STATUS.md` updated.
+**Each task of the roadmap:** doc 06's exit check met with evidence in the plan file; migrations, OpenAPI, isolation and permission tests, domain events and documents updated; English, Kannada, Hindi and Tamil text for everything new a user sees, emails included, written by Claude (D-139); Review and close complete; CI green on the pull request; `docs/STATUS.md` updated.
 
 ## Gotchas
 
 - The Go toolchain comes from `services/api/go.mod` (the Makefile sets `GOTOOLCHAIN`). Run Go tools through `make`.
 - pnpm installs only versions published at least one day ago (`minimumReleaseAge`) and runs install scripts only for packages in `onlyBuiltDependencies`.
-- Every new text a user sees, emails included, exists in English, Kannada, Hindi and Tamil (D-28, D-103). Claude writes all four; a native speaker checks them before launch (D-104). Existing screens and emails change in the task Four languages.
+- Every new text a user sees, emails included, exists in English, Kannada, Hindi and Tamil (D-139). Claude writes all four; a native speaker checks them before launch. Existing screens and emails change in the task Four languages.
 - The command guard (`.claude/hooks/guard.py`) reads the whole command line: a heredoc whose text names a blocked command is blocked too. Write such text with the Edit tool.
 - Documents: keep the status labels (**[C]**, **[R]**, Confirmed, Recommendation), describe the current state only, no history wording, no personal details.
 

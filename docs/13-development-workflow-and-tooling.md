@@ -137,7 +137,7 @@ What runs when, and when a task is done: `CLAUDE.md`, "Verification levels and D
 | Decisions | The register |
 | Behaviour, architecture, data, operations | Docs 02–05 and 08–12, changed in the same commit as the code |
 | Known limits and work for later tasks | Doc 06 |
-| Status, open questions, task names | `STATUS.md` |
+| Status, founder actions, open questions, task names | `STATUS.md` |
 | The open task | `docs/plans/<task-name>.md`: "Now" at the top, "Evidence" at the end; deleted when the task is finished |
 | Bugs, incidents, pilot feedback | GitHub Issues (D-68) |
 
@@ -145,17 +145,7 @@ What runs when, and when a task is done: `CLAUDE.md`, "Verification levels and D
 
 A finding that appears twice becomes a test, a lint rule, a hook or a line in the rules or `REVIEW.md`. The founder approves rule changes.
 
-Plan checks: no build task consumes something a later one produces without naming a stand-in; each figure has one unit; a task that changes database tests shows with `go test -v` that they ran.
-
-**Proposed, waiting for the founder:**
-
-1. `REVIEW.md`: a trigger that checks another row at commit locks it `FOR SHARE`, proved by a concurrency test.
-2. `REVIEW.md`: a screen showing a record others can change takes its version from its latest read, and its 409 test uses a conflict the server can really produce.
-3. Journeys: every emailed link is opened signed out.
-4. Plans: every state transition in the routes table has a screen that triggers it.
-5. Frontend rule: state that follows a prop changes during render, and a secret leaves the address in a layout effect, never in `useEffect`.
-6. Testing rule: a flaky test is investigated as a defect before it is called flaky.
-7. ESLint: catch `//` comments shown as text between JSX elements.
+Plan checks: no build task consumes something a later one produces without naming a stand-in; each figure has one unit; a task that changes database tests shows with `go test -v` that they ran; every state transition in the plan's routes table has a screen that triggers it.
 
 ## 9. Supply chain for AI tools
 

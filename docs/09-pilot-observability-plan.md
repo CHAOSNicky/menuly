@@ -4,6 +4,7 @@
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
 **Legal note:** Section 9 summarises Indian requirements. It is not legal advice. There is no counsel review for the 5–10 restaurant pilot (D-96); counsel confirms it before Menuly scales. The laws apply regardless of size.
+**Built and planned:** §4.6, the feeds in §4.7 and the review columns of §6 describe the events in the code today. Roles and one Save adds the events of the onboarding approval, the change request (never who asked or the note), the notice to the Owner and the diet confirmation, and updates this document (D-116, D-117, D-143, D-144).
 
 ---
 
@@ -45,7 +46,7 @@
 | L5 | Distributed tracing (OpenTelemetry / X-Ray) | When latency causes cannot be found from logs |
 | L6 | Cross-region backup copies to AWS Hyderabad (`ap-south-2`), which keeps data in India | Before scaling beyond the pilot |
 | L7 | S3 Object Lock on the audit/log archive | Before scaling, or if counsel requires tamper-evidence |
-| L8 | AI extraction and AI translation-draft events (§4.9) | When those later stages ship (D-25). Photography and translation workflow events are must-have (§4.9) |
+| L8 | AI extraction and AI translation-draft events (§4.9) | AI extraction with AI menu reader (D-137), translation drafts later. Photography and translation workflow events are must-have (§4.9) |
 | L9 | Alert routing to chat or a paging service | When on-call is formalised (until then: alarm emails with high-priority push on the founder's phone, D-47, §7.2) |
 | L10 | Self-service data export for restaurants | Post-pilot product decision |
 

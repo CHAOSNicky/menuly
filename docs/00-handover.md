@@ -6,9 +6,9 @@
 
 Menuly gives restaurants in Bengaluru, of any type, a branded, mobile-friendly digital menu in English, Kannada, Hindi and Tamil, with ordering from the table, a kitchen view and bills. It is software plus an optional managed photography and content service.
 
-1. The Menuly team creates the restaurant, enters its menu (an AI reader drafts it from a printed menu), and prepares photos and translations.
-2. Owners and Managers edit with one Save. Menuly reviews; an Owner or Manager confirms diet and allergen details.
-3. Menuly publishes the content at `{slug}.menuly.co.in`.
+1. The Menuly team creates the restaurant, drafts its menu from a photo or PDF with an AI reader, corrects it, and prepares photos and translations.
+2. An Owner or Manager approves the menu, and it goes live at `{slug}.menuly.co.in`. A restaurant can also upload, correct and publish its menu itself.
+3. After that Owners and Managers edit with one Save that is live at once. When they ask, the team makes a change for them, with proof of the request, and the Owner is told.
 4. Diners scan the restaurant's QR to read the menu, or their table's QR to order. The order goes to staff or the kitchen, and the table gets one bill.
 5. Owners, Managers and Staff keep prices and availability current themselves.
 
@@ -37,9 +37,9 @@ These come from the founder's original brief, as changed by the decisions named:
 
 ## 4. Product guardrails
 
-1. Never publish unreviewed content. Only Menuly publishes, after its own review (D-116).
+1. A menu goes live only when an Owner or Manager publishes or approves it. After onboarding the Menuly team changes it only when the restaurant asks, with proof recorded before saving, and the Owner is told. Menuly can always hide a wrong item or pause a menu (D-116, D-143, D-144).
 2. Food images show the actual dish. No stock images. AI-generated images only under D-99.
-3. Dietary and allergen information is confirmed by an Owner or Manager (D-117). AI output is a draft, never verified information, and AI translations never publish themselves.
+3. A person checks all AI output before it goes live (D-145). Dietary and allergen information is confirmed by an Owner or Manager, never by AI; unconfirmed details show as "not provided" (D-117).
 4. Never invalidate or reassign a QR code, a table's included; never reuse a slug (D-02, D-03).
 5. No dish, category or language analytics in the pilot (D-23); the only detail kept about a diner is an optional phone number, only for the bill, for 30 days (D-132).
 6. Do not describe technical controls as legal compliance (D-71, D-96).
@@ -50,7 +50,7 @@ These come from the founder's original brief, as changed by the decisions named:
 
 | Question | Document |
 |---|---|
-| What is finished, next, open, or waiting for the founder? | [Status](STATUS.md) |
+| What is finished, next, or waiting for the founder? | [Status](STATUS.md) |
 | Which decisions are in force? | [Decision register](07-decision-register.md) |
 | What must the product do? Exclusions, later candidates, menu fields, budgets | [Requirements](02-prd.md) |
 | How is it built? Hosts, security, publishing, photos, API | [System architecture](03-system-architecture.md) |

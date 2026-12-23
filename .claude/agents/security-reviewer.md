@@ -13,7 +13,7 @@ Sources of truth: `REVIEW.md` (priorities and finding format), `.claude/rules/se
 ## Check, in depth
 
 1. **Tenant isolation:** access from database state, never client IDs; `db.Scope` on tenant stores; `SET LOCAL app.restaurant_id` in the transaction; RLS enabled, forced and with a policy on every new tenant table; composite foreign keys; `app_platform` only in the worker and the `menuly admin` commands, never in the API (cross-restaurant reads go through `internal_read`-style RLS policies keyed on `app.user_id`); the public path only through `app_public`; foreign tenant → 404.
-2. **Capabilities:** every endpoint checks a capability on the server, never a role name (D-41, D-41a). Staff cannot edit governed content, approve or publish.
+2. **Capabilities:** every endpoint checks a capability on the server, never a role name (D-41, D-41a). Staff cannot edit governed content, approve or publish. Role switches (D-115), the cancel setting (D-126) and the proof the team needs for a change after onboarding (D-144) are enforced on the server.
 3. **Sessions, cookies, CSRF, CORS, Host:** `__Host-` cookies per app; token hashing; timeouts and revocation; exact Origin allow-list plus custom header; viewer host matches the slug.
 4. **Input and uploads:** bounded sizes, type checks, parameterised SQL, presigned uploads only to `quarantine/`, validation before publishing.
 5. **Logging and secrets:** no passwords, tokens, cookies, links, request bodies or personal data in logs; no secrets in the repository.
