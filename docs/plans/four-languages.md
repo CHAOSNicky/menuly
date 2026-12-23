@@ -179,4 +179,6 @@ Planning: no check was run. `spec-reviewer` checked the plan: 9 findings, all ac
 
 **Build.** Task 3: gzip size of the dashboards' scripts, before → after the four languages were bundled: restaurant 134,844 → 160,346 bytes, admin 141,951 → 167,477 (about 25 KB more each).
 
-**Decided while building.** The language switch marks a choice for the next login only when nobody is signed in; signed in, the account takes it at once, and a left-over mark would carry it to the next person on a shared browser.
+**Decided while building.** The language switch marks a choice for the next login only when nobody is signed in; signed in, the account takes it at once, and a left-over mark would carry it to the next person on a shared browser. A full stop of Hindi (।) after a placeholder is punctuation, so the placeholder rule allows it. No Kannada or Tamil word follows a name or number in an email either, so six emails that already had both languages were reworded too. An invitation link's language is nobody's choice: the next login does not send it, and it replaces a left-over choice mark. Inviting again without a language keeps the one already stored. The tests of the removed capabilities went with them. The old review email job kind is removed in Publishing (doc 06 §1.1).
+
+**Checked before the merge of `main` (2026-12-23, Tasks 1 to 8):** `make check` passed with the database tests; all browser journeys passed (46, Chromium desktop and mobile; Firefox and WebKit not run). Task 9 runs them again after the merge.
