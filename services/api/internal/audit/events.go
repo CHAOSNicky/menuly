@@ -911,6 +911,40 @@ var definitions = []Definition{
   }
 }`,
 	},
+	{
+		// doc 09 §4.7: the worker accepted an upload. The target is the upload.
+		Name: "media.upload_validated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["asset_id", "detected_type", "bytes", "width", "height", "megapixels", "sha256_prefix"],
+  "properties": {
+    "asset_id": {"type": "string", "format": "uuid"},
+    "detected_type": {"enum": ["image/jpeg", "image/png", "image/webp", "application/pdf"]},
+    "bytes": {"type": "integer", "minimum": 1},
+    "width": {"type": "integer", "minimum": 1},
+    "height": {"type": "integer", "minimum": 1},
+    "megapixels": {"type": "number", "minimum": 0},
+    "sha256_prefix": {"type": "string", "pattern": "^[0-9a-f]{12}$"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.7: class B, a refused upload.
+		Name: "media.upload_rejected", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reason", "detected_type", "bytes", "megapixels"],
+  "properties": {
+    "restaurant_id": {"type": "string", "format": "uuid"},
+    "reason": {"enum": ["too_large", "wrong_type", "too_many_pixels", "too_many_pages", "password_protected", "unreadable"]},
+    "detected_type": {"enum": ["", "image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"]},
+    "bytes": {"type": "integer", "minimum": 0},
+    "megapixels": {"type": "number", "minimum": 0}
+  }
+}`,
+	},
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's

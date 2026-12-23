@@ -166,7 +166,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		logger.Warn("DATABASE_URL not set: readiness has no database check (local/test only)")
 	}
 
-	storage, err := apiStorage(ctx, cfg)
+	storage, err := objectStorage(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -191,9 +191,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger)
 }
 
-// apiStorage is the bucket uploads go to, or nil when none is configured
+// objectStorage is the bucket uploads go to, or nil when none is configured
 // (local development and tests only).
-func apiStorage(ctx context.Context, cfg config.Config) (media.Storage, error) {
+func objectStorage(ctx context.Context, cfg config.Config) (media.Storage, error) {
 	if err := cfg.RequireStorage(); err != nil {
 		return nil, err
 	}
@@ -228,6 +228,10 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
+	storage, err := objectStorage(ctx, cfg)
+	if err != nil {
+		return err
+	}
 	pools, err := db.Open(ctx, cfg, workerPoolSizes)
 	if err != nil {
 		return err
@@ -253,6 +257,7 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
 	river.AddWorker(workers, &notify.TranslationChangesEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
+	river.AddWorker(workers, &media.ValidateWorker{Pool: pools.Platform, Storage: storage, Logger: logger})
 	// The identity jobs run daily at 02:30 and 03:00 IST (doc 03 §9).
 	identity.RegisterJobs(workers, pools.Platform, logger)
 	err = runTogether(ctx,

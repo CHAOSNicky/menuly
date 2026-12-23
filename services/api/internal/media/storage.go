@@ -44,6 +44,9 @@ type Storage interface {
 	Delete(ctx context.Context, key string) error
 }
 
+// ErrNoObject is Open's error for a key that holds nothing.
+var ErrNoObject = errors.New("no such object")
+
 // S3Config names the bucket. Endpoint and the two keys are for a local
 // S3-compatible server; production leaves them empty and uses the instance role.
 type S3Config struct {
@@ -132,6 +135,10 @@ func (s *S3) PresignView(ctx context.Context, key string, ttl time.Duration) (st
 // Open reads key; the caller closes the body.
 func (s *S3) Open(ctx context.Context, key string) (io.ReadCloser, error) {
 	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: &s.bucket, Key: &key})
+	var missing *types.NoSuchKey
+	if errors.As(err, &missing) {
+		return nil, ErrNoObject
+	}
 	if err != nil {
 		return nil, fmt.Errorf("read the object: %w", err)
 	}

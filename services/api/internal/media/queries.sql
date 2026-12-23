@@ -14,3 +14,26 @@ WHERE restaurant_id = @restaurant_id AND id = @id AND deleted_at IS NULL;
 UPDATE media_assets SET completed_at = @completed_at::timestamptz
 WHERE restaurant_id = @restaurant_id AND id = @id AND deleted_at IS NULL
   AND completed_at IS NULL AND validation_state = 'pending';
+
+-- name: AssetToCheck :one
+-- The worker (app_platform) bypasses row security, so every statement below
+-- names the restaurant.
+SELECT storage_key, validation_state
+FROM media_assets
+WHERE restaurant_id = @restaurant_id AND id = @id AND deleted_at IS NULL;
+
+-- name: SetAssetValid :execrows
+UPDATE media_assets
+SET validation_state = 'valid', storage_key = @storage_key, detected_type = @detected_type,
+    byte_size = @byte_size, sha256 = @sha256, width = @width, height = @height, page_count = @page_count
+WHERE restaurant_id = @restaurant_id AND id = @id AND validation_state = 'pending';
+
+-- name: SetAssetRejected :execrows
+UPDATE media_assets
+SET validation_state = 'rejected', rejection_reason = @rejection_reason,
+    detected_type = @detected_type, byte_size = @byte_size
+WHERE restaurant_id = @restaurant_id AND id = @id AND validation_state = 'pending';
+
+-- name: InsertPage :exec
+INSERT INTO media_pages (restaurant_id, asset_id, page_no, storage_key, width, height)
+VALUES (@restaurant_id, @asset_id, @page_no, @storage_key, @width, @height);

@@ -228,6 +228,7 @@ flowchart LR
 - Published renditions (D-95): only renditions of photo versions referenced by a published baseline are copied to `media/published/` in the same private bucket and to `/var/lib/menuly/media/` on the instance, where Caddy serves them at `/media/*`. Keys are content-addressed and immutable. S3 is the source of truth; after a rebuild the disk copy is restored from it. The private-bucket prefixes above are under `media/` in the single bucket (doc 10 §0).
 - On rollback, renditions needed by the restored baseline are copied (idempotent). Unpublished renditions are never copied, so approved-but-unpublished photos cannot be fetched.
 - Accepted input: JPEG, PNG, WebP, HEIC/HEIF; no SVG. Limits **[R]**: 25 MB/file, 50 megapixels. WebP + JPEG renditions at 320/640/1280 px (**[C]** D-30); AVIF only by a later founder decision.
+- Menu pages (built, D-137): `media.validate` tells the type from the first bytes, counts the pixels from the header before decoding (50 megapixels) and a PDF's pages before drawing (30). A photo becomes one page, a PDF one page each, drawn at 200 dpi: upright, at most 3,000 px on the longer side, JPEG without metadata, at `media/menu-pages/{restaurant}/{upload}/{n}.jpg`; the original moves to `media/originals/`. A refused file is recorded with `too_large`, `wrong_type`, `too_many_pixels`, `too_many_pages`, `password_protected` or `unreadable`. PDFs are drawn by PDFium compiled to WebAssembly, with no access to files or the network. HEIC is refused as `wrong_type`: no decoder for it is chosen yet.
 - Integrity checklist stored on each photo version; publishing a version without a completed checklist is blocked.
 - AI-generated images (D-99) are created outside Menuly and uploaded through the same pipeline with the source `ai_generated`. Every photo version carries its source; it is stored and not shown in the dashboards for now (D-119); the published snapshot and renditions never carry it, so the public menu shows no AI label. In-app generation is phase 2.
 
@@ -237,7 +238,7 @@ Postgres-backed queue (River) **[R]**: transactional enqueue, retries, unique/de
 
 | Job | Trigger |
 |---|---|
-| `media.validate` | Upload confirmed |
+| `media.validate` | Upload confirmed (built): checks the file and makes its menu pages (§8). Safe to run twice; 5 minutes at most |
 | `media.renditions` | Photo version approved; branding image approved |
 | `publishing.full_publish` | Publisher confirms (runs build + copy + render) |
 | `publishing.fast_render` | Price/availability change (unique per restaurant, 5 s debounce) |

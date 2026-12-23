@@ -42,6 +42,31 @@ func (q *Queries) Asset(ctx context.Context, arg AssetParams) (AssetRow, error) 
 	return i, err
 }
 
+const assetToCheck = `-- name: AssetToCheck :one
+SELECT storage_key, validation_state
+FROM media_assets
+WHERE restaurant_id = $1 AND id = $2 AND deleted_at IS NULL
+`
+
+type AssetToCheckParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+type AssetToCheckRow struct {
+	StorageKey      string
+	ValidationState string
+}
+
+// The worker (app_platform) bypasses row security, so every statement below
+// names the restaurant.
+func (q *Queries) AssetToCheck(ctx context.Context, arg AssetToCheckParams) (AssetToCheckRow, error) {
+	row := q.db.QueryRow(ctx, assetToCheck, arg.RestaurantID, arg.ID)
+	var i AssetToCheckRow
+	err := row.Scan(&i.StorageKey, &i.ValidationState)
+	return i, err
+}
+
 const completeAsset = `-- name: CompleteAsset :execrows
 UPDATE media_assets SET completed_at = $1::timestamptz
 WHERE restaurant_id = $2 AND id = $3 AND deleted_at IS NULL
@@ -95,4 +120,96 @@ func (q *Queries) InsertAsset(ctx context.Context, arg InsertAssetParams) error 
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const insertPage = `-- name: InsertPage :exec
+INSERT INTO media_pages (restaurant_id, asset_id, page_no, storage_key, width, height)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertPageParams struct {
+	RestaurantID uuid.UUID
+	AssetID      uuid.UUID
+	PageNo       int32
+	StorageKey   string
+	Width        int32
+	Height       int32
+}
+
+func (q *Queries) InsertPage(ctx context.Context, arg InsertPageParams) error {
+	_, err := q.db.Exec(ctx, insertPage,
+		arg.RestaurantID,
+		arg.AssetID,
+		arg.PageNo,
+		arg.StorageKey,
+		arg.Width,
+		arg.Height,
+	)
+	return err
+}
+
+const setAssetRejected = `-- name: SetAssetRejected :execrows
+UPDATE media_assets
+SET validation_state = 'rejected', rejection_reason = $1,
+    detected_type = $2, byte_size = $3
+WHERE restaurant_id = $4 AND id = $5 AND validation_state = 'pending'
+`
+
+type SetAssetRejectedParams struct {
+	RejectionReason pgtype.Text
+	DetectedType    pgtype.Text
+	ByteSize        pgtype.Int8
+	RestaurantID    uuid.UUID
+	ID              uuid.UUID
+}
+
+func (q *Queries) SetAssetRejected(ctx context.Context, arg SetAssetRejectedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAssetRejected,
+		arg.RejectionReason,
+		arg.DetectedType,
+		arg.ByteSize,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const setAssetValid = `-- name: SetAssetValid :execrows
+UPDATE media_assets
+SET validation_state = 'valid', storage_key = $1, detected_type = $2,
+    byte_size = $3, sha256 = $4, width = $5, height = $6, page_count = $7
+WHERE restaurant_id = $8 AND id = $9 AND validation_state = 'pending'
+`
+
+type SetAssetValidParams struct {
+	StorageKey   string
+	DetectedType pgtype.Text
+	ByteSize     pgtype.Int8
+	Sha256       []byte
+	Width        pgtype.Int4
+	Height       pgtype.Int4
+	PageCount    pgtype.Int4
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetAssetValid(ctx context.Context, arg SetAssetValidParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAssetValid,
+		arg.StorageKey,
+		arg.DetectedType,
+		arg.ByteSize,
+		arg.Sha256,
+		arg.Width,
+		arg.Height,
+		arg.PageCount,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

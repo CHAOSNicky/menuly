@@ -94,6 +94,8 @@ func TestRegisteredEvents(t *testing.T) {
 		"vocabulary.label_approved": ClassAudit,
 		// AI menu reader (doc 09 §4.7)
 		"media.upload_requested": ClassAudit,
+		"media.upload_validated": ClassAudit,
+		"media.upload_rejected":  ClassLog,
 	}
 	got := map[string]Class{}
 	var names []string

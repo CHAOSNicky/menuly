@@ -1,0 +1,222 @@
+package media
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"image"
+	"image/jpeg"
+	"io"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+
+	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/jobs"
+	"github.com/chaosnicky/menuly/services/api/internal/media/store"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+)
+
+// ValidateWorker runs media.validate: it decides from the file itself what an
+// upload is, makes its clean page pictures (upright, no metadata) and moves
+// the original out of quarantine. Running it again changes nothing.
+type ValidateWorker struct {
+	river.WorkerDefaults[ValidateArgs]
+	Pool    *pgxpool.Pool // app_platform
+	Storage Storage
+	Logger  *slog.Logger
+}
+
+// Timeout is longer than River's one minute: a PDF of 30 pages is drawn.
+func (w *ValidateWorker) Timeout(*river.Job[ValidateArgs]) time.Duration { return 5 * time.Minute }
+
+type storedPage struct {
+	key           string
+	width, height int
+}
+
+// checked is what the check found about a file, complete or not.
+type checked struct {
+	detectedType  string
+	size          int
+	width, height int // of the picture, or of the first page of a PDF
+	pages         []storedPage
+}
+
+func (c checked) megapixels() float64 { return float64(c.width) * float64(c.height) / 1e6 }
+
+// Work checks one upload.
+func (w *ValidateWorker) Work(ctx context.Context, job *river.Job[ValidateArgs]) error {
+	a := job.Args
+	if a.RestaurantID == uuid.Nil || a.AssetID == uuid.Nil {
+		return river.JobCancel(jobs.Coded("invalid_args", errors.New("restaurant_id or asset_id is missing")))
+	}
+	if w.Storage == nil {
+		return jobs.Coded("no_storage", errNoStorage)
+	}
+	q := store.New(w.Pool)
+	asset, err := q.AssetToCheck(ctx, store.AssetToCheckParams{RestaurantID: a.RestaurantID, ID: a.AssetID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return jobs.Coded("load_failed", err)
+	}
+	if asset.ValidationState != "pending" {
+		return nil
+	}
+
+	data, err := w.read(ctx, asset.StorageKey)
+	var found checked
+	if err == nil {
+		found, err = w.inspect(ctx, a, data)
+	}
+	var refused rejection
+	switch {
+	case errors.As(err, &refused):
+		return w.reject(ctx, a, found, refused)
+	case err != nil:
+		return jobs.Coded("check_failed", err)
+	}
+	return w.accept(ctx, a, asset.StorageKey, data, found)
+}
+
+// read returns the uploaded file, no more than one byte over the limit.
+func (w *ValidateWorker) read(ctx context.Context, key string) ([]byte, error) {
+	body, err := w.Storage.Open(ctx, key)
+	if errors.Is(err, ErrNoObject) {
+		return nil, errUnreadable // confirmed without a file
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = body.Close() }()
+	data, err := io.ReadAll(io.LimitReader(body, MaxUploadBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read the upload: %w", err)
+	}
+	return data, nil
+}
+
+// inspect checks the file and stores its page pictures.
+func (w *ValidateWorker) inspect(ctx context.Context, a ValidateArgs, data []byte) (checked, error) {
+	found := checked{size: len(data), detectedType: sniff(data)}
+	if len(data) > MaxUploadBytes {
+		return found, errTooLarge
+	}
+	emit := func(no int, page *image.RGBA) error {
+		var buf bytes.Buffer
+		// Go writes no metadata, so none of the file's survives.
+		if err := jpeg.Encode(&buf, page, &jpeg.Options{Quality: pageQuality}); err != nil {
+			return fmt.Errorf("encode page %d: %w", no, err)
+		}
+		p := storedPage{
+			key:   fmt.Sprintf("media/menu-pages/%s/%s/%d.jpg", a.RestaurantID, a.AssetID, no),
+			width: page.Bounds().Dx(), height: page.Bounds().Dy(),
+		}
+		if err := w.Storage.Put(ctx, p.key, typeJPEG, bytes.NewReader(buf.Bytes())); err != nil {
+			return err
+		}
+		found.pages = append(found.pages, p)
+		return nil
+	}
+	if found.detectedType == typePDF {
+		err := renderPDF(ctx, data, emit)
+		if err == nil {
+			found.width, found.height = found.pages[0].width, found.pages[0].height
+		}
+		return found, err
+	}
+	page, width, height, err := photo(data, found.detectedType)
+	found.width, found.height = width, height
+	if err != nil {
+		return found, err
+	}
+	return found, emit(1, page)
+}
+
+// accept moves the original out of quarantine, then records the file and its
+// pages in one transaction.
+func (w *ValidateWorker) accept(ctx context.Context, a ValidateArgs, quarantine string, data []byte, found checked) error {
+	original := fmt.Sprintf("media/originals/%s/%s", a.RestaurantID, a.AssetID)
+	if err := w.Storage.Put(ctx, original, found.detectedType, bytes.NewReader(data)); err != nil {
+		return jobs.Coded("store_failed", err)
+	}
+	sum := sha256.Sum256(data)
+	err := db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		n, err := q.SetAssetValid(ctx, store.SetAssetValidParams{
+			RestaurantID: a.RestaurantID, ID: a.AssetID, StorageKey: original,
+			DetectedType: pgtype.Text{String: found.detectedType, Valid: true},
+			ByteSize:     pgtype.Int8{Int64: int64(found.size), Valid: true},
+			Sha256:       sum[:],
+			Width:        int4(found.width), Height: int4(found.height), PageCount: int4(len(found.pages)),
+		})
+		if err != nil || n == 0 { // 0: another run was first
+			return err
+		}
+		for i, p := range found.pages {
+			if err := q.InsertPage(ctx, store.InsertPageParams{
+				RestaurantID: a.RestaurantID, AssetID: a.AssetID, PageNo: int32(i + 1), //nolint:gosec // G115: at most maxPages.
+				StorageKey: p.key, Width: int32(p.width), Height: int32(p.height), //nolint:gosec // G115: at most maxSide.
+			}); err != nil {
+				return err
+			}
+		}
+		_, err = audit.Record(ctx, tx, audit.Event{Name: "media.upload_validated", RestaurantID: a.RestaurantID,
+			TargetType: "media_asset", TargetID: a.AssetID,
+			Payload: map[string]any{"asset_id": a.AssetID, "detected_type": found.detectedType, "bytes": found.size,
+				"width": found.width, "height": found.height, "megapixels": found.megapixels(),
+				"sha256_prefix": hex.EncodeToString(sum[:6])}})
+		return err
+	})
+	if err != nil {
+		return jobs.Coded("record_failed", err)
+	}
+	// The storage removes what stays in quarantine after a day.
+	w.remove(ctx, a, quarantine)
+	return nil
+}
+
+// reject records why a file is refused and drops the pages already made.
+func (w *ValidateWorker) reject(ctx context.Context, a ValidateArgs, found checked, reason rejection) error {
+	n, err := store.New(w.Pool).SetAssetRejected(ctx, store.SetAssetRejectedParams{
+		RestaurantID: a.RestaurantID, ID: a.AssetID,
+		RejectionReason: pgtype.Text{String: string(reason), Valid: true},
+		DetectedType:    pgtype.Text{String: found.detectedType, Valid: found.detectedType != ""},
+		ByteSize:        pgtype.Int8{Int64: int64(found.size), Valid: found.size > 0},
+	})
+	if err != nil {
+		return jobs.Coded("record_failed", err)
+	}
+	if n == 0 {
+		return nil
+	}
+	for _, p := range found.pages {
+		w.remove(ctx, a, p.key)
+	}
+	audit.LogEvent(ctx, w.Logger, "media.upload_rejected",
+		slog.String("restaurant_id", a.RestaurantID.String()), slog.String("reason", string(reason)),
+		slog.String("detected_type", found.detectedType), slog.Int("bytes", found.size),
+		slog.Float64("megapixels", found.megapixels()))
+	return nil
+}
+
+// remove deletes an object that is no longer needed; a failure leaves it in
+// the bucket and changes nothing about the upload.
+func (w *ValidateWorker) remove(ctx context.Context, a ValidateArgs, key string) {
+	if err := w.Storage.Delete(ctx, key); err != nil {
+		w.Logger.WarnContext(ctx, "could not delete an upload's object",
+			slog.String("asset_id", a.AssetID.String()), slog.String("error", err.Error()))
+	}
+}
+
+func int4(n int) pgtype.Int4 { return pgtype.Int4{Int32: int32(n), Valid: true} } //nolint:gosec // G115: checked sizes.

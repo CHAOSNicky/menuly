@@ -2,12 +2,12 @@
 
 ## Now
 
-- **Phase:** Build (founder's go, 2026-12-23). Task 1 is done: the upload addresses, the two tables and the storage.
-- **Next step:** Task 2, on Sonnet 5.6 at effort `high`. It also makes the worker require the bucket in production, as `serve` does.
+- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 and 2 are done, except HEIC in Task 2.
+- **Next step:** the founder chooses how iPhone HEIC photos are handled (see Task 2 under Evidence). Then Task 3, on Sonnet 5.6 at effort `medium`.
 - **Size:** 3.5 days, 24 to 27 December midday (3 days, plus half a day for the languages).
 - **Menus:** five pictures arrived on 2026-12-23 (two English, one each in Hindi, Kannada and Tamil), kept outside the repository and not sent to Sarvam. They are clean pictures that look computer-made, not photos of paper, and only one is in Kannada. D-25 asks for five real menus with at least two in Kannada, so photos of real menus are still needed.
 - **Waiting for:** photos of real menus and the founder's check of Sarvam's terms (doc 12 §1.2a, X1), both before Task 8; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
-- **Checks:** Task 1's checks passed (see Evidence). `make check` not run; it runs at the end of the build phase.
+- **Checks:** the checks of Tasks 1 and 2 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
 
 ## Facts found (2026-12-23)
 
@@ -97,10 +97,10 @@ Tried with the real account and two made-up menus of one page each (a PNG pictur
 
 **Produces:** job `media.validate {restaurant_id, asset_id}`: sniffs, checks size, pixels and pages from the header before decoding, turns by EXIF, scales to at most 3,000 px on the long side, writes `media/menu-pages/{rid}/{asset}/{n}.jpg` without metadata, moves the original to `media/originals/`, sets `valid` with `page_count`, or `rejected` with one of `too_large`, `wrong_type`, `too_many_pixels`, `too_many_pages`, `heic_too_large`, `password_protected`, `unreadable`.
 
-- [ ] Failing tests, one per rejection reason, plus `TestSidewaysPhotoIsTurned` (EXIF 6: width and height swap), `TestMetadataIsGone`, `TestPolyglotRejected` (a PDF named `.jpg` is treated as a PDF; an HTML file with JPEG extension is `wrong_type`), `TestBombRejectedBeforeDecode` (a PNG header of 60,000 × 60,000), `TestValidateTwiceSameResult`.
-- [ ] Implement with `golang.org/x/image/webp`, `gen2brain/heic` and `go-pdfium` (WebAssembly mode, one instance, 200 dpi).
-- [ ] Measure the memory of a 16-megapixel HEIC and a 30-page PDF (`/usr/bin/time -v`): below 900 MB. Record it under Evidence. If HEIC fails, lower its limit and tell the founder.
-- [ ] Run the tests; commit and push.
+- [x] Failing tests, one per rejection reason (`heic_too_large` waits for the HEIC choice), plus `TestSidewaysPhotoIsTurned` (EXIF 6: width and height swap), `TestMetadataIsGone`, `TestPolyglotRejected` (a PDF named `.jpg` is treated as a PDF; an HTML file with JPEG extension is `wrong_type`), `TestBombRejectedBeforeDecode` (a PNG header of 60,000 × 60,000), `TestValidateTwiceSameResult`.
+- [x] Implement with `golang.org/x/image/webp` (`gen2brain/heic` not added, see Evidence) and `go-pdfium` (WebAssembly mode, one instance, 200 dpi).
+- [x] Measure the memory of a 16-megapixel HEIC (not run, no decoder) and a 30-page PDF (`/usr/bin/time -v`): below 900 MB. Record it under Evidence. If HEIC fails, lower its limit and tell the founder.
+- [x] Run the tests; commit and push.
 
 ### Task 3: Sarvam client
 
@@ -231,3 +231,16 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
   - `media.Storage` has `Bucket()` besides the five methods, for the `bucket` column.
   - `scripts/seaweedfs.sh` holds the version and checksum once, for CI, cloud sessions and the journeys; `browser.yml` needed no change.
 - For Task 6: in local development the page posts from `https://admin.menuly.localhost` to `http://127.0.0.1:8333`; check in a browser that this is allowed.
+
+### Task 2 (2026-12-23)
+
+- Passed: all Go tests with a local database and SeaweedFS; the `media` tests also with `-race`; 30 s of fuzzing the type and orientation readers; `make sqlc`, `make go-lint`, `make go-vuln`, `make infra-check`, `make secrets-scan`; an arm64 build without cgo.
+- Not run: CI, `make check`, a real phone photo, the worker under systemd.
+- Peak memory, measured with made files: baseline JPEG 50 MP 132 MB; progressive JPEG 50 MP 775 MB; 16-bit PNG 49 MP 434 MB; PDF of 30 pages 542 MB; PDF with a 49 MP picture 627 MB. A PDF and then the progressive JPEG in one process took 1,085 MB; with `GOMEMLIMIT=700MiB`, now set in the worker's unit, 813 MB.
+- HEIC is not decoded: the decoder inside `gen2brain/heic` since v0.6 (the Rust crate `heic` 0.1.6) is licensed AGPL-3.0-only or commercial, which the design did not know. A HEIC upload is refused as `wrong_type`. Choices for the founder: (a) no HEIC, the upload page asks for JPEG and an iPhone converts by itself (recommended); (b) `gen2brain/heic` v0.5.0, which holds libheif and libde265 (LGPL-3.0), an older decoder; (c) buy the commercial licence.
+- Choices made while building:
+  - Photos are scaled by averaging areas, written here: `golang.org/x/image/draw` needs a buffer of about 670 MB for a large photo.
+  - A PDF page larger than 3,000 px at 200 dpi is drawn smaller.
+  - PDFium gets no filesystem, at most 512 MiB and is stopped when the job's time is up.
+  - `media.upload_rejected` also carries `restaurant_id`.
+  - No file in `testdata/`: the tests make their files.
