@@ -28,6 +28,8 @@ import { actions } from "./en/actions";
 import { evidence } from "./en/evidence";
 import { reviews } from "./en/reviews";
 import { review } from "./en/review";
+import { send_menu } from "./en/send_menu";
+import { menu_approval } from "./en/menu_approval";
 import { change_request } from "./en/change_request";
 import { save } from "./en/save";
 
@@ -59,6 +61,8 @@ export const en = {
   ...evidence,
   ...reviews,
   ...review,
+  ...send_menu,
+  ...menu_approval,
   ...change_request,
   ...save,
 };

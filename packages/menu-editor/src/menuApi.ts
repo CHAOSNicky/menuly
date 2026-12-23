@@ -45,7 +45,7 @@ export const ALLERGEN_CODES: AllergenCode[] = [
 
 // The client whose changes name the restaurant's recorded request (D-144); only the
 // Menuly team's screens pass one.
-function naming(client: ApiClient, id: string): ApiClient {
+export function namingRequest(client: ApiClient, id: string): ApiClient {
   type Send = (path: string, init?: { headers?: object }) => unknown;
   const add =
     (send: unknown): Send =>
@@ -70,7 +70,7 @@ export function menuApi(
   rid: string,
   changeRequest: string | null = null,
 ) {
-  const client = changeRequest === null ? base : naming(base, changeRequest);
+  const client = changeRequest === null ? base : namingRequest(base, changeRequest);
   const admin = api === "admin";
   const path = { rid };
   return {

@@ -1,4 +1,5 @@
 import type { ShellRoute } from "@menuly/dashboard-shell";
+import { ApprovalRoute } from "./ApprovalRoute";
 import { ContactsRoute } from "./ContactsRoute";
 import { LanguagesRoute } from "./LanguagesRoute";
 import { ItemRoute, MenuRoute, QuickRoute, SettingsRoute } from "./MenuRoutes";
@@ -38,6 +39,15 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <MenuRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/menu/approve",
+    capability: "content.approve",
+    element: (
+      <RestaurantRoute>
+        <ApprovalRoute />
       </RestaurantRoute>
     ),
   },

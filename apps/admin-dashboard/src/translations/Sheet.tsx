@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { TranslationLocale } from "@menuly/approvals";
+import { useChangeRequest } from "@menuly/menu-editor";
 import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
@@ -55,7 +56,15 @@ function useLeaveGuard(dirty: boolean, question: string) {
 
 // The translation sheet of one restaurant in one language: the English beside what is typed,
 // with its check (D-64, D-112, D-113).
-export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale }) {
+export function Sheet({
+  rid,
+  locale,
+  onboarding,
+}: {
+  rid: string;
+  locale: TranslationLocale;
+  onboarding: "open" | "waiting" | "ended" | undefined;
+}) {
   const t = useT();
   const { client } = useAuth();
   const fetcher = useCallback(
@@ -70,6 +79,7 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
   const [filter, setFilter] = useState<Filter>("all");
   const [busy, setBusy] = useState(false);
 
+  const request = useChangeRequest("admin", rid, onboarding);
   const language = t(`language.name.${locale}`);
   const rows = load.status === "ready" ? load.data.rows : [];
   const valueOf = (row: SheetRowData) => typed[keyOf(row)] ?? baseText(row);
@@ -125,7 +135,7 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
     }
   }
 
-  const api = () => translationsApi(client, rid, locale);
+  const api = () => translationsApi(client, rid, locale, request.requestId);
   const entry = (row: SheetRowData) => ({
     id: row.open?.id ?? "",
     content_sha256: row.open?.content_sha256 ?? "",
@@ -187,6 +197,7 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
 
   return (
     <>
+      {request.bar}
       {sheet.waiting_for_english > 0 ? (
         <p className="shell-notice">
           {t("translation.waiting_for_english", { n: String(sheet.waiting_for_english) })}
@@ -224,7 +235,7 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
               <button
                 type="button"
                 className="auth-primary"
-                disabled={busy}
+                disabled={busy || request.locked}
                 onClick={() => void batch("check", toCheck, "translation.done")}
               >
                 {t("translation.check_all", { n: String(toCheck.length) })}
@@ -242,7 +253,7 @@ export function Sheet({ rid, locale }: { rid: string; locale: TranslationLocale 
                 value={valueOf(row)}
                 dirty={isDirty(row)}
                 errors={errors[keyOf(row)] ?? {}}
-                busy={busy}
+                busy={busy || request.locked}
                 onChange={(value) => setTyped((old) => ({ ...old, [keyOf(row)]: value }))}
                 onAction={(action) => act(row, action)}
               />

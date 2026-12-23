@@ -8,6 +8,7 @@ import { LoadError } from "../LoadError";
 import { useLoad } from "../useLoad";
 import { DetailsSection } from "./DetailsSection";
 import { OwnerSection } from "./OwnerSection";
+import { SendMenu } from "./SendMenu";
 import { SlugSection } from "./SlugSection";
 
 // One restaurant for the team: details, address, contacts, Owner and members. Every section
@@ -74,6 +75,7 @@ function OpenRestaurant({ rid }: { rid: string }) {
           </li>
         </ul>
       </nav>
+      {caps.includes("review.request.send") ? <SendMenu rid={restaurant.id} /> : null}
       <DetailsSection restaurant={restaurant} canEdit={canInvite} onChanged={reload} />
       <SlugSection
         restaurant={restaurant}

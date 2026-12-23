@@ -54,7 +54,7 @@ test("owner saves and approves", async ({ page }) => {
   await page.getByLabel(en["item.description"]).fill("South Indian filter coffee, served hot.");
   await expectAccessible(page);
   await page.getByRole("button", { name: en["item.save"], exact: true }).click();
-  await expect(page.getByText(en["item.approved"])).toBeVisible();
+  await expect(page.getByText(en["save.not_live"])).toBeVisible();
   await expect(page.getByText(en["menu.item.state.approved"], { exact: true })).toBeVisible();
   await expectAccessible(page);
 
@@ -86,7 +86,7 @@ test("offer on a price entry", async ({ page }) => {
   await page.getByLabel(en["offers.to"]).fill(istValue(24 * 30));
   await expectAccessible(page);
   await page.getByRole("button", { name: en["item.save"], exact: true }).click();
-  await expect(page.getByText(en["item.approved"])).toBeVisible();
+  await expect(page.getByText(en["save.not_live"])).toBeVisible();
   await expect(page.getByText(en["menu.item.state.approved"], { exact: true })).toBeVisible();
   await expectAccessible(page);
 

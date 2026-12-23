@@ -113,7 +113,7 @@ test("new English asks for the translation again", async ({ page }) => {
   await page.getByRole("link", { name: "Masala Dosa", exact: true }).click();
   await page.getByLabel(en["item.name"], { exact: true }).fill("Mysore Masala Dosa");
   await page.getByRole("button", { name: en["item.save"], exact: true }).click();
-  await expect(page.getByText(en["item.approved"])).toBeVisible();
+  await expect(page.getByText(en["save.not_live"])).toBeVisible();
 
   await page.goto(`${ADMIN_ORIGIN}/restaurants`);
   await openSheet(page, "Hindi");

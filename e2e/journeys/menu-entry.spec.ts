@@ -87,7 +87,7 @@ test("menu-entry", async ({ page }) => {
     .fill("Paneer marinated in spiced yoghurt and grilled in the tandoor.");
   await expectAccessible(page);
   await page.getByRole("button", { name: en["item.save"], exact: true }).click();
-  await expect(page.getByText(en["item.approved"])).toBeVisible();
+  await expect(page.getByText(en["save.not_live"])).toBeVisible();
   await page.getByRole("link", { name: en["item.back"] }).click();
 
   // Tax display: inclusive, for every price.

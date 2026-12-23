@@ -16,3 +16,4 @@ export { ReviewList } from "./ReviewList";
 export { ReviewScreen } from "./ReviewScreen";
 export { RevisionDiff } from "./RevisionDiff";
 export { formatIst, formatRupees } from "./format";
+export { MenuApproval } from "./MenuApproval";

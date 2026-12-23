@@ -1,6 +1,7 @@
 import { outcome } from "@menuly/dashboard-shell";
 import type { ApiClient, components } from "@menuly/api-client";
 import type { TranslationLocale } from "@menuly/approvals";
+import { namingRequest } from "@menuly/menu-editor";
 
 type SheetBody = components["schemas"]["TranslationSheet"];
 export type SheetRowData = SheetBody["rows"][number];
@@ -18,7 +19,13 @@ const BATCH_PATHS = {
 } as const;
 
 // The calls of one restaurant's translation sheet in one language.
-export function translationsApi(client: ApiClient, rid: string, locale: TranslationLocale) {
+export function translationsApi(
+  base: ApiClient,
+  rid: string,
+  locale: TranslationLocale,
+  changeRequest: string | null = null,
+) {
+  const client = changeRequest === null ? base : namingRequest(base, changeRequest);
   const params = { path: { rid, locale } };
   return {
     sheet: async () =>
