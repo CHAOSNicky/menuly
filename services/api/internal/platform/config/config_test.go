@@ -304,3 +304,19 @@ func TestSarvamKey(t *testing.T) {
 		}
 	}
 }
+
+// A stand-in for the provider is for tests: in production it would take the
+// menus and the key elsewhere.
+func TestSarvamURL(t *testing.T) {
+	const url = "http://127.0.0.1:8090"
+	cfg, err := fromLookup(lookupFrom(map[string]string{"MENULY_SARVAM_URL": url}))
+	if err != nil || cfg.SarvamURL != url {
+		t.Errorf("local: %q, %v", cfg.SarvamURL, err)
+	}
+	_, err = fromLookup(lookupFrom(map[string]string{
+		"MENULY_ENV": EnvProduction, "MENULY_DOMAIN": "menuly.co.in", "MENULY_SARVAM_URL": url,
+	}))
+	if err == nil || !strings.Contains(err.Error(), "MENULY_SARVAM_URL") {
+		t.Errorf("production: %v", err)
+	}
+}

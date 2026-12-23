@@ -5,7 +5,15 @@ import { lookup } from "node:dns/promises";
 import { request as httpsRequest } from "node:https";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { API_PORT, DOMAIN, HTTPS_PORT, MAILPIT_API, SMTP_PORT } from "./lib/env";
+import {
+  API_PORT,
+  DOMAIN,
+  FAKE_SARVAM,
+  FAKE_SARVAM_PORT,
+  HTTPS_PORT,
+  MAILPIT_API,
+  SMTP_PORT,
+} from "./lib/env";
 import { PSQL, snapshotSeed } from "./lib/db";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -150,6 +158,9 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       ...storage,
       MENULY_S3_BUCKET: "menuly-e2e",
       AWS_REGION: "ap-south-1",
+      // Never the real provider, and never a real key.
+      MENULY_SARVAM_URL: FAKE_SARVAM,
+      MENULY_SARVAM_KEY: "CHANGE_ME_E2E_PROVIDER_KEY",
     };
     for (const args of [
       ["db", "roles"],
@@ -160,6 +171,11 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     }
     snapshotSeed();
 
+    start("sarvam", process.execPath, [path.join(root, "e2e/fake-sarvam.mjs")], {
+      ...process.env,
+      FAKE_SARVAM_PORT,
+    });
+    await waitFor("the provider stand-in", http(`${FAKE_SARVAM}/control`));
     start("api", binary, ["serve"], apiEnv);
     // The worker serves its own health endpoint: a port of its own.
     const workerPort = Number(API_PORT) + 1;

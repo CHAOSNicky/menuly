@@ -49,6 +49,13 @@ export function resetState(): void {
     ALTER TABLE review_targets ENABLE TRIGGER USER;
     DELETE FROM review_requests;
     DELETE FROM approvals;
+    DELETE FROM menu_import_texts;
+    UPDATE menu_import_rows SET parent_row_id = NULL;
+    DELETE FROM menu_import_rows;
+    DELETE FROM menu_import_pages;
+    DELETE FROM menu_import_sources;
+    DELETE FROM ai_runs;
+    DELETE FROM menu_imports;
     DELETE FROM translations;
     DELETE FROM restaurant_language_approvers;
     UPDATE vocab_labels l SET label = s.label, reviewed_by = s.reviewed_by, reviewed_at = s.reviewed_at
@@ -211,4 +218,16 @@ export function approvedOffersOf(itemName: string): {
        WHERE v.name_en = '${itemName.replace(/'/g, "''")}') r;
   `);
   return JSON.parse(out) as { label: string; paise: number; validTo: string | null }[];
+}
+
+// The price in paise and the decision of each dish of the menu uploads, by English name.
+export function importedDishes(): Record<string, { paise: number; state: string }> {
+  const out = psql(`
+    SELECT coalesce(json_object_agg(t.text,
+             json_build_object('paise', (r.prices->0->>'amount_paise')::int, 'state', r.review_state)), '{}')
+      FROM menu_import_rows r
+      JOIN menu_import_texts t ON t.row_id = r.id AND t.field = 'name' AND t.locale = 'en'
+     WHERE r.kind = 'item';
+  `);
+  return JSON.parse(out) as Record<string, { paise: number; state: string }>;
 }

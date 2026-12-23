@@ -2,12 +2,12 @@
 
 ## Now
 
-- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 to 6 are done.
-- **Next step:** Task 7 (journey), after the founder's go.
+- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 to 7 are done.
+- **Next step:** Task 8 (five real menus), once photos of real menus and the check of Sarvam's terms are in.
 - **Size:** 3.5 days, 24 to 27 December midday (3 days, plus half a day for the languages).
 - **Menus:** five pictures arrived on 2026-12-23 (two English, one each in Hindi, Kannada and Tamil), kept outside the repository and not sent to Sarvam. They are clean pictures that look computer-made, not photos of paper, and only one is in Kannada. D-25 asks for five real menus with at least two in Kannada, so photos of real menus are still needed.
 - **Waiting for:** photos of real menus and the founder's check of Sarvam's terms (doc 12 §1.2a, X1), both before Task 8; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
-- **Checks:** the checks of Tasks 1 to 6 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
+- **Checks:** the checks of Tasks 1 to 7 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
 
 ## Facts found (2026-12-23)
 
@@ -196,8 +196,8 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 
 **Files:** create `e2e/journeys/menu-import.spec.ts` and a fake provider in `e2e/`; change `e2e/global-setup.ts`. `MENULY_SARVAM_URL` is accepted outside production only.
 
-- [ ] Journey with axe: upload two pages, see a HEIC file refused with its message, tick Kannada, read, correct a price, reject a row, translate, accept; a refused file shows its reason; a provider failure offers "Try again".
-- [ ] Run only this journey, then commit and push.
+- [x] Journey with axe: upload two pages, see a HEIC file refused with its message, tick Kannada, read, correct a price, reject a row, translate, accept; a refused file shows its reason; a provider failure offers "Try again".
+- [x] Run only this journey, then commit and push.
 
 ### Task 8: Five real menus
 
@@ -292,4 +292,12 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
   - The upload page lists earlier uploads, so a closed tab can be taken up again.
   - Only English is ticked at the start; the saved languages are ticked with Task 9.
   - `@menuly/menu-editor` now also exports its two rupee helpers, and `@menuly/i18n` its English texts (`./en`), for the tests.
+
+### Task 7 (2026-12-23)
+
+- Passed: the journey `menu-import` in Chromium at desktop and 360 px, with axe, against the real API, worker and storage and a stand-in for the provider (`e2e/fake-sarvam.mjs`); `TestSarvamURL` (failed first), `make go-lint`, `pnpm check`, `make secrets-scan`.
+- Not run: Firefox and WebKit (CI runs them), the other journeys, `make check` (end of the build phase). Mailpit is not installed here; a local stand-in answered for it, and this journey sends no mail.
+- Choices made while building:
+  - The second page is the one the stand-in refuses (a 400, which is not retried), so "Try again" is on screen at once.
+  - `resetState` also empties the menu upload tables, so each browser starts without earlier uploads.
 

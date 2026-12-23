@@ -49,6 +49,9 @@ type Config struct {
 	// SarvamKey is the AI provider's key, given to the worker only. Without it
 	// reading a menu fails and everything else works.
 	SarvamKey string // MENULY_SARVAM_KEY
+	// SarvamURL points the worker at a stand-in for the provider; refused in
+	// production.
+	SarvamURL string // MENULY_SARVAM_URL
 }
 
 // Mail transports accepted in MENULY_MAIL_TRANSPORT.
@@ -107,6 +110,7 @@ func fromLookup(lookup func(string) (string, bool)) (Config, error) {
 	cfg.OriginPort, _ = lookup("MENULY_ORIGIN_PORT")
 	cfg.MailFrom, _ = lookup("MENULY_MAIL_FROM")
 	cfg.SarvamKey, _ = lookup("MENULY_SARVAM_KEY")
+	cfg.SarvamURL, _ = lookup("MENULY_SARVAM_URL")
 	cfg.MailTransport, _ = lookup("MENULY_MAIL_TRANSPORT")
 	cfg.AWSRegion, _ = lookup("AWS_REGION")
 	cfg.S3Bucket, _ = lookup("MENULY_S3_BUCKET")
@@ -135,6 +139,7 @@ func fromLookup(lookup func(string) (string, bool)) (Config, error) {
 	}
 	if production {
 		for _, v := range []struct{ name, value string }{
+			{"MENULY_SARVAM_URL", cfg.SarvamURL},
 			{"S3_ENDPOINT", cfg.S3Endpoint},
 			{"S3_ACCESS_KEY_ID", cfg.S3AccessKeyID},
 			{"S3_SECRET_ACCESS_KEY", cfg.S3SecretAccessKey},
