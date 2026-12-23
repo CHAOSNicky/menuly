@@ -130,7 +130,6 @@ A working version to try by **10 January 2027**: realistic, but without a spare 
 ## Open questions
 
 - **The kitchen's language (Kitchen screen):** a kitchen may work in a language the menu does not show (D-128), and the menu is then not translated into it (D-120). To be asked before Kitchen screen is planned.
-- **Speed target for a photo batch (Photos):** D-83's 60-photo test names HEIC files, which are not accepted (D-161). Recommendation: the same number and sizes as JPEG.
 
 New questions found while building are added here and brought to the founder.
 
