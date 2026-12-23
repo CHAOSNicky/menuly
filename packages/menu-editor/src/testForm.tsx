@@ -1,3 +1,4 @@
+import type { UILocale } from "@menuly/i18n";
 import { AuthGate } from "@menuly/auth-ui";
 import { renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
@@ -15,7 +16,7 @@ export function renderForm(
     itemId?: string;
     caps?: string[];
     api?: MenuApiKind;
-    locale?: "en" | "kn";
+    locale?: UILocale;
     menuBody?: unknown;
   } = {},
 ) {

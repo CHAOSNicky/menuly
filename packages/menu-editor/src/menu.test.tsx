@@ -1,4 +1,6 @@
+import type { UILocale } from "@menuly/i18n";
 import { cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { UI_LOCALES } from "@menuly/i18n";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
@@ -17,7 +19,7 @@ afterEach(() => cleanup());
 function screenWith(
   routes: Record<string, Reply | ((seen: { body: unknown }) => Reply)>,
   caps: string[] = OWNER_CAPS,
-  locale: "en" | "kn" = "en",
+  locale: UILocale = "en",
 ) {
   const { client, seen } = scripted({
     "GET /api/auth/session": session(caps, locale),
@@ -176,7 +178,7 @@ describe("menu screen", () => {
     }
   });
 
-  it.each(["en", "kn"] as const)("a control's visible text is in its name (%s)", async (locale) => {
+  it.each(UI_LOCALES)("a control's visible text is in its name (%s)", async (locale) => {
     screenWith({ [`GET ${base}/menu`]: { body: menu() } }, OWNER_CAPS, locale);
     await screen.findByRole("region", { name: "Breakfast" });
     const buttons = screen.getAllByRole("button").filter((b) => b.hasAttribute("aria-label"));

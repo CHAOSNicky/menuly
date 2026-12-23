@@ -3,7 +3,8 @@
   min-height: 100vh;
   background: var(--auth-page);
   color: var(--auth-ink);
-  font-family: system-ui, "Noto Sans Kannada", sans-serif;
+  font-family:
+    system-ui, "Noto Sans Kannada", "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif;
   line-height: 1.5;
 }
 

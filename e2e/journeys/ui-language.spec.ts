@@ -9,11 +9,7 @@ import { expectHome } from "../lib/ui";
 // login and stored on the account, so it follows the user into a fresh browser.
 test("ui-language", async ({ page, browser }) => {
   await page.goto(`${APP_ORIGIN}/login`);
-  await page
-    .getByRole("button", {
-      name: en["language.switch_to"].replace("{language}", en["language.name.kn"]),
-    })
-    .click();
+  await page.getByRole("combobox", { name: en["language.label"] }).selectOption("kn");
   await expect(page.getByRole("heading", { name: kn["auth.login.title"] })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "kn");
   expect(await page.evaluate(() => localStorage.getItem("menuly.ui_locale"))).toBe("kn");

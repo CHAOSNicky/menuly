@@ -19,14 +19,14 @@ describe("i18n", () => {
   it("useT interpolates", () => {
     function Probe() {
       const t = useT();
-      return <p>{t("language.switch_to", { language: "Kannada" })}</p>;
+      return <p>{t("home.signed_in_as", { name: "Test User" })}</p>;
     }
     render(
       <LocaleProvider locale="en">
         <Probe />
       </LocaleProvider>,
     );
-    expect(screen.getByText("Switch language to Kannada")).toBeDefined();
+    expect(screen.getByText("Signed in as Test User")).toBeDefined();
   });
 
   it("setLocale changes html lang", () => {

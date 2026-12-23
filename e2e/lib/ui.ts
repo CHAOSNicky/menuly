@@ -1,7 +1,9 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { en } from "../../packages/i18n/src/en";
+import { hi } from "../../packages/i18n/src/hi";
 import { kn } from "../../packages/i18n/src/kn";
+import { ta } from "../../packages/i18n/src/ta";
 import { ADMIN_ORIGIN, SEED_PASSWORD } from "./env";
 import { expectAccessible } from "./a11y";
 import { totpCode } from "./totp";
@@ -25,9 +27,9 @@ export async function fillLogin(
 export async function expectHome(
   page: Page,
   app: "restaurant" | "admin",
-  options: { restaurant?: string; picker?: true; locale?: "en" | "kn" } = {},
+  options: { restaurant?: string; picker?: true; locale?: "en" | "kn" | "hi" | "ta" } = {},
 ): Promise<void> {
-  const strings = options.locale === "kn" ? kn : en;
+  const strings = { en, kn, hi, ta }[options.locale ?? "en"];
   await expect(page.getByRole("navigation", { name: strings["shell.nav.label"] })).toBeVisible();
   await expect(page.getByRole("link", { name: strings["shell.account.link"] })).toBeVisible();
   const heading =

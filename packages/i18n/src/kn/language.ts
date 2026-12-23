@@ -6,6 +6,5 @@ export const language: Record<keyof typeof english, string> = {
   "language.name.kn": "ಕನ್ನಡ",
   "language.name.hi": "ಹಿಂದಿ",
   "language.name.ta": "ತಮಿಳು",
-  "language.switch_to": "ಭಾಷೆ ಬದಲಿಸಿ: {language}",
   "language.save_failed": "ನಿಮ್ಮ ಭಾಷೆಯ ಆಯ್ಕೆಯನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
 };

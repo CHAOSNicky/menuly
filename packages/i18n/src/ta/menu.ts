@@ -31,7 +31,7 @@ export const menu: Record<keyof typeof english, string> = {
   "menu.error.category_not_empty":
     "இந்தப் பிரிவில் இன்னும் உணவுகள் உள்ளன. முதலில் அவற்றைக் காப்பகப்படுத்தவும் அல்லது நகர்த்தவும்.",
   "menu.error.forbidden": "இதைச் செய்ய உங்களுக்கு அனுமதி இல்லை.",
-  "menu.short.rename": "பெயர் மாற்று",
+  "menu.short.rename": "பெயரை மாற்று",
   "menu.short.up": "மேலே",
   "menu.short.down": "கீழே",
   "menu.short.hide": "மறை",

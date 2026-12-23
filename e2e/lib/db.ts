@@ -163,7 +163,7 @@ export function teamChangeEmailDue(): void {
 }
 
 // The dashboard language of a seeded user; the next reset puts English back.
-export function setUILocale(email: string, locale: "en" | "kn"): void {
+export function setUILocale(email: string, locale: "en" | "kn" | "hi" | "ta"): void {
   psql(`UPDATE users SET ui_locale = '${locale}' WHERE email = '${email}';`);
 }
 

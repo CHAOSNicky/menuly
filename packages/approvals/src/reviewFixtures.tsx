@@ -1,3 +1,4 @@
+import type { UILocale } from "@menuly/i18n";
 import { AuthGate } from "@menuly/auth-ui";
 import { renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
@@ -78,7 +79,7 @@ export type Routes = Record<string, Reply | ((seen: { body: unknown }) => Reply)
 
 export function session(
   api: ReviewApiKind,
-  locale: "en" | "kn",
+  locale: UILocale,
   capabilities: string[] = ["content.approve"],
 ): Reply {
   const reply =
@@ -96,7 +97,7 @@ export function session(
 // team member.
 export function renderReview(
   routes: Routes,
-  props: { api?: ReviewApiKind; locale?: "en" | "kn"; caps?: string[] } = {},
+  props: { api?: ReviewApiKind; locale?: UILocale; caps?: string[] } = {},
 ) {
   const api = props.api ?? "restaurant";
   const locale = props.locale ?? "en";

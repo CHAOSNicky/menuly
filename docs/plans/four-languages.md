@@ -3,12 +3,12 @@
 ## Now
 
 - **Done:** the founder approved the plan and answered the invitation question (2026-12-23). Nothing is built.
-- **In progress:** Build phase; Tasks 1 to 3 done, Task 4 is next.
+- **In progress:** Build phase; Tasks 1 to 4 done, Task 5 is next.
 - **Questions for the founder:** none. An invitation email uses the language the inviter picks (option A).
 - **Merge order (founder, 2026-12-23):** the AI menu reader changes the same text files and merges first. Merge `main` into this branch after that merge and **before** the build-phase end checks (Task 9). Never open or merge this task's pull request before it.
 - **Traps:** our migration is 00025; 00020 to 00024 belong to the AI menu reader (doc 06 §1.1). `rowsWithoutCapability` quotes the language row of doc 04 §6.2 word for word. The style hash of the error pages is in `infra/instance/Caddyfile`: leave the `<style>` block as it is.
 - **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** Task 4 on Sonnet 5.6, `medium`.
+- **Next action:** Task 5 on Sonnet 5.6, `medium`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -104,11 +104,11 @@ One task, because the API type and the screens' type must widen together or the 
 **Files:** `packages/auth-ui/src/LanguageSwitch.tsx`, `packages/approvals/src/LanguagesScreen.tsx`, `shell.css`, `auth.css`, the `language` area, `packages/i18n/src/i18n.test.tsx`, `e2e/lib/{ui,db}.ts`, `e2e/journeys/ui-language.spec.ts`, the test helpers typed for two languages.
 **Consumes:** `UI_LOCALES`, `OWN_NAMES`, `UILocale` of Task 3.
 
-- [ ] Tests first: `the switch lists the four languages in their own script and marks the current one`; `choosing Tamil changes the screen, localStorage and the account`; `a failed save keeps the language and shows language.save_failed`; `the languages screen shows a name once when the UI language is that language` (in Kannada: one "ಕನ್ನಡ").
-- [ ] Implement: `<label>` with `language.label` and a `<select>`, each `<option lang>`; remove `language.switch_to` in all four languages and where tests use it. `LanguagesScreen` uses `OWN_NAMES` of `@menuly/i18n` and shows it only when it differs from the translated name.
-- [ ] Fonts: `system-ui, "Noto Sans Kannada", "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif` in both style files.
-- [ ] `it.each(["en", "kn"])` in `menu.test.tsx` and `quick.test.tsx` of `packages/menu-editor` runs over `UI_LOCALES`; `expectHome` (`locale === "kn" ? kn : en`) and `setUILocale` take any `UILocale`.
-- [ ] `git grep -nE '"en" \| "kn"($|[^ ]| [^|])' -- apps packages e2e` finds nothing.
+- [x] Tests first: `the switch lists the four languages in their own script and marks the current one`; `choosing Tamil changes the screen, localStorage and the account`; `a failed save keeps the language and shows language.save_failed`; `the languages screen shows a name once when the UI language is that language` (in Kannada: one "ಕನ್ನಡ").
+- [x] Implement: `<label>` with `language.label` and a `<select>`, each `<option lang>`; remove `language.switch_to` in all four languages and where tests use it. `LanguagesScreen` uses `OWN_NAMES` of `@menuly/i18n` and shows it only when it differs from the translated name.
+- [x] Fonts: `system-ui, "Noto Sans Kannada", "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif` in both style files.
+- [x] `it.each(["en", "kn"])` in `menu.test.tsx` and `quick.test.tsx` of `packages/menu-editor` runs over `UI_LOCALES`; `expectHome` (`locale === "kn" ? kn : en`) and `setUILocale` take any `UILocale`.
+- [x] `git grep -nE '"en" \| "kn"($|[^ ]| [^|])' -- apps packages e2e` finds nothing.
 
 ### Task 5: Emails in the reader's language
 
