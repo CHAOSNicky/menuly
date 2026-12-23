@@ -2,12 +2,13 @@
 
 ## Now
 
-- **Done:** the plan is written and approved; rounds A (Tasks 1 to 4), B (Tasks 5 to 7) and C (Tasks 8 and 9) are built, committed and pushed.
-- **In progress:** Build phase, between rounds. Round C (Tasks 8 and 9) is built, committed and pushed; Tasks 10 to 14 and the build-phase end checks are not started.
+- **Done:** the plan is approved; rounds A (Tasks 1 to 4), B (Tasks 5 to 7) and C (Tasks 8 and 9) are built, committed and pushed. Their checks passed.
+- **In progress:** Build phase, between rounds. Next is round D (Tasks 10 to 12, the screens); round E (Tasks 13 and 14 and the end checks) follows. None is started.
 - **Questions for the founder:** none.
-- **Traps:** the restaurant row is locked first (`teamchange.Gate`), before review requests and items; `member_capabilities` is the only way to read a member's capabilities; a retired capability stays stored for one release.
+- **Not in any screen yet:** sending and approving a whole menu (Task 11); picking languages and reading the notices (Task 12); the change request (Task 10, and Task 11 for the translation sheet), so after onboarding the team's saves are refused from the screens.
+- **Traps:** the restaurant row is locked first (`teamchange.Gate`), before review requests and items; `member_capabilities` is the only way to read a member's capabilities; a retired capability stays stored for one release; a team handler sets `Actor.Notify`, or the Owner gets no email.
 - **Traps in tests:** the fixture's `Admin` database connection is one connection, never used from two goroutines; only `make go-test` checks for races.
-- **Database tests here:** no Docker; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
+- **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
 - **Next action:** Task 10 on Sonnet 5.6, `medium`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax.
