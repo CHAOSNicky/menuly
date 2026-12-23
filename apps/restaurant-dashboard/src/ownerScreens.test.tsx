@@ -66,6 +66,14 @@ const notice = {
   asked_at: "2026-12-23T04:30:00Z",
 };
 
+const menu = (onboarding: string): Reply => ({
+  body: {
+    settings: { tax_display: "inclusive", unavailable_default: "hide", version: 1 },
+    categories: [],
+    onboarding,
+  },
+});
+
 function mount(
   caps: string[],
   path: string,
@@ -78,7 +86,7 @@ function mount(
     }),
     [`GET ${R}`]: { body: restaurant },
     [`GET ${R}/review-requests`]: { body: { review_requests: [] } },
-    [`GET ${R}/onboarding-approvals/current`]: problem(404, "not_found"),
+    [`GET ${R}/menu`]: menu("open"),
     [`GET ${R}/dietary-confirmations`]: { body: { waiting: [] } },
     [`GET ${R}/notices`]: { body: { notices: [], next_cursor: null } },
     [`GET ${R}/role-switches`]: { body: { switches } },
@@ -129,8 +137,8 @@ describe("role switches", () => {
 
 describe("home and notices", () => {
   it("home shows a waiting approval and the number of unconfirmed details", async () => {
-    mount(OWNER, home, {
-      [`GET ${R}/onboarding-approvals/current`]: { body: {} },
+    const seen = mount(OWNER, home, {
+      [`GET ${R}/menu`]: menu("waiting"),
       [`GET ${R}/dietary-confirmations`]: { body: { waiting: [waiting] } },
     });
     const approval = await screen.findByRole("link", {
@@ -138,6 +146,8 @@ describe("home and notices", () => {
     });
     expect(approval.getAttribute("href")).toBe(`${home}/menu/approve`);
     expect(await screen.findByRole("link", { name: "Diet details to confirm: 1" })).toBeDefined();
+    // Reading the approval records that the restaurant looked at the menu; home must not.
+    expect(seen.filter((s) => s.path.includes("onboarding-approvals"))).toEqual([]);
   });
 
   it("changes by Menuly show what, who asked and when", async () => {
@@ -148,6 +158,39 @@ describe("home and notices", () => {
     expect(screen.getByText("Price changed")).toBeDefined();
     expect(screen.getByText("From ₹60 to ₹70")).toBeDefined();
     expect(screen.getByText("Asked by Test Owner on 23 Dec 2026, 10:00")).toBeDefined();
+  });
+
+  it.each([
+    ["structure", "archived", "Removed from the menu"],
+    ["structure", "item_order", "Dishes put in a new order"],
+    ["translation", "kn", "Translation changed (Kannada)"],
+  ])("a %s change of %s says what was done and how it was asked", async (kind, field, text) => {
+    mount(OWNER, `${home}/notices`, {
+      [`GET ${R}/notices`]: {
+        body: { notices: [{ ...notice, kind, detail: { fields: [field] } }], next_cursor: null },
+      },
+    });
+    expect(await screen.findByText(text)).toBeDefined();
+    expect(screen.getByText("How: Phone")).toBeDefined();
+  });
+
+  it.each([
+    ["price", ["12000,18000", "13000,19050"], "From ₹120, ₹180 to ₹130, ₹190.50"],
+    ["availability", ["available", "unavailable"], "From Available to Unavailable"],
+    [
+      "availability",
+      ["hide", "show_as_unavailable"],
+      "From Hide from the menu to Show as unavailable",
+    ],
+    ["visibility", ["visible", "hidden"], "From Shown to Hidden"],
+    ["settings", ["not_specified", "inclusive"], "From Tax not specified to Prices include tax"],
+  ])("a %s change from %j reads in words", async (kind, [from, to], text) => {
+    mount(OWNER, `${home}/notices`, {
+      [`GET ${R}/notices`]: {
+        body: { notices: [{ ...notice, kind, detail: { from, to } }], next_cursor: null },
+      },
+    });
+    expect(await screen.findByText(text)).toBeDefined();
   });
 });
 

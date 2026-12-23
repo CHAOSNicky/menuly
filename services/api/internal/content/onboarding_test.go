@@ -112,7 +112,11 @@ func (o *obFx) saveBody(item uuid.UUID, content map[string]any) map[string]any {
 		WHERE item_id = $1 AND state IN ('draft','awaiting_approval','changes_requested')`, item).Scan(&id, &version)
 	if err == nil {
 		body["draft_id"], body["version"] = id, version
+		return body
 	}
+	var approved *uuid.UUID
+	_ = o.d.Admin.QueryRow(context.Background(), `SELECT approved_revision_id FROM menu_items WHERE id = $1`, item).Scan(&approved)
+	body["approved_id"] = approved
 	return body
 }
 

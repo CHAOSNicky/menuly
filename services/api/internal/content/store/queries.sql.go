@@ -1417,7 +1417,7 @@ func (q *Queries) LockMenuItems(ctx context.Context, restaurantID uuid.UUID) ([]
 
 const lockOnboardingRestaurant = `-- name: LockOnboardingRestaurant :one
 SELECT status, onboarding_approved_at, unavailable_default, tax_display, enabled_locales, assigned_to
-FROM restaurants WHERE id = $1 FOR UPDATE
+FROM restaurants WHERE id = $1 FOR NO KEY UPDATE
 `
 
 type LockOnboardingRestaurantRow struct {

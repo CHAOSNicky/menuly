@@ -322,11 +322,13 @@ func (s *Service) ArchiveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, 
 }
 
 // DraftInput is one Save of an item's governed content. With an open version
-// DraftID and Version name it; with none both are empty.
+// DraftID and Version name it; with none both are empty and ApprovedID names the
+// approved version the form was opened on, nil when the item has none.
 type DraftInput struct {
-	DraftID *uuid.UUID
-	Version int32
-	Content content.ItemContent
+	DraftID    *uuid.UUID
+	Version    int32
+	ApprovedID *uuid.UUID
+	Content    content.ItemContent
 	Confirmation
 }
 
@@ -350,7 +352,9 @@ func noTeamConfirmation(a Actor, c Confirmation) error {
 // SaveItem is the one Save of an item's governed content (D-116, D-143,
 // D-144). An Owner's or Manager's Save is approved at once; the team's is a
 // draft during onboarding and, after it, approved on the restaurant's recorded
-// request. The save must name the open version, if there is one. A version that
+// request. The save must name the version it was opened on: the open one or, with
+// none open, the approved one; else it would undo a Save it never showed, and
+// confirm diet details on its strength. A version that
 // waits for approval is replaced by an Owner's or Manager's Save, and by the
 // team's only when no sent request holds it (409 revision_locked). Content that
 // is already the approved one writes no new version. The offers are checked
@@ -417,6 +421,8 @@ func (s *Service) saveInTx(ctx context.Context, tx pgx.Tx, p teamchange.Pass, ri
 		return none, s.conflict(ctx, "revision", *in.DraftID, in.Version, 0)
 	case open != nil && (in.DraftID == nil || *in.DraftID != open.ID || in.Version != open.Version):
 		return none, s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
+	case open == nil && idOrNil(in.ApprovedID) != item.ApprovedRevisionID.UUID:
+		return none, s.conflict(ctx, "revision", iid, in.Version, 0)
 	}
 
 	var approved *content.Approved
@@ -480,6 +486,14 @@ func (s *Service) saveInTx(ctx context.Context, tx pgx.Tx, p teamchange.Pass, ri
 		return d, err
 	}
 	return d, s.tell(ctx, tx, p, rid, a, teamchange.KindText, "item", iid, event, changed("content"))
+}
+
+// idOrNil is the ID, or the zero ID when there is none.
+func idOrNil(id *uuid.UUID) uuid.UUID {
+	if id == nil {
+		return uuid.Nil
+	}
+	return *id
 }
 
 // inApp is a confirmation that a gives now, in the app.

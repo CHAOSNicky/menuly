@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { components } from "@menuly/api-client";
 import { useAuth } from "@menuly/auth-ui";
-import { useT } from "@menuly/i18n";
+import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { outcome } from "@menuly/dashboard-shell";
-import { formatRupees } from "./format";
+import { formatIst, formatRupees } from "./format";
 
 type Approval = components["schemas"]["OnboardingApproval"];
 type Dish = components["schemas"]["OnboardingDish"];
@@ -232,9 +232,17 @@ function Menu({
   return (
     <>
       <p>{t("menu_approval.intro")}</p>
+      <p>
+        {t(`notices.value.${approval.tax_display}`)}
+        {". "}
+        {t("menu_approval.sold_out", {
+          rule: t(`notices.value.${approval.unavailable_default}`),
+        })}
+      </p>
       {approval.categories.map((category) => (
         <section key={category.id} className="menu-category">
           <h2>{category.name}</h2>
+          {category.visibility === "hidden" ? <Hidden /> : null}
           {translations(category.translations, category.name)}
           <ul className="review-list">
             {category.dishes.map((dish) => (
@@ -284,6 +292,15 @@ function Menu({
   );
 }
 
+function Hidden() {
+  const t = useT();
+  return (
+    <p>
+      <span className="menu-badge">{t("notices.value.hidden")}</span>
+    </p>
+  );
+}
+
 function DishRow({
   dish,
   itemPath,
@@ -300,7 +317,10 @@ function DishRow({
   translations: React.ReactNode;
 }) {
   const t = useT();
+  const { locale } = useLocale();
   const c = dish.revision.content;
+  const sizeOf = (p: Dish["prices"][number]) =>
+    p.label_code ? t(`label.${p.label_code}` as MessageKey) : (p.label_custom ?? "");
   const name = c.name_en;
   const details = [
     c.dietary_class ? t(`dietary.${c.dietary_class}` as MessageKey) : null,
@@ -313,6 +333,17 @@ function DishRow({
   return (
     <li className="review-list-item">
       <h3>{name}</h3>
+      {dish.visibility === "hidden" ? <Hidden /> : null}
+      {dish.availability === "unavailable" ? (
+        <p>
+          <span className="menu-badge">{t("notices.value.unavailable")}</span>
+        </p>
+      ) : null}
+      {dish.unavailable_display ? (
+        <p>
+          {t("menu_approval.sold_out", { rule: t(`notices.value.${dish.unavailable_display}`) })}
+        </p>
+      ) : null}
       {c.description_en ? <p>{c.description_en}</p> : null}
       {c.portion_en ? <p>{c.portion_en}</p> : null}
       {c.ingredients_en.length > 0 ? (
@@ -321,10 +352,23 @@ function DishRow({
       <ul className="approval-prices">
         {dish.price_mode === "on_request" ? <li>{t("menu_approval.price_on_request")}</li> : null}
         {dish.prices.map((p) => {
-          const label = p.label_code ? t(`label.${p.label_code}` as MessageKey) : p.label_custom;
+          const label = sizeOf(p);
           return <li key={p.id}>{`${label ? `${label} ` : ""}${formatRupees(p.amount_paise)}`}</li>;
         })}
+        {c.offers.map((o) => {
+          const entry = dish.prices.find((p) => p.id === o.price_entry_id);
+          const price = `${entry ? sizeOf(entry) : ""} ${formatRupees(o.amount_paise)}`.trim();
+          return <li key={o.price_entry_id}>{t("menu_approval.offer", { price })}</li>;
+        })}
       </ul>
+      {c.offer_valid_from ? (
+        <p>
+          {t("menu_approval.offer_from", { date: formatIst(c.offer_valid_from, locale, true) })}
+        </p>
+      ) : null}
+      {c.offer_valid_to ? (
+        <p>{t("menu_approval.offer_until", { date: formatIst(c.offer_valid_to, locale, true) })}</p>
+      ) : null}
       {translations}
       {dish.revision.dietary_state === "none" ? null : (
         <fieldset className="approval-details">

@@ -1527,7 +1527,8 @@ export interface paths {
          * Save an item's governed content
          * @description The one Save (D-116, D-143). The Owner's or a Manager's save is approved at once (capacity `restaurant_approver`,
          *     channel `in_app_save_and_approve`). With an open version the request carries its `draft_id` and `version`; with
-         *     none it carries neither. Anything else is 409 `version_conflict` and nothing is written. A version that waits for
+         *     none it carries `approved_id`, the approved version it was opened on (null for none). Anything else is 409
+         *     `version_conflict` and nothing is written. A version that waits for
          *     approval, or has changes requested, is replaced: it is discarded, its pending targets of sent review requests are
          *     set aside (decision `replaced`), and the saved content is approved. Content that is already the approved one
          *     writes no new version. Content that sets or changes `jain_friendly` or `vegan` also needs
@@ -1709,7 +1710,8 @@ export interface paths {
          * @description The one Save (D-143, D-144). While the menu is in onboarding the team's save is a draft. After onboarding it is
          *     approved at once on the restaurant's recorded request (capacity `menuly_on_request`), which the
          *     `X-Menuly-Change-Request` header names, and the Owner is told. With an open version the request carries its
-         *     `draft_id` and `version`; with none it carries neither; anything else is 409 `version_conflict`. A version that
+         *     `draft_id` and `version`; with none it carries `approved_id`, the approved version it was opened on (null for
+         *     none); anything else is 409 `version_conflict`. A version that
          *     waits for approval and is in a sent review request is 409 `revision_locked`; in no sent request it is replaced.
          *     The team never confirms diet details: `dietary_confirmed` true is 422 `confirmation_not_allowed`. A confirmation
          *     is kept only when nothing but the offers changed (D-117).
@@ -3733,6 +3735,11 @@ export interface components {
             /** Format: uuid */
             draft_id?: string | null;
             version?: number | null;
+            /**
+             * Format: uuid
+             * @description Without an open version, the approved version the form was opened on; null when the item has none.
+             */
+            approved_id?: string | null;
             content: components["schemas"]["ItemContentRequest"];
             /** @description The restaurant says the diet and allergen details are right; never from the team. */
             dietary_confirmed?: boolean;
@@ -4145,7 +4152,7 @@ export interface components {
          *     in internal review or awaiting approval and cannot be saved;
          *     `in_open_review`: a review request holding the item was sent while the
          *     archive waited, so the archive is tried again; the codes of
-         *     `RevisionConflict` for a Save Changes & Approve. On the admin routes
+         *     `RevisionConflict` for a Save. On the admin routes
          *     also: `onboarding_approval_open`: the menu waits for the restaurant's
          *     approval, which the team cancels first; `change_request_required`: after
          *     onboarding, the change needs the restaurant's recorded request;

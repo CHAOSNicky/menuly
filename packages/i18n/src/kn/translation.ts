@@ -47,7 +47,6 @@ export const translation: Record<keyof typeof english, string> = {
   "translation.discard.keep": "ಇರಲಿ",
   "translation.leave": "ಕೆಲವು ಪಠ್ಯವನ್ನು ಉಳಿಸಿಲ್ಲ. ಆದರೂ ಹೊರಡುವುದೇ?",
   "translation.conflict.source": "ಇಂಗ್ಲಿಷ್ ಬದಲಾಗಿದೆ. ಅದನ್ನು ಮತ್ತೆ ಓದಿ; ನೀವು ಬರೆದದ್ದನ್ನು ಉಳಿಸಲಾಗಿದೆ.",
-  "translation.conflict.not_picked": "ಮೆನುವಿನಲ್ಲಿ ಈ ಭಾಷೆಯನ್ನು ತೋರಿಸುವುದಿಲ್ಲ.",
   "translation.conflict.row": "ಬೇರೆಯವರು ಇದನ್ನು ಬದಲಿಸಿದ್ದಾರೆ. ಪಟ್ಟಿ ಈಗ ಹೊಸದಾಗಿದೆ; ನೀವು ಬರೆದದ್ದನ್ನು ಉಳಿಸಲಾಗಿದೆ.",
   "translation.error.not_in_source": "ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ ಅಂತಹ ಪಠ್ಯವಿಲ್ಲ.",
   "translation.error.required": "ಈ ಕ್ಷೇತ್ರವನ್ನು ಅನುವಾದಿಸಿ.",

@@ -359,7 +359,7 @@ func TestConcurrentFirstDraftSaves(t *testing.T) {
 			defer wg.Done()
 			c := dosa()
 			c["portion_en"] = fmt.Sprintf("%d pieces", i+1)
-			statuses[i] = e.send(team, http.MethodPost, adminPath(restA, "/items/"+iid.String()+"/revisions"), saveBody(nil, c)).Code
+			statuses[i] = e.send(team, http.MethodPost, adminPath(restA, "/items/"+iid.String()+"/revisions"), map[string]any{"approved_id": nil, "content": c}).Code
 		}()
 	}
 	wg.Wait()

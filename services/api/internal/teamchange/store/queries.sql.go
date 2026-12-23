@@ -210,7 +210,7 @@ func (q *Queries) OnboardingState(ctx context.Context, id uuid.UUID) (Onboarding
 }
 
 const onboardingStateForUpdate = `-- name: OnboardingStateForUpdate :one
-SELECT status, onboarding_approved_at FROM restaurants WHERE id = $1 FOR UPDATE
+SELECT status, onboarding_approved_at FROM restaurants WHERE id = $1 FOR NO KEY UPDATE
 `
 
 type OnboardingStateForUpdateRow struct {
@@ -219,7 +219,9 @@ type OnboardingStateForUpdateRow struct {
 }
 
 // As OnboardingStateShared, for a change that also updates the restaurant row:
-// the stronger lock at once, so two of them cannot deadlock.
+// the stronger lock at once, so two of them cannot deadlock. NO KEY, here and in
+// every lock of this row that does not change the slug: a row that refers to the
+// restaurant can still be inserted by a transaction this one waits for.
 func (q *Queries) OnboardingStateForUpdate(ctx context.Context, id uuid.UUID) (OnboardingStateForUpdateRow, error) {
 	row := q.db.QueryRow(ctx, onboardingStateForUpdate, id)
 	var i OnboardingStateForUpdateRow

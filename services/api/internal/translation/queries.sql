@@ -6,7 +6,7 @@
 SELECT enabled_locales FROM restaurants WHERE id = @id;
 
 -- name: EnabledLocalesForUpdate :one
-SELECT enabled_locales FROM restaurants WHERE id = @id FOR UPDATE;
+SELECT enabled_locales FROM restaurants WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: SetEnabledLocales :exec
 UPDATE restaurants SET enabled_locales = @enabled_locales::text[] WHERE id = @id;

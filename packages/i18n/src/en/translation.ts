@@ -45,7 +45,6 @@ export const translation = {
   "translation.discard.keep": "Keep it",
   "translation.leave": "Some text is not saved. Leave anyway?",
   "translation.conflict.source": "The English changed. Read it again; your text is kept.",
-  "translation.conflict.not_picked": "The menu does not show this language.",
   "translation.conflict.row":
     "Someone else changed this. The sheet is up to date now; your text is kept.",
   "translation.error.not_in_source": "The English has no such text.",

@@ -8,9 +8,13 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
+	contentstore "github.com/chaosnicky/menuly/services/api/internal/content/store"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
+	tenancystore "github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
+	translationstore "github.com/chaosnicky/menuly/services/api/internal/translation/store"
 )
 
 func codeOf(err error) string {
@@ -176,5 +180,76 @@ func TestChangeRequestAppendOnly(t *testing.T) {
 		if err == nil || !slices.Contains([]string{"42501"}, sqlState(err)) {
 			t.Errorf("%s: %v, want permission denied", sql, err)
 		}
+	}
+}
+
+// While a transaction holds the restaurant row for an update, another one can
+// still insert a row that refers to the restaurant: it may hold a lock that the
+// first one waits for, and the two would deadlock.
+func TestRestaurantLockLetsReferencesIn(t *testing.T) {
+	e := newEnv(t)
+	owner := e.user("restaurant")
+	recorder := e.internal("menuly_admin")
+	locks := map[string]func(tx pgx.Tx) error{
+		"the gate": func(tx pgx.Tx) error {
+			_, err := teamchange.Gate(t.Context(), tx, restA, teamchange.Actor{UserID: owner}, teamchange.Op{UpdatesRestaurant: true}, time.Now())
+			return err
+		},
+		"the onboarding approval": func(tx pgx.Tx) error {
+			_, err := contentstore.New(tx).LockOnboardingRestaurant(t.Context(), restA)
+			return err
+		},
+		"the languages": func(tx pgx.Tx) error {
+			_, err := translationstore.New(tx).EnabledLocalesForUpdate(t.Context(), restA)
+			return err
+		},
+		"the menu settings": func(tx pgx.Tx) error {
+			_, err := tenancystore.New(tx).MenuSettingsForUpdate(t.Context(), restA)
+			return err
+		},
+		"the role switches": func(tx pgx.Tx) error {
+			_, err := tenancystore.New(tx).LockRestaurant(t.Context(), restA)
+			return err
+		},
+	}
+	for name, lock := range locks {
+		err := e.in(restA, owner, func(tx pgx.Tx) error {
+			if err := lock(tx); err != nil {
+				return err
+			}
+			return e.in(restA, recorder, func(other pgx.Tx) error {
+				if _, err := other.Exec(t.Context(), `SET LOCAL lock_timeout = '500ms'`); err != nil {
+					return err
+				}
+				_, err := other.Exec(t.Context(), `INSERT INTO change_requests (id, restaurant_id, asked_by, asked_via, asked_at, note, recorded_by, recorded_at)
+					VALUES ($1, $2, 'Test Owner', 'phone', now(), 'Test note', $3, now())`, uuid.New(), restA, recorder)
+				return err
+			})
+		})
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// The team's change (FOR SHARE) still waits for the approval of the menu.
+func TestRestaurantLockHoldsTheGate(t *testing.T) {
+	e := newEnv(t)
+	editor := e.internal("menuly_admin")
+	err := e.in(restA, editor, func(tx pgx.Tx) error {
+		if _, err := contentstore.New(tx).LockOnboardingRestaurant(t.Context(), restA); err != nil {
+			return err
+		}
+		return e.in(restA, editor, func(other pgx.Tx) error {
+			if _, err := other.Exec(t.Context(), `SET LOCAL lock_timeout = '500ms'`); err != nil {
+				return err
+			}
+			_, err := teamchange.Gate(t.Context(), other, restA, teamchange.Actor{UserID: editor, Internal: true, HoldsDraft: true}, teamchange.Op{}, time.Now())
+			return err
+		})
+	})
+	var pe *pgconn.PgError
+	if !errors.As(err, &pe) || pe.Code != "55P03" {
+		t.Errorf("the gate passed the lock: %v", err)
 	}
 }

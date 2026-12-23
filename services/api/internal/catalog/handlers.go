@@ -399,6 +399,7 @@ func (h *Handlers) SaveDraft(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		DraftID          *uuid.UUID      `json:"draft_id"`
 		Version          *int32          `json:"version"`
+		ApprovedID       *uuid.UUID      `json:"approved_id"`
 		Content          *contentRequest `json:"content"`
 		DietaryConfirmed bool            `json:"dietary_confirmed"`
 	}
@@ -410,7 +411,7 @@ func (h *Handlers) SaveDraft(w http.ResponseWriter, r *http.Request) {
 	if in.Version != nil {
 		version = *in.Version
 	}
-	d, err := h.Service.SaveItem(r.Context(), rid, iid, a, DraftInput{DraftID: in.DraftID, Version: version, Content: in.Content.content(),
+	d, err := h.Service.SaveItem(r.Context(), rid, iid, a, DraftInput{DraftID: in.DraftID, Version: version, ApprovedID: in.ApprovedID, Content: in.Content.content(),
 		Confirmation: confirmation(p, a, in.DietaryConfirmed)})
 	if err != nil {
 		httpx.WriteError(w, r, err)

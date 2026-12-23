@@ -361,6 +361,7 @@ function ItemFormBody({
           : await calls.save((item as MenuItem).id, {
               draft_id: draft?.revision_id ?? null,
               version: draft?.version ?? null,
+              approved_id: draft ? null : (item?.approved?.revision_id ?? null),
               content,
               ...(unconfirmed && mayConfirm && confirmed ? { dietary_confirmed: true } : {}),
             });

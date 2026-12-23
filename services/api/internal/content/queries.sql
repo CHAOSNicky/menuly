@@ -528,7 +528,7 @@ FROM restaurants WHERE id = @id;
 -- The same, locked first (lock order): no change of the menu passes it, since
 -- each takes this row before anything else.
 SELECT status, onboarding_approved_at, unavailable_default, tax_display, enabled_locales, assigned_to
-FROM restaurants WHERE id = @id FOR UPDATE;
+FROM restaurants WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: LockAllOpenRequests :many
 SELECT * FROM review_requests

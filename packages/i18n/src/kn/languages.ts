@@ -15,4 +15,5 @@ export const languages: Record<keyof typeof english, string> = {
   "languages.save": "ಭಾಷೆಗಳನ್ನು ಉಳಿಸಿ",
   "languages.saved": "ಉಳಿಸಲಾಗಿದೆ.",
   "languages.conflict": "ಬೇರೊಬ್ಬರು ಭಾಷೆಗಳನ್ನು ಬದಲಿಸಿದ್ದಾರೆ. ಈಗಿನ ಆಯ್ಕೆ ತೋರಿಸಲಾಗಿದೆ.",
+  "languages.not_picked": "ಮೆನುವಿನಲ್ಲಿ ಈ ಭಾಷೆಯನ್ನು ತೋರಿಸುವುದಿಲ್ಲ.",
 };

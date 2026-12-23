@@ -37,7 +37,8 @@ function useWaitingReviews(rid: string, enabled: boolean): number | null {
 }
 
 // What waits for the restaurant: the menu's first approval and unconfirmed diet details. A
-// failed read shows nothing; each screen has its own error state.
+// failed read shows nothing; each screen has its own error state. Whether the approval waits is
+// read from the menu: reading the approval itself records that the restaurant looked at it.
 function useAttention(rid: string, approves: boolean, confirms: boolean) {
   const { client } = useAuth();
   const [approval, setApproval] = useState(false);
@@ -46,9 +47,9 @@ function useAttention(rid: string, approves: boolean, confirms: boolean) {
     let live = true;
     const params = { params: { path: { rid } } };
     if (approves) {
-      client.GET("/api/restaurants/{rid}/onboarding-approvals/current", params).then(
+      client.GET("/api/restaurants/{rid}/menu", params).then(
         ({ data }) => {
-          if (live) setApproval(data !== undefined);
+          if (live) setApproval(data?.onboarding === "waiting");
         },
         () => undefined,
       );
@@ -79,7 +80,7 @@ export function RestaurantHome() {
   const waiting = useWaitingReviews(restaurant.id, approves);
   const attention = useAttention(
     restaurant.id,
-    approves,
+    approves && restaurant.status === "onboarding",
     held.includes("content.dietary_attributes.set"),
   );
   return (

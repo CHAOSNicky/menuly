@@ -13,4 +13,5 @@ export const languages = {
   "languages.save": "Save the languages",
   "languages.saved": "Saved.",
   "languages.conflict": "Someone else changed the languages. The current choice is shown.",
+  "languages.not_picked": "The menu does not show this language.",
 };

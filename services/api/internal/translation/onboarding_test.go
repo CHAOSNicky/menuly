@@ -67,6 +67,10 @@ func (f *migFx) teamDraft(rid, item uuid.UUID, c content.ItemContent) content.Dr
 		in.DraftID, in.Version = &id, version
 	case !errors.Is(err, pgx.ErrNoRows):
 		f.t.Fatal(err)
+	default:
+		if err := f.d.Admin.QueryRow(context.Background(), `SELECT approved_revision_id FROM menu_items WHERE id = $1`, item).Scan(&in.ApprovedID); err != nil {
+			f.t.Fatal(err)
+		}
 	}
 	out, err := f.catalogSvc().SaveItem(context.Background(), rid, item, teamActor(f.staff), in)
 	if err != nil {

@@ -23,4 +23,8 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.closed": "இந்த ஒப்புதல் இனி திறந்தில் இல்லை.",
   "menu_approval.price_on_request": "விலை கேட்டால் சொல்லப்படும்",
   "menu_approval.ingredients": "பொருட்கள்: {list}",
+  "menu_approval.sold_out": "உணவு தீர்ந்தால்: {rule}",
+  "menu_approval.offer": "சலுகை: {price}",
+  "menu_approval.offer_from": "சலுகை தொடக்கம்: {date}",
+  "menu_approval.offer_until": "சலுகை முடிவு: {date}",
 };

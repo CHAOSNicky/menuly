@@ -21,4 +21,8 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.closed": "ಈ ಅನುಮೋದನೆ ಈಗ ತೆರೆದಿಲ್ಲ.",
   "menu_approval.price_on_request": "ಬೆಲೆ ವಿನಂತಿಯ ಮೇರೆಗೆ",
   "menu_approval.ingredients": "ಪದಾರ್ಥಗಳು: {list}",
+  "menu_approval.sold_out": "ತಿನಿಸು ಮುಗಿದಾಗ: {rule}",
+  "menu_approval.offer": "ಆಫರ್: {price}",
+  "menu_approval.offer_from": "ಆಫರ್ ಆರಂಭ: {date}",
+  "menu_approval.offer_until": "ಆಫರ್ ಅಂತ್ಯ: {date}",
 };

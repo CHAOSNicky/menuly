@@ -254,7 +254,7 @@ SELECT tax_display, unavailable_default, version FROM restaurants WHERE id = @id
 
 -- name: MenuSettingsForUpdate :one
 -- The restaurant's menu settings, locked until the transaction ends.
-SELECT tax_display, unavailable_default, version FROM restaurants WHERE id = @id FOR UPDATE;
+SELECT tax_display, unavailable_default, version FROM restaurants WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: SetTaxDisplay :exec
 UPDATE restaurants SET tax_display = @tax_display, version = version + 1, updated_at = now() WHERE id = @id;
@@ -294,7 +294,7 @@ SELECT id, display_name FROM restaurants WHERE id = ANY (@ids::uuid[]);
 
 -- name: LockRestaurant :one
 -- The restaurant row, locked first by a change that two people could make at once.
-SELECT id FROM restaurants WHERE id = @id FOR UPDATE;
+SELECT id FROM restaurants WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: RoleSwitchSettings :many
 -- The restaurant's stored switches; a switch without a row has its default.

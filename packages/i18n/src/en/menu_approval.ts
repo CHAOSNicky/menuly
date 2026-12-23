@@ -21,4 +21,8 @@ export const menu_approval = {
   "menu_approval.closed": "This approval is no longer open.",
   "menu_approval.price_on_request": "Price on request",
   "menu_approval.ingredients": "Ingredients: {list}",
+  "menu_approval.sold_out": "When a dish is sold out: {rule}",
+  "menu_approval.offer": "Offer: {price}",
+  "menu_approval.offer_from": "Offer from {date}",
+  "menu_approval.offer_until": "Offer until {date}",
 };

@@ -52,19 +52,20 @@ tags:
     description: |
       A restaurant's one menu: categories, items, price entries and the
       fast-update fields. Structure and fast-update fields need no approval
-      (D-44); governed item content is saved as a draft.
+      (D-44); governed item content has one Save (D-116).
   - name: content
     description: |
-      The approval workflow of governed item content: submit, internal review,
-      withdraw, approve, request changes, external and on-behalf approvals
-      (D-11, D-12, D-101, D-109). Approval never publishes (D-13).
+      Withdrawing a draft of governed item content, and the review requests of
+      the previous release: read, decided or cancelled. Approval never
+      publishes (D-13).
   - name: notices
     description: What the Menuly team changed, for the restaurant (D-144).
   - name: translations
     description: |
-      The menu in Kannada, Hindi and Tamil, translated from the approved
-      English (D-111). For each language the restaurant or Menuly approves
-      its translations (D-51, D-112).
+      The menu in Kannada, Hindi and Tamil, written by the Menuly team in the
+      languages the restaurant picked: from the English of the menu being
+      prepared until onboarding ends, from the approved English afterwards
+      (D-143, D-161).
   - name: onboarding-approvals
     description: |
       The approval of the whole menu before onboarding ends (D-143): the team
@@ -2698,7 +2699,8 @@ paths:
       description: |
         The one Save (D-116, D-143). The Owner's or a Manager's save is approved at once (capacity `restaurant_approver`,
         channel `in_app_save_and_approve`). With an open version the request carries its `draft_id` and `version`; with
-        none it carries neither. Anything else is 409 `version_conflict` and nothing is written. A version that waits for
+        none it carries `approved_id`, the approved version it was opened on (null for none). Anything else is 409
+        `version_conflict` and nothing is written. A version that waits for
         approval, or has changes requested, is replaced: it is discarded, its pending targets of sent review requests are
         set aside (decision `replaced`), and the saved content is approved. Content that is already the approved one
         writes no new version. Content that sets or changes `jain_friendly` or `vegan` also needs
@@ -2971,7 +2973,8 @@ paths:
         The one Save (D-143, D-144). While the menu is in onboarding the team's save is a draft. After onboarding it is
         approved at once on the restaurant's recorded request (capacity `menuly_on_request`), which the
         `X-Menuly-Change-Request` header names, and the Owner is told. With an open version the request carries its
-        `draft_id` and `version`; with none it carries neither; anything else is 409 `version_conflict`. A version that
+        `draft_id` and `version`; with none it carries `approved_id`, the approved version it was opened on (null for
+        none); anything else is 409 `version_conflict`. A version that
         waits for approval and is in a sent review request is 409 `revision_locked`; in no sent request it is replaced.
         The team never confirms diet details: `dietary_confirmed` true is 422 `confirmation_not_allowed`. A confirmation
         is kept only when nothing but the offers changed (D-117).
@@ -4769,7 +4772,7 @@ components:
         in internal review or awaiting approval and cannot be saved;
         `in_open_review`: a review request holding the item was sent while the
         archive waited, so the archive is tried again; the codes of
-        `RevisionConflict` for a Save Changes & Approve. On the admin routes
+        `RevisionConflict` for a Save. On the admin routes
         also: `onboarding_approval_open`: the menu waits for the restaurant's
         approval, which the team cancels first; `change_request_required`: after
         onboarding, the change needs the restaurant's recorded request;
@@ -6663,6 +6666,10 @@ components:
           format: uuid
         version:
           type: [integer, "null"]
+        approved_id:
+          type: [string, "null"]
+          format: uuid
+          description: Without an open version, the approved version the form was opened on; null when the item has none.
         content:
           $ref: "#/components/schemas/ItemContentRequest"
         dietary_confirmed:

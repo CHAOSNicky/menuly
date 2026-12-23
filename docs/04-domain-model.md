@@ -340,6 +340,7 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 
 | What | Owner | Manager | Staff |
 |---|:-:|:-:|:-:|
+| Upload a menu and publish it (D-116) | ✓ | ✓ | ✗ |
 | Tables, where orders go, kitchen; takeaway from home on or off, opening hours, minutes before pickup **[C]** | ✓ | ✓ | ✗ |
 | Advance percentage and packing charge **[C]** | ✓ | ✓ (switch) | ✗ |
 | Restaurant, bill and tax details | ✓ | ✓ (switch) | ✗ |

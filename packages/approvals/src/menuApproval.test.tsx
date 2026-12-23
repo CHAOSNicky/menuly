@@ -120,6 +120,26 @@ describe("approving the whole menu", () => {
     expect(screen.getByText("ದೋಸೆ 1")).toBeDefined();
   });
 
+  it("offers, hidden and sold-out dishes and the menu settings are shown", async () => {
+    const waiting = approval();
+    const category = waiting.body.categories[0];
+    const first = category?.dishes[0];
+    if (!category || !first) throw new Error("fixture");
+    category.visibility = "hidden";
+    first.availability = "unavailable";
+    const content = first.revision.content as Record<string, unknown>;
+    content.offers = [{ price_entry_id: id(31), amount_paise: 4500 }];
+    content.offer_valid_to = "2027-01-01T04:30:00Z";
+    mount({ [CURRENT]: waiting });
+    expect(await screen.findByText("Offer: Half ₹45")).toBeDefined();
+    expect(screen.getByText(/^Offer until 1 Jan 2027/)).toBeDefined();
+    expect(screen.getByText("Hidden")).toBeDefined();
+    expect(screen.getByText("Unavailable")).toBeDefined();
+    expect(
+      screen.getByText("Tax not specified. When a dish is sold out: Hide from the menu"),
+    ).toBeDefined();
+  });
+
   it("diet and allergen details are listed apart, each with a tick", async () => {
     mount({});
     expect(

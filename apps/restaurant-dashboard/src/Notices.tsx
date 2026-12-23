@@ -8,6 +8,22 @@ import type { MessageKey } from "@menuly/i18n";
 
 type Notice = components["schemas"]["Notice"];
 
+// The stored values of a change that are shown in words.
+const VALUES = new Set([
+  "available",
+  "unavailable",
+  "visible",
+  "hidden",
+  "hide",
+  "show_as_unavailable",
+  "inclusive",
+  "exclusive",
+  "not_specified",
+]);
+
+// The changes named by what was done, more exactly than their kind says.
+const FIELDS = new Set(["created", "archived", "category", "category_order", "item_order", "name"]);
+
 type Load =
   | { status: "loading" }
   | { status: "error" }
@@ -75,19 +91,36 @@ export function Notices({ rid, limit }: { rid: string; limit?: number }) {
     );
   }
   if (load.notices.length === 0) return <p>{t("notices.none")}</p>;
-  const amount = (v: string) => (/^\d+$/.test(v) ? formatRupees(Number(v)) : v);
+  // A price list is its amounts in paise, joined by commas.
+  const inWords = (kind: Notice["kind"], v: string) => {
+    if (kind === "price") {
+      return v
+        .split(",")
+        .map((paise) => formatRupees(Number(paise)))
+        .join(", ");
+    }
+    return VALUES.has(v) ? t(`notices.value.${v}` as MessageKey) : v;
+  };
+  const whatChanged = (n: Notice) => {
+    const field = n.detail.fields?.[0];
+    if (field !== undefined && FIELDS.has(field)) return t(`notices.field.${field}` as MessageKey);
+    const kind = t(`notices.kind.${n.kind}` as MessageKey);
+    return n.kind === "translation" && field !== undefined
+      ? `${kind} (${t(`language.name.${field}` as MessageKey)})`
+      : kind;
+  };
   return (
     <>
       <ul className="review-list">
         {load.notices.slice(0, limit).map((n) => (
           <li key={n.id} className="review-list-item">
             <strong>{n.name ?? t("notices.whole_menu")}</strong>
-            <span>{t(`notices.kind.${n.kind}` as MessageKey)}</span>
+            <span>{whatChanged(n)}</span>
             {n.detail.from !== undefined && n.detail.to !== undefined ? (
               <span>
                 {t("notices.from_to", {
-                  from: n.kind === "price" ? amount(n.detail.from) : n.detail.from,
-                  to: n.kind === "price" ? amount(n.detail.to) : n.detail.to,
+                  from: inWords(n.kind, n.detail.from),
+                  to: inWords(n.kind, n.detail.to),
                 })}
               </span>
             ) : null}
@@ -99,6 +132,11 @@ export function Notices({ rid, limit }: { rid: string; limit?: number }) {
                   })
                 : t("notices.no_request")}
             </span>
+            {n.asked_via ? (
+              <span className="auth-hint">
+                {t("notices.via", { via: t(`change_request.via.${n.asked_via}` as MessageKey) })}
+              </span>
+            ) : null}
             <span className="auth-hint">{formatIst(n.made_at, locale, true)}</span>
           </li>
         ))}

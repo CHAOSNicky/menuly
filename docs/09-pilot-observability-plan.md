@@ -113,7 +113,6 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `user.invitation_expired` | A (system; a restaurant event for each restaurant of the invited memberships, a platform event for an internal user's invitation) | `invitation_id`; recorded once per token by the daily job `identity.expire_invitations` | ON-1 friction |
 | `membership.role_changed` | A | `from`, `to` | permissions |
 | `restaurant.role_switch_changed` | A | `switch_key`, `from`, `to` | permissions |
-| `change_request.recorded` | A | `asked_via`, `has_screenshot` | content changes |
 | `membership.removed` | A | `membership_id` | OP-1 |
 | `membership.ownership_transferred` | A (by a Platform Owner or Menuly Admin, D-41, D-101) | `from_user_id`, `to_user_id`, `evidence` (how the restaurant agreed, at most 2000 characters; the former Owner becomes a Manager) | permissions |
 | `email.sent` | A (system, platform) | `template` (`invitation`, `password_reset`, `review_requested`, `changes_requested`, `translation_changes_requested`, `menu_approval`, `menu_sent_back`, `team_changes`), `provider_message_id` (the SMTP Message-ID or the SES message ID) | ON-2 |
@@ -147,14 +146,16 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | `item.archived` | A | — | |
 | `revision.created` | A | `revision_no`, `based_on_revision_id`, `fields_present[]`, `provenance` | ME-4, ME-5 |
 | `revision.saved` | A | `save_seq`, `fields_changed[]` (explicit saves only, no autosave noise; the offer fields `offers`, `offer_valid_from`, `offer_valid_to` are fields too) | ME-6 friction |
-| `revision.state_changed` | A | `from`, `to`, `comment_present` (every move: submit, internal review, return, send, approve, supersede, request changes, withdraw; never the comment) | RV-3 |
+| `revision.state_changed` | A | `from`, `to`, `comment_present` (every move: send, approve, supersede, request changes, withdraw; in old rows also submit, internal review and return; never the comment) | RV-3 |
 | `revision.allergen_state_set` | A | `state` (`contains`, `none_confirmed`, `not_provided`), `codes_count` | RV-1, D-16 |
 | `edit.conflict_detected` | B | `target_type`, `target_id`, `expected_version`, `actual_version` | ME-1, UP-2 |
 | `edit.validation_failed` | B | `target_type`, `field_errors[]` (field names and codes only, never the values) | ME-6 |
 
 ### 4.6 Owner or Manager review and approval
 
-Old rows only: an approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. A translation's approval is recorded the same way, with `target_type` `item_translation` or `text_translation`; `menuly_language_approver` is in old rows only. The screenshot (`evidence_asset_id`) is null until T9, and the note is never in the event.
+A translation's approval is recorded with `approval.recorded` too, with `target_type` `item_translation` or `text_translation`.
+
+Old rows only: `menuly_language_approver`; an approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. The screenshot (`evidence_asset_id`) is null until T9, and the note is never in the event.
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
@@ -347,7 +348,7 @@ SQL views in the database, one per scorecard block, each named after the doc 08 
 | Quality | `open_S1`, `open_S2`, `new_S3_S4` (BG-1, BG-8), `incidents` | GitHub |
 | Gate status | `M_criteria_status` (green/red per doc 08 M IDs), `notes` | computed + reviewer |
 
-`in_app_decision_pct` (RV-5) counts approvals by `approvals.channel` and `approver_capacity`: in-app is a `restaurant_approver` approval with `in_app_save_and_approve` or `in_app_review`; external is `external_recorded`. Approvals on the restaurant's behalf (`menuly_on_behalf`), a Platform Owner's own edit (`platform_owner_own_edit`) and Menuly language approvals (`menuly_language_approver`) count in neither class and are reported apart, so the share is in-app ÷ (in-app + external). **[R]**
+`in_app_decision_pct` (RV-5) counts approvals by `approvals.channel` and `approver_capacity`: in-app is a `restaurant_approver` approval with `in_app_save_and_approve` or `in_app_review`; external is `external_recorded`. Approvals on the restaurant's behalf (`menuly_on_behalf`), a Platform Owner's own edit (`platform_owner_own_edit`) Menuly language approvals (`menuly_language_approver`) and changes on request (`menuly_on_request`) count in neither class and are reported apart, so the share is in-app ÷ (in-app + external). **[R]**
 
 A **programme summary** row aggregates all restaurants (medians and counts) and adds platform-wide values: propagation p95, uptime-check availability, Lighthouse trend, job failure rate.
 

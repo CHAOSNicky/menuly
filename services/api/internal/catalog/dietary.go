@@ -109,6 +109,9 @@ func (h *Handlers) WaitingDietary(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"waiting": out})
 }
 
+// maxConfirmBody holds content.MaxConfirmations versions of about 140 bytes.
+const maxConfirmBody = 64 << 10
+
 type seenJSON struct {
 	RevisionID    uuid.UUID `json:"revision_id"`
 	ContentSHA256 string    `json:"content_sha256"`
@@ -145,7 +148,7 @@ func (h *Handlers) ConfirmDietary(w http.ResponseWriter, r *http.Request) {
 			ConfirmedVia *string    `json:"confirmed_via"`
 			ConfirmedAt  *time.Time `json:"confirmed_at"`
 		}
-		if err := httpx.DecodeJSON(w, r, &in); err != nil || in.ConfirmedBy == nil || in.ConfirmedVia == nil || in.ConfirmedAt == nil {
+		if err := httpx.DecodeJSONLimit(w, r, &in, maxConfirmBody); err != nil || in.ConfirmedBy == nil || in.ConfirmedVia == nil || in.ConfirmedAt == nil {
 			httpx.BadRequest(w, r)
 			return
 		}
@@ -154,7 +157,7 @@ func (h *Handlers) ConfirmDietary(w http.ResponseWriter, r *http.Request) {
 		var in struct {
 			Versions []seenJSON `json:"versions"`
 		}
-		if err := httpx.DecodeJSON(w, r, &in); err != nil {
+		if err := httpx.DecodeJSONLimit(w, r, &in, maxConfirmBody); err != nil {
 			httpx.BadRequest(w, r)
 			return
 		}

@@ -21,6 +21,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/catalog"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
@@ -163,8 +164,16 @@ func wantAppCode(t *testing.T, what string, err error, code string) {
 // rename changes the item's English by the Owner's Save.
 func (f *rvFx) rename(item uuid.UUID, name string) error {
 	ctx := audit.WithActor(context.Background(), audit.Actor{Kind: "restaurant", UserID: f.owner})
-	_, err := (&catalog.Service{Pool: f.d.Pools.Tenant}).SaveItem(ctx, f.a, item, catalog.Actor{UserID: f.owner},
-		catalog.DraftInput{Content: content.ItemContent{NameEN: name}, Confirmation: catalog.Confirmation{MayConfirm: true}})
+	// On the pool, as a test calls this from a goroutine.
+	var approved *uuid.UUID
+	err := db.InRestaurantTx(ctx, f.d.Pools.Tenant, db.Scope{RestaurantID: f.a, UserID: f.owner}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT approved_revision_id FROM menu_items WHERE id = $1`, item).Scan(&approved)
+	})
+	if err != nil {
+		return err
+	}
+	_, err = (&catalog.Service{Pool: f.d.Pools.Tenant}).SaveItem(ctx, f.a, item, catalog.Actor{UserID: f.owner},
+		catalog.DraftInput{ApprovedID: approved, Content: content.ItemContent{NameEN: name}, Confirmation: catalog.Confirmation{MayConfirm: true}})
 	return err
 }
 

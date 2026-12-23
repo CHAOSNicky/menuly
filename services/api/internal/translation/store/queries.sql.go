@@ -307,7 +307,7 @@ func (q *Queries) EnabledLocales(ctx context.Context, id uuid.UUID) ([]string, e
 }
 
 const enabledLocalesForUpdate = `-- name: EnabledLocalesForUpdate :one
-SELECT enabled_locales FROM restaurants WHERE id = $1 FOR UPDATE
+SELECT enabled_locales FROM restaurants WHERE id = $1 FOR NO KEY UPDATE
 `
 
 func (q *Queries) EnabledLocalesForUpdate(ctx context.Context, id uuid.UUID) ([]string, error) {

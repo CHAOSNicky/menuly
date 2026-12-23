@@ -66,6 +66,7 @@ The API opens a transaction per request and runs `SET LOCAL app.restaurant_id = 
 | `self_read` (SELECT, `app_tenant`) | `restaurant_memberships` | `user_id = app_current_user()`: the user's own memberships at login |
 | `self_read` (SELECT, `app_tenant`) | `internal_restaurant_assignments` | `user_id = app_current_user()` |
 | `member_read` (SELECT, `app_tenant`) | `restaurants` | restaurants where the user has an `active` membership |
+| `member_read` (SELECT, `app_tenant`) | `restaurant_role_switches` | the switches of restaurants where the user has an `active` membership: the access check runs without a restaurant scope |
 | `internal_read` (SELECT, `app_tenant`) | `restaurants` | `app_internal_user_sees(id)` |
 | `internal_read` (SELECT, `app_tenant`) | `restaurant_slug_history`, `restaurant_profiles` | `app_internal_user_sees(restaurant_id)` |
 | `internal_read` (SELECT, `app_tenant`) | `review_requests` | `app_internal_user_sees(restaurant_id)`: the team's cross-restaurant review queue (§3.5) |
@@ -460,7 +461,7 @@ CREATE TABLE menu_item_revisions (               -- governed content (D-10)
   state            text NOT NULL DEFAULT 'draft' CHECK (state IN
                    ('draft','internal_review','awaiting_approval','changes_requested','approved','superseded','discarded')),
   created_by       uuid NOT NULL REFERENCES users(id),
-  editors          uuid[] NOT NULL DEFAULT '{}',  -- every user who saved the revision, once each: an approval on behalf of the restaurant is refused for an editor (D-101)
+  editors          uuid[] NOT NULL DEFAULT '{}',  -- every user who saved the revision, once each: who is emailed when changes are requested
   version          int NOT NULL DEFAULT 1,        -- optimistic concurrency of a draft save (FR-4.12)
   submitted_at     timestamptz,
   dietary_confirmed_by  uuid REFERENCES users(id),   -- the Owner or Manager who confirmed diet and allergens (D-117)
@@ -481,7 +482,7 @@ CREATE UNIQUE INDEX one_open_draft_per_item ON menu_item_revisions (item_id)
 -- Content fields are immutable once state leaves 'draft' (trigger revision_content_immutable, which compares OLD.state):
 -- when the row was not a draft before or is not one after the UPDATE, no content column and no editors change; state,
 -- submitted_at and version still do, so one UPDATE cannot change content and leave 'draft' together. A revision returns
--- to 'draft' only from 'internal_review' (the team returns it, doc 04 §5.1), so two UPDATEs cannot do it either.
+-- to 'draft' only from 'internal_review' (old rows), so two UPDATEs cannot do it either.
 
 ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_revision_id)
   REFERENCES menu_item_revisions (restaurant_id, id);
@@ -574,7 +575,7 @@ CREATE TABLE translations (
                      ('draft','checked','awaiting_approval','changes_requested','approved','outdated','superseded','discarded')),
   editors            uuid[] NOT NULL DEFAULT '{}',
   review_comment     text CHECK (char_length(review_comment) <= 1000),
-  checked_by         uuid REFERENCES users(id),   -- Menuly's check (D-64, D-112); set together with checked_at
+  checked_by         uuid REFERENCES users(id),   -- Menuly's check (D-64, D-143); set together with checked_at
   checked_at         timestamptz,
   submitted_at       timestamptz,                 -- set at the first send, never cleared
   created_by         uuid NOT NULL REFERENCES users(id),
@@ -654,7 +655,7 @@ CREATE TABLE approvals (
   CONSTRAINT approvals_evidence_all_or_none CHECK ((evidence_method IS NULL) = (evidence_agreed_by_user_id IS NULL)
     AND (evidence_method IS NULL) = (evidence_agreed_at IS NULL) AND (evidence_method IS NULL) = (evidence_note IS NULL)),
   -- capacity and channel pair as: restaurant_approver with in_app_save_and_approve, in_app_review or external_recorded;
-  -- menuly_on_behalf with internal_on_behalf; platform_owner_own_edit with in_app_save_and_approve;
+  -- menuly_on_behalf with internal_on_behalf; platform_owner_own_edit and menuly_on_request with in_app_save_and_approve;
   -- menuly_language_approver with in_app_review (T8a)
   CONSTRAINT approvals_capacity_channel CHECK (
     (approver_capacity = 'restaurant_approver' AND channel IN ('in_app_save_and_approve','in_app_review','external_recorded'))
@@ -712,7 +713,7 @@ CREATE TABLE change_requests (                   -- D-144: proof that the restau
   UNIQUE (restaurant_id, id),
   CHECK (note IS NOT NULL OR screenshot_asset_id IS NOT NULL)
 );
-CREATE TABLE team_changes (                      -- what the Owner is told: every change by the team after onboarding
+CREATE TABLE team_changes (                      -- what the Owner is told: every change by the team after onboarding, and a diet confirmation it records at any time
   id                uuid PRIMARY KEY,
   restaurant_id     uuid NOT NULL REFERENCES restaurants(id),
   change_request_id uuid,                        -- NULL for a change that needs none (a hide)
@@ -733,7 +734,7 @@ CREATE TABLE team_changes (                      -- what the Owner is told: ever
 -- a request recorded by that person in the last 24 hours, in the same transaction; hiding needs none.
 ```
 
-**Built tables (T8).** `review_requests`, `review_targets` and `approvals`, as above, with RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`); `review_requests` also has `internal_read` (§2), the other two none. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on `review_requests` and `review_targets` (and `DELETE` on `review_targets`, which a trigger refuses unless the request is a draft: the team edits the targets of a draft request), and `SELECT` and `INSERT` on `approvals`. A second trigger keeps a target as evidence: its request, type and target never change; while the request is a draft only its hash changes (the send freezes it); once the request is sent a pending target is decided once, and a decided target, or any target of a closed or cancelled request, never changes; `app_readonly` has `SELECT` on all three; `app_public` has nothing. `evidence_asset_id` (the optional screenshot of D-108) arrives with T9. The trigger `translations_reopen_on_cancel` returns the waiting translations of a cancelled request of one language to `checked`, whoever cancels it.
+**Built tables (T8).** `review_requests`, `review_targets` and `approvals`, as above, with RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`); `review_requests` also has `internal_read` (§2), the other two none. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on `review_requests` and `review_targets` (and `DELETE` on `review_targets`, which a trigger refuses unless the request is a draft), and `SELECT` and `INSERT` on `approvals`. A second trigger keeps a target as evidence: its request, type and target never change; while the request is a draft only its hash changes (the send freezes it); once the request is sent a pending target is decided once, and a decided target, or any target of a closed or cancelled request, never changes; `app_readonly` has `SELECT` on all three; `app_public` has nothing. `evidence_asset_id` (the optional screenshot of D-108) arrives with T9. The trigger `translations_reopen_on_cancel` returns the waiting translations of a cancelled request of one language to `checked`, whoever cancels it.
 
 ### 3.6 Media and photography (in the thin release, D-66)
 

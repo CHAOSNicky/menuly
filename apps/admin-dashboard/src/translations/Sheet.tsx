@@ -21,7 +21,7 @@ const CONFLICTS: Record<string, MessageKey> = {
   content_changed: "translation.conflict.row",
   translation_state: "translation.conflict.row",
   translation_open: "translation.conflict.row",
-  language_not_picked: "translation.conflict.not_picked",
+  language_not_picked: "languages.not_picked",
   in_open_review: "translation.conflict.row",
 };
 

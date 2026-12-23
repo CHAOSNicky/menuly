@@ -2,15 +2,15 @@
 
 ## Now
 
-- **Done:** the plan is approved; all five rounds (Tasks 1 to 14) are built and the build-phase end checks passed.
-- **In progress:** nothing. Next is the Review and close phase. Not started.
-- **Questions for the founder:** none.
+- **Done:** Tasks 1 to 14 are built; `main` with the table PIN is merged in; the code review, the security review and the spec review are done and what they found is fixed.
+- **In progress:** the pull request.
+- **Questions for the founder:** FR-14.1 asks for a list, across restaurants, of dishes whose diet details wait, and a log of all changes on request. This task has the diet list per restaurant only, and no task of the roadmap names the rest. Which task builds it?
 - **Not checked yet:** the UPI page on a real phone (it needs a release); Firefox and WebKit journeys; the Kannada, Hindi and Tamil texts by a native speaker.
-- **For the review:** the Kannada languages screen shows each language name twice.
+- **For Four languages:** the Kannada languages screen shows each language name twice.
 - **Traps:** the restaurant row is locked first (`teamchange.Gate`), before review requests and items; `member_capabilities` is the only way to read a member's capabilities; a retired capability stays stored for one release; a team handler sets `Actor.Notify`, or the Owner gets no email.
 - **Traps in tests:** the fixture's `Admin` database connection is one connection, never used from two goroutines; only `make go-test` checks for races.
 - **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** the whole-branch review, the security review and the spec review.
+- **Next action:** CI green on the pull request, then the founder merges it.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax.
 
@@ -313,9 +313,9 @@ Migration: `restaurants.enabled_locales text[] NOT NULL DEFAULT '{en}'`, always 
 **Model:** Sonnet 5.6, `medium`.
 **Files:** `packages/menu-editor/src/`, `packages/i18n/src/*/{save,change_request,dietary}.ts`.
 
-- [ ] Tests first (Testing Library, by role and label): `the Owner sees one Save button and no draft or approve button`; `after Save it says the menu is not live yet` (FR-6.3; "live" comes with Publishing); `a stale save keeps the typed text and explains`; `details entered by Menuly show a tick to confirm them`; `an unconfirmed detail reads "Not provided"`.
-- [ ] Admin: `after onboarding the form is locked until a request is recorded`; `the bar shows who asked and until when the request can be used, and offers a new one`; `Hide works without a request`; `while an approval waits, editing is off and says why`; the quick screen, prices, order and settings use the same bar. The request form: who asked, how, when (India time), call note.
-- [ ] Delete what is left of `RevisionActions` for states that no longer exist. axe at 360 px and desktop; quick checks.
+- [x] Tests first (Testing Library, by role and label): `the Owner sees one Save button and no draft or approve button`; `after Save it says the menu is not live yet` (FR-6.3; "live" comes with Publishing); `a stale save keeps the typed text and explains`; `details entered by Menuly show a tick to confirm them`; `an unconfirmed detail reads "Not provided"`.
+- [x] Admin: `after onboarding the form is locked until a request is recorded`; `the bar shows who asked and until when the request can be used, and offers a new one`; `Hide works without a request`; `while an approval waits, editing is off and says why`; the quick screen, prices, order and settings use the same bar. The request form: who asked, how, when (India time), call note.
+- [x] Delete what is left of `RevisionActions` for states that no longer exist. axe at 360 px and desktop; quick checks.
 
 ### Task 11: Approval screens
 
@@ -387,3 +387,6 @@ The release script already copies `static/site` into the package, so no workflow
 - Task 13: the unit tests, `pnpm format:check`, `lint`, `typecheck`, knip, `make infra-check` and `make secrets-scan` passed; `/upi-test` and `/upi-test/` open behind local Caddy, with no axe finding, sideways scroll, console message or request at 360 px (English, Tamil) and 1280 px. Not tried on a real phone. Calls made: the page has a language choice with English first; an empty name is left out of the link; `knip.jsonc` ignores the vendored encoder.
 - Task 14: `make e2e` passed, 46 of 46 (Chromium, 1280 px and 360 px; Firefox and WebKit are not installed here). Calls made: the journey reset learned the new tables and columns; the menu-entry journey starts in onboarding; the translations journey ends with the one approval; the email of the team's changes is made due at once by the journey; `seed.go` needed no change.
 - End checks: `make check` passed; `make migrate` and `make rlscheck` passed on an empty database and on one filled by the release of `main`; that release starts on the migrated database, and its Owner and Staff sign in and read the menu; `make e2e` 46 of 46. New screens seen at 360, 768 and 1280 px in English and Kannada with no axe finding or sideways scroll; the approval page with 303 dishes shows in under a second on this machine. PostgreSQL 16 here; production and CI use 17.
+- Task 10: its tests are in `packages/menu-editor/src/save.test.tsx`; they passed with round D.
+- Review (2026-12-23), fixed with a failing test first: a stale Save with no open version replaced a newer one and could confirm diet details nobody saw, so a Save now names the approved version its form was opened on (`approved_id`); "Confirm all" failed above 117 dishes; the home page marked the approval as viewed; the Owner's notices showed codes and paise and not what was done or how it was asked; the restaurant row's lock could deadlock with an insert that refers to it (`FOR NO KEY UPDATE`); the approval page left out offers, hidden and sold-out dishes and the menu settings; a recorded diet confirmation could be dated before the version was sent, or replace the Owner's own. Documents 03, 04, 05, 06, 09 and the contract's descriptions were brought in line.
+- Checks after the review fixes: `make migrate`, `make rlscheck`, `make infra-check` and `make security-check` passed. `make check` and `make e2e` are running.

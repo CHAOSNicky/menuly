@@ -9,6 +9,7 @@ import (
 	"context"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -178,6 +179,71 @@ func TestStaleSaveRefused(t *testing.T) {
 	expect(t, "no version while one is open", e.send(owner, http.MethodPost, appPath(restA, revisionsPath(iid)), saveBody(nil, plainDosa())), http.StatusConflict, "version_conflict")
 	if e.menuState() != before {
 		t.Error("a stale save was written")
+	}
+}
+
+// A form opened before somebody else's Save is stale also when no version is
+// open: what it still shows is not what the item has now, so it neither replaces
+// that Save nor counts as the restaurant's word on its diet details.
+func TestStaleSaveOverApprovedVersionRefused(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	admin := e.internalUser("menuly_admin")
+	owner := e.restaurantUser(restA, "owner")
+	e.endOnboarding(restA)
+	e.recordRequest(admin)
+	allergens := func(codes ...string) map[string]any {
+		c := plainDosa()
+		c["allergen_state"], c["allergen_codes"] = "contains", codes
+		return c
+	}
+	body := func(approved any, c map[string]any) map[string]any {
+		return map[string]any{"approved_id": approved, "content": c}
+	}
+	rec := e.send(admin, http.MethodPost, adminPath(restA, "/items"), newItem(e.category(menu), allergens("milk")))
+	expect(t, "create", rec, http.StatusCreated, "")
+	created := decode(t, rec)
+	iid, opened := idOf(t, created), created["approved"].(map[string]any)["revision_id"]
+	rec = e.send(admin, http.MethodPost, adminPath(restA, revisionsPath(iid)), body(opened, allergens("milk", "tree_nuts")))
+	expect(t, "the team corrects the allergens", rec, http.StatusOK, "")
+	latest := decode(t, rec)["revision_id"]
+	before := e.menuState()
+
+	stale := allergens("milk")
+	stale["description_en"] = "Crisp."
+	path := appPath(restA, revisionsPath(iid))
+	expect(t, "the older version", e.send(owner, http.MethodPost, path, body(opened, stale)), http.StatusConflict, "version_conflict")
+	expect(t, "no version named", e.send(owner, http.MethodPost, path, body(nil, stale)), http.StatusConflict, "version_conflict")
+	if e.menuState() != before {
+		t.Error("a stale save was written")
+	}
+	if n := e.count(`SELECT count(*) FROM menu_item_revisions WHERE dietary_confirmed_by IS NOT NULL`); n != 0 {
+		t.Errorf("%d versions confirmed by a stale save", n)
+	}
+	expect(t, "the latest version", e.send(owner, http.MethodPost, path, body(latest, stale)), http.StatusOK, "")
+}
+
+// The team's record never replaces a confirmation that stands, nor confirms a
+// time at which the restaurant had not been sent the version.
+func TestRecordedConfirmationLimits(t *testing.T) {
+	e := newEnv(t)
+	menu := e.seedMenu(restA)
+	admin := e.internalUser("menuly_admin")
+	owner := e.restaurantUser(restA, "owner")
+	e.endOnboarding(restA)
+	e.recordRequest(admin)
+	_, seen := e.unconfirmed(admin, menu)
+	record := func(at time.Time) *httptest.ResponseRecorder {
+		return e.send(admin, http.MethodPost, adminPath(restA, "/dietary-confirmations"), map[string]any{"versions": []any{seen},
+			"confirmed_by": owner.user, "confirmed_via": "phone", "confirmed_at": at.UTC().Format(time.RFC3339Nano)})
+	}
+	e.exec(`UPDATE menu_item_revisions SET created_at = now() - interval '3 days', submitted_at = now() - interval '1 day' WHERE id = $1`, seen["revision_id"])
+	expect(t, "before the version was sent", record(time.Now().Add(-48*time.Hour)), http.StatusUnprocessableEntity, "validation")
+	expect(t, "the Owner confirms", e.send(owner, http.MethodPost, appPath(restA, "/dietary-confirmations"), map[string]any{"versions": []any{seen}}),
+		http.StatusNoContent, "")
+	expect(t, "over the Owner's own", record(time.Now()), http.StatusConflict, "content_changed")
+	if n := e.count(`SELECT count(*) FROM menu_item_revisions WHERE dietary_confirmed_via = 'app' AND dietary_recorded_by IS NULL`); n != 1 {
+		t.Error("the Owner's confirmation was replaced")
 	}
 }
 
@@ -519,6 +585,23 @@ func TestConfirmBatchAllOrNothing(t *testing.T) {
 	expect(t, "another restaurant", e.send(ownerB, http.MethodPost, appPath(restB, "/dietary-confirmations"),
 		map[string]any{"versions": []any{first}}), http.StatusNotFound, "not_found")
 	expect(t, "staff", e.send(e.restaurantUser(restA, "staff"), http.MethodGet, path, nil), http.StatusForbidden, "forbidden_capability")
+}
+
+// The largest batch fits in a request body, on both routes.
+func TestConfirmLargestBatch(t *testing.T) {
+	e := newEnv(t)
+	admin := e.internalUser("menuly_admin")
+	owner := e.restaurantUser(restA, "owner")
+	versions := make([]map[string]any, content.MaxConfirmations)
+	for i := range versions {
+		versions[i] = map[string]any{"revision_id": uuid.New(), "content_sha256": strings.Repeat("a", 64)}
+	}
+	// None of them exists: 404 means that the whole list was read.
+	expect(t, "the Owner", e.send(owner, http.MethodPost, appPath(restA, "/dietary-confirmations"), map[string]any{"versions": versions}),
+		http.StatusNotFound, "not_found")
+	expect(t, "the team", e.send(admin, http.MethodPost, adminPath(restA, "/dietary-confirmations"), map[string]any{"versions": versions,
+		"confirmed_by": owner.user, "confirmed_via": "phone", "confirmed_at": time.Now().UTC().Format(time.RFC3339Nano)}),
+		http.StatusNotFound, "not_found")
 }
 
 // content_sha256 is 64 lowercase hexadecimal characters: anything else is 400.

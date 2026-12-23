@@ -15,4 +15,5 @@ export const languages: Record<keyof typeof english, string> = {
   "languages.save": "மொழிகளைச் சேமி",
   "languages.saved": "சேமிக்கப்பட்டது.",
   "languages.conflict": "வேறொருவர் மொழிகளை மாற்றினார். தற்போதைய தேர்வு காட்டப்படுகிறது.",
+  "languages.not_picked": "மெனு இந்த மொழியைக் காட்டுவதில்லை.",
 };

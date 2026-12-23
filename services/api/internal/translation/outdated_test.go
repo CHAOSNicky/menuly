@@ -141,8 +141,12 @@ func (f *migFx) newDraft(rid, item uuid.UUID, c content.ItemContent) content.Dra
 
 func (f *migFx) saveAndApprove(rid, item uuid.UUID, c content.ItemContent) {
 	f.t.Helper()
+	var approved *uuid.UUID
+	if err := f.d.Admin.QueryRow(context.Background(), `SELECT approved_revision_id FROM menu_items WHERE id = $1`, item).Scan(&approved); err != nil {
+		f.t.Fatal(err)
+	}
 	_, err := f.catalogSvc().SaveItem(f.ownerCtx(), rid, item, catalog.Actor{UserID: f.owner},
-		catalog.DraftInput{Content: c, Confirmation: catalog.Confirmation{MayConfirm: true}})
+		catalog.DraftInput{ApprovedID: approved, Content: c, Confirmation: catalog.Confirmation{MayConfirm: true}})
 	if err != nil {
 		f.t.Fatalf("save and approve: %v", err)
 	}

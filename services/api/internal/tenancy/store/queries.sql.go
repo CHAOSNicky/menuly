@@ -664,7 +664,7 @@ func (q *Queries) LockInviteEmail(ctx context.Context, key string) error {
 }
 
 const lockRestaurant = `-- name: LockRestaurant :one
-SELECT id FROM restaurants WHERE id = $1 FOR UPDATE
+SELECT id FROM restaurants WHERE id = $1 FOR NO KEY UPDATE
 `
 
 // The restaurant row, locked first by a change that two people could make at once.
@@ -748,7 +748,7 @@ func (q *Queries) MemberByUser(ctx context.Context, arg MemberByUserParams) (Mem
 }
 
 const menuSettingsForUpdate = `-- name: MenuSettingsForUpdate :one
-SELECT tax_display, unavailable_default, version FROM restaurants WHERE id = $1 FOR UPDATE
+SELECT tax_display, unavailable_default, version FROM restaurants WHERE id = $1 FOR NO KEY UPDATE
 `
 
 type MenuSettingsForUpdateRow struct {

@@ -5,8 +5,10 @@ SELECT status, onboarding_approved_at FROM restaurants WHERE id = @id FOR SHARE;
 
 -- name: OnboardingStateForUpdate :one
 -- As OnboardingStateShared, for a change that also updates the restaurant row:
--- the stronger lock at once, so two of them cannot deadlock.
-SELECT status, onboarding_approved_at FROM restaurants WHERE id = @id FOR UPDATE;
+-- the stronger lock at once, so two of them cannot deadlock. NO KEY, here and in
+-- every lock of this row that does not change the slug: a row that refers to the
+-- restaurant can still be inserted by a transaction this one waits for.
+SELECT status, onboarding_approved_at FROM restaurants WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: OnboardingState :one
 SELECT status, onboarding_approved_at FROM restaurants WHERE id = @id;

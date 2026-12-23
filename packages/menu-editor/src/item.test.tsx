@@ -70,6 +70,7 @@ describe("item form", () => {
     expect(post?.body).toEqual({
       draft_id: "00000000-0000-0000-0000-000000000900",
       version: 1,
+      approved_id: null,
       content: {
         name_en: "Masala Dosa",
         description_en: "Crisp, with chutney",

@@ -21,4 +21,8 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.closed": "यह मंज़ूरी अब खुली नहीं है।",
   "menu_approval.price_on_request": "दाम पूछने पर",
   "menu_approval.ingredients": "सामग्री: {list}",
+  "menu_approval.sold_out": "व्यंजन खत्म होने पर: {rule}",
+  "menu_approval.offer": "ऑफ़र: {price}",
+  "menu_approval.offer_from": "ऑफ़र शुरू: {date}",
+  "menu_approval.offer_until": "ऑफ़र खत्म: {date}",
 };

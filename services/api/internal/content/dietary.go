@@ -175,8 +175,9 @@ type Confirmed struct {
 }
 
 // ConfirmDietary confirms the details of the approved or open versions seen,
-// all or none. conf.At must be no earlier than each version and no later than
-// now. It locks the items, then the revisions (lock order).
+// all or none. conf.At must be no earlier than each version, nor than the moment
+// it was sent for approval, and no later than now. One that the team records
+// never replaces a confirmation that stands. It locks the items, then the revisions (lock order).
 func ConfirmDietary(ctx context.Context, tx pgx.Tx, rid uuid.UUID, seen []Seen, conf Confirmation, now time.Time) ([]Confirmed, error) {
 	switch {
 	case len(seen) == 0:
@@ -217,7 +218,14 @@ func ConfirmDietary(ctx context.Context, tx pgx.Tx, rid uuid.UUID, seen []Seen, 
 		if row.State == StateSuperseded || row.State == StateDiscarded || toArray(row.ContentSha256) != s.SHA256 {
 			return nil, errContentChanged
 		}
-		if conf.At.Before(row.CreatedAt.Time.Truncate(time.Minute)) { // a time entered by the minute
+		if conf.RecordedBy != nil && row.DietaryConfirmedBy.Valid {
+			return nil, errContentChanged
+		}
+		since := row.CreatedAt.Time
+		if row.SubmittedAt.Valid && row.SubmittedAt.Time.After(since) {
+			since = row.SubmittedAt.Time // a draft's content can change until it is sent
+		}
+		if conf.At.Before(since.Truncate(time.Minute)) { // a time entered by the minute
 			return nil, fieldError("confirmed_at", "confirmed_at_invalid")
 		}
 		if err := SetConfirmation(ctx, tx, rid, s.Revision, &conf, false); err != nil {

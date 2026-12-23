@@ -17,7 +17,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Roles and one Save** (Session 1): built; the review is under way.
+**Roles and one Save** (Session 1): built and reviewed; its pull request waits for the founder.
 
 **AI menu reader** (Session 2) is being built on its own branch; its plan file holds the progress.
 
@@ -124,7 +124,7 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 
 | By | What | What waits for it |
 |---|---|---|
-| 26 Dec | Merge the pull request with the table PIN, bills and coupons | Tables and ordering |
+| 24 Dec | Merge the pull request of Roles and one Save | Four languages, Photos |
 | 24 Dec | The Sarvam AI account and key are ready. Put the key in the server's parameter store, and save it as a network secret for `api.sarvam.ai` in the cloud environment `menuly`, so the sessions can test with it. Check in Sarvam's terms whether uploaded files are stored or used for training, also for delivery app files that show customer details. Never paste the key into chat or the repository | AI menu reader |
 | 24 Dec | The five printed menus are ready, two of them in Kannada. Upload them to the session of AI menu reader; they stay out of the repository | AI menu reader |
 | 26 Dec | Start the WhatsApp setup with Meta: business account, phone number, payment in rupees, business verification. Ask whether a business without a registered company is accepted, whether one number may send bills **and offers** for many restaurants, whether a number given beside a clear line, without a tick box, is enough agreement for offers, and what an offer message costs | Phone login, WhatsApp bills, Coupons and saved spend, WhatsApp offers |
