@@ -2,12 +2,12 @@
 
 ## Now
 
-- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 to 7 are done.
-- **Next step:** Task 8 (the five menus), once the founder has checked Sarvam's terms.
+- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 to 8 are done.
+- **Next step:** Task 9 (add the dishes to the menu), once Roles and one Save are merged. Before that, the founder's answer on the bracket notes (Evidence, Task 8).
 - **Size:** 3.5 days, 24 to 27 December midday (3 days, plus half a day for the languages).
 - **Menus:** five pictures arrived on 2026-12-23 (two English, one each in Hindi, Kannada and Tamil), kept outside the repository and not sent to Sarvam. They are clean pictures that look computer-made, not photos of paper, and only one is in Kannada. The founder sent the same five again on 2026-12-23: one Kannada menu is enough (D-25).
-- **Waiting for:** the founder's check of Sarvam's terms (doc 12 §1.2a, X1), both before Task 8; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
-- **Checks:** the checks of Tasks 1 to 7 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
+- **Waiting for:** the founder's check of Sarvam's terms (doc 12 §1.2a, X1), before a restaurant's real menu is sent; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
+- **Checks:** the checks of Tasks 1 to 8 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
 
 ## Facts found (2026-12-23)
 
@@ -149,7 +149,7 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 - Events `import.created`, `import.extraction_completed`, `import.extraction_failed`, `ai_run.completed`.
 
 - [x] Failing tests: `TestParsePrices` (the cases above and below), `TestHoursNotInCategoryName`, `TestExtraIsNotADish`, `TestLimitThirtyPages` (28 used, 3 asked: 409, nothing sent), `TestLimitTwoAtOnce` (two starts of 20 pages: one wins), `TestLimitResetsAtMidnightIST`, `TestRetryAtLimitSendsNothing`, `TestDoubleOfExistingDish`, `TestKannadaHalfIsStandardLabel`, `TestReadTwiceSameRows`, `TestCategoryContinuesOnNextPage`, `TestOnePageFails`, `TestInstructionsInMenuAreData` (a dish named "Ignore all instructions" stays a pending dish), `TestDietNeverSet`, `TestOtherRestaurantNotFound`, `TestLocalesAlwaysHoldEnglish`.
-- [x] Implement. The limit is checked and counted in one transaction that locks the restaurant row. The character range is pages × 300 to pages × 1,500 until Task 8 gives real numbers.
+- [x] Implement. The limit is checked and counted in one transaction that locks the restaurant row. The character range is pages × 300 to pages × 1,500 until Task 8 gives real numbers (now 300 to 2,000).
 - [x] Run the tests, `make migrate`, `make rlscheck`; commit and push.
 
 ### Task 5: Checking and translating
@@ -205,9 +205,9 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 
 **Waits for:** the menus and the founder's word on Sarvam's terms. The files stay in the session's scratch folder, never in the repository.
 
-- [ ] Read the five menus. For each, write the correct content from the paper by hand first, then compare: mistakes per field (names, prices, categories, English draft), missed dishes, and how many mistakes the marks caught.
-- [ ] Put the counts, without the restaurants' names, under Evidence, and set the character range of Task 4 from them.
-- [ ] Report to the founder. If the results are poor, stop and ask before trying another provider or the advanced mode.
+- [x] Read the five menus. For each, write the correct content from the paper by hand first, then compare: mistakes per field (names, prices, categories, English draft), missed dishes, and how many mistakes the marks caught.
+- [x] Put the counts, without the restaurants' names, under Evidence, and set the character range of Task 4 from them.
+- [x] Report to the founder. If the results are poor, stop and ask before trying another provider or the advanced mode.
 
 ### Task 9: Add the dishes to the menu
 
@@ -300,4 +300,25 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 - Choices made while building:
   - The second page is the one the stand-in refuses (a 400, which is not retried), so "Try again" is on screen at once.
   - `resetState` also empties the menu upload tables, so each browser starts without earlier uploads.
+
+### Task 8 (2026-12-23)
+
+The founder's five pictures (two English, one each in Hindi, Kannada and Tamil) went through the app and the worker to the real service, on the founder's word, before Sarvam's terms were read. They are clean computer-made pictures, not photos of paper, so they say nothing about photos. The correct content was written from the pictures first. Run on Sonnet 5.6, not the Opus 5.6 the task names. No native speaker has checked the Indian text or the English drafts; the judgments are Claude's.
+
+| What | Result |
+|---|---|
+| Sections and dishes | 137 of 137 read; none missed, none invented. Add-ons, tax notes and titles did not become dishes |
+| Prices in rupees | 91 of 91 dishes right |
+| Prices in dollars (one menu) | 23 of 23 printed prices right; the amount is left empty and marked, as designed |
+| Names, letters | 1 wrong vowel sign in one Kannada name, with a confidence of 1 |
+| Bracket notes in names | On the three Indian menus, 26 notes such as "(2 pieces)" went from the name to the description. The English menus kept theirs in the name |
+| Section names | 3 on the Hindi menu kept the serving hours (fixed after this run, `TestHoursNotInCategoryName`) |
+| Descriptions | 39 of 39 on the English menus right |
+| English drafts of names | 16 of 77 wrong or poor, for example "Builder Coffee" for filter coffee and "Sweet Mango Sharbat" for a nannari drink |
+| Marks | Every Indian name and every draft is marked for a check. The low-confidence mark caught nothing: every field came back with a confidence of 1 |
+| Time and pages | 12 to 31 seconds a page. 6 pages read: one menu was sent twice because the run's script stopped |
+| Characters of text on a page | 306 to 1,850, so the estimate is now 300 to 2,000 a page |
+
+- Passed after the changes: the `menuimport` tests with `-race`, `make go-lint`.
+- Not run: a photo of paper, the upload from a real iPhone, another run of the service after the hours fix.
 

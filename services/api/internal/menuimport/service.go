@@ -32,7 +32,7 @@ const DailyPageLimit = 30
 // Characters per page that the estimate shows, lowest and highest.
 const (
 	charactersPerPageFrom = 300
-	charactersPerPageTo   = 1500
+	charactersPerPageTo   = 2000
 )
 
 const viewTTL = 15 * time.Minute

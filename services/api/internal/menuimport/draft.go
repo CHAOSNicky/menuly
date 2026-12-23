@@ -69,7 +69,9 @@ type draftCategory struct {
 
 var (
 	hours = regexp.MustCompile(`(?i)[(\[]?\s*(\d{1,2}([:.]\d{2})?(\s*[ap]\.?m\.?)?\s*(-|–|—|to)\s*\d{1,2}([:.]\d{2})?\s*[ap]\.?m\.?` +
-		`|\d{1,2}:\d{2}\s*(-|–|—|to)\s*\d{1,2}:\d{2})\s*[)\]]?`)
+		`|\d{1,2}:\d{2}\s*(-|–|—|to)\s*\d{1,2}:\d{2})\s*[)\]]?` +
+		// Times with words of any language between them: a bracket holding two clock times.
+		`|[(\[][^()\[\]]*\d{1,2}:\d{2}[^()\[\]]*\d{1,2}:\d{2}[^()\[\]]*[)\]]`)
 	taxNote    = regexp.MustCompile(`(?i)\b(gst|tax|taxes|service charge)\b`)
 	extraStart = regexp.MustCompile(`(?i)^\s*(\+|add\b|extra\b)`)
 )

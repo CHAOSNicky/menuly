@@ -277,7 +277,7 @@ func TestLimitThirtyPages(t *testing.T) {
 	rec = s.send(s.admin, http.MethodGet, path(restA, "/estimate?asset_ids=", asset.String()), nil)
 	expect(t, "estimate", rec, http.StatusOK, "")
 	m := decode(t, rec)
-	if m["pages"] != float64(3) || m["pages_left"] != float64(2) || m["characters_from"] != float64(900) || m["characters_to"] != float64(4500) {
+	if m["pages"] != float64(3) || m["pages_left"] != float64(2) || m["characters_from"] != float64(900) || m["characters_to"] != float64(6000) {
 		t.Errorf("estimate %v", m)
 	}
 }

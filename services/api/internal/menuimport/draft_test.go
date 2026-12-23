@@ -31,12 +31,15 @@ func text(r draftRow, field, locale string) string {
 
 func TestHoursNotInCategoryName(t *testing.T) {
 	for printed, want := range map[string]string{
-		"Breakfast 07:00 AM - 11:00 AM": "Breakfast",
-		"Breakfast (7 AM to 11 AM)":     "Breakfast",
-		"Snacks | 4.30pm–7pm":           "Snacks",
-		"Meals [12:00 - 15:30]":         "Meals",
-		"Combo 2 - 3":                   "Combo 2 - 3",
-		"24 Hours":                      "24 Hours",
+		"Breakfast 07:00 AM - 11:00 AM":          "Breakfast",
+		"Breakfast (7 AM to 11 AM)":              "Breakfast",
+		"नाश्ता (सुबह 08:00 - दोपहर 11:30)":      "नाश्ता",
+		"थाली और भोजन (दोपहर 12:00 - रात 11:00)": "थाली और भोजन",
+		"Thali (Special)":       "Thali (Special)",
+		"Snacks | 4.30pm–7pm":   "Snacks",
+		"Meals [12:00 - 15:30]": "Meals",
+		"Combo 2 - 3":           "Combo 2 - 3",
+		"24 Hours":              "24 Hours",
 	} {
 		got := draftPage(PageResult{Categories: []PageCategory{{Names: en(printed), Items: []PageItem{dish("Idli", "40")}}}}, labels)
 		if name := text(got[0].row, "name", "en"); name != want {
