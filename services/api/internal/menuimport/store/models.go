@@ -150,14 +150,16 @@ type MenuCategory struct {
 }
 
 type MenuImport struct {
-	ID           uuid.UUID
-	RestaurantID uuid.UUID
-	State        string
-	Locales      []string
-	CreatedBy    uuid.UUID
-	CreatedAt    pgtype.Timestamptz
-	AppliedAt    pgtype.Timestamptz
-	AppliedBy    uuid.NullUUID
+	ID             uuid.UUID
+	RestaurantID   uuid.UUID
+	State          string
+	Locales        []string
+	CreatedBy      uuid.UUID
+	CreatedAt      pgtype.Timestamptz
+	AppliedAt      pgtype.Timestamptz
+	AppliedBy      uuid.NullUUID
+	TranslateUntil pgtype.Timestamptz
+	TranslateError pgtype.Text
 }
 
 type MenuImportPage struct {
@@ -188,6 +190,7 @@ type MenuImportRow struct {
 	DoubleOf        []byte
 	ReviewState     string
 	AppliedEntityID uuid.NullUUID
+	Corrected       bool
 	Version         int32
 }
 

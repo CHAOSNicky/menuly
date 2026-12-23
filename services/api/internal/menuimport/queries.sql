@@ -40,11 +40,11 @@ ORDER BY i.created_at DESC, i.id DESC
 LIMIT 50;
 
 -- name: GetImport :one
-SELECT id, state, locales, created_at FROM menu_imports
+SELECT id, state, locales, created_at, translate_until, translate_error FROM menu_imports
 WHERE restaurant_id = @restaurant_id AND id = @id;
 
 -- name: ImportForUpdate :one
-SELECT id, state, locales, created_at FROM menu_imports
+SELECT id, state, locales, created_at, translate_until, translate_error FROM menu_imports
 WHERE restaurant_id = @restaurant_id AND id = @id
 FOR UPDATE;
 
@@ -100,7 +100,7 @@ LIMIT 1;
 
 -- name: ImportRows :many
 SELECT id, kind, parent_row_id, page_seq, source_ref, flags, price_mode, prices, price_printed, price_confidence,
-       double_of, review_state, version
+       double_of, review_state, version, corrected, sort_order
 FROM menu_import_rows
 WHERE restaurant_id = @restaurant_id AND import_id = @import_id
 ORDER BY sort_order, id;
@@ -119,3 +119,32 @@ FROM menu_import_texts t
 JOIN menu_import_rows r ON r.restaurant_id = t.restaurant_id AND r.id = t.row_id
 WHERE t.restaurant_id = @restaurant_id AND r.import_id = @import_id AND r.kind = 'item' AND t.field = 'name'
 ORDER BY r.sort_order;
+
+-- name: SetTranslating :exec
+UPDATE menu_imports SET translate_until = @translate_until, translate_error = @translate_error
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: UpdateRow :exec
+UPDATE menu_import_rows
+SET parent_row_id = @parent_row_id, price_mode = @price_mode, prices = @prices, review_state = @review_state,
+    corrected = @corrected, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: ReopenRow :exec
+-- A new draft on a row asks for a person again (D-145).
+UPDATE menu_import_rows SET review_state = 'pending', version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: PutText :exec
+-- A text a person wrote. The place on the page stays.
+INSERT INTO menu_import_texts (restaurant_id, row_id, field, position, locale, text, origin)
+VALUES (@restaurant_id, @row_id, @field, @position, @locale, @text, 'human')
+ON CONFLICT (row_id, field, position, locale)
+DO UPDATE SET text = excluded.text, origin = 'human', confidence = NULL, state = 'pending';
+
+-- name: DeleteText :exec
+DELETE FROM menu_import_texts
+WHERE restaurant_id = @restaurant_id AND row_id = @row_id AND field = @field AND position = @position AND locale = @locale;
+
+-- name: AcceptTexts :exec
+UPDATE menu_import_texts SET state = 'accepted' WHERE restaurant_id = @restaurant_id AND row_id = @row_id;

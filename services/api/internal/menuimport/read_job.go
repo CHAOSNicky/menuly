@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -244,16 +243,7 @@ func (w *ReadWorker) prepare(ctx context.Context, a ReadArgs) (*sending, error) 
 			return fmt.Errorf("set the state: %w", err)
 		}
 		s.run, s.locales, s.started, send = ids.New(), imp.Locales, clock(w.Now), true
-		ref, err := json.Marshal(map[string]any{"import_id": a.ImportID, "asset_id": s.asset, "page_no": s.pageNo})
-		if err != nil {
-			return err
-		}
-		if err := q.InsertRun(ctx, store.InsertRunParams{ID: s.run, RestaurantID: a.RestaurantID, Purpose: "extraction",
-			Provider: w.Provider, Model: w.Model, PromptVersion: SchemaVersion, InputRef: ref,
-			Pages: pgtype.Int4{Int32: 1, Valid: true}, StartedAt: timestamp(s.started)}); err != nil {
-			return fmt.Errorf("record the run: %w", err)
-		}
-		return nil
+		return w.run(a, &s).start(ctx, q, map[string]any{"import_id": a.ImportID, "asset_id": s.asset, "page_no": s.pageNo})
 	})
 	if err != nil || !send {
 		return nil, err
@@ -287,27 +277,14 @@ func (w *ReadWorker) pageFailed(ctx context.Context, q *store.Queries, a ReadArg
 	return nil
 }
 
-// finishRun records the end of one call to the provider.
+// run describes the call for one page.
+func (w *ReadWorker) run(a ReadArgs, s *sending) aiRun {
+	return aiRun{id: s.run, restaurant: a.RestaurantID, purpose: purposeExtraction, provider: w.Provider, model: w.Model,
+		prompt: SchemaVersion, started: s.started}
+}
+
 func (w *ReadWorker) finishRun(ctx context.Context, tx pgx.Tx, a ReadArgs, s *sending, res PageResult, code string) error {
-	now := clock(w.Now)
-	raw := []byte(res.Raw)
-	// jsonb takes no NUL character.
-	if !json.Valid(raw) || strings.Contains(string(raw), `\u0000`) {
-		raw = nil
-	}
-	if err := store.New(tx).FinishRun(ctx, store.FinishRunParams{FinishedAt: timestamp(now),
-		ProviderJobID: pgtype.Text{String: clean(res.ProviderJobID), Valid: res.ProviderJobID != ""}, RawOutput: raw,
-		Error: pgtype.Text{String: code, Valid: code != ""}, RestaurantID: a.RestaurantID, ID: s.run}); err != nil {
-		return fmt.Errorf("finish the run: %w", err)
-	}
-	payload := map[string]any{"provider": w.Provider, "model": w.Model, "prompt_version": SchemaVersion,
-		"pages": 1, "latency_ms": max(0, now.Sub(s.started).Milliseconds())}
-	if code != "" {
-		payload["error_code"] = code
-	}
-	_, err := audit.Default.Record(ctx, tx, audit.Event{Name: "ai_run.completed", RestaurantID: a.RestaurantID,
-		TargetType: "ai_run", TargetID: s.run, Payload: payload})
-	return err
+	return w.run(a, s).finish(ctx, tx, clock(w.Now), res.ProviderJobID, res.Raw, code)
 }
 
 // settle records the answer of the last attempt for a page: its rows, or why
@@ -440,16 +417,6 @@ func knownDishes(ctx context.Context, tx pgx.Tx, q *store.Queries, a ReadArgs) (
 		add(d.Text, Double{RowID: &d.RowID})
 	}
 	return out, nil
-}
-
-// clean drops what the database does not take from a text of the provider.
-func clean(s string) string {
-	return strings.TrimSpace(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, strings.ToValidUTF8(s, "")))
 }
 
 // writeRows stores what was read on one page.

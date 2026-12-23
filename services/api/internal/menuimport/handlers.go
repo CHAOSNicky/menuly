@@ -138,3 +138,86 @@ func (h *Handlers) Discard(w http.ResponseWriter, r *http.Request) {
 	s, err := h.Service.Discard(r.Context(), rid, user, id)
 	answer(w, r, http.StatusOK, s, err)
 }
+
+// rowID parses {row}; anything else is an unknown row.
+func rowID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
+	id, err := uuid.Parse(chi.URLParam(r, "row"))
+	if err != nil || id == uuid.Nil {
+		httpx.WriteError(w, r, errRowNotFound)
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
+// EditRow changes, accepts or rejects a row
+// (PATCH …/menu-imports/{mid}/rows/{row}).
+func (h *Handlers) EditRow(w http.ResponseWriter, r *http.Request) {
+	rid, user, ok := principal(w, r)
+	if !ok {
+		return
+	}
+	id, ok := importID(w, r)
+	if !ok {
+		return
+	}
+	row, ok := rowID(w, r)
+	if !ok {
+		return
+	}
+	var body RowEdit
+	if err := httpx.DecodeJSON(w, r, &body); err != nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	out, err := h.Service.EditRow(r.Context(), rid, user, id, row, body)
+	answer(w, r, http.StatusOK, out, err)
+}
+
+// AddRow adds a row the reader missed (POST …/menu-imports/{mid}/rows).
+func (h *Handlers) AddRow(w http.ResponseWriter, r *http.Request) {
+	rid, user, ok := principal(w, r)
+	if !ok {
+		return
+	}
+	id, ok := importID(w, r)
+	if !ok {
+		return
+	}
+	var body NewRow
+	if err := httpx.DecodeJSON(w, r, &body); err != nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	out, err := h.Service.AddRow(r.Context(), rid, user, id, body)
+	answer(w, r, http.StatusCreated, out, err)
+}
+
+// TranslationEstimate counts what translating would send
+// (GET …/menu-imports/{mid}/translation-estimate).
+func (h *Handlers) TranslationEstimate(w http.ResponseWriter, r *http.Request) {
+	rid, user, ok := principal(w, r)
+	if !ok {
+		return
+	}
+	id, ok := importID(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.Service.TranslationEstimate(r.Context(), rid, user, id)
+	answer(w, r, http.StatusOK, out, err)
+}
+
+// Translate has the accepted rows translated
+// (POST …/menu-imports/{mid}/translate).
+func (h *Handlers) Translate(w http.ResponseWriter, r *http.Request) {
+	rid, user, ok := principal(w, r)
+	if !ok {
+		return
+	}
+	id, ok := importID(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.Service.Translate(r.Context(), rid, user, id)
+	answer(w, r, http.StatusAccepted, out, err)
+}

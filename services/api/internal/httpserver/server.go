@@ -252,6 +252,10 @@ func adminMenuImportRoutes(rs *authz.Routes, h *menuimport.Handlers) {
 	rs.Handle(http.MethodGet, base+"/{mid}", edit, http.HandlerFunc(h.Get))
 	rs.Handle(http.MethodPost, base+"/{mid}/retry", edit, http.HandlerFunc(h.Retry))
 	rs.Handle(http.MethodPost, base+"/{mid}/discard", edit, http.HandlerFunc(h.Discard))
+	rs.Handle(http.MethodPost, base+"/{mid}/rows", edit, http.HandlerFunc(h.AddRow))
+	rs.Handle(http.MethodPatch, base+"/{mid}/rows/{row}", edit, http.HandlerFunc(h.EditRow))
+	rs.Handle(http.MethodGet, base+"/{mid}/translation-estimate", edit, http.HandlerFunc(h.TranslationEstimate))
+	rs.Handle(http.MethodPost, base+"/{mid}/translate", edit, http.HandlerFunc(h.Translate))
 }
 
 // catalogRoutes declares the menu endpoints of the restaurant dashboard

@@ -987,6 +987,22 @@ var definitions = []Definition{
 }`,
 	},
 	{
+		// doc 09 §4.9: a person accepted or rejected a row of an import. The
+		// target is the row; corrected says they changed what was read (ME-4).
+		Name: "import.row_reviewed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "decision", "corrected", "added"],
+  "properties": {
+    "kind": {"enum": ["category", "item"]},
+    "decision": {"enum": ["accepted", "rejected"]},
+    "corrected": {"type": "boolean"},
+    "added": {"type": "boolean"}
+  }
+}`,
+	},
+	{
 		// doc 09 §4.9: one call to the AI provider ended. The target is the run;
 		// never the text read.
 		Name: "ai_run.completed", Class: ClassAudit, Version: 1,

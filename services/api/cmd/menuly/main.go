@@ -267,6 +267,8 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	// Without a key the reader fails each page with provider_not_configured.
 	river.AddWorker(workers, &menuimport.ReadWorker{Pool: pools.Platform, Storage: storage, Queue: queue, Logger: logger,
 		Extractor: sarvam.New(cfg.SarvamKey), Provider: "sarvam", Model: sarvam.ExtractModel})
+	river.AddWorker(workers, &menuimport.TranslateWorker{Pool: pools.Platform, Queue: queue, Logger: logger,
+		Translator: sarvam.New(cfg.SarvamKey), Provider: "sarvam", Model: sarvam.TranslateModel})
 	// The identity jobs run daily at 02:30 and 03:00 IST (doc 03 §9).
 	identity.RegisterJobs(workers, pools.Platform, logger)
 	err = runTogether(ctx,

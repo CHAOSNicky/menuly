@@ -2,12 +2,12 @@
 
 ## Now
 
-- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 to 4 are done.
-- **Next step:** Task 5, on Sonnet 5.6 at effort `high`.
+- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 to 5 are done.
+- **Next step:** Task 6, on Sonnet 5.6 at effort `medium`.
 - **Size:** 3.5 days, 24 to 27 December midday (3 days, plus half a day for the languages).
 - **Menus:** five pictures arrived on 2026-12-23 (two English, one each in Hindi, Kannada and Tamil), kept outside the repository and not sent to Sarvam. They are clean pictures that look computer-made, not photos of paper, and only one is in Kannada. D-25 asks for five real menus with at least two in Kannada, so photos of real menus are still needed.
 - **Waiting for:** photos of real menus and the founder's check of Sarvam's terms (doc 12 §1.2a, X1), both before Task 8; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
-- **Checks:** the checks of Tasks 1 to 4 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
+- **Checks:** the checks of Tasks 1 to 5 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
 
 ## Facts found (2026-12-23)
 
@@ -163,8 +163,8 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 - Accepting a row applies the rules of `catalog` and `content` (name length, 1 to 6 prices, a label on each of two or more prices, an accepted category) and answers 422 with the field. Event `import.row_reviewed` says whether the row was corrected (ME-4).
 - Rules: a printed text is never replaced or sent; a text a person wrote is never overwritten; an unticked language is never sent.
 
-- [ ] Failing tests: `TestOnlyTickedLanguagesSent`, `TestPrintedTextNotSent`, `TestEnglishNotMadeWhenPrinted`, `TestHindiWaitsForAcceptedEnglish`, `TestHumanTextKept`, `TestTranslateTwiceSendsOnce`, `TestRejectedRowNotSent`, `TestStaleRowConflicts`, `TestAcceptRefusesUnlabelledPrices`, `TestAcceptRefusesLongName`, `TestAcceptNeedsAcceptedCategory`, `TestEstimateEqualsCharactersSent`.
-- [ ] Implement; run the tests; commit and push.
+- [x] Failing tests: `TestOnlyTickedLanguagesSent`, `TestPrintedTextNotSent`, `TestEnglishNotMadeWhenPrinted`, `TestHindiWaitsForAcceptedEnglish`, `TestHumanTextKept`, `TestTranslateTwiceSendsOnce`, `TestRejectedRowNotSent`, `TestStaleRowConflicts`, `TestAcceptRefusesUnlabelledPrices`, `TestAcceptRefusesLongName`, `TestAcceptNeedsAcceptedCategory`, `TestEstimateEqualsCharactersSent`.
+- [x] Implement; run the tests; commit and push.
 
 ### Task 6: Upload page and check screen
 
@@ -266,3 +266,18 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
   - The events are registered in `internal/audit/events.go`.
 - Choices made while building: the page is read as the first ticked of Kannada, Hindi and Tamil, else English; a provider that is busy or down is tried 4 times, a refusal once; a job that breaks on its last attempt fails the waiting pages (`read_failed`), so the import does not stay "reading"; `price_doubtful` and each text's `doubtful` are worked out from the confidence and the place on the page; discarding and trying again record no event of their own (doc 09 lists none).
 - Known limit: a worker killed outright on a page's last attempt leaves the import "reading"; it can be discarded.
+
+### Task 5 (2026-12-23)
+
+- Passed: all Go tests with `-race`, `make go-lint`, `make sqlc-check`, `make migrate` and `make rlscheck` on a fresh database, the migration's down statements (run and rolled back), `pnpm check`.
+- Not run: `make check` (end of the build phase), a translation with the real service through the job (the client was tried in Task 3; the tests use a fake translator).
+- For Task 6:
+  - A row that gets a draft, or is changed, is `pending` again. A dish is accepted only under an accepted section, so the page shows sections first at both steps.
+  - When the number of prices changes, the page sends the labels with them.
+  - `translating` and `translation_error` of the import say whether drafts are being made and why they stopped.
+- For Task 9: add only accepted dishes whose section is accepted too; a section can be `pending` again while its dishes stay accepted.
+- Choices made while building:
+  - A dish without English gets it from a ticked language if it has one, else from whatever is printed: only the target has to be ticked.
+  - A rejected row, and the dishes of a rejected section, are not translated.
+  - Migration 00021, not yet released, got the three new columns and the right to delete a draft text.
+- Known limit: translating has no daily limit of its own; each call is recorded with its characters.

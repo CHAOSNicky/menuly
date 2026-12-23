@@ -312,6 +312,9 @@ type Row struct {
 	ReviewState   string      `json:"review_state"`
 	Version       int         `json:"version"`
 	Texts         []Text      `json:"texts"`
+
+	corrected bool
+	order     int32
 }
 
 // Double names the dish a row may repeat: one on the menu or an earlier row.
@@ -331,12 +334,14 @@ type sourceRef struct {
 
 // Detail is an import with its pages and rows.
 type Detail struct {
-	ID        uuid.UUID    `json:"id"`
-	State     string       `json:"state"`
-	Locales   []string     `json:"locales"`
-	CreatedAt time.Time    `json:"created_at"`
-	Pages     []ImportPage `json:"pages"`
-	Rows      []Row        `json:"rows"`
+	ID               uuid.UUID    `json:"id"`
+	State            string       `json:"state"`
+	Locales          []string     `json:"locales"`
+	CreatedAt        time.Time    `json:"created_at"`
+	Translating      bool         `json:"translating"`
+	TranslationError *string      `json:"translation_error"`
+	Pages            []ImportPage `json:"pages"`
+	Rows             []Row        `json:"rows"`
 }
 
 func optional[T any](valid bool, v T) *T {
@@ -360,7 +365,9 @@ func (s *Service) Get(ctx context.Context, rid, user, id uuid.UUID) (Detail, err
 		if err != nil {
 			return fmt.Errorf("read the import: %w", err)
 		}
-		out = Detail{ID: imp.ID, State: imp.State, Locales: imp.Locales, CreatedAt: imp.CreatedAt.Time}
+		out = Detail{ID: imp.ID, State: imp.State, Locales: imp.Locales, CreatedAt: imp.CreatedAt.Time,
+			Translating:      translating(imp.TranslateUntil, clock(s.Now)),
+			TranslationError: optional(imp.TranslateError.Valid, imp.TranslateError.String)}
 		if out.Pages, err = s.pages(ctx, tx, q, rid, id); err != nil {
 			return err
 		}
@@ -423,7 +430,7 @@ func readRows(ctx context.Context, q *store.Queries, rid, id uuid.UUID) ([]Row, 
 		row := Row{ID: r.ID, Kind: r.Kind, ParentRowID: optional(r.ParentRowID.Valid, r.ParentRowID.UUID),
 			Page: optional(r.PageSeq.Valid, int(r.PageSeq.Int32)), Flags: r.Flags,
 			PriceMode: optional(r.PriceMode.Valid, r.PriceMode.String), PricePrinted: optional(r.PricePrinted.Valid, r.PricePrinted.String),
-			ReviewState: r.ReviewState, Version: int(r.Version), Texts: byRow[r.ID]}
+			ReviewState: r.ReviewState, Version: int(r.Version), Texts: byRow[r.ID], corrected: r.Corrected, order: r.SortOrder}
 		var source sourceRef
 		if err := errors.Join(unmarshalIf(r.Prices, &row.Prices), unmarshalIf(r.SourceRef, &source), unmarshalIf(r.DoubleOf, &row.DoubleOf)); err != nil {
 			return nil, err

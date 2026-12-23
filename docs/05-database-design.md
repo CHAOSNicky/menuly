@@ -794,6 +794,8 @@ CREATE TABLE menu_imports (
   created_at    timestamptz NOT NULL DEFAULT now(),
   applied_at    timestamptz,
   applied_by    uuid REFERENCES users(id),
+  translate_until timestamptz,                   -- set while the translating job runs; past means it stopped
+  translate_error text,
   UNIQUE (restaurant_id, id)
 );
 CREATE TABLE menu_import_sources (
@@ -854,6 +856,7 @@ CREATE TABLE menu_import_rows (
   double_of       jsonb,                         -- {name, item_id | row_id} of the dish it may repeat (FR-5.8)
   review_state    text NOT NULL DEFAULT 'pending' CHECK (review_state IN ('pending','accepted','rejected')),
   applied_entity_id uuid,                        -- idempotent apply
+  corrected       boolean NOT NULL DEFAULT false,  -- a person changed what was read (ME-4)
   version         int NOT NULL DEFAULT 1,        -- optimistic concurrency of a check
   UNIQUE (restaurant_id, id),
   FOREIGN KEY (restaurant_id, import_id) REFERENCES menu_imports (restaurant_id, id),

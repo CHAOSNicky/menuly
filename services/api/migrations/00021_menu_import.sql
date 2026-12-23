@@ -14,6 +14,9 @@ CREATE TABLE menu_imports (
   created_at    timestamptz NOT NULL DEFAULT now(),
   applied_at    timestamptz,
   applied_by    uuid REFERENCES users(id),
+  -- Set while the translating job runs; a time in the past means it stopped.
+  translate_until timestamptz,
+  translate_error text,
   UNIQUE (restaurant_id, id)
 );
 CREATE INDEX menu_imports_recent_idx ON menu_imports (restaurant_id, created_at DESC);
@@ -83,6 +86,7 @@ CREATE TABLE menu_import_rows (
   double_of         jsonb,                        -- {name, item_id | row_id} of the dish it may repeat
   review_state      text NOT NULL DEFAULT 'pending' CHECK (review_state IN ('pending','accepted','rejected')),
   applied_entity_id uuid,                         -- adding is done once
+  corrected         boolean NOT NULL DEFAULT false,  -- a person changed what was read (ME-4)
   version           int  NOT NULL DEFAULT 1,
   UNIQUE (restaurant_id, id),
   FOREIGN KEY (restaurant_id, import_id) REFERENCES menu_imports (restaurant_id, id),
@@ -129,6 +133,7 @@ $$;
 -- The API starts, checks, retries and discards an import; only the worker
 -- (app_platform) calls the provider and records it.
 GRANT SELECT, INSERT, UPDATE ON menu_imports, menu_import_pages, menu_import_rows, menu_import_texts TO app_tenant, app_platform;
+GRANT DELETE ON menu_import_texts TO app_tenant, app_platform;
 GRANT SELECT, INSERT ON menu_import_sources TO app_tenant;
 GRANT SELECT ON ai_runs TO app_tenant;
 GRANT SELECT ON menu_import_sources TO app_platform;

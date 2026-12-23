@@ -48,6 +48,9 @@ var (
 // ExtractModel names the reader in the record of each run.
 const ExtractModel = "doc-ai-extract"
 
+// TranslateModel is the translation model asked for.
+const TranslateModel = "sarvam-translate:v1"
+
 // New returns the client of the real service.
 func New(key string) *Client {
 	return &Client{BaseURL: baseURL, Timeout: 90 * time.Second, Poll: time.Second, key: key,
@@ -395,7 +398,7 @@ func (c *Client) translate(ctx context.Context, source, target, input string) (s
 	ctx, cancel := context.WithTimeout(ctx, c.Timeout)
 	defer cancel()
 	body, err := json.Marshal(map[string]string{"input": input, "source_language_code": source,
-		"target_language_code": target, "model": "sarvam-translate:v1"})
+		"target_language_code": target, "model": TranslateModel})
 	if err != nil {
 		return "", fmt.Errorf("write the request: %w", err)
 	}
