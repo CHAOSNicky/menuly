@@ -3,10 +3,10 @@
 ## Now
 
 - **Phase:** Build (founder's go, 2026-12-23). Tasks 1 to 7 are done.
-- **Next step:** Task 8 (five real menus), once photos of real menus and the check of Sarvam's terms are in.
+- **Next step:** Task 8 (the five menus), once the founder has checked Sarvam's terms.
 - **Size:** 3.5 days, 24 to 27 December midday (3 days, plus half a day for the languages).
-- **Menus:** five pictures arrived on 2026-12-23 (two English, one each in Hindi, Kannada and Tamil), kept outside the repository and not sent to Sarvam. They are clean pictures that look computer-made, not photos of paper, and only one is in Kannada. D-25 asks for five real menus with at least two in Kannada, so photos of real menus are still needed.
-- **Waiting for:** photos of real menus and the founder's check of Sarvam's terms (doc 12 §1.2a, X1), both before Task 8; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
+- **Menus:** five pictures arrived on 2026-12-23 (two English, one each in Hindi, Kannada and Tamil), kept outside the repository and not sent to Sarvam. They are clean pictures that look computer-made, not photos of paper, and only one is in Kannada. The founder sent the same five again on 2026-12-23: one Kannada menu is enough (D-25).
+- **Waiting for:** the founder's check of Sarvam's terms (doc 12 §1.2a, X1), both before Task 8; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
 - **Checks:** the checks of Tasks 1 to 7 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
 
 ## Facts found (2026-12-23)

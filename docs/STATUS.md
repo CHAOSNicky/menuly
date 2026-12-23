@@ -113,7 +113,7 @@ A working version to try by **10 January 2027**: realistic, but without a spare 
 |---|---|---|
 | 24 Dec | Merge the pull request of this plan | Every phase 2 task |
 | 24 Dec | The Sarvam AI account and key are ready. Put the key in the server's parameter store, and save it as a network secret for `api.sarvam.ai` in the cloud environment `menuly`, so the sessions can test with it. Check in Sarvam's terms whether uploaded files are stored or used for training, also for delivery app files that show customer details. Never paste the key into chat or the repository | AI menu reader |
-| 24 Dec | The five printed menus are ready, two of them in Kannada. Upload them to the session of AI menu reader; they stay out of the repository | AI menu reader |
+| 24 Dec | The five printed menus are ready, at least one of them in Kannada. Upload them to the session of AI menu reader; they stay out of the repository | AI menu reader |
 | 26 Dec | Start the WhatsApp setup with Meta: business account, phone number, payment in rupees, business verification. Ask whether a business without a registered company is accepted, and whether one number may send bills for many restaurants | Phone login, WhatsApp bills |
 | 27 Dec | Apply the file storage rule that lets the dashboards upload (a small server change this task prepares), before AI menu reader is deployed | AI menu reader, Photos |
 | 28 Dec | Screenshots of the first menu design (the second by 10 Jan) | Branding and menu designs, Second menu design |
