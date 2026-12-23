@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Done:** the plan is written and approved; Task 1 (texts in one file per area).
+- **Done:** the plan is written and approved; Tasks 1 to 2.
 - **In progress:** Build phase, round A. The founder approved the plan on 2026-12-23 (D-161, D-162).
 - **Questions for the founder:** none.
 - **Traps:** the restaurant row is locked first, before review requests and items; `role_capabilities` is read in several places, all of which must respect the switches (Task 3); a retired capability stays stored for one release (Task 2).
-- **Next action:** Task 2 on Sonnet 5.6, `high` (Tasks 2 to 9 need it).
+- **Next action:** Task 3 on Sonnet 5.6, `high` (Tasks 2 to 9 need it).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax.
 
@@ -160,10 +160,10 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1 to 4, **B** Task
 
 Retired in this release (still stored for their roles, on no route, in no table row; removed from code in the next release that is not switched back): `restaurants.content.approve`, `restaurants.translation.approve`, `restaurants.branding.approve`, `restaurants.photos.approve`, `restaurants.own_edit.approve`, `content.external_approval.record`, `translation.approve_menuly`, `photos.source.view`.
 
-- [ ] Tests first: `TestRetiredCapabilityHasNoRowAndNoRoute`; `TestRetiredCapabilityStaysStored` (after `SyncSystemRoles` the roles that hold it today still have the row); `TestManagerIsOwnerWithoutRoleSwitches` replaces `TestOwnerAndManagerSame`; `TestSupportOnlyPriceAvailabilityAndRequests`; `TestNobodyInternalConfirmsDietaryInOwnName` (no internal role holds `content.dietary_attributes.set`). The exact Staff set changes only by `photos.source.view`; the Photographer's does not change.
-- [ ] Rewrite §6.1 and §6.2 to the model of §6A for what is built; the rows of unbuilt parts (tables, bills, sales, plans, PIN) move word for word to a new §6.3 "Rows of tasks not built yet"; delete §6A. The matrix test must reset its section at every `### ` heading, so §6.3 is not read; add `TestMatrixReadsOnlyBuiltSections`.
-- [ ] The routes that use a retired capability are removed in Tasks 6 to 8, each with its handler; until then `TestRetiredCapabilityHasNoRowAndNoRoute` lists them in `routesRemovedLater`, a list Task 8 deletes.
-- [ ] Quick checks.
+- [x] Tests first: `TestRetiredCapabilityHasNoRowAndNoRoute`; `TestRetiredCapabilityStaysStored` (after `SyncSystemRoles` the roles that hold it today still have the row); `TestManagerIsOwnerWithoutRoleSwitches` replaces `TestOwnerAndManagerSame`; `TestSupportOnlyPriceAvailabilityAndRequests`; `TestNobodyInternalConfirmsDietaryInOwnName` (no internal role holds `content.dietary_attributes.set`). The exact Staff set changes only by `photos.source.view`; the Photographer's does not change.
+- [x] Rewrite §6.1 and §6.2 to the model of §6A for what is built; the rows of unbuilt parts (tables, bills, sales, plans, PIN) move word for word to a new §6.3 "Rows of tasks not built yet"; delete §6A. The matrix test must reset its section at every `### ` heading, so §6.3 is not read; add `TestMatrixReadsOnlyBuiltSections`.
+- [x] The routes that use a retired capability are removed in Tasks 6 to 8, each with its handler; until then `TestRetiredCapabilityHasNoRowAndNoRoute` lists them in `routesRemovedLater`, a list Task 8 deletes.
+- [x] Quick checks.
 
 ### Task 3: Role switches
 

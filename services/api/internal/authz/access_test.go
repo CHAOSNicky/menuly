@@ -830,3 +830,19 @@ func TestInternalAccessConcurrentFirstRequestsRecordOnce(t *testing.T) {
 		t.Errorf("%d events, want 1", got)
 	}
 }
+
+func TestRetiredCapabilityStaysStored(t *testing.T) {
+	e := newEnv(t)
+	for c, holders := range retiredAndHolders {
+		var got []string
+		err := e.d.Admin.QueryRow(context.Background(), `
+SELECT coalesce(array_agg(r.key ORDER BY r.key), '{}')
+FROM role_capabilities rc JOIN roles r ON r.id = rc.role_id WHERE rc.capability = $1`, string(c)).Scan(&got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := slices.Sorted(slices.Values(holders)); !slices.Equal(got, want) {
+			t.Errorf("%s is stored for %v, want %v", c, got, want)
+		}
+	}
+}
