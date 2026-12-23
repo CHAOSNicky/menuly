@@ -6,7 +6,7 @@
 - **In progress:** Plan phase, waiting for the founder's approval.
 - **Questions for the founder:** design note 1: may the team translate its own English draft before the first approval? The plan assumes yes (recommended, not decided). If no, Tasks 7 and 8 change in their translation parts, and the approval needs a second round.
 - **Traps:** the restaurant row is locked first, before review requests and items; `role_capabilities` is read in several places, all of which must respect the switches (Task 3); a retired capability stays stored for one release (Task 2).
-- **Next action:** after the approval, Build phase, Task 1 on Sonnet 5.6, `high`.
+- **Next action:** after the approval, Build phase, Task 1 on Sonnet 5.6, `medium`; Tasks 2 to 9 need `high`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax.
 
