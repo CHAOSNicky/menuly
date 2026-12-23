@@ -31,7 +31,7 @@ What each role may do: [domain model §6 and §6A](04-domain-model.md#6-permissi
 These come from the founder's original brief, as changed by the decisions named:
 
 - Bengaluru first, all restaurant types; one individually branded menu per restaurant.
-- Ordering, bills and table QR codes are part of the product (D-121 to D-134). Menuly takes no payment for food itself: the diner pays in their own UPI app or at the counter (D-130). No POS integration, no native app, and no custom domains at launch.
+- Ordering, bills and table QR codes are part of the product (D-121 to D-134), and so are takeaway, also from home, and the upload of delivery app orders (D-146 to D-154). Menuly takes no payment for food itself: the diner pays in their own UPI app or at the counter (D-130), and an advance for takeaway goes straight to the restaurant (D-149). No POS integration, no native app, and no custom domains at launch.
 - Revenue: a setup fee, a recurring subscription with more than one plan (D-138), and optional photography packages by item count.
 - Prices are never hard-coded, and figures the documents leave open are never invented.
 
@@ -41,7 +41,7 @@ These come from the founder's original brief, as changed by the decisions named:
 2. Food images show the actual dish. No stock images. AI-generated images only under D-99.
 3. A person checks all AI output before it goes live (D-145). Dietary and allergen information is confirmed by an Owner or Manager, never by AI; unconfirmed details show as "not provided" (D-117).
 4. Never invalidate or reassign a QR code, a table's included; never reuse a slug (D-02, D-03).
-5. No dish, category or language analytics in the pilot (D-23); the only detail kept about a diner is an optional phone number, only for the bill, for 30 days (D-132).
+5. No dish, category or language analytics in the pilot (D-23); the only details kept about a customer are a phone number, optional at a table and required for takeaway from home, and the name on a takeaway order, only for that order and its bill, for 30 days (D-132). No detail of a delivery app's customer is saved (D-154).
 6. Do not describe technical controls as legal compliance (D-71, D-96).
 7. No feature the register does not hold, because it is convenient; no premature microservices (D-57).
 8. Optional fields and presentation stay configurable.

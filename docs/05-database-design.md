@@ -372,7 +372,7 @@ CREATE TABLE menu_items (
 );
 CREATE INDEX ON menu_items (restaurant_id, category_id, sort_order) WHERE archived_at IS NULL;
 
--- Price collection (D-14); a diner picks one entry when ordering from a table (D-121)
+-- Price collection (D-14); a customer picks one entry when ordering (D-121, D-148)
 CREATE TABLE menu_item_price_entries (
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL,
@@ -794,7 +794,8 @@ CREATE TABLE menu_import_sources (
 CREATE TABLE ai_runs (                           -- shared by extraction and translation
   id             uuid PRIMARY KEY,
   restaurant_id  uuid NOT NULL REFERENCES restaurants(id),
-  purpose        text NOT NULL CHECK (purpose IN ('extraction','translation')),
+  purpose        text NOT NULL CHECK (purpose IN ('extraction','translation')),   -- 'delivery_orders' comes with Delivery orders;
+                                                 -- its raw_output keeps only the fields of D-154
   provider       text NOT NULL,
   model          text NOT NULL,
   provider_job_id text,                          -- Extract runs as a job that is asked for its result
@@ -802,7 +803,7 @@ CREATE TABLE ai_runs (                           -- shared by extraction and tra
   input_ref      jsonb NOT NULL,
   raw_output     jsonb,
   error          text,
-  pages          int,                            -- counted for the restaurant's daily page limit (D-137)
+  pages          int,                            -- counted per purpose for the restaurant's daily page limits (D-137, D-154)
   input_tokens   int, output_tokens int,
   started_at     timestamptz NOT NULL DEFAULT now(),
   finished_at    timestamptz
@@ -1079,7 +1080,7 @@ River's own tables live in the schema `river`, created by River's migration tool
 - `app_migrator` owns the tables and has its own policy on `river_job`, because `FORCE` applies the policies to the owner.
 - Default privileges give `app_platform` access to tables a later River version adds. A River upgrade is an expand change (D-75).
 
-### 3.13 Phase 2 additions and changes (D-115 to D-145) **[R]**
+### 3.13 Phase 2 additions and changes (D-115 to D-158) **[R]**
 
 A starting point for each task's plan, not final DDL. Every table below has `restaurant_id` with RLS enabled and forced, `tenant_isolation`, `migrator_all`, `UNIQUE (restaurant_id, id)` and composite foreign keys (§1, §2), unless a comment says otherwise. Common columns (`id`, `created_at`, `version`) are left out.
 
@@ -1095,6 +1096,8 @@ A starting point for each task's plan, not final DDL. Every table below has `res
 | `users` | `ui_locale` accepts `hi` and `ta` | Four languages |
 | `users` | `email` becomes optional for `kind = 'restaurant'`; `login_phone` unique, `+91` and ten digits, with `login_phone_verified_at`; at least one of the two is set | Phone login |
 | `auth_tokens` | An invitation can name a phone number instead of an email | Phone login |
+| `media_assets` | New purposes `change_request_proof` and `delivery_file`; a delivery file keeps no `original_filename` | Photos; Delivery orders |
+| `audit_logs` | `actor_kind` accepts `customer`, without any detail of the person | Tables and ordering |
 | `plans`, `subscriptions` | Several plans; the price at subscription stays in `price_paise_snapshot` | Subscription plans |
 
 **Roles, reports, import**
@@ -1140,6 +1143,12 @@ CREATE TABLE ordering_settings (                 -- D-122, D-128, D-129
   cancel_rule     text NOT NULL DEFAULT 'until_cooking'       -- D-126: (a) staff, (b) managers, (c) until_cooking
                   CHECK (cancel_rule IN ('staff','managers','until_cooking'))
 );
+CREATE TABLE order_sources (                     -- D-158; platform data, no restaurant_id, no RLS; a new app is a new row
+  code         text PRIMARY KEY,                 -- table, takeaway, home, counter, swiggy, zomato, zaaroz, wangoz
+  kind         text NOT NULL CHECK (kind IN ('own','outside')),
+  live         boolean NOT NULL,                 -- false: a sales record only, no alert and no kitchen (D-134)
+  in_use       boolean NOT NULL                  -- wangoz is false until it is built (D-157)
+);
 CREATE TABLE dining_tables (                     -- D-121
   label      text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 20),
   qr_code    text NOT NULL UNIQUE,               -- random, never reused, also after the table is removed
@@ -1158,14 +1167,28 @@ CREATE TABLE visit_devices (                     -- a diner's phone at one visit
   key_hash   bytea NOT NULL UNIQUE,              -- sha256 of the phone's random key
   label_no   int                                 -- "Phone 1", "Phone 2" for a split
 );
-CREATE TABLE orders (
-  client_order_id uuid NOT NULL,                 -- made on the device before sending (D-127)
-  table_id     uuid NOT NULL,
+CREATE TABLE orders (                            -- one table for every source (D-158); delivery app orders included
+  source       text NOT NULL REFERENCES order_sources(code),
+  outside_order_no text,                         -- the number of the outside platform
+  placed_at    timestamptz NOT NULL,             -- a sales record counts in this India-time day
+  client_order_id uuid,                          -- made on the device before sending (D-127); NULL for an uploaded order
+  table_id     uuid,                             -- required for source 'table', NULL for every other
   visit_id     uuid,
-  device_id    uuid,                             -- NULL when staff took the order
-  taken_by     uuid REFERENCES users(id),
+  device_id    uuid,                             -- a diner's phone; NULL when staff or a file brought the order
+  taken_by     uuid REFERENCES users(id),        -- the staff member who took or saved it
+  packing_mode text, packing_rate_paise bigint CHECK (packing_rate_paise >= 0),   -- the rate is fixed when the order is sent; the
+                                                 -- charge is worked out from lines still takeaway and not cancelled (D-153)
+  record_total_paise bigint CHECK (record_total_paise >= 0),   -- sales records only (D-134); 0 only if cancelled
+  record_state text CHECK (record_state IN ('done','cancelled','other')),   -- sales records only; only 'done' is a sale [R]
   UNIQUE (restaurant_id, client_order_id),
-  CHECK ((device_id IS NULL) <> (taken_by IS NULL))
+  UNIQUE (restaurant_id, source, outside_order_no),
+  CHECK ((source = 'table') = (table_id IS NOT NULL)),
+  CHECK ((record_total_paise IS NULL) = (record_state IS NULL)),
+  CHECK (record_total_paise > 0 OR record_state = 'cancelled')
+);
+-- a trigger keeps record_* to sources with live = false, and refuses order_lines, alerts and print jobs for them
+CREATE TABLE order_record_lines (                -- dishes of a delivery app order, as its file names them; no menu link
+  order_id uuid NOT NULL, name text NOT NULL, quantity int NOT NULL CHECK (quantity > 0), amount_paise bigint
 );
 CREATE TABLE order_lines (                       -- doc 04 §5.12
   order_id     uuid NOT NULL,
@@ -1174,13 +1197,60 @@ CREATE TABLE order_lines (                       -- doc 04 §5.12
   names        jsonb NOT NULL,                   -- the approved names in the four languages at that moment
   unit_paise   bigint NOT NULL CHECK (unit_paise > 0),   -- read on the server, never from the phone
   quantity     int NOT NULL CHECK (quantity > 0),
+  price_entry_id uuid,                           -- permanent id of the variant; no FK, it may be removed later (D-158)
+  takeaway     boolean NOT NULL DEFAULT false,   -- to pack (D-147); a split quantity is two lines
   request_note text CHECK (char_length(request_note) <= 200),   -- as the diner wrote it
   state        text NOT NULL CHECK (state IN ('waiting_for_staff','confirmed','in_kitchen','being_made','ready','served','cancelled')),
+  cancelled_by_kind text CHECK (cancelled_by_kind IN ('staff','customer','system')),   -- the last two for home orders (D-151)
   cancelled_by uuid REFERENCES users(id), cancel_reason text,
   CHECK ((state = 'cancelled') = (cancel_reason IS NOT NULL)),
-  CHECK ((state = 'cancelled') = (cancelled_by IS NOT NULL))
+  CHECK ((state = 'cancelled') = (cancelled_by_kind IS NOT NULL)),
+  CHECK ((cancelled_by_kind IS NOT DISTINCT FROM 'staff') = (cancelled_by IS NOT NULL))
 );
 -- order_line_requests (line_id, term_id): the ready-made cooking requests, terms of the platform vocabulary (D-114)
+```
+
+**Takeaway** (`order_contacts` comes with Tables and ordering, the packing columns with Bills and payments, the rest with Takeaway from home)
+
+```sql
+CREATE TABLE takeaway_settings (                 -- D-148 to D-150, D-153
+  restaurant_id  uuid PRIMARY KEY REFERENCES restaurants(id),
+  home_on        boolean NOT NULL DEFAULT false, home_paused boolean NOT NULL DEFAULT false,
+  advance_pct    int NOT NULL DEFAULT 30 CHECK (advance_pct BETWEEN 1 AND 100),
+  lead_minutes   int,                            -- minutes before pickup that a later order goes to the kitchen; home_on needs it,
+                                                 -- opening hours and bill_settings.upi_id
+  packing_mode   text NOT NULL DEFAULT 'none' CHECK (packing_mode IN ('none','per_dish','per_order')),
+  packing_paise  bigint NOT NULL DEFAULT 0 CHECK (packing_paise >= 0)
+);
+CREATE TABLE opening_hours (                     -- a day may have several rows; closing may be after midnight
+  weekday int NOT NULL CHECK (weekday BETWEEN 1 AND 7), opens time NOT NULL, closes time NOT NULL
+);
+CREATE TABLE home_orders (                       -- doc 04 §5.17
+  order_id     uuid PRIMARY KEY,
+  key_hash     bytea NOT NULL UNIQUE,            -- sha256 of the customer's private key
+  state        text NOT NULL,
+  pickup_at    timestamptz,                      -- NULL: as soon as possible
+  asked_pickup_at timestamptz, asked_at timestamptz,          -- the new time staff proposed
+  time_agreed_via text CHECK (time_agreed_via IN ('page','call')), time_agreed_recorded_by uuid REFERENCES users(id),
+  kitchen_at   timestamptz                       -- when it goes to the kitchen
+);
+CREATE TABLE order_contacts (                    -- D-132; the only place for a takeaway customer's name and number
+  order_id uuid PRIMARY KEY, customer_name text NOT NULL, phone text,   -- phone only for source 'home'
+  delete_after timestamptz                       -- 30 days after the bill or the end of the order; every ended order has it
+);
+CREATE TABLE advances (                          -- D-149; a record, Menuly holds no money
+  order_id uuid NOT NULL UNIQUE, amount_paise bigint NOT NULL CHECK (amount_paise > 0),
+  confirmed_through text NOT NULL DEFAULT 'staff' CHECK (confirmed_through IN ('staff')),   -- a gateway is one more value (D-155)
+  payment_ref text,                              -- the UPI reference number; not unique, because a repeat warns and does not block
+  confirmed_by uuid REFERENCES users(id), confirmed_at timestamptz,
+  outcome text CHECK (outcome IN ('on_bill','kept','refund_due','not_found'))
+);
+CREATE TABLE refunds (                           -- D-151
+  order_id uuid NOT NULL, amount_paise bigint NOT NULL CHECK (amount_paise > 0),
+  state text NOT NULL DEFAULT 'due' CHECK (state IN ('due','done','not_found')),   -- not_found: only if staff never checked the money
+  closed_by uuid REFERENCES users(id), closed_at timestamptz,
+  CHECK ((state = 'due') = (closed_by IS NULL)), CHECK ((closed_by IS NULL) = (closed_at IS NULL))
+);
 CREATE TABLE waiter_calls (                      -- D-124
   visit_id uuid NOT NULL, called_at timestamptz NOT NULL,
   answered_by uuid REFERENCES users(id), answered_at timestamptz
@@ -1223,17 +1293,19 @@ CREATE TABLE bill_counters (                     -- locked in the transaction th
   PRIMARY KEY (restaurant_id, series)
 );
 CREATE TABLE bills (                             -- frozen: no UPDATE of content, by trigger
-  visit_id     uuid NOT NULL, part_no int NOT NULL DEFAULT 1,
+  visit_id     uuid, order_id uuid,              -- a table visit, or one takeaway order without a table
+  part_no int NOT NULL DEFAULT 1,
   bill_no      text NOT NULL CHECK (char_length(bill_no) <= 16),
   tax_type     text NOT NULL, details jsonb NOT NULL,   -- the restaurant's numbers and address at that time
-  subtotal_paise bigint NOT NULL, tax_paise bigint NOT NULL, rounding_paise bigint NOT NULL, total_paise bigint NOT NULL,
+  subtotal_paise bigint NOT NULL, packing_paise bigint NOT NULL DEFAULT 0, tax_paise bigint NOT NULL, rounding_paise bigint NOT NULL, total_paise bigint NOT NULL,
   state        text NOT NULL CHECK (state IN ('made','paid','cancelled')),
   cancelled_by uuid REFERENCES users(id), cancel_reason text,   -- an Owner or Manager; the number stays used (D-131)
   made_by      uuid NOT NULL REFERENCES users(id),
   link_hash    bytea UNIQUE,                     -- sha256 of the random part of the bill's link
-  UNIQUE (restaurant_id, bill_no),               -- and one bill per (visit_id, part_no) that is not cancelled (partial index)
+  UNIQUE (restaurant_id, bill_no),               -- and one bill per (visit_id, part_no) or order_id that is not cancelled (partial index)
   CHECK ((state = 'cancelled') = (cancelled_by IS NOT NULL AND cancel_reason IS NOT NULL)),
-  CHECK (total_paise = subtotal_paise + tax_paise + rounding_paise)
+  CHECK ((visit_id IS NULL) <> (order_id IS NULL)),
+  CHECK (total_paise = subtotal_paise + packing_paise + tax_paise + rounding_paise)   -- the advance follows the CA's advice (D-141)
 );
 -- bill_lines: copies of the order lines; a line is on at most one bill that is not cancelled (checked in the billing transaction)
 CREATE TABLE payments (                          -- a record by staff; Menuly moves no money (D-130)
@@ -1241,15 +1313,28 @@ CREATE TABLE payments (                          -- a record by staff; Menuly mo
   amount_paise bigint NOT NULL CHECK (amount_paise > 0),
   marked_by uuid NOT NULL REFERENCES users(id)
 );
-CREATE TABLE bill_contacts (                     -- D-132: the only personal detail of a diner
+CREATE TABLE bill_contacts (                     -- D-132: the only personal detail of a diner at a table
   visit_id uuid NOT NULL, bill_id uuid,
   phone text NOT NULL, agreed_at timestamptz NOT NULL, agreement_version text NOT NULL,
   delete_after timestamptz NOT NULL              -- 30 days after the bill; without a bill, when the visit closes
 );
-CREATE TABLE delivery_orders (                   -- D-134: no bill number, apart from table bills
-  app text NOT NULL CHECK (app IN ('swiggy','zomato','other')), app_name text,
-  app_order_ref text, total_paise bigint NOT NULL CHECK (total_paise > 0),
-  entered_by uuid NOT NULL REFERENCES users(id)
+-- Delivery app orders are rows of orders with a source whose live is false (D-134, D-158). No customer detail is kept.
+CREATE TABLE delivery_day_totals (               -- D-154: one typed total per app and day
+  source text NOT NULL REFERENCES order_sources(code), day_ist date NOT NULL,
+  total_paise bigint NOT NULL CHECK (total_paise > 0), entered_by uuid NOT NULL REFERENCES users(id),
+  UNIQUE (restaurant_id, source, day_ist)        -- removed by the upload that brings orders of that day
+);
+CREATE TABLE delivery_uploads (                  -- doc 04 §5.19
+  source text NOT NULL REFERENCES order_sources(code), state text NOT NULL,
+  file_kind text NOT NULL CHECK (file_kind IN ('xlsx','csv','pdf','screenshot')),
+  uploaded_by uuid NOT NULL REFERENCES users(id)
+);
+CREATE TABLE delivery_upload_files (             -- one report, or several screenshots checked and saved as one list
+  upload_id uuid NOT NULL, asset_id uuid, file_deleted_at timestamptz   -- every version, once the orders are saved
+);
+CREATE TABLE delivery_upload_rows (              -- the list staff check; only the fields of D-154
+  upload_id uuid NOT NULL, read jsonb NOT NULL, confidence jsonb, corrected jsonb,
+  outcome text CHECK (outcome IN ('new','already_saved','changed','left_out')), order_id uuid
 );
 ```
 
@@ -1266,7 +1351,7 @@ CREATE TABLE user_pins (                         -- argon2id, never the PIN itse
 );
 CREATE TABLE outbound_messages (                 -- WhatsApp; holds no phone number and no text (D-132)
   purpose text NOT NULL CHECK (purpose IN ('login_code','bill')),
-  bill_contact_id uuid, login_code_id uuid,
+  bill_contact_id uuid, order_contact_id uuid, login_code_id uuid,   -- exactly one; order_contact_id for a takeaway bill
   provider_ref text, state text NOT NULL CHECK (state IN ('queued','sent','delivered','failed')), error_code text
 );
 CREATE TABLE plan_features (                     -- D-138; platform data, no RLS
@@ -1278,7 +1363,7 @@ CREATE TABLE restaurant_features (               -- one restaurant's exception t
 );
 ```
 
-**Access for a diner's phone.** The public menu keeps its read-only role `app_public`. Orders, calls and bills need writes, so they go through their own route group: the server finds the restaurant from the table's code or the phone's key, then opens a restaurant transaction limited to that visit. The plan of Tables and ordering decides the database role and its grants, and the security review checks them.
+**Access for a diner's phone.** The public menu keeps its read-only role `app_public`. Orders, calls and bills need writes, so they go through their own route group: the server finds the restaurant from the table's code, the phone's key or, for takeaway from home, the menu's host, then opens a restaurant transaction limited to that visit or order. The plan of Tables and ordering decides the database role and its grants, and the security review checks them.
 
 **Load.** Orders and waiter calls are small, but screens ask often. Each screen asks only for what changed since its last answer; the rehearsal tests a full restaurant ordering at once on the one server (D-140).
 
@@ -1303,14 +1388,17 @@ CREATE TABLE restaurant_features (               -- one restaurant's exception t
 
 ## 6. Retention and deletion (D-31, D-49 confirmed as working values; final values after counsel)
 
-D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved retention policy exists; export on request. Nothing is deleted automatically except the technical items and the diner's phone number below.
+D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved retention policy exists; export on request. Nothing is deleted automatically except the technical items and the customer details below.
 
 | Data | Working retention |
 |---|---|
 | Customer analytics events | none collected in the first pilot (D-23) |
 | Public traffic daily aggregates | see doc 09 §8 |
-| **Diner's phone number** (`bill_contacts`) | deleted 30 days after the bill by a daily job (D-132). The hourly dumps and snapshots that still hold it expire within 14 days more; the monthly exports leave the table out **[R]**. Logs and events never hold it |
-| `visit_devices`, `waiter_calls`, `print_jobs`, `outbound_messages` | 30 days after the visit **[R]** |
+| **Customer's phone number and name** (`bill_contacts`, `order_contacts`) | deleted 30 days after the bill or the end of the order (cancelled, rejected, "Payment not found" or "Not collected") by a daily job (D-132); for an order never sent, the next day **[R]**. The hourly dumps and snapshots that still hold them expire within 14 days more; the monthly exports leave both tables out **[R]**. Logs and events never hold it |
+| `visit_devices`, `waiter_calls`, `print_jobs`, `outbound_messages` | 30 days after the visit, or after a takeaway order ends **[R]** |
+| `home_orders`, `advances`, `refunds` | as billing records; the customer's UPI reference number is removed with the phone number unless the CA asks to keep it **[R]** |
+| `delivery_uploads` and their rows | 30 days after saving; the saved orders stay as sales records **[R]** |
+| Delivery app files (reports, screenshots) | deleted, every version, once the orders are saved; 1 day if the list is never saved **[R]** (D-154). The monthly exports leave them out |
 | Bills, their lines and payments | as billing records, below; the CA confirms the period (D-141) |
 | Menu files for the AI menu reader; screenshots of change requests | life of account, like photo originals **[R]** |
 | Quarantine uploads | 1 day |
