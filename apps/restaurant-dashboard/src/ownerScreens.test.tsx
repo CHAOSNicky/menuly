@@ -1,0 +1,168 @@
+import { cleanup, configure, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { DashboardApp } from "@menuly/dashboard-shell";
+import { membership, restA, sessionOf } from "@menuly/dashboard-shell/testing";
+import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
+import type { Reply } from "@menuly/auth-ui/testing";
+import { routes } from "./routes";
+
+configure({ asyncUtilTimeout: 4000 });
+
+beforeEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/");
+});
+
+const R = `/api/restaurants/${restA}`;
+const OWNER = [
+  "dashboard.view",
+  "content.approve",
+  "content.dietary_attributes.set",
+  "audit.restaurant.view",
+  "role_switches.manage",
+];
+const MANAGER = ["dashboard.view", "content.approve", "audit.restaurant.view"];
+
+const restaurant = {
+  id: restA,
+  display_name: "E2E Cafe",
+  slug: "e2e-cafe",
+  status: "onboarding",
+  dashboard_access: "full",
+  public_url: "https://e2e-cafe.menuly.localhost",
+};
+
+const switches = [
+  { key: "staff.prices", role: "staff", is_on: true, available: true },
+  { key: "staff.orders", role: "staff", is_on: false, available: false },
+];
+
+const waiting = {
+  item_id: "00000000-0000-0000-0000-000000000021",
+  name: "Masala Dosa",
+  revision_id: "00000000-0000-0000-0000-000000000041",
+  content_sha256: "a".repeat(64),
+  dietary_class: "veg",
+  jain_friendly: false,
+  vegan: false,
+  allergen_state: "contains",
+  allergen_codes: ["milk"],
+};
+
+const notice = {
+  id: "00000000-0000-0000-0000-000000000091",
+  kind: "price",
+  subject_type: "item",
+  subject_id: waiting.item_id,
+  name: "Masala Dosa",
+  detail: { from: "6000", to: "7000" },
+  made_at: "2026-12-23T05:00:00Z",
+  asked_by: "Test Owner",
+  asked_via: "phone",
+  asked_at: "2026-12-23T04:30:00Z",
+};
+
+function mount(
+  caps: string[],
+  path: string,
+  extra: Record<string, Reply | ((s: { body: unknown }) => Reply)> = {},
+) {
+  const { client, seen } = scripted({
+    "GET /api/auth/session": sessionOf({
+      kind: "restaurant",
+      memberships: [membership(restA, "E2E Cafe", caps)],
+    }),
+    [`GET ${R}`]: { body: restaurant },
+    [`GET ${R}/review-requests`]: { body: { review_requests: [] } },
+    [`GET ${R}/onboarding-approvals/current`]: problem(404, "not_found"),
+    [`GET ${R}/dietary-confirmations`]: { body: { waiting: [] } },
+    [`GET ${R}/notices`]: { body: { notices: [], next_cursor: null } },
+    [`GET ${R}/role-switches`]: { body: { switches } },
+    ...extra,
+  });
+  renderAt(<DashboardApp app="restaurant" routes={routes} client={client} />, path);
+  return seen;
+}
+
+const home = `/r/${restA}`;
+
+describe("role switches", () => {
+  const path = `${home}/role-switches`;
+
+  it("each switch names what it allows and is changed with one press", async () => {
+    const seen = mount(OWNER, path, {
+      [`PUT ${R}/role-switches/staff.prices`]: { body: { ...switches[0], is_on: false } },
+    });
+    const prices = await screen.findByRole("switch", { name: "Staff may change prices" });
+    fireEvent.click(prices);
+    await waitFor(() => expect((prices as HTMLInputElement).checked).toBe(false));
+    expect(seen.find((s) => s.method === "PUT")?.body).toEqual({ is_on: false, from: true });
+  });
+
+  it("a failed change returns the switch to its old position", async () => {
+    mount(OWNER, path, {
+      [`PUT ${R}/role-switches/staff.prices`]: problem(500, "internal"),
+    });
+    const prices = await screen.findByRole("switch", { name: "Staff may change prices" });
+    fireEvent.click(prices);
+    expect(await screen.findByText(/The switch is back as it was/)).toBeDefined();
+    expect((prices as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("orders, bills and sales say they take effect later", async () => {
+    mount(OWNER, path);
+    expect(
+      await screen.findAllByText(/Takes effect when this part of Menuly is ready/),
+    ).toHaveLength(1);
+  });
+
+  it("Managers see no link to the switches", async () => {
+    mount(MANAGER, home);
+    await screen.findByRole("heading", { name: "E2E Cafe" });
+    expect(screen.queryByRole("link", { name: "Role switches" })).toBeNull();
+  });
+});
+
+describe("home and notices", () => {
+  it("home shows a waiting approval and the number of unconfirmed details", async () => {
+    mount(OWNER, home, {
+      [`GET ${R}/onboarding-approvals/current`]: { body: {} },
+      [`GET ${R}/dietary-confirmations`]: { body: { waiting: [waiting] } },
+    });
+    const approval = await screen.findByRole("link", {
+      name: "The menu is waiting for your approval",
+    });
+    expect(approval.getAttribute("href")).toBe(`${home}/menu/approve`);
+    expect(await screen.findByRole("link", { name: "Diet details to confirm: 1" })).toBeDefined();
+  });
+
+  it("changes by Menuly show what, who asked and when", async () => {
+    mount(OWNER, `${home}/notices`, {
+      [`GET ${R}/notices`]: { body: { notices: [notice], next_cursor: null } },
+    });
+    expect(await screen.findByText("Masala Dosa")).toBeDefined();
+    expect(screen.getByText("Price changed")).toBeDefined();
+    expect(screen.getByText("From ₹60 to ₹70")).toBeDefined();
+    expect(screen.getByText("Asked by Test Owner on 23 Dec 2026, 10:00")).toBeDefined();
+  });
+});
+
+describe("diet details", () => {
+  it("diet details can be confirmed one by one or together", async () => {
+    const seen = mount(OWNER, `${home}/dietary`, {
+      [`GET ${R}/dietary-confirmations`]: { body: { waiting: [waiting] } },
+      [`POST ${R}/dietary-confirmations`]: { status: 204 },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "These are right: Masala Dosa" }));
+    expect(await screen.findByText("Confirmed.")).toBeDefined();
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm all" }));
+    await waitFor(() => expect(seen.filter((s) => s.method === "POST")).toHaveLength(2));
+    expect(seen.find((s) => s.method === "POST")?.body).toEqual({
+      versions: [{ revision_id: waiting.revision_id, content_sha256: waiting.content_sha256 }],
+    });
+  });
+});

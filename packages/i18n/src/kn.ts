@@ -29,6 +29,8 @@ import { actions } from "./kn/actions";
 import { evidence } from "./kn/evidence";
 import { reviews } from "./kn/reviews";
 import { review } from "./kn/review";
+import { notices } from "./kn/notices";
+import { role_switches } from "./kn/role_switches";
 import { send_menu } from "./kn/send_menu";
 import { menu_approval } from "./kn/menu_approval";
 import { change_request } from "./kn/change_request";
@@ -62,6 +64,8 @@ export const kn: Record<keyof typeof en, string> = {
   ...evidence,
   ...reviews,
   ...review,
+  ...notices,
+  ...role_switches,
   ...send_menu,
   ...menu_approval,
   ...change_request,

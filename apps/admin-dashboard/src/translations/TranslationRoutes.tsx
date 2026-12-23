@@ -5,6 +5,7 @@ import type { TranslationLocale } from "@menuly/approvals";
 import { useAuth } from "@menuly/auth-ui";
 import { outcome } from "@menuly/dashboard-shell";
 import { LOCALES, Sheet } from "./Sheet";
+import { namingRequest, useChangeRequest } from "@menuly/menu-editor";
 import { useSession } from "@menuly/dashboard-shell";
 import { useT } from "@menuly/i18n";
 
@@ -13,6 +14,10 @@ export function RestaurantLanguagesRoute() {
   const t = useT();
   const { rid = "" } = useParams();
   const { session } = useSession();
+  const { client } = useAuth();
+  const scope = useSheetScope(rid);
+  const request = useChangeRequest("admin", rid, scope?.onboarding);
+  const mayPick = session.internal_capabilities.includes("restaurants.languages.select");
   return (
     <>
       <p>
@@ -23,6 +28,12 @@ export function RestaurantLanguagesRoute() {
         key={rid}
         api="admin"
         rid={rid}
+        mayPick={mayPick && scope !== null}
+        change={{
+          client: request.requestId === null ? client : namingRequest(client, request.requestId),
+          locked: request.locked,
+          bar: mayPick ? request.bar : null,
+        }}
         sheetPath={
           session.internal_capabilities.includes("translation.review")
             ? (locale) => `/restaurants/${rid}/translations/${locale}`

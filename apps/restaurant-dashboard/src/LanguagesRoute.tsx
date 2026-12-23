@@ -10,7 +10,7 @@ export function LanguagesRoute() {
   return (
     <>
       <h1>{t("languages.title")}</h1>
-      <LanguagesScreen key={restaurant.id} api="restaurant" rid={restaurant.id} />
+      <LanguagesScreen key={restaurant.id} api="restaurant" rid={restaurant.id} mayPick />
     </>
   );
 }

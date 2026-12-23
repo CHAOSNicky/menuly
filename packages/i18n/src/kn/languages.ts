@@ -10,4 +10,9 @@ export const languages: Record<keyof typeof english, string> = {
   "languages.count.outdated": "ಮತ್ತೆ ಅನುಮೋದಿಸಬೇಕಾದವು: {n}",
   "languages.count.missing": "ಅನುವಾದಿಸದಿರುವವು: {n}",
   "languages.open": "ಅನುವಾದಗಳನ್ನು ತೆರೆಯಿರಿ: {language}",
+  "languages.pick": "ಮೆನು ತೋರಿಸುವ ಭಾಷೆಗಳು",
+  "languages.english": "ಇಂಗ್ಲಿಷ್ (ಯಾವಾಗಲೂ ಇರುತ್ತದೆ)",
+  "languages.save": "ಭಾಷೆಗಳನ್ನು ಉಳಿಸಿ",
+  "languages.saved": "ಉಳಿಸಲಾಗಿದೆ.",
+  "languages.conflict": "ಬೇರೊಬ್ಬರು ಭಾಷೆಗಳನ್ನು ಬದಲಿಸಿದ್ದಾರೆ. ಈಗಿನ ಆಯ್ಕೆ ತೋರಿಸಲಾಗಿದೆ.",
 };

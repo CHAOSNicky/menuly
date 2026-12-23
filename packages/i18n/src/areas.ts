@@ -6,4 +6,7 @@ export const FOUR_LANGUAGE_AREAS: readonly string[] = [
   "save",
   "menu_approval",
   "send_menu",
+  "languages",
+  "role_switches",
+  "notices",
 ];

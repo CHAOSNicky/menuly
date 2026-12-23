@@ -1,4 +1,4 @@
-import { cleanup, configure, screen, within } from "@testing-library/react";
+import { cleanup, configure, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
 import { renderAt, scripted } from "@menuly/auth-ui/testing";
@@ -69,5 +69,32 @@ describe("languages screen", () => {
     mount({ [LIST]: languages() }, (l) => `/sheet/${l}`);
     const link = await screen.findByRole("link", { name: "Open Kannada translations" });
     expect(link.getAttribute("href")).toBe("/sheet/kn");
+  });
+});
+
+describe("picking languages", () => {
+  it("languages are ticked, English is always on", async () => {
+    const { client, seen } = scripted({
+      "GET /api/auth/session": session("restaurant", "en"),
+      [LIST]: languages(),
+      [`PUT ${base}/languages`]: languages(),
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        <LanguagesScreen api="restaurant" rid={rid} mayPick />
+      </AuthGate>,
+      "/",
+    );
+    const english = (await screen.findByRole("checkbox", {
+      name: "English (always on)",
+    })) as HTMLInputElement;
+    expect(english.checked && english.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Hindi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save the languages" }));
+    await screen.findByText("Saved.");
+    expect(seen.find((s) => s.method === "PUT")?.body).toEqual({
+      enabled: ["en", "kn", "ta"],
+      from: ["en", "kn", "hi", "ta"],
+    });
   });
 });

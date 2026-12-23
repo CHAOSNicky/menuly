@@ -1,5 +1,8 @@
 import type { ShellRoute } from "@menuly/dashboard-shell";
 import { ApprovalRoute } from "./ApprovalRoute";
+import { DietaryRoute } from "./DietaryRoute";
+import { NoticesRoute } from "./NoticesRoute";
+import { RoleSwitchesRoute } from "./RoleSwitchesRoute";
 import { ContactsRoute } from "./ContactsRoute";
 import { LanguagesRoute } from "./LanguagesRoute";
 import { ItemRoute, MenuRoute, QuickRoute, SettingsRoute } from "./MenuRoutes";
@@ -105,6 +108,35 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <LanguagesRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/notices",
+    navKey: "notices.title",
+    capability: "audit.restaurant.view",
+    element: (
+      <RestaurantRoute>
+        <NoticesRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/dietary",
+    capability: "content.dietary_attributes.set",
+    element: (
+      <RestaurantRoute>
+        <DietaryRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/role-switches",
+    navKey: "role_switches.link",
+    capability: "role_switches.manage",
+    element: (
+      <RestaurantRoute>
+        <RoleSwitchesRoute />
       </RestaurantRoute>
     ),
   },

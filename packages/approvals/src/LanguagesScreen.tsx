@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router";
-import type { components } from "@menuly/api-client";
+import type { ApiClient, components } from "@menuly/api-client";
 import { useAuth } from "@menuly/auth-ui";
+import { outcome } from "@menuly/dashboard-shell";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { languagesApi } from "./approvalsApi";
@@ -26,10 +28,16 @@ export function LanguagesScreen({
   api,
   rid,
   sheetPath,
+  mayPick = false,
+  change,
 }: {
   api: ReviewApiKind;
   rid: string;
   sheetPath?: ((locale: Language["locale"]) => string) | undefined;
+  // The person picks which languages the menu shows.
+  mayPick?: boolean;
+  // The team's change request: the client that names it, and what to show of it.
+  change?: { client: ApiClient; locked: boolean; bar: ReactNode } | undefined;
 }) {
   const t = useT();
   const { client } = useAuth();
@@ -78,6 +86,17 @@ export function LanguagesScreen({
   if (load.languages.length === 0) return <p>{t("languages.empty")}</p>;
   return (
     <>
+      {change?.bar}
+      {mayPick ? (
+        <Picker
+          key={load.languages.map((l) => `${l.locale}${String(l.enabled)}`).join()}
+          api={api}
+          rid={rid}
+          languages={load.languages}
+          change={change}
+          onReread={() => setTick((n) => n + 1)}
+        />
+      ) : null}
       <ul className="review-list">
         {load.languages.map((language) => {
           const { locale } = language;
@@ -110,5 +129,89 @@ export function LanguagesScreen({
         })}
       </ul>
     </>
+  );
+}
+
+// Which languages the menu shows. English is always one of them.
+function Picker({
+  api,
+  rid,
+  languages,
+  change,
+  onReread,
+}: {
+  api: ReviewApiKind;
+  rid: string;
+  languages: Language[];
+  change: { client: ApiClient; locked: boolean } | undefined;
+  onReread: () => void;
+}) {
+  const t = useT();
+  const { client } = useAuth();
+  const from = ["en", ...languages.filter((l) => l.enabled).map((l) => l.locale)];
+  const [picked, setPicked] = useState(() =>
+    languages.filter((l) => l.enabled).map((l) => l.locale),
+  );
+  const [note, setNote] = useState<{ key: MessageKey; ok: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    setBusy(true);
+    setNote(null);
+    const send = change?.client ?? client;
+    const init = { params: { path: { rid } }, body: { enabled: ["en", ...picked], from } };
+    try {
+      const result = outcome(
+        api === "admin"
+          ? await send.PUT("/api/admin/restaurants/{rid}/languages", init)
+          : await send.PUT("/api/restaurants/{rid}/languages", init),
+      );
+      if (result.ok) {
+        setNote({ key: "languages.saved", ok: true });
+        onReread();
+      } else if (result.status === 409 && result.code === "version_conflict") {
+        setNote({ key: "languages.conflict", ok: false });
+        onReread();
+      } else {
+        setNote({
+          key: result.status === 403 ? "item.error.forbidden" : "auth.error.generic",
+          ok: false,
+        });
+      }
+    } catch {
+      setNote({ key: "auth.error.generic", ok: false });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <fieldset className="menu-prices" disabled={change?.locked ?? false}>
+      <legend>{t("languages.pick")}</legend>
+      <label className="menu-choice">
+        <input type="checkbox" checked disabled readOnly />
+        {t("languages.english")}
+      </label>
+      {languages.map(({ locale }) => (
+        <label key={locale} className="menu-choice">
+          <input
+            type="checkbox"
+            checked={picked.includes(locale)}
+            onChange={(e) =>
+              setPicked((p) => (e.target.checked ? [...p, locale] : p.filter((l) => l !== locale)))
+            }
+          />
+          {t(`language.name.${locale}`)}
+        </label>
+      ))}
+      {note ? (
+        <p role={note.ok ? "status" : "alert"} className={note.ok ? "shell-ok" : "auth-error"}>
+          {t(note.key)}
+        </p>
+      ) : null}
+      <button type="button" className="auth-primary" disabled={busy} onClick={() => void save()}>
+        {t("languages.save")}
+      </button>
+    </fieldset>
   );
 }

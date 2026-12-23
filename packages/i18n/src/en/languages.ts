@@ -8,4 +8,9 @@ export const languages = {
   "languages.count.outdated": "{n} to approve again",
   "languages.count.missing": "{n} not translated",
   "languages.open": "Open {language} translations",
+  "languages.pick": "Languages the menu shows",
+  "languages.english": "English (always on)",
+  "languages.save": "Save the languages",
+  "languages.saved": "Saved.",
+  "languages.conflict": "Someone else changed the languages. The current choice is shown.",
 };
