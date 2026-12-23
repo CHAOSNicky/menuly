@@ -149,22 +149,6 @@ export function setUILocale(email: string, locale: "en" | "kn"): void {
   psql(`UPDATE users SET ui_locale = '${locale}' WHERE email = '${email}';`);
 }
 
-// A second Menuly Admin, with the first one's password and role: a journey in which one
-// admin edits and another approves needs two (D-101). The next reset removes the user.
-export function addMenulyAdmin(email: string, fullName: string): void {
-  psql(`
-    WITH added AS (
-      INSERT INTO users (id, email, email_verified_at, password_hash, full_name, kind, status)
-      SELECT gen_random_uuid(), '${email}', now(), password_hash, '${fullName}', 'internal', 'active'
-        FROM users WHERE email = 'admin@example.test'
-      RETURNING id)
-    INSERT INTO internal_role_assignments (user_id, role_id, granted_by, granted_at)
-      SELECT added.id, a.role_id, NULL, now()
-        FROM added, internal_role_assignments a JOIN users u ON u.id = a.user_id
-       WHERE u.email = 'admin@example.test';
-  `);
-}
-
 export interface ApprovalRow {
   capacity: string;
   channel: string;

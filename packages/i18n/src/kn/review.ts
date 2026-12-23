@@ -37,6 +37,7 @@ export const review: Record<keyof typeof english, string> = {
   "review.decision.subject_removed": "ಮೆನುವಿನಿಂದ ತೆಗೆಯಲಾಗಿದೆ; ನಿರ್ಧರಿಸುವುದು ಏನೂ ಇಲ್ಲ.",
   "review.language": "ಭಾಷೆ: {language}",
   "review.translation.english": "ಇಂಗ್ಲಿಷ್",
+  "review.decision.replaced": "ಬದಲಾಯಿಸಲಾಗಿದೆ: ಈ ಐಟಂನ ಹೊಸ ಆವೃತ್ತಿಯನ್ನು ಉಳಿಸಲಾಗಿದೆ, ಇದಕ್ಕೆ ನಿರ್ಧಾರ ಬೇಕಿಲ್ಲ.",
   "review.decision.source_changed": "ಇಂಗ್ಲಿಷ್ ಬದಲಾಗಿದೆ; ಹೊಸ ಅನುವಾದವನ್ನು ಕಳುಹಿಸಲಾಗುತ್ತದೆ.",
   "review.external": "ರೆಸ್ಟೋರೆಂಟ್‌ನ ಅನುಮೋದನೆಯನ್ನು ದಾಖಲಿಸಿ",
   "review.external.done": "ಅನುಮೋದನೆಯನ್ನು ದಾಖಲಿಸಲಾಗಿದೆ.",

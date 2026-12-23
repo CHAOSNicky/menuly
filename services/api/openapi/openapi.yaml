@@ -2473,6 +2473,65 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/CatalogConflict"
+  /api/restaurants/{rid}/dietary-confirmations:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getDietaryConfirmations
+      summary: List the diet details that wait for a confirmation
+      description: |
+        The approved versions of unarchived items that have diet or allergen details nobody confirmed, in menu order.
+        Needs `content.dietary_attributes.set`.
+      tags: [content]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: What waits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DietaryWaitingList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: postDietaryConfirmations
+      summary: Confirm diet details
+      description: |
+        The Owner or a Manager confirms, in the app, the diet and allergen details of the versions seen.
+        1 to 300 versions (422 `versions_required`, `too_many_versions`), each with the hash of the content seen: a
+        different content is 409 `content_changed`. All are confirmed or none.
+        Needs `content.dietary_attributes.set`.
+      tags: [content]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DietaryConfirmRequest"
+      responses:
+        "204":
+          description: Confirmed.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/restaurants/{rid}/items:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -2480,9 +2539,10 @@ paths:
       operationId: postItem
       summary: Add an item
       description: |
-        Adds an item at the end of a category with its price entries and its first draft, in one step. Structure and
-        prices need no approval (D-44); the governed content waits in the draft (D-10). Needs the draft capability too.
-        Needs `catalog.item.create` and `content.draft.edit` (Owner, Manager).
+        Adds an item at the end of a category with its price entries and its first version, in one step. Structure and
+        prices need no approval (D-44); the content is saved as the one Save of the revisions route and is approved at
+        once, with `dietary_confirmed` as there.
+        Needs `catalog.item.create`, `content.draft.edit` and `content.approve` (Owner, Manager).
       tags: [catalog]
       security:
         - appSession: []
@@ -2496,7 +2556,7 @@ paths:
               $ref: "#/components/schemas/ItemCreateRequest"
       responses:
         "201":
-          description: The item with its draft.
+          description: The item with its draft or its approved version.
           content:
             application/json:
               schema:
@@ -2628,31 +2688,24 @@ paths:
       - $ref: "#/components/parameters/ItemID"
     post:
       operationId: postItemRevision
-      summary: Save an item's governed content as a draft
+      summary: Save an item's governed content
       description: |
-        `action` is `save_draft`. With an open draft the request carries its `draft_id` and `version` and the draft is saved
-        in place; with none it carries neither and a new revision is made. Anything else is 409 `version_conflict`. A save
-        that changes nothing returns the draft as it is. While the item's open revision has changes requested, a save that
-        names it makes the next revision from the saved content and discards the old one; while it is in internal review or
-        awaiting approval a save is 409 `revision_locked`.
+        The one Save (D-116, D-143). The Owner's or a Manager's save is approved at once (capacity `restaurant_approver`,
+        channel `in_app_save_and_approve`). With an open version the request carries its `draft_id` and `version`; with
+        none it carries neither. Anything else is 409 `version_conflict` and nothing is written. A version that waits for
+        approval, or has changes requested, is replaced: it is discarded, its pending targets of sent review requests are
+        set aside (decision `replaced`), and the saved content is approved. Content that is already the approved one
+        writes no new version. Content that sets or changes `jain_friendly` or `vegan` also needs
+        `content.dietary_attributes.set` (403 `forbidden_capability`).
+        `dietary_confirmed` says that the diet and allergen details are right. Without it they are confirmed only when
+        each one was set in this save or was confirmed before; unconfirmed details are never shown to the public (D-117).
         A 422 names the fields of the content and of the offers, in the order the client sent them:
         `offers[i].price_entry_id` (`offer_entry_unknown`: not a price entry of the item; `offer_duplicate`: a second offer
         on the entry), `offers[i].amount_paise` (`offer_amount_invalid`: not above 0; `offer_not_below_price`: not below the
         entry's current amount), `offers` (`offers_not_allowed`: the item is priced on request), `offer_valid_from` and
         `offer_valid_to` (`offer_dates_invalid`: `offer_valid_to` is not after `offer_valid_from`, or a date is outside
         years 1 to 9999; `offer_dates_without_offer`: dates without an offer).
-        `action` `save_and_approve` ("Save Changes & Approve") saves the same way and approves the saved revision in the
-        same step (channel `in_app_save_and_approve`); a refused approval writes nothing, the save included. It also needs
-        `content.approve` (403 `forbidden_capability`). It takes no `evidence` (422 `evidence_not_allowed`). Content that
-        sets or changes `jain_friendly` or `vegan` also needs `content.dietary_attributes.set`. The answer is the
-        approval and the approved revision. A 422 also names the fields of `evidence`.
-        A 422 names the fields of the content and of the offers, in the order the client sent them:
-        `offers[i].price_entry_id` (`offer_entry_unknown`: not a price entry of the item; `offer_duplicate`: a second offer
-        on the entry), `offers[i].amount_paise` (`offer_amount_invalid`: not above 0; `offer_not_below_price`: not below the
-        entry's current amount), `offers` (`offers_not_allowed`: the item is priced on request), `offer_valid_from` and
-        `offer_valid_to` (`offer_dates_invalid`: `offer_valid_to` is not after `offer_valid_from`, or a date is outside
-        years 1 to 9999; `offer_dates_without_offer`: dates without an offer).
-        Needs `content.draft.edit` (Owner, Manager).
+        Needs `content.draft.edit` and `content.approve` (Owner, Manager).
       tags: [catalog]
       security:
         - appSession: []
@@ -2666,13 +2719,73 @@ paths:
               $ref: "#/components/schemas/DraftSaveRequest"
       responses:
         "200":
-          description: The draft (`save_draft`), or the approval with the approved revision (`save_and_approve`).
+          description: The saved version, approved.
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: "#/components/schemas/Draft"
-                  - $ref: "#/components/schemas/SaveAndApproveResult"
+                $ref: "#/components/schemas/Draft"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/dietary-confirmations:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminDietaryConfirmations
+      summary: List the diet details that wait for a confirmation
+      description: |
+        The approved versions of unarchived items that have diet or allergen details nobody confirmed, in menu order.
+        Needs `restaurants.dietary_attributes.set`.
+      tags: [content]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: What waits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DietaryWaitingList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: postAdminDietaryConfirmations
+      summary: Confirm diet details
+      description: |
+        Records a confirmation that an Owner or Manager gave by phone or WhatsApp: who (`confirmed_by`, an
+        active Owner or Manager of the restaurant: 422 `confirmed_by_invalid`), how (`confirmed_via`: 422
+        `confirmed_via_invalid`) and when (`confirmed_at`, not before the version was made and not in the future: 422
+        `confirmed_at_invalid`). It needs no change request, and the Owner is told.
+        1 to 300 versions (422 `versions_required`, `too_many_versions`), each with the hash of the content seen: a
+        different content is 409 `content_changed`. All are confirmed or none.
+        Needs `restaurants.dietary_attributes.set`.
+      tags: [content]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DietaryRecordRequest"
+      responses:
+        "204":
+          description: Confirmed.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2692,8 +2805,9 @@ paths:
       operationId: postAdminItem
       summary: Add an item
       description: |
-        Adds an item at the end of a category with its price entries and its first draft, in one step. Structure and
-        prices need no approval (D-44); the governed content waits in the draft (D-10). Needs the draft capability too.
+        Adds an item at the end of a category with its price entries and its first version, in one step. Structure and
+        prices need no approval (D-44). The content is saved as the one Save of the revisions route: a draft during
+        onboarding, approved on the restaurant's request after it.
         Needs `restaurants.draft.edit`.
       tags: [catalog]
       security:
@@ -2709,7 +2823,7 @@ paths:
               $ref: "#/components/schemas/ItemCreateRequest"
       responses:
         "201":
-          description: The item with its draft.
+          description: The item with its draft or its approved version.
           content:
             application/json:
               schema:
@@ -2846,27 +2960,23 @@ paths:
       - $ref: "#/components/parameters/ItemID"
     post:
       operationId: postAdminItemRevision
-      summary: Save an item's governed content as a draft
+      summary: Save an item's governed content
       description: |
-        `action` is `save_draft`. With an open draft the request carries its `draft_id` and `version` and the draft is saved
-        in place; with none it carries neither and a new revision is made. Anything else is 409 `version_conflict`. A save
-        that changes nothing returns the draft as it is. While the item's open revision has changes requested, a save that
-        names it makes the next revision from the saved content and discards the old one; while it is in internal review or
-        awaiting approval a save is 409 `revision_locked`.
+        The one Save (D-143, D-144). While the menu is in onboarding the team's save is a draft. After onboarding it is
+        approved at once on the restaurant's recorded request (capacity `menuly_on_request`), which the
+        `X-Menuly-Change-Request` header names, and the Owner is told. With an open version the request carries its
+        `draft_id` and `version`; with none it carries neither; anything else is 409 `version_conflict`. A version that
+        waits for approval and is in a sent review request is 409 `revision_locked`; in no sent request it is replaced.
+        The team never confirms diet details: `dietary_confirmed` true is 422 `confirmation_not_allowed`. A confirmation
+        is kept only when nothing but the offers changed (D-117).
         A 422 names the fields of the content and of the offers, in the order the client sent them:
         `offers[i].price_entry_id` (`offer_entry_unknown`: not a price entry of the item; `offer_duplicate`: a second offer
         on the entry), `offers[i].amount_paise` (`offer_amount_invalid`: not above 0; `offer_not_below_price`: not below the
         entry's current amount), `offers` (`offers_not_allowed`: the item is priced on request), `offer_valid_from` and
         `offer_valid_to` (`offer_dates_invalid`: `offer_valid_to` is not after `offer_valid_from`, or a date is outside
         years 1 to 9999; `offer_dates_without_offer`: dates without an offer).
-        `action` `save_and_approve` is the Platform Owner's approval of their own edit (capacity `platform_owner_own_edit`):
-        it needs `restaurants.own_edit.approve` (403 `forbidden_capability` for everyone else, a Menuly Admin included),
-        and the Platform Owner must be the revision's only editor (409 `not_own_edit`). `evidence` is required (422
-        `evidence_required`) only when the revision sets or changes dietary or allergen data, with `agreed_by_user_id` an
-        active Owner or Manager (422 `agreed_by_invalid`) and `agreed_at` not in the future. A refused approval writes
-        nothing, the save included. The answer is the approval and the approved revision. A 422 also names the fields of
-        `evidence`.
-        Needs `restaurants.draft.edit`.
+        Needs `restaurants.draft.edit`; content that sets or changes `jain_friendly` or `vegan` after onboarding also needs
+        `restaurants.dietary_attributes.set`.
       tags: [catalog]
       security:
         - adminSession: []
@@ -2881,13 +2991,11 @@ paths:
               $ref: "#/components/schemas/DraftSaveRequest"
       responses:
         "200":
-          description: The draft (`save_draft`), or the approval with the approved revision (`save_and_approve`).
+          description: The draft, or after onboarding the approved version.
           content:
             application/json:
               schema:
-                oneOf:
-                  - $ref: "#/components/schemas/Draft"
-                  - $ref: "#/components/schemas/SaveAndApproveResult"
+                $ref: "#/components/schemas/Draft"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -3389,40 +3497,6 @@ paths:
           $ref: "#/components/responses/CatalogConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
-  /api/restaurants/{rid}/revisions/{rev}/submit:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/RevisionID"
-    post:
-      operationId: postRevisionSubmit
-      summary: Submit a draft for approval
-      description: |
-        Moves the draft to `awaiting_approval` (`submitted_at` is set) if `version` is the draft's current version; its content is immutable from here on. Another version is 409 `version_conflict`, a revision that is not a draft is 409 `revision_state`.
-        Needs `content.draft.edit`.
-      tags: [content]
-      security:
-        - appSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RevisionSubmitRequest"
-      responses:
-        "204":
-          description: Done.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/RevisionConflict"
   /api/restaurants/{rid}/revisions/{rev}/withdraw:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -3436,214 +3510,6 @@ paths:
       tags: [content]
       security:
         - appSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      responses:
-        "204":
-          description: Done.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/RevisionConflict"
-  /api/restaurants/{rid}/revisions/{rev}/approve:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/RevisionID"
-    post:
-      operationId: postRevisionApprove
-      summary: Approve a revision awaiting approval
-      description: |
-        The Owner or a Manager approves the revision in the app (channel `in_app_review`). `content_sha256` is the hash of the content they saw: a different current hash is 409 `content_changed` and nothing is written; a revision that is not awaiting approval is 409 `revision_state`. Approving content that sets or changes `jain_friendly` or `vegan` also needs `content.dietary_attributes.set` (403 `forbidden_capability`). An approver in the app gives no evidence: sending `evidence` is 422 `evidence_not_allowed`. Approval never publishes (D-13).
-        Needs `content.approve`.
-      tags: [content]
-      security:
-        - appSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RevisionDecisionRequest"
-      responses:
-        "200":
-          description: The approval.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApprovalResult"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/RevisionConflict"
-        "422":
-          $ref: "#/components/responses/RevisionValidationFailed"
-  /api/restaurants/{rid}/revisions/{rev}/request-changes:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/RevisionID"
-    post:
-      operationId: postRevisionRequestChanges
-      summary: Request changes on a revision awaiting approval
-      description: |
-        The Owner or a Manager sends the revision back with a comment (1 to 1,000 characters, plain text: 422 `comment_required`, `comment_invalid`). The revision moves to `changes_requested`. A different current hash is 409 `content_changed`; a revision that is not awaiting approval is 409 `revision_state`. A decider in the app gives no evidence: sending `evidence` is 422 `evidence_not_allowed`.
-        Needs `content.approve`.
-      tags: [content]
-      security:
-        - appSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RevisionRequestChangesRequest"
-      responses:
-        "204":
-          description: Done.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/RevisionConflict"
-        "422":
-          $ref: "#/components/responses/RevisionValidationFailed"
-  /api/admin/restaurants/{rid}/revisions/{rev}/submit:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/RevisionID"
-    post:
-      operationId: postAdminRevisionSubmit
-      summary: Submit a draft for approval
-      description: |
-        Moves the draft to `awaiting_approval` (`submitted_at` is set) if `version` is the draft's current version. Another version is 409 `version_conflict`, a revision that is not a draft is 409 `revision_state`.
-        Needs `restaurants.draft.edit`.
-      tags: [content]
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RevisionSubmitRequest"
-      responses:
-        "204":
-          description: Done.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/RevisionConflict"
-  /api/admin/restaurants/{rid}/revisions/{rev}/internal-review:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/RevisionID"
-    post:
-      operationId: postRevisionInternalReview
-      summary: Put a draft into internal review
-      description: |
-        Moves the draft to `internal_review` if `version` is the draft's current version (team only; the restaurant does not see it). While it stays there a save on the item is 409 `revision_locked`.
-        Needs `restaurants.draft.edit`.
-      tags: [content]
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RevisionSubmitRequest"
-      responses:
-        "204":
-          description: Done.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/RevisionConflict"
-  /api/admin/restaurants/{rid}/revisions/{rev}/return:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/RevisionID"
-    post:
-      operationId: postRevisionReturn
-      summary: Return a revision in internal review to its drafter
-      description: |
-        Moves a revision in `internal_review` back to `draft`, with an optional comment (1 to 1,000 characters, plain text) kept as the revision's `review_comment`.
-        Needs `content.review`.
-      tags: [content]
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RevisionReturnRequest"
-      responses:
-        "204":
-          description: Done.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/RevisionConflict"
-        "422":
-          $ref: "#/components/responses/RevisionValidationFailed"
-  /api/admin/restaurants/{rid}/revisions/{rev}/send:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/RevisionID"
-    post:
-      operationId: postRevisionSend
-      summary: Send a revision in internal review to the restaurant
-      description: |
-        Moves a revision in `internal_review` to `awaiting_approval` (`submitted_at` is set).
-        Needs `content.review`.
-      tags: [content]
-      security:
-        - adminSession: []
       parameters:
         - $ref: "#/components/parameters/SessionCSRF"
       responses:
@@ -3687,122 +3553,6 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/RevisionConflict"
-  /api/admin/restaurants/{rid}/revisions/{rev}/approve-on-behalf:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/RevisionID"
-    post:
-      operationId: postRevisionApproveOnBehalf
-      summary: Approve a revision on the restaurant's behalf
-      description: |
-        The Platform Owner or a Menuly Admin approves the revision awaiting approval on the restaurant's behalf, with evidence of the restaurant's agreement (`evidence.agreed_by_user_id` is an active Owner or Manager of the restaurant). Capacity `menuly_on_behalf`, channel `internal_on_behalf`. Dietary and allergen data are allowed here. `content_sha256` is the hash they saw (409 `content_changed`). 409 `own_edit` when the approver is among the revision's editors. Changes to `jain_friendly` or `vegan` also need `restaurants.dietary_attributes.set` (403 `forbidden_capability`).
-        Needs `restaurants.content.approve`.
-      tags: [content]
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RevisionOnBehalfRequest"
-      responses:
-        "200":
-          description: The approval.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApprovalResult"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/RevisionConflict"
-        "422":
-          $ref: "#/components/responses/RevisionValidationFailed"
-  /api/admin/restaurants/{rid}/revisions/{rev}/request-changes:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/RevisionID"
-    post:
-      operationId: postAdminRevisionRequestChanges
-      summary: Request changes on the restaurant's behalf
-      description: |
-        The team sends the revision awaiting approval back with a comment, on the restaurant's behalf and with evidence that the restaurant asked for the change. 409 `own_edit` when the decider is among the revision's editors; a different current hash is 409 `content_changed`.
-        Needs `restaurants.content.approve`.
-      tags: [content]
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RevisionRequestChangesOnBehalfRequest"
-      responses:
-        "204":
-          description: Done.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/RevisionConflict"
-        "422":
-          $ref: "#/components/responses/RevisionValidationFailed"
-  /api/admin/restaurants/{rid}/revisions/{rev}/external-approvals:
-    parameters:
-      - $ref: "#/components/parameters/RestaurantID"
-      - $ref: "#/components/parameters/RevisionID"
-    post:
-      operationId: postRevisionExternalApproval
-      summary: Record an approval given outside the app
-      description: |
-        The team records that an Owner or Manager (`approver_user_id`) approved the revision outside the app, with evidence (`evidence.agreed_by_user_id` is not sent: the approver is who agreed; sending it is 400). Capacity `restaurant_approver`, channel `external_recorded`; the recorder is the signed-in internal user, who is never the approver (422 `approver_invalid`) or one of the revision's editors (409 `own_edit`). A revision that sets or changes dietary or allergen data cannot be approved this way (422 `external_not_allowed_dietary`). `evidence.agreed_at` is not before the revision's `submitted_at` and not in the future.
-        Needs `content.external_approval.record`.
-      tags: [content]
-      security:
-        - adminSession: []
-      parameters:
-        - $ref: "#/components/parameters/SessionCSRF"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RevisionExternalApprovalRequest"
-      responses:
-        "200":
-          description: The approval.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApprovalResult"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/RevisionConflict"
-        "422":
-          $ref: "#/components/responses/RevisionValidationFailed"
   /api/restaurants/{rid}/review-requests:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -5031,23 +4781,6 @@ components:
               - properties:
                   code:
                     enum: [validation]
-    RevisionValidationFailed:
-      description: |
-        `validation`: `errors` names the fields. Evidence: `evidence`
-        (`evidence_required`, `external_not_allowed_dietary`,
-        `evidence_not_allowed`), `evidence.method` (`method_invalid`),
-        `evidence.note` (`note_invalid`), `evidence.agreed_at`
-        (`agreed_at_invalid`), `evidence.agreed_by_user_id`
-        (`agreed_by_invalid`); `approver_user_id` (`approver_invalid`);
-        `comment` (`comment_required`, `comment_invalid`).
-      content:
-        application/problem+json:
-          schema:
-            allOf:
-              - $ref: "#/components/schemas/Problem"
-              - properties:
-                  code:
-                    enum: [validation]
     NotFound:
       description: "`not_found`: the path is not served on this host, or the user has no access to the restaurant."
       content:
@@ -6102,7 +5835,7 @@ components:
     Draft:
       type: object
       additionalProperties: false
-      required: [revision_id, revision_no, version, state, review_comment, content_sha256, content, provenance]
+      required: [revision_id, revision_no, version, state, review_comment, content_sha256, content, provenance, dietary_state]
       properties:
         revision_id:
           type: string
@@ -6114,7 +5847,7 @@ components:
         state:
           type: string
           enum: [draft, internal_review, awaiting_approval, changes_requested, approved]
-          description: "`approved` only in the answer of a Save Changes & Approve."
+          description: "`approved` only in the answer of a save."
         review_comment:
           type: [string, "null"]
           description: The comment of the last return or changes-requested decision on this revision.
@@ -6132,6 +5865,92 @@ components:
           additionalProperties:
             type: string
             enum: [team_entered, restaurant_provided, ai_extracted]
+        dietary_state:
+          $ref: "#/components/schemas/DietaryState"
+    DietaryState:
+      type: string
+      enum: [none, needed, confirmed]
+      description: |
+        The version's diet and allergen details: it has none; they wait for the restaurant's confirmation and are not
+        shown to the public; or they are confirmed (D-117).
+    DietaryWaiting:
+      type: object
+      additionalProperties: false
+      required: [item_id, name, revision_id, content_sha256, dietary_class, jain_friendly, vegan, allergen_state, allergen_codes]
+      properties:
+        item_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        revision_id:
+          type: string
+          format: uuid
+        content_sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        dietary_class:
+          type: [string, "null"]
+          enum: [veg, egg, non_veg, null]
+        jain_friendly:
+          type: boolean
+        vegan:
+          type: boolean
+        allergen_state:
+          type: string
+          enum: [not_provided, contains, none_confirmed]
+        allergen_codes:
+          type: array
+          items:
+            type: string
+    DietaryWaitingList:
+      type: object
+      additionalProperties: false
+      required: [waiting]
+      properties:
+        waiting:
+          type: array
+          items:
+            $ref: "#/components/schemas/DietaryWaiting"
+    SeenVersion:
+      type: object
+      additionalProperties: false
+      required: [revision_id, content_sha256]
+      properties:
+        revision_id:
+          type: string
+          format: uuid
+        content_sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+          description: The hash of the content the confirmer saw, 64 lowercase hexadecimal characters (400 otherwise).
+    DietaryConfirmRequest:
+      type: object
+      additionalProperties: false
+      required: [versions]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeenVersion"
+    DietaryRecordRequest:
+      type: object
+      additionalProperties: false
+      required: [versions, confirmed_by, confirmed_via, confirmed_at]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SeenVersion"
+        confirmed_by:
+          type: string
+          format: uuid
+        confirmed_via:
+          type: string
+          description: "`phone` or `whatsapp`; anything else is a 422."
+        confirmed_at:
+          type: string
+          format: date-time
     Offer:
       type: object
       additionalProperties: false
@@ -6148,15 +5967,20 @@ components:
     ApprovedRevision:
       type: object
       additionalProperties: false
-      required: [revision_id, revision_no, content]
+      required: [revision_id, revision_no, content_sha256, content, dietary_state]
       properties:
         revision_id:
           type: string
           format: uuid
         revision_no:
           type: integer
+        content_sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
         content:
           $ref: "#/components/schemas/ItemContent"
+        dietary_state:
+          $ref: "#/components/schemas/DietaryState"
     Evidence:
       type: object
       additionalProperties: false
@@ -6177,101 +6001,6 @@ components:
           format: date-time
         note:
           type: string
-    ApprovalResult:
-      type: object
-      additionalProperties: false
-      required: [approval_id]
-      properties:
-        approval_id:
-          type: string
-          format: uuid
-    SaveAndApproveResult:
-      type: object
-      additionalProperties: false
-      required: [approval_id, revision]
-      properties:
-        approval_id:
-          type: string
-          format: uuid
-        revision:
-          $ref: "#/components/schemas/Draft"
-    RevisionSubmitRequest:
-      type: object
-      additionalProperties: false
-      required: [version]
-      properties:
-        version:
-          type: integer
-          description: The draft's current version.
-    RevisionReturnRequest:
-      type: object
-      additionalProperties: false
-      properties:
-        comment:
-          type: [string, "null"]
-    RevisionDecisionRequest:
-      type: object
-      additionalProperties: false
-      required: [content_sha256]
-      properties:
-        content_sha256:
-          type: string
-          pattern: "^[0-9a-f]{64}$"
-          description: The hash of the content the approver saw, 64 lowercase hexadecimal characters (400 otherwise).
-        evidence:
-          $ref: "#/components/schemas/Evidence"
-          description: Never accepted from an approver in the app (422 `evidence_not_allowed`).
-    RevisionRequestChangesRequest:
-      type: object
-      additionalProperties: false
-      required: [content_sha256]
-      properties:
-        content_sha256:
-          type: string
-          pattern: "^[0-9a-f]{64}$"
-        comment:
-          type: string
-          description: 1 to 1,000 characters of plain text; a missing or empty one is 422 `comment_required`.
-        evidence:
-          $ref: "#/components/schemas/Evidence"
-          description: Never accepted from a decider in the app (422 `evidence_not_allowed`).
-    RevisionOnBehalfRequest:
-      type: object
-      additionalProperties: false
-      required: [content_sha256, evidence]
-      properties:
-        content_sha256:
-          type: string
-          pattern: "^[0-9a-f]{64}$"
-        evidence:
-          $ref: "#/components/schemas/Evidence"
-    RevisionRequestChangesOnBehalfRequest:
-      type: object
-      additionalProperties: false
-      required: [content_sha256, comment, evidence]
-      properties:
-        content_sha256:
-          type: string
-          pattern: "^[0-9a-f]{64}$"
-        comment:
-          type: string
-          description: 1 to 1,000 characters of plain text.
-        evidence:
-          $ref: "#/components/schemas/Evidence"
-    RevisionExternalApprovalRequest:
-      type: object
-      additionalProperties: false
-      required: [content_sha256, approver_user_id, evidence]
-      properties:
-        content_sha256:
-          type: string
-          pattern: "^[0-9a-f]{64}$"
-        approver_user_id:
-          type: string
-          format: uuid
-          description: An active Owner or Manager of the restaurant (422 `approver_invalid` otherwise).
-        evidence:
-          $ref: "#/components/schemas/Evidence"
     ReviewRequestSummary:
       type: object
       additionalProperties: false
@@ -6350,8 +6079,8 @@ components:
           description: What a decision names.
         decision:
           type: string
-          enum: [pending, approved, changes_requested, item_archived]
-          description: "`item_archived`: the item was archived while the request was sent, so the target was set aside and is not decided."
+          enum: [pending, approved, changes_requested, item_archived, replaced]
+          description: "`item_archived`: the item was archived while the request was sent, so the target was set aside and is not decided; `replaced`: a save replaced the version."
         comment:
           type: [string, "null"]
           description: The comment of a changes-requested decision.
@@ -6703,6 +6432,8 @@ components:
             $ref: "#/components/schemas/PriceEntryRequest"
         content:
           $ref: "#/components/schemas/ItemContentRequest"
+        dietary_confirmed:
+          type: boolean
     ItemMoveRequest:
       type: object
       additionalProperties: false
@@ -6716,12 +6447,8 @@ components:
     DraftSaveRequest:
       type: object
       additionalProperties: false
-      required: [action, content]
+      required: [content]
       properties:
-        action:
-          type: string
-          enum: [save_draft, save_and_approve]
-          description: "Any other value is a 422."
         draft_id:
           type: [string, "null"]
           format: uuid
@@ -6729,9 +6456,9 @@ components:
           type: [integer, "null"]
         content:
           $ref: "#/components/schemas/ItemContentRequest"
-        evidence:
-          $ref: "#/components/schemas/Evidence"
-          description: Only for `save_and_approve` of the Platform Owner's own edit that sets or changes dietary or allergen data.
+        dietary_confirmed:
+          type: boolean
+          description: The restaurant says the diet and allergen details are right; never from the team.
 
     PriceUpdateEntry:
       type: object

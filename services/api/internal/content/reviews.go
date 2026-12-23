@@ -655,6 +655,12 @@ func DecideReview(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, by Approver
 			if _, err := Approve(ctx, tx, rid, in, now); err != nil {
 				return nil, err
 			}
+			// The restaurant saw the details and approved them in the app (D-117).
+			if !by.Internal && by.HasDietary {
+				if err := confirmApproved(ctx, tx, rid, rev, by.UserID, now); err != nil {
+					return nil, err
+				}
+			}
 			continue
 		}
 		if err := RequestChanges(ctx, tx, rid, rev, d.SHA256, by, comments[i], ev, now); err != nil {
@@ -767,6 +773,9 @@ type ApprovedContent struct {
 	RevisionID uuid.UUID
 	RevisionNo int32
 	Content    ItemContent
+	SHA256     [32]byte
+	// Confirmation says who confirmed the diet details; nil when nobody did.
+	Confirmation *Confirmation
 }
 
 // ReviewTarget is a target of a review request with what a decider needs: the
@@ -826,7 +835,8 @@ func GetReview(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID) (ReviewDetail,
 	}
 	approvedOf := make(map[uuid.UUID]*ApprovedContent, len(approved))
 	for _, a := range approved {
-		approvedOf[a.ItemID] = &ApprovedContent{RevisionID: a.ID, RevisionNo: a.RevisionNo,
+		approvedOf[a.ItemID] = &ApprovedContent{RevisionID: a.ID, RevisionNo: a.RevisionNo, SHA256: toArray(a.ContentSha256),
+			Confirmation: confirmationOf(a.DietaryConfirmedBy, a.DietaryConfirmedAt, a.DietaryConfirmedVia, a.DietaryRecordedBy),
 			Content: contentOf(storedContent{a.NameEn, a.DescriptionEn, a.DietaryClass, a.IngredientsEn, a.AllergenCodes, a.JainFriendly, a.Vegan, a.AllergenState,
 				a.PortionEn, a.OfferValidFrom, a.OfferValidTo, a.OfferEntryIds, a.OfferAmounts})}
 	}

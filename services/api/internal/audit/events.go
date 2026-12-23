@@ -664,19 +664,20 @@ var definitions = []Definition{
 		// approvals row holds it. review_request_id and seconds_since_sent are
 		// null outside a review request; evidence_method and agreed_by_user_id
 		// are null without evidence; evidence_asset_id is null until T9.
-		Name: "approval.recorded", Class: ClassAudit, Version: 1,
+		Name: "approval.recorded", Class: ClassAudit, Version: 2,
 		Schema: `{
   "type": "object",
   "additionalProperties": false,
   "required": ["approval_id", "target_type", "target_id", "target_content_sha256", "approver_user_id", "approver_capacity", "channel", "approved_at",
-               "recorded_by_user_id", "evidence_asset_id", "evidence_method", "agreed_by_user_id", "review_request_id", "seconds_since_sent"],
+               "recorded_by_user_id", "evidence_asset_id", "evidence_method", "agreed_by_user_id", "review_request_id", "seconds_since_sent",
+               "change_request_id"],
   "properties": {
     "approval_id": {"type": "string", "format": "uuid"},
     "target_type": {"enum": ["item_revision", "item_translation", "text_translation"]},
     "target_id": {"type": "string", "format": "uuid"},
     "target_content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "approver_user_id": {"type": "string", "format": "uuid"},
-    "approver_capacity": {"enum": ["restaurant_approver", "menuly_language_approver", "menuly_on_behalf", "platform_owner_own_edit"]},
+    "approver_capacity": {"enum": ["restaurant_approver", "menuly_language_approver", "menuly_on_behalf", "platform_owner_own_edit", "menuly_on_request"]},
     "channel": {"enum": ["in_app_save_and_approve", "in_app_review", "external_recorded", "internal_on_behalf"]},
     "approved_at": {"type": "string", "format": "date-time"},
     "recorded_by_user_id": {"type": ["string", "null"], "format": "uuid"},
@@ -684,7 +685,25 @@ var definitions = []Definition{
     "evidence_method": {"enum": ["whatsapp", "phone", "in_person", "email", null]},
     "agreed_by_user_id": {"type": ["string", "null"], "format": "uuid"},
     "review_request_id": {"type": ["string", "null"], "format": "uuid"},
-    "seconds_since_sent": {"type": ["integer", "null"], "minimum": 0}
+    "seconds_since_sent": {"type": ["integer", "null"], "minimum": 0},
+    "change_request_id": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: the restaurant confirmed a version's diet and allergen details (D-117);
+		// recorded_by is the team member who wrote down a confirmation given by phone or
+		// WhatsApp. The details themselves are never recorded.
+		Name: "item.dietary_confirmed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision_id", "via", "confirmed_by", "recorded_by"],
+  "properties": {
+    "revision_id": {"type": "string", "format": "uuid"},
+    "via": {"enum": ["app", "phone", "whatsapp"]},
+    "confirmed_by": {"type": "string", "format": "uuid"},
+    "recorded_by": {"type": ["string", "null"], "format": "uuid"}
   }
 }`,
 	},

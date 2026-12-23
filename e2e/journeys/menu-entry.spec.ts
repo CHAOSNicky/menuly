@@ -71,7 +71,7 @@ test("menu-entry", async ({ page }) => {
   await expectAccessible(page);
   await logout(page);
 
-  // The Owner sees both items as drafts and works on the menu.
+  // The Owner sees both items as drafts and saves one, which approves it.
   await fillLogin(page, APP_ORIGIN, USERS.otherOwner);
   await expectHome(page, "restaurant", { restaurant: "E2E Bistro" });
   await expectAccessible(page);
@@ -86,8 +86,8 @@ test("menu-entry", async ({ page }) => {
     .getByLabel(en["item.description"])
     .fill("Paneer marinated in spiced yoghurt and grilled in the tandoor.");
   await expectAccessible(page);
-  await page.getByRole("button", { name: en["item.save_draft"] }).click();
-  await expect(page.getByText(en["item.saved"])).toBeVisible();
+  await page.getByRole("button", { name: en["item.save"], exact: true }).click();
+  await expect(page.getByText(en["item.approved"])).toBeVisible();
   await page.getByRole("link", { name: en["item.back"] }).click();
 
   // Tax display: inclusive, for every price.

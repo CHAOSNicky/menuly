@@ -244,6 +244,9 @@ func catalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
 	rule := func(c authz.Capability) authz.Rule { return authz.Rule{Access: authz.Restaurant, Capability: c} }
 	structure := rule(authz.CatalogStructureManage)
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/menu", rule(authz.DashboardView), http.HandlerFunc(h.Menu))
+	dietary := rule(authz.ContentDietaryAttributesSet)
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/dietary-confirmations", dietary, http.HandlerFunc(h.WaitingDietary))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/dietary-confirmations", dietary, http.HandlerFunc(h.ConfirmDietary))
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/categories", structure, http.HandlerFunc(h.CreateCategory))
 	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/categories/order", structure, http.HandlerFunc(h.ReorderCategories))
 	rs.Handle(http.MethodPatch, "/api/restaurants/{rid}/categories/{cid}", structure, http.HandlerFunc(h.RenameCategory))
@@ -273,6 +276,9 @@ func adminCatalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
 	}
 	structure := rule(authz.RestaurantsDraftEdit)
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/menu", rule(authz.RestaurantsAccessAll), http.HandlerFunc(h.Menu))
+	dietary := rule(authz.RestaurantsDietaryAttributesSet)
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/dietary-confirmations", dietary, http.HandlerFunc(h.WaitingDietary))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/dietary-confirmations", dietary, http.HandlerFunc(h.ConfirmDietary))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/categories", structure, http.HandlerFunc(h.CreateCategory))
 	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/categories/order", structure, http.HandlerFunc(h.ReorderCategories))
 	rs.Handle(http.MethodPatch, "/api/admin/restaurants/{rid}/categories/{cid}", structure, http.HandlerFunc(h.RenameCategory))
@@ -294,15 +300,12 @@ func adminCatalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
 }
 
 // contentRoutes declares the revision workflow endpoints of the restaurant
-// dashboard (T8): the restaurant's users submit and withdraw drafts
-// (content.draft.edit) and the Owner and Managers decide (content.approve).
-// Approval never publishes (D-13).
+// dashboard: the restaurant's users withdraw drafts (content.draft.edit) and
+// the Owner and Managers decide the review requests (content.approve). A Save
+// is the item's revisions route (catalog). Approval never publishes.
 func contentRoutes(rs *authz.Routes, h *content.Handlers) {
 	rule := func(c authz.Capability) authz.Rule { return authz.Rule{Access: authz.Restaurant, Capability: c} }
-	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/submit", rule(authz.ContentDraftEdit), h.Submit())
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/withdraw", rule(authz.ContentDraftEdit), http.HandlerFunc(h.Withdraw))
-	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/approve", rule(authz.ContentApprove), http.HandlerFunc(h.Approve))
-	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/request-changes", rule(authz.ContentApprove), http.HandlerFunc(h.RequestChanges))
 	// Review requests: the Owner and Managers read the sent and closed ones and decide their targets.
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/review-requests", rule(authz.ContentApprove), http.HandlerFunc(h.ListReviews))
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/review-requests/{id}", rule(authz.ContentApprove), http.HandlerFunc(h.GetReview))
@@ -310,22 +313,14 @@ func contentRoutes(rs *authz.Routes, h *content.Handlers) {
 }
 
 // adminContentRoutes declares the revision workflow endpoints of the admin
-// dashboard: the team's draft actions, internal review (content.review),
-// approvals on the restaurant's behalf and recorded external approvals, each
-// under its own capability (doc 04 §6.1, D-101).
+// dashboard: the team withdraws drafts and builds and follows the review
+// requests (doc 04 §6.1, D-101).
 func adminContentRoutes(rs *authz.Routes, h *content.Handlers) {
 	rule := func(c authz.Capability) authz.Rule {
 		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
 	}
-	edit, review := rule(authz.RestaurantsDraftEdit), rule(authz.ContentReview)
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/submit", edit, h.Submit())
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/internal-review", edit, h.InternalReview())
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/return", review, http.HandlerFunc(h.Return))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/send", review, http.HandlerFunc(h.Send))
+	edit := rule(authz.RestaurantsDraftEdit)
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/withdraw", edit, http.HandlerFunc(h.Withdraw))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/approve-on-behalf", rule(authz.RestaurantsContentApprove), http.HandlerFunc(h.ApproveOnBehalf))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/request-changes", rule(authz.RestaurantsContentApprove), http.HandlerFunc(h.RequestChanges))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/external-approvals", rule(authz.ContentExternalApprovalRecord), http.HandlerFunc(h.ExternalApproval))
 	// Review requests: the team reads every request of the restaurant, builds, sends and
 	// cancels them (review.request.send) and decides on the restaurant's behalf.
 	read, send := rule(authz.RestaurantsAccessAll), rule(authz.ReviewRequestSend)

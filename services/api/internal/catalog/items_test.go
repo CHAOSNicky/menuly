@@ -32,9 +32,10 @@ func newItem(cid uuid.UUID, content map[string]any) map[string]any {
 }
 
 // item creates an item as c on the app route and returns its ID and draft.
-func (e *env) item(c *client, rest, cid uuid.UUID) (uuid.UUID, map[string]any) {
+func (e *env) item(rest, cid uuid.UUID) (uuid.UUID, map[string]any) {
 	e.t.Helper()
-	rec := e.send(c, http.MethodPost, appPath(rest, "/items"), newItem(cid, dosa()))
+	// The team prepares it during onboarding, so it has an open draft.
+	rec := e.send(e.internalUser("menuly_admin"), http.MethodPost, adminPath(rest, "/items"), newItem(cid, dosa()))
 	expect(e.t, "create item", rec, http.StatusCreated, "")
 	body := decode(e.t, rec)
 	return idOf(e.t, body), body["draft"].(map[string]any)
@@ -86,24 +87,24 @@ func TestCreateItem(t *testing.T) {
 	body := decode(t, rec)
 	iid := idOf(t, body)
 	prices := body["prices"].([]any)
-	draft := body["draft"].(map[string]any)
-	if body["category_id"] != cid.String() || body["price_mode"] != "listed" || body["availability"] != "available" ||
+	approved := body["approved"].(map[string]any)
+	if body["draft"] != nil || body["category_id"] != cid.String() || body["price_mode"] != "listed" || body["availability"] != "available" ||
 		body["visibility"] != "visible" || body["version"] != float64(1) || len(prices) != 2 ||
 		prices[0].(map[string]any)["label_code"] != "half" || prices[1].(map[string]any)["label_custom"] != "Family pack" ||
-		draft["revision_no"] != float64(1) || draft["version"] != float64(1) {
+		approved["revision_no"] != float64(1) || body["name"] != "Masala Dosa" {
 		t.Errorf("created %v", body)
 	}
-	dc := draft["content"].(map[string]any)
+	dc := approved["content"].(map[string]any)
 	if dc["name_en"] != "Masala Dosa" || !slices.Equal(toStrings(dc["allergen_codes"]), []string{"gluten_cereals", "milk"}) ||
 		dc["allergen_state"] != "contains" || dc["dietary_class"] != "veg" || dc["portion_en"] != nil {
-		t.Errorf("draft content %v", dc)
+		t.Errorf("approved content %v", dc)
 	}
 
 	revs := e.revisions(iid)
 	want := content.Hash(content.ItemContent{NameEN: "Masala Dosa", DescriptionEN: "Crisp rice crêpe with a potato filling.",
 		IngredientsEN: []string{"rice", "urad dal", "potato"}, DietaryClass: "veg", AllergenState: "contains",
 		AllergenCodes: []string{"gluten_cereals", "milk"}})
-	if len(revs) != 1 || revs[0].No != 1 || revs[0].State != "draft" || revs[0].Version != 1 || revs[0].BasedOn != nil ||
+	if len(revs) != 1 || revs[0].No != 1 || revs[0].State != "approved" || revs[0].Version != 1 || revs[0].BasedOn != nil ||
 		!slices.Equal(revs[0].Hash, want[:]) {
 		t.Fatalf("revisions %+v", revs)
 	}
@@ -182,6 +183,7 @@ func TestCreateItemNeedsBothCapabilities(t *testing.T) {
 		"item create only": {"dashboard.view", "catalog.item.create"},
 		"draft edit only":  {"dashboard.view", "content.draft.edit"},
 		"neither":          {"dashboard.view", "catalog.structure.manage"},
+		"no approve":       {"dashboard.view", "catalog.item.create", "content.draft.edit"},
 	} {
 		c := e.restaurantUserWith(restA, caps...)
 		expect(t, name, e.send(c, http.MethodPost, appPath(restA, "/items"), newItem(cid, dosa())), http.StatusForbidden, "forbidden_capability")
@@ -189,12 +191,12 @@ func TestCreateItemNeedsBothCapabilities(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM menu_items WHERE restaurant_id = $1`, restA); n != 0 {
 		t.Errorf("%d items written", n)
 	}
-	both := e.restaurantUserWith(restA, "dashboard.view", "catalog.item.create", "content.draft.edit")
+	both := e.restaurantUserWith(restA, "dashboard.view", "catalog.item.create", "content.draft.edit", "content.approve")
 	expect(t, "both", e.send(both, http.MethodPost, appPath(restA, "/items"), newItem(cid, dosa())), http.StatusCreated, "")
 }
 
 func saveBody(draft map[string]any, content map[string]any) map[string]any {
-	b := map[string]any{"action": "save_draft", "content": content}
+	b := map[string]any{"content": content}
 	if draft != nil {
 		b["draft_id"] = draft["revision_id"]
 		b["version"] = draft["version"]
@@ -206,15 +208,15 @@ func TestSaveDraftInPlaceAndNew(t *testing.T) {
 	e := newEnv(t)
 	menu := e.seedMenu(restA)
 	cid := e.seedCategory(restA, menu, "Breakfast", 1)
-	owner := e.restaurantUser(restA, "owner")
-	iid, draft := e.item(owner, restA, cid)
-	path := appPath(restA, "/items/"+iid.String()+"/revisions")
+	team := e.internalUser("menuly_admin")
+	iid, draft := e.item(restA, cid)
+	path := adminPath(restA, "/items/"+iid.String()+"/revisions")
 
 	changed := dosa()
 	changed["description_en"] = "Crisp rice crêpe."
 	changed["ingredients_en"] = []string{"rice", "urad dal"}
 	changed["allergen_codes"] = []string{"milk"}
-	rec := e.send(owner, http.MethodPost, path, saveBody(draft, changed))
+	rec := e.send(team, http.MethodPost, path, saveBody(draft, changed))
 	expect(t, "save in place", rec, http.StatusOK, "")
 	saved := decode(t, rec)
 	if saved["revision_id"] != draft["revision_id"] || saved["version"] != float64(2) || saved["revision_no"] != float64(1) {
@@ -237,7 +239,7 @@ func TestSaveDraftInPlaceAndNew(t *testing.T) {
 	}
 
 	// The same content again changes nothing: no new version, no event.
-	rec = e.send(owner, http.MethodPost, path, saveBody(saved, changed))
+	rec = e.send(team, http.MethodPost, path, saveBody(saved, changed))
 	expect(t, "same content", rec, http.StatusOK, "")
 	if decode(t, rec)["version"] != float64(2) || len(e.events("revision.saved", restA)) != 1 {
 		t.Errorf("a save without a change answered %s", rec.Body.String())
@@ -246,7 +248,7 @@ func TestSaveDraftInPlaceAndNew(t *testing.T) {
 	// With no open draft a save makes a new revision.
 	e.exec(`UPDATE menu_item_revisions SET state = 'discarded' WHERE item_id = $1`, iid)
 	changed["name_en"] = "Plain Dosa"
-	rec = e.send(owner, http.MethodPost, path, saveBody(nil, changed))
+	rec = e.send(team, http.MethodPost, path, saveBody(nil, changed))
 	expect(t, "new revision", rec, http.StatusOK, "")
 	fresh := decode(t, rec)
 	if fresh["revision_no"] != float64(2) || fresh["version"] != float64(1) || fresh["revision_id"] == draft["revision_id"] {
@@ -262,7 +264,7 @@ func TestSaveDraftInPlaceAndNew(t *testing.T) {
 	}
 	// A save that breaks a rule names the field and writes nothing.
 	changed["name_en"] = ""
-	rec = e.send(owner, http.MethodPost, path, saveBody(fresh, changed))
+	rec = e.send(team, http.MethodPost, path, saveBody(fresh, changed))
 	expect(t, "invalid", rec, http.StatusUnprocessableEntity, "validation")
 	if fieldErrors(t, rec)["name_en"] != "name_required" {
 		t.Errorf("errors %v", fieldErrors(t, rec))
@@ -279,21 +281,21 @@ func TestStaleDraftSaveConflicts(t *testing.T) {
 	e := newEnv(t)
 	menu := e.seedMenu(restA)
 	cid := e.seedCategory(restA, menu, "Breakfast", 1)
-	owner := e.restaurantUser(restA, "owner")
-	iid, draft := e.item(owner, restA, cid)
-	other, otherDraft := e.item(owner, restA, cid)
-	path := appPath(restA, "/items/"+iid.String()+"/revisions")
+	team := e.internalUser("menuly_admin")
+	iid, draft := e.item(restA, cid)
+	other, otherDraft := e.item(restA, cid)
+	path := adminPath(restA, "/items/"+iid.String()+"/revisions")
 
 	first := dosa()
 	first["portion_en"] = "2 pieces"
-	expect(t, "first editor", e.send(owner, http.MethodPost, path, saveBody(draft, first)), http.StatusOK, "")
+	expect(t, "first editor", e.send(team, http.MethodPost, path, saveBody(draft, first)), http.StatusOK, "")
 
 	second := dosa()
 	second["portion_en"] = "3 pieces"
-	expect(t, "stale version", e.send(owner, http.MethodPost, path, saveBody(draft, second)), http.StatusConflict, "version_conflict")
+	expect(t, "stale version", e.send(team, http.MethodPost, path, saveBody(draft, second)), http.StatusConflict, "version_conflict")
 	wrong := map[string]any{"revision_id": otherDraft["revision_id"], "version": 2}
-	expect(t, "another item's draft", e.send(owner, http.MethodPost, path, saveBody(wrong, second)), http.StatusConflict, "version_conflict")
-	expect(t, "no draft ID while a draft is open", e.send(owner, http.MethodPost, path, saveBody(nil, second)), http.StatusConflict, "version_conflict")
+	expect(t, "another item's draft", e.send(team, http.MethodPost, path, saveBody(wrong, second)), http.StatusConflict, "version_conflict")
+	expect(t, "no draft ID while a draft is open", e.send(team, http.MethodPost, path, saveBody(nil, second)), http.StatusConflict, "version_conflict")
 	if got := e.revisions(iid)[0]; got.Version != 2 || len(e.revisions(iid)) != 1 {
 		t.Errorf("draft after refused saves %+v", got)
 	}
@@ -305,7 +307,7 @@ func TestStaleDraftSaveConflicts(t *testing.T) {
 	}
 	// A draft ID with no open draft is stale too.
 	e.exec(`UPDATE menu_item_revisions SET state = 'discarded' WHERE item_id = $1`, iid)
-	expect(t, "draft ID without an open draft", e.send(owner, http.MethodPost, path, saveBody(draft, second)), http.StatusConflict, "version_conflict")
+	expect(t, "draft ID without an open draft", e.send(team, http.MethodPost, path, saveBody(draft, second)), http.StatusConflict, "version_conflict")
 }
 
 func TestDraftRecordsEveryEditor(t *testing.T) {
@@ -314,7 +316,8 @@ func TestDraftRecordsEveryEditor(t *testing.T) {
 	cid := e.seedCategory(restA, menu, "Breakfast", 1)
 	owner := e.restaurantUser(restA, "owner")
 	admin := e.internalUser("menuly_admin")
-	iid, draft := e.item(owner, restA, cid)
+	second := e.internalUser("menuly_admin")
+	iid, draft := e.teamItem(second, cid, dosa())
 	path := func(group string) string {
 		if group == "admin" {
 			return adminPath(restA, "/items/"+iid.String()+"/revisions")
@@ -331,11 +334,11 @@ func TestDraftRecordsEveryEditor(t *testing.T) {
 	expect(t, "owner save", rec, http.StatusOK, "")
 
 	revs := e.revisions(iid)
-	if len(revs) != 1 || len(revs[0].Editors) != 2 || revs[0].Editors[0] != owner.user || revs[0].Editors[1] != admin.user {
-		t.Fatalf("editors %+v, want the Owner then the admin once each", revs)
+	if len(revs) != 1 || !slices.Equal(revs[0].Editors, []uuid.UUID{second.user, admin.user, owner.user}) {
+		t.Fatalf("editors %+v, want each of the three once, in order", revs)
 	}
 	prov := revs[0].Provenance
-	if prov["name_en"] != "restaurant_provided" || prov["description_en"] != "team_entered" || prov["portion_en"] != "restaurant_provided" {
+	if prov["name_en"] != "team_entered" || prov["description_en"] != "team_entered" || prov["portion_en"] != "restaurant_provided" {
 		t.Errorf("provenance %v", prov)
 	}
 }
@@ -344,8 +347,8 @@ func TestConcurrentFirstDraftSaves(t *testing.T) {
 	e := newEnv(t)
 	menu := e.seedMenu(restA)
 	cid := e.seedCategory(restA, menu, "Breakfast", 1)
-	owner := e.restaurantUser(restA, "owner")
-	iid, _ := e.item(owner, restA, cid)
+	team := e.internalUser("menuly_admin")
+	iid, _ := e.item(restA, cid)
 	e.exec(`UPDATE menu_item_revisions SET state = 'discarded' WHERE item_id = $1`, iid)
 
 	var wg sync.WaitGroup
@@ -356,7 +359,7 @@ func TestConcurrentFirstDraftSaves(t *testing.T) {
 			defer wg.Done()
 			c := dosa()
 			c["portion_en"] = fmt.Sprintf("%d pieces", i+1)
-			statuses[i] = e.send(owner, http.MethodPost, appPath(restA, "/items/"+iid.String()+"/revisions"), saveBody(nil, c)).Code
+			statuses[i] = e.send(team, http.MethodPost, adminPath(restA, "/items/"+iid.String()+"/revisions"), saveBody(nil, c)).Code
 		}()
 	}
 	wg.Wait()
@@ -387,8 +390,8 @@ func TestMoveToForeignCategoryRefused(t *testing.T) {
 	foreignItem := e.seedItem(restB, foreign, 1, 5000)
 	owner := e.restaurantUser(restA, "owner")
 	admin := e.internalUser("menuly_admin")
-	iid, _ := e.item(owner, restA, from)
-	e.item(owner, restA, to)
+	iid, _ := e.item(restA, from)
+	e.item(restA, to)
 
 	for name, tc := range map[string]struct {
 		c    *client
@@ -441,10 +444,10 @@ func TestReorderItemsNeedsExactSet(t *testing.T) {
 	foreignCategory := e.seedCategory(restB, menuB, "Foreign", 1)
 	foreign := e.seedItem(restB, foreignCategory, 1, 5000)
 	owner := e.restaurantUser(restA, "owner")
-	a, _ := e.item(owner, restA, cid)
-	b, _ := e.item(owner, restA, cid)
-	c, _ := e.item(owner, restA, cid)
-	elsewhere, _ := e.item(owner, restA, other)
+	a, _ := e.item(restA, cid)
+	b, _ := e.item(restA, cid)
+	c, _ := e.item(restA, cid)
+	elsewhere, _ := e.item(restA, other)
 	path := appPath(restA, "/categories/"+cid.String()+"/items/order")
 
 	for name, ids := range map[string][]uuid.UUID{
@@ -589,7 +592,7 @@ func TestArchivedItemLeavesMenuRead(t *testing.T) {
 	menu := e.seedMenu(restA)
 	cid := e.seedCategory(restA, menu, "Breakfast", 1)
 	owner := e.restaurantUser(restA, "owner")
-	iid, _ := e.item(owner, restA, cid)
+	iid, _ := e.item(restA, cid)
 	path := appPath(restA, "/items/"+iid.String()+"/archive")
 
 	expect(t, "stale", e.send(owner, http.MethodPost, path, map[string]any{"version": 4}), http.StatusConflict, "version_conflict")
@@ -617,8 +620,7 @@ func TestStaffCannotEditGovernedContent(t *testing.T) {
 	menu := e.seedMenu(restA)
 	cid := e.seedCategory(restA, menu, "Breakfast", 1)
 	other := e.seedCategory(restA, menu, "Mains", 2)
-	owner := e.restaurantUser(restA, "owner")
-	iid, draft := e.item(owner, restA, cid)
+	iid, draft := e.item(restA, cid)
 	staff := e.restaurantUser(restA, "staff")
 	support := e.internalUser("support")
 
@@ -730,7 +732,7 @@ func TestMenuReadCarriesDraftsOnlyForDraftEditors(t *testing.T) {
 	menu := e.seedMenu(restA)
 	cid := e.seedCategory(restA, menu, "Breakfast", 1)
 	owner := e.restaurantUser(restA, "owner")
-	iid := idOf(t, decode(t, e.send(owner, http.MethodPost, appPath(restA, "/items"), newItem(cid, dosa()))))
+	iid, _ := e.item(restA, cid) // the team's draft
 
 	draftOf := func(name string, c *client, path string) any {
 		t.Helper()
@@ -776,7 +778,7 @@ func TestArchiveSetsAsideReviewTargets(t *testing.T) {
 	menu := e.seedMenu(restA)
 	cid := e.seedCategory(restA, menu, "Breakfast", 1)
 	owner := e.restaurantUser(restA, "owner")
-	iid, draft := e.item(owner, restA, cid)
+	iid, draft := e.item(restA, cid)
 	rev := uuid.MustParse(draft["revision_id"].(string))
 	e.exec(`UPDATE menu_item_revisions SET state = 'awaiting_approval', submitted_at = now() WHERE id = $1`, rev)
 	sent, draftReq := uuid.New(), uuid.New()

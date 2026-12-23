@@ -9,6 +9,8 @@ export const base = `/api/restaurants/${rid}`;
 export const OWNER_CAPS = [
   "dashboard.view",
   "content.draft.edit",
+  "content.approve",
+  "content.dietary_attributes.set",
   "catalog.structure.manage",
   "catalog.item.create",
   "catalog.visibility.update",
@@ -169,18 +171,5 @@ export function setDraft(
   const { content, ...rest } = patch;
   Object.assign(found.draft, rest);
   Object.assign(found.draft.content, content ?? {});
-  return m;
-}
-
-// An item's approved revision (the content of its draft unless given).
-export function setApproved(m: FixtureMenu, iid: string, content: Record<string, unknown>) {
-  const found = findItem(m, iid);
-  Object.assign(found, {
-    approved: {
-      revision_id: id(800),
-      revision_no: 1,
-      content: { ...found.draft?.content, ...content },
-    },
-  });
   return m;
 }

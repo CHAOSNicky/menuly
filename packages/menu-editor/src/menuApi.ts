@@ -15,7 +15,6 @@ export type DietaryClass = NonNullable<ItemContent["dietary_class"]>;
 export type AllergenState = ItemContent["allergen_state"];
 export type Offer = components["schemas"]["Offer"];
 export type Draft = components["schemas"]["Draft"];
-export type Evidence = components["schemas"]["Evidence"];
 export type MenuApiKind = "restaurant" | "admin";
 export type MenuSettingsValue = components["schemas"]["MenuSettings"];
 export type TaxDisplay = MenuSettingsValue["tax_display"];
@@ -121,7 +120,7 @@ export function menuApi(client: ApiClient, api: MenuApiKind, rid: string) {
           ? await client.POST("/api/admin/restaurants/{rid}/items", { params: { path }, body })
           : await client.POST("/api/restaurants/{rid}/items", { params: { path }, body }),
       ),
-    saveDraft: async (iid: string, body: components["schemas"]["DraftSaveRequest"]) => {
+    save: async (iid: string, body: components["schemas"]["DraftSaveRequest"]) => {
       const params = { path: { rid, iid } };
       return outcome(
         admin
@@ -208,29 +207,6 @@ export function menuApi(client: ApiClient, api: MenuApiKind, rid: string) {
             }),
       );
     },
-    // The restaurant's people, to name who agreed (the Menuly team only).
-    listMembers: async () =>
-      outcome(await client.GET("/api/admin/restaurants/{rid}/members", { params: { path } })),
-    submitRevision: async (rev: string, version: number) => {
-      const params = { path: { rid, rev } };
-      const body = { version };
-      return outcome(
-        admin
-          ? await client.POST("/api/admin/restaurants/{rid}/revisions/{rev}/submit", {
-              params,
-              body,
-            })
-          : await client.POST("/api/restaurants/{rid}/revisions/{rev}/submit", { params, body }),
-      );
-    },
-    // The Menuly team: a draft goes to internal review.
-    internalReview: async (rev: string, version: number) =>
-      outcome(
-        await client.POST("/api/admin/restaurants/{rid}/revisions/{rev}/internal-review", {
-          params: { path: { rid, rev } },
-          body: { version },
-        }),
-      ),
     withdrawRevision: async (rev: string) => {
       const params = { path: { rid, rev } };
       return outcome(
@@ -239,66 +215,6 @@ export function menuApi(client: ApiClient, api: MenuApiKind, rid: string) {
           : await client.POST("/api/restaurants/{rid}/revisions/{rev}/withdraw", { params }),
       );
     },
-    // The Owner or a Manager, in the app.
-    approveRevision: async (rev: string, contentSha256: string) =>
-      outcome(
-        await client.POST("/api/restaurants/{rid}/revisions/{rev}/approve", {
-          params: { path: { rid, rev } },
-          body: { content_sha256: contentSha256 },
-        }),
-      ),
-    requestChanges: async (rev: string, contentSha256: string, comment: string) =>
-      outcome(
-        await client.POST("/api/restaurants/{rid}/revisions/{rev}/request-changes", {
-          params: { path: { rid, rev } },
-          body: { content_sha256: contentSha256, comment },
-        }),
-      ),
-    // The Menuly team.
-    approveOnBehalf: async (rev: string, contentSha256: string, evidence: Evidence) =>
-      outcome(
-        await client.POST("/api/admin/restaurants/{rid}/revisions/{rev}/approve-on-behalf", {
-          params: { path: { rid, rev } },
-          body: { content_sha256: contentSha256, evidence },
-        }),
-      ),
-    requestChangesOnBehalf: async (
-      rev: string,
-      contentSha256: string,
-      comment: string,
-      evidence: Evidence,
-    ) =>
-      outcome(
-        await client.POST("/api/admin/restaurants/{rid}/revisions/{rev}/request-changes", {
-          params: { path: { rid, rev } },
-          body: { content_sha256: contentSha256, comment, evidence },
-        }),
-      ),
-    externalApproval: async (
-      rev: string,
-      contentSha256: string,
-      approverUserId: string,
-      evidence: Evidence,
-    ) =>
-      outcome(
-        await client.POST("/api/admin/restaurants/{rid}/revisions/{rev}/external-approvals", {
-          params: { path: { rid, rev } },
-          body: { content_sha256: contentSha256, approver_user_id: approverUserId, evidence },
-        }),
-      ),
-    sendRevision: async (rev: string) =>
-      outcome(
-        await client.POST("/api/admin/restaurants/{rid}/revisions/{rev}/send", {
-          params: { path: { rid, rev } },
-        }),
-      ),
-    returnRevision: async (rev: string, comment: string | null) =>
-      outcome(
-        await client.POST("/api/admin/restaurants/{rid}/revisions/{rev}/return", {
-          params: { path: { rid, rev } },
-          body: { comment },
-        }),
-      ),
     putPrices: async (iid: string, body: PriceUpdateRequest) => {
       const params = { path: { rid, iid } };
       return outcome(

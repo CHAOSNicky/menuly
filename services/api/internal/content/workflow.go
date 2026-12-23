@@ -36,6 +36,9 @@ const (
 	CapacityRestaurantApprover = "restaurant_approver"
 	CapacityOnBehalf           = "menuly_on_behalf"
 	CapacityOwnEdit            = "platform_owner_own_edit"
+	// CapacityOnRequest is a team member's save after onboarding, made on the
+	// restaurant's recorded request (D-144).
+	CapacityOnRequest = "menuly_on_request"
 )
 
 // Channels of an approval.
@@ -89,6 +92,10 @@ type ApproveInput struct {
 	RecordedBy   *uuid.UUID
 	Evidence     *Evidence
 	ReviewTarget *uuid.UUID
+	// ChangeRequest is the recorded request of an approval on request.
+	ChangeRequest *uuid.UUID
+	// Event, when set, receives the ID of the approval.recorded event.
+	Event *uuid.UUID
 }
 
 // revision is a stored revision as the workflow reads it.
@@ -559,6 +566,11 @@ func Approve(ctx context.Context, tx pgx.Tx, rid uuid.UUID, in ApproveInput, now
 		}
 		evidence, approvedAt = &out, out.AgreedAt
 
+	case in.Capacity == CapacityOnRequest:
+		if jainVeganChanged && !in.Approver.HasDietary {
+			return uuid.Nil, errDietaryCapability
+		}
+
 	case in.Capacity == CapacityOnBehalf:
 		if slices.Contains(rev.Editors, in.Approver.UserID) {
 			return uuid.Nil, errOwnEdit
@@ -618,7 +630,7 @@ func Approve(ctx context.Context, tx pgx.Tx, rid uuid.UUID, in ApproveInput, now
 	id := ids.New()
 	p := store.InsertApprovalParams{ID: id, RestaurantID: rid, TargetID: rev.ID, TargetContentSha256: rev.SHA256[:], ApproverUserID: in.Approver.UserID,
 		ApproverCapacity: in.Capacity, ApprovedAt: pgtype.Timestamptz{Time: approvedAt, Valid: true}, Channel: in.Channel,
-		RecordedAt: pgtype.Timestamptz{Time: now, Valid: true}}
+		RecordedAt: pgtype.Timestamptz{Time: now, Valid: true}, ChangeRequestID: nullID(in.ChangeRequest)}
 	if in.RecordedBy != nil {
 		p.RecordedByUserID = uuid.NullUUID{UUID: *in.RecordedBy, Valid: true}
 	}
@@ -654,16 +666,24 @@ func Approve(ctx context.Context, tx pgx.Tx, rid uuid.UUID, in ApproveInput, now
 		return uuid.Nil, err
 	}
 	requestID, seconds := sent.payload(now)
-	var recorder any
+	var recorder, changeRequest any
 	if in.RecordedBy != nil {
 		recorder = in.RecordedBy.String()
 	}
-	if _, err := audit.Record(ctx, tx, audit.Event{Name: "approval.recorded", RestaurantID: rid, TargetType: "revision", TargetID: rev.ID, Payload: map[string]any{
+	if in.ChangeRequest != nil {
+		changeRequest = in.ChangeRequest.String()
+	}
+	event, err := audit.Record(ctx, tx, audit.Event{Name: "approval.recorded", RestaurantID: rid, TargetType: "revision", TargetID: rev.ID, Payload: map[string]any{
 		"approval_id": id.String(), "target_type": "item_revision", "target_id": rev.ID.String(), "target_content_sha256": fmt.Sprintf("%x", rev.SHA256),
 		"approver_user_id": in.Approver.UserID.String(), "approver_capacity": in.Capacity, "channel": in.Channel,
 		"approved_at": approvedAt.UTC().Format(time.RFC3339), "recorded_by_user_id": recorder, "evidence_asset_id": nil,
-		"evidence_method": method, "agreed_by_user_id": agreedBy, "review_request_id": requestID, "seconds_since_sent": seconds}}); err != nil {
+		"evidence_method": method, "agreed_by_user_id": agreedBy, "review_request_id": requestID, "seconds_since_sent": seconds,
+		"change_request_id": changeRequest}})
+	if err != nil {
 		return uuid.Nil, err
+	}
+	if in.Event != nil {
+		*in.Event = event
 	}
 	return id, nil
 }
@@ -680,6 +700,8 @@ func checkPairing(in ApproveInput) error {
 		ok = in.Channel == ChannelOnBehalf && in.Approver.Internal
 	case CapacityOwnEdit:
 		ok = in.Channel == ChannelSaveAndApprove && in.Approver.Internal
+	case CapacityOnRequest:
+		ok = in.Channel == ChannelSaveAndApprove && in.Approver.Internal && in.ChangeRequest != nil
 	}
 	if !ok {
 		return fmt.Errorf("content: capacity %q with channel %q (internal approver %t) is not an approval", in.Capacity, in.Channel, in.Approver.Internal)

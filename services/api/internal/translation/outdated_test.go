@@ -144,8 +144,8 @@ func (f *migFx) newDraft(rid, item uuid.UUID, c content.ItemContent) content.Dra
 
 func (f *migFx) saveAndApprove(rid, item uuid.UUID, c content.ItemContent) {
 	f.t.Helper()
-	_, _, err := f.catalogSvc().SaveAndApprove(f.ownerCtx(), rid, item, catalog.Actor{UserID: f.owner}, catalog.DraftInput{Content: c},
-		catalog.Approval{Capacity: content.CapacityRestaurantApprover, HasDietary: true})
+	_, err := f.catalogSvc().SaveItem(f.ownerCtx(), rid, item, catalog.Actor{UserID: f.owner},
+		catalog.DraftInput{Content: c, Confirmation: catalog.Confirmation{MayConfirm: true}})
 	if err != nil {
 		f.t.Fatalf("save and approve: %v", err)
 	}

@@ -449,7 +449,7 @@ export function ReviewScreen({
                   {/* The archived text is a sentence: it wraps, so it is no pill. */}
                   <p
                     className={
-                      target.decision === "item_archived" || target.decision === "source_changed"
+                      ["item_archived", "source_changed", "replaced"].includes(target.decision)
                         ? undefined
                         : "menu-badge"
                     }

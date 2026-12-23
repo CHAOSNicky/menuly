@@ -645,7 +645,7 @@ CREATE TABLE review_targets (
   target_type       text NOT NULL CHECK (target_type IN ('item_revision','photo_version','branding_revision','item_translation','text_translation')),
   target_id         uuid NOT NULL,
   target_content_sha256 bytea NOT NULL CHECK (octet_length(target_content_sha256) = 32),   -- exact version under review
-  decision          text NOT NULL DEFAULT 'pending' CHECK (decision IN ('pending','approved','changes_requested','item_archived','source_changed')),  -- the last two: set aside, the item archived or its English changed
+  decision          text NOT NULL DEFAULT 'pending' CHECK (decision IN ('pending','approved','changes_requested','item_archived','source_changed','replaced')),  -- the last three: set aside, the item archived, its English changed or a save replaced the version
   approval_id       uuid,                        -- set when approved
   comment           text CHECK (char_length(comment) <= 1000),
   decided_at        timestamptz,

@@ -15,7 +15,7 @@ export const item = {
   "item.jain": "Jain-friendly",
   "item.vegan": "Vegan",
   "item.dietary_hint": "Jain-friendly and Vegan are only for vegetarian items.",
-  "item.save_draft": "Save as Draft",
+  "item.save": "Save",
   "item.create": "Create item",
   "item.saved": "Draft saved.",
   "item.created": "Item created.",

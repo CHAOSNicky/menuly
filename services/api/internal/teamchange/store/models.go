@@ -148,31 +148,35 @@ type MenuItemPriceEntry struct {
 }
 
 type MenuItemRevision struct {
-	ID                uuid.UUID
-	RestaurantID      uuid.UUID
-	ItemID            uuid.UUID
-	RevisionNo        int32
-	BasedOnRevisionID uuid.NullUUID
-	NameEn            string
-	DescriptionEn     pgtype.Text
-	IngredientsEn     []string
-	DietaryClass      pgtype.Text
-	JainFriendly      bool
-	Vegan             bool
-	AllergenState     string
-	AllergenCodes     []string
-	OfferValidFrom    pgtype.Timestamptz
-	OfferValidTo      pgtype.Timestamptz
-	PortionEn         pgtype.Text
-	Provenance        []byte
-	ContentSha256     []byte
-	State             string
-	CreatedBy         uuid.UUID
-	Editors           []uuid.UUID
-	Version           int32
-	SubmittedAt       pgtype.Timestamptz
-	CreatedAt         pgtype.Timestamptz
-	ReviewComment     pgtype.Text
+	ID                  uuid.UUID
+	RestaurantID        uuid.UUID
+	ItemID              uuid.UUID
+	RevisionNo          int32
+	BasedOnRevisionID   uuid.NullUUID
+	NameEn              string
+	DescriptionEn       pgtype.Text
+	IngredientsEn       []string
+	DietaryClass        pgtype.Text
+	JainFriendly        bool
+	Vegan               bool
+	AllergenState       string
+	AllergenCodes       []string
+	OfferValidFrom      pgtype.Timestamptz
+	OfferValidTo        pgtype.Timestamptz
+	PortionEn           pgtype.Text
+	Provenance          []byte
+	ContentSha256       []byte
+	State               string
+	CreatedBy           uuid.UUID
+	Editors             []uuid.UUID
+	Version             int32
+	SubmittedAt         pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	ReviewComment       pgtype.Text
+	DietaryConfirmedBy  uuid.NullUUID
+	DietaryConfirmedAt  pgtype.Timestamptz
+	DietaryConfirmedVia pgtype.Text
+	DietaryRecordedBy   uuid.NullUUID
 }
 
 type MenuItemRevisionOffer struct {

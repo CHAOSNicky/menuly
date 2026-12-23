@@ -118,7 +118,13 @@ describe("revision diff", () => {
 describe("review screen", () => {
   it("shows only the changed fields of an edited item, against what is approved", async () => {
     const t = target(1, {
-      approved: { revision_id: id(1), revision_no: 1, content: content() },
+      approved: {
+        revision_id: id(1),
+        revision_no: 1,
+        content_sha256: "a".repeat(64),
+        content: content(),
+        dietary_state: "none",
+      },
       content: content({ description_en: "Crisp and thin" }),
       changed_fields: ["description_en"],
     });
@@ -208,6 +214,21 @@ describe("review screen", () => {
         { target_id: id(602), decision: "approved", content_sha256: hash(2) },
       ],
     });
+  });
+
+  it("a version replaced by a save says so and takes no decision", async () => {
+    const replaced = target(3, {
+      decision: "replaced",
+      decided_at: "2026-12-20T05:00:00Z",
+      content: content({ name_en: "Plain Dosa" }),
+    });
+    renderReview({ [GET]: { body: request([target(1), replaced]) } });
+    expect(
+      await screen.findByText(
+        "Replaced: a newer version of this item was saved, so it needs no decision.",
+      ),
+    ).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Approve: Plain Dosa" })).toBeNull();
   });
 
   it("request changes needs a comment", async () => {

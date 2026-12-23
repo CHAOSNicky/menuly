@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -76,9 +77,11 @@ type reviewTargetJSON struct {
 }
 
 type approvedContentJSON struct {
-	RevisionID uuid.UUID       `json:"revision_id"`
-	RevisionNo int32           `json:"revision_no"`
-	Content    ItemContentJSON `json:"content"`
+	RevisionID    uuid.UUID       `json:"revision_id"`
+	RevisionNo    int32           `json:"revision_no"`
+	ContentSHA256 string          `json:"content_sha256"`
+	Content       ItemContentJSON `json:"content"`
+	DietaryState  string          `json:"dietary_state"`
 }
 
 type priceEntryJSON struct {
@@ -119,7 +122,8 @@ func detailJSON(d ReviewDetail, internal bool) reviewDetailJSON {
 			RevisionNo: t.RevisionNo, RevisionState: t.RevisionState, ContentSHA256: hex.EncodeToString(t.SHA256[:]), Content: ToItemContentJSON(t.Content),
 			ChangedFields: nonNil(t.ChangedFields)}
 		if t.Approved != nil {
-			j.Approved = &approvedContentJSON{t.Approved.RevisionID, t.Approved.RevisionNo, ToItemContentJSON(t.Approved.Content)}
+			j.Approved = &approvedContentJSON{t.Approved.RevisionID, t.Approved.RevisionNo, fmt.Sprintf("%x", t.Approved.SHA256),
+				ToItemContentJSON(t.Approved.Content), DietaryState(t.Approved.Content, t.Approved.Confirmation)}
 		}
 		for _, p := range t.Prices {
 			j.Prices = append(j.Prices, priceEntryJSON(p))

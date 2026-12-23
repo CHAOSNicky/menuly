@@ -57,6 +57,7 @@ type Draft struct {
 	Provenance    map[string]string
 	Editors       []uuid.UUID
 	SHA256        [32]byte
+	Confirmation  *Confirmation // who confirmed the diet details; nil when nobody did
 	// EventID is the audit event of the save that made or changed this draft;
 	// zero when it was read, or the save changed nothing.
 	EventID uuid.UUID
@@ -233,16 +234,17 @@ func insertRevision(ctx context.Context, tx pgx.Tx, rid, item, createdBy uuid.UU
 }
 
 // ReviseDraft is the save on an item whose open revision from is
-// changes_requested (design note 5). The submitted revision stays as it was:
+// changes_requested (design note 5), or waits for approval and is replaced by
+// this save. The submitted revision stays as it was:
 // ReviseDraft discards it and makes the item's next revision, a draft with the
 // content c (which has passed Validate), based on from. The new draft's
 // editors are those of from plus the editor, so neither the author of the
 // rejected content nor a later editor can approve the new one on behalf or as
 // an own edit. A field that c did not change keeps its provenance. The caller
-// holds the item row lock; a revision that is not changes_requested any more
-// is ErrStale.
+// holds the item row lock; a revision that is not in from.State any more is
+// ErrStale.
 func ReviseDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, e Editor, from Draft, c ItemContent, now time.Time) (Draft, error) {
-	if err := moveRevision(ctx, tx, rid, from.ID, StateChangesRequested, StateDiscarded); errors.Is(err, errRevisionState) {
+	if err := moveRevision(ctx, tx, rid, from.ID, from.State, StateDiscarded); errors.Is(err, errRevisionState) {
 		return Draft{}, ErrStale
 	} else if err != nil {
 		return Draft{}, err
@@ -286,6 +288,7 @@ func OpenDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID) (*Draft, err
 	}
 	return &Draft{ID: row.ID, RevisionNo: row.RevisionNo, Version: row.Version, State: row.State, ReviewComment: row.ReviewComment.String,
 		Provenance: prov, Editors: row.Editors, SHA256: toArray(row.ContentSha256),
+		Confirmation: confirmationOf(row.DietaryConfirmedBy, row.DietaryConfirmedAt, row.DietaryConfirmedVia, row.DietaryRecordedBy),
 		Content: contentOf(storedContent{row.NameEn, row.DescriptionEn, row.DietaryClass, row.IngredientsEn, row.AllergenCodes, row.JainFriendly, row.Vegan,
 			row.AllergenState, row.PortionEn, row.OfferValidFrom, row.OfferValidTo, row.OfferEntryIds, row.OfferAmounts})}, nil
 }
@@ -369,6 +372,7 @@ func OpenDrafts(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (map[uuid.UUID]Dr
 		}
 		out[r.ItemID] = Draft{ID: r.ID, RevisionNo: r.RevisionNo, Version: r.Version, State: r.State, ReviewComment: r.ReviewComment.String,
 			Provenance: prov, SHA256: toArray(r.ContentSha256),
+			Confirmation: confirmationOf(r.DietaryConfirmedBy, r.DietaryConfirmedAt, r.DietaryConfirmedVia, r.DietaryRecordedBy),
 			Content: contentOf(storedContent{r.NameEn, r.DescriptionEn, r.DietaryClass, r.IngredientsEn, r.AllergenCodes, r.JainFriendly, r.Vegan,
 				r.AllergenState, r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts})}
 	}
@@ -381,6 +385,8 @@ type Approved struct {
 	RevisionNo int32
 	Content    ItemContent
 	SHA256     [32]byte
+	// Confirmation says who confirmed the diet details; nil when nobody did.
+	Confirmation *Confirmation
 }
 
 // ApprovedRevisions returns the approved revision of every unarchived item of
@@ -393,6 +399,7 @@ func ApprovedRevisions(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (map[uuid.
 	out := make(map[uuid.UUID]Approved, len(rows))
 	for _, r := range rows {
 		out[r.ItemID] = Approved{ID: r.ID, RevisionNo: r.RevisionNo, SHA256: toArray(r.ContentSha256),
+			Confirmation: confirmationOf(r.DietaryConfirmedBy, r.DietaryConfirmedAt, r.DietaryConfirmedVia, r.DietaryRecordedBy),
 			Content: contentOf(storedContent{r.NameEn, r.DescriptionEn, r.DietaryClass, r.IngredientsEn, r.AllergenCodes, r.JainFriendly, r.Vegan,
 				r.AllergenState, r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts})}
 	}

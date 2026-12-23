@@ -112,7 +112,7 @@ func gatedRoutes(menu uuid.UUID) map[string]gatedRoute {
 		}},
 		"POST " + rid + "/items/{iid}/revisions": {"text", http.StatusOK, func(e *env) (string, any) {
 			_, iid := e.dish(menu)
-			return at("/items/{}/revisions", iid), map[string]any{"action": "save_draft", "content": plainDosa()}
+			return at("/items/{}/revisions", iid), map[string]any{"content": plainDosa()}
 		}},
 		"PUT " + rid + "/items/{iid}/prices": {"price", http.StatusOK, func(e *env) (string, any) {
 			_, iid := e.dish(menu)
@@ -159,16 +159,9 @@ var ungatedRoutes = map[string]string{
 	"POST /api/admin/restaurants/{rid}/slug":                        "the web address is not the menu",
 	"PUT /api/admin/restaurants/{rid}/role-switches/{key}":          "role switches are not the menu",
 	"POST /api/admin/restaurants/{rid}/change-requests":             "it records the request",
+	"POST /api/admin/restaurants/{rid}/dietary-confirmations":       "the recorded confirmation is its own proof; the Owner is told",
 	"POST /api/admin/restaurants/{rid}/revisions/{rev}/withdraw":    "takes a version back from review; changes nothing approved",
 	"POST /api/admin/restaurants/{rid}/review-requests/{id}/cancel": "cancels an old request; changes no menu",
-
-	"POST /api/admin/restaurants/{rid}/revisions/{rev}/submit":             "until Task 6",
-	"POST /api/admin/restaurants/{rid}/revisions/{rev}/internal-review":    "until Task 6",
-	"POST /api/admin/restaurants/{rid}/revisions/{rev}/return":             "until Task 6",
-	"POST /api/admin/restaurants/{rid}/revisions/{rev}/send":               "until Task 6",
-	"POST /api/admin/restaurants/{rid}/revisions/{rev}/approve-on-behalf":  "until Task 6",
-	"POST /api/admin/restaurants/{rid}/revisions/{rev}/request-changes":    "until Task 6",
-	"POST /api/admin/restaurants/{rid}/revisions/{rev}/external-approvals": "until Task 6",
 
 	"POST /api/admin/restaurants/{rid}/review-requests":                         "until Task 7",
 	"PATCH /api/admin/restaurants/{rid}/review-requests/{id}":                   "until Task 7",

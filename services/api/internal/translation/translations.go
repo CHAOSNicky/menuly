@@ -671,7 +671,7 @@ func approveRow(ctx context.Context, tx pgx.Tx, row store.Translation, in Approv
 		"approval_id": id.String(), "target_type": target, "target_id": row.ID.String(), "target_content_sha256": hex.EncodeToString(row.ContentSha256),
 		"approver_user_id": in.Approver.String(), "approver_capacity": in.Capacity, "channel": in.Channel, "approved_at": in.ApprovedAt.UTC().Format(time.RFC3339),
 		"recorded_by_user_id": recorder, "evidence_asset_id": nil, "evidence_method": method, "agreed_by_user_id": agreedBy,
-		"review_request_id": request, "seconds_since_sent": seconds}}); err != nil {
+		"review_request_id": request, "seconds_since_sent": seconds, "change_request_id": nil}}); err != nil {
 		return uuid.Nil, err
 	}
 	return id, record(ctx, tx, "translation.state_changed", row, row.State, StateApproved)

@@ -17,7 +17,7 @@ export const item: Record<keyof typeof english, string> = {
   "item.jain": "ಜೈನ ಆಹಾರಕ್ಕೆ ಸೂಕ್ತ",
   "item.vegan": "ವೀಗನ್",
   "item.dietary_hint": "ಜೈನ ಆಹಾರಕ್ಕೆ ಸೂಕ್ತ ಮತ್ತು ವೀಗನ್ ಶಾಕಾಹಾರಿ ಐಟಂಗಳಿಗೆ ಮಾತ್ರ.",
-  "item.save_draft": "ಕರಡಾಗಿ ಉಳಿಸಿ",
+  "item.save": "ಉಳಿಸಿ",
   "item.create": "ಐಟಂ ರಚಿಸಿ",
   "item.saved": "ಕರಡನ್ನು ಉಳಿಸಲಾಗಿದೆ.",
   "item.created": "ಐಟಂ ರಚಿಸಲಾಗಿದೆ.",

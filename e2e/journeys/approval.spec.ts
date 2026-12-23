@@ -1,14 +1,13 @@
 import type { Page } from "@playwright/test";
 import { en } from "../../packages/i18n/src/en";
 import { expectAccessible } from "../lib/a11y";
-import { addMenulyAdmin, approvalsOf, approvedOffersOf } from "../lib/db";
+import { approvalsOf, approvedOffersOf } from "../lib/db";
 import { ADMIN_ORIGIN, APP_ORIGIN, USERS } from "../lib/env";
 import { mailCount, subjectsFor, waitForMail } from "../lib/mail";
 import { expect, test } from "../lib/test";
-import { expectHome, fillLogin, listEveryone, loginInternal, logout } from "../lib/ui";
+import { expectHome, fillLogin, listEveryone, loginInternal } from "../lib/ui";
 
 const MANAGER = "manager@example.test";
-const SECOND_ADMIN = "admin-two@example.test";
 
 // The page of a restaurant dashboard user's menu (E2E Cafe).
 async function ownerMenu(page: Page, email = USERS.owner): Promise<void> {
@@ -175,14 +174,14 @@ test("team request, owner approves by email link", async ({ page }) => {
   await expectAccessible(page);
 });
 
-// The Owner edits a description and approves it in one step (D-11, D-12).
+// The Owner edits a description and presses Save: it is approved at once (D-116).
 test("owner saves and approves", async ({ page }) => {
   await ownerMenu(page);
   await openItem(page, "Filter Coffee");
   await expect(page.getByText(en["menu.item.draft"])).toBeVisible();
   await page.getByLabel(en["item.description"]).fill("South Indian filter coffee, served hot.");
   await expectAccessible(page);
-  await page.getByRole("button", { name: en["item.save_approve"] }).click();
+  await page.getByRole("button", { name: en["item.save"], exact: true }).click();
   await expect(page.getByText(en["item.approved"])).toBeVisible();
   await expect(page.getByText(en["menu.item.state.approved"], { exact: true })).toBeVisible();
   await expectAccessible(page);
@@ -198,87 +197,6 @@ test("owner saves and approves", async ({ page }) => {
   expect((await approvedNames(page))["Filter Coffee"]).toBe("Filter Coffee");
 });
 
-// An allergen change is never recorded as an approval given outside the app; a second Menuly
-// Admin, who did not edit it, approves it on the restaurant's behalf with evidence (D-12, D-101).
-test("external approval refused for allergens, on behalf with evidence accepted", async ({
-  page,
-}) => {
-  test.setTimeout(180_000);
-  addMenulyAdmin(SECOND_ADMIN, "Second Admin");
-
-  // The first admin changes the allergens of Filter Coffee and submits it.
-  await loginInternal(page, "admin@example.test");
-  await adminCafeMenu(page);
-  await openItem(page, "Filter Coffee");
-  await page.getByRole("radio", { name: en["allergen.state.contains"], exact: true }).check();
-  await page.getByRole("checkbox", { name: en["allergen.milk"], exact: true }).check();
-  await page.getByRole("button", { name: en["item.save_draft"] }).click();
-  await expect(page.getByText(en["item.saved"])).toBeVisible();
-  await page.getByRole("button", { name: en["item.submit"] }).click();
-  await expect(page.getByText(en["item.submitted"])).toBeVisible();
-  await expect(page.getByText(en["menu.item.state.awaiting_approval"])).toBeVisible();
-  const submittedAt = Date.now();
-  await logout(page);
-
-  // The second admin: a WhatsApp approval of the Owner is refused for allergens.
-  await loginInternal(page, SECOND_ADMIN);
-  await adminCafeMenu(page);
-  await openItem(page, "Filter Coffee");
-  await expect(page.getByRole("region", { name: en["actions.title"] })).toBeVisible();
-  await expectAccessible(page);
-  const actions = page.getByRole("region", { name: en["actions.title"] });
-  await actions.getByRole("button", { name: en["actions.external"] }).click();
-  await actions
-    .getByLabel(en["actions.approver"])
-    .selectOption({ label: "Test Owner (owner@example.test)" });
-  await actions.getByLabel(en["evidence.method"]).selectOption("whatsapp");
-  // The agreement is read in India time, at the minute: it must not be before the submission
-  // (a later minute than the submit one).
-  await expect
-    .poll(() => Math.floor(Date.now() / 60_000) > Math.floor(submittedAt / 60_000), {
-      timeout: 70_000,
-    })
-    .toBe(true);
-  await actions.getByLabel(en["evidence.agreed_at"]).fill(istValue());
-  await actions.getByLabel(en["evidence.note"]).fill("Owner agreed on WhatsApp.");
-  await expectAccessible(page);
-  await actions.getByRole("button", { name: en["actions.confirm"] }).click();
-  await expect(actions.getByRole("alert")).toContainText(
-    en["item.error.external_not_allowed_dietary"],
-  );
-  expect(approvalsOf("Filter Coffee")).toHaveLength(0);
-  await expectAccessible(page);
-  await actions.getByRole("button", { name: en["actions.cancel"] }).click();
-
-  // On behalf with evidence is accepted: the approver is this admin.
-  await actions.getByRole("button", { name: en["actions.approve_on_behalf"] }).click();
-  await actions.getByLabel(en["evidence.method"]).selectOption("phone");
-  await actions
-    .getByLabel(en["evidence.agreed_by"])
-    .selectOption({ label: "Test Owner (owner@example.test)" });
-  await actions.getByLabel(en["evidence.agreed_at"]).fill(istValue());
-  await actions
-    .getByLabel(en["evidence.note"])
-    .fill("Owner confirmed the allergen change by phone.");
-  await expectAccessible(page);
-  await actions.getByRole("button", { name: en["actions.confirm"] }).click();
-  await expect(page.getByText(en["actions.done.approved"])).toBeVisible();
-  await expect(page.getByText(en["menu.item.state.approved"], { exact: true })).toBeVisible();
-  await expectAccessible(page);
-
-  const approvals = approvalsOf("Filter Coffee");
-  expect(approvals).toHaveLength(1);
-  expect(approvals[0]).toMatchObject({
-    approver: SECOND_ADMIN,
-    capacity: "menuly_on_behalf",
-    channel: "internal_on_behalf",
-    recordedBy: null,
-    evidenceMethod: "phone",
-    evidenceAgreedBy: USERS.owner,
-    evidenceNote: "Owner confirmed the allergen change by phone.",
-  });
-});
-
 // An offer below the Full price, with an end date, is part of the revision the Owner approves
 // (D-20, FR-4.15).
 test("offer on a price entry", async ({ page }) => {
@@ -287,7 +205,7 @@ test("offer on a price entry", async ({ page }) => {
   await expect(page.getByText("Regular price: ₹100")).toBeVisible();
   // An offer that is not below the price is refused before anything is approved.
   await page.getByLabel("Offer price in rupees: Full").fill("120");
-  await page.getByRole("button", { name: en["item.save_approve"] }).click();
+  await page.getByRole("button", { name: en["item.save"], exact: true }).click();
   await expect(page.getByText(en["offers.error.not_below_price"])).toBeVisible();
   expect(approvalsOf("Masala Dosa")).toHaveLength(0);
   await expectAccessible(page);
@@ -295,7 +213,7 @@ test("offer on a price entry", async ({ page }) => {
   await page.getByLabel("Offer price in rupees: Full").fill("85");
   await page.getByLabel(en["offers.to"]).fill(istValue(24 * 30));
   await expectAccessible(page);
-  await page.getByRole("button", { name: en["item.save_approve"] }).click();
+  await page.getByRole("button", { name: en["item.save"], exact: true }).click();
   await expect(page.getByText(en["item.approved"])).toBeVisible();
   await expect(page.getByText(en["menu.item.state.approved"], { exact: true })).toBeVisible();
   await expectAccessible(page);

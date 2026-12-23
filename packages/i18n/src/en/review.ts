@@ -33,6 +33,8 @@ export const review = {
   "review.decision.changes_requested": "Changes requested.",
   "review.decision.item_archived":
     "Archived: this item was removed from the menu and needs no decision.",
+  "review.decision.replaced":
+    "Replaced: a newer version of this item was saved, so it needs no decision.",
   "review.decision.subject_removed": "Removed from the menu; there is nothing to decide.",
   "review.language": "Language: {language}",
   "review.translation.english": "English",

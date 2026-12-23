@@ -593,17 +593,6 @@ func TestReviewRequestRoutes(t *testing.T) {
 			t.Errorf("target with changes requested %v", m)
 		}
 	}
-	// The revision-level request-changes route also emails the editors.
-	_, d3 := x.revisionOf(x.a, x.manager, false, plain, content.StateAwaitingApproval)
-	hxExpect(t, "request changes on a revision", x.send(owner, http.MethodPost, hxApp(x.a, "/revisions/"+d3.ID.String()+"/request-changes"),
-		map[string]any{"content_sha256": hex(d3.SHA256), "comment": "Add a photo."}), http.StatusNoContent, "")
-	x.notes.mu.Lock()
-	n := len(x.notes.changes)
-	last := x.notes.changes[n-1]
-	x.notes.mu.Unlock()
-	if n != 2 || last.Revision != d3.ID || !slices.Equal(last.Users, []uuid.UUID{x.manager}) {
-		t.Errorf("notifier after a revision-level request: %+v", last)
-	}
 }
 
 // TestReviewDecisionsOnBehalfRoute: the team's decisions on the restaurant's

@@ -28,7 +28,8 @@ SELECT r.id, r.revision_no, r.version, r.state, r.name_en, r.description_en, r.i
        ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
-             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_item_revisions r
 WHERE r.restaurant_id = @restaurant_id AND r.item_id = @item_id
   AND r.state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested')
@@ -52,7 +53,8 @@ SELECT r.id, r.item_id, r.revision_no, r.version, r.state, r.name_en, r.descript
        ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
-             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_item_revisions r
 JOIN menu_items i ON i.restaurant_id = r.restaurant_id AND i.id = r.item_id
 WHERE r.restaurant_id = @restaurant_id AND i.archived_at IS NULL
@@ -67,7 +69,8 @@ SELECT r.id, r.item_id, r.revision_no, r.name_en, r.description_en, r.ingredient
        ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
-             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_items i
 JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
 WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL;
@@ -110,11 +113,12 @@ FOR UPDATE OF r;
 -- A revision with its offers, locked until the transaction ends.
 SELECT r.id, r.item_id, r.revision_no, r.version, r.state, r.name_en, r.description_en, r.ingredients_en, r.dietary_class,
        r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to,
-       r.provenance, r.content_sha256, r.editors, r.submitted_at,
+       r.provenance, r.content_sha256, r.editors, r.submitted_at, r.created_at,
        ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
-             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_item_revisions r
 WHERE r.restaurant_id = @restaurant_id AND r.id = @id
 FOR UPDATE OF r;
@@ -144,9 +148,11 @@ WHERE restaurant_id = @restaurant_id AND id = @id;
 
 -- name: InsertApproval :exec
 INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at,
-  channel, recorded_by_user_id, recorded_at, evidence_method, evidence_agreed_by_user_id, evidence_agreed_at, evidence_note, review_target_id)
+  channel, recorded_by_user_id, recorded_at, evidence_method, evidence_agreed_by_user_id, evidence_agreed_at, evidence_note, review_target_id,
+  change_request_id)
 VALUES (@id, @restaurant_id, 'item_revision', @target_id, @target_content_sha256, @approver_user_id, @approver_capacity, @approved_at,
-  @channel, @recorded_by_user_id, @recorded_at, @evidence_method, @evidence_agreed_by_user_id, @evidence_agreed_at, @evidence_note, @review_target_id);
+  @channel, @recorded_by_user_id, @recorded_at, @evidence_method, @evidence_agreed_by_user_id, @evidence_agreed_at, @evidence_note, @review_target_id,
+  @change_request_id);
 
 -- Review requests (T8 Task 5, design notes 7, 9 and 13).
 
@@ -341,11 +347,12 @@ ORDER BY t.id;
 -- name: ApprovedRevisionsOf :many
 -- The approved revision of each of the items that has one, with its offers.
 SELECT r.id, r.item_id, r.revision_no, r.name_en, r.description_en, r.ingredients_en, r.dietary_class,
-       r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to,
+       r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to, r.content_sha256,
        ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
-             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_items i
 JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
 WHERE i.restaurant_id = @restaurant_id AND i.id = ANY (@item_ids::uuid[]);
@@ -475,3 +482,39 @@ ORDER BY id;
 UPDATE review_targets
 SET decision = @decision, approval_id = @approval_id, comment = @comment, decided_at = @now, decided_by = @decided_by
 WHERE restaurant_id = @restaurant_id AND review_request_id = @review_request_id AND id = @id AND decision = 'pending';
+
+-- name: SetDietaryConfirmation :exec
+-- Sets who confirmed the diet details of a revision; all null clears it.
+UPDATE menu_item_revisions
+SET dietary_confirmed_by = @confirmed_by, dietary_confirmed_at = @confirmed_at, dietary_confirmed_via = @confirmed_via,
+    dietary_recorded_by = @recorded_by
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: ItemsOfRevisions :many
+-- The unarchived items of the revisions, in item ID order: the lock order.
+SELECT DISTINCT r.item_id
+FROM menu_item_revisions r
+JOIN menu_items i ON i.restaurant_id = r.restaurant_id AND i.id = r.item_id
+WHERE r.restaurant_id = @restaurant_id AND r.id = ANY (@ids::uuid[]) AND i.archived_at IS NULL
+ORDER BY r.item_id;
+
+-- name: SetAsideRevisionTargets :many
+-- Sets aside the pending targets of sent requests on a revision that a Save
+-- replaced, and returns the request of each.
+UPDATE review_targets t
+SET decision = 'replaced', decided_at = @now
+FROM review_requests q
+WHERE t.restaurant_id = @restaurant_id AND t.decision = 'pending' AND t.target_type = 'item_revision' AND t.target_id = @revision_id
+  AND q.restaurant_id = t.restaurant_id AND q.id = t.review_request_id AND q.state = 'sent_to_owner'
+RETURNING t.review_request_id;
+
+-- name: UnconfirmedDietary :many
+-- The approved versions of unarchived items that have diet or allergen details
+-- nobody confirmed, in menu order.
+SELECT r.id, r.item_id, r.name_en, r.dietary_class, r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.content_sha256
+FROM menu_items i
+JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
+JOIN menu_categories c ON c.restaurant_id = i.restaurant_id AND c.id = i.category_id
+WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL AND r.dietary_confirmed_by IS NULL
+  AND (r.dietary_class IS NOT NULL OR r.jain_friendly OR r.vegan OR r.allergen_state <> 'not_provided')
+ORDER BY c.sort_order, c.id, i.sort_order, i.id;

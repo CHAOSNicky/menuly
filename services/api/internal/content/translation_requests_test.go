@@ -157,11 +157,11 @@ func (f *rvFx) external(request, recorder, approver uuid.UUID, ev *content.Evide
 	})
 }
 
-// rename changes the item's English by the Owner's Save Changes & Approve.
+// rename changes the item's English by the Owner's Save.
 func (f *rvFx) rename(item uuid.UUID, name string) error {
 	ctx := audit.WithActor(context.Background(), audit.Actor{Kind: "restaurant", UserID: f.owner})
-	_, _, err := (&catalog.Service{Pool: f.d.Pools.Tenant}).SaveAndApprove(ctx, f.a, item, catalog.Actor{UserID: f.owner},
-		catalog.DraftInput{Content: content.ItemContent{NameEN: name}}, catalog.Approval{Capacity: content.CapacityRestaurantApprover, HasDietary: true})
+	_, err := (&catalog.Service{Pool: f.d.Pools.Tenant}).SaveItem(ctx, f.a, item, catalog.Actor{UserID: f.owner},
+		catalog.DraftInput{Content: content.ItemContent{NameEN: name}, Confirmation: catalog.Confirmation{MayConfirm: true}})
 	return err
 }
 

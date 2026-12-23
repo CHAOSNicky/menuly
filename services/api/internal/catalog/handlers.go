@@ -13,7 +13,6 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
-	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 )
 
@@ -91,18 +90,22 @@ type draftJSON struct {
 	ContentSHA256 string                  `json:"content_sha256"`
 	Content       content.ItemContentJSON `json:"content"`
 	Provenance    map[string]string       `json:"provenance"`
+	DietaryState  string                  `json:"dietary_state"`
 }
 
 // approvedJSON is the approved revision of an item.
 type approvedJSON struct {
-	RevisionID uuid.UUID               `json:"revision_id"`
-	RevisionNo int32                   `json:"revision_no"`
-	Content    content.ItemContentJSON `json:"content"`
+	RevisionID    uuid.UUID               `json:"revision_id"`
+	RevisionNo    int32                   `json:"revision_no"`
+	ContentSHA256 string                  `json:"content_sha256"`
+	Content       content.ItemContentJSON `json:"content"`
+	DietaryState  string                  `json:"dietary_state"`
 }
 
 func toDraftJSON(d content.Draft) draftJSON {
 	return draftJSON{RevisionID: d.ID, RevisionNo: d.RevisionNo, Version: d.Version, State: d.State, ReviewComment: orNil(d.ReviewComment),
-		ContentSHA256: fmt.Sprintf("%x", d.SHA256), Provenance: d.Provenance, Content: content.ToItemContentJSON(d.Content)}
+		ContentSHA256: fmt.Sprintf("%x", d.SHA256), Provenance: d.Provenance, Content: content.ToItemContentJSON(d.Content),
+		DietaryState: content.DietaryState(d.Content, d.Confirmation)}
 }
 
 func toItemJSON(i MenuItem) itemJSON {
@@ -114,7 +117,8 @@ func toItemJSON(i MenuItem) itemJSON {
 		UnavailableDisplay: i.UnavailableDisplay, Visibility: i.Visibility, Version: i.Version}
 	out.Name = i.Name
 	if i.Approved != nil {
-		out.Approved = &approvedJSON{RevisionID: i.Approved.ID, RevisionNo: i.Approved.RevisionNo, Content: content.ToItemContentJSON(i.Approved.Content)}
+		out.Approved = &approvedJSON{RevisionID: i.Approved.ID, RevisionNo: i.Approved.RevisionNo, Content: content.ToItemContentJSON(i.Approved.Content),
+			ContentSHA256: fmt.Sprintf("%x", i.Approved.SHA256), DietaryState: content.DietaryState(i.Approved.Content, i.Approved.Confirmation)}
 	}
 	if i.Draft != nil {
 		d := toDraftJSON(*i.Draft)
@@ -328,16 +332,17 @@ func (c contentRequest) content() content.ItemContent {
 		Offers: offers, OfferValidFrom: c.OfferValidFrom, OfferValidTo: c.OfferValidTo}
 }
 
-// CreateItem adds an item with its prices and first draft (POST …/items). The
-// route holds catalog.item.create (restaurants.draft.edit for the team); a
-// restaurant user also needs content.draft.edit, because the item's content is
-// governed.
+// CreateItem adds an item with its prices and first version (POST …/items).
+// The route holds catalog.item.create (restaurants.draft.edit for the team); a
+// restaurant user also needs content.draft.edit and content.approve, because
+// the item's content is governed and saving it approves it.
 func (h *Handlers) CreateItem(w http.ResponseWriter, r *http.Request) {
 	rid, a, ok := actor(w, r)
 	if !ok {
 		return
 	}
-	if p, _ := authz.PrincipalFrom(r.Context()); !a.Internal && !p.Has(authz.ContentDraftEdit) {
+	p, _ := authz.PrincipalFrom(r.Context())
+	if !a.Internal && (!p.Has(authz.ContentDraftEdit) || !p.Has(authz.ContentApprove)) {
 		httpx.WriteStatus(w, r, http.StatusForbidden, "forbidden_capability")
 		return
 	}
@@ -349,7 +354,8 @@ func (h *Handlers) CreateItem(w http.ResponseWriter, r *http.Request) {
 			LabelCustom *string `json:"label_custom"`
 			AmountPaise int64   `json:"amount_paise"`
 		} `json:"prices"`
-		Content *contentRequest `json:"content"`
+		Content          *contentRequest `json:"content"`
+		DietaryConfirmed bool            `json:"dietary_confirmed"`
 	}
 	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.CategoryID == nil || in.PriceMode == nil || in.Content == nil {
 		httpx.BadRequest(w, r)
@@ -360,7 +366,7 @@ func (h *Handlers) CreateItem(w http.ResponseWriter, r *http.Request) {
 		prices = append(prices, PriceEntry{LabelCode: str(p.LabelCode), LabelCustom: str(p.LabelCustom), AmountPaise: p.AmountPaise})
 	}
 	item, err := h.Service.CreateItem(r.Context(), rid, a, ItemInput{CategoryID: *in.CategoryID, PriceMode: *in.PriceMode, Prices: prices,
-		Content: in.Content.content()})
+		Content: in.Content.content(), Confirmation: confirmation(p, a, in.DietaryConfirmed)})
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -368,11 +374,19 @@ func (h *Handlers) CreateItem(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, toItemJSON(item))
 }
 
-// SaveDraft saves an item's governed content (POST …/items/{iid}/revisions):
-// as a draft (save_draft), or as a draft that is approved in the same step
-// (save_and_approve). The route holds content.draft.edit (restaurants.draft.edit
-// for the team); Save Changes & Approve also needs content.approve, or for the
-// team restaurants.own_edit.approve, which only the Platform Owner holds (D-101 (h), D-109).
+// confirmation is what the request says about the diet details.
+func confirmation(p authz.Principal, a Actor, ticked bool) Confirmation {
+	need := authz.ContentDietaryAttributesSet
+	if a.Internal {
+		need = authz.RestaurantsDietaryAttributesSet
+	}
+	return Confirmation{Confirm: ticked, MayConfirm: p.Has(need)}
+}
+
+// SaveDraft is the one Save of an item's governed content
+// (POST …/items/{iid}/revisions). The route holds content.draft.edit
+// (restaurants.draft.edit for the team); a restaurant user also needs
+// content.approve, because their Save is approved at once.
 func (h *Handlers) SaveDraft(w http.ResponseWriter, r *http.Request) {
 	rid, a, ok := actor(w, r)
 	if !ok {
@@ -382,14 +396,18 @@ func (h *Handlers) SaveDraft(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in struct {
-		Action   *string                  `json:"action"`
-		DraftID  *uuid.UUID               `json:"draft_id"`
-		Version  *int32                   `json:"version"`
-		Content  *contentRequest          `json:"content"`
-		Evidence *content.EvidenceRequest `json:"evidence"`
+	p, _ := authz.PrincipalFrom(r.Context())
+	if !a.Internal && !p.Has(authz.ContentApprove) {
+		httpx.WriteStatus(w, r, http.StatusForbidden, "forbidden_capability")
+		return
 	}
-	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Action == nil || in.Content == nil || (in.DraftID != nil && in.Version == nil) {
+	var in struct {
+		DraftID          *uuid.UUID      `json:"draft_id"`
+		Version          *int32          `json:"version"`
+		Content          *contentRequest `json:"content"`
+		DietaryConfirmed bool            `json:"dietary_confirmed"`
+	}
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Content == nil || (in.DraftID != nil && in.Version == nil) {
 		httpx.BadRequest(w, r)
 		return
 	}
@@ -397,39 +415,13 @@ func (h *Handlers) SaveDraft(w http.ResponseWriter, r *http.Request) {
 	if in.Version != nil {
 		version = *in.Version
 	}
-	di := DraftInput{DraftID: in.DraftID, Version: version, Content: in.Content.content()}
-	switch *in.Action {
-	case DraftAction:
-		if in.Evidence != nil {
-			httpx.WriteError(w, r, apperr.Invalid("validation", map[string]string{"evidence": "evidence_not_allowed"}))
-			return
-		}
-		d, err := h.Service.SaveItemDraft(r.Context(), rid, iid, a, di)
-		if err != nil {
-			httpx.WriteError(w, r, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, toDraftJSON(d))
-	case SaveAndApproveAction:
-		p, _ := authz.PrincipalFrom(r.Context())
-		ap := Approval{Capacity: content.CapacityRestaurantApprover, HasDietary: p.Has(authz.ContentDietaryAttributesSet), Evidence: in.Evidence.Evidence()}
-		need := authz.ContentApprove
-		if a.Internal {
-			ap.Capacity, ap.HasDietary, need = content.CapacityOwnEdit, p.Has(authz.RestaurantsDietaryAttributesSet), authz.RestaurantsOwnEditApprove
-		}
-		if !p.Has(need) {
-			httpx.WriteStatus(w, r, http.StatusForbidden, "forbidden_capability")
-			return
-		}
-		d, approval, err := h.Service.SaveAndApprove(r.Context(), rid, iid, a, di, ap)
-		if err != nil {
-			httpx.WriteError(w, r, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"approval_id": approval, "revision": toDraftJSON(d)})
-	default:
-		httpx.WriteError(w, r, apperr.Invalid("validation", map[string]string{"action": "action_invalid"}))
+	d, err := h.Service.SaveItem(r.Context(), rid, iid, a, DraftInput{DraftID: in.DraftID, Version: version, Content: in.Content.content(),
+		Confirmation: confirmation(p, a, in.DietaryConfirmed)})
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
 	}
+	httpx.WriteJSON(w, http.StatusOK, toDraftJSON(d))
 }
 
 // MoveItem moves an item to another category (PATCH …/items/{iid}).

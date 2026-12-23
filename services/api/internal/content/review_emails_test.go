@@ -152,8 +152,18 @@ func TestChangesRequestedEmailToEditors(t *testing.T) {
 	x.exec(`SET session_replication_role = replica`)
 	x.exec(`UPDATE menu_item_revisions SET editors = $2 WHERE id = $1`, rev.ID, []uuid.UUID{x.manager, x.owner})
 	x.exec(`SET session_replication_role = DEFAULT`)
-	hxExpect(t, "request changes", x.send(x.restaurantClient(x.owner), http.MethodPost, hxApp(x.a, "/revisions/"+rev.ID.String()+"/request-changes"),
-		map[string]any{"content_sha256": hex(rev.SHA256), "comment": "Please add the portion size."}), http.StatusNoContent, "")
+	f := &rvFx{apFx: x.apFx, support: x.support}
+	req := f.mustCreate("Lunch menu", rev.ID)
+	admin := x.adminClient(x.admin)
+	hxExpect(t, "send", x.send(admin, http.MethodPost, rrPath(x.a, true, "/"+req.ID.String()+"/send"), map[string]any{"version": req.Version}), http.StatusNoContent, "")
+	x.runEmailJobs() // the review request's own email
+	var target uuid.UUID
+	if err := x.d.Admin.QueryRow(context.Background(), `SELECT id FROM review_targets WHERE review_request_id = $1`, req.ID).Scan(&target); err != nil {
+		t.Fatal(err)
+	}
+	hxExpect(t, "request changes", x.send(x.restaurantClient(x.owner), http.MethodPost, rrPath(x.a, false, "/"+req.ID.String()+"/decisions"),
+		map[string]any{"decisions": []any{map[string]any{"target_id": target, "decision": "changes_requested", "content_sha256": hex(rev.SHA256),
+			"comment": "Please add the portion size."}}}), http.StatusNoContent, "")
 	got := x.jobUsers(notify.ChangesRequestedEmailKind)
 	if len(got) != 1 || got[x.manager] != 1 {
 		t.Fatalf("changes requested jobs %v: want the Manager only, not the decider", got)

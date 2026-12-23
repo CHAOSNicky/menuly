@@ -313,6 +313,7 @@ describe("members route", () => {
 const MENU_OWNER_CAPS = [
   ...OWNER_CAPS,
   "content.draft.edit",
+  "content.approve",
   "catalog.structure.manage",
   "catalog.item.create",
   "catalog.visibility.update",

@@ -451,7 +451,7 @@ func TestFastUpdateLeavesDraftUntouched(t *testing.T) {
 	menu := e.seedMenu(restA)
 	cat := e.seedCategory(restA, menu, "Mains", 1)
 	owner := e.restaurantUser(restA, "owner")
-	item, _ := e.item(owner, restA, cat)
+	item, _ := e.item(restA, cat)
 	before := e.revisions(item)
 	staff := e.restaurantUser(restA, "staff")
 
