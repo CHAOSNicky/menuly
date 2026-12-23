@@ -2,12 +2,14 @@
 
 ## Now
 
-- **Done:** the plan is written and approved; rounds A (Tasks 1 to 4) and B (Tasks 5 to 7) are built and pushed.
-- **In progress:** Build phase, between rounds. Round C is Tasks 8 and 9.
+- **Done:** the plan is written and approved; rounds A (Tasks 1 to 4) and B (Tasks 5 to 7) are built, committed and pushed.
+- **In progress:** Build phase, between rounds. Round C is Tasks 8 and 9; neither is started.
 - **Questions for the founder:** none.
-- **Traps:** the restaurant row is locked first (`teamchange.Gate`), before review requests and items; `member_capabilities` is the only way to read a member's capabilities; a retired capability stays stored for one release; `approvals.approver_capacity` `menuly_on_request` must be added to the history answers and `approval.recorded` before anything writes it (Task 6). Migration `00019` (picked languages) is already built (Task 7): Task 8 adds the rules and the endpoint.
+- **Traps:** the restaurant row is locked first (`teamchange.Gate`), before review requests and items; `member_capabilities` is the only way to read a member's capabilities; a retired capability stays stored for one release.
+- **Traps for Task 8:** migration `00019` is already built, so add only the rules and the endpoint. The translation screens call the routes it removes: take those controls and their tests out in the same task (part of Task 11), or `pnpm check` fails.
+- **Traps in tests:** the fixture's `Admin` database connection is one connection, never used from two goroutines; only `make go-test` checks for races.
 - **Database tests here:** no Docker; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** Task 8 on Sonnet 5.6, `high`.
+- **Next action:** Task 8 on Sonnet 5.6, `high` (Task 9 is `high` too).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax.
 
