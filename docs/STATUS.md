@@ -14,14 +14,15 @@ The only place that records status; every other file links here. Decisions and g
 - Menu editing
 - Approvals
 - Menu translations (Kannada, Hindi and Tamil), merged on 2026-12-22 (pull request 29)
+- Roles and one Save, merged on 2026-12-23 (pull request 34)
 
 ## Current task
 
-**Roles and one Save** (Session 1): built and reviewed; its pull request waits for the founder.
+**Four languages** (Session 1) is being planned; its plan file holds the progress. It merges after the AI menu reader, because both change the same text files.
 
 **AI menu reader** (Session 2) is being built on its own branch; its plan file holds the progress.
 
-**Next:** Four languages (Session 1), then Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
+**Next:** Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
 
 ## Phase 2 task list
 
@@ -124,7 +125,6 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 
 | By | What | What waits for it |
 |---|---|---|
-| 24 Dec | Merge the pull request of Roles and one Save | Four languages, Photos |
 | 24 Dec | The Sarvam AI account and key are ready. Put the key in the server's parameter store, and save it as a network secret for `api.sarvam.ai` in the cloud environment `menuly`, so the sessions can test with it. Check in Sarvam's terms whether uploaded files are stored or used for training, also for delivery app files that show customer details. Never paste the key into chat or the repository | AI menu reader |
 | 24 Dec | The five printed menus are ready, two of them in Kannada. Upload them to the session of AI menu reader; they stay out of the repository | AI menu reader |
 | 26 Dec | Start the WhatsApp setup with Meta: business account, phone number, payment in rupees, business verification. Ask whether a business without a registered company is accepted, whether one number may send bills **and offers** for many restaurants, whether a number given beside a clear line, without a tick box, is enough agreement for offers, and what an offer message costs | Phone login, WhatsApp bills, Coupons and saved spend, WhatsApp offers |
@@ -144,7 +144,9 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 
 ## Open questions
 
-None. New questions found while building are added here and brought to the founder.
+- Which task builds the list, across restaurants, of dishes whose diet details wait, and the log of all changes on request (FR-14.1)? Roles and one Save has the diet list per restaurant only, and no task of the roadmap names the rest.
+
+New questions found while building are added here and brought to the founder.
 
 ## Task names
 
