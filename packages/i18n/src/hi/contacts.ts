@@ -1,0 +1,27 @@
+import type { contacts as english } from "../en/contacts";
+
+export const contacts: Record<keyof typeof english, string> = {
+  "contacts.title": "संपर्क विवरण",
+  "contacts.phone": "फ़ोन",
+  "contacts.whatsapp": "व्हाट्सऐप",
+  "contacts.email": "ईमेल",
+  "contacts.address_line1": "पता पंक्ति 1",
+  "contacts.address_line2": "पता पंक्ति 2",
+  "contacts.locality": "इलाका",
+  "contacts.city": "शहर",
+  "contacts.pincode": "पिनकोड",
+  "contacts.maps_url": "नक्शे का लिंक",
+  "contacts.phone_hint": "दस अंक। +91 अपने आप जुड़ जाता है।",
+  "contacts.save": "सहेजें",
+  "contacts.saved": "संपर्क विवरण सहेज लिया गया।",
+  "contacts.not_set": "नहीं भरा",
+  "contacts.read_only": "आप यह विवरण पढ़ सकते हैं। मालिक या प्रबंधक इसे बदल सकते हैं।",
+  "contacts.load_failed": "संपर्क विवरण लोड नहीं हो सका।",
+  "contacts.error.phone": "6 से 9 से शुरू होने वाला 10 अंकों का भारतीय मोबाइल नंबर डालें।",
+  "contacts.error.email": "सही ईमेल पता डालें।",
+  "contacts.error.pincode": "6 अंकों का पिनकोड डालें जो 0 से शुरू न हो।",
+  "contacts.error.maps_url": "https:// से शुरू होने वाला लिंक डालें (500 अक्षरों तक)।",
+  "contacts.error.text": "कम अक्षर रखें और नई पंक्ति न डालें।",
+  "contacts.error.version_conflict": "किसी और ने यह विवरण बदला। यह दोबारा लोड हुआ है; जाँचकर फिर सहेजें।",
+  "contacts.error.forbidden": "आपको यह विवरण बदलने की अनुमति नहीं है।",
+};

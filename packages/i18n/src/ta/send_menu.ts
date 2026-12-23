@@ -4,7 +4,7 @@ export const send_menu: Record<keyof typeof english, string> = {
   "send_menu.title": "மெனு ஒப்புதல்",
   "send_menu.send": "ஒப்புதலுக்கு மெனுவை அனுப்பு",
   "send_menu.sent": "உரிமையாளர், மேலாளர்களுக்கு அனுப்பப்பட்டது.",
-  "send_menu.unchecked": "{n} மொழிபெயர்ப்புகள் சரிபார்க்கப்படாததால் விடப்பட்டன.",
+  "send_menu.unchecked": "சரிபார்க்கப்படாததால் விடப்பட்ட மொழிபெயர்ப்புகளின் எண்ணிக்கை: {n}.",
   "send_menu.waiting": "மெனு உணவகத்தின் ஒப்புதலுக்காகக் காத்திருக்கிறது.",
   "send_menu.ended": "உணவகம் தன் மெனுவை ஒப்புக்கொண்டது.",
   "send_menu.cancel": "கோரிக்கையை ரத்து செய்",

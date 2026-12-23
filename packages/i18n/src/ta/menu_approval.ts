@@ -9,7 +9,7 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.details": "உணவு வகை மற்றும் ஒவ்வாமை விவரங்கள்",
   "menu_approval.tick": "இந்த விவரங்கள் சரி: {name}",
   "menu_approval.unconfirmed":
-    "{n} உணவுகளின் உணவு வகை, ஒவ்வாமை விவரங்கள் உறுதி செய்யப்படாமல் இருக்கும். பின்னர் உறுதி செய்யலாம்.",
+    "உணவு வகை, ஒவ்வாமை விவரங்கள் உறுதி செய்யப்படாத உணவுகளின் எண்ணிக்கை: {n}. பின்னர் உறுதி செய்யலாம்.",
   "menu_approval.approve": "மெனுவை ஒப்புக்கொள்",
   "menu_approval.changes": "மாற்றங்களைக் கேள்",
   "menu_approval.comment": "கருத்து: {name}",

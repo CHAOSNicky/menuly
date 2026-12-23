@@ -3,12 +3,12 @@
 ## Now
 
 - **Done:** the founder approved the plan and answered the invitation question (2026-12-23). Nothing is built.
-- **In progress:** Build phase; Task 1 is next.
+- **In progress:** Build phase; Task 1 done, Task 2 is next.
 - **Questions for the founder:** none. An invitation email uses the language the inviter picks (option A).
 - **Merge order (founder, 2026-12-23):** the AI menu reader changes the same text files and merges first. Merge `main` into this branch after that merge and **before** the build-phase end checks (Task 9). Never open or merge this task's pull request before it.
 - **Traps:** our migration is 00025; 00020 to 00024 belong to the AI menu reader (doc 06 §1.1). `rowsWithoutCapability` quotes the language row of doc 04 §6.2 word for word. The style hash of the error pages is in `infra/instance/Caddyfile`: leave the `<style>` block as it is.
 - **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** Task 1 on Sonnet 5.6, `medium`.
+- **Next action:** Task 2 on Sonnet 5.6, `medium`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -69,9 +69,9 @@ Commit and push after each task.
 **Model:** Sonnet 5.6, `medium`.
 **Files:** create `packages/i18n/src/{hi,ta}/<area>.ts` for: `language`, `common`, `auth`, `home`, `shell`, `members`, `restaurant`, `contacts`, `admin`, `settings`, `vocabulary`, `translation`; modify `areas.ts`, `areas.test.ts`.
 
-- [ ] Test first: add the 12 areas to `FOUR_LANGUAGE_AREAS` (the tests fail on the missing files); add `no letter follows a placeholder` to `areas.test.ts` for every listed area: Kannada `/\}\s?[ಀ-೿]/`, Tamil `/\}\s?[\u0B80-\u0BFF]/`, Hindi `/\}[\u0900-\u097F]/`. Reword an existing text that breaks it.
-- [ ] Write the texts, each file typed `Record<keyof typeof english, string>` like `hi/languages.ts`.
-- [ ] `pnpm --filter @menuly/i18n test`, format, lint.
+- [x] Test first: add the 12 areas to `FOUR_LANGUAGE_AREAS` (the tests fail on the missing files); add `no letter follows a placeholder` to `areas.test.ts` for every listed area: Kannada `/\}\s?[ಀ-೿]/`, Tamil `/\}\s?[\u0B80-\u0BFF]/`, Hindi `/\}[\u0900-\u097F]/`. Reword an existing text that breaks it.
+- [x] Write the texts, each file typed `Record<keyof typeof english, string>` like `hi/languages.ts`.
+- [x] `pnpm --filter @menuly/i18n test`, format, lint.
 
 ### Task 2: Hindi and Tamil texts, second half
 

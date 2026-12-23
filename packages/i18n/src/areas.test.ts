@@ -72,6 +72,29 @@ describe("text areas", () => {
     expect(scripts.ta.test("மொழி") && !scripts.ta.test("भाषा")).toBe(true);
   });
 
+  // A case suffix glued to a placeholder breaks for any value. Hindi allows a
+  // separate postposition after a space, but no letter directly after.
+  const suffix = {
+    kn: /\}\s?[\u0C80-\u0CFF]/,
+    hi: /\}[\u0900-\u0963\u0966-\u097F]/,
+    ta: /\}\s?[\u0B80-\u0BFF]/,
+  };
+
+  it("no letter follows a placeholder", () => {
+    const wrong = FOUR_LANGUAGE_AREAS.flatMap((area) =>
+      (["kn", "hi", "ta"] as const).flatMap((language) =>
+        Object.entries(textsOf(language, area))
+          .filter(([, value]) => suffix[language].test(value))
+          .map(([key]) => `${language}: ${key}`),
+      ),
+    );
+    expect(wrong).toEqual([]);
+    expect(suffix.ta.test("{language} க்கு") && suffix.hi.test("{n}में")).toBe(true);
+    expect(suffix.hi.test("{name} को")).toBe(false);
+    // The full stop (danda) is punctuation, not a letter.
+    expect(suffix.hi.test("{n}।")).toBe(false);
+  });
+
   it("placeholders match the English value", () => {
     const wrong = FOUR_LANGUAGE_AREAS.flatMap((area) =>
       ["kn", "hi", "ta"].flatMap((language) =>
