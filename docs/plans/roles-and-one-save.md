@@ -2,11 +2,12 @@
 
 ## Now
 
-- **Done:** the plan is written and approved; Tasks 1 to 3.
-- **In progress:** Build phase, round A. The founder approved the plan on 2026-12-23 (D-161, D-162).
+- **Done:** the plan is written and approved; round A (Tasks 1 to 4) is built and pushed.
+- **In progress:** Build phase, between rounds. Round B is Tasks 5 to 7.
 - **Questions for the founder:** none.
-- **Traps:** the restaurant row is locked first, before review requests and items; `role_capabilities` is read in several places, all of which must respect the switches (Task 3); a retired capability stays stored for one release (Task 2).
-- **Next action:** Task 4 on Sonnet 5.6, `high` (Tasks 2 to 9 need it).
+- **Traps:** the restaurant row is locked first (`teamchange.Gate`), before review requests and items; `member_capabilities` is the only way to read a member's capabilities; a retired capability stays stored for one release; `approvals.approver_capacity` `menuly_on_request` must be added to the history answers and `approval.recorded` before anything writes it (Task 6).
+- **Database tests here:** no Docker; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
+- **Next action:** Task 5 on Sonnet 5.6, `high`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax.
 
@@ -218,8 +219,8 @@ Migration: `review_requests.kind` (`items`, `onboarding`; default `items`) with 
 
 Grants: `app_tenant` and `app_platform` read `team_changes`, `change_requests` and the new tables of 00015 (the view runs with the caller's rights); `app_readonly` reads them through `readonly_read`, as the other tenant tables.
 
-- [ ] Tests first: `TestGate`, one named case per row of the rule table; `TestChangeRequestValidation` (`asked_by` 1 to 100 characters **[R]**, plain text; `asked_via` of the four; `asked_at` not in the future; note 1 to 2,000); `TestChangeRequestAppendOnly` (update and delete refused by the database); `TestRequestEventHasNoPersonalData` (`change_request.recorded` holds only `asked_via` and `has_screenshot`); `TestRequestOfOtherRestaurantInvalid`; `TestRequestAfter24HoursInvalid`; permission (Photographer refused, Support allowed) and isolation tests.
-- [ ] `make migrate`, `make rlscheck`; quick checks.
+- [x] Tests first: `TestGate`, one named case per row of the rule table; `TestChangeRequestValidation` (`asked_by` 1 to 100 characters **[R]**, plain text; `asked_via` of the four; `asked_at` not in the future; note 1 to 2,000); `TestChangeRequestAppendOnly` (update and delete refused by the database); `TestRequestEventHasNoPersonalData` (`change_request.recorded` holds only `asked_via` and `has_screenshot`); `TestRequestOfOtherRestaurantInvalid`; `TestRequestAfter24HoursInvalid`; permission (Photographer refused, Support allowed) and isolation tests.
+- [x] `make migrate`, `make rlscheck`; quick checks.
 
 ### Task 5: Every team change goes through the gate
 
@@ -365,3 +366,5 @@ The release script already copies `static/site` into the package, so no workflow
 ## Evidence
 
 - Plan phase: no code, no tests run. The spec review (2026-12-23) reported 2 high, 9 medium and 8 low findings; all are worked into the plan. Not checked by running: migrations, lock behaviour and the unique email job; their tests are in Tasks 4 to 9.
+- Round A: `make check`, `make go-test` with the local database (PostgreSQL 16; production and CI use 17), `make go-lint`, `make sqlc-check`, `make migrate` on an empty database and `make rlscheck` passed. Playwright journeys: not run (no screen changed).
+- Calls made while building round A: `hi/` and `ta/` text folders appear with the first area that has all four languages; a hide by the team passes the gate while an approval waits, as the "Any" row of the rule says; a change request's 24 hours run from when it was recorded; `asked_at` may be at most one minute ahead of the server.

@@ -1,0 +1,193 @@
+// Package teamchange holds the rule "may the Menuly team save now?" (D-143,
+// D-144), the restaurant's recorded requests and the list of the team's changes
+// that the Owner is told about.
+package teamchange
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange/store"
+)
+
+// RequestLifetime is how long a recorded request allows its recorder's changes.
+const RequestLifetime = 24 * time.Hour
+
+// statusOnboarding is the restaurant status before its menu first goes out.
+const statusOnboarding = "onboarding"
+
+// Kind says what a change of the team changed.
+type Kind string
+
+// The kinds of team_changes.
+const (
+	KindText         Kind = "text"
+	KindPrice        Kind = "price"
+	KindAvailability Kind = "availability"
+	KindStructure    Kind = "structure"
+	KindVisibility   Kind = "visibility"
+	KindSettings     Kind = "settings"
+	KindTranslation  Kind = "translation"
+	KindLanguages    Kind = "languages"
+	KindDietary      Kind = "dietary"
+)
+
+// Actor is who makes a change of the menu.
+type Actor struct {
+	UserID uuid.UUID
+	// Internal is a member of the Menuly team.
+	Internal bool
+	// HoldsDraft: an internal user with restaurants.draft.edit, who prepares
+	// menus; a price-only member does not.
+	HoldsDraft bool
+	// Request is the change request the team member named.
+	Request *uuid.UUID
+}
+
+// Op describes the change for the gate.
+type Op struct {
+	// Hide: hiding a category or a dish, or setting the restaurant's
+	// unavailable default to hide. It needs no request (D-144).
+	Hide bool
+	// UpdatesRestaurant: the change writes the restaurant row, so it is locked
+	// for update at once.
+	UpdatesRestaurant bool
+}
+
+// Pass is what the gate found. It is zero for a restaurant actor.
+type Pass struct {
+	Ended   bool       // onboarding has ended
+	Request *uuid.UUID // the request the change is made on
+}
+
+var (
+	errApprovalOpen = apperr.New(apperr.Conflict, "onboarding_approval_open",
+		"The menu is waiting for the restaurant's approval. Cancel the approval first.")
+	errNotEditor = apperr.New(apperr.Forbidden, "forbidden_capability",
+		"Only the people who prepare the menu change it before the restaurant has approved it.")
+	errRequestRequired = apperr.New(apperr.Conflict, "change_request_required",
+		"Record the restaurant's request first.")
+	errRequestInvalid = apperr.New(apperr.Conflict, "change_request_invalid",
+		"That request cannot be used. Record the restaurant's request again.")
+)
+
+// Gate answers whether the actor may change the menu of rid now. It runs in the
+// transaction of the change, before any other lock: it takes the restaurant row,
+// so the answer holds until the transaction ends.
+func Gate(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a Actor, op Op, now time.Time) (Pass, error) {
+	q := store.New(tx)
+	var status string
+	var approved pgtype.Timestamptz
+	if op.UpdatesRestaurant {
+		row, err := q.OnboardingStateForUpdate(ctx, rid)
+		if err != nil {
+			return Pass{}, fmt.Errorf("lock restaurant: %w", err)
+		}
+		status, approved = row.Status, row.OnboardingApprovedAt
+	} else {
+		row, err := q.OnboardingStateShared(ctx, rid)
+		if err != nil {
+			return Pass{}, fmt.Errorf("lock restaurant: %w", err)
+		}
+		status, approved = row.Status, row.OnboardingApprovedAt
+	}
+	if !a.Internal {
+		return Pass{}, nil
+	}
+	pass := Pass{Ended: ended(status, approved)}
+	if op.Hide {
+		return pass, nil
+	}
+	if !pass.Ended {
+		open, err := q.OnboardingApprovalOpen(ctx, rid)
+		if err != nil {
+			return Pass{}, fmt.Errorf("check onboarding approval: %w", err)
+		}
+		if open {
+			return Pass{}, errApprovalOpen
+		}
+		if !a.HoldsDraft {
+			return Pass{}, errNotEditor
+		}
+		return pass, nil
+	}
+	if a.Request == nil {
+		return Pass{}, errRequestRequired
+	}
+	ok, err := q.OwnChangeRequest(ctx, store.OwnChangeRequestParams{
+		RestaurantID: rid, ID: *a.Request, RecordedBy: a.UserID, Since: ts(now.Add(-RequestLifetime)),
+	})
+	if err != nil {
+		return Pass{}, fmt.Errorf("check change request: %w", err)
+	}
+	if !ok {
+		return Pass{}, errRequestInvalid
+	}
+	pass.Request = a.Request
+	return pass, nil
+}
+
+// Ended reports whether onboarding has ended for rid: the menu was approved, or
+// the restaurant is past that status (doc 06 §1.1). Publishing replaces this
+// rule with the first publication.
+func Ended(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (bool, error) {
+	row, err := store.New(tx).OnboardingState(ctx, rid)
+	if err != nil {
+		return false, fmt.Errorf("load restaurant: %w", err)
+	}
+	return ended(row.Status, row.OnboardingApprovedAt), nil
+}
+
+func ended(status string, approved pgtype.Timestamptz) bool {
+	return approved.Valid || status != statusOnboarding
+}
+
+// Change is one change of the team, as the Owner's notices tell it.
+type Change struct {
+	Kind        Kind
+	SubjectType string
+	SubjectID   uuid.UUID
+	EventID     uuid.UUID // the audit event of the change
+	Detail      Detail
+}
+
+// Detail says what changed. It holds no menu text.
+type Detail struct {
+	Fields []string `json:"fields,omitempty"`
+	From   string   `json:"from,omitempty"`
+	To     string   `json:"to,omitempty"`
+}
+
+// Tell records the change for the Owner, in the transaction of the change.
+// Nothing is recorded for a restaurant actor, or before onboarding ended; a
+// diet confirmation the team recorded is told always (D-117).
+func (p Pass) Tell(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a Actor, c Change, now time.Time) error {
+	if !a.Internal || (!p.Ended && c.Kind != KindDietary) {
+		return nil
+	}
+	detail, err := json.Marshal(c.Detail)
+	if err != nil {
+		return fmt.Errorf("encode change detail: %w", err)
+	}
+	var request uuid.NullUUID
+	if p.Request != nil {
+		request = uuid.NullUUID{UUID: *p.Request, Valid: true}
+	}
+	if err := store.New(tx).InsertTeamChange(ctx, store.InsertTeamChangeParams{
+		ID: ids.New(), RestaurantID: rid, ChangeRequestID: request, EventID: c.EventID, Kind: string(c.Kind),
+		SubjectType: c.SubjectType, SubjectID: c.SubjectID, Detail: detail, MadeBy: a.UserID, MadeAt: ts(now),
+	}); err != nil {
+		return fmt.Errorf("record team change: %w", err)
+	}
+	return nil
+}
+
+func ts(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }

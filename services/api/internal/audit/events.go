@@ -357,6 +357,20 @@ var definitions = []Definition{
 }`,
 	},
 	{
+		// doc 09 §4.5: the team recorded the restaurant's request for a change
+		// (D-144). Who asked and the note are never here.
+		Name: "change_request.recorded", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["asked_via", "has_screenshot"],
+  "properties": {
+    "asked_via": {"enum": ["phone", "whatsapp", "email", "in_person"]},
+    "has_screenshot": {"type": "boolean"}
+  }
+}`,
+	},
+	{
 		// doc 09 §4.4: the Owner or a Platform Owner turned a role switch off
 		// or on (D-115).
 		Name: "restaurant.role_switch_changed", Class: ClassAudit, Version: 1,

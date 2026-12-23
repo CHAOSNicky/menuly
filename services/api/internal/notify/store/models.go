@@ -26,6 +26,7 @@ type Approval struct {
 	EvidenceAgreedAt       pgtype.Timestamptz
 	EvidenceNote           pgtype.Text
 	ReviewTargetID         uuid.NullUUID
+	ChangeRequestID        uuid.NullUUID
 }
 
 type AuditLog struct {
@@ -66,6 +67,18 @@ type AuthToken struct {
 	SentAt        pgtype.Timestamptz
 	CreatedAt     pgtype.Timestamptz
 	ExpiredAt     pgtype.Timestamptz
+}
+
+type ChangeRequest struct {
+	ID                uuid.UUID
+	RestaurantID      uuid.UUID
+	AskedBy           string
+	AskedVia          string
+	AskedAt           pgtype.Timestamptz
+	Note              pgtype.Text
+	ScreenshotAssetID uuid.NullUUID
+	RecordedBy        uuid.UUID
+	RecordedAt        pgtype.Timestamptz
 }
 
 type InternalRestaurantAssignment struct {
@@ -204,6 +217,8 @@ type Restaurant struct {
 	CreatedBy             uuid.NullUUID
 	UnavailableDefault    string
 	TaxDisplay            string
+	OnboardingApprovedAt  pgtype.Timestamptz
+	OnboardingApprovedBy  uuid.NullUUID
 }
 
 type RestaurantLanguageApprover struct {
@@ -275,6 +290,7 @@ type ReviewRequest struct {
 	CreatedAt             pgtype.Timestamptz
 	ArchivedCount         int32
 	Locale                pgtype.Text
+	Kind                  string
 }
 
 type ReviewTarget struct {
@@ -327,6 +343,20 @@ type Session struct {
 	AbsoluteExpiresAt pgtype.Timestamptz
 	RevokedAt         pgtype.Timestamptz
 	DeviceClass       pgtype.Text
+}
+
+type TeamChange struct {
+	ID              uuid.UUID
+	RestaurantID    uuid.UUID
+	ChangeRequestID uuid.NullUUID
+	EventID         uuid.UUID
+	Kind            string
+	SubjectType     string
+	SubjectID       uuid.UUID
+	Detail          []byte
+	MadeBy          uuid.UUID
+	MadeAt          pgtype.Timestamptz
+	EmailedAt       pgtype.Timestamptz
 }
 
 type TotpFactor struct {

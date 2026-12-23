@@ -487,6 +487,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/restaurants/{rid}/change-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the restaurant's request for a change
+         * @description `asked_by` is 1 to 100 characters and `note` 1 to 2,000, both plain
+         *     single-line text; `asked_at` is not in the future. The request allows
+         *     its recorder's changes for 24 hours. Needs
+         *     `restaurants.change_requests.record` (Platform Owner, Menuly Admin,
+         *     Support) and a restaurant the user's access mode shows (D-08).
+         */
+        post: operations["postAdminRestaurantChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/change-requests/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List your requests of the last 24 hours
+         * @description The requests the signed-in user recorded in the last 24 hours, newest
+         *     first, at most 20. Needs `restaurants.change_requests.record`.
+         */
+        get: operations["getAdminRestaurantCurrentChangeRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/restaurants/{rid}/members": {
         parameters: {
             query?: never;
@@ -3145,6 +3196,20 @@ export interface components {
             /** Format: date-time */
             expires_at: string;
         };
+        ChangeRequestRecord: {
+            /** Format: uuid */
+            id: string;
+            asked_by: string;
+            /** @enum {string} */
+            asked_via: "phone" | "whatsapp" | "email" | "in_person";
+            /** Format: date-time */
+            asked_at: string;
+            note: string;
+            /** Format: date-time */
+            recorded_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
         RoleSwitch: {
             /** @enum {string} */
             key: "manager.members" | "manager.details" | "staff.prices" | "staff.availability" | "staff.orders" | "staff.bills" | "staff.sales";
@@ -4992,6 +5057,75 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["VersionConflict"];
+        };
+    };
+    postAdminRestaurantChangeRequest: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    asked_by: string;
+                    asked_via: string;
+                    /** Format: date-time */
+                    asked_at: string;
+                    note: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The recorded request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequestRecord"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getAdminRestaurantCurrentChangeRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        change_requests: components["schemas"]["ChangeRequestRecord"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     getRestaurantMembers: {

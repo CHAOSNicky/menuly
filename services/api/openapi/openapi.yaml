@@ -29,6 +29,11 @@ tags:
       A restaurant's members, their invitations and the ownership transfer
       (D-41). A restaurant has exactly one Owner; a Manager can neither change
       nor remove the Owner.
+  - name: change-requests
+    description: |
+      The restaurant's request for a change, recorded by the team with who
+      asked, how, when and a note. After onboarding the team saves only with
+      one (D-144).
   - name: role-switches
     description: |
       The seven switches by which the Owner limits what Managers and Staff may
@@ -876,6 +881,90 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/VersionConflict"
+  /api/admin/restaurants/{rid}/change-requests:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminRestaurantChangeRequest
+      summary: Record the restaurant's request for a change
+      description: |
+        `asked_by` is 1 to 100 characters and `note` 1 to 2,000, both plain
+        single-line text; `asked_at` is not in the future. The request allows
+        its recorder's changes for 24 hours. Needs
+        `restaurants.change_requests.record` (Platform Owner, Menuly Admin,
+        Support) and a restaurant the user's access mode shows (D-08).
+      tags: [change-requests]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [asked_by, asked_via, asked_at, note]
+              properties:
+                asked_by:
+                  type: string
+                asked_via:
+                  type: string
+                asked_at:
+                  type: string
+                  format: date-time
+                note:
+                  type: string
+      responses:
+        "201":
+          description: The recorded request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeRequestRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/change-requests/current:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminRestaurantCurrentChangeRequests
+      summary: List your requests of the last 24 hours
+      description: |
+        The requests the signed-in user recorded in the last 24 hours, newest
+        first, at most 20. Needs `restaurants.change_requests.record`.
+      tags: [change-requests]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [change_requests]
+                properties:
+                  change_requests:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ChangeRequestRecord"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/restaurants/{rid}/members:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -5447,6 +5536,30 @@ components:
         invitation_id:
           type: string
           format: uuid
+        expires_at:
+          type: string
+          format: date-time
+    ChangeRequestRecord:
+      type: object
+      additionalProperties: false
+      required: [id, asked_by, asked_via, asked_at, note, recorded_at, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        asked_by:
+          type: string
+        asked_via:
+          type: string
+          enum: [phone, whatsapp, email, in_person]
+        asked_at:
+          type: string
+          format: date-time
+        note:
+          type: string
+        recorded_at:
+          type: string
+          format: date-time
         expires_at:
           type: string
           format: date-time

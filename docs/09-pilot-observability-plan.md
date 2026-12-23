@@ -113,6 +113,7 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `user.invitation_expired` | A (system; a restaurant event for each restaurant of the invited memberships, a platform event for an internal user's invitation) | `invitation_id`; recorded once per token by the daily job `identity.expire_invitations` | ON-1 friction |
 | `membership.role_changed` | A | `from`, `to` | permissions |
 | `restaurant.role_switch_changed` | A | `switch_key`, `from`, `to` | permissions |
+| `change_request.recorded` | A | `asked_via`, `has_screenshot` | content changes |
 | `membership.removed` | A | `membership_id` | OP-1 |
 | `membership.ownership_transferred` | A (by a Platform Owner or Menuly Admin, D-41, D-101) | `from_user_id`, `to_user_id`, `evidence` (how the restaurant agreed, at most 2000 characters; the former Owner becomes a Manager) | permissions |
 | `email.sent` | A (system, platform) | `template` (`invitation`, `password_reset`, `review_requested`, `changes_requested`, `translation_changes_requested`), `provider_message_id` (the SMTP Message-ID or the SES message ID) | ON-2 |
