@@ -3,13 +3,13 @@
 ## Now
 
 - **Done:** the plan is approved; rounds A (Tasks 1 to 4), B (Tasks 5 to 7), C (Tasks 8 and 9) and D (Tasks 10 to 12) are built, committed and pushed. Their checks passed.
-- **In progress:** Build phase, between rounds. Next is round E (Tasks 13 and 14 and the end checks). Not started.
+- **In progress:** Build phase, round E. Task 13 (UPI test page) is done; Task 14 and the end checks are next.
 - **Questions for the founder:** none.
 - **Not checked yet:** the new screens have not been seen in a running app: axe at 360 px and desktop, the 300-dish approval page and the Playwright journeys are Task 14's.
 - **Traps:** the restaurant row is locked first (`teamchange.Gate`), before review requests and items; `member_capabilities` is the only way to read a member's capabilities; a retired capability stays stored for one release; a team handler sets `Actor.Notify`, or the Owner gets no email.
 - **Traps in tests:** the fixture's `Admin` database connection is one connection, never used from two goroutines; only `make go-test` checks for races.
 - **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** Task 13 on the effort of its Model line.
+- **Next action:** Task 14 on the effort of its Model line.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax.
 
@@ -339,8 +339,8 @@ Migration: `restaurants.enabled_locales text[] NOT NULL DEFAULT '{en}'`, always 
 
 The release script already copies `static/site` into the package, so no workflow changes. `qrcode.js` is a vendored copy of `qrcode-generator` (MIT) with version, licence and source in its header. The page carries `noindex` and a strict content policy (`default-src 'none'`, own script and style only), so it cannot send anything.
 
-- [ ] Tests first: `buildUpiLink({ id: "name@bank", name: "Test Café", amount: "1" })` gives `upi://pay?pa=name%40bank&pn=Test%20Caf%C3%A9&am=1.00&cu=INR&tn=Menuly%20test`; an ID without `@`, with a space or with a second `@` is refused; amount above ₹0 and at most ₹100 **[R]**, two decimals; the QR code and the copy field hold exactly the button's link; the UPI ID starts empty; `the page says it is a test page and that a payment made with it is real`, in the four languages; no request leaves the page.
-- [ ] `/upi-test` and `/upi-test/` both open locally; `make infra-check`; quick checks.
+- [x] Tests first: `buildUpiLink({ id: "name@bank", name: "Test Café", amount: "1" })` gives `upi://pay?pa=name%40bank&pn=Test%20Caf%C3%A9&am=1.00&cu=INR&tn=Menuly%20test`; an ID without `@`, with a space or with a second `@` is refused; amount above ₹0 and at most ₹100 **[R]**, two decimals; the QR code and the copy field hold exactly the button's link; the UPI ID starts empty; `the page says it is a test page and that a payment made with it is real`, in the four languages; no request leaves the page.
+- [x] `/upi-test` and `/upi-test/` both open locally; `make infra-check`; quick checks.
 
 ### Task 14: Journeys and documents
 
@@ -383,3 +383,4 @@ The release script already copies `static/site` into the package, so no workflow
 - Task 11: `pnpm typecheck`, `pnpm lint`, `pnpm test` and knip passed. axe and the 300-dish page at 360 px: not run.
 - Calls made while building Task 12: the home page shows the three latest changes; the notices list is the restaurant app's own; languages are picked on the languages screen, for the team with the change request bar; the diet confirmation list is shared by both dashboards and lives in `menu-editor`.
 - Task 12: `pnpm check` passed (round D). axe and Playwright journeys: not run; the journeys are type-checked only.
+- Task 13: the unit tests, `pnpm format:check`, `lint`, `typecheck`, knip, `make infra-check` and `make secrets-scan` passed; `/upi-test` and `/upi-test/` open behind local Caddy, with no axe finding, sideways scroll, console message or request at 360 px (English, Tamil) and 1280 px. Not tried on a real phone. Calls made: the page has a language choice with English first; an empty name is left out of the link; `knip.jsonc` ignores the vendored encoder.
