@@ -3,7 +3,7 @@
 ## Now
 
 - **Phase:** Build (founder's go, 2026-12-23). Tasks 1 to 8 are done.
-- **Next step:** Task 9 (add the dishes to the menu), once Roles and one Save are merged. Before that, the founder's answer on the bracket notes (Evidence, Task 8).
+- **Next step:** Task 9 (add the dishes to the menu), once Roles and one Save are merged.
 - **Size:** 3.5 days, 24 to 27 December midday (3 days, plus half a day for the languages).
 - **Menus:** five pictures arrived on 2026-12-23 (two English, one each in Hindi, Kannada and Tamil), kept outside the repository and not sent to Sarvam. They are clean pictures that look computer-made, not photos of paper, and only one is in Kannada. The founder sent the same five again on 2026-12-23: one Kannada menu is enough (D-25).
 - **Waiting for:** the founder's check of Sarvam's terms (doc 12 §1.2a, X1), before a restaurant's real menu is sent; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
@@ -27,6 +27,7 @@ Tried with the real account and two made-up menus of one page each (a PNG pictur
 
 - **Check screen:** the menu page beside the list of dishes read from it; choosing a dish marks its place on the page.
 - **Marks:** low confidence, and our own checks: price missing or not a plain number, several prices, a possible double, every Kannada, Hindi or Tamil name, every translated English name. No "accept all": each dish is accepted, corrected or rejected.
+- **Notes in names (D-137):** A short note printed with a dish's name, such as "(2 pieces)", stays in the name, in every language; only longer text that describes the dish goes to the description (founder, 2026-12-23).
 - **Languages (D-120, D-137):** ticked before the start; the restaurant's saved languages are ticked first. English is always on, and the page says why.
 - **Our calls on languages, to be shown to the founder:**
   - Text printed in a language that is not ticked stays in the draft but is not added to the menu; ticking the language later costs nothing for it.
@@ -321,4 +322,11 @@ The founder's five pictures (two English, one each in Hindi, Kannada and Tamil) 
 
 - Passed after the changes: the `menuimport` tests with `-race`, `make go-lint`.
 - Not run: a photo of paper, the upload from a real iPhone, another run of the service after the hours fix.
+
+### The founder's rule on notes in names (2026-12-23)
+
+- The reading instructions say it (`menu.v2`), and a description that is one short bracket goes back into the name. An add-on in brackets after a price goes to the description, so it is never read as a price.
+- The same five pictures read again with the real service (5 pages), before the add-on change: all 114 dish names kept their notes; 39 of 39 English descriptions still right; the Hindi section names without hours; the one wrong Kannada vowel sign as before. One add-on on the dollar menu came back inside the price, which the add-on change now handles.
+- Passed: the `menuimport` tests with `-race`, `make go-lint`. `TestBracketNoteStaysInName` and `TestExtraInsidePriceIsKeptInDescription` failed first.
+- Not run: the service again after the add-on change.
 

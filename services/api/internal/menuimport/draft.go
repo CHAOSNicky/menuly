@@ -74,6 +74,10 @@ var (
 		`|[(\[][^()\[\]]*\d{1,2}:\d{2}[^()\[\]]*\d{1,2}:\d{2}[^()\[\]]*[)\]]`)
 	taxNote    = regexp.MustCompile(`(?i)\b(gst|tax|taxes|service charge)\b`)
 	extraStart = regexp.MustCompile(`(?i)^\s*(\+|add\b|extra\b)`)
+	// An add-on in brackets after a price: "(Add chicken +60)".
+	priceExtra = regexp.MustCompile(`(?i)\s*\(\s*((\+|add\b|extra\b)[^()]*)\)`)
+	// A description that is one short bracket is a note printed with the name.
+	nameNote = regexp.MustCompile(`^\([^()]{1,38}\)$`)
 )
 
 var locales = []string{"en", "kn", "hi", "ta"}
@@ -138,11 +142,18 @@ func (c *draftCategory) add(it PageItem, standard map[string]string) {
 	row := draftRow{kind: kindItem, priceMode: modeListed,
 		texts:        append(texts("name", it.Names), texts("description", it.Descriptions)...),
 		pricePrinted: it.Prices.Text, priceConfidence: it.Prices.Confidence, priceBox: it.Prices.Box}
+	row.keepNotes()
 	names := row.names()
 	if len(names) == 0 {
 		return
 	}
 	name := names[0].text // English when printed
+	var extras []string
+	for _, m := range priceExtra.FindAllStringSubmatch(it.Prices.Text, -1) {
+		extras = append(extras, strings.TrimSpace(m[1]))
+	}
+	it.Prices.Text = strings.TrimSpace(priceExtra.ReplaceAllString(it.Prices.Text, ""))
+	row.pricePrinted = it.Prices.Text
 	if extraStart.MatchString(name) && strings.Contains(name+it.Prices.Text, "+") && len(c.items) > 0 {
 		c.items[len(c.items)-1].addExtra(names[0].locale, strings.TrimSpace(name+" "+it.Prices.Text))
 		return
@@ -164,8 +175,29 @@ func (c *draftCategory) add(it PageItem, standard map[string]string) {
 				confidence: it.Prices.Confidence, box: it.Prices.Box})
 		}
 	}
+	for _, extra := range extras {
+		row.addExtra(names[0].locale, extra)
+	}
 	row.languageFlags()
 	c.items = append(c.items, row)
+}
+
+// keepNotes puts a note such as "(2 pieces)" back into the name of its
+// language; only longer text that describes the dish stays a description.
+func (r *draftRow) keepNotes() {
+	r.texts = slices.DeleteFunc(r.texts, func(note draftText) bool {
+		if note.field != "description" || !nameNote.MatchString(note.text) {
+			return false
+		}
+		i := slices.IndexFunc(r.texts, func(t draftText) bool { return t.field == "name" && t.locale == note.locale })
+		if i < 0 {
+			return false
+		}
+		if !strings.Contains(r.texts[i].text, note.text) {
+			r.texts[i].text += " " + note.text
+		}
+		return true
+	})
 }
 
 // addExtra keeps an extra in the description of the dish above it.

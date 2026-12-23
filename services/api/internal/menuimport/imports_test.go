@@ -237,7 +237,7 @@ func TestImportReadsPagesIntoRows(t *testing.T) {
 		t.Error("an event holds a dish name")
 	}
 	if n := s.count(`SELECT count(*) FROM ai_runs WHERE restaurant_id = $1 AND purpose = 'extraction' AND pages = 1
-		AND raw_output IS NOT NULL AND finished_at IS NOT NULL AND error IS NULL AND prompt_version = 'menu.v1'`, restA); n != 1 {
+		AND raw_output IS NOT NULL AND finished_at IS NOT NULL AND error IS NULL AND prompt_version = 'menu.v2'`, restA); n != 1 {
 		t.Errorf("%d finished runs, want 1", n)
 	}
 	// The list shows it too.

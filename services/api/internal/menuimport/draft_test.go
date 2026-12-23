@@ -125,3 +125,52 @@ func TestCustomPriceLabelIsAText(t *testing.T) {
 		t.Errorf("labels %v", custom)
 	}
 }
+
+// A short note printed with a name stays in the name, in every language; only
+// longer text that describes the dish is a description (founder, 2026-12-23).
+func TestBracketNoteStaysInName(t *testing.T) {
+	roti := PageItem{
+		Names:        map[string]Field{"kn": sure("ರೊಟ್ಟಿ")},
+		Descriptions: map[string]Field{"kn": sure("(ಸಾದಾ / ಬೆಣ್ಣೆ)")},
+		Prices:       sure("₹15 / ₹20"),
+	}
+	idli := dish("Idli", "30")
+	idli.Descriptions = en("(2 pieces)")
+	soup := dish("Soup", "60")
+	soup.Descriptions = en("(Creamy roasted tomato soup with fresh basil and croutons)")
+	salad := dish("Salad (Half)", "90")
+	salad.Descriptions = en("Romaine lettuce, parmesan")
+
+	got := draftPage(PageResult{Categories: []PageCategory{{Names: en("Food"),
+		Items: []PageItem{roti, idli, soup, salad}}}}, labels)[0].items
+
+	for i, want := range []struct{ locale, name, description string }{
+		{"kn", "ರೊಟ್ಟಿ (ಸಾದಾ / ಬೆಣ್ಣೆ)", ""},
+		{"en", "Idli (2 pieces)", ""},
+		{"en", "Soup", "(Creamy roasted tomato soup with fresh basil and croutons)"},
+		{"en", "Salad (Half)", "Romaine lettuce, parmesan"},
+	} {
+		name, description := text(got[i], "name", want.locale), text(got[i], "description", want.locale)
+		if name != want.name || description != want.description {
+			t.Errorf("%d: %q, %q; want %q, %q", i, name, description, want.name, want.description)
+		}
+	}
+	if got[0].has(flagPriceUnclear) || len(got[0].prices) != 2 {
+		t.Errorf("the note's words should label the prices: %+v %v", got[0].prices, got[0].flags)
+	}
+}
+
+// An add-on read together with the price is no price of the dish.
+func TestExtraInsidePriceIsKeptInDescription(t *testing.T) {
+	salad := dish("Caesar Salad", "₹190 (Add Grilled Chicken ..... +₹60)")
+	salad.Descriptions = en("Romaine lettuce, parmesan")
+	got := draftPage(PageResult{Categories: []PageCategory{{Names: en("Salads"), Items: []PageItem{salad}}}}, labels)[0].items[0]
+
+	if len(got.prices) != 1 || got.prices[0].AmountPaise != 19000 || got.pricePrinted != "₹190" {
+		t.Errorf("prices %+v, printed %q", got.prices, got.pricePrinted)
+	}
+	want := "Romaine lettuce, parmesan. Add Grilled Chicken ..... +₹60"
+	if d := text(got, "description", "en"); d != want || !got.has(flagPriceUnclear) {
+		t.Errorf("%q %v, want %q and a mark", d, got.flags, want)
+	}
+}
