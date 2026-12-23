@@ -511,7 +511,7 @@ CREATE TABLE featured_section_items (
 
 ### 3.4 Translations (thin release; D-53, D-64, D-17, D-18, D-51, D-111 to D-114 confirmed)
 
-English is canonical (D-17) and `en` is never a translation locale. The restaurant's language selection is recorded per language and every change is audited (`restaurant.language_approver_changed`, D-51); a language without a row is approved by Menuly (D-112). Translations are of approved English (D-111). One table holds the three subject types, since their states, checks and approvals are the same. A translation becomes `outdated` when its own English text changes; only `approved` translations of the current English can be published, otherwise English is shown (D-18). Until AI translation drafts exist, `origin = 'human'`.
+English is canonical (D-17) and `en` is never a translation locale. The restaurant's language selection is recorded per language and every change is audited (`restaurant.language_approver_changed`, D-51); a language without a row is approved by Menuly (D-112). Translations are of approved English (D-111); from Roles and one Save on also of the team's English draft until onboarding ends (D-161). One table holds the three subject types, since their states, checks and approvals are the same. A translation becomes `outdated` when its own English text changes; only `approved` translations of the current English can be published, otherwise English is shown (D-18). Until AI translation drafts exist, `origin = 'human'`.
 
 ```sql
 CREATE TABLE restaurant_language_approvers (     -- who approves each language for a restaurant (D-64, D-51)

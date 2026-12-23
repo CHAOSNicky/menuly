@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Done:** the plan is written; nothing is built.
-- **In progress:** Plan phase, waiting for the founder's approval.
-- **Questions for the founder:** design note 1: may the team translate its own English draft before the first approval? The plan assumes yes (recommended, not decided). If no, Tasks 7 and 8 change in their translation parts, and the approval needs a second round.
+- **Done:** the plan is written and approved; nothing is built.
+- **In progress:** Build phase, not started. The founder approved the plan on 2026-12-23 (D-161, D-162).
+- **Questions for the founder:** none.
 - **Traps:** the restaurant row is locked first, before review requests and items; `role_capabilities` is read in several places, all of which must respect the switches (Task 3); a retired capability stays stored for one release (Task 2).
-- **Next action:** after the approval, Build phase, Task 1 on Sonnet 5.6, `medium`; Tasks 2 to 9 need `high`.
+- **Next action:** Build phase, Task 1 on Sonnet 5.6, `medium`; Tasks 2 to 9 need `high`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax.
 
@@ -16,7 +16,7 @@
 
 **Tech stack:** as today. One vendored file for the UPI page (a QR encoder); no new package dependency.
 
-**Spec:** doc 06 §1 (row Roles and one Save), §1.1, §1.2; doc 02 §4.3, E4, E6, E8; doc 04 §5.1, §5.3, §5.9, §6, §6A, §7 invariants 7, 12, 17, 18; doc 05 §2, §3.13; doc 09 §4.5 to §4.9; D-51, D-75, D-107, D-111, D-115 to D-117, D-119, D-120, D-126, D-139, D-143 to D-145.
+**Spec:** doc 06 §1 (row Roles and one Save), §1.1, §1.2; doc 02 §4.3, E4, E6, E8; doc 04 §5.1, §5.3, §5.9, §6, §6A, §7 invariants 7, 12, 17, 18; doc 05 §2, §3.13; doc 09 §4.5 to §4.9; D-51, D-75, D-107, D-111, D-115 to D-117, D-119, D-120, D-126, D-139, D-143 to D-145, D-161, D-162.
 
 ## Global Constraints
 
@@ -33,7 +33,7 @@
   | Onboarding approval sent and open | anyone | 409 `onboarding_approval_open`: cancel it first |
   | Onboarding ended | no change request named | 409 `change_request_required` |
   | Onboarding ended | another restaurant's, another person's or an old request | 409 `change_request_invalid` |
-  | Onboarding ended | own request of the last 24 hours **[R]** | saved, approved, told to the Owner |
+  | Onboarding ended | own request of the last 24 hours | saved, approved, told to the Owner |
   | Any | hide a category or a dish; set the restaurant's unavailable default to `hide` (D-107) | saved without a request; told to the Owner once onboarding ended |
 
 - **Onboarding has ended** when `restaurants.onboarding_approved_at` is set or `status <> 'onboarding'` (doc 06 §1.1). Only the onboarding approval sets it. Publishing replaces this rule with the first publication.
@@ -56,9 +56,9 @@
 
 ## Design notes
 
-**To be decided by the founder**
+**Decided by the founder (2026-12-23)**
 
-1. **Translating before the first approval.** The rule "the team translates approved English only" (D-111) and the rule "the approval covers the whole menu, translations included" (D-143, doc 02 §4.3) cannot both hold for a new restaurant. *Recommended and assumed here:* until onboarding ends, the team may translate its own English draft; the Owner or a Manager approves both together. A change of the English draft sends its translation back to be checked. After onboarding D-111 holds unchanged. *Alternative:* English first, then a second approval for the translations.
+1. **Translating before the first approval (D-161).** Until onboarding ends, the team may translate its own English draft, only into the languages picked for that menu (`enabled_locales`). The Owner or a Manager approves the English and the translations together. A change of the English draft sends its translation back to be checked. After onboarding D-111 holds unchanged.
 
 **Approaches considered**
 
@@ -67,11 +67,11 @@
 - *Switches:* (a) applied in Go where capabilities are loaded; (b) one database view. (b) is chosen: capabilities are read in Go, in the session query and in the email queries, and (a) would be forgotten in one of them.
 - *Notices:* (a) read `audit_logs` as doc 05 suggests; (b) a small table `team_changes`. (b) is chosen: the API role can only insert into `audit_logs` today, and opening it to reads would expose every internal event of the restaurant to a faulty query.
 
-**Calls made in this plan, approved with it**
+**Calls made in this plan, approved with it by the founder (2026-12-23).** Notes 2 to 6 are D-162.
 
 2. **One approval for the whole menu.** Approve covers everything that waits. "Ask for changes" takes a comment per dish or translation, at least one, and closes the request; the team corrects and sends again. Nothing is approved in part.
 3. **While an approval waits, the team cannot change the menu.** It cancels the request first. The Owner, Managers and Staff can still change things; an Owner's Save on a waiting dish replaces the team's version.
-4. **A change request lasts 24 hours and belongs to the person who recorded it [R].** So one call covers several changes, but an old request is no blank cheque.
+4. **A change request lasts 24 hours and belongs to the person who recorded it.** So one call covers several changes, but an old request is no blank cheque.
 5. **When a diet confirmation stays valid.** Only for the exact version that was confirmed (invariant 7). A new version keeps it only when nothing but the offer changed; after a team change of the name, description, portion, ingredients or diet details they show as "not provided" until confirmed again. An Owner's or Manager's Save confirms the details changed in it and those already confirmed on the version they edited; details the team entered and nobody confirmed need the tick.
 6. **The Owner's notice:** every change shows in the dashboard at once. The email comes at most 11 minutes later and collects the changes of a 10-minute window. It names the dishes and what kind of change it was, and links to the dashboard; prices, notes and who asked are only in the dashboard. Managers see the list too (`audit.restaurant.view`); the email goes to the Owner only.
 7. **All seven switches are shown,** with a note on the three for orders, bills and sales that they take effect when those parts are built. Hiding a sold-out dish belongs to "mark dishes sold out".
@@ -290,7 +290,7 @@ Rules: **Send** closes old open requests, then takes the open version of every d
 Migration: `restaurants.enabled_locales text[] NOT NULL DEFAULT '{en}'`, always containing `en`, only the four codes, no doubles; backfilled with the languages the restaurant had selected and every language that has an open, approved or outdated translation, so none that could be shown today is switched off; `UPDATE` on the column for `app_tenant`.
 
 - [ ] Tests first: `TestEnabledLocales` (English cannot be removed; unknown code 422; stale `from` 409; event `restaurant.languages_changed`); `TestTeamLanguagesNeedRequestAfterOnboarding`; `TestLanguageOffKeepsTranslations`.
-- [ ] Design note 1: `TestTranslateDraftInOnboarding` (the source is the open version, else the approved one); `TestDraftEnglishChangeReturnsTranslationToDraft`; `TestDraftEditNeverOutdatesApproved`; `TestAfterOnboardingOnlyApprovedEnglish`.
+- [ ] Design note 1 (D-161): `TestTranslateDraftInOnboarding` (the source is the open version, else the approved one); `TestOnlyPickedLanguagesInOnboarding` (save, check and "Still correct" in a language that is not picked are 409 `language_not_picked`; existing drafts of a language that is switched off stay and are not sent); `TestDraftEnglishChangeReturnsTranslationToDraft`; `TestDraftEditNeverOutdatesApproved`; `TestAfterOnboardingOnlyApprovedEnglish`.
 - [ ] `TestTranslationSaveAfterOnboarding`: with a request, a complete translation is saved, checked and approved in one step and told to the Owner; an incomplete one is 422; without a request 409. `TestStillCorrect`: any holder of `translation.review`, in onboarding directly, later with a request.
 - [ ] Remove the per-language approver, Menuly's language approval, own approval and translation requests; old rows stay readable in the item's history. Delete `routesRemovedLater` (Task 2) and the last "until Task N" entries (Task 5). `Publishable` gains the filter on `enabled_locales`. Quick checks.
 
@@ -318,7 +318,7 @@ Migration: `restaurants.enabled_locales text[] NOT NULL DEFAULT '{en}'`, always 
 **Model:** Sonnet 5.6, `medium`.
 **Files:** `packages/approvals/src/MenuApproval.tsx`, `apps/restaurant-dashboard/src/ApprovalRoute.tsx`, `apps/admin-dashboard/src/restaurants/SendMenu.tsx`, `reviews/`, `packages/i18n/src/*/menu_approval.ts`.
 
-- [ ] Tests first: `the whole menu is shown by category with prices and translations`; `diet and allergen details are listed apart, each with a tick`; `Approve says how many details stay unconfirmed and lets the person go on`; `a comment on one dish sends the menu back`; `a changed menu reloads and says so`; `Correct it yourself opens the dish`; admin: `Send says how many translations are unchecked`, `Cancel the request`, `the person in charge can be changed`, `the queue shows the request`.
+- [ ] Tests first: `the whole menu is shown by category with prices and translations`; `diet and allergen details are listed apart, each with a tick`; `Approve says how many details stay unconfirmed and lets the person go on`; `a comment on one dish sends the menu back`; `a changed menu reloads and says so`; `Correct it yourself opens the dish`; admin: `Send says how many translations are unchecked`, `Cancel the request`, `the person in charge can be changed`, `the queue shows the request`, `before onboarding ends the translation sheet offers only the picked languages and links to picking them`.
 - [ ] Remove `RequestBuilder`, the send dialog of translations and `ExternalApproval` with its use in `ReviewScreen`; `ReviewScreen` stays for old requests. The page with 300 dishes stays usable at 360 px. axe; quick checks.
 
 ### Task 12: Switches, languages, notices and the home page
