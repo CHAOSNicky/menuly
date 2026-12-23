@@ -46,7 +46,7 @@
 | L5 | Distributed tracing (OpenTelemetry / X-Ray) | When latency causes cannot be found from logs |
 | L6 | Cross-region backup copies to AWS Hyderabad (`ap-south-2`), which keeps data in India | Before scaling beyond the pilot |
 | L7 | S3 Object Lock on the audit/log archive | Before scaling, or if counsel requires tamper-evidence |
-| L8 | AI extraction and AI translation-draft events (§4.9) | AI extraction with AI menu reader (D-137), translation drafts later. Photography and translation workflow events are must-have (§4.9) |
+| L8 | AI extraction and AI translation-draft events (§4.9) | Both with AI menu reader (D-120, D-137). Photography and translation workflow events are must-have (§4.9) |
 | L9 | Alert routing to chat or a paging service | When on-call is formalised (until then: alarm emails with high-priority push on the founder's phone, D-47, §7.2) |
 | L10 | Self-service data export for restaurants | Post-pilot product decision |
 
@@ -225,7 +225,7 @@ Photography is in the thin release. Must-have events:
 | `service_record.updated` | A | `kind`, `payment_state`, `usage_rights_status`, `agreement_signed` (bool) | D-22 |
 | `founder_exception.recorded` | A | `exception_id`, `rule` (`photo_payment`, `photo_usage_rights`), `approved_by`, `recorded_by` | D-22 |
 | `restaurant.language_approver_changed` | A | `locale`, `from`, `to` (`restaurant`, `menuly_team`) | D-51 |
-| `translation.created` / `translation.state_changed` | A | `locale`, `subject_type`, `origin` (`human`; `ai_draft` later), `from` (null for a created one), `to`; never the text | D-17, D-51, D-64 |
+| `translation.created` / `translation.state_changed` | A | `locale`, `subject_type`, `origin` (`human`, or `ai_draft` with AI menu reader), `from` (null for a created one), `to`; never the text | D-17, D-51, D-64 |
 | `vocabulary.label_approved` | A (platform) | `kind`, `code`, `locale`, `text_changed`; never the label | D-114 |
 | `translation.marked_outdated` | A | `locale`, `subject_type`, `source_revision_id` (null for a category name); the actor is whoever changed the English | D-17, D-111 |
 

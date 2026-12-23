@@ -10,8 +10,8 @@
 | In the thin release | Later in Phase 1 (after pilot validation) |
 |---|---|
 | Internal team creates restaurant, invites owner; the Owner or a Manager invites managers and staff | |
-| Manual category/item entry and the AI menu reader, for the team and for the restaurant (D-137); price entries (Half/Full etc.), price on request, tax display | AI translation drafts |
-| **Translations: English, Kannada, Hindi, Tamil; English fallback** (D-53, D-120, D-18) | |
+| Manual category/item entry and the AI menu reader, for the team and for the restaurant (D-137); price entries (Half/Full etc.), price on request, tax display | |
+| **Translations: English and the picked languages of Kannada, Hindi and Tamil, with AI drafts that a person checks; English fallback** (D-53, D-120, D-137, D-18) | |
 | Fast updates of price and availability by Owner, Manager and Staff (D-41) | Customer-side analytics beyond QR opens and visits |
 | Governed content and branding with one Save that goes live at once, the onboarding approval, and changes by the team on request (D-116, D-143, D-144); dietary and allergen details confirmed by an Owner or Manager (D-117); role switches and the Owner's report of changes (D-115, D-118) | Restaurant analytics dashboard |
 | **Photography: restaurant-supplied and team-captured photos, AI-generated images for items without an original photo (D-99), editing, previews** | Payment gateway and recurring billing (D-39) |
