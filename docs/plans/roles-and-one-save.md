@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Done:** the plan is written and approved; nothing is built.
-- **In progress:** Build phase, not started. The founder approved the plan on 2026-12-23 (D-161, D-162).
+- **Done:** the plan is written and approved; Task 1 (texts in one file per area).
+- **In progress:** Build phase, round A. The founder approved the plan on 2026-12-23 (D-161, D-162).
 - **Questions for the founder:** none.
 - **Traps:** the restaurant row is locked first, before review requests and items; `role_capabilities` is read in several places, all of which must respect the switches (Task 3); a retired capability stays stored for one release (Task 2).
-- **Next action:** Build phase, Task 1 on Sonnet 5.6, `medium`; Tasks 2 to 9 need `high`.
+- **Next action:** Task 2 on Sonnet 5.6, `high` (Tasks 2 to 9 need it).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax.
 
@@ -148,9 +148,9 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1 to 4, **B** Task
 **Files:** create `packages/i18n/src/{en,kn}/<area>.ts` (area = the part of today's keys before the first dot), `packages/i18n/src/{hi,ta}/`, `areas.test.ts`; `en.ts` and `kn.ts` become the merge of their areas.
 **Interfaces — Produces:** `FOUR_LANGUAGE_AREAS: readonly string[]` in `areas.ts`; `MessageKey`, `useT` and `UILocale` (`"en" | "kn"`) unchanged. Hindi and Tamil files are complete per area but not selectable before Four languages.
 
-- [ ] Write `areas.test.ts`: `every area listed in FOUR_LANGUAGE_AREAS has the same keys in en, kn, hi and ta`; `Hindi values are in Devanagari and Tamil values in Tamil script`; `placeholders match the English value`; `no key is defined in two areas`. Run `pnpm --filter @menuly/i18n test`: fails, no areas.
-- [ ] Move the texts without changing one value; the existing Kannada test stays as it is and passes.
-- [ ] Quick checks; `pnpm build` output of both dashboards contains no Hindi or Tamil text yet.
+- [x] Write `areas.test.ts`: `every area listed in FOUR_LANGUAGE_AREAS has the same keys in en, kn, hi and ta`; `Hindi values are in Devanagari and Tamil values in Tamil script`; `placeholders match the English value`; `no key is defined in two areas`. Run `pnpm --filter @menuly/i18n test`: fails, no areas.
+- [x] Move the texts without changing one value; the existing Kannada test stays as it is and passes.
+- [x] Quick checks; `pnpm build` output of both dashboards contains no Hindi or Tamil text yet.
 
 ### Task 2: Capabilities and the permission tables
 

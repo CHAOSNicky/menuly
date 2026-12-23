@@ -1,0 +1,20 @@
+export const languages = {
+  "languages.title": "Languages",
+  "languages.later_approvals":
+    "A change applies to later approvals. Translations already approved stay approved.",
+  "languages.who_approves": "Who approves {language}",
+  "languages.approver.restaurant": "Your restaurant approves",
+  "languages.approver.restaurant_team": "The restaurant approves",
+  "languages.approver.menuly": "Menuly approves",
+  "languages.saved": "Saved.",
+  "languages.conflict": "Someone else changed this. The current choice is shown.",
+  "languages.save_failed": "Your choice could not be saved.",
+  "languages.load_failed": "The languages could not be loaded.",
+  "languages.empty": "There are no languages.",
+  "languages.count.nothing": "There is nothing to translate yet.",
+  "languages.count.approved": "{n} of {total} approved",
+  "languages.count.waiting": "{n} waiting for approval",
+  "languages.count.outdated": "{n} to approve again",
+  "languages.count.missing": "{n} not translated",
+  "languages.open": "Open {language} translations",
+};
