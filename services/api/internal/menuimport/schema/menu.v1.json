@@ -1,0 +1,74 @@
+{
+  "type": "object",
+  "properties": {
+    "categories": {
+      "type": "array",
+      "description": "Menu sections in reading order",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name_en": {
+            "type": "string",
+            "description": "Section heading printed in English, exactly as printed, never translated, empty if not printed"
+          },
+          "name_kn": {
+            "type": "string",
+            "description": "Section heading printed in Kannada, exactly as printed, never translated, empty if not printed"
+          },
+          "name_hi": {
+            "type": "string",
+            "description": "Section heading printed in Hindi, exactly as printed, never translated, empty if not printed"
+          },
+          "name_ta": {
+            "type": "string",
+            "description": "Section heading printed in Tamil, exactly as printed, never translated, empty if not printed"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name_en": {
+                  "type": "string",
+                  "description": "Dish name printed in English, exactly as printed, never translated, empty if not printed"
+                },
+                "name_kn": {
+                  "type": "string",
+                  "description": "Dish name printed in Kannada, exactly as printed, never translated, empty if not printed"
+                },
+                "name_hi": {
+                  "type": "string",
+                  "description": "Dish name printed in Hindi, exactly as printed, never translated, empty if not printed"
+                },
+                "name_ta": {
+                  "type": "string",
+                  "description": "Dish name printed in Tamil, exactly as printed, never translated, empty if not printed"
+                },
+                "description_en": {
+                  "type": "string",
+                  "description": "Dish description printed in English, exactly as printed, never translated, empty if not printed"
+                },
+                "description_kn": {
+                  "type": "string",
+                  "description": "Dish description printed in Kannada, exactly as printed, never translated, empty if not printed"
+                },
+                "description_hi": {
+                  "type": "string",
+                  "description": "Dish description printed in Hindi, exactly as printed, never translated, empty if not printed"
+                },
+                "description_ta": {
+                  "type": "string",
+                  "description": "Dish description printed in Tamil, exactly as printed, never translated, empty if not printed"
+                },
+                "prices": {
+                  "type": "string",
+                  "description": "All prices of the dish with their labels, exactly as printed, never translated, empty if not printed"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

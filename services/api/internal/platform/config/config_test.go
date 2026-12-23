@@ -289,3 +289,18 @@ func TestStorageInProduction(t *testing.T) {
 		t.Errorf("local without a bucket: %v", err)
 	}
 }
+
+// The provider key is optional: without it only the menu reader fails.
+func TestSarvamKey(t *testing.T) {
+	for _, value := range []string{"", "CHANGE_ME_PROVIDER_KEY"} {
+		cfg, err := fromLookup(func(name string) (string, bool) {
+			if name == "MENULY_SARVAM_KEY" {
+				return value, value != ""
+			}
+			return "", false
+		})
+		if err != nil || cfg.SarvamKey != value {
+			t.Errorf("%q: %q, %v", value, cfg.SarvamKey, err)
+		}
+	}
+}

@@ -2,12 +2,12 @@
 
 ## Now
 
-- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 and 2 are done.
-- **Next step:** Task 3, on Sonnet 5.6 at effort `medium`.
+- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 to 3 are done.
+- **Next step:** Task 4, on Sonnet 5.6 at effort `high`.
 - **Size:** 3.5 days, 24 to 27 December midday (3 days, plus half a day for the languages).
 - **Menus:** five pictures arrived on 2026-12-23 (two English, one each in Hindi, Kannada and Tamil), kept outside the repository and not sent to Sarvam. They are clean pictures that look computer-made, not photos of paper, and only one is in Kannada. D-25 asks for five real menus with at least two in Kannada, so photos of real menus are still needed.
 - **Waiting for:** photos of real menus and the founder's check of Sarvam's terms (doc 12 §1.2a, X1), both before Task 8; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
-- **Checks:** the checks of Tasks 1 and 2 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
+- **Checks:** the checks of Tasks 1 to 3 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
 
 ## Facts found (2026-12-23)
 
@@ -104,7 +104,7 @@ Tried with the real account and two made-up menus of one page each (a PNG pictur
 
 ### Task 3: Sarvam client
 
-**Model:** Sonnet 5.6, `medium`.
+**Model:** Sonnet 5.6, `high` (founder, 2026-12-23).
 
 **Files:** create `internal/menuimport/{provider,schema}.go`, `internal/menuimport/sarvam/{client,client_test}.go`, `internal/menuimport/schema/menu.v1.json`; change `platform/config` (`MENULY_SARVAM_KEY`, worker only, optional: without it an import fails with `provider_not_configured`).
 
@@ -126,9 +126,9 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 - Schema v1: `categories[]` with `name_en/kn/hi/ta` and `items[]` with `name_*`, `description_*` and `prices`, each "exactly as printed, never translated, empty if not printed".
 - `Raw` never holds `documents[].source_file`. Errors: `ErrRateLimited`, `ErrProviderDown` (both retried by the job), `ErrRefused` (not retried).
 
-- [ ] Failing tests against a local fake server with the answers recorded from the made-up menus (signed links removed): `TestExtractMapsFieldsAndBoxes`, `TestRawHasNoSignedLink`, `TestExtractTimesOut` (90 s limit), `Test429IsRateLimited`, `TestTranslateSplitsAt2000Characters`, `TestTranslateKeepsOrder`, `TestKeyNeverInError`.
-- [ ] Implement. Texts are joined by line breaks up to 2,000 characters; when the answer has another number of lines, that group is sent again one text at a time.
-- [ ] Run it once against the real service with a made-up menu in four languages; record the result and the cost under Evidence. Commit and push.
+- [x] Failing tests against a local fake server with the answers recorded from the made-up menus (signed links removed): `TestExtractMapsFieldsAndBoxes`, `TestRawHasNoSignedLink`, `TestExtractTimesOut` (90 s limit), `Test429IsRateLimited`, `TestTranslateSplitsAt2000Characters`, `TestTranslateKeepsOrder`, `TestKeyNeverInError`.
+- [x] Implement. Texts are joined by line breaks up to 2,000 characters; when the answer has another number of lines, that group is sent again one text at a time.
+- [x] Run it once against the real service with a made-up menu in four languages; record the result and the cost under Evidence. Commit and push.
 
 ### Task 4: The import, its limit and the reader job
 
@@ -143,6 +143,7 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 - `ParsePrices` also takes the dish name, because labels may stand there: "Tandoori Roti (Plain / Butter)" with "₹30 / ₹35" gives Plain 30 and Butter 35. A price in another currency ("$6.50") is never read as rupees: no amount, `price_unclear`.
 - Serving hours printed at a category ("07:00 AM - 11:00 AM") are not part of its name. An extra ("Add Grilled Chicken +3.00") is not a dish and not a second price: it stays in the description, and the dish is marked `price_unclear`. The heading, slogan and tax note of the page are not dishes.
 - `possible_double` compares the English or printed name, ignoring case and spaces, with the other rows and with the restaurant's menu; the row names the dish it may repeat, and nothing is replaced (FR-5.8).
+- A text with no place on the page (`Box` is nil) may not be printed there (see Evidence, Task 3): its field is marked as doubtful whatever its confidence, and the check page shows it.
 - Flags: `price_missing`, `price_unclear`, `several_prices`, `possible_double`, `category_unsure`, `indic_text`, `no_english`.
 - Events `import.created`, `import.extraction_completed`, `import.extraction_failed`, `ai_run.completed`.
 
@@ -245,3 +246,11 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
   - `media.upload_rejected` also carries `restaurant_id`.
   - No file in `testdata/`: the tests make their files.
 - Not run: the upload from a real iPhone, camera and photo library (with the page of Task 6, founder).
+
+### Task 3 (2026-12-23)
+
+- Passed: the client's tests with `-race`, the configuration tests, `make go-lint`.
+- One run against the real service with a made-up menu of one page in four languages (a JPEG): read in 7 s; all dish names and prices right; one page billed (the answer shows no price). `POST /translate` turned English into Kannada, Hindi and Tamil and two Hindi texts into English, line for line. No native speaker has checked them.
+- The reader carries section headings into other sections, where they are not printed: Hindi and Tamil headings repeated with confidence 0, and a Kannada one made up for a Hindi heading with confidence 0.93. None of these had a place on the page. One real Hindi heading also had none (confidence 0.29), so such texts are marked, not dropped.
+- The tests use the recorded answer of that run (`sarvam/testdata/results.json`, signed link removed).
+- Choices made while building: `ErrNotConfigured` besides the three errors; the key is never sent to a redirect's host; a page read in part is used, a failed or cancelled job is `ErrRefused`; the schema is sent with the page's language.

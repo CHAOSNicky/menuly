@@ -45,6 +45,10 @@ type Config struct {
 	S3Endpoint        string // S3_ENDPOINT
 	S3AccessKeyID     string // S3_ACCESS_KEY_ID
 	S3SecretAccessKey string // S3_SECRET_ACCESS_KEY
+
+	// SarvamKey is the AI provider's key, given to the worker only. Without it
+	// reading a menu fails and everything else works.
+	SarvamKey string // MENULY_SARVAM_KEY
 }
 
 // Mail transports accepted in MENULY_MAIL_TRANSPORT.
@@ -102,6 +106,7 @@ func fromLookup(lookup func(string) (string, bool)) (Config, error) {
 	cfg.TOTPKey, _ = lookup("MENULY_TOTP_KEY")
 	cfg.OriginPort, _ = lookup("MENULY_ORIGIN_PORT")
 	cfg.MailFrom, _ = lookup("MENULY_MAIL_FROM")
+	cfg.SarvamKey, _ = lookup("MENULY_SARVAM_KEY")
 	cfg.MailTransport, _ = lookup("MENULY_MAIL_TRANSPORT")
 	cfg.AWSRegion, _ = lookup("AWS_REGION")
 	cfg.S3Bucket, _ = lookup("MENULY_S3_BUCKET")
