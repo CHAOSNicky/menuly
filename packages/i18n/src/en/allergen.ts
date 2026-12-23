@@ -1,0 +1,16 @@
+export const allergen = {
+  "allergen.title": "Allergens",
+  "allergen.state.contains": "Contains",
+  "allergen.state.none_confirmed": "None, confirmed by the restaurant",
+  "allergen.state.not_provided": "Allergen information not provided",
+  "allergen.codes": "Allergens present",
+  "allergen.gluten_cereals": "Cereals containing gluten",
+  "allergen.crustaceans": "Crustaceans",
+  "allergen.milk": "Milk",
+  "allergen.eggs": "Eggs",
+  "allergen.fish": "Fish",
+  "allergen.peanuts": "Peanuts",
+  "allergen.tree_nuts": "Tree nuts",
+  "allergen.soybeans": "Soybeans",
+  "allergen.sulphites": "Sulphites",
+};

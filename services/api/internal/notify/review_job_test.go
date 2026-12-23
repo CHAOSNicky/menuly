@@ -315,9 +315,9 @@ func TestReviewTemplatesRender(t *testing.T) {
 			t.Errorf("%s: unrendered template:\n%s", c.name, m.Text)
 		}
 		if c.name == notify.TemplateReviewRequested {
-			// Approval never publishes (D-13): the email must not suggest it does.
-			if strings.Contains(m.Text, "until you approve") ||
-				!strings.Contains(m.Text, "Approving does not change your public menu; the Menuly team publishes approved changes.") {
+			// Approving an item never publishes it here (D-13), and the team no
+			// longer publishes on its behalf (D-116): the email promises neither.
+			if strings.Contains(m.Text, "until you approve") || strings.Contains(m.Text, "publish") {
 				t.Errorf("the review email misstates what approval does:\n%s", m.Text)
 			}
 			want := "3 changes"

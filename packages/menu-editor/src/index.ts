@@ -5,3 +5,6 @@ export { ItemForm } from "./ItemForm";
 export { QuickScreen } from "./QuickScreen";
 export { MenuSettings } from "./MenuSettings";
 export { parseRupees, toInputRupees } from "./rupees";
+export { useChangeRequest } from "./useChangeRequest";
+export { namingRequest } from "./menuApi";
+export { DietaryConfirm } from "./DietaryConfirm";

@@ -113,7 +113,7 @@ func (w *ValidateWorker) inspect(ctx context.Context, a ValidateArgs, data []byt
 		return found, errTooLarge
 	}
 	if found.detectedType == typeHEIC {
-		return found, errHEIC // not accepted (D-161)
+		return found, errHEIC // not accepted (D-181)
 	}
 	emit := func(no int, page *image.RGBA) error {
 		var buf bytes.Buffer

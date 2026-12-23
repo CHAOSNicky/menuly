@@ -78,7 +78,15 @@ export function Queue() {
         <ul className="review-list">
           {load.data.review_requests.map((r) => (
             <li key={r.id} className="review-list-item">
-              <Link to={`/restaurants/${r.restaurant_id}/reviews/${r.id}`}>{r.title}</Link>
+              <Link
+                to={
+                  r.kind === "onboarding"
+                    ? `/restaurants/${r.restaurant_id}`
+                    : `/restaurants/${r.restaurant_id}/reviews/${r.id}`
+                }
+              >
+                {r.title}
+              </Link>
               <span>{r.restaurant_name}</span>
               {r.locale ? (
                 <span className="menu-badge">{t(`language.name.${r.locale}`)}</span>

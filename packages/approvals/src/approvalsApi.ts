@@ -11,7 +11,7 @@ export type ItemContent = components["schemas"]["ItemContent"];
 export type ReviewApiKind = "restaurant" | "admin";
 
 // The calls of the review screens for one restaurant, through the restaurant's own endpoints
-// or the Menuly team's (the same bodies and answers; the team's decisions carry evidence).
+// or the Menuly team's (the same answers).
 export function approvalsApi(client: ApiClient, api: ReviewApiKind, rid: string) {
   const admin = api === "admin";
   return {
@@ -31,43 +31,20 @@ export function approvalsApi(client: ApiClient, api: ReviewApiKind, rid: string)
           : await client.GET("/api/restaurants/{rid}/review-requests/{id}", params),
       );
     },
-    decide: async (
-      id: string,
-      decisions: ReviewDecision[],
-      evidence?: components["schemas"]["Evidence"],
-    ) => {
-      const params = { params: { path: { rid, id } } };
-      const body = { decisions, ...(evidence ? { evidence } : {}) };
-      return outcome(
-        admin
-          ? await client.POST("/api/admin/restaurants/{rid}/review-requests/{id}/decisions", {
-              ...params,
-              body,
-            })
-          : await client.POST("/api/restaurants/{rid}/review-requests/{id}/decisions", {
-              ...params,
-              body,
-            }),
-      );
-    },
-    // The team only: translations approved outside the app (D-110).
-    externalApproval: async (
-      id: string,
-      body: components["schemas"]["ExternalTranslationsRequest"],
-    ) =>
+    // The restaurant only: no one at Menuly decides for it.
+    decide: async (id: string, decisions: ReviewDecision[]) =>
       outcome(
-        await client.POST("/api/admin/restaurants/{rid}/review-requests/{id}/external-approvals", {
+        await client.POST("/api/restaurants/{rid}/review-requests/{id}/decisions", {
           params: { path: { rid, id } },
-          body,
+          body: { decisions },
         }),
       ),
   };
 }
 
 export type TranslationLocale = components["schemas"]["Language"]["locale"];
-export type LanguageApprover = components["schemas"]["Language"]["approver"];
 
-// The language selection of one restaurant (D-51).
+// The languages of one restaurant.
 export function languagesApi(client: ApiClient, api: ReviewApiKind, rid: string) {
   const admin = api === "admin";
   return {
@@ -77,18 +54,6 @@ export function languagesApi(client: ApiClient, api: ReviewApiKind, rid: string)
         admin
           ? await client.GET("/api/admin/restaurants/{rid}/languages", params)
           : await client.GET("/api/restaurants/{rid}/languages", params),
-      );
-    },
-    setApprover: async (
-      locale: TranslationLocale,
-      approver: LanguageApprover,
-      from: LanguageApprover,
-    ) => {
-      const params = { params: { path: { rid, locale } }, body: { approver, from } };
-      return outcome(
-        admin
-          ? await client.PUT("/api/admin/restaurants/{rid}/languages/{locale}/approver", params)
-          : await client.PUT("/api/restaurants/{rid}/languages/{locale}/approver", params),
       );
     },
   };

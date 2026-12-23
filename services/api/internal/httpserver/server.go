@@ -29,6 +29,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/notify"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 	tenancystore "github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
@@ -143,8 +144,6 @@ func APIRoutes(d Deps) (Routes, error) {
 	restaurants := &tenancy.RestaurantHandlers{Restaurants: &tenancy.Restaurants{Pool: cfg.Pool, Members: members.Members},
 		Members: members.Members, Keys: d.Keys, Domain: d.Config.Domain}
 	restaurantRoutes(routes.App, restaurants)
-	menu := &catalog.Handlers{Service: &catalog.Service{Pool: cfg.Pool, Logger: d.Logger}}
-	catalogRoutes(routes.App, menu)
 	notifier := d.ReviewNotifier
 	if notifier == nil && d.Pools != nil && d.Pools.Tenant != nil {
 		var err error
@@ -152,10 +151,13 @@ func APIRoutes(d Deps) (Routes, error) {
 			return Routes{}, fmt.Errorf("review email queue: %w", err)
 		}
 	}
+	menu := &catalog.Handlers{Service: &catalog.Service{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}}
+	catalogRoutes(routes.App, menu)
 	revisions := &content.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}
 	contentRoutes(routes.App, revisions)
-	translations := &translation.Handlers{Pool: cfg.Pool, Logger: d.Logger}
+	translations := &translation.Handlers{Pool: cfg.Pool, Logger: d.Logger, Notifier: notifier}
 	translationRoutes(routes.App, translations)
+	noticeRoutes(routes.App, &teamchange.NoticeHandlers{Pool: cfg.Pool})
 	uploads := &media.Handlers{Service: &media.Service{Pool: cfg.Pool, Storage: d.Storage}}
 	menuImports := &menuimport.Handlers{Service: &menuimport.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now}}
 	if d.Pools != nil && d.Pools.Tenant != nil {
@@ -178,6 +180,8 @@ func APIRoutes(d Deps) (Routes, error) {
 	adminTranslationRoutes(routes.Admin, translations)
 	vocabularyRoutes(routes.Admin, translations)
 	adminMemberRoutes(routes.Admin, members)
+	changeRequestRoutes(routes.Admin, &teamchange.Handlers{Requests: &teamchange.Requests{Pool: cfg.Pool}})
+	switchRoutes(routes.App, routes.Admin, &tenancy.SwitchHandlers{Switches: &tenancy.Switches{Pool: cfg.Pool}})
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
 	if d.Pools != nil && d.Pools.Public != nil {
@@ -185,6 +189,31 @@ func APIRoutes(d Deps) (Routes, error) {
 		routes.HostCheck = tenancy.NewHostCheck(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
 	}
 	return routes, nil
+}
+
+// switchRoutes declares the role switches (D-115): the Owner's in the
+// restaurant dashboard, a Platform Owner's in the admin dashboard.
+func switchRoutes(app, admin *authz.Routes, h *tenancy.SwitchHandlers) {
+	owner := authz.Rule{Access: authz.Restaurant, Capability: authz.RoleSwitchesManage}
+	app.Handle(http.MethodGet, "/api/restaurants/{rid}/role-switches", owner, http.HandlerFunc(h.List))
+	app.Handle(http.MethodPut, "/api/restaurants/{rid}/role-switches/{key}", owner, http.HandlerFunc(h.Set))
+	platform := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsRoleSwitchesManage}
+	admin.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/role-switches", platform, http.HandlerFunc(h.List))
+	admin.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/role-switches/{key}", platform, http.HandlerFunc(h.Set))
+}
+
+// changeRequestRoutes declares the record of a restaurant's request for a
+// change (D-144), which the team needs after onboarding.
+func changeRequestRoutes(admin *authz.Routes, h *teamchange.Handlers) {
+	record := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsChangeRequestsRecord}
+	admin.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/change-requests", record, http.HandlerFunc(h.Record))
+	admin.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/change-requests/current", record, http.HandlerFunc(h.Current))
+}
+
+// noticeRoutes declares the Owner's list of the changes the team made (D-144).
+func noticeRoutes(rs *authz.Routes, h *teamchange.NoticeHandlers) {
+	view := authz.Rule{Access: authz.Restaurant, Capability: authz.AuditRestaurantView}
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/notices", view, http.HandlerFunc(h.List))
 }
 
 // memberRoutes declares the member endpoints of the restaurant dashboard.
@@ -267,6 +296,9 @@ func catalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
 	rule := func(c authz.Capability) authz.Rule { return authz.Rule{Access: authz.Restaurant, Capability: c} }
 	structure := rule(authz.CatalogStructureManage)
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/menu", rule(authz.DashboardView), http.HandlerFunc(h.Menu))
+	dietary := rule(authz.ContentDietaryAttributesSet)
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/dietary-confirmations", dietary, http.HandlerFunc(h.WaitingDietary))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/dietary-confirmations", dietary, http.HandlerFunc(h.ConfirmDietary))
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/categories", structure, http.HandlerFunc(h.CreateCategory))
 	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/categories/order", structure, http.HandlerFunc(h.ReorderCategories))
 	rs.Handle(http.MethodPatch, "/api/restaurants/{rid}/categories/{cid}", structure, http.HandlerFunc(h.RenameCategory))
@@ -296,6 +328,9 @@ func adminCatalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
 	}
 	structure := rule(authz.RestaurantsDraftEdit)
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/menu", rule(authz.RestaurantsAccessAll), http.HandlerFunc(h.Menu))
+	dietary := rule(authz.RestaurantsDietaryAttributesSet)
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/dietary-confirmations", dietary, http.HandlerFunc(h.WaitingDietary))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/dietary-confirmations", dietary, http.HandlerFunc(h.ConfirmDietary))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/categories", structure, http.HandlerFunc(h.CreateCategory))
 	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/categories/order", structure, http.HandlerFunc(h.ReorderCategories))
 	rs.Handle(http.MethodPatch, "/api/admin/restaurants/{rid}/categories/{cid}", structure, http.HandlerFunc(h.RenameCategory))
@@ -317,53 +352,45 @@ func adminCatalogRoutes(rs *authz.Routes, h *catalog.Handlers) {
 }
 
 // contentRoutes declares the revision workflow endpoints of the restaurant
-// dashboard (T8): the restaurant's users submit and withdraw drafts
-// (content.draft.edit) and the Owner and Managers decide (content.approve).
-// Approval never publishes (D-13).
+// dashboard: the restaurant's users withdraw drafts (content.draft.edit) and
+// the Owner and Managers decide the review requests (content.approve). A Save
+// is the item's revisions route (catalog). Approval never publishes.
 func contentRoutes(rs *authz.Routes, h *content.Handlers) {
 	rule := func(c authz.Capability) authz.Rule { return authz.Rule{Access: authz.Restaurant, Capability: c} }
-	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/submit", rule(authz.ContentDraftEdit), h.Submit())
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/withdraw", rule(authz.ContentDraftEdit), http.HandlerFunc(h.Withdraw))
-	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/approve", rule(authz.ContentApprove), http.HandlerFunc(h.Approve))
-	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/request-changes", rule(authz.ContentApprove), http.HandlerFunc(h.RequestChanges))
-	// Review requests: the Owner and Managers read the sent and closed ones and decide their targets.
+	// The onboarding approval: the Owner and Managers read the whole menu and
+	// approve it or send it back.
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/onboarding-approvals/current", rule(authz.ContentApprove), http.HandlerFunc(h.CurrentOnboarding))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/onboarding-approvals/{id}/approve", rule(authz.ContentApprove), http.HandlerFunc(h.ApproveOnboarding))
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/onboarding-approvals/{id}/request-changes", rule(authz.ContentApprove),
+		http.HandlerFunc(h.RequestOnboardingChanges))
+	// Review requests of the previous release: the Owner and Managers read the sent
+	// and closed ones and decide their targets.
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/review-requests", rule(authz.ContentApprove), http.HandlerFunc(h.ListReviews))
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/review-requests/{id}", rule(authz.ContentApprove), http.HandlerFunc(h.GetReview))
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/review-requests/{id}/decisions", rule(authz.ContentApprove), http.HandlerFunc(h.DecideReview))
 }
 
 // adminContentRoutes declares the revision workflow endpoints of the admin
-// dashboard: the team's draft actions, internal review (content.review),
-// approvals on the restaurant's behalf and recorded external approvals, each
-// under its own capability (doc 04 §6.1, D-101).
+// dashboard: the team withdraws drafts and builds and follows the review
+// requests (doc 04 §6.1, D-101).
 func adminContentRoutes(rs *authz.Routes, h *content.Handlers) {
 	rule := func(c authz.Capability) authz.Rule {
 		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
 	}
-	edit, review := rule(authz.RestaurantsDraftEdit), rule(authz.ContentReview)
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/submit", edit, h.Submit())
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/internal-review", edit, h.InternalReview())
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/return", review, http.HandlerFunc(h.Return))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/send", review, http.HandlerFunc(h.Send))
+	edit := rule(authz.RestaurantsDraftEdit)
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/withdraw", edit, http.HandlerFunc(h.Withdraw))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/approve-on-behalf", rule(authz.RestaurantsContentApprove), http.HandlerFunc(h.ApproveOnBehalf))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/request-changes", rule(authz.RestaurantsContentApprove), http.HandlerFunc(h.RequestChanges))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/revisions/{rev}/external-approvals", rule(authz.ContentExternalApprovalRecord), http.HandlerFunc(h.ExternalApproval))
-	// Review requests: the team reads every request of the restaurant, builds, sends and
-	// cancels them (review.request.send) and decides on the restaurant's behalf.
+	// The onboarding approval (D-143): the team sends the whole menu, cancels and
+	// assigns it. No internal role decides it.
 	read, send := rule(authz.RestaurantsAccessAll), rule(authz.ReviewRequestSend)
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/onboarding-approvals", send, http.HandlerFunc(h.SendOnboarding))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/onboarding-approvals/{id}/cancel", send, http.HandlerFunc(h.CancelOnboarding))
+	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/onboarding-approvals/{id}/assignee", send, http.HandlerFunc(h.AssignOnboarding))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/onboarding-approvals/current", read, http.HandlerFunc(h.CurrentOnboarding))
+	// Review requests of the previous release: read and cancelled only.
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/review-requests", read, http.HandlerFunc(h.ListReviews))
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/review-requests/{id}", read, http.HandlerFunc(h.GetReview))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests", send, http.HandlerFunc(h.CreateReview))
-	rs.Handle(http.MethodPatch, "/api/admin/restaurants/{rid}/review-requests/{id}", send, http.HandlerFunc(h.UpdateReview))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/send", send, http.HandlerFunc(h.SendReview))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/cancel", send, http.HandlerFunc(h.CancelReview))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/decisions", rule(authz.RestaurantsContentApprove), http.HandlerFunc(h.DecideReview))
-	// Requests of translations (D-113): sent from the translation sheet; an
-	// approval given outside the app is recorded on the request.
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/translations/{locale}/review-requests", send, http.HandlerFunc(h.SendTranslations))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/review-requests/{id}/external-approvals", rule(authz.ContentExternalApprovalRecord),
-		http.HandlerFunc(h.ExternalTranslations))
 }
 
 // reviewQueueRoutes declares the review routes that span restaurants (T8): the
@@ -375,13 +402,12 @@ func reviewQueueRoutes(rs *authz.Routes, h *content.Handlers) {
 	rs.Handle(http.MethodGet, "/api/admin/review-assignees", authz.Rule{Access: authz.Internal, Capability: authz.ReviewRequestSend}, http.HandlerFunc(h.ReviewAssignees))
 }
 
-// translationRoutes declares the translation endpoints of the restaurant
-// dashboard (T8a): the Owner and Managers select the languages the restaurant
-// approves itself (D-51).
+// translationRoutes declares the language endpoints of the restaurant
+// dashboard: the Owner and Managers pick the languages the menu shows (D-120).
 func translationRoutes(rs *authz.Routes, h *translation.Handlers) {
 	selectLanguages := authz.Rule{Access: authz.Restaurant, Capability: authz.TranslationLanguagesSelect}
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/languages", selectLanguages, http.HandlerFunc(h.Languages))
-	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/languages/{locale}/approver", selectLanguages, http.HandlerFunc(h.SetApprover))
+	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/languages", selectLanguages, http.HandlerFunc(h.SetEnabled))
 }
 
 // vocabularyRoutes declares the endpoints of the platform's fixed public words
@@ -393,24 +419,19 @@ func vocabularyRoutes(rs *authz.Routes, h *translation.Handlers) {
 }
 
 // adminTranslationRoutes declares the translation endpoints of the admin
-// dashboard: the team reads the languages of a restaurant it sees, selects them
-// on its behalf (D-101), and drafts, checks and approves translations (D-51,
-// D-64).
+// dashboard: the team reads the languages of a restaurant it sees, picks them
+// (D-101), and drafts and checks translations (D-64, D-144, D-161).
 func adminTranslationRoutes(rs *authz.Routes, h *translation.Handlers) {
 	rule := func(c authz.Capability) authz.Rule {
 		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
 	}
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/languages", rule(authz.RestaurantsAccessAll), http.HandlerFunc(h.Languages))
-	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/languages/{locale}/approver", rule(authz.RestaurantsLanguagesSelect), http.HandlerFunc(h.SetApprover))
+	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/languages", rule(authz.RestaurantsLanguagesSelect), http.HandlerFunc(h.SetEnabled))
 	sheet := "/api/admin/restaurants/{rid}/translations/{locale}"
 	rs.Handle(http.MethodGet, sheet, rule(authz.TranslationReview), http.HandlerFunc(h.Sheet))
 	rs.Handle(http.MethodPut, sheet, rule(authz.TranslationReview), http.HandlerFunc(h.Save))
 	rs.Handle(http.MethodPost, sheet+"/check", rule(authz.TranslationReview), http.HandlerFunc(h.Check))
-	rs.Handle(http.MethodPost, sheet+"/approve", rule(authz.TranslationApproveMenuly), http.HandlerFunc(h.Approve))
 	rs.Handle(http.MethodPost, sheet+"/discard", rule(authz.TranslationReview), http.HandlerFunc(h.Discard))
-	rs.Handle(http.MethodPost, sheet+"/approve-own", rule(authz.RestaurantsOwnEditApprove), http.HandlerFunc(h.ApproveOwn))
-	// The handler also asks for translation.approve_menuly when Menuly approves
-	// the language.
 	rs.Handle(http.MethodPost, sheet+"/confirm", rule(authz.TranslationReview), http.HandlerFunc(h.Confirm))
 }
 

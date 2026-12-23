@@ -32,7 +32,7 @@ describe("offers", () => {
     fireEvent.change(await screen.findByLabelText("Offer price in rupees: Half"), {
       target: { value: "60" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save as Draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(
       await screen.findByText("The offer price must be lower than the regular price."),
     ).toBeDefined();
@@ -58,7 +58,7 @@ describe("offers", () => {
     fireEvent.change(screen.getByLabelText("Offer ends (India time)"), {
       target: { value: "2026-12-27T00:00" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save as Draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("Draft saved.");
     const body = seen.find((s) => s.method === "POST")?.body as {
       content: Record<string, unknown>;
@@ -103,7 +103,7 @@ describe("offers", () => {
     fireEvent.change(await screen.findByLabelText("Offer price in rupees: Full"), {
       target: { value: "50" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save as Draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(
       await screen.findByText("The offer price must be lower than the regular price."),
     ).toBeDefined();

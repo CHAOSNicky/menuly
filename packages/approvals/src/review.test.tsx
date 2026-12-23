@@ -118,7 +118,13 @@ describe("revision diff", () => {
 describe("review screen", () => {
   it("shows only the changed fields of an edited item, against what is approved", async () => {
     const t = target(1, {
-      approved: { revision_id: id(1), revision_no: 1, content: content() },
+      approved: {
+        revision_id: id(1),
+        revision_no: 1,
+        content_sha256: "a".repeat(64),
+        content: content(),
+        dietary_state: "none",
+      },
       content: content({ description_en: "Crisp and thin" }),
       changed_fields: ["description_en"],
     });
@@ -208,6 +214,21 @@ describe("review screen", () => {
         { target_id: id(602), decision: "approved", content_sha256: hash(2) },
       ],
     });
+  });
+
+  it("a version replaced by a save says so and takes no decision", async () => {
+    const replaced = target(3, {
+      decision: "replaced",
+      decided_at: "2026-12-20T05:00:00Z",
+      content: content({ name_en: "Plain Dosa" }),
+    });
+    renderReview({ [GET]: { body: request([target(1), replaced]) } });
+    expect(
+      await screen.findByText(
+        "Replaced: a newer version of this item was saved, so it needs no decision.",
+      ),
+    ).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Approve: Plain Dosa" })).toBeNull();
   });
 
   it("request changes needs a comment", async () => {
@@ -334,139 +355,18 @@ describe("review screen", () => {
 });
 
 describe("review screen for the Menuly team", () => {
-  const MEMBERS = {
-    members: [
-      {
-        id: id(701),
-        user_id: id(801),
-        email: "owner@example.test",
-        full_name: "Owner One",
-        role: "owner",
-        is_owner: true,
-        status: "active",
-        version: 1,
-        created_at: "2026-12-01T00:00:00Z",
-        can_approve: true,
-      },
-    ],
-  };
   const AGET = `GET ${adminBase}/review-requests/${REQ}`;
-  const ADECIDE = `POST ${adminBase}/review-requests/${REQ}/decisions`;
 
-  it("records the restaurant's agreement with the decisions", async () => {
+  // No one at Menuly decides for a restaurant: the old capability opens nothing.
+  it("reads the request and decides nothing", async () => {
     const seen = renderReview(
-      {
-        [AGET]: { body: request([target(1)]) },
-        [`GET ${adminBase}/members`]: { body: MEMBERS },
-        [ADECIDE]: { status: 204 },
-      },
+      { [AGET]: { body: request([target(1), target(2)]) } },
       { api: "admin", caps: ["restaurants.access_all", "restaurants.content.approve"] },
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "Approve: Masala Dosa" }));
-    expect((await screen.findAllByText("Fill in this field.")).length).toBeGreaterThan(0);
-    expect(posts(seen)).toHaveLength(0);
-    fireEvent.change(screen.getByLabelText("How it was agreed"), { target: { value: "phone" } });
-    fireEvent.change(await screen.findByLabelText("Who agreed"), {
-      target: { value: id(801) },
-    });
-    fireEvent.change(screen.getByLabelText("When it was agreed (India time)"), {
-      target: { value: "2026-12-20T10:30" },
-    });
-    fireEvent.change(screen.getByLabelText("Note on what was agreed"), {
-      target: { value: "Agreed by phone" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Approve: Masala Dosa" }));
-    await waitFor(() => expect(posts(seen)).toHaveLength(1));
-    expect(posts(seen)[0]?.body).toMatchObject({
-      decisions: [{ target_id: id(601), decision: "approved" }],
-      evidence: {
-        method: "phone",
-        agreed_by_user_id: id(801),
-        agreed_at: "2026-12-20T05:00:00Z",
-        note: "Agreed by phone",
-      },
-    });
-  });
-
-  it("retries the read of the restaurant's people", async () => {
-    let reads = 0;
-    renderReview(
-      {
-        [AGET]: { body: request([target(1)]) },
-        [`GET ${adminBase}/members`]: () => {
-          reads += 1;
-          return reads === 1 ? problem(500, "internal") : { body: MEMBERS };
-        },
-      },
-      { api: "admin", caps: ["restaurants.access_all", "restaurants.content.approve"] },
-    );
-    expect(await screen.findByText("The restaurant's people could not be loaded.")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(
-      await screen.findByRole("option", { name: "Owner One (owner@example.test)" }),
-    ).toBeDefined();
-    expect(screen.queryByText("The restaurant's people could not be loaded.")).toBeNull();
-  });
-
-  it("keeps the evidence between decisions", async () => {
-    let reads = 0;
-    const seen = renderReview(
-      {
-        [AGET]: () => {
-          reads += 1;
-          return {
-            body: request([target(1, reads > 1 ? { decision: "approved" } : {}), target(2)]),
-          };
-        },
-        [`GET ${adminBase}/members`]: { body: MEMBERS },
-        [ADECIDE]: { status: 204 },
-      },
-      { api: "admin", caps: ["restaurants.access_all", "restaurants.content.approve"] },
-    );
-    fireEvent.change(await screen.findByLabelText("How it was agreed"), {
-      target: { value: "phone" },
-    });
-    fireEvent.change(await screen.findByLabelText("Who agreed"), { target: { value: id(801) } });
-    fireEvent.change(screen.getByLabelText("When it was agreed (India time)"), {
-      target: { value: "2026-12-20T10:30" },
-    });
-    fireEvent.change(screen.getByLabelText("Note on what was agreed"), {
-      target: { value: "Agreed by phone" },
-    });
-    fireEvent.click(screen.getAllByRole("button", { name: /^Approve: / })[0] as HTMLElement);
-    await waitFor(() => expect(posts(seen)).toHaveLength(1));
-    await waitFor(() =>
-      expect(screen.getAllByRole("button", { name: /^Approve: / })).toHaveLength(1),
-    );
-    expect((screen.getByLabelText("How it was agreed") as HTMLSelectElement).value).toBe("phone");
-    expect((screen.getByLabelText("Note on what was agreed") as HTMLTextAreaElement).value).toBe(
-      "Agreed by phone",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Approve: Masala Dosa" }));
-    await waitFor(() => expect(posts(seen)).toHaveLength(2));
-    expect(posts(seen)[1]?.body).toMatchObject({
-      evidence: { method: "phone", agreed_by_user_id: id(801), note: "Agreed by phone" },
-    });
-  });
-
-  it("shows an error when the restaurant's people cannot be loaded", async () => {
-    renderReview(
-      {
-        [AGET]: { body: request([target(1)]) },
-        [`GET ${adminBase}/members`]: problem(500, "internal"),
-      },
-      { api: "admin", caps: ["restaurants.access_all", "restaurants.content.approve"] },
-    );
-    expect(await screen.findByText("The restaurant's people could not be loaded.")).toBeDefined();
-  });
-
-  it("shows no decision controls without the capability", async () => {
-    renderReview(
-      { [AGET]: { body: request([target(1)]) } },
-      { api: "admin", caps: ["restaurants.access_all"] },
     );
     expect(await screen.findByRole("heading", { name: "December menu" })).toBeDefined();
-    expect(screen.queryByRole("button", { name: /Approve/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Approve|Request changes/ })).toBeNull();
+    expect(screen.queryByLabelText("How it was agreed")).toBeNull();
+    expect(seen.some((s) => s.path.endsWith("/members"))).toBe(false);
   });
 });
 

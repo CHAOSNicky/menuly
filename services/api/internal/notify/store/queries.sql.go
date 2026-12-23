@@ -56,7 +56,7 @@ const changesRequestedEmailTarget = `-- name: ChangesRequestedEmailTarget :one
 SELECT v.state, v.item_id, r.display_name, u.email, u.kind, u.status,
        EXISTS (
          SELECT 1 FROM restaurant_memberships m
-         JOIN role_capabilities rc ON rc.role_id = m.role_id
+         JOIN member_capabilities rc ON rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
          WHERE m.restaurant_id = v.restaurant_id AND m.user_id = u.id AND m.status = 'active'
            AND rc.capability = $1::text
        )::boolean AS member,
@@ -128,6 +128,21 @@ func (q *Queries) ChangesRequestedEmailTarget(ctx context.Context, arg ChangesRe
 	return i, err
 }
 
+const markTeamChangesEmailed = `-- name: MarkTeamChangesEmailed :exec
+UPDATE team_changes SET emailed_at = $1 WHERE restaurant_id = $2 AND id = ANY ($3::uuid[])
+`
+
+type MarkTeamChangesEmailedParams struct {
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+func (q *Queries) MarkTeamChangesEmailed(ctx context.Context, arg MarkTeamChangesEmailedParams) error {
+	_, err := q.db.Exec(ctx, markTeamChangesEmailed, arg.Now, arg.RestaurantID, arg.Ids)
+	return err
+}
+
 const markTokenSent = `-- name: MarkTokenSent :execrows
 UPDATE auth_tokens SET sent_at = $1
 WHERE id = $2 AND sent_at IS NULL AND token_hash = $3
@@ -148,11 +163,78 @@ func (q *Queries) MarkTokenSent(ctx context.Context, arg MarkTokenSentParams) (i
 	return result.RowsAffected(), nil
 }
 
+const menuSentBackEmailTarget = `-- name: MenuSentBackEmailTarget :one
+SELECT r.display_name, u.email, u.kind, u.status, u.ui_locale,
+       (EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = $1::text)
+        AND EXISTS (
+          SELECT 1 FROM internal_role_assignments ira
+          JOIN role_capabilities rc ON rc.role_id = ira.role_id
+          WHERE ira.user_id = u.id AND rc.capability = $2::text)
+        AND ((SELECT internal_access_mode FROM platform_settings) = 'all_restaurants'
+             OR EXISTS (SELECT 1 FROM internal_restaurant_assignments a
+                        WHERE a.user_id = u.id AND a.restaurant_id = rr.restaurant_id))
+       )::boolean AS can_edit,
+       (SELECT count(*) FROM review_targets t
+        WHERE t.restaurant_id = rr.restaurant_id AND t.review_request_id = rr.id
+          AND t.decision = 'changes_requested' AND t.decided_at = $3) AS waiting
+FROM review_requests rr
+JOIN restaurants r ON r.id = rr.restaurant_id
+JOIN users u ON u.id = $4
+WHERE rr.restaurant_id = $5 AND rr.id = $6 AND rr.kind = 'onboarding'
+`
+
+type MenuSentBackEmailTargetParams struct {
+	EditCapability   string
+	AccessCapability string
+	DecidedAt        pgtype.Timestamptz
+	UserID           uuid.UUID
+	RestaurantID     uuid.UUID
+	ID               uuid.UUID
+}
+
+type MenuSentBackEmailTargetRow struct {
+	DisplayName string
+	Email       string
+	Kind        string
+	Status      string
+	UiLocale    string
+	CanEdit     bool
+	Waiting     int64
+}
+
+// The onboarding approval of a sent back email with the restaurant's name and
+// the user. can_edit as in ChangesRequestedEmailTarget; waiting counts what was
+// sent back at decided_at.
+func (q *Queries) MenuSentBackEmailTarget(ctx context.Context, arg MenuSentBackEmailTargetParams) (MenuSentBackEmailTargetRow, error) {
+	row := q.db.QueryRow(ctx, menuSentBackEmailTarget,
+		arg.EditCapability,
+		arg.AccessCapability,
+		arg.DecidedAt,
+		arg.UserID,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	var i MenuSentBackEmailTargetRow
+	err := row.Scan(
+		&i.DisplayName,
+		&i.Email,
+		&i.Kind,
+		&i.Status,
+		&i.UiLocale,
+		&i.CanEdit,
+		&i.Waiting,
+	)
+	return i, err
+}
+
 const reviewEmailTarget = `-- name: ReviewEmailTarget :one
-SELECT rr.state, rr.pending_count, rr.locale, r.display_name, u.email, u.status,
+SELECT rr.state, rr.pending_count, rr.locale, r.display_name, u.email, u.status, u.ui_locale,
        EXISTS (
          SELECT 1 FROM restaurant_memberships m
-         JOIN role_capabilities rc ON rc.role_id = m.role_id
+         JOIN member_capabilities rc ON rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
          WHERE m.restaurant_id = rr.restaurant_id AND m.user_id = u.id
            AND m.status = 'active' AND rc.capability = $1::text
        )::boolean AS approver
@@ -176,6 +258,7 @@ type ReviewEmailTargetRow struct {
 	DisplayName  string
 	Email        string
 	Status       string
+	UiLocale     string
 	Approver     bool
 }
 
@@ -197,6 +280,7 @@ func (q *Queries) ReviewEmailTarget(ctx context.Context, arg ReviewEmailTargetPa
 		&i.DisplayName,
 		&i.Email,
 		&i.Status,
+		&i.UiLocale,
 		&i.Approver,
 	)
 	return i, err
@@ -220,6 +304,35 @@ func (q *Queries) SetTokenHash(ctx context.Context, arg SetTokenHashParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const teamChangesEmailTarget = `-- name: TeamChangesEmailTarget :one
+SELECT r.display_name, u.id AS user_id, u.email, u.ui_locale
+FROM restaurants r
+JOIN restaurant_memberships m ON m.restaurant_id = r.id AND m.is_owner AND m.status = 'active'
+JOIN users u ON u.id = m.user_id AND u.status = 'active'
+WHERE r.id = $1
+`
+
+type TeamChangesEmailTargetRow struct {
+	DisplayName string
+	UserID      uuid.UUID
+	Email       string
+	UiLocale    string
+}
+
+// The restaurant's name and its active Owner, whom the email of the team's
+// changes goes to.
+func (q *Queries) TeamChangesEmailTarget(ctx context.Context, restaurantID uuid.UUID) (TeamChangesEmailTargetRow, error) {
+	row := q.db.QueryRow(ctx, teamChangesEmailTarget, restaurantID)
+	var i TeamChangesEmailTargetRow
+	err := row.Scan(
+		&i.DisplayName,
+		&i.UserID,
+		&i.Email,
+		&i.UiLocale,
+	)
+	return i, err
 }
 
 const translationChangesEmailTarget = `-- name: TranslationChangesEmailTarget :one
@@ -292,4 +405,61 @@ func (q *Queries) TranslationChangesEmailTarget(ctx context.Context, arg Transla
 		&i.Waiting,
 	)
 	return i, err
+}
+
+const unsentTeamChanges = `-- name: UnsentTeamChanges :many
+SELECT c.id, c.kind, c.subject_type, c.subject_id,
+       coalesce(CASE c.subject_type
+         WHEN 'item' THEN (
+           SELECT v.name_en FROM menu_items i
+           JOIN menu_item_revisions v ON v.restaurant_id = i.restaurant_id AND v.id = coalesce((
+             SELECT o.id FROM menu_item_revisions o
+             WHERE o.restaurant_id = i.restaurant_id AND o.item_id = i.id
+               AND o.state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested')), i.approved_revision_id)
+           WHERE i.restaurant_id = c.restaurant_id AND i.id = c.subject_id)
+         WHEN 'category' THEN (
+           SELECT g.name_en FROM menu_categories g WHERE g.restaurant_id = c.restaurant_id AND g.id = c.subject_id)
+         WHEN 'translation' THEN (
+           SELECT t.label_text FROM translations t WHERE t.restaurant_id = c.restaurant_id AND t.id = c.subject_id)
+       END, '')::text AS name
+FROM team_changes c
+WHERE c.restaurant_id = $1 AND c.emailed_at IS NULL
+ORDER BY c.made_at, c.id
+FOR UPDATE OF c
+`
+
+type UnsentTeamChangesRow struct {
+	ID          uuid.UUID
+	Kind        string
+	SubjectType string
+	SubjectID   uuid.UUID
+	Name        string
+}
+
+// The changes nobody was emailed about, oldest first and locked until the email
+// is recorded, so two runs cannot both send them. Names as in ListNotices.
+func (q *Queries) UnsentTeamChanges(ctx context.Context, restaurantID uuid.UUID) ([]UnsentTeamChangesRow, error) {
+	rows, err := q.db.Query(ctx, unsentTeamChanges, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UnsentTeamChangesRow
+	for rows.Next() {
+		var i UnsentTeamChangesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.SubjectType,
+			&i.SubjectID,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

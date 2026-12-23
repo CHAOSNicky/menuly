@@ -2,12 +2,14 @@ import { useCallback, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useT } from "@menuly/i18n";
 import { useAuth } from "@menuly/auth-ui";
-import { ContactsForm, MembersPanel, useSession } from "@menuly/dashboard-shell";
+import { ContactsForm, MembersPanel, RoleSwitches, useSession } from "@menuly/dashboard-shell";
+import { DietaryConfirm } from "@menuly/menu-editor";
 import { getRestaurant } from "../adminApi";
 import { LoadError } from "../LoadError";
 import { useLoad } from "../useLoad";
 import { DetailsSection } from "./DetailsSection";
 import { OwnerSection } from "./OwnerSection";
+import { SendMenu } from "./SendMenu";
 import { SlugSection } from "./SlugSection";
 
 // One restaurant for the team: details, address, contacts, Owner and members. Every section
@@ -79,6 +81,19 @@ function OpenRestaurant({ rid }: { rid: string }) {
           </li>
         </ul>
       </nav>
+      {caps.includes("review.request.send") ? <SendMenu rid={restaurant.id} /> : null}
+      {caps.includes("restaurants.dietary_attributes.set") ? (
+        <section aria-labelledby="dietary-heading">
+          <h2 id="dietary-heading">{t("dietary.title")}</h2>
+          <DietaryConfirm api="admin" rid={restaurant.id} />
+        </section>
+      ) : null}
+      {caps.includes("restaurants.role_switches.manage") ? (
+        <section aria-labelledby="switches-heading">
+          <h2 id="switches-heading">{t("role_switches.title")}</h2>
+          <RoleSwitches api="admin" rid={restaurant.id} />
+        </section>
+      ) : null}
       <DetailsSection restaurant={restaurant} canEdit={canInvite} onChanged={reload} />
       <SlugSection
         restaurant={restaurant}

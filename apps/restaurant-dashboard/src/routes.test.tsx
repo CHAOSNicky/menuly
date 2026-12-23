@@ -313,6 +313,7 @@ describe("members route", () => {
 const MENU_OWNER_CAPS = [
   ...OWNER_CAPS,
   "content.draft.edit",
+  "content.approve",
   "catalog.structure.manage",
   "catalog.item.create",
   "catalog.visibility.update",
@@ -605,7 +606,7 @@ describe("languages route", () => {
     body: {
       languages: ["kn", "hi", "ta"].map((locale) => ({
         locale,
-        approver: "menuly_team",
+        enabled: true,
         total: 0,
         approved: 0,
         outdated: 0,
@@ -630,7 +631,7 @@ describe("languages route", () => {
     const nav = await screen.findByRole("navigation", { name: "Menu" });
     fireEvent.click(within(nav).getByRole("link", { name: "Languages" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Languages" })).toBeDefined();
-    expect(await screen.findByRole("combobox", { name: "Who approves Kannada" })).toBeDefined();
+    expect(await screen.findByRole("heading", { level: 2, name: /Kannada/ })).toBeDefined();
   });
 
   it("staff have no link and get the no-access screen", async () => {

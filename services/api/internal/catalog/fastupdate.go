@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,7 +15,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/catalog/store"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
-	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy"
 )
 
@@ -54,6 +56,16 @@ func storedEntry(r store.ListItemPriceEntriesRow) PriceEntry {
 	return PriceEntry{ID: &id, LabelCode: r.LabelCode.String, LabelCustom: r.LabelCustom.String, AmountPaise: r.AmountPaise}
 }
 
+// amounts is a price list as the Owner's notice keeps it: the amounts in
+// paise, without labels.
+func amounts(entries []PriceEntry) string {
+	out := make([]string, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, strconv.FormatInt(e.AmountPaise, 10))
+	}
+	return strings.Join(out, ",")
+}
+
 // sameEntry reports whether the request's entry e keeps the stored entry s
 // as it is.
 func sameEntry(e, s PriceEntry) bool {
@@ -92,7 +104,7 @@ func (s *Service) UpdatePrices(ctx context.Context, rid, iid uuid.UUID, a Actor,
 	}
 
 	var out MenuItem
-	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err := s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		cur, err := s.lockItemVersion(ctx, q, rid, iid, version)
 		if err != nil {
@@ -146,11 +158,11 @@ func (s *Service) UpdatePrices(ctx context.Context, rid, iid uuid.UUID, a Actor,
 					return fmt.Errorf("update price entry: %w", err)
 				}
 			} else {
-				p := priceParams(rid, iid, e, i)
-				if err := q.InsertPriceEntry(ctx, p); err != nil {
+				price := priceParams(rid, iid, e, i)
+				if err := q.InsertPriceEntry(ctx, price); err != nil {
 					return fmt.Errorf("insert price entry: %w", err)
 				}
-				id := p.ID
+				id := price.ID
 				e.ID = &id
 			}
 			after = append(after, e)
@@ -159,10 +171,14 @@ func (s *Service) UpdatePrices(ctx context.Context, rid, iid uuid.UUID, a Actor,
 			return fmt.Errorf("set price mode: %w", err)
 		}
 		out = MenuItem{ID: iid, CategoryID: cur.CategoryID, PriceMode: mode, Prices: after, Version: cur.Version + 1}
-		_, err = audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.prices_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
+		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.prices_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
 			Payload: map[string]any{"before": priceList(before), "after": priceList(after), "price_mode_before": cur.PriceMode,
 				"price_mode_after": mode, "in_published_baseline": false}})
-		return err
+		if err != nil {
+			return err
+		}
+		return s.tell(ctx, tx, p, rid, a, teamchange.KindPrice, "item", iid, event,
+			teamchange.Detail{From: amounts(before), To: amounts(after)})
 	})
 	if err != nil {
 		return MenuItem{}, err
@@ -188,7 +204,7 @@ func (s *Service) SetAvailability(ctx context.Context, rid, iid uuid.UUID, a Act
 		return 0, s.invalid(ctx, "item", invalidField("availability", "availability_invalid"))
 	}
 	newVersion := version
-	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err := s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		cur, err := s.lockItemVersion(ctx, q, rid, iid, version)
 		if err != nil {
@@ -201,10 +217,14 @@ func (s *Service) SetAvailability(ctx context.Context, rid, iid uuid.UUID, a Act
 			return fmt.Errorf("set availability: %w", err)
 		}
 		newVersion = version + 1
-		_, err = audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.availability_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
+		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.availability_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
 			Payload: map[string]any{"from": cur.Availability, "to": availability, "unavailable_display": ruleOf(cur.UnavailableDisplay),
 				"in_published_baseline": false}})
-		return err
+		if err != nil {
+			return err
+		}
+		return s.tell(ctx, tx, p, rid, a, teamchange.KindAvailability, "item", iid, event,
+			teamchange.Detail{From: cur.Availability, To: availability})
 	})
 	if err != nil {
 		return 0, err
@@ -224,7 +244,7 @@ func (s *Service) SetUnavailableDisplay(ctx context.Context, rid, iid uuid.UUID,
 		want = pgtype.Text{String: *rule, Valid: true}
 	}
 	newVersion := version
-	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err := s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		cur, err := s.lockItemVersion(ctx, q, rid, iid, version)
 		if err != nil {
@@ -238,9 +258,13 @@ func (s *Service) SetUnavailableDisplay(ctx context.Context, rid, iid uuid.UUID,
 			return fmt.Errorf("set unavailable display: %w", err)
 		}
 		newVersion = version + 1
-		_, err = audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.availability_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
+		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.availability_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
 			Payload: map[string]any{"from": cur.Availability, "to": cur.Availability, "unavailable_display": ruleOf(want), "in_published_baseline": false}})
-		return err
+		if err != nil {
+			return err
+		}
+		return s.tell(ctx, tx, p, rid, a, teamchange.KindAvailability, "item", iid, event,
+			teamchange.Detail{Fields: []string{"unavailable_display"}, From: cur.UnavailableDisplay.String, To: want.String})
 	})
 	if err != nil {
 		return 0, err
@@ -256,7 +280,7 @@ func (s *Service) SetItemVisibility(ctx context.Context, rid, iid uuid.UUID, a A
 		return 0, s.invalid(ctx, "item", invalidField("visibility", "visibility_invalid"))
 	}
 	newVersion := version
-	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err := s.change(ctx, rid, a, teamchange.Op{Hide: visibility == VisibilityHidden}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		cur, err := s.lockItemVersion(ctx, q, rid, iid, version)
 		if err != nil {
@@ -269,9 +293,13 @@ func (s *Service) SetItemVisibility(ctx context.Context, rid, iid uuid.UUID, a A
 			return fmt.Errorf("set visibility: %w", err)
 		}
 		newVersion = version + 1
-		_, err = audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.structure_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
+		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.structure_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
 			Payload: map[string]any{"changes": []string{"visibility"}}})
-		return err
+		if err != nil {
+			return err
+		}
+		return s.tell(ctx, tx, p, rid, a, teamchange.KindVisibility, "item", iid, event,
+			teamchange.Detail{From: cur.Visibility, To: visibility})
 	})
 	if err != nil {
 		return 0, err
@@ -281,10 +309,10 @@ func (s *Service) SetItemVisibility(ctx context.Context, rid, iid uuid.UUID, a A
 
 // setting changes one of the restaurant's two menu settings in tenancy and
 // records its event; version is the restaurant's.
-func (s *Service) setting(ctx context.Context, rid uuid.UUID, a Actor, value string, version int32, event string,
+func (s *Service) setting(ctx context.Context, rid uuid.UUID, a Actor, field, value string, version int32, event string, hide bool,
 	set func(context.Context, pgx.Tx, uuid.UUID, string, int32) (string, int32, error)) (int32, error) {
 	newVersion := version
-	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err := s.change(ctx, rid, a, teamchange.Op{Hide: hide, UpdatesRestaurant: true}, func(tx pgx.Tx, p teamchange.Pass) error {
 		from, v, err := set(ctx, tx, rid, value, version)
 		switch {
 		case errors.Is(err, tenancy.ErrVersionConflict):
@@ -295,9 +323,13 @@ func (s *Service) setting(ctx context.Context, rid uuid.UUID, a Actor, value str
 			return nil
 		}
 		newVersion = v
-		_, err = audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: event, RestaurantID: rid, TargetType: "restaurant", TargetID: rid,
+		recorded, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: event, RestaurantID: rid, TargetType: "restaurant", TargetID: rid,
 			Payload: map[string]any{"from": from, "to": value}})
-		return err
+		if err != nil {
+			return err
+		}
+		return s.tell(ctx, tx, p, rid, a, teamchange.KindSettings, "restaurant", rid, recorded,
+			teamchange.Detail{Fields: []string{field}, From: from, To: value})
 	})
 	if err != nil {
 		return 0, err
@@ -308,11 +340,13 @@ func (s *Service) setting(ctx context.Context, rid uuid.UUID, a Actor, value str
 // SetTaxDisplay sets how the menu's prices show tax (a fast-update field,
 // D-44), guarded by the restaurant's version.
 func (s *Service) SetTaxDisplay(ctx context.Context, rid uuid.UUID, a Actor, value string, version int32) (int32, error) {
-	return s.setting(ctx, rid, a, value, version, "restaurant.tax_display_changed", tenancy.SetTaxDisplay)
+	return s.setting(ctx, rid, a, "tax_display", value, version, "restaurant.tax_display_changed", false, tenancy.SetTaxDisplay)
 }
 
 // SetUnavailableDefault sets what an unavailable item does when it has no rule
 // of its own, guarded by the restaurant's version.
 func (s *Service) SetUnavailableDefault(ctx context.Context, rid uuid.UUID, a Actor, value string, version int32) (int32, error) {
-	return s.setting(ctx, rid, a, value, version, "restaurant.unavailable_default_changed", tenancy.SetUnavailableDefault)
+	// "Hide" for the whole menu needs no request (D-107, D-144).
+	return s.setting(ctx, rid, a, "unavailable_default", value, version, "restaurant.unavailable_default_changed", value == "hide",
+		tenancy.SetUnavailableDefault)
 }

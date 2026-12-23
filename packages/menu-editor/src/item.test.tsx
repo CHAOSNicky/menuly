@@ -39,7 +39,7 @@ function form(
 }
 
 describe("item form", () => {
-  it('item form saves a draft and shows "Draft, not yet approved"', async () => {
+  it('item form saves the draft it shows as "Draft, not yet approved"', async () => {
     const seen = form(
       {
         [`POST ${base}/items/${item.dosa}/revisions`]: (s) => ({
@@ -47,6 +47,7 @@ describe("item form", () => {
             revision_id: "r",
             revision_no: 1,
             version: 2,
+            state: "draft",
             content: (s.body as { content: object }).content,
             provenance: {},
           },
@@ -55,8 +56,7 @@ describe("item form", () => {
       { itemId: item.dosa },
     );
     expect(await screen.findByText("Draft, not yet approved")).toBeDefined();
-    expect(screen.getByRole("button", { name: "Save as Draft" })).toBeDefined();
-    expect(screen.queryByRole("button", { name: /approve/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDefined();
 
     fireEvent.change(await screen.findByLabelText("Description"), {
       target: { value: "Crisp, with chutney" },
@@ -64,13 +64,13 @@ describe("item form", () => {
     fireEvent.change(screen.getByLabelText("Ingredients, one per line"), {
       target: { value: "rice\n urad dal \n\npotato" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save as Draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Draft saved.")).toBeDefined();
     const post = seen.find((s) => s.method === "POST");
     expect(post?.body).toEqual({
-      action: "save_draft",
       draft_id: "00000000-0000-0000-0000-000000000900",
       version: 1,
+      approved_id: null,
       content: {
         name_en: "Masala Dosa",
         description_en: "Crisp, with chutney",
@@ -101,32 +101,11 @@ describe("item form", () => {
       { itemId: item.dosa },
     );
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save as Draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("Enter a name.")).toBeDefined();
     expect(screen.getByText("An ingredient is listed twice.")).toBeDefined();
     expect(screen.getByText("A Vegan item cannot contain milk or eggs.")).toBeDefined();
     expect(screen.queryByText("Draft saved.")).toBeNull();
-  });
-
-  it("a 409 reloads the item and says so", async () => {
-    let reads = 0;
-    form(
-      {
-        [`GET ${base}/menu`]: () => {
-          reads += 1;
-          return { body: menu() };
-        },
-        [`POST ${base}/items/${item.dosa}/revisions`]: problem(409, "version_conflict"),
-      },
-      { itemId: item.dosa },
-    );
-    fireEvent.click(await screen.findByRole("button", { name: "Save as Draft" }));
-    expect(
-      await screen.findByText(
-        "Someone else saved this item. The latest version is shown; try again.",
-      ),
-    ).toBeDefined();
-    await waitFor(() => expect(reads).toBe(2));
   });
 
   it("not provided is never shown as none", async () => {
@@ -232,6 +211,6 @@ describe("item form", () => {
     expect(
       await screen.findByText("You do not have permission to change this item."),
     ).toBeDefined();
-    expect(screen.queryByRole("button", { name: "Save as Draft" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
 });

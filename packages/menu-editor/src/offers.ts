@@ -24,19 +24,6 @@ export function offerValuesOf(c: ItemContent | undefined): OfferValues {
   };
 }
 
-// The offers as saved, for telling whether the form changed: blanks do not count and an
-// amount is its value in paise, so 50 and 50.00 are the same.
-export function offersKey(v: OfferValues): string {
-  const amounts = Object.entries(v.amounts)
-    .map(([id, amount]) => {
-      const parsed = parseRupees(amount);
-      return [id, "paise" in parsed ? String(parsed.paise) : amount.trim()] as const;
-    })
-    .filter(([, amount]) => amount !== "")
-    .sort(([a], [b]) => (a < b ? -1 : 1));
-  return JSON.stringify({ amounts, from: v.from, to: v.to });
-}
-
 // The offers to send, in price order, or the field errors to show; nothing is sent when a
 // field is wrong. The server checks the same rules again (and the entries and dates it alone
 // can). `ids` maps the position of each offer to its entry, for the server's `offers[i]`.

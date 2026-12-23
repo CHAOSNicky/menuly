@@ -44,6 +44,7 @@ type Approval struct {
 	EvidenceAgreedAt       pgtype.Timestamptz
 	EvidenceNote           pgtype.Text
 	ReviewTargetID         uuid.NullUUID
+	ChangeRequestID        uuid.NullUUID
 }
 
 type AuditLog struct {
@@ -86,6 +87,18 @@ type AuthToken struct {
 	ExpiredAt     pgtype.Timestamptz
 }
 
+type ChangeRequest struct {
+	ID                uuid.UUID
+	RestaurantID      uuid.UUID
+	AskedBy           string
+	AskedVia          string
+	AskedAt           pgtype.Timestamptz
+	Note              pgtype.Text
+	ScreenshotAssetID uuid.NullUUID
+	RecordedBy        uuid.UUID
+	RecordedAt        pgtype.Timestamptz
+}
+
 type InternalRestaurantAssignment struct {
 	UserID       uuid.UUID
 	RestaurantID uuid.UUID
@@ -126,6 +139,13 @@ type MediaPage struct {
 	StorageKey   string
 	Width        int32
 	Height       int32
+}
+
+type MemberCapability struct {
+	RestaurantID uuid.UUID
+	UserID       uuid.UUID
+	RoleID       uuid.UUID
+	Capability   string
 }
 
 type Menu struct {
@@ -241,31 +261,35 @@ type MenuItemPriceEntry struct {
 }
 
 type MenuItemRevision struct {
-	ID                uuid.UUID
-	RestaurantID      uuid.UUID
-	ItemID            uuid.UUID
-	RevisionNo        int32
-	BasedOnRevisionID uuid.NullUUID
-	NameEn            string
-	DescriptionEn     pgtype.Text
-	IngredientsEn     []string
-	DietaryClass      pgtype.Text
-	JainFriendly      bool
-	Vegan             bool
-	AllergenState     string
-	AllergenCodes     []string
-	OfferValidFrom    pgtype.Timestamptz
-	OfferValidTo      pgtype.Timestamptz
-	PortionEn         pgtype.Text
-	Provenance        []byte
-	ContentSha256     []byte
-	State             string
-	CreatedBy         uuid.UUID
-	Editors           []uuid.UUID
-	Version           int32
-	SubmittedAt       pgtype.Timestamptz
-	CreatedAt         pgtype.Timestamptz
-	ReviewComment     pgtype.Text
+	ID                  uuid.UUID
+	RestaurantID        uuid.UUID
+	ItemID              uuid.UUID
+	RevisionNo          int32
+	BasedOnRevisionID   uuid.NullUUID
+	NameEn              string
+	DescriptionEn       pgtype.Text
+	IngredientsEn       []string
+	DietaryClass        pgtype.Text
+	JainFriendly        bool
+	Vegan               bool
+	AllergenState       string
+	AllergenCodes       []string
+	OfferValidFrom      pgtype.Timestamptz
+	OfferValidTo        pgtype.Timestamptz
+	PortionEn           pgtype.Text
+	Provenance          []byte
+	ContentSha256       []byte
+	State               string
+	CreatedBy           uuid.UUID
+	Editors             []uuid.UUID
+	Version             int32
+	SubmittedAt         pgtype.Timestamptz
+	CreatedAt           pgtype.Timestamptz
+	ReviewComment       pgtype.Text
+	DietaryConfirmedBy  uuid.NullUUID
+	DietaryConfirmedAt  pgtype.Timestamptz
+	DietaryConfirmedVia pgtype.Text
+	DietaryRecordedBy   uuid.NullUUID
 }
 
 type MenuItemRevisionOffer struct {
@@ -310,6 +334,9 @@ type Restaurant struct {
 	CreatedBy             uuid.NullUUID
 	UnavailableDefault    string
 	TaxDisplay            string
+	OnboardingApprovedAt  pgtype.Timestamptz
+	OnboardingApprovedBy  uuid.NullUUID
+	EnabledLocales        []string
 }
 
 type RestaurantLanguageApprover struct {
@@ -349,6 +376,14 @@ type RestaurantProfile struct {
 	Version      int32
 }
 
+type RestaurantRoleSwitch struct {
+	RestaurantID uuid.UUID
+	SwitchKey    string
+	IsOn         bool
+	ChangedBy    uuid.UUID
+	ChangedAt    pgtype.Timestamptz
+}
+
 type RestaurantSlugHistory struct {
 	RestaurantID uuid.UUID
 	Slug         string
@@ -373,6 +408,7 @@ type ReviewRequest struct {
 	CreatedAt             pgtype.Timestamptz
 	ArchivedCount         int32
 	Locale                pgtype.Text
+	Kind                  string
 }
 
 type ReviewTarget struct {
@@ -402,6 +438,17 @@ type RoleCapability struct {
 	Capability string
 }
 
+type RoleSwitch struct {
+	Key       string
+	RoleID    uuid.UUID
+	DefaultOn bool
+}
+
+type RoleSwitchCapability struct {
+	SwitchKey  string
+	Capability string
+}
+
 type Session struct {
 	ID                uuid.UUID
 	UserID            uuid.UUID
@@ -414,6 +461,20 @@ type Session struct {
 	AbsoluteExpiresAt pgtype.Timestamptz
 	RevokedAt         pgtype.Timestamptz
 	DeviceClass       pgtype.Text
+}
+
+type TeamChange struct {
+	ID              uuid.UUID
+	RestaurantID    uuid.UUID
+	ChangeRequestID uuid.NullUUID
+	EventID         uuid.UUID
+	Kind            string
+	SubjectType     string
+	SubjectID       uuid.UUID
+	Detail          []byte
+	MadeBy          uuid.UUID
+	MadeAt          pgtype.Timestamptz
+	EmailedAt       pgtype.Timestamptz
 }
 
 type TotpFactor struct {

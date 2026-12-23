@@ -6,6 +6,9 @@ import { menuApi } from "./menuApi";
 import type { MenuApiKind, MenuSettingsValue, TaxDisplay, UnavailableRule } from "./menuApi";
 import { useCan } from "./access";
 import { useMenu } from "./useMenu";
+import { useChangeRequest } from "./useChangeRequest";
+import type { ChangeRequestState } from "./useChangeRequest";
+import { CONFLICT_MESSAGE } from "./revisionErrors";
 import { LoadGate } from "./LoadGate";
 
 const TAX: TaxDisplay[] = ["inclusive", "exclusive", "not_specified"];
@@ -19,11 +22,25 @@ type Notice = { kind: "saved" } | { kind: "error"; key: MessageKey } | null;
 export function MenuSettings({ rid, api }: { rid: string; api: MenuApiKind }) {
   const t = useT();
   const { load, reload, retry } = useMenu(api, rid);
+  const request = useChangeRequest(
+    api,
+    rid,
+    load.status === "ready" ? load.menu.onboarding : undefined,
+  );
   return (
     <div className="menu-screen">
       <h2>{t("settings.title")}</h2>
+      {request.bar}
       <LoadGate load={load} retry={retry}>
-        {(menu) => <SettingsForm rid={rid} api={api} settings={menu.settings} reload={reload} />}
+        {(menu) => (
+          <SettingsForm
+            rid={rid}
+            api={api}
+            settings={menu.settings}
+            reload={reload}
+            request={request}
+          />
+        )}
       </LoadGate>
     </div>
   );
@@ -34,16 +51,18 @@ function SettingsForm({
   api,
   settings,
   reload,
+  request,
 }: {
   rid: string;
   api: MenuApiKind;
   settings: MenuSettingsValue;
   reload: () => void;
+  request: ChangeRequestState;
 }) {
   const t = useT();
   const { client } = useAuth();
   const can = useCan(api, rid);
-  const calls = menuApi(client, api, rid);
+  const calls = menuApi(client, api, rid, request.requestId);
   const group = useId();
   // What the person chose, until it is saved or the server's values come back after a 409.
   const [taxChoice, setTax] = useState<TaxDisplay | null>(null);
@@ -59,7 +78,12 @@ function SettingsForm({
 
   async function save(
     which: "tax" | "rule",
-    change: () => Promise<{ ok: boolean; status: number; data?: { version: number } | undefined }>,
+    change: () => Promise<{
+      ok: boolean;
+      status: number;
+      code?: string | undefined;
+      data?: { version: number } | undefined;
+    }>,
   ) {
     setBusy(true);
     setTell({ tax: null, rule: null });
@@ -70,8 +94,10 @@ function SettingsForm({
         setTell({ tax: null, rule: null, [which]: { kind: "saved" } });
         reload();
       } else {
-        const key: MessageKey =
-          result.status === 409
+        const refusal = CONFLICT_MESSAGE[result.code ?? ""];
+        const key: MessageKey = refusal?.startsWith("change_request.")
+          ? refusal
+          : result.status === 409
             ? "settings.error.version_conflict"
             : result.status === 403
               ? "quick.error.forbidden"
@@ -122,7 +148,7 @@ function SettingsForm({
           <button
             type="button"
             className="auth-primary"
-            disabled={busy}
+            disabled={busy || request.locked}
             onClick={() => void save("tax", () => calls.setTaxDisplay(tax, version))}
           >
             {t("settings.tax.save")}
@@ -152,7 +178,7 @@ function SettingsForm({
           <button
             type="button"
             className="auth-primary"
-            disabled={busy}
+            disabled={busy || (request.locked && rule !== "hide")}
             onClick={() => void save("rule", () => calls.setUnavailableDefault(rule, version))}
           >
             {t("settings.default.save")}

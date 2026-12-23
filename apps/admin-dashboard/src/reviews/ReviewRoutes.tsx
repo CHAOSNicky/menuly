@@ -7,7 +7,6 @@ import { useT } from "@menuly/i18n";
 import { LoadError } from "../LoadError";
 import { useLoad } from "../useLoad";
 import { Queue } from "./Queue";
-import { RequestBuilder } from "./RequestBuilder";
 import { cancelReview } from "./reviewsApi";
 
 export function ReviewQueueRoute() {
@@ -23,9 +22,6 @@ export function RestaurantReviewsRoute() {
         <Link to={`/restaurants/${rid}`}>{t("admin.detail.back_to_restaurant")}</Link>
       </p>
       <h1>{t("reviews.restaurant.title")}</h1>
-      <p>
-        <Link to={`/restaurants/${rid}/reviews/new`}>{t("reviews.new")}</Link>
-      </p>
       <ReviewList
         key={rid}
         api="admin"
@@ -36,13 +32,7 @@ export function RestaurantReviewsRoute() {
   );
 }
 
-export function NewReviewRoute() {
-  const { rid = "" } = useParams();
-  return <RequestBuilder key={rid} rid={rid} />;
-}
-
-// One request: a draft opens in the builder; a sent or closed one shows its targets with the
-// on-behalf decisions, and a draft or sent one can be cancelled.
+// One request, with its targets as they stand; a draft or sent one can be cancelled.
 export function ReviewRoute() {
   const { rid = "", id = "" } = useParams();
   return <OpenReview key={`${rid}-${id}`} rid={rid} id={id} />;
@@ -66,9 +56,9 @@ function OpenReview({ rid, id }: { rid: string; id: string }) {
   return <Request rid={rid} id={id} first={state.data} reread={reload} />;
 }
 
-// The request as the screen last read it: a decision raises its version and can close it, so the
-// state and the version of Cancel come from ReviewScreen's reads. `epoch` makes the screen read
-// again after a cancel or a stale cancel.
+// The request as the screen last read it: a decision of the restaurant raises its version and can
+// close it, so the state and the version of Cancel come from ReviewScreen's reads. `epoch` makes
+// the screen read again after a cancel or a stale cancel.
 function Request({
   rid,
   id,
@@ -89,14 +79,6 @@ function Request({
     setEpoch((n) => n + 1);
     reread();
   };
-  if (request.state === "draft") {
-    return (
-      <>
-        <RequestBuilder rid={rid} request={request} onStale={changed} />
-        <CancelRequest rid={rid} id={id} version={request.version} onChanged={changed} />
-      </>
-    );
-  }
   return (
     <>
       <ReviewScreen
@@ -107,7 +89,7 @@ function Request({
         backTo={`/restaurants/${rid}/reviews`}
         onLoaded={setLatest}
       />
-      {request.state === "sent_to_owner" ? (
+      {request.state === "draft" || request.state === "sent_to_owner" ? (
         <CancelRequest rid={rid} id={id} version={request.version} onChanged={changed} />
       ) : null}
       {request.state === "cancelled" ? <p role="status">{t("reviews.cancel.done")}</p> : null}

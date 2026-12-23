@@ -10,6 +10,8 @@ import { menuApi } from "./menuApi";
 import type { MenuApiKind, MenuCategory } from "./menuApi";
 import { useCan } from "./access";
 import { useMenu } from "./useMenu";
+import { useChangeRequest } from "./useChangeRequest";
+import { CONFLICT_MESSAGE } from "./revisionErrors";
 
 type Editing = { kind: "add" } | { kind: "rename"; cid: string; name: string } | null;
 
@@ -34,6 +36,11 @@ export function MenuScreen({
   const [nameError, setNameError] = useState(false);
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
+  const request = useChangeRequest(
+    api,
+    rid,
+    load.status === "ready" ? load.menu.onboarding : undefined,
+  );
 
   if (load.status === "loading") return <p role="status">{t("common.loading")}</p>;
   if (load.status === "error") {
@@ -49,7 +56,7 @@ export function MenuScreen({
     );
   }
 
-  const calls = menuApi(client, api, rid);
+  const calls = menuApi(client, api, rid, request.requestId);
   const categories = load.menu.categories;
 
   // Runs one change: on success the menu is read again; a refusal is explained and the menu
@@ -69,7 +76,9 @@ export function MenuScreen({
       } else if (result.status === 422) {
         setNameError(true);
       } else {
+        const refusal = CONFLICT_MESSAGE[result.code ?? ""];
         if (result.code === "category_not_empty") setProblem("menu.error.category_not_empty");
+        else if (refusal?.startsWith("change_request.")) setProblem(refusal);
         else if (result.status === 409) setProblem("menu.error.version_conflict");
         else if (result.status === 403) setProblem("menu.error.forbidden");
         else setProblem("auth.error.generic");
@@ -138,6 +147,7 @@ export function MenuScreen({
           {t(problem)}
         </p>
       ) : null}
+      {request.bar}
       {categories.length === 0 ? <p>{t("menu.empty")}</p> : null}
       {categories.map((category, index) => (
         <CategorySection
@@ -146,6 +156,7 @@ export function MenuScreen({
           first={index === 0}
           last={index === categories.length - 1}
           busy={busy}
+          locked={request.locked}
           can={can}
           itemPath={itemPath}
           renaming={editing?.kind === "rename" && editing.cid === category.id}
@@ -181,6 +192,7 @@ export function MenuScreen({
           <button
             type="button"
             className="auth-primary"
+            disabled={request.locked}
             onClick={() => {
               setNameError(false);
               setName("");
@@ -200,6 +212,7 @@ function CategorySection({
   first,
   last,
   busy,
+  locked,
   can,
   itemPath,
   renaming,
@@ -213,6 +226,7 @@ function CategorySection({
   first: boolean;
   last: boolean;
   busy: boolean;
+  locked: boolean;
   can: ReturnType<typeof useCan>;
   itemPath: (iid: string) => string;
   renaming: boolean;
@@ -237,7 +251,7 @@ function CategorySection({
               <button
                 type="button"
                 className="auth-link-button"
-                disabled={busy || first}
+                disabled={busy || locked || first}
                 aria-label={t("menu.category.move_up", vars)}
                 onClick={() => onMove(-1)}
               >
@@ -246,7 +260,7 @@ function CategorySection({
               <button
                 type="button"
                 className="auth-link-button"
-                disabled={busy || last}
+                disabled={busy || locked || last}
                 aria-label={t("menu.category.move_down", vars)}
                 onClick={() => onMove(1)}
               >
@@ -255,7 +269,7 @@ function CategorySection({
               <button
                 type="button"
                 className="auth-link-button"
-                disabled={busy}
+                disabled={busy || locked}
                 aria-label={t("menu.category.rename", vars)}
                 onClick={onRename}
               >
@@ -267,7 +281,7 @@ function CategorySection({
             <button
               type="button"
               className="auth-link-button"
-              disabled={busy}
+              disabled={busy || (locked && hidden)}
               aria-label={t(hidden ? "menu.category.show" : "menu.category.hide", vars)}
               onClick={onVisibility}
             >
@@ -278,7 +292,7 @@ function CategorySection({
             <button
               type="button"
               className="auth-link-button"
-              disabled={busy}
+              disabled={busy || locked}
               aria-label={t("menu.category.archive", vars)}
               onClick={onArchive}
             >
@@ -311,7 +325,7 @@ function CategorySection({
           );
         })}
       </ul>
-      {can("create_item") ? (
+      {can("create_item") && !locked ? (
         <Link to={`${itemPath("new")}?category=${category.id}`}>{t("menu.item.add")}</Link>
       ) : null}
     </section>

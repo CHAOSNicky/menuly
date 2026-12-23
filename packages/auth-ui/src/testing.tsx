@@ -10,6 +10,7 @@ interface Seen {
   path: string;
   search: string;
   csrf: string | null;
+  changeRequest: string | null;
   body: unknown;
 }
 export type Reply = { status?: number; body?: unknown };
@@ -25,6 +26,7 @@ export function scripted(routes: Record<string, Handler>) {
       path: url.pathname,
       search: url.search,
       csrf: input.headers.get("X-Menuly-CSRF"),
+      changeRequest: input.headers.get("X-Menuly-Change-Request"),
       body: text === "" ? undefined : (JSON.parse(text) as unknown),
     };
     seen.push(entry);

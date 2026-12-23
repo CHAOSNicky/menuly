@@ -1,5 +1,9 @@
 {
   "extends": "../tsconfig.base.json",
-  "compilerOptions": { "types": ["node"], "lib": ["ES2022", "DOM"] },
-  "include": ["*.ts", "journeys", "lib"]
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "allowJs": true
+  },
+  "include": ["*.ts", "journeys", "lib", "unit"]
 }

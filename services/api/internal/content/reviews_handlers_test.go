@@ -27,10 +27,11 @@ import (
 
 // noteRecorder is the Notifier of the tests: it records what Task 6 will email.
 type noteRecorder struct {
-	mu           sync.Mutex
-	sent         []noteSent
-	changes      []noteChanges
-	translations []noteTranslations
+	mu                   sync.Mutex
+	sent                 []noteSent
+	changes              []noteChanges
+	translations         []noteTranslations
+	onboarding, sentBack []noteSent
 }
 
 type noteTranslations struct {
@@ -38,6 +39,8 @@ type noteTranslations struct {
 	DecidedAt           time.Time
 	Users               []uuid.UUID
 }
+
+func (n *noteRecorder) TeamChanged(context.Context, pgx.Tx, uuid.UUID, time.Time) error { return nil }
 
 func (n *noteRecorder) TranslationChanges(_ context.Context, _ pgx.Tx, rid, request uuid.UUID, decidedAt time.Time, users []uuid.UUID) error {
 	n.mu.Lock()
@@ -134,7 +137,6 @@ type rvRoute struct {
 func rvRoutes() []rvRoute {
 	ver := map[string]any{"version": 1}
 	dec := map[string]any{"decisions": []any{map[string]any{"target_id": uuid.New(), "decision": "approved", "content_sha256": strings.Repeat("a", 64)}}}
-	decAdmin := map[string]any{"decisions": dec["decisions"], "evidence": hxEvidence(nil)}
 	app := func(tail string) func(rid, id uuid.UUID) string {
 		return func(rid, id uuid.UUID) string {
 			return rrPath(rid, false, strings.ReplaceAll(tail, "{id}", id.String()))
@@ -152,18 +154,7 @@ func rvRoutes() []rvRoute {
 		{"app decisions", http.MethodPost, app("/{id}/decisions"), false, "restaurant", authz.ContentApprove, dec, http.StatusNotFound},
 		{"admin list", http.MethodGet, adm(""), true, "internal_restaurant", authz.RestaurantsAccessAll, nil, http.StatusOK},
 		{"admin detail", http.MethodGet, adm("/{id}"), true, "internal_restaurant", authz.RestaurantsAccessAll, nil, http.StatusNotFound},
-		{"admin create", http.MethodPost, adm(""), true, "internal_restaurant", authz.ReviewRequestSend,
-			map[string]any{"title": "Menu review", "revision_ids": []any{uuid.New()}}, http.StatusUnprocessableEntity},
-		{"admin update", http.MethodPatch, adm("/{id}"), true, "internal_restaurant", authz.ReviewRequestSend, ver, http.StatusNotFound},
-		{"admin send", http.MethodPost, adm("/{id}/send"), true, "internal_restaurant", authz.ReviewRequestSend, ver, http.StatusNotFound},
 		{"admin cancel", http.MethodPost, adm("/{id}/cancel"), true, "internal_restaurant", authz.ReviewRequestSend, ver, http.StatusNotFound},
-		{"admin decisions", http.MethodPost, adm("/{id}/decisions"), true, "internal_restaurant", authz.RestaurantsContentApprove, decAdmin, http.StatusNotFound},
-		// A language Menuly approves refuses the send; an unknown request is not found.
-		{"admin send translations", http.MethodPost, func(rid, _ uuid.UUID) string { return hxAdmin(rid, "/translations/kn/review-requests") }, true,
-			"internal_restaurant", authz.ReviewRequestSend, map[string]any{"title": "Kannada", "translation_ids": []any{uuid.New()}}, http.StatusConflict},
-		{"admin external translations", http.MethodPost, adm("/{id}/external-approvals"), true, "internal_restaurant", authz.ContentExternalApprovalRecord,
-			map[string]any{"approver_user_id": uuid.New(), "evidence": hxEvidence(nil),
-				"translations": []any{map[string]any{"target_id": uuid.New(), "content_sha256": strings.Repeat("a", 64)}}}, http.StatusNotFound},
 		{"admin queue", http.MethodGet, fixed("/api/admin/review-requests"), true, "internal", authz.ContentReview, nil, http.StatusOK},
 		{"admin assignees", http.MethodGet, fixed("/api/admin/review-assignees"), true, "internal", authz.ReviewRequestSend, nil, http.StatusOK},
 	}
@@ -216,10 +207,8 @@ func TestReviewRoutesPermissionMatrix(t *testing.T) {
 	for name, holders := range map[string][]string{
 		"app list": {"owner", "manager"}, "app detail": {"owner", "manager"}, "app decisions": {"owner", "manager"},
 		"admin list": {"platform_owner", "menuly_admin", "support"}, "admin detail": {"platform_owner", "menuly_admin", "support"},
-		"admin create": {"platform_owner", "menuly_admin"}, "admin update": {"platform_owner", "menuly_admin"}, "admin send": {"platform_owner", "menuly_admin"},
-		"admin cancel": {"platform_owner", "menuly_admin"}, "admin decisions": {"platform_owner", "menuly_admin"},
-		"admin send translations": {"platform_owner", "menuly_admin"}, "admin external translations": {"platform_owner", "menuly_admin"},
-		"admin queue": {"platform_owner", "menuly_admin"}, "admin assignees": {"platform_owner", "menuly_admin"},
+		"admin cancel": {"platform_owner", "menuly_admin"},
+		"admin queue":  {"platform_owner", "menuly_admin"}, "admin assignees": {"platform_owner", "menuly_admin"},
 	} {
 		for _, r := range rvRoutes() {
 			if r.name != name {
@@ -250,7 +239,7 @@ func TestForeignReviewRequestIsNotFound(t *testing.T) {
 	for _, route := range rvRoutes() {
 		// The two translation routes name no existing request of B here; a request of B's
 		// translations is covered by TestTranslationRequestIsolation.
-		if route.rule == "internal" || strings.HasSuffix(route.name, "list") || route.name == "admin create" || strings.HasSuffix(route.name, "translations") {
+		if route.rule == "internal" || strings.HasSuffix(route.name, "list") || strings.HasSuffix(route.name, "translations") {
 			continue
 		}
 		cl, b := owner, route.body
@@ -259,9 +248,6 @@ func TestForeignReviewRequestIsNotFound(t *testing.T) {
 		}
 		if strings.HasSuffix(route.name, "decisions") {
 			b = dec
-			if route.admin {
-				b = map[string]any{"decisions": dec["decisions"], "evidence": hxEvidence(&x.foreign)}
-			}
 		}
 		hxExpect(t, route.name+" through A", x.send(cl, route.method, route.path(x.a, rid), b), http.StatusNotFound, "not_found")
 	}
@@ -480,58 +466,27 @@ func TestReviewQueueAcrossRestaurants(t *testing.T) {
 	}
 }
 
-// TestReviewRequestRoutes walks a request through the routes: create, edit, send
-// (the Notifier gets the Owner and the Manager), read as the Owner (content,
-// hash, approved content, changed fields, prices), decide (the Notifier gets the
+// TestReviewRequestRoutes walks a request of the previous release through its
+// remaining routes: the stale cancel, read as the Owner (content, hash,
+// approved content, changed fields, prices), decide (the Notifier gets the
 // editors of the revision sent back), and the refusals of each.
 func TestReviewRequestRoutes(t *testing.T) {
 	x := newRhx(t)
 	po, owner := x.adminClient(x.platformOwner), x.restaurantClient(x.owner)
 	// Two revisions: a first one (no approved content), and a change of an approved item.
-	item, d1 := x.revisionOf(x.a, x.manager, false, plain, content.StateDraft)
-	_ = item
-	item2, d2 := x.revisionOf(x.a, x.manager, false, plain, content.StateAwaitingApproval)
-	_ = item2
+	_, d1 := x.revisionOf(x.a, x.manager, false, plain, content.StateDraft)
+	_, d2 := x.revisionOf(x.a, x.manager, false, plain, content.StateAwaitingApproval)
+	made := x.f.mustCreate("Weekly review", d1.ID, d2.ID)
+	sentTo := x.f.mustSend(made, time.Now())
+	if len(sentTo) != 2 || !slices.Contains(sentTo, x.owner) || !slices.Contains(sentTo, x.manager) {
+		t.Errorf("sent to %v, want the Owner and the Manager", sentTo)
+	}
+	reqID, id := made.ID, made.ID.String()
 
-	hxExpect(t, "create without a title", x.send(po, http.MethodPost, rrPath(x.a, true, ""), map[string]any{"revision_ids": []any{d1.ID}}), http.StatusUnprocessableEntity, "validation")
-	assignee := x.admin
-	rec := x.send(po, http.MethodPost, rrPath(x.a, true, ""), map[string]any{"title": "  Weekly review ", "assigned_to": assignee, "revision_ids": []any{d1.ID, d2.ID}})
-	hxExpect(t, "create", rec, http.StatusCreated, "")
-	r := body(t, rec)
-	id := r["id"].(string)
-	if r["state"] != "draft" || r["title"] != "Weekly review" || r["assigned_to"] != assignee.String() || r["version"] != float64(1) || r["target_count"] != float64(2) || r["pending_count"] != float64(2) {
-		t.Errorf("created request %v", r)
-	}
-	hxExpect(t, "create with a bad assignee", x.send(po, http.MethodPost, rrPath(x.a, true, ""),
-		map[string]any{"title": "x", "assigned_to": x.owner, "revision_ids": []any{d1.ID}}), http.StatusUnprocessableEntity, "validation")
-	if got := hxFieldErrors(t, x.send(po, http.MethodPost, rrPath(x.a, true, ""), map[string]any{"title": "x", "assigned_to": x.owner, "revision_ids": []any{d1.ID}})); got["assigned_to"] != "assignee_invalid" {
-		t.Errorf("field errors %v", got)
-	}
-	hxExpect(t, "create with unknown fields", x.send(po, http.MethodPost, rrPath(x.a, true, ""), map[string]any{"title": "x", "restaurant_id": x.b, "revision_ids": []any{d1.ID}}), http.StatusBadRequest, "invalid_request")
-
-	// Edit: the version is required; a stale one is a conflict that is logged.
-	hxExpect(t, "patch without a version", x.send(po, http.MethodPatch, rrPath(x.a, true, "/"+id), map[string]any{"title": "x"}), http.StatusBadRequest, "invalid_request")
-	r = body(t, x.send(po, http.MethodPatch, rrPath(x.a, true, "/"+id), map[string]any{"version": 1, "title": "Renamed", "assigned_to": nil}))
-	if r["title"] != "Renamed" || r["assigned_to"] != nil || r["version"] != float64(2) {
-		t.Errorf("patched request %v", r)
-	}
-	hxExpect(t, "stale patch", x.send(po, http.MethodPatch, rrPath(x.a, true, "/"+id), map[string]any{"version": 1, "title": "Stale"}), http.StatusConflict, "version_conflict")
+	hxExpect(t, "stale cancel", x.send(po, http.MethodPost, rrPath(x.a, true, "/"+id+"/cancel"), map[string]any{"version": 1}), http.StatusConflict, "version_conflict")
 	if !strings.Contains(x.logs.String(), `"event":"edit.conflict_detected"`) || !strings.Contains(x.logs.String(), `"target_type":"review_request"`) {
 		t.Error("the stale edit did not log edit.conflict_detected for the review request")
 	}
-	hxExpect(t, "stale send", x.send(po, http.MethodPost, rrPath(x.a, true, "/"+id+"/send"), map[string]any{"version": 1}), http.StatusConflict, "version_conflict")
-	hxExpect(t, "send without a version", x.send(po, http.MethodPost, rrPath(x.a, true, "/"+id+"/send"), map[string]any{}), http.StatusBadRequest, "invalid_request")
-
-	hxExpect(t, "send", x.send(po, http.MethodPost, rrPath(x.a, true, "/"+id+"/send"), map[string]any{"version": 2}), http.StatusNoContent, "")
-	reqID := uuid.MustParse(id)
-	x.notes.mu.Lock()
-	sentCalls := slices.Clone(x.notes.sent)
-	x.notes.mu.Unlock()
-	if len(sentCalls) != 1 || sentCalls[0].Request != reqID || sentCalls[0].Restaurant != x.a || len(sentCalls[0].Users) != 2 ||
-		!slices.Contains(sentCalls[0].Users, x.owner) || !slices.Contains(sentCalls[0].Users, x.manager) {
-		t.Errorf("notifier after the send: %+v, want the Owner and the Manager", sentCalls)
-	}
-	hxExpect(t, "second send", x.send(po, http.MethodPost, rrPath(x.a, true, "/"+id+"/send"), map[string]any{"version": 3}), http.StatusConflict, "review_state")
 
 	// The Owner reads it.
 	detail := body(t, x.send(owner, http.MethodGet, rrPath(x.a, false, "/"+id), nil))
@@ -552,7 +507,7 @@ func TestReviewRequestRoutes(t *testing.T) {
 
 	// Decide: validation first (nothing is written), then approve one and send the other back.
 	bad := map[string]any{"decisions": []any{map[string]any{"target_id": t1["target_id"], "decision": "maybe", "content_sha256": hex(d1.SHA256)}}}
-	rec = x.send(owner, http.MethodPost, rrPath(x.a, false, "/"+id+"/decisions"), bad)
+	rec := x.send(owner, http.MethodPost, rrPath(x.a, false, "/"+id+"/decisions"), bad)
 	hxExpect(t, "bad decision", rec, http.StatusUnprocessableEntity, "validation")
 	if got := hxFieldErrors(t, rec); got["decisions[0].decision"] != "decision_invalid" {
 		t.Errorf("field errors %v", got)
@@ -593,54 +548,29 @@ func TestReviewRequestRoutes(t *testing.T) {
 			t.Errorf("target with changes requested %v", m)
 		}
 	}
-	// The revision-level request-changes route also emails the editors.
-	_, d3 := x.revisionOf(x.a, x.manager, false, plain, content.StateAwaitingApproval)
-	hxExpect(t, "request changes on a revision", x.send(owner, http.MethodPost, hxApp(x.a, "/revisions/"+d3.ID.String()+"/request-changes"),
-		map[string]any{"content_sha256": hex(d3.SHA256), "comment": "Add a photo."}), http.StatusNoContent, "")
-	x.notes.mu.Lock()
-	n := len(x.notes.changes)
-	last := x.notes.changes[n-1]
-	x.notes.mu.Unlock()
-	if n != 2 || last.Revision != d3.ID || !slices.Equal(last.Users, []uuid.UUID{x.manager}) {
-		t.Errorf("notifier after a revision-level request: %+v", last)
-	}
 }
 
-// TestReviewDecisionsOnBehalfRoute: the team's decisions on the restaurant's
-// behalf need evidence and a user who did not edit the content.
-func TestReviewDecisionsOnBehalfRoute(t *testing.T) {
+// TestRemovedRequestRoutesAreGone: no one builds, edits, sends or decides a
+// request through the admin dashboard any more (D-143): the Platform Owner, who
+// held every capability of those routes, finds nothing, and nothing changes.
+func TestRemovedRequestRoutesAreGone(t *testing.T) {
 	x := newRhx(t)
-	po, admin := x.adminClient(x.platformOwner), x.adminClient(x.admin)
-	r, ds := x.sentRequest("Weekly review", "awaiting_approval", "awaiting_approval")
-	dec := func(d content.Draft, kind string) map[string]any {
-		m := map[string]any{"target_id": x.f.targetID(r.ID, d.ID), "decision": kind, "content_sha256": hex(d.SHA256)}
-		if kind == "changes_requested" {
-			m["comment"] = "The Owner asked for a photo."
+	po := x.adminClient(x.platformOwner)
+	r, ds := x.sentRequest("Weekly review", "awaiting_approval")
+	id := "/" + r.ID.String()
+	for _, route := range []struct{ method, tail string }{
+		{http.MethodPost, ""}, {http.MethodPatch, id}, {http.MethodPost, id + "/send"}, {http.MethodPost, id + "/decisions"},
+	} {
+		body := map[string]any{"version": r.Version, "decisions": []any{map[string]any{"target_id": x.f.targetID(r.ID, ds[0].ID),
+			"decision": "approved", "content_sha256": hex(ds[0].SHA256)}}}
+		rec := x.sendWith(po, route.method, rrPath(x.a, true, route.tail), body, false)
+		if rec.Code != http.StatusNotFound && rec.Code != http.StatusMethodNotAllowed {
+			t.Errorf("%s review-requests%s: %d %s", route.method, route.tail, rec.Code, rec.Body.String())
 		}
-		return m
 	}
-	path := rrPath(x.a, true, "/"+r.ID.String()+"/decisions")
-	both := []any{dec(ds[0], "approved"), dec(ds[1], "changes_requested")}
-
-	rec := x.send(po, http.MethodPost, path, map[string]any{"decisions": both})
-	hxExpect(t, "no evidence", rec, http.StatusUnprocessableEntity, "validation")
-	if got := hxFieldErrors(t, rec); got["evidence"] != "evidence_required" {
-		t.Errorf("field errors %v", got)
+	if x.state(ds[0].ID) != "awaiting_approval" || x.n(`SELECT count(*) FROM approvals`) != 0 || x.f.row(r.ID).Version != r.Version {
+		t.Error("a removed route changed something")
 	}
-	rec = x.send(po, http.MethodPost, path, map[string]any{"decisions": both, "evidence": hxEvidence(&x.other)}) // Staff did not agree
-	hxExpect(t, "agreed by Staff", rec, http.StatusUnprocessableEntity, "validation")
-	if got := hxFieldErrors(t, rec); got["evidence.agreed_by_user_id"] != "agreed_by_invalid" {
-		t.Errorf("field errors %v", got)
-	}
-	if x.f.row(r.ID).Pending != 2 {
-		t.Error("a refused batch wrote something")
-	}
-	hxExpect(t, "decide on behalf", x.send(po, http.MethodPost, path, map[string]any{"decisions": both, "evidence": hxEvidence(&x.owner)}), http.StatusNoContent, "")
-	recs := x.approvals(ds[0].ID)
-	if row := x.f.row(r.ID); row.State != "partially_completed" || len(recs) != 1 || recs[0].Capacity != "menuly_on_behalf" || recs[0].Approver != x.platformOwner || recs[0].ReviewTarget == nil {
-		t.Errorf("request %+v, approvals %+v", row, recs)
-	}
-	_ = admin
 }
 
 // TestReadOnlyRestaurantRefusesReviewDecisions: while the restaurant's dashboard
@@ -661,13 +591,13 @@ func TestReadOnlyRestaurantRefusesReviewDecisions(t *testing.T) {
 }
 
 // TestDecisionsBodyHoldsAFullRequest (review finding R4): a batch of 300
-// decisions, the most a request holds, with the team's evidence, is read and
+// decisions, the most a request holds, is read and
 // checked (here 422 target_unknown for the made-up targets), never refused as
 // too large; 301 decisions are 422 too_many_decisions.
 func TestDecisionsBodyHoldsAFullRequest(t *testing.T) {
 	x := newRhx(t)
 	r, ds := x.sentRequest("Menu review", "awaiting_approval")
-	po := x.adminClient(x.platformOwner)
+	owner := x.restaurantClient(x.owner)
 	real := x.f.targetID(r.ID, ds[0].ID)
 	batch := func(n int) map[string]any {
 		decisions := make([]any, 0, n)
@@ -675,17 +605,15 @@ func TestDecisionsBodyHoldsAFullRequest(t *testing.T) {
 		for len(decisions) < n {
 			decisions = append(decisions, map[string]any{"target_id": uuid.New(), "decision": "approved", "content_sha256": hex(ds[0].SHA256)})
 		}
-		ev := hxEvidence(&x.owner)
-		ev["note"] = strings.Repeat("ಒ", content.MaxEvidenceNoteChars) // the longest note, 3 bytes a character
-		return map[string]any{"decisions": decisions, "evidence": ev}
+		return map[string]any{"decisions": decisions}
 	}
-	path := rrPath(x.a, true, "/"+r.ID.String()+"/decisions")
-	rec := x.send(po, http.MethodPost, path, batch(content.MaxReviewTargets))
+	path := rrPath(x.a, false, "/"+r.ID.String()+"/decisions")
+	rec := x.send(owner, http.MethodPost, path, batch(content.MaxReviewTargets))
 	hxExpect(t, "300 decisions", rec, http.StatusUnprocessableEntity, "validation")
 	if errs, _ := body(t, rec)["errors"].(map[string]any); errs["decisions[1].target_id"] != "target_unknown" {
 		t.Errorf("300 decisions: errors %v, want decisions[1].target_id target_unknown", errs)
 	}
-	rec = x.send(po, http.MethodPost, path, batch(content.MaxReviewTargets+1))
+	rec = x.send(owner, http.MethodPost, path, batch(content.MaxReviewTargets+1))
 	hxExpect(t, "301 decisions", rec, http.StatusUnprocessableEntity, "validation")
 	if errs, _ := body(t, rec)["errors"].(map[string]any); errs["decisions"] != "too_many_decisions" {
 		t.Errorf("301 decisions: errors %v, want decisions too_many_decisions", errs)
@@ -693,4 +621,18 @@ func TestDecisionsBodyHoldsAFullRequest(t *testing.T) {
 	if row := x.f.row(r.ID); row.Pending != 1 {
 		t.Errorf("a refused batch decided something: %+v", row)
 	}
+}
+
+func (n *noteRecorder) OnboardingSent(_ context.Context, _ pgx.Tx, rid, id uuid.UUID, users []uuid.UUID) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.onboarding = append(n.onboarding, noteSent{rid, id, users})
+	return nil
+}
+
+func (n *noteRecorder) MenuSentBack(_ context.Context, _ pgx.Tx, rid, id uuid.UUID, _ time.Time, users []uuid.UUID) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.sentBack = append(n.sentBack, noteSent{rid, id, users})
+	return nil
 }

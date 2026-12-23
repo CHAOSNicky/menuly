@@ -61,14 +61,15 @@ func dosaContent() content.ItemContent {
 		DietaryClass: "veg", AllergenState: "contains", AllergenCodes: []string{"milk", "gluten_cereals"}}
 }
 
-// saveDraft saves content into the item's open draft through the service, as the route does.
+// saveDraft is the team's Save through the service, as the admin route does:
+// during onboarding it writes the item's open draft.
 func (e *env) saveDraft(c *client, rest, item uuid.UUID, draft *content.Draft, in content.ItemContent) (content.Draft, error) {
 	e.t.Helper()
 	di := catalog.DraftInput{Content: in}
 	if draft != nil {
 		di.DraftID, di.Version = &draft.ID, draft.Version
 	}
-	return e.service().SaveItemDraft(context.Background(), rest, item, catalog.Actor{UserID: c.user}, di)
+	return e.service().SaveItem(context.Background(), rest, item, catalog.Actor{UserID: c.user, Internal: true, HoldsDraft: true}, di)
 }
 
 // openRevision reads the item's open revision as the service sees it.
@@ -94,14 +95,15 @@ func TestOfferFollowsEntryAfterReorder(t *testing.T) {
 	menu := e.seedMenu(restA)
 	cid := e.seedCategory(restA, menu, "Breakfast", 1)
 	owner := e.restaurantUser(restA, "owner")
-	item, _ := e.item(owner, restA, cid) // prices: 7,000 (half) and 25,000 (family pack)
+	team := e.internalUser("menuly_admin")
+	item, _ := e.item(restA, cid) // prices: 7,000 (half) and 25,000 (family pack)
 	entries := e.entryIDs(item)
 
 	c := dosaContent()
 	c.Offers = []content.Offer{{PriceEntryID: entries[0], AmountPaise: 6000}, {PriceEntryID: entries[1], AmountPaise: 20000}}
 	from, to := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC), time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC)
 	c.OfferValidFrom, c.OfferValidTo = &from, &to
-	d, err := e.saveDraft(owner, restA, item, e.openRevision(owner, restA, item), c)
+	d, err := e.saveDraft(team, restA, item, e.openRevision(team, restA, item), c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +126,7 @@ func TestOfferFollowsEntryAfterReorder(t *testing.T) {
 	if got := e.entryIDs(item); !slices.Equal(got, []uuid.UUID{entries[1], entries[0]}) {
 		t.Fatalf("entries after the reorder %v, want the second first", got)
 	}
-	open := e.openRevision(owner, restA, item)
+	open := e.openRevision(team, restA, item)
 	want := map[uuid.UUID]int64{entries[0]: 6000, entries[1]: 20000}
 	for _, o := range open.Content.Offers {
 		if want[o.PriceEntryID] != o.AmountPaise {
@@ -160,15 +162,16 @@ func TestOfferNotBelowPriceRefused(t *testing.T) {
 	menu := e.seedMenu(restA)
 	cid := e.seedCategory(restA, menu, "Breakfast", 1)
 	owner := e.restaurantUser(restA, "owner")
-	item, _ := e.item(owner, restA, cid)
+	team := e.internalUser("menuly_admin")
+	item, _ := e.item(restA, cid)
 	entries := e.entryIDs(item)
-	other, _ := e.item(owner, restA, cid)
+	other, _ := e.item(restA, cid)
 	foreign := e.entryIDs(other)[0]
 
 	save := func(offers ...content.Offer) error {
 		c := dosaContent()
 		c.Offers = offers
-		_, err := e.saveDraft(owner, restA, item, e.openRevision(owner, restA, item), c)
+		_, err := e.saveDraft(team, restA, item, e.openRevision(team, restA, item), c)
 		return err
 	}
 	// Send the offers in the reverse of the entry ID order, the refused one first.
@@ -197,7 +200,7 @@ func TestOfferNotBelowPriceRefused(t *testing.T) {
 		t.Errorf("an offer one paisa below the price: %v", err)
 	}
 	// Nothing of the refused saves was written.
-	if open := e.openRevision(owner, restA, item); len(open.Content.Offers) != 1 || open.Content.Offers[0].PriceEntryID != high {
+	if open := e.openRevision(team, restA, item); len(open.Content.Offers) != 1 || open.Content.Offers[0].PriceEntryID != high {
 		t.Errorf("offers after the refused saves: %+v", open.Content.Offers)
 	}
 
@@ -252,37 +255,36 @@ func (e *env) moveOpen(c *client, rest, item uuid.UUID, state string) *content.D
 	return d
 }
 
-// TestSaveOnLockedRevisionConflicts (design note 5): a save on an item whose open
-// revision is in internal review or awaiting approval is 409 revision_locked,
+// TestSaveOnLockedRevisionConflicts (design note 5): the team's save on an item
+// whose open revision is held by a sent review request is 409 revision_locked,
 // through the route as through the service, and writes nothing.
 func TestSaveOnLockedRevisionConflicts(t *testing.T) {
 	e := newEnv(t)
 	menu := e.seedMenu(restA)
 	cid := e.seedCategory(restA, menu, "Breakfast", 1)
-	owner := e.restaurantUser(restA, "owner")
-	for _, state := range []string{content.StateInternalReview, content.StateAwaitingApproval} {
-		item, draft := e.item(owner, restA, cid)
-		d := e.moveOpen(owner, restA, item, state)
-		changed := dosa()
-		changed["portion_en"] = "2 pieces"
-		body := saveBody(draft, changed)
-		expect(t, state, e.send(owner, http.MethodPost, appPath(restA, "/items/"+item.String()+"/revisions"), body), http.StatusConflict, "revision_locked")
-		c := dosaContent()
-		c.PortionEN = "2 pieces"
-		_, err := e.saveDraft(owner, restA, item, d, c)
-		var ae *apperr.Error
-		if !errors.As(err, &ae) || ae.Code != "revision_locked" || !errors.Is(err, content.ErrRevisionLocked) {
-			t.Errorf("%s: service error %v", state, err)
-		}
-		// A save with bad offers on a locked revision is locked first, not invalid.
-		c.Offers = []content.Offer{{PriceEntryID: uuid.New(), AmountPaise: 100}}
-		_, err = e.saveDraft(owner, restA, item, d, c)
-		if !errors.Is(err, content.ErrRevisionLocked) {
-			t.Errorf("%s: a save with an unknown offer entry: %v, want revision_locked", state, err)
-		}
-		if got := e.revisions(item); len(got) != 1 || got[0].State != state || got[0].Version != 1 {
-			t.Errorf("%s: revisions after the refused save %+v", state, got)
-		}
+	team := e.internalUser("menuly_admin")
+	item, draft := e.teamItem(team, cid, dosa())
+	d := e.openRevision(team, restA, item)
+	e.sendForReview(team, draft["revision_id"].(string))
+
+	changed := dosa()
+	changed["portion_en"] = "2 pieces"
+	expect(t, "route", e.send(team, http.MethodPost, adminPath(restA, revisionsPath(item)), saveBody(draft, changed)),
+		http.StatusConflict, "revision_locked")
+	c := dosaContent()
+	c.PortionEN = "2 pieces"
+	_, err := e.saveDraft(team, restA, item, d, c)
+	var ae *apperr.Error
+	if !errors.As(err, &ae) || ae.Code != "revision_locked" || !errors.Is(err, content.ErrRevisionLocked) {
+		t.Errorf("service error %v", err)
+	}
+	// A save with bad offers on a locked revision is locked first, not invalid.
+	c.Offers = []content.Offer{{PriceEntryID: uuid.New(), AmountPaise: 100}}
+	if _, err = e.saveDraft(team, restA, item, d, c); !errors.Is(err, content.ErrRevisionLocked) {
+		t.Errorf("a save with an unknown offer entry: %v, want revision_locked", err)
+	}
+	if got := e.revisions(item); len(got) != 1 || got[0].State != content.StateAwaitingApproval || got[0].Version != 1 {
+		t.Errorf("revisions after the refused save %+v", got)
 	}
 }
 
@@ -294,25 +296,25 @@ func TestRequestChangesThenRevise(t *testing.T) {
 	menu := e.seedMenu(restA)
 	cid := e.seedCategory(restA, menu, "Breakfast", 1)
 	owner := e.restaurantUser(restA, "owner")
-	manager := e.restaurantUser(restA, "manager")
-	item, draft := e.item(manager, restA, cid)
+	team, colleague := e.internalUser("menuly_admin"), e.internalUser("menuly_admin")
+	item, draft := e.teamItem(team, cid, dosa())
+	path := adminPath(restA, revisionsPath(item))
 	first := e.moveOpen(owner, restA, item, content.StateChangesRequested)
 
-	open := e.openRevision(manager, restA, item)
+	open := e.openRevision(team, restA, item)
 	if open.State != content.StateChangesRequested || open.ReviewComment != "Please add the portion size." || open.ID != first.ID {
 		t.Fatalf("open revision %+v", open)
 	}
 	// The save names the changes_requested revision and its version, as for a draft.
 	stale := saveBody(map[string]any{"revision_id": draft["revision_id"], "version": 99}, dosa())
-	expect(t, "stale version", e.send(manager, http.MethodPost, appPath(restA, "/items/"+item.String()+"/revisions"), stale), http.StatusConflict, "version_conflict")
+	expect(t, "stale version", e.send(team, http.MethodPost, path, stale), http.StatusConflict, "version_conflict")
 	if got := e.revisions(item); len(got) != 1 || got[0].State != "changes_requested" {
 		t.Fatalf("a refused save changed the revisions: %+v", got)
 	}
 
 	changed := dosa()
 	changed["portion_en"] = "2 pieces"
-	rec := e.send(manager, http.MethodPost, appPath(restA, "/items/"+item.String()+"/revisions"),
-		saveBody(map[string]any{"revision_id": open.ID, "version": float64(open.Version)}, changed))
+	rec := e.send(team, http.MethodPost, path, saveBody(map[string]any{"revision_id": open.ID, "version": float64(open.Version)}, changed))
 	expect(t, "revise", rec, http.StatusOK, "")
 	got := decode(t, rec)
 	if got["revision_no"] != float64(2) || got["version"] != float64(1) || got["revision_id"] == open.ID.String() {
@@ -322,54 +324,45 @@ func TestRequestChangesThenRevise(t *testing.T) {
 	if len(revs) != 2 || revs[0].State != "discarded" || revs[1].State != "draft" || revs[1].BasedOn == nil || *revs[1].BasedOn != revs[0].ID {
 		t.Fatalf("revisions %+v", revs)
 	}
-	if !slices.Equal(revs[1].Editors, []uuid.UUID{manager.user}) {
-		// manager created the draft and saved the revision: the owner only decided.
-		t.Errorf("editors %v, want the manager once", revs[1].Editors)
+	if !slices.Equal(revs[1].Editors, []uuid.UUID{team.user}) {
+		// The team member created the draft and saved the revision: the owner only decided.
+		t.Errorf("editors %v, want the team member once", revs[1].Editors)
 	}
 	// A second editor saves into the new draft; the earlier editor stays.
-	rec = e.send(owner, http.MethodPost, appPath(restA, "/items/"+item.String()+"/revisions"),
+	rec = e.send(colleague, http.MethodPost, path,
 		saveBody(got, func() map[string]any { c := dosa(); c["portion_en"] = "3 pieces"; return c }()))
 	expect(t, "second editor", rec, http.StatusOK, "")
-	if revs = e.revisions(item); !slices.Equal(revs[1].Editors, []uuid.UUID{manager.user, owner.user}) {
+	if revs = e.revisions(item); !slices.Equal(revs[1].Editors, []uuid.UUID{team.user, colleague.user}) {
 		t.Errorf("editors %v", revs[1].Editors)
 	}
 }
 
 // TestApprovalRacesDraftSave (Review Focus 4): an approval of the item's
-// awaiting revision and a save on the same item run together. The item lock
-// serializes them: the approval always wins its revision, the item points at
-// exactly one approved revision, and the save either lands on a new revision
-// made from the approved one or gets a 409 (no draft yet, so a save without a
-// draft ID conflicts with the open revision; one with its ID finds it locked
-// or gone).
+// awaiting revision and a Manager's Save on the same item run together. The
+// item lock serializes them: either the approval wins and the save conflicts or
+// supersedes it, or the save replaces the waiting version and the approval is
+// refused. The item always points at its one approved revision.
 func TestApprovalRacesDraftSave(t *testing.T) {
 	e := newEnv(t)
 	menu := e.seedMenu(restA)
 	cid := e.seedCategory(restA, menu, "Breakfast", 1)
 	owner := e.restaurantUser(restA, "owner")
 	manager := e.restaurantUser(restA, "manager")
-	landed, refused := 0, 0
 	for round := 0; round < 12; round++ {
-		item, _ := e.item(manager, restA, cid)
+		item, _ := e.item(restA, cid)
 		d := e.moveOpen(manager, restA, item, content.StateAwaitingApproval)
-		type result struct {
-			name string
-			err  error
-		}
 		start := make(chan struct{})
-		results := make(chan result, 2)
 		var wg sync.WaitGroup
-		run := func(name string, work func() error) {
+		var approveErr, saveErr error
+		run := func(out *error, work func() error) {
 			wg.Add(1)
 			go func() {
-				// The sentinel: the goroutine always reports, so a failure cannot hang the test.
-				res := result{name: name, err: errors.New("the goroutine did not finish")}
-				defer func() { results <- res; wg.Done() }()
+				defer wg.Done()
 				<-start
-				res.err = work()
+				*out = work()
 			}()
 		}
-		run("approve", func() error {
+		run(&approveErr, func() error {
 			ctx := audit.WithActor(context.Background(), audit.Actor{Kind: "restaurant", UserID: owner.user})
 			return db.InRestaurantTx(ctx, e.d.Pools.Tenant, db.Scope{RestaurantID: restA, UserID: owner.user}, func(tx pgx.Tx) error {
 				if err := content.LockForDecision(ctx, tx, restA, d.ID); err != nil {
@@ -380,52 +373,31 @@ func TestApprovalRacesDraftSave(t *testing.T) {
 				return err
 			})
 		})
-		run("save", func() error {
+		run(&saveErr, func() error {
 			c := dosaContent()
 			c.PortionEN = "2 pieces"
-			var draft *content.Draft // even rounds: a client that thinks there is no draft; odd rounds: one that names the revision
-			if round%2 == 1 {
-				draft = d
+			in := catalog.DraftInput{Content: c, Confirmation: catalog.Confirmation{MayConfirm: true}}
+			if round%2 == 1 { // odd rounds name the waiting version; even rounds think there is none
+				in.DraftID, in.Version = &d.ID, d.Version
 			}
-			_, err := e.saveDraft(manager, restA, item, draft, c)
+			_, err := e.service().SaveItem(context.Background(), restA, item, catalog.Actor{UserID: manager.user}, in)
 			return err
 		})
 		close(start)
 		wg.Wait()
-		close(results)
-		var saveErr error
-		for r := range results {
-			switch r.name {
-			case "approve":
-				if r.err != nil {
-					t.Errorf("round %d: the approval failed: %v", round, r.err)
-				}
-			case "save":
-				saveErr = r.err
-			}
+		conflict := func(err error) bool {
+			var ae *apperr.Error
+			return errors.As(err, &ae) && ae.Kind == apperr.Conflict
 		}
-		revs := e.revisions(item)
-		var ae *apperr.Error
-		switch {
-		case saveErr == nil:
-			landed++
-			if len(revs) != 2 || revs[0].State != "approved" || revs[1].State != "draft" || revs[1].BasedOn == nil || *revs[1].BasedOn != revs[0].ID {
-				t.Errorf("round %d: the save landed but the revisions are %+v", round, revs)
-			}
-		case errors.As(saveErr, &ae) && ae.Kind == apperr.Conflict && (ae.Code == "version_conflict" || ae.Code == "revision_locked"):
-			refused++
-			if len(revs) != 1 || revs[0].State != "approved" {
-				t.Errorf("round %d: the save was refused but the revisions are %+v", round, revs)
-			}
-		default:
-			t.Errorf("round %d: the save failed with %v, want success or a 409", round, saveErr)
+		if (approveErr != nil && !conflict(approveErr)) || (saveErr != nil && !conflict(saveErr)) || (approveErr != nil && saveErr != nil) {
+			t.Errorf("round %d: approve %v, save %v: want one or both to succeed and a 409 for a loser", round, approveErr, saveErr)
 		}
 		if n := e.count(`SELECT count(*) FROM menu_item_revisions WHERE item_id = $1 AND state = 'approved'`, item); n != 1 {
-			t.Errorf("round %d: %d approved revisions", round, n)
+			t.Errorf("round %d: %d approved revisions, %+v", round, n, e.revisions(item))
 		}
-		if n := e.count(`SELECT count(*) FROM menu_items i JOIN menu_item_revisions r ON r.id = i.approved_revision_id WHERE i.id = $1 AND r.state = 'approved' AND r.id = $2`, item, d.ID); n != 1 {
+		if n := e.count(`SELECT count(*) FROM menu_items i JOIN menu_item_revisions r ON r.id = i.approved_revision_id
+			WHERE i.id = $1 AND r.state = 'approved'`, item); n != 1 {
 			t.Errorf("round %d: the item does not point at the approved revision", round)
 		}
 	}
-	t.Logf("saves that landed on a new revision: %d, refused with 409: %d", landed, refused)
 }

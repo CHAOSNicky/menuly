@@ -16,7 +16,7 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	return DecodeJSONLimit(w, r, dst, MaxJSONBody)
 }
 
-// DecodeJSONLimit is DecodeJSON with a limit of its own, for the one route
+// DecodeJSONLimit is DecodeJSON with a limit of its own, for a route
 // whose body is a list longer than MaxJSONBody holds (a batch of decisions).
 func DecodeJSONLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64) error {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))

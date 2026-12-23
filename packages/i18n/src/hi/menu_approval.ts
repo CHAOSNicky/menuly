@@ -1,0 +1,28 @@
+import type { menu_approval as english } from "../en/menu_approval";
+
+export const menu_approval: Record<keyof typeof english, string> = {
+  "menu_approval.title": "मेनू को मंज़ूरी दें",
+  "menu_approval.intro": "हर व्यंजन, दाम और अनुवाद जाँचें। मंज़ूरी पूरे मेनू पर लागू होती है।",
+  "menu_approval.none": "आपकी मंज़ूरी के लिए कोई मेनू नहीं है।",
+  "menu_approval.load_failed": "मेनू लोड नहीं हो सका।",
+  "menu_approval.details": "आहार और एलर्जी का विवरण",
+  "menu_approval.tick": "यह विवरण सही है: {name}",
+  "menu_approval.unconfirmed":
+    "{n} व्यंजनों के आहार और एलर्जी विवरण बिना पुष्टि के रहेंगे। आप बाद में पुष्टि कर सकते हैं।",
+  "menu_approval.approve": "मेनू मंज़ूर करें",
+  "menu_approval.changes": "बदलाव माँगें",
+  "menu_approval.comment": "टिप्पणी: {name}",
+  "menu_approval.add_comment": "टिप्पणी जोड़ें: {name}",
+  "menu_approval.comment_needed": "कम से कम एक व्यंजन या अनुवाद पर टिप्पणी लिखें।",
+  "menu_approval.correct": "खुद सुधारें: {name}",
+  "menu_approval.approved": "मेनू मंज़ूर हो गया। यह अभी लाइव नहीं है।",
+  "menu_approval.sent_back": "आपकी टिप्पणियाँ भेज दी गईं। Menuly मेनू सुधारकर फिर भेजेगा।",
+  "menu_approval.changed": "आपके देखते समय मेनू बदल गया। इसे फिर दिखाया गया है; दोबारा जाँचें।",
+  "menu_approval.closed": "यह मंज़ूरी अब खुली नहीं है।",
+  "menu_approval.price_on_request": "दाम पूछने पर",
+  "menu_approval.ingredients": "सामग्री: {list}",
+  "menu_approval.sold_out": "व्यंजन खत्म होने पर: {rule}",
+  "menu_approval.offer": "ऑफ़र: {price}",
+  "menu_approval.offer_from": "ऑफ़र शुरू: {date}",
+  "menu_approval.offer_until": "ऑफ़र खत्म: {date}",
+};

@@ -1,30 +1,25 @@
 -- Queries of the translation package (T8a, doc 05 §3.4). The package reads the
 -- approved English it translates from the catalog's tables (doc 03 §5).
 
--- name: RestaurantForShare :one
--- Holds the restaurant's language selection until the transaction ends.
-SELECT id FROM restaurants WHERE id = @id FOR SHARE;
+-- name: EnabledLocales :one
+-- The languages the restaurant's menu shows (D-120).
+SELECT enabled_locales FROM restaurants WHERE id = @id;
 
--- name: RestaurantForUpdate :one
--- Locks the restaurant to change its language selection.
-SELECT id FROM restaurants WHERE id = @id FOR UPDATE;
+-- name: EnabledLocalesForUpdate :one
+SELECT enabled_locales FROM restaurants WHERE id = @id FOR NO KEY UPDATE;
 
--- name: ApproverKind :one
-SELECT approver_kind FROM restaurant_language_approvers WHERE restaurant_id = @restaurant_id AND locale = @locale;
-
--- name: Approvers :many
-SELECT locale, approver_kind FROM restaurant_language_approvers WHERE restaurant_id = @restaurant_id;
-
--- name: SaveApprover :exec
-INSERT INTO restaurant_language_approvers (restaurant_id, locale, approver_kind, set_by, set_at)
-VALUES (@restaurant_id, @locale, @approver_kind, @set_by, @set_at)
-ON CONFLICT (restaurant_id, locale) DO UPDATE SET approver_kind = excluded.approver_kind, set_by = excluded.set_by, set_at = excluded.set_at;
+-- name: SetEnabledLocales :exec
+UPDATE restaurants SET enabled_locales = @enabled_locales::text[] WHERE id = @id;
 
 -- name: ItemSources :many
--- The approved English of every unarchived item that has one.
+-- The English of every unarchived item that has one: its approved version, or
+-- with drafts (in onboarding, D-161) the open version when there is one.
 SELECT i.id, r.name_en, r.description_en, r.ingredients_en, r.portion_en
 FROM menu_items i
-JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
+JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = coalesce(CASE WHEN @drafts::boolean THEN (
+    SELECT o.id FROM menu_item_revisions o
+    WHERE o.restaurant_id = i.restaurant_id AND o.item_id = i.id
+      AND o.state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested')) END, i.approved_revision_id)
 WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL;
 
 -- name: CategorySources :many
@@ -65,11 +60,14 @@ ORDER BY id
 FOR UPDATE;
 
 -- name: ItemsByID :many
--- Unarchived items with their approved English; the English is NULL for an
--- item without an approved revision.
-SELECT i.id, i.approved_revision_id, r.name_en, r.description_en, r.ingredients_en, r.portion_en
+-- Unarchived items with their English, chosen as in ItemSources; the English is
+-- NULL for an item without one.
+SELECT i.id, r.id AS revision_id, r.name_en, r.description_en, r.ingredients_en, r.portion_en
 FROM menu_items i
-LEFT JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
+LEFT JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = coalesce(CASE WHEN @drafts::boolean THEN (
+    SELECT o.id FROM menu_item_revisions o
+    WHERE o.restaurant_id = i.restaurant_id AND o.item_id = i.id
+      AND o.state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested')) END, i.approved_revision_id)
 WHERE i.restaurant_id = @restaurant_id AND i.id = ANY(@ids::uuid[]) AND i.archived_at IS NULL;
 
 -- name: CategoriesByID :many
@@ -87,7 +85,10 @@ WHERE p.restaurant_id = @restaurant_id AND p.label_custom = ANY(@labels::text[])
 SELECT c.id AS category_id, c.name_en AS category_name, i.id AS item_id, r.name_en, r.description_en, r.ingredients_en, r.portion_en
 FROM menu_categories c
 LEFT JOIN menu_items i ON i.restaurant_id = c.restaurant_id AND i.category_id = c.id AND i.archived_at IS NULL
-LEFT JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
+LEFT JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = coalesce(CASE WHEN @drafts::boolean THEN (
+    SELECT o.id FROM menu_item_revisions o
+    WHERE o.restaurant_id = i.restaurant_id AND o.item_id = i.id
+      AND o.state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested')) END, i.approved_revision_id)
 WHERE c.restaurant_id = @restaurant_id AND c.archived_at IS NULL
 ORDER BY c.sort_order, c.id, i.sort_order, i.id;
 
@@ -150,9 +151,9 @@ WHERE restaurant_id = @restaurant_id AND id = @id;
 
 -- name: InsertTranslationApproval :exec
 INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at, channel,
-                       recorded_by_user_id, recorded_at, evidence_method, evidence_agreed_by_user_id, evidence_agreed_at, evidence_note, review_target_id)
+                       recorded_at, evidence_method, evidence_agreed_by_user_id, evidence_agreed_at, evidence_note, review_target_id, change_request_id)
 VALUES (@id, @restaurant_id, @target_type, @target_id, @target_content_sha256, @approver_user_id, @approver_capacity, @approved_at, @channel,
-        @recorded_by_user_id, @now, @evidence_method, @evidence_agreed_by_user_id, @evidence_agreed_at, @evidence_note, @review_target_id);
+        @now, @evidence_method, @evidence_agreed_by_user_id, @evidence_agreed_at, @evidence_note, @review_target_id, @change_request_id);
 
 -- name: TranslationsOfOtherSource :many
 -- The rows of a subject that an English change moves (every language): the
@@ -160,6 +161,13 @@ VALUES (@id, @restaurant_id, @target_type, @target_id, @target_content_sha256, @
 SELECT * FROM translations
 WHERE restaurant_id = @restaurant_id AND subject_type = @subject_type AND subject_key = @subject_key::text
   AND state IN ('approved','checked','awaiting_approval') AND source_sha256 <> @source_sha256
+ORDER BY id
+FOR UPDATE;
+
+-- name: CheckedOfOtherSource :many
+-- The checked rows of an item written for other English than source.
+SELECT * FROM translations
+WHERE restaurant_id = @restaurant_id AND item_id = @item_id::uuid AND state = 'checked' AND source_sha256 <> @source_sha256
 ORDER BY id
 FOR UPDATE;
 
@@ -232,3 +240,9 @@ JOIN translations t ON t.restaurant_id = i.restaurant_id AND t.item_id = i.id
 WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL AND t.name IS NOT NULL
   AND t.state NOT IN ('superseded','discarded')
 ORDER BY i.sort_order, i.id;
+
+-- name: OpenAndApproved :many
+-- Every row that is open or approved, for the approval of the whole menu.
+SELECT * FROM translations
+WHERE restaurant_id = @restaurant_id AND state IN ('draft','checked','awaiting_approval','changes_requested','approved')
+ORDER BY id;

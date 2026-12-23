@@ -94,7 +94,7 @@ func TestUploadRefusesBadInput(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM media_assets`); n != 0 {
 		t.Errorf("%d uploads stored", n)
 	}
-	// HEIC is not accepted (D-161); its own code lets the page say what to do.
+	// HEIC is not accepted (D-181); its own code lets the page say what to do.
 	for _, ct := range []string{"image/heic", "image/heif"} {
 		body := menuPage()
 		body["content_type"] = ct

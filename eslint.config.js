@@ -15,6 +15,8 @@ export default tseslint.config(
       "services/**",
       "e2e/playwright-report/**",
       "e2e/test-results/**",
+      // Vendored as published (the UPI test page).
+      "static/site/upi-test/qrcode.js",
     ],
   },
   js.configs.recommended,
@@ -59,5 +61,9 @@ export default tseslint.config(
   {
     files: ["*.{js,ts}", "apps/*/*.{js,ts}", "scripts/**/*.{js,mjs}", "e2e/**/*.{ts,mjs}"],
     languageOptions: { globals: globals.node },
+  },
+  {
+    files: ["static/site/**/*.js"],
+    languageOptions: { globals: globals.browser },
   },
 );

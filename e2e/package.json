@@ -2,10 +2,11 @@
   "name": "@menuly/e2e",
   "private": true,
   "version": "0.0.0",
-  "description": "Playwright journeys with axe against the local stack (doc 13 §2.7). Run with make e2e; it has no test script, so pnpm test and pnpm check never start a browser.",
+  "description": "Playwright journeys with axe against the local stack (doc 13 §2.7), run with make e2e; pnpm test runs only the unit tests in unit/ and never starts a browser.",
   "type": "module",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run unit",
     "e2e": "playwright test --trace off"
   },
   "devDependencies": {

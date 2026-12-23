@@ -11,9 +11,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -162,6 +164,8 @@ type client struct {
 	app  identity.App
 	raw  string
 	csrf string
+	// request is sent as the change request of a team member (D-144).
+	request string
 }
 
 func (e *env) session(user uuid.UUID, app identity.App) *client {
@@ -189,9 +193,30 @@ func hostOf(app identity.App) string {
 	return "app." + testDomain
 }
 
+// namingApproved completes a Save that names no version: the form was opened on
+// the item's approved version of now. A test of another version, and one that
+// saves from a goroutine, sets approved_id itself.
+func (e *env) namingApproved(method, path string, body any) any {
+	b, ok := body.(map[string]any)
+	item, isSave := strings.CutSuffix(path, "/revisions")
+	if !ok || !isSave || method != http.MethodPost || b["draft_id"] != nil {
+		return body
+	}
+	if _, named := b["approved_id"]; named {
+		return body
+	}
+	var approved *uuid.UUID
+	_ = e.d.Admin.QueryRow(context.Background(), `SELECT approved_revision_id FROM menu_items WHERE id = $1`,
+		item[strings.LastIndex(item, "/")+1:]).Scan(&approved)
+	b = maps.Clone(b)
+	b["approved_id"] = approved
+	return b
+}
+
 // send calls the API as c and checks the response against the contract.
 func (e *env) send(c *client, method, path string, body any) *httptest.ResponseRecorder {
 	e.t.Helper()
+	body = e.namingApproved(method, path, body)
 	var buf bytes.Buffer
 	if body != nil {
 		if err := json.NewEncoder(&buf).Encode(body); err != nil {
@@ -206,6 +231,9 @@ func (e *env) send(c *client, method, path string, body any) *httptest.ResponseR
 	if method != http.MethodGet {
 		req.Header.Set("Origin", "https://"+hostOf(c.app))
 		req.Header.Set("X-Menuly-CSRF", c.csrf)
+	}
+	if c.request != "" {
+		req.Header.Set("X-Menuly-Change-Request", c.request)
 	}
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, req)

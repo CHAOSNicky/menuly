@@ -4,14 +4,14 @@
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
 **Legal note:** Section 9 summarises Indian requirements. It is not legal advice. There is no counsel review for the 5–10 restaurant pilot (D-96); counsel confirms it before Menuly scales. The laws apply regardless of size.
-**Built and planned:** §4.6, the feeds in §4.7 and the review columns of §6 describe the events in the code today. Roles and one Save adds the events of the onboarding approval, the change request (never who asked or the note), the notice to the Owner and the diet confirmation, and updates this document (D-116, D-117, D-143, D-144).
+**Built and planned:** §4.4 to §4.6 and §4.9 describe the events the code records. A row or value marked "old rows only" is no longer recorded; its stored rows stay readable. The events of §4.7, §4.8 and §4.10 arrive with their tasks.
 
 ---
 
 ## 1. Principles
 
 1. **Collect as much as possible about the system and about business users' work.** This covers every state change, failure, latency and team action.
-2. **Collect as little as possible about anonymous customers.** This follows confirmed guardrail #11 ("do not over-collect customer analytics data") and the DPDP Act's restrictions on tracking children, whose age we cannot know. The thin release stores **no persistent identifier** for menu visitors.
+2. **Collect as little as possible about anonymous customers.** This follows confirmed guardrail #11 ("do not over-collect customer analytics data") and the DPDP Act's restrictions on tracking children, whose age we cannot know. The thin release stores **no persistent identifier** for menu visitors. A customer who joins for coupons gives a phone number by choice (D-178); it is never used for analytics, and reports hold only counts.
 3. **One authoritative source per measurement.** Every metric in doc 08 maps to exactly one primary source. Other sources are cross-checks only.
 4. **Record facts at the moment they happen, on the server.** Domain events are written in the same database transaction as the change they describe. Client clocks are never authoritative.
 5. **Never lose the raw record within the retention period.** Aggregates can always be recomputed from raw records, so reports are reproducible.
@@ -112,9 +112,10 @@ All payload money values are in paise. All durations are in milliseconds (`_ms`)
 | `user.disabled` | A (platform) | — (every session of the user is revoked) | security |
 | `user.invitation_expired` | A (system; a restaurant event for each restaurant of the invited memberships, a platform event for an internal user's invitation) | `invitation_id`; recorded once per token by the daily job `identity.expire_invitations` | ON-1 friction |
 | `membership.role_changed` | A | `from`, `to` | permissions |
+| `restaurant.role_switch_changed` | A | `switch_key`, `from`, `to` | permissions |
 | `membership.removed` | A | `membership_id` | OP-1 |
 | `membership.ownership_transferred` | A (by a Platform Owner or Menuly Admin, D-41, D-101) | `from_user_id`, `to_user_id`, `evidence` (how the restaurant agreed, at most 2000 characters; the former Owner becomes a Manager) | permissions |
-| `email.sent` | A (system, platform) | `template` (`invitation`, `password_reset`, `review_requested`, `changes_requested`, `translation_changes_requested`), `provider_message_id` (the SMTP Message-ID or the SES message ID) | ON-2 |
+| `email.sent` | A (system, platform) | `template` (`invitation`, `password_reset`, `review_requested`, `changes_requested`, `translation_changes_requested`, `menu_approval`, `menu_sent_back`, `team_changes`), `provider_message_id` (the SMTP Message-ID or the SES message ID) | ON-2 |
 | `auth.login_succeeded` | A (platform when internal; for a restaurant user one tenant event per restaurant with an active membership, platform when it has none) | `app`, `session_id_hash` | engagement |
 | `auth.login_failed` | B (with `client_ip`) | `reason` (`bad_password`, `unknown_user`, `throttled`, `disabled`, `wrong_app`, `access_closed`), `email_hash` | security, ON-1 friction |
 | `auth.password_reset_requested` | A for an active user of the dashboard (scoped like `auth.login_succeeded`); otherwise B (with `client_ip`) | `email_hash`; on B also `reason` (`unknown_user`, `wrong_app`, `disabled`, `invited`, `reset_limited`: the account had 3 reset emails in the last hour, D-102, and the line also carries `user_id`) | ON-2 |
@@ -145,23 +146,30 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | `item.archived` | A | — | |
 | `revision.created` | A | `revision_no`, `based_on_revision_id`, `fields_present[]`, `provenance` | ME-4, ME-5 |
 | `revision.saved` | A | `save_seq`, `fields_changed[]` (explicit saves only, no autosave noise; the offer fields `offers`, `offer_valid_from`, `offer_valid_to` are fields too) | ME-6 friction |
-| `revision.state_changed` | A | `from`, `to`, `comment_present` (every move: submit, internal review, return, send, approve, supersede, request changes, withdraw; never the comment) | RV-3 |
+| `revision.state_changed` | A | `from`, `to`, `comment_present` (every move: send, approve, supersede, request changes, withdraw; in old rows also submit, internal review and return; never the comment) | RV-3 |
 | `revision.allergen_state_set` | A | `state` (`contains`, `none_confirmed`, `not_provided`), `codes_count` | RV-1, D-16 |
 | `edit.conflict_detected` | B | `target_type`, `target_id`, `expected_version`, `actual_version` | ME-1, UP-2 |
 | `edit.validation_failed` | B | `target_type`, `field_errors[]` (field names and codes only, never the values) | ME-6 |
 
 ### 4.6 Owner or Manager review and approval
 
-An approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. A translation's approval is recorded the same way, with `target_type` `item_translation` or `text_translation`; Menuly's approval of a language the restaurant did not select has `approver_capacity` `menuly_language_approver` (D-51). The screenshot (`evidence_asset_id`) is null until T9, and the note is never in the event.
+A translation's approval is recorded with `approval.recorded` too, with `target_type` `item_translation` or `text_translation`.
+
+Old rows only: `menuly_language_approver`; an approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. The screenshot (`evidence_asset_id`) is null until T9, and the note is never in the event.
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
-| `review_request.created` | A | `target_count`, `target_types{}` | RV-3 |
-| `review_request.sent` | A | `target_count`, `notify_channel` (`email`) | RV-3 start |
+| `change_request.recorded` | A | `asked_via` (`phone`, `whatsapp`, `email`, `in_person`), `has_screenshot`; never who asked or the note | changes on request |
+| `onboarding.sent` | A | `revision_count`, `translation_count`, `unchecked_translation_count` (open translations in a picked language that were left out) | RV-3 start |
+| `onboarding.approved` | A | `revision_count`, `translation_count`, `dietary_confirmed_count`, `seconds_since_sent` | RV-1, RV-3 |
+| `onboarding.changes_requested` | A | `revision_count`, `translation_count` (those sent back), `seconds_since_sent`; never the comments | RV-3, ME-4 |
+| `review_request.created` (old rows only) | A | `target_count`, `target_types{}` | RV-3 |
+| `review_request.sent` (old rows only) | A | `target_count`, `notify_channel` (`email`) | RV-3 start |
 | `review_request.viewed` | A | `first_view` (bool; recorded on the first open by a restaurant user only, so always true), `seconds_since_sent` | RV-3 breakdown (sent → seen → decided) |
 | `review_request.assignee_changed` | A | `from`, `to` (user IDs, null for none) | D-40 |
 | `review.changes_requested` | A | `review_request_id`, `target_type` (`item_revision`, `item_translation`, `text_translation`), `target_id`, `seconds_since_sent` (`review_request_id` and `seconds_since_sent` are null outside a review request; a batch decision of a request records one per target), `on_behalf`, `evidence_method` and `agreed_by_user_id` (null unless decided on the restaurant's behalf) | RV-3, ME-4, PH-6 |
-| `approval.recorded` | A | `target_type`, `target_id`, `target_content_sha256`, `approver_user_id`, `approver_capacity`, `channel` (`in_app_save_and_approve`, `in_app_review`, `external_recorded`, `internal_on_behalf`), `approved_at`, `recorded_by_user_id`, `evidence_asset_id`, `approval_id`, `evidence_method`, `agreed_by_user_id` (null without evidence), `review_request_id`, `seconds_since_sent` (null outside a review request) | RV-1, RV-3, RV-5, RV-8 |
+| `approval.recorded` | A | `target_type`, `target_id`, `target_content_sha256`, `approver_user_id`, `approver_capacity`, `channel` (`in_app_save_and_approve`, `in_app_review`; old rows only: `external_recorded`, `internal_on_behalf`), `approved_at`, `recorded_by_user_id`, `evidence_asset_id`, `approval_id`, `evidence_method`, `agreed_by_user_id` (null without evidence), `review_request_id`, `seconds_since_sent` (null outside a review request), `change_request_id` (the restaurant's recorded request of a `menuly_on_request` approval, otherwise null) | RV-1, RV-3, RV-5, RV-8 |
+| `item.dietary_confirmed` | A | `revision_id`, `via` (`app`, `phone`, `whatsapp`), `confirmed_by`, `recorded_by` (the team member who wrote it down, null in the app); never the details | RV-1, ME-4 |
 | `review_request.closed` | A | `state` (`completed`, `partially_completed`, or `cancelled` when the team cancels a draft or sent request), `approved_count`, `changes_requested_count`, `pending_count`, `archived_count` (targets set aside: the subject was archived, or its English changed), `duration_s` (from the send; null for a request cancelled before it was sent) | RV-3, RV-4 |
 
 Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in the time log as `review_chasing` (RV-6).
@@ -228,8 +236,8 @@ Photography is in the thin release. Must-have events:
 | `media.renditions_generated` | A | `asset_id`, `formats[]`, `widths[]`, `ms` | performance |
 | `service_record.updated` | A | `kind`, `payment_state`, `usage_rights_status`, `agreement_signed` (bool) | D-22 |
 | `founder_exception.recorded` | A | `exception_id`, `rule` (`photo_payment`, `photo_usage_rights`), `approved_by`, `recorded_by` | D-22 |
-| `restaurant.language_approver_changed` | A | `locale`, `from`, `to` (`restaurant`, `menuly_team`) | D-51 |
-| `translation.created` / `translation.state_changed` | A | `locale`, `subject_type`, `origin` (`human`, or `ai_draft` with AI menu reader), `from` (null for a created one), `to`; never the text | D-17, D-51, D-64 |
+| `restaurant.languages_changed` | A | `from`, `to` (language codes) | D-120 |
+| `translation.created` / `translation.state_changed` | A | `locale`, `subject_type`, `origin` (`human`; `ai_draft` with AI menu reader), `from` (null for a created one), `to`; never the text | D-17, D-51, D-64 |
 | `vocabulary.label_approved` | A (platform) | `kind`, `code`, `locale`, `text_changed`; never the label | D-114 |
 | `translation.marked_outdated` | A | `locale`, `subject_type`, `source_revision_id` (null for a category name); the actor is whoever changed the English | D-17, D-111 |
 
@@ -344,7 +352,7 @@ SQL views in the database, one per scorecard block, each named after the doc 08 
 | Quality | `open_S1`, `open_S2`, `new_S3_S4` (BG-1, BG-8), `incidents` | GitHub |
 | Gate status | `M_criteria_status` (green/red per doc 08 M IDs), `notes` | computed + reviewer |
 
-`in_app_decision_pct` (RV-5) counts approvals by `approvals.channel` and `approver_capacity`: in-app is a `restaurant_approver` approval with `in_app_save_and_approve` or `in_app_review`; external is `external_recorded`. Approvals on the restaurant's behalf (`menuly_on_behalf`), a Platform Owner's own edit (`platform_owner_own_edit`) and Menuly language approvals (`menuly_language_approver`) count in neither class and are reported apart, so the share is in-app ÷ (in-app + external). **[R]**
+`in_app_decision_pct` (RV-5) counts approvals by `approvals.channel` and `approver_capacity`: in-app is a `restaurant_approver` approval with `in_app_save_and_approve` or `in_app_review`; external is `external_recorded`. Approvals on the restaurant's behalf (`menuly_on_behalf`), a Platform Owner's own edit (`platform_owner_own_edit`) Menuly language approvals (`menuly_language_approver`) and changes on request (`menuly_on_request`) count in neither class and are reported apart, so the share is in-app ÷ (in-app + external). **[R]**
 
 A **programme summary** row aggregates all restaurants (medians and counts) and adds platform-wide values: propagation p95, uptime-check availability, Lighthouse trend, job failure rate.
 
@@ -453,7 +461,9 @@ Counsel confirms everything in this section before Menuly scales beyond the pilo
 | Restaurant owners and staff | Name, email, phone (optional), role, login times, device class, IP on auth events, actions in audit log | DB, logs | Account, security, accountability, pilot measurement |
 | Restaurant owners | Contact details, support conversations, interview answers, usability observations | Sheets (restricted tabs) | Support and pilot evaluation |
 | Menuly team | Name, role, actions, time log entries | DB, Sheets | Operations and capacity measurement |
-| Menu visitors (customers) | User agent in the Caddy access log (no IP address, no query string); no identifiers, no cookies, no localStorage ID in the thin release | Logs bucket (180 days) | Security, reliability, aggregate traffic counts |
+| Menu visitors (customers) | User agent in the Caddy access log (no IP address, no query string); no identifiers, no cookies, no localStorage ID for reading the menu | Logs bucket (180 days) | Security, reliability, aggregate traffic counts |
+| Diners who order | A random key on the phone for one visit; an optional phone number (D-132); takeaway: name and phone number | DB, 30 days (doc 05 §6) | The order and its bill |
+| Joined customers | Phone number, agreement, spend and coupons at one restaurant, last visit (D-177, D-178) | DB, until they leave or 12 months after the last visit | Bill, coupons and offers on WhatsApp |
 
 ### 9.2 Digital Personal Data Protection Act, 2023 and DPDP Rules, 2025
 
@@ -461,7 +471,7 @@ The Act's obligations commence in phases under the Rules. Check which provisions
 
 1. **Notice and lawful basis.** Owners, staff and team members get a clear notice of what is recorded and why (including the audit log and the time log), with consent where required. Account data the owner provides for the service may fall under the Act's "legitimate uses"; counsel to confirm.
 2. **Visitors.** The Caddy access log keeps no client IP address and no query string; the user agent may still be personal data. The privacy notice on the public menu (PRD FR-10.7) must describe this logging. Counsel to confirm the basis for processing it.
-3. **Children.** The Act restricts tracking and behavioural monitoring of children. We cannot know a visitor's age. This is a key reason the thin release uses no persistent visitor identifiers, and why L1 needs a privacy review first.
+3. **Children.** The Act restricts tracking and behavioural monitoring of children. We cannot know a visitor's age. This is a key reason the thin release uses no persistent visitor identifiers, and why L1 needs a privacy review first. Saved spend and offers for joined customers (D-177 to D-179) touch this rule: the advice before the first restaurant covers customers under 18 (doc 12 §1.2a, X4).
 4. **Purpose limitation and minimisation.** Traffic is reduced to aggregates nightly. Raw logs are kept only for security and legal retention, access-restricted, and never joined to individuals.
 5. **Reasonable security safeguards.** Encryption at rest (EBS, S3) and in transit, access control, access logging (CloudTrail, PostgreSQL logs), backups. The Rules also include log-retention provisions (reported as at least one year for certain logs). Counsel to confirm whether these apply and reconcile them with the 180-day values in §8.1.
 6. **Breach notification.** A personal data breach must be reported to the Data Protection Board and to affected individuals as the Rules prescribe (an initial intimation without delay and a detailed report within a set period, reported as 72 hours). The incident template includes this assessment.

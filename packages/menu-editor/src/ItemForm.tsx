@@ -4,10 +4,7 @@ import { Link } from "react-router";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { Field, useAuth } from "@menuly/auth-ui";
-import { EvidenceFields, emptyEvidence, evidenceErrorsFrom, toEvidence } from "@menuly/approvals";
-import type { EvidenceErrors, EvidenceValue } from "@menuly/approvals";
 import { menuApi } from "./menuApi";
-import type { components } from "@menuly/api-client";
 import type {
   DietaryClass,
   ItemContent,
@@ -26,16 +23,13 @@ import { PriceEditor, PriceFields } from "./PriceEditor";
 import { buildPrices, pricesErrorsFrom, rowsFrom } from "./priceRows";
 import type { PriceErrors, PriceMode, PriceRow } from "./priceRows";
 import { OfferEditor } from "./OfferEditor";
-import { buildOffers, isOfferField, offerErrorsFrom, offersKey, offerValuesOf } from "./offers";
+import { buildOffers, isOfferField, offerErrorsFrom, offerValuesOf } from "./offers";
 import type { OfferErrors, OfferValues } from "./offers";
-import { attributesChanged, dietaryChanged } from "./dietary";
-import { ContentView } from "./ContentView";
-import { RevisionActions } from "./RevisionActions";
+import { attributesChanged } from "./dietary";
+import { WithdrawRevision } from "./WithdrawRevision";
 import { StateBadge } from "./StateBadge";
-import { useMembers } from "./useMembers";
+import { useChangeRequest } from "./useChangeRequest";
 import { CONFLICT_MESSAGE, PROBLEM_MESSAGE, RELOADING } from "./revisionErrors";
-
-type DraftSaveRequest = components["schemas"]["DraftSaveRequest"];
 
 const DIETARY: DietaryClass[] = ["veg", "non_veg", "egg"];
 
@@ -139,9 +133,10 @@ function TextArea({
   );
 }
 
-// An item of the menu: the governed content saved as a draft (nothing is approved or
-// public in T7) and, for an existing item, its prices. A new item is created with its
-// category, prices and first draft. `itemId` is absent for a new item.
+// An item of the menu: the governed content with one Save and, for an existing item, its
+// prices. The restaurant's Save is approved at once; the team's is a draft while the menu
+// is in onboarding (D-116, D-143). A new item is created with its category, prices and
+// first version. `itemId` is absent for a new item.
 export function ItemForm({
   rid,
   api,
@@ -226,7 +221,8 @@ function ItemFormBody({
   const t = useT();
   const { client } = useAuth();
   const can = useCan(api, rid);
-  const calls = menuApi(client, api, rid);
+  const request = useChangeRequest(api, rid, menu.onboarding);
+  const calls = menuApi(client, api, rid, request.requestId);
   // The form starts from the open revision, otherwise from the approved one.
   const start = item?.draft?.content ?? item?.approved?.content;
   const [values, setValues] = useState<Values>(() => valuesOf(start));
@@ -240,16 +236,14 @@ function ItemFormBody({
   const [priceErrors, setPriceErrors] = useState<PriceErrors>({});
   const [errors, setErrors] = useState<Record<string, MessageKey>>({});
   const [offerErrors, setOfferErrors] = useState<OfferErrors>({});
-  const [evidence, setEvidence] = useState<EvidenceValue>(emptyEvidence);
-  const [evidenceErrors, setEvidenceErrors] = useState<EvidenceErrors>({});
-  // The server asked for evidence the client did not expect: the fields are shown from then on.
-  const [evidenceAsked, setEvidenceAsked] = useState(false);
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [notice, setNotice] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
+  // Someone else saved since the form was opened; what is typed stays on the screen.
+  const [stale, setStale] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
   // The draft this form edits: its ID and version change with each save.
   const [draft, setDraft] = useState(() => item?.draft ?? null);
-  const baseline = draft?.content ?? item?.approved?.content;
 
   // One object per read of the item: the price editor starts again from a new one only.
   const priceValue = useMemo(
@@ -265,26 +259,23 @@ function ItemFormBody({
   } | null>(null);
   const creating = item === undefined;
   const state = draft?.state;
-  const locked = !creating && (state === "internal_review" || state === "awaiting_approval");
-  const mayEdit = creating ? can("create_item") : can("draft");
+  const mayEdit = can(creating ? "create_item" : "edit_content");
   const set = (patch: Partial<Values>) => setValues((v) => ({ ...v, ...patch }));
   const err = (field: string) => (errors[field] ? t(errors[field]) : null);
 
   const offerPrices = savedPrices?.value.prices ?? item?.prices ?? [];
   const offersAllowed =
     !creating && (savedPrices?.value.priceMode ?? item?.price_mode) === "listed";
-  const mayApprove = !creating && (can("approve") || can("own_approve"));
-  // The dietary and allergen fields differ from the approved revision (the server decides);
-  // a Platform Owner's own edit of them is approved with the restaurant's agreement as evidence.
   const currentContent = contentOf(values);
-  const dietary = dietaryChanged(item?.approved?.content, currentContent);
-  const showEvidence = api === "admin" && can("own_approve") && (dietary || evidenceAsked);
-  const members = useMembers(rid, showEvidence);
+  // Approving Jain-friendly or Vegan content needs the dietary permission (D-16); the
+  // team's draft during onboarding is not approved, so the server decides for the team.
+  // Diet and allergen details entered by Menuly wait for the restaurant (D-117).
+  const unconfirmed = (draft ?? item?.approved)?.dietary_state === "needed";
+  const mayConfirm = api === "restaurant" && can("dietary");
   const needsAttributes =
-    attributesChanged(item?.approved?.content, currentContent) && !can("dietary");
-  const dirty =
-    JSON.stringify(currentContent) !== JSON.stringify(contentOf(valuesOf(baseline))) ||
-    offersKey(values.offers) !== offersKey(offerValuesOf(baseline));
+    api === "restaurant" &&
+    attributesChanged(item?.approved?.content, currentContent) &&
+    !can("dietary");
 
   // A refused request: the field errors, or what changed under the person.
   function refused(
@@ -303,27 +294,11 @@ function ItemFormBody({
       setPriceErrors(pricesErrorsFrom(prices));
       const offers = offerErrorsFrom(all, ids);
       setOfferErrors(offers);
-      const evidenceFound = evidenceErrorsFrom(all);
-      setEvidenceErrors(evidenceFound);
-      if (Object.keys(evidenceFound).length > 0) setEvidenceAsked(true);
       const found = contentErrors(
-        Object.fromEntries(
-          Object.entries(all).filter(
-            ([f]) =>
-              !(f in prices) &&
-              !isOfferField(f) &&
-              !(f === "evidence" || f.startsWith("evidence.")),
-          ),
-        ),
+        Object.fromEntries(Object.entries(all).filter(([f]) => !(f in prices) && !isOfferField(f))),
       );
       setErrors(found);
-      if (
-        Object.keys(found).length +
-          Object.keys(prices).length +
-          Object.keys(offers).length +
-          Object.keys(evidenceFound).length ===
-        0
-      )
+      if (Object.keys(found).length + Object.keys(prices).length + Object.keys(offers).length === 0)
         setProblem("auth.error.generic");
     } else if (result.status === 422 && result.code && PROBLEM_MESSAGE[result.code]) {
       setProblem(PROBLEM_MESSAGE[result.code] as MessageKey);
@@ -339,13 +314,13 @@ function ItemFormBody({
     }
   }
 
-  async function save(action: "save_draft" | "save_and_approve") {
+  async function save() {
     setErrors({});
     setPriceErrors({});
     setOfferErrors({});
-    setEvidenceErrors({});
     setProblem(null);
     setNotice(null);
+    setStale(false);
     onFlash(null);
     let content = currentContent;
     let body;
@@ -373,15 +348,6 @@ function ItemFormBody({
         offer_valid_to: built.to,
       };
     }
-    let proof: { evidence: NonNullable<DraftSaveRequest["evidence"]> } | null = null;
-    if (action === "save_and_approve" && showEvidence) {
-      const built = toEvidence(evidence);
-      if ("errors" in built) {
-        setEvidenceErrors(built.errors);
-        return;
-      }
-      proof = built;
-    }
     setBusy(true);
     try {
       const result =
@@ -392,46 +358,29 @@ function ItemFormBody({
               prices: body.prices,
               content,
             })
-          : await calls.saveDraft((item as MenuItem).id, {
-              action,
+          : await calls.save((item as MenuItem).id, {
               draft_id: draft?.revision_id ?? null,
               version: draft?.version ?? null,
+              approved_id: draft ? null : (item?.approved?.revision_id ?? null),
               content,
-              ...(proof ?? {}),
+              ...(unconfirmed && mayConfirm && confirmed ? { dietary_confirmed: true } : {}),
             });
       if (result.ok) {
         if (creating) {
-          setNotice("item.created");
+          setNotice(api === "restaurant" ? "save.not_live" : "item.created");
           onSaved?.((result.data as MenuItem).id);
-        } else if (result.data && "revision" in result.data) {
-          onFlash({ key: "item.approved", ok: true });
+        } else if ((result.data as Draft | undefined)?.state === "approved") {
+          onFlash({ key: "save.not_live", ok: true });
           reload();
         } else {
           setDraft((result.data as Draft | undefined) ?? draft);
           setNotice("item.saved");
         }
+      } else if (!creating && result.status === 409 && result.code === "version_conflict") {
+        setStale(true);
       } else {
         refused(result, ids);
       }
-    } catch {
-      setProblem("auth.error.generic");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function submitDraft() {
-    if (!draft) return;
-    setProblem(null);
-    setNotice(null);
-    onFlash(null);
-    setBusy(true);
-    try {
-      const result = await calls.submitRevision(draft.revision_id, draft.version);
-      if (result.ok) {
-        onFlash({ key: "item.submitted", ok: true });
-        reload();
-      } else refused(result, []);
     } catch {
       setProblem("auth.error.generic");
     } finally {
@@ -533,40 +482,17 @@ function ItemFormBody({
   );
 
   const shownItem = item ? { ...item, draft } : undefined;
-  const actions =
-    shownItem && draft && (locked || state === "draft" || state === "changes_requested") ? (
-      <RevisionActions
-        item={shownItem}
-        api={api}
-        rid={rid}
-        dirty={dirty}
-        onDone={(key) => {
-          onFlash({ key, ok: true });
-          reload();
-        }}
-        onConflict={(key) => {
-          onFlash({ key, ok: false });
-          reload();
-        }}
-      />
-    ) : null;
 
   return (
     <>
-      {locked && shownItem && draft ? (
-        <section className="shell-panel">
-          <StateBadge item={shownItem} />
-          <p className="auth-hint">{t("item.locked_note")}</p>
-          <ContentView content={draft.content} prices={shownItem.prices} />
-          {actions}
-        </section>
-      ) : mayEdit ? (
+      {request.bar}
+      {mayEdit ? (
         <>
           <form
             className="shell-panel"
             onSubmit={(event) => {
               event.preventDefault();
-              void save("save_draft");
+              void save();
             }}
             noValidate
           >
@@ -587,70 +513,71 @@ function ItemFormBody({
                 {t(notice)}
               </p>
             ) : null}
-            {fields}
-            {creating ? (
-              <PriceFields
-                mode={priceMode}
-                rows={rows}
-                errors={priceErrors}
-                onMode={setPriceMode}
-                onRows={setRows}
-              />
-            ) : null}
-            {offersAllowed && offerPrices.length > 0 ? (
-              <OfferEditor
-                prices={offerPrices}
-                value={values.offers}
-                errors={offerErrors}
-                onChange={(offers) => set({ offers })}
-              />
-            ) : null}
-            {showEvidence && members === "error" ? (
-              <p role="alert" className="auth-error">
-                {t("actions.members_failed")}
-              </p>
-            ) : null}
-            {showEvidence ? (
-              <EvidenceFields
-                value={evidence}
-                onChange={setEvidence}
-                members={Array.isArray(members) ? members : []}
-                errors={evidenceErrors}
-              />
-            ) : null}
-            <div className="menu-actions">
-              <button type="submit" className="auth-primary" disabled={busy}>
-                {t(creating ? "item.create" : "item.save_draft")}
-              </button>
-              {mayApprove ? (
-                <button
-                  type="button"
-                  className="auth-primary"
-                  disabled={busy || needsAttributes}
-                  onClick={() => void save("save_and_approve")}
-                >
-                  {t("item.save_approve")}
+            {stale ? (
+              <div role="alert" className="auth-error">
+                <p>{t("save.stale")}</p>
+                <button type="button" className="auth-link-button" onClick={reload}>
+                  {t("save.load_latest")}
                 </button>
+              </div>
+            ) : null}
+            <fieldset className="menu-lock" disabled={request.locked}>
+              {fields}
+              {creating ? (
+                <PriceFields
+                  mode={priceMode}
+                  rows={rows}
+                  errors={priceErrors}
+                  onMode={setPriceMode}
+                  onRows={setRows}
+                />
               ) : null}
-              {!creating && state === "draft" ? (
-                <button
-                  type="button"
-                  className="auth-secondary"
-                  disabled={busy || dirty}
-                  onClick={() => void submitDraft()}
-                >
-                  {t("item.submit")}
+              {offersAllowed && offerPrices.length > 0 ? (
+                <OfferEditor
+                  prices={offerPrices}
+                  value={values.offers}
+                  errors={offerErrors}
+                  onChange={(offers) => set({ offers })}
+                />
+              ) : null}
+              {unconfirmed ? (
+                <div className="auth-field">
+                  <p className="auth-hint">{t("dietary.unconfirmed")}</p>
+                  {mayConfirm ? (
+                    <label className="menu-choice">
+                      <input
+                        type="checkbox"
+                        checked={confirmed}
+                        onChange={(e) => setConfirmed(e.target.checked)}
+                      />
+                      {t("dietary.tick")}
+                    </label>
+                  ) : null}
+                </div>
+              ) : null}
+              <div className="menu-actions">
+                <button type="submit" className="auth-primary" disabled={busy || needsAttributes}>
+                  {t(creating ? "item.create" : "item.save")}
                 </button>
-              ) : null}
-            </div>
-            {needsAttributes && mayApprove ? (
-              <p className="auth-hint">{t("item.needs_dietary")}</p>
-            ) : null}
-            {dirty && !creating && state === "draft" ? (
-              <p className="auth-hint">{t("item.submit_hint")}</p>
-            ) : null}
+              </div>
+              {needsAttributes ? <p className="auth-hint">{t("item.needs_dietary")}</p> : null}
+            </fieldset>
           </form>
-          {actions}
+          {shownItem && draft && menu.onboarding !== "waiting" ? (
+            <WithdrawRevision
+              api={api}
+              rid={rid}
+              draft={draft}
+              onDone={(key) => {
+                onFlash({ key, ok: true });
+                reload();
+              }}
+              onConflict={(key) => {
+                onFlash({ key, ok: false });
+                reload();
+              }}
+            />
+          ) : null}
         </>
       ) : (
         <p role="alert" className="auth-error">
@@ -658,21 +585,23 @@ function ItemFormBody({
         </p>
       )}
       {item && priceValue && can("price") ? (
-        <PriceEditor
-          value={savedPrices?.value ?? priceValue}
-          onConflict={reload}
-          onSave={async (body) => {
-            const result = await calls.putPrices(item.id, {
-              ...body,
-              version: savedPrices?.version ?? item.version,
-            });
-            if (result.ok && result.data) {
-              const { price_mode, prices, version } = result.data;
-              setSavedPrices({ value: { priceMode: price_mode, prices }, version });
-            }
-            return result;
-          }}
-        />
+        <fieldset className="menu-lock" disabled={request.locked}>
+          <PriceEditor
+            value={savedPrices?.value ?? priceValue}
+            onConflict={reload}
+            onSave={async (body) => {
+              const result = await calls.putPrices(item.id, {
+                ...body,
+                version: savedPrices?.version ?? item.version,
+              });
+              if (result.ok && result.data) {
+                const { price_mode, prices, version } = result.data;
+                setSavedPrices({ value: { priceMode: price_mode, prices }, version });
+              }
+              return result;
+            }}
+          />
+        </fieldset>
       ) : null}
     </>
   );

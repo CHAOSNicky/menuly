@@ -38,7 +38,7 @@ export async function clearMail(): Promise<void> {
   if (!response.ok) throw new Error(`Mailpit refused to clear: ${response.status}`);
 }
 
-// The subjects of every message for the address.
+// The subjects of the messages for one address.
 export async function subjectsFor(to: string): Promise<string[]> {
   const found = await fetch(`${MAILPIT_API}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`);
   if (!found.ok) throw new Error(`Mailpit search failed: ${found.status}`);

@@ -65,7 +65,7 @@ func (u NewUpload) check() (NewUpload, error) {
 	}
 	switch {
 	case u.ContentType == typeHEIC || u.ContentType == "image/heif":
-		bad["content_type"] = string(errHEIC) // not accepted (D-161)
+		bad["content_type"] = string(errHEIC) // not accepted (D-181)
 	case !slices.Contains(uploadTypes, u.ContentType):
 		bad["content_type"] = "unsupported"
 	}

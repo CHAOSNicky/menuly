@@ -14,14 +14,9 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/catalog/store"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
-	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
-)
-
-// Actions of the revisions route: save as a draft, or save and approve in one step.
-const (
-	DraftAction          = "save_draft"
-	SaveAndApproveAction = "save_and_approve"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
+	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
 
 var errItemNotFound = apperr.New(apperr.NotFound, "not_found", "No such item.")
@@ -61,6 +56,15 @@ type ItemInput struct {
 	PriceMode  string
 	Prices     []PriceEntry
 	Content    content.ItemContent
+	Confirmation
+}
+
+// Confirmation is what a Save says about the diet details: Confirm, the
+// restaurant ticked that they are right; MayConfirm, the saver holds the
+// dietary attribute capability.
+type Confirmation struct {
+	Confirm    bool
+	MayConfirm bool
 }
 
 func priceParams(rid, item uuid.UUID, e PriceEntry, order int) store.InsertPriceEntryParams {
@@ -75,11 +79,14 @@ func priceParams(rid, item uuid.UUID, e PriceEntry, order int) store.InsertPrice
 }
 
 // CreateItem adds an item at the end of a category with its price entries and
-// its first draft, in one transaction (structure and prices need no approval;
-// the governed content waits in the draft, D-44, D-10). It records
-// item.created and the draft's events; creating prices is not a price change,
+// its first version, in one transaction: approved for the restaurant and for
+// the team after onboarding, a draft for the team during it (as SaveItem). It
+// records item.created and the version's events; creating prices is not a price change,
 // so no item.prices_updated (UP-3 and UP-4 count changes).
 func (s *Service) CreateItem(ctx context.Context, rid uuid.UUID, a Actor, in ItemInput) (MenuItem, error) {
+	if err := noTeamConfirmation(a, in.Confirmation); err != nil {
+		return MenuItem{}, s.invalid(ctx, "item", err)
+	}
 	for i, e := range in.Prices {
 		if e.ID != nil {
 			return MenuItem{}, s.invalid(ctx, "item", apperr.Invalid(codeValidation, map[string]string{fmt.Sprintf("prices[%d].id", i): "entry_unknown"}))
@@ -93,7 +100,7 @@ func (s *Service) CreateItem(ctx context.Context, rid uuid.UUID, a Actor, in Ite
 		return MenuItem{}, s.invalid(ctx, "item", err)
 	}
 	var out MenuItem
-	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err := s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		// The category row lock keeps a concurrent archive from emptying and
 		// archiving it between this check and the insert.
@@ -114,25 +121,35 @@ func (s *Service) CreateItem(ctx context.Context, rid uuid.UUID, a Actor, in Ite
 		out = MenuItem{ID: row.ID, CategoryID: in.CategoryID, SortOrder: order, PriceMode: in.PriceMode, Availability: "available",
 			Visibility: VisibilityVisible, Version: row.Version, Prices: make([]PriceEntry, 0, len(prices))}
 		for i, e := range prices {
-			p := priceParams(rid, row.ID, e, i)
-			if err := q.InsertPriceEntry(ctx, p); err != nil {
+			price := priceParams(rid, row.ID, e, i)
+			if err := q.InsertPriceEntry(ctx, price); err != nil {
 				return fmt.Errorf("insert price entry: %w", err)
 			}
-			id := p.ID
+			id := price.ID
 			e.ID = &id
 			out.Prices = append(out.Prices, e)
 		}
 		actx := auditCtx(ctx, a)
-		if _, err := audit.Record(actx, tx, audit.Event{Name: "item.created", RestaurantID: rid, TargetType: "item", TargetID: row.ID,
-			Payload: map[string]any{"category_id": in.CategoryID.String(), "price_mode": in.PriceMode, "created_via": "manual"}}); err != nil {
+		event, err := audit.Record(actx, tx, audit.Event{Name: "item.created", RestaurantID: rid, TargetType: "item", TargetID: row.ID,
+			Payload: map[string]any{"category_id": in.CategoryID.String(), "price_mode": in.PriceMode, "created_via": "manual"}})
+		if err != nil {
 			return err
 		}
 		d, err := content.CreateDraft(actx, tx, rid, row.ID, editorOf(a), c, nil, s.now())
 		if err != nil {
 			return err
 		}
-		out.Draft = &d
-		return nil
+		if _, err := s.finish(actx, tx, p, rid, row.ID, a, &d, nil, nil, in.Confirmation); err != nil {
+			return err
+		}
+		name := d.Content.NameEN
+		out.Name = &name
+		if d.State == content.StateApproved {
+			out.Approved = &content.Approved{ID: d.ID, RevisionNo: d.RevisionNo, Content: d.Content, SHA256: d.SHA256, Confirmation: d.Confirmation}
+		} else {
+			out.Draft = &d
+		}
+		return s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "item", row.ID, event, changed("created"))
 	})
 	if err != nil {
 		return MenuItem{}, err
@@ -170,7 +187,7 @@ func (s *Service) lockItemVersion(ctx context.Context, q *store.Queries, rid, ii
 // nothing. It returns the item's version.
 func (s *Service) MoveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, category uuid.UUID, version int32) (int32, error) {
 	newVersion := version
-	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err := s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		// The category first, then the item: the order of a reorder and of a
 		// batch of translations. An unknown category is answered after the item.
@@ -196,9 +213,12 @@ func (s *Service) MoveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, cat
 			return fmt.Errorf("move item: %w", err)
 		}
 		newVersion = version + 1
-		_, err = audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.structure_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
+		event, err := audit.Record(auditCtx(ctx, a), tx, audit.Event{Name: "item.structure_updated", RestaurantID: rid, TargetType: "item", TargetID: iid,
 			Payload: map[string]any{"changes": []string{"category"}}})
-		return err
+		if err != nil {
+			return err
+		}
+		return s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "item", iid, event, changed("category"))
 	})
 	if err != nil {
 		return 0, err
@@ -211,7 +231,7 @@ func (s *Service) MoveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, cat
 // otherwise). It records item.structure_updated {changes: ["order"]} for each
 // item whose position changed, and nothing when none did.
 func (s *Service) ReorderItems(ctx context.Context, rid, cid uuid.UUID, a Actor, order []uuid.UUID) error {
-	return db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	return s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		if _, err := q.CategoryForUpdate(ctx, store.CategoryForUpdateParams{RestaurantID: rid, ID: cid}); errors.Is(err, pgx.ErrNoRows) {
 			return errCategoryNotFound
@@ -242,6 +262,7 @@ func (s *Service) ReorderItems(ctx context.Context, rid, cid uuid.UUID, a Actor,
 		// An item whose place changed records an event; every stored position
 		// that is not its place is rewritten, so gaps left by an archive never mix
 		// with the new places.
+		var first uuid.UUID // the first recorded event names the whole change to the Owner
 		for i, id := range order {
 			place := int32(i + 1) //nolint:gosec // G115: a menu has far fewer items than 2^31.
 			if stored[id] != place {
@@ -252,12 +273,19 @@ func (s *Service) ReorderItems(ctx context.Context, rid, cid uuid.UUID, a Actor,
 			if position[id] == i+1 {
 				continue
 			}
-			if _, err := audit.Record(actx, tx, audit.Event{Name: "item.structure_updated", RestaurantID: rid, TargetType: "item", TargetID: id,
-				Payload: map[string]any{"changes": []string{"order"}}}); err != nil {
+			event, err := audit.Record(actx, tx, audit.Event{Name: "item.structure_updated", RestaurantID: rid, TargetType: "item", TargetID: id,
+				Payload: map[string]any{"changes": []string{"order"}}})
+			if err != nil {
 				return err
 			}
+			if first == uuid.Nil {
+				first = event
+			}
 		}
-		return nil
+		if first == uuid.Nil {
+			return nil
+		}
+		return s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "category", cid, first, changed("item_order"))
 	})
 }
 
@@ -267,7 +295,7 @@ func (s *Service) ReorderItems(ctx context.Context, rid, cid uuid.UUID, a Actor,
 // requests close once the rest is decided. The requests are locked before the
 // item (lock order, T8 plan).
 func (s *Service) ArchiveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, version int32) error {
-	return db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	return s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		q := store.New(tx)
 		actx := auditCtx(ctx, a)
 		locked, err := content.LockRequestsOfItem(ctx, tx, rid, iid)
@@ -281,21 +309,27 @@ func (s *Service) ArchiveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, 
 		if err := q.ArchiveItem(ctx, store.ArchiveItemParams{RestaurantID: rid, ID: iid, Now: ts(now)}); err != nil {
 			return fmt.Errorf("archive item: %w", err)
 		}
-		if _, err := audit.Record(actx, tx, audit.Event{Name: "item.archived", RestaurantID: rid, TargetType: "item", TargetID: iid,
-			Payload: map[string]any{}}); err != nil {
+		event, err := audit.Record(actx, tx, audit.Event{Name: "item.archived", RestaurantID: rid, TargetType: "item", TargetID: iid,
+			Payload: map[string]any{}})
+		if err != nil {
+			return err
+		}
+		if err := s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "item", iid, event, changed("archived")); err != nil {
 			return err
 		}
 		return content.SetAsideTargetsOfItem(actx, tx, rid, iid, locked, now)
 	})
 }
 
-// DraftInput is one save of an item's governed content. With an open draft
-// DraftID and Version name it; with none both are empty and the save makes a
-// new revision.
+// DraftInput is one Save of an item's governed content. With an open version
+// DraftID and Version name it; with none both are empty and ApprovedID names the
+// approved version the form was opened on, nil when the item has none.
 type DraftInput struct {
-	DraftID *uuid.UUID
-	Version int32
-	Content content.ItemContent
+	DraftID    *uuid.UUID
+	Version    int32
+	ApprovedID *uuid.UUID
+	Content    content.ItemContent
+	Confirmation
 }
 
 // isRevisionRace reports a unique violation of the one-open-draft index or of
@@ -306,26 +340,37 @@ func isRevisionRace(err error) bool {
 		(pe.ConstraintName == "one_open_draft_per_item" || pe.ConstraintName == "menu_item_revisions_item_id_revision_no_key")
 }
 
-// SaveItemDraft saves the governed content of an item as a draft (action
-// save_draft). It locks the item row first, so two first saves run one after
-// the other. With an open draft the request must carry its ID and version, and
-// the draft is saved in place. With none, a new revision is created from the
-// item's approved revision. With an open revision that has changes requested,
-// the save makes the next revision from the saved content and discards the old
-// one (design note 5). An open revision in internal review or awaiting
-// approval is 409 revision_locked. A save that does not fit the open revision
-// (no ID, another draft's ID, a stale version) is a 409 and writes nothing.
-// The offers are checked against the item's price entries as they are at the
-// save, and their errors name the offers in the order the client sent them.
-func (s *Service) SaveItemDraft(ctx context.Context, rid, iid uuid.UUID, a Actor, in DraftInput) (content.Draft, error) {
+// noTeamConfirmation refuses a team member's tick: diet details are confirmed
+// by the restaurant (D-117).
+func noTeamConfirmation(a Actor, c Confirmation) error {
+	if a.Internal && c.Confirm {
+		return invalidField("dietary_confirmed", "confirmation_not_allowed")
+	}
+	return nil
+}
+
+// SaveItem is the one Save of an item's governed content (D-116, D-143,
+// D-144). An Owner's or Manager's Save is approved at once; the team's is a
+// draft during onboarding and, after it, approved on the restaurant's recorded
+// request. The save must name the version it was opened on: the open one or, with
+// none open, the approved one; else it would undo a Save it never showed, and
+// confirm diet details on its strength. A version that
+// waits for approval is replaced by an Owner's or Manager's Save, and by the
+// team's only when no sent request holds it (409 revision_locked). Content that
+// is already the approved one writes no new version. The offers are checked
+// against the item's price entries as they are at the save.
+func (s *Service) SaveItem(ctx context.Context, rid, iid uuid.UUID, a Actor, in DraftInput) (content.Draft, error) {
+	if err := noTeamConfirmation(a, in.Confirmation); err != nil {
+		return content.Draft{}, s.invalid(ctx, "revision", err)
+	}
 	c, err := content.Validate(in.Content)
 	if err != nil {
 		return content.Draft{}, s.invalid(ctx, "revision", err)
 	}
 	var out content.Draft
-	err = db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
+	err = s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
 		var err error
-		out, err = s.saveInTx(ctx, tx, rid, iid, a, in, c)
+		out, err = s.saveInTx(ctx, tx, p, rid, iid, a, in, c)
 		return err
 	})
 	if err != nil {
@@ -334,111 +379,164 @@ func (s *Service) SaveItemDraft(ctx context.Context, rid, iid uuid.UUID, a Actor
 	return out, nil
 }
 
-// Approval is how a Save Changes & Approve is approved: the capacity of the
-// approver (the restaurant's approver, or the Platform Owner for their own
-// edit), whether they hold the dietary attribute capability, and the evidence
-// of the restaurant's agreement when the capacity needs it.
-type Approval struct {
-	Capacity   string
-	HasDietary bool
-	Evidence   *content.Evidence
-}
-
-// SaveAndApprove saves the item's governed content as SaveItemDraft does and
-// approves the saved revision in the same transaction (action save_and_approve,
-// D-10, D-101, D-109). An approval that is refused (evidence, dietary capability,
-// the editors rule) rolls the save back too. It returns the approved revision
-// and the approval's ID.
-//
-// It takes only the item lock, not content.LockForDecision: the revision it
-// approves is a draft (made or saved here), and a draft cannot be a pending
-// target of a sent_to_owner review request, so there is no request row to lock
-// first. Review requests must keep that true (targets of a sent request are
-// awaiting_approval).
-func (s *Service) SaveAndApprove(ctx context.Context, rid, iid uuid.UUID, a Actor, in DraftInput, ap Approval) (content.Draft, uuid.UUID, error) {
-	c, err := content.Validate(in.Content)
-	if err != nil {
-		return content.Draft{}, uuid.Nil, s.invalid(ctx, "revision", err)
-	}
-	var out content.Draft
-	var approval uuid.UUID
-	err = db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
-		// New English sets the item's waiting translations aside: their requests
-		// are locked before the item (lock order).
-		requests, err := content.LockTranslationRequests(ctx, tx, rid, []uuid.UUID{iid}, nil)
-		if err != nil {
-			return err
-		}
-		if out, err = s.saveInTx(ctx, tx, rid, iid, a, in, c); err != nil {
-			return err
-		}
-		if err := content.CheckTranslationRequests(ctx, tx, rid, []uuid.UUID{iid}, nil, requests); err != nil {
-			return err
-		}
-		approval, err = content.Approve(auditCtx(ctx, a), tx, rid, content.ApproveInput{Revision: out.ID, SHA256: out.SHA256,
-			Approver: content.Approver{UserID: a.UserID, Internal: a.Internal, HasDietary: ap.HasDietary}, Capacity: ap.Capacity,
-			Channel: content.ChannelSaveAndApprove, Evidence: ap.Evidence}, s.now())
-		return s.invalid(ctx, "revision", err)
-	})
-	if err != nil {
-		return content.Draft{}, uuid.Nil, err
-	}
-	out.State = content.StateApproved
-	return out, approval, nil
-}
-
-// saveInTx is the save of SaveItemDraft inside the caller's transaction: c is
-// the validated content of in. It takes the item lock first.
-func (s *Service) saveInTx(ctx context.Context, tx pgx.Tx, rid, iid uuid.UUID, a Actor, in DraftInput, c content.ItemContent) (content.Draft, error) {
-	var out content.Draft
+// saveInTx is SaveItem inside its transaction: c is the validated content of
+// in. It locks the review requests that hold the item's versions or
+// translations, then the item (lock order).
+func (s *Service) saveInTx(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid, iid uuid.UUID, a Actor, in DraftInput,
+	c content.ItemContent) (content.Draft, error) {
+	var none content.Draft
 	q := store.New(tx)
+	requests, err := content.LockRequestsOfItem(ctx, tx, rid, iid)
+	if err != nil {
+		return none, err
+	}
 	item, err := lockItem(ctx, q, rid, iid)
 	if err != nil {
-		return out, err
+		return none, err
+	}
+	if err := content.CheckTranslationRequests(ctx, tx, rid, []uuid.UUID{iid}, nil, requests); err != nil {
+		return none, err
 	}
 	actx := auditCtx(ctx, a)
 	open, err := content.OpenDraft(ctx, tx, rid, iid)
 	if err != nil {
-		return out, err
+		return none, err
 	}
-	// A locked revision is refused before anything about the content is checked.
-	if open != nil && (open.State == content.StateInternalReview || open.State == content.StateAwaitingApproval) {
-		return out, content.ErrRevisionLocked
+	// A version the team may not touch is refused before its content is checked.
+	waiting := open != nil && (open.State == content.StateInternalReview || open.State == content.StateAwaitingApproval)
+	if waiting && a.Internal {
+		held, err := content.HeldBy(ctx, tx, rid, open.ID)
+		if err != nil {
+			return none, err
+		}
+		if len(held) > 0 {
+			return none, content.ErrRevisionLocked
+		}
 	}
 	if err := s.checkOffers(ctx, q, rid, iid, item.PriceMode, in.Content.Offers, c); err != nil {
-		return out, err
+		return none, err
 	}
-	if open == nil {
-		if in.DraftID != nil {
-			return out, s.conflict(ctx, "revision", *in.DraftID, in.Version, 0)
+	switch {
+	case open == nil && in.DraftID != nil:
+		return none, s.conflict(ctx, "revision", *in.DraftID, in.Version, 0)
+	case open != nil && (in.DraftID == nil || *in.DraftID != open.ID || in.Version != open.Version):
+		return none, s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
+	case open == nil && idOrNil(in.ApprovedID) != item.ApprovedRevisionID.UUID:
+		return none, s.conflict(ctx, "revision", iid, in.Version, 0)
+	}
+
+	var approved *content.Approved
+	if item.ApprovedRevisionID.Valid {
+		got, err := content.ApprovedRevision(ctx, tx, rid, item.ApprovedRevisionID.UUID)
+		if err != nil {
+			return none, err
 		}
+		approved = &got
+	}
+	// prior is the version the person edited, with its confirmation.
+	var prior *content.ItemContent
+	var conf *content.Confirmation
+	switch {
+	case open != nil:
+		prior, conf = &open.Content, open.Confirmation
+	case approved != nil:
+		prior, conf = &approved.Content, approved.Confirmation
+	}
+
+	var d content.Draft
+	switch {
+	case open == nil && approved != nil && len(content.ChangedFields(approved.Content, c)) == 0:
+		// Nothing to write; an Owner's or Manager's tick may still confirm it.
+		d = content.Draft{ID: approved.ID, RevisionNo: approved.RevisionNo, Version: 1, State: content.StateApproved, Content: approved.Content,
+			Provenance: map[string]string{}, SHA256: approved.SHA256, Confirmation: approved.Confirmation}
+		if in.Confirm && in.MayConfirm && content.DietaryState(c, conf) == content.DietaryNeeded {
+			d.Confirmation = s.inApp(a)
+			return d, content.SetConfirmation(actx, tx, rid, d.ID, d.Confirmation, true)
+		}
+		return d, nil
+	case open == nil:
 		var based *uuid.UUID
-		if item.ApprovedRevisionID.Valid {
-			based = &item.ApprovedRevisionID.UUID
+		if approved != nil {
+			based = &approved.ID
 		}
-		out, err = content.CreateDraft(actx, tx, rid, iid, editorOf(a), c, based, s.now())
+		d, err = content.CreateDraft(actx, tx, rid, iid, editorOf(a), c, based, s.now())
 		if isRevisionRace(err) {
 			// The item lock makes this unreachable; if another writer
 			// still got in, the save is a conflict, never a 500.
-			return out, s.conflict(ctx, "revision", iid, in.Version, 0)
+			return none, s.conflict(ctx, "revision", iid, in.Version, 0)
 		}
-		return out, err
-	}
-	if in.DraftID == nil || *in.DraftID != open.ID || in.Version != open.Version {
-		return out, s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
-	}
-	if open.State == content.StateChangesRequested {
-		out, err = content.ReviseDraft(actx, tx, rid, iid, editorOf(a), *open, c, s.now())
-		if errors.Is(err, content.ErrStale) {
-			return out, s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
+	case open.State == content.StateDraft:
+		d, err = content.SaveDraft(actx, tx, rid, iid, editorOf(a), *open, c)
+	default: // changes requested, or waiting and replaced by this save
+		if waiting {
+			if err := content.SetAsideReplaced(actx, tx, rid, open.ID, requests, s.now()); err != nil {
+				return none, err
+			}
 		}
-		return out, err
+		d, err = content.ReviseDraft(actx, tx, rid, iid, editorOf(a), *open, c, s.now())
 	}
-	out, err = content.SaveDraft(actx, tx, rid, iid, editorOf(a), *open, c)
 	if errors.Is(err, content.ErrStale) {
-		return out, s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
+		return none, s.conflict(ctx, "revision", open.ID, in.Version, open.Version)
 	}
-	return out, err
+	if err != nil {
+		return none, err
+	}
+	event, err := s.finish(actx, tx, p, rid, iid, a, &d, prior, conf, in.Confirmation)
+	if err != nil || event == uuid.Nil {
+		return d, err
+	}
+	return d, s.tell(ctx, tx, p, rid, a, teamchange.KindText, "item", iid, event, changed("content"))
+}
+
+// idOrNil is the ID, or the zero ID when there is none.
+func idOrNil(id *uuid.UUID) uuid.UUID {
+	if id == nil {
+		return uuid.Nil
+	}
+	return *id
+}
+
+// inApp is a confirmation that a gives now, in the app.
+func (s *Service) inApp(a Actor) *content.Confirmation {
+	return &content.Confirmation{By: a.UserID, At: s.now(), Via: content.ViaApp}
+}
+
+// finish gives the saved draft d its confirmation and, unless the team is
+// still preparing the menu, approves it: restaurant_approver for the
+// restaurant, menuly_on_request for the team. prior and conf are the version
+// that was edited and its confirmation. It returns the approval's event, nil
+// when the draft stays a draft. d takes the new state and confirmation.
+func (s *Service) finish(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid, item uuid.UUID, a Actor, d *content.Draft,
+	prior *content.ItemContent, conf *content.Confirmation, in Confirmation) (uuid.UUID, error) {
+	next := content.Carry(prior, conf, d.Content)
+	record := false
+	if next == nil && !a.Internal && in.MayConfirm && content.DietaryState(d.Content, nil) == content.DietaryNeeded &&
+		content.ConfirmedBySave(prior, conf, d.Content, in.Confirm) {
+		next, record = s.inApp(a), true
+	}
+	if err := content.SetConfirmation(ctx, tx, rid, d.ID, next, record); err != nil {
+		return uuid.Nil, err
+	}
+	d.Confirmation = next
+	if a.Internal && !p.Ended {
+		// The team's draft is now the English its translations are written for.
+		english := translation.Text{Name: d.Content.NameEN, Description: d.Content.DescriptionEN, Ingredients: d.Content.IngredientsEN,
+			Portion: d.Content.PortionEN}
+		return uuid.Nil, translation.SourceEdited(ctx, tx, rid, item, translation.SourceHash(english), s.now())
+	}
+	input := content.ApproveInput{Revision: d.ID, SHA256: d.SHA256,
+		Approver: content.Approver{UserID: a.UserID, Internal: a.Internal, HasDietary: in.MayConfirm},
+		Capacity: content.CapacityRestaurantApprover, Channel: content.ChannelSaveAndApprove}
+	if a.Internal {
+		input.Capacity, input.ChangeRequest = content.CapacityOnRequest, p.Request
+	}
+	var event uuid.UUID
+	input.Event = &event
+	if _, err := content.Approve(ctx, tx, rid, input, s.now()); err != nil {
+		return uuid.Nil, s.invalid(ctx, "revision", err)
+	}
+	d.State = content.StateApproved
+	return event, nil
 }
 
 // checkOffers checks the offers of validated content c against the item's price

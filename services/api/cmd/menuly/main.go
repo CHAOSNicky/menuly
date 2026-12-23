@@ -259,6 +259,12 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
 	river.AddWorker(workers, &notify.TranslationChangesEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
+	river.AddWorker(workers, &notify.MenuApprovalEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,
+		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
+	river.AddWorker(workers, &notify.MenuSentBackEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,
+		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
+	river.AddWorker(workers, &notify.TeamChangesEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,
+		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
 	river.AddWorker(workers, &media.ValidateWorker{Pool: pools.Platform, Storage: storage, Logger: logger})
 	queue, err := jobs.NewInsertClient(pools.Platform)
 	if err != nil {

@@ -40,7 +40,7 @@ Tried with the real account and two made-up menus of one page each (a PNG pictur
 - **A language that is not ticked (founder, 2026-12-23):** its printed text is used only to make a missing English name, which a person checks. It is not added to the menu and nothing is translated into it. Descriptions and price labels in it are not sent.
 - **Translating at onboarding (founder, 2026-12-23):** the team may translate English that a person has checked, only into the ticked languages. Nothing goes live before the Owner approves the menu and its translations together. After onboarding D-111 applies. The change to D-111 is recorded by Roles and one Save, not here.
 - **Later (founder, 2026-12-23):** adding a language later and translating one edited dish again are the task Adding a language later, after 10 January. Until then a person types those translations.
-- **File work:** PDF is drawn inside the worker by a library compiled to WebAssembly, so nothing is installed on the server and the release stays as it is. HEIC is not accepted (D-161): the upload page asks for JPEG, and an iPhone converts by itself.
+- **File work:** PDF is drawn inside the worker by a library compiled to WebAssembly, so nothing is installed on the server and the release stays as it is. HEIC is not accepted (D-181): the upload page asks for JPEG, and an iPhone converts by itself.
 
 ## Build tasks
 
@@ -54,7 +54,7 @@ Tried with the real account and two made-up menus of one page each (a PNG pictur
 
 ### Global constraints
 
-- Files: JPEG, PNG, WebP, PDF; at most 25 MB each, 50 megapixels, 30 pages in one import. HEIC is refused (D-161). The type comes from the first bytes, never from the browser.
+- Files: JPEG, PNG, WebP, PDF; at most 25 MB each, 50 megapixels, 30 pages in one import. HEIC is refused (D-181). The type comes from the first bytes, never from the browser.
 - 30 pages a day per restaurant, by the calendar day in `Asia/Kolkata`, counted in `ai_runs` before a page is sent. A repeated send counts again.
 - Languages `en`, `kn`, `hi`, `ta`; `en` is always in the list. A language is translated only when ticked and not printed on the paper for that dish.
 - `/translate` takes at most 2,000 characters a call.
@@ -241,7 +241,7 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 - Passed: all Go tests with a local database and SeaweedFS; the `media` tests also with `-race`; 30 s of fuzzing the type and orientation readers; `make sqlc`, `make go-lint`, `make go-vuln`, `make infra-check`, `make secrets-scan`; an arm64 build without cgo.
 - Not run: CI, `make check`, a real phone photo, the worker under systemd.
 - Peak memory, measured with made files: baseline JPEG 50 MP 132 MB; progressive JPEG 50 MP 775 MB; 16-bit PNG 49 MP 434 MB; PDF of 30 pages 542 MB; PDF with a 49 MP picture 627 MB. A PDF and then the progressive JPEG in one process took 1,085 MB; with `GOMEMLIMIT=700MiB`, now set in the worker's unit, 813 MB.
-- HEIC is not accepted (D-161): the decoder inside `gen2brain/heic` since v0.6 (the Rust crate `heic` 0.1.6) is AGPL-3.0-only or commercial. The API refuses a declared HEIC type and the worker a HEIC file, both with `heic_not_supported`. Its message exists in four languages; the page that shows it is Task 6.
+- HEIC is not accepted (D-181): the decoder inside `gen2brain/heic` since v0.6 (the Rust crate `heic` 0.1.6) is AGPL-3.0-only or commercial. The API refuses a declared HEIC type and the worker a HEIC file, both with `heic_not_supported`. Its message exists in four languages; the page that shows it is Task 6.
 - Choices made while building:
   - Photos are scaled by averaging areas, written here: `golang.org/x/image/draw` needs a buffer of about 670 MB for a large photo.
   - A PDF page larger than 3,000 px at 200 dpi is drawn smaller.

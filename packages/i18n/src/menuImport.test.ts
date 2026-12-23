@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { en } from "./en";
-import { hiMenuImport } from "./hi.menuImport";
-import { taMenuImport } from "./ta.menuImport";
+import { menuImport as hiMenuImport } from "./hi/menuImport";
+import { menuImport as taMenuImport } from "./ta/menuImport";
 
-// The menu reader's texts exist in all four languages (D-139). Hindi and Tamil are
-// here until Four languages gives them their dictionaries.
+// The menu reader's texts exist in all four languages (D-139).
 const keys = Object.keys(en)
   .filter((k) => k.startsWith("menuImport."))
   .sort();

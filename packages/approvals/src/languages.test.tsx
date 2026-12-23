@@ -1,7 +1,7 @@
-import { cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, configure, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
-import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
+import { renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
 import { LanguagesScreen } from "./LanguagesScreen";
 import { base, rid, session } from "./reviewFixtures";
@@ -15,12 +15,11 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 const LIST = `GET ${base}/languages`;
-const PUT = `PUT ${base}/languages/kn/approver`;
 
 function language(locale: "kn" | "hi" | "ta", over: Record<string, unknown> = {}) {
   return {
     locale,
-    approver: "menuly_team",
+    enabled: true,
     total: 3,
     approved: 0,
     outdated: 0,
@@ -34,39 +33,27 @@ const languages = (kn: Record<string, unknown> = {}): Reply => ({
   body: { languages: [language("kn", kn), language("hi"), language("ta")] },
 });
 
-function mount(
-  extra: Record<string, Reply | (() => Reply)>,
-  props: { canSelect?: boolean; sheetPath?: (locale: string) => string } = {},
-) {
-  const { client, seen } = scripted({
+function mount(extra: Record<string, Reply>, sheetPath?: (locale: string) => string) {
+  const { client } = scripted({
     "GET /api/auth/session": session("restaurant", "en"),
     ...extra,
   });
   renderAt(
     <AuthGate app="restaurant" client={client}>
-      <LanguagesScreen
-        api="restaurant"
-        rid={rid}
-        canSelect={props.canSelect ?? true}
-        sheetPath={props.sheetPath}
-      />
+      <LanguagesScreen api="restaurant" rid={rid} sheetPath={sheetPath} />
     </AuthGate>,
     "/",
   );
-  return seen;
 }
 
-const choice = (language: string) =>
-  screen.getByRole("combobox", { name: `Who approves ${language}` }) as HTMLSelectElement;
-const row = (language: string) => choice(language).closest("li") as HTMLElement;
+const heading = (language: string) =>
+  screen.getByRole("heading", { level: 2, name: new RegExp(language) });
+const row = (language: string) => heading(language).closest("li") as HTMLElement;
 
 describe("languages screen", () => {
-  it("shows Menuly as the default", async () => {
-    mount({
-      [LIST]: languages({ approved: 1, outdated: 1, waiting: 0, missing: 1 }),
-    });
-    await screen.findByRole("combobox", { name: "Who approves Kannada" });
-    expect(choice("Kannada").value).toBe("menuly_team");
+  it("shows each language in its own script with its progress", async () => {
+    mount({ [LIST]: languages({ approved: 1, outdated: 1, waiting: 0, missing: 1 }) });
+    await screen.findByRole("heading", { level: 2, name: /Kannada/ });
     expect(within(row("Kannada")).getByText("ಕನ್ನಡ").getAttribute("lang")).toBe("kn");
     expect(within(row("Hindi")).getByText("हिन्दी").getAttribute("lang")).toBe("hi");
     expect(within(row("Tamil")).getByText("தமிழ்").getAttribute("lang")).toBe("ta");
@@ -74,62 +61,40 @@ describe("languages screen", () => {
     expect(within(row("Kannada")).getByText("1 to approve again")).toBeDefined();
     expect(within(row("Kannada")).getByText("1 not translated")).toBeDefined();
     expect(within(row("Kannada")).queryByText(/waiting/)).toBeNull();
-    expect(screen.getByText(/later approvals/)).toBeDefined();
+    expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("link", { name: /Open translations/ })).toBeNull();
   });
 
   it("links to the sheet of each language", async () => {
-    mount({ [LIST]: languages() }, { sheetPath: (l) => `/sheet/${l}` });
+    mount({ [LIST]: languages() }, (l) => `/sheet/${l}`);
     const link = await screen.findByRole("link", { name: "Open Kannada translations" });
     expect(link.getAttribute("href")).toBe("/sheet/kn");
   });
+});
 
-  it("saves with the value it replaced", async () => {
-    const seen = mount({
+describe("picking languages", () => {
+  it("languages are ticked, English is always on", async () => {
+    const { client, seen } = scripted({
+      "GET /api/auth/session": session("restaurant", "en"),
       [LIST]: languages(),
-      [PUT]: { body: { locale: "kn", approver: "restaurant" } },
+      [`PUT ${base}/languages`]: languages(),
     });
-    await screen.findByRole("combobox", { name: "Who approves Kannada" });
-    fireEvent.change(choice("Kannada"), { target: { value: "restaurant" } });
-    expect(await within(row("Kannada")).findByText("Saved.")).toBeDefined();
-    expect(seen.find((r) => r.method === "PUT")?.body).toEqual({
-      approver: "restaurant",
-      from: "menuly_team",
-    });
-    expect(choice("Kannada").value).toBe("restaurant");
-  });
-
-  it("a conflict reloads the choice", async () => {
-    let reads = 0;
-    mount({
-      [LIST]: () => {
-        reads += 1;
-        return languages(reads === 1 ? {} : { approver: "restaurant" });
-      },
-      [PUT]: problem(409, "version_conflict"),
-    });
-    await screen.findByRole("combobox", { name: "Who approves Kannada" });
-    fireEvent.change(choice("Kannada"), { target: { value: "restaurant" } });
-    expect((await within(row("Kannada")).findByRole("alert")).textContent).toContain(
-      "Someone else changed this",
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        <LanguagesScreen api="restaurant" rid={rid} mayPick />
+      </AuthGate>,
+      "/",
     );
-    await waitFor(() => expect(reads).toBe(2));
-    await waitFor(() => expect(choice("Kannada").value).toBe("restaurant"));
-  });
-
-  it("a failed save restores the choice and says so", async () => {
-    mount({ [LIST]: languages(), [PUT]: problem(500, "internal") });
-    await screen.findByRole("combobox", { name: "Who approves Kannada" });
-    fireEvent.change(choice("Kannada"), { target: { value: "restaurant" } });
-    expect((await within(row("Kannada")).findByRole("alert")).textContent).toContain(
-      "could not be saved",
-    );
-    expect(choice("Kannada").value).toBe("menuly_team");
-  });
-
-  it("read-only without the capability", async () => {
-    mount({ [LIST]: languages() }, { canSelect: false });
-    await screen.findByRole("combobox", { name: "Who approves Kannada" });
-    expect(choice("Kannada").disabled).toBe(true);
+    const english = (await screen.findByRole("checkbox", {
+      name: "English (always on)",
+    })) as HTMLInputElement;
+    expect(english.checked && english.disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Hindi" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save the languages" }));
+    await screen.findByText("Saved.");
+    expect(seen.find((s) => s.method === "PUT")?.body).toEqual({
+      enabled: ["en", "kn", "ta"],
+      from: ["en", "kn", "hi", "ta"],
+    });
   });
 });

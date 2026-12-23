@@ -1,7 +1,6 @@
 package translation
 
-// The language selection (D-51, D-112): for each language, whether the
-// restaurant or Menuly approves its translations, and how far the translation
+// The languages a restaurant's menu shows (D-120) and how far the translation
 // of the menu has come.
 //
 // Every path locks in this order: the restaurant row, then review requests,
@@ -9,40 +8,34 @@ package translation
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 	"github.com/chaosnicky/menuly/services/api/internal/translation/store"
 )
 
-// Who approves a language.
-const (
-	ApproverRestaurant = "restaurant"
-	ApproverMenuly     = "menuly_team"
-)
-
-var approverKinds = []string{ApproverRestaurant, ApproverMenuly}
+// allLocales are the languages a menu can show, in their order.
+var allLocales = []string{"en", "kn", "hi", "ta"}
 
 // ErrVersionConflict is a change made from a value that is no longer current.
 var ErrVersionConflict = apperr.New(apperr.Conflict, "version_conflict", "This was changed since you opened it; reload and try again.")
 
 var errUnknownLocale = apperr.New(apperr.NotFound, "not_found", "Not found.")
 
-// Language is one language of a restaurant and the progress of its translation.
-// Total counts the subjects that can be translated: items with approved English,
-// categories and custom price labels, none of them archived. The other counts
-// cover the same subjects. A subject can be both approved and waiting.
+// Language is one translation language of a restaurant, whether the menu shows
+// it and the progress of its translation. Total counts the subjects that can be
+// translated: items with English, categories and custom price labels, none of
+// them archived. The other counts cover the same subjects. A subject can be
+// both approved and waiting.
 type Language struct {
 	Locale   string `json:"locale"`
-	Approver string `json:"approver"`
+	Enabled  bool   `json:"enabled"`
 	Total    int    `json:"total"`
 	Approved int    `json:"approved"` // approved and of the current English
 	Outdated int    `json:"outdated"` // marked outdated, or approved for English that has changed
@@ -50,73 +43,72 @@ type Language struct {
 	Missing  int    `json:"missing"`  // neither an open nor a live translation
 }
 
-// ApproverOf returns who approves locale for restaurant rid: Menuly unless the
-// restaurant selected the language (D-112).
-func ApproverOf(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string) (string, error) {
-	kind, err := store.New(tx).ApproverKind(ctx, store.ApproverKindParams{RestaurantID: rid, Locale: locale})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ApproverMenuly, nil
-	}
+// drafting reports whether the menu of rid is still being prepared: until the
+// onboarding approval, the English to translate is the open version of a dish,
+// else the approved one (D-161); afterwards the approved one (D-111).
+func drafting(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (bool, error) {
+	ended, err := teamchange.Ended(ctx, tx, rid)
+	return !ended, err
+}
+
+func enabledLocales(ctx context.Context, q *store.Queries, rid uuid.UUID) ([]string, error) {
+	enabled, err := q.EnabledLocales(ctx, rid)
 	if err != nil {
-		return "", fmt.Errorf("load the approver of %s: %w", locale, err)
+		return nil, fmt.Errorf("load the menu languages: %w", err)
 	}
-	return kind, nil
+	return enabled, nil
 }
 
-// LockApprover is ApproverOf with the selection held until tx ends.
-func LockApprover(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string) (string, error) {
-	if _, err := store.New(tx).RestaurantForShare(ctx, rid); err != nil {
-		return "", fmt.Errorf("lock the restaurant: %w", err)
+// inOrder is the languages of list, each once, in their order.
+func inOrder(list []string) []string {
+	out := []string{}
+	for _, l := range allLocales {
+		if slices.Contains(list, l) {
+			out = append(out, l)
+		}
 	}
-	return ApproverOf(ctx, tx, rid, locale)
+	return out
 }
 
-// SetApprover changes who approves locale from `from` to `to`, by user by. It
-// is ErrVersionConflict when from is not the current value; setting the current
-// value changes and records nothing.
-func SetApprover(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, locale, from, to string, now time.Time) error {
-	if !slices.Contains(Locales, locale) {
-		return errUnknownLocale
-	}
-	fields := map[string]string{}
-	if !slices.Contains(approverKinds, from) {
-		fields["from"] = "invalid"
-	}
-	if !slices.Contains(approverKinds, to) {
-		fields["approver"] = "invalid"
-	}
-	if len(fields) > 0 {
-		return apperr.Invalid("validation", fields)
+// SetEnabled changes the languages the menu of rid shows from `from` to `to`.
+// English is always one of them. It is ErrVersionConflict when from is not the
+// current selection. It returns the recorded event, the zero ID when nothing
+// changed. A language switched off keeps its translations.
+func SetEnabled(ctx context.Context, tx pgx.Tx, rid uuid.UUID, from, to []string) (uuid.UUID, error) {
+	want := inOrder(to)
+	switch {
+	case !slices.Contains(to, "en"):
+		return uuid.Nil, apperr.Invalid("validation", map[string]string{"enabled": "english_required"})
+	case len(want) != len(to): // a code twice, or one that is not a language
+		return uuid.Nil, apperr.Invalid("validation", map[string]string{"enabled": "invalid"})
 	}
 	q := store.New(tx)
-	if _, err := q.RestaurantForUpdate(ctx, rid); err != nil {
-		return fmt.Errorf("lock the restaurant: %w", err)
-	}
-	current, err := ApproverOf(ctx, tx, rid, locale)
+	current, err := q.EnabledLocalesForUpdate(ctx, rid)
 	if err != nil {
-		return err
+		return uuid.Nil, fmt.Errorf("lock the restaurant: %w", err)
 	}
-	if from != current {
-		return ErrVersionConflict
+	current = inOrder(current)
+	if !slices.Equal(inOrder(from), current) {
+		return uuid.Nil, ErrVersionConflict
 	}
-	if to == current {
-		return nil
+	if slices.Equal(want, current) {
+		return uuid.Nil, nil
 	}
-	if err := q.SaveApprover(ctx, store.SaveApproverParams{RestaurantID: rid, Locale: locale, ApproverKind: to, SetBy: by, SetAt: pgtype.Timestamptz{Time: now, Valid: true}}); err != nil {
-		return fmt.Errorf("save the approver of %s: %w", locale, err)
+	if err := q.SetEnabledLocales(ctx, store.SetEnabledLocalesParams{ID: rid, EnabledLocales: want}); err != nil {
+		return uuid.Nil, fmt.Errorf("save the menu languages: %w", err)
 	}
-	_, err = audit.Record(ctx, tx, audit.Event{Name: "restaurant.language_approver_changed", RestaurantID: rid, TargetType: "restaurant", TargetID: rid,
-		Payload: map[string]any{"locale": locale, "from": current, "to": to}})
-	return err
+	return audit.Record(ctx, tx, audit.Event{Name: "restaurant.languages_changed", RestaurantID: rid, TargetType: "restaurant", TargetID: rid,
+		Payload: map[string]any{"from": current, "to": want}})
 }
 
 // subjectKey identifies a subject as the translations table does: an item or a
 // category by its ID, a custom price label by its text.
 type subjectKey struct{ kind, key string }
 
-// sources returns the hash of the current English of every subject of rid.
-func sources(ctx context.Context, q *store.Queries, rid uuid.UUID) (map[subjectKey][32]byte, error) {
-	items, err := q.ItemSources(ctx, rid)
+// sources returns the hash of the current English of every subject of rid; with
+// drafts, a dish's open version counts (drafting).
+func sources(ctx context.Context, q *store.Queries, rid uuid.UUID, drafts bool) (map[subjectKey][32]byte, error) {
+	items, err := q.ItemSources(ctx, store.ItemSourcesParams{RestaurantID: rid, Drafts: drafts})
 	if err != nil {
 		return nil, fmt.Errorf("load the items' English: %w", err)
 	}
@@ -141,15 +133,19 @@ func sources(ctx context.Context, q *store.Queries, rid uuid.UUID) (map[subjectK
 	return out, nil
 }
 
-// Languages returns every language of restaurant rid with its approver and
+// Languages returns every translation language of restaurant rid with its
 // progress.
 func Languages(ctx context.Context, tx pgx.Tx, rid uuid.UUID) ([]Language, error) {
 	q := store.New(tx)
-	approvers, err := q.Approvers(ctx, rid)
+	enabled, err := enabledLocales(ctx, q, rid)
 	if err != nil {
-		return nil, fmt.Errorf("load the language selection: %w", err)
+		return nil, err
 	}
-	current, err := sources(ctx, q, rid)
+	drafts, err := drafting(ctx, tx, rid)
+	if err != nil {
+		return nil, err
+	}
+	current, err := sources(ctx, q, rid, drafts)
 	if err != nil {
 		return nil, err
 	}
@@ -159,12 +155,7 @@ func Languages(ctx context.Context, tx pgx.Tx, rid uuid.UUID) ([]Language, error
 	}
 	out := make([]Language, len(Locales))
 	for i, locale := range Locales {
-		l := Language{Locale: locale, Approver: ApproverMenuly, Total: len(current)}
-		for _, a := range approvers {
-			if a.Locale == locale {
-				l.Approver = a.ApproverKind
-			}
-		}
+		l := Language{Locale: locale, Enabled: slices.Contains(enabled, locale), Total: len(current)}
 		translated := map[subjectKey]bool{}
 		for _, r := range rows {
 			s := subjectKey{r.SubjectType, r.SubjectKey}

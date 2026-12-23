@@ -151,7 +151,8 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["template", "provider_message_id"],
   "properties": {
-    "template": {"enum": ["invitation", "password_reset", "review_requested", "changes_requested", "translation_changes_requested"]},
+    "template": {"enum": ["invitation", "password_reset", "review_requested", "changes_requested", "translation_changes_requested",
+      "menu_approval", "menu_sent_back", "team_changes"]},
     "provider_message_id": {"type": "string", "minLength": 1, "maxLength": 256}
   }
 }`,
@@ -353,6 +354,35 @@ var definitions = []Definition{
   "properties": {
     "from": {"type": "string", "maxLength": 100},
     "to": {"type": "string", "maxLength": 100}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.5: the team recorded the restaurant's request for a change
+		// (D-144). Who asked and the note are never here.
+		Name: "change_request.recorded", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["asked_via", "has_screenshot"],
+  "properties": {
+    "asked_via": {"enum": ["phone", "whatsapp", "email", "in_person"]},
+    "has_screenshot": {"type": "boolean"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: the Owner or a Platform Owner turned a role switch off
+		// or on (D-115).
+		Name: "restaurant.role_switch_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["switch_key", "from", "to"],
+  "properties": {
+    "switch_key": {"type": "string", "maxLength": 60},
+    "from": {"type": "boolean"},
+    "to": {"type": "boolean"}
   }
 }`,
 	},
@@ -635,19 +665,20 @@ var definitions = []Definition{
 		// approvals row holds it. review_request_id and seconds_since_sent are
 		// null outside a review request; evidence_method and agreed_by_user_id
 		// are null without evidence; evidence_asset_id is null until T9.
-		Name: "approval.recorded", Class: ClassAudit, Version: 1,
+		Name: "approval.recorded", Class: ClassAudit, Version: 2,
 		Schema: `{
   "type": "object",
   "additionalProperties": false,
   "required": ["approval_id", "target_type", "target_id", "target_content_sha256", "approver_user_id", "approver_capacity", "channel", "approved_at",
-               "recorded_by_user_id", "evidence_asset_id", "evidence_method", "agreed_by_user_id", "review_request_id", "seconds_since_sent"],
+               "recorded_by_user_id", "evidence_asset_id", "evidence_method", "agreed_by_user_id", "review_request_id", "seconds_since_sent",
+               "change_request_id"],
   "properties": {
     "approval_id": {"type": "string", "format": "uuid"},
     "target_type": {"enum": ["item_revision", "item_translation", "text_translation"]},
     "target_id": {"type": "string", "format": "uuid"},
     "target_content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "approver_user_id": {"type": "string", "format": "uuid"},
-    "approver_capacity": {"enum": ["restaurant_approver", "menuly_language_approver", "menuly_on_behalf", "platform_owner_own_edit"]},
+    "approver_capacity": {"enum": ["restaurant_approver", "menuly_language_approver", "menuly_on_behalf", "platform_owner_own_edit", "menuly_on_request"]},
     "channel": {"enum": ["in_app_save_and_approve", "in_app_review", "external_recorded", "internal_on_behalf"]},
     "approved_at": {"type": "string", "format": "date-time"},
     "recorded_by_user_id": {"type": ["string", "null"], "format": "uuid"},
@@ -655,7 +686,25 @@ var definitions = []Definition{
     "evidence_method": {"enum": ["whatsapp", "phone", "in_person", "email", null]},
     "agreed_by_user_id": {"type": ["string", "null"], "format": "uuid"},
     "review_request_id": {"type": ["string", "null"], "format": "uuid"},
-    "seconds_since_sent": {"type": ["integer", "null"], "minimum": 0}
+    "seconds_since_sent": {"type": ["integer", "null"], "minimum": 0},
+    "change_request_id": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: the restaurant confirmed a version's diet and allergen details (D-117);
+		// recorded_by is the team member who wrote down a confirmation given by phone or
+		// WhatsApp. The details themselves are never recorded.
+		Name: "item.dietary_confirmed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision_id", "via", "confirmed_by", "recorded_by"],
+  "properties": {
+    "revision_id": {"type": "string", "format": "uuid"},
+    "via": {"enum": ["app", "phone", "whatsapp"]},
+    "confirmed_by": {"type": "string", "format": "uuid"},
+    "recorded_by": {"type": ["string", "null"], "format": "uuid"}
   }
 }`,
 	},
@@ -678,6 +727,52 @@ var definitions = []Definition{
     "on_behalf": {"type": "boolean"},
     "evidence_method": {"enum": ["whatsapp", "phone", "in_person", "email", null]},
     "agreed_by_user_id": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: the team sent the whole menu for the restaurant's approval
+		// (D-143); counts only.
+		Name: "onboarding.sent", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision_count", "translation_count", "unchecked_translation_count"],
+  "properties": {
+    "revision_count": {"type": "integer", "minimum": 0},
+    "translation_count": {"type": "integer", "minimum": 0},
+    "unchecked_translation_count": {"type": "integer", "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: an Owner or a Manager approved the whole menu, which ends
+		// onboarding.
+		Name: "onboarding.approved", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision_count", "translation_count", "dietary_confirmed_count", "seconds_since_sent"],
+  "properties": {
+    "revision_count": {"type": "integer", "minimum": 0},
+    "translation_count": {"type": "integer", "minimum": 0},
+    "dietary_confirmed_count": {"type": "integer", "minimum": 0},
+    "seconds_since_sent": {"type": "integer", "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.6: an Owner or a Manager sent the menu back; never the
+		// comments.
+		Name: "onboarding.changes_requested", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision_count", "translation_count", "seconds_since_sent"],
+  "properties": {
+    "revision_count": {"type": "integer", "minimum": 0},
+    "translation_count": {"type": "integer", "minimum": 0},
+    "seconds_since_sent": {"type": "integer", "minimum": 0}
   }
 }`,
 	},
@@ -837,16 +932,15 @@ var definitions = []Definition{
 }`,
 	},
 	{
-		// doc 09 §4.9: who approves a language changed (D-51, D-112).
-		Name: "restaurant.language_approver_changed", Class: ClassAudit, Version: 1,
+		// doc 09 §4.9: the languages the menu shows changed (D-120).
+		Name: "restaurant.languages_changed", Class: ClassAudit, Version: 1,
 		Schema: `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["locale", "from", "to"],
+  "required": ["from", "to"],
   "properties": {
-    "locale": {"enum": ["kn", "hi", "ta"]},
-    "from": {"enum": ["restaurant", "menuly_team"]},
-    "to": {"enum": ["restaurant", "menuly_team"]}
+    "from": {"type": "array", "items": {"enum": ["en", "kn", "hi", "ta"]}},
+    "to": {"type": "array", "items": {"enum": ["en", "kn", "hi", "ta"]}}
   }
 }`,
 	},

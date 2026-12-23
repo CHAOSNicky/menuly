@@ -28,7 +28,8 @@ SELECT r.id, r.revision_no, r.version, r.state, r.name_en, r.description_en, r.i
        ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
-             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_item_revisions r
 WHERE r.restaurant_id = @restaurant_id AND r.item_id = @item_id
   AND r.state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested')
@@ -52,7 +53,8 @@ SELECT r.id, r.item_id, r.revision_no, r.version, r.state, r.name_en, r.descript
        ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
-             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_item_revisions r
 JOIN menu_items i ON i.restaurant_id = r.restaurant_id AND i.id = r.item_id
 WHERE r.restaurant_id = @restaurant_id AND i.archived_at IS NULL
@@ -67,7 +69,8 @@ SELECT r.id, r.item_id, r.revision_no, r.name_en, r.description_en, r.ingredient
        ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
-             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_items i
 JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
 WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL;
@@ -110,11 +113,12 @@ FOR UPDATE OF r;
 -- A revision with its offers, locked until the transaction ends.
 SELECT r.id, r.item_id, r.revision_no, r.version, r.state, r.name_en, r.description_en, r.ingredients_en, r.dietary_class,
        r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to,
-       r.provenance, r.content_sha256, r.editors, r.submitted_at,
+       r.provenance, r.content_sha256, r.editors, r.submitted_at, r.created_at,
        ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
-             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_item_revisions r
 WHERE r.restaurant_id = @restaurant_id AND r.id = @id
 FOR UPDATE OF r;
@@ -144,9 +148,11 @@ WHERE restaurant_id = @restaurant_id AND id = @id;
 
 -- name: InsertApproval :exec
 INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at,
-  channel, recorded_by_user_id, recorded_at, evidence_method, evidence_agreed_by_user_id, evidence_agreed_at, evidence_note, review_target_id)
+  channel, recorded_by_user_id, recorded_at, evidence_method, evidence_agreed_by_user_id, evidence_agreed_at, evidence_note, review_target_id,
+  change_request_id)
 VALUES (@id, @restaurant_id, 'item_revision', @target_id, @target_content_sha256, @approver_user_id, @approver_capacity, @approved_at,
-  @channel, @recorded_by_user_id, @recorded_at, @evidence_method, @evidence_agreed_by_user_id, @evidence_agreed_at, @evidence_note, @review_target_id);
+  @channel, @recorded_by_user_id, @recorded_at, @evidence_method, @evidence_agreed_by_user_id, @evidence_agreed_at, @evidence_note, @review_target_id,
+  @change_request_id);
 
 -- Review requests (T8 Task 5, design notes 7, 9 and 13).
 
@@ -273,10 +279,10 @@ SET pending_count = pending_count - 1,
     approved_count = approved_count + @approved::int,
     changes_requested_count = changes_requested_count + @changes::int,
     version = version + 1,
-    state = CASE WHEN pending_count - 1 = 0
+    state = CASE WHEN pending_count - 1 = 0 AND kind <> 'onboarding'
                  THEN CASE WHEN changes_requested_count + @changes::int = 0 THEN 'completed' ELSE 'partially_completed' END
                  ELSE state END,
-    closed_at = CASE WHEN pending_count - 1 = 0 THEN @now ELSE closed_at END
+    closed_at = CASE WHEN pending_count - 1 = 0 AND kind <> 'onboarding' THEN @now ELSE closed_at END
 WHERE restaurant_id = @restaurant_id AND id = @id
 RETURNING state, sent_at, approved_count, changes_requested_count, pending_count, archived_count;
 
@@ -316,10 +322,10 @@ UPDATE review_requests
 SET pending_count = pending_count - @n::int,
     archived_count = archived_count + @n::int,
     version = version + 1,
-    state = CASE WHEN pending_count - @n::int = 0
+    state = CASE WHEN pending_count - @n::int = 0 AND kind <> 'onboarding'
                  THEN CASE WHEN changes_requested_count = 0 THEN 'completed' ELSE 'partially_completed' END
                  ELSE state END,
-    closed_at = CASE WHEN pending_count - @n::int = 0 THEN @now ELSE closed_at END
+    closed_at = CASE WHEN pending_count - @n::int = 0 AND kind <> 'onboarding' THEN @now ELSE closed_at END
 WHERE restaurant_id = @restaurant_id AND id = @id
 RETURNING state, sent_at, approved_count, changes_requested_count, pending_count, archived_count;
 
@@ -341,11 +347,12 @@ ORDER BY t.id;
 -- name: ApprovedRevisionsOf :many
 -- The approved revision of each of the items that has one, with its offers.
 SELECT r.id, r.item_id, r.revision_no, r.name_en, r.description_en, r.ingredients_en, r.dietary_class,
-       r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to,
+       r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to, r.content_sha256,
        ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
-             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_items i
 JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
 WHERE i.restaurant_id = @restaurant_id AND i.id = ANY (@item_ids::uuid[]);
@@ -475,3 +482,102 @@ ORDER BY id;
 UPDATE review_targets
 SET decision = @decision, approval_id = @approval_id, comment = @comment, decided_at = @now, decided_by = @decided_by
 WHERE restaurant_id = @restaurant_id AND review_request_id = @review_request_id AND id = @id AND decision = 'pending';
+
+-- name: SetDietaryConfirmation :exec
+-- Sets who confirmed the diet details of a revision; all null clears it.
+UPDATE menu_item_revisions
+SET dietary_confirmed_by = @confirmed_by, dietary_confirmed_at = @confirmed_at, dietary_confirmed_via = @confirmed_via,
+    dietary_recorded_by = @recorded_by
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: ItemsOfRevisions :many
+-- The unarchived items of the revisions, in item ID order: the lock order.
+SELECT DISTINCT r.item_id
+FROM menu_item_revisions r
+JOIN menu_items i ON i.restaurant_id = r.restaurant_id AND i.id = r.item_id
+WHERE r.restaurant_id = @restaurant_id AND r.id = ANY (@ids::uuid[]) AND i.archived_at IS NULL
+ORDER BY r.item_id;
+
+-- name: SetAsideRevisionTargets :many
+-- Sets aside the pending targets of sent requests on a revision that a Save
+-- replaced, and returns the request of each.
+UPDATE review_targets t
+SET decision = 'replaced', decided_at = @now
+FROM review_requests q
+WHERE t.restaurant_id = @restaurant_id AND t.decision = 'pending' AND t.target_type = 'item_revision' AND t.target_id = @revision_id
+  AND q.restaurant_id = t.restaurant_id AND q.id = t.review_request_id AND q.state = 'sent_to_owner'
+RETURNING t.review_request_id;
+
+-- name: UnconfirmedDietary :many
+-- The approved versions of unarchived items that have diet or allergen details
+-- nobody confirmed, in menu order.
+SELECT r.id, r.item_id, r.name_en, r.dietary_class, r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.content_sha256
+FROM menu_items i
+JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
+JOIN menu_categories c ON c.restaurant_id = i.restaurant_id AND c.id = i.category_id
+WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL AND r.dietary_confirmed_by IS NULL
+  AND (r.dietary_class IS NOT NULL OR r.jain_friendly OR r.vegan OR r.allergen_state <> 'not_provided')
+ORDER BY c.sort_order, c.id, i.sort_order, i.id;
+
+-- name: OnboardingRestaurant :one
+-- What the approval of the whole menu needs of the restaurant.
+SELECT status, onboarding_approved_at, unavailable_default, tax_display, enabled_locales, assigned_to
+FROM restaurants WHERE id = @id;
+
+-- name: LockOnboardingRestaurant :one
+-- The same, locked first (lock order): no change of the menu passes it, since
+-- each takes this row before anything else.
+SELECT status, onboarding_approved_at, unavailable_default, tax_display, enabled_locales, assigned_to
+FROM restaurants WHERE id = @id FOR NO KEY UPDATE;
+
+-- name: LockAllOpenRequests :many
+SELECT * FROM review_requests
+WHERE restaurant_id = @restaurant_id AND state IN ('draft','sent_to_owner')
+ORDER BY id
+FOR UPDATE;
+
+-- name: LockDefaultMenu :many
+SELECT id FROM menus WHERE restaurant_id = @restaurant_id AND is_default FOR UPDATE;
+
+-- name: LockMenuCategories :many
+SELECT id FROM menu_categories WHERE restaurant_id = @restaurant_id AND archived_at IS NULL ORDER BY id FOR UPDATE;
+
+-- name: LockMenuItems :many
+SELECT id FROM menu_items WHERE restaurant_id = @restaurant_id AND archived_at IS NULL ORDER BY id FOR UPDATE;
+
+-- name: ApprovalCategories :many
+SELECT id, name_en, visibility FROM menu_categories
+WHERE restaurant_id = @restaurant_id AND archived_at IS NULL
+ORDER BY sort_order, id;
+
+-- name: ApprovalItems :many
+SELECT id, category_id, price_mode, availability, unavailable_display, visibility FROM menu_items
+WHERE restaurant_id = @restaurant_id AND archived_at IS NULL
+ORDER BY sort_order, id;
+
+-- name: ApprovalPrices :many
+SELECT e.id, e.item_id, e.label_code, e.label_custom, e.amount_paise
+FROM menu_item_price_entries e
+JOIN menu_items i ON i.restaurant_id = e.restaurant_id AND i.id = e.item_id
+WHERE e.restaurant_id = @restaurant_id AND i.archived_at IS NULL
+ORDER BY e.item_id, e.sort_order, e.id;
+
+-- name: RequestTargets :many
+SELECT id, target_type, target_id, target_content_sha256, decision FROM review_targets
+WHERE restaurant_id = @restaurant_id AND review_request_id = @review_request_id
+ORDER BY target_id;
+
+-- name: InsertOnboardingReview :exec
+INSERT INTO review_requests (id, restaurant_id, title, created_by, assigned_to, target_count, pending_count, kind)
+VALUES (@id, @restaurant_id, @title, @created_by, @assigned_to, @target_count, @target_count, 'onboarding');
+
+-- name: CloseOnboardingReview :one
+UPDATE review_requests SET state = @state, closed_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id
+RETURNING *;
+
+-- name: EndOnboarding :exec
+UPDATE restaurants SET onboarding_approved_at = @now, onboarding_approved_by = @approved_by WHERE id = @id;
+
+-- name: OpenOnboardingReview :one
+SELECT * FROM review_requests WHERE restaurant_id = @restaurant_id AND kind = 'onboarding' AND state = 'sent_to_owner';

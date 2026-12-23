@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"embed"
 	"fmt"
+	"slices"
 	"strings"
 	"text/template"
 	"time"
@@ -11,7 +12,9 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
 )
 
-// Template names (templates/<name>.txt). Emails are English only (D-103).
+// Template names: templates/<name>.txt, English, or templates/<name>.<locale>.txt
+// for each of the four languages (D-139). The older emails change in the task
+// Four languages.
 const (
 	TemplateInvitation    = "invitation"
 	TemplatePasswordReset = "password_reset"
@@ -21,7 +24,18 @@ const (
 	TemplateChangesRequested = "changes_requested"
 	// TemplateTranslationChangesRequested carries no translation and no comment.
 	TemplateTranslationChangesRequested = "translation_changes_requested"
+	// TemplateMenuApproval asks the restaurant to approve its menu;
+	// TemplateMenuSentBack tells a team member it came back. Neither carries
+	// menu text or a comment.
+	TemplateMenuApproval = "menu_approval"
+	TemplateMenuSentBack = "menu_sent_back"
+	// TemplateTeamChanges tells the Owner what the team changed (D-144): names
+	// and kinds of change, with no price, note or person.
+	TemplateTeamChanges = "team_changes"
 )
+
+// emailLocales are the languages of the templates that exist in each.
+var emailLocales = []string{"en", "kn", "hi", "ta"}
 
 // languageNames are the English names of the translation languages.
 var languageNames = map[string]string{"kn": "Kannada", "hi": "Hindi", "ta": "Tamil"}
@@ -36,8 +50,12 @@ var templates = template.Must(parseTemplates())
 
 func parseTemplates() (*template.Template, error) {
 	root := template.New("").Option("missingkey=error")
-	for _, n := range []string{TemplateInvitation, TemplatePasswordReset, TemplateReviewRequested, TemplateChangesRequested,
-		TemplateTranslationChangesRequested} {
+	names := []string{TemplateInvitation, TemplatePasswordReset, TemplateReviewRequested, TemplateChangesRequested,
+		TemplateTranslationChangesRequested}
+	for _, locale := range emailLocales {
+		names = append(names, TemplateMenuApproval+"."+locale, TemplateMenuSentBack+"."+locale, TemplateTeamChanges+"."+locale)
+	}
+	for _, n := range names {
 		b, err := templateFS.ReadFile("templates/" + n + ".txt")
 		if err != nil {
 			return nil, err
@@ -60,7 +78,15 @@ type templateData struct {
 	Count          int
 	// Language is set when what was sent is translations of one language.
 	Language string
+	// Changes and More are the lines of the team changes email and how many
+	// were left out.
+	Changes []changeLine
+	More    int
 }
+
+// changeLine is one subject of the team changes email, named as it is now
+// (empty for the menu or restaurant as a whole), with its kind of change.
+type changeLine struct{ Name, Kind string }
 
 func newTemplateData(link string) templateData {
 	return templateData{
@@ -108,4 +134,19 @@ func composeReview(name, to, link, restaurantName, locale string, count int) (Me
 	data.RestaurantName, data.Count, data.Language = restaurantName, count, languageNames[locale]
 	subject, body, err := render(name, data)
 	return Message{To: to, Subject: subject, Text: body}, err
+}
+
+// composeIn builds the message of a template that exists in each language, in
+// the reader's (English for one it does not have).
+func composeIn(name, locale, to, link, restaurantName string) (Message, error) {
+	return composeReview(name+"."+emailLocale(locale), to, link, restaurantName, "", 0)
+}
+
+// emailLocale is the reader's language, English for one the templates do not
+// have.
+func emailLocale(locale string) string {
+	if !slices.Contains(emailLocales, locale) {
+		return emailLocales[0]
+	}
+	return locale
 }
