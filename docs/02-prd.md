@@ -1,7 +1,7 @@
 # 02 — Product Requirements Document
 
 **Product:** Menuly (domain `menuly.co.in`; customer-facing brand Menuly; no registered company for now, D-33)
-**Phases:** 1 (the menu) and 2 (roles and one Save, ordering, bills, phone login, AI menu reader, plans; D-115 to D-160). Phase 2 is built before the first restaurant. The finished tasks follow the phase 1 approval flow until Roles and one Save is built ([`STATUS.md`](STATUS.md))
+**Phases:** 1 (the menu) and 2 (roles and one Save, ordering, bills, phone login, AI menu reader, plans; D-115 to D-180). Phase 2 is built before the first restaurant. The finished tasks follow the phase 1 approval flow until Roles and one Save is built ([`STATUS.md`](STATUS.md))
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision). Legal work is deferred until scaling, except the advice of D-141 (D-96); gates are in doc 07 §2.
 **Build marker:** each epic shows **Thin release: Yes / Partial / Later**, or **Phase 2** with the task that builds it. "Later" means still in Phase 1, built after the pilot validates the core workflow. Nothing is removed from Phase 1 (D-29).
@@ -21,10 +21,11 @@ Restaurant customers in Bengaluru often cannot tell what a dish looks like or co
 3. Let the restaurant run its own menu, prices and availability included, without waiting for the team. **[C]**
 4. Give the internal team an operational system for onboarding, photography, content preparation, the onboarding approval and changes on request. **[C]**
 5. Measure the pilot accurately (docs 08 and 09). **[C]**
-6. Let diners order from their table, the kitchen see the order, and staff bill the table, also when the internet drops for a short time. Take takeaway orders at the table, at the counter and from home, and count delivery app orders in the sales. **[C]** D-121 to D-134, D-146 to D-154, D-159
+6. Let diners order from their table, the kitchen see the order, and staff bill the table, also when the internet drops for a short time. Take takeaway orders at the table, at the counter and from home, and count delivery app orders in the sales. **[C]** D-121 to D-134, D-146 to D-154, D-159, D-170 to D-176
+7. Bring customers back with coupons for their spend and with offers on WhatsApp. **[C]** D-177 to D-179
 
 ### 1.3 Non-goals
-**[C]** no automatic AI image enhancement, no automatic background replacement, no in-app AI image generation (images made with an outside tool are allowed under D-99), no customization builder with priced extras (a cooking request is free of charge, D-125), no multi-branch management, no delivery by the restaurant from Menuly (ordering from home is for pickup, D-148), no payment handled by Menuly (the UPI button opens the diner's own app, D-130), no service charge (D-131), no direct connection to delivery apps (their orders are uploaded, D-154), no POS integration, no native customer app, no Windows app for billing (D-159), no loyalty/CRM, no marketing automation, no AR/3D, no voice/chat assistant, no complex enterprise analytics.
+**[C]** no automatic AI image enhancement, no automatic background replacement, no in-app AI image generation (images made with an outside tool are allowed under D-99), no customization builder with priced extras (a cooking request is free of charge, D-125), no multi-branch management, no delivery by the restaurant from Menuly (ordering from home is for pickup, D-148), no payment handled by Menuly (the UPI button opens the diner's own app, D-130), no service charge (D-131), no direct connection to delivery apps (their orders are uploaded, D-154), no POS integration, no native customer app, no Windows app for billing (D-159), no loyalty points and no customer database beyond the coupons, saved spend and offers of D-177 to D-179, no marketing sent by itself except the earned coupon, no AR/3D, no voice/chat assistant, no complex enterprise analytics.
 
 ### 1.4 Later candidates (not commitments)
 In-app AI image generation from the dish details; AI image enhancement with human approval; background replacement within integrity rules; multi-branch accounts; customization options; custom domains; SMS login codes (after DLT registration); a payment gateway on the restaurant's own account (D-155); a direct connection to delivery apps (D-156); Wangoz (D-157); advanced analytics; AI menu assistant; more templates and branding controls; more content-operations automation; a CDN, a managed database or staging if the pilot needs them (doc 10 §8).
@@ -120,7 +121,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-2.3 Restaurant `kind`: `pilot`, `test`, `demo`, `internal`; only `pilot` counts in pilot metrics. **[C]** D-70
 - FR-2.4 Restaurant status: `onboarding`, `active`, `paused`, `churned`. A paused restaurant's QR shows a neutral paused page and its dashboard is read-only; data and photos are kept. After the 30-day recovery period, restaurant users have no dashboard access until a Menuly Admin reactivates the restaurant. **[C]** D-04.
 - FR-2.5 One outlet per account. **[C]**
-- FR-2.7 Onboarding also sets: where orders go (D-122), who may cancel an ordered item (D-126), kitchen screen or tickets and the kitchen's language (D-128), GST number, FSSAI number, tax type and tax rate (D-131). **[C]** Also whether a split is offered (D-129), the UPI ID (D-130), the menu languages (D-120) and the role switches (D-115); and, where used, takeaway from home with opening hours, advance percentage and minutes before pickup (D-148 to D-150), and the packing charge (D-153) **[C]**.
+- FR-2.7 Onboarding also sets: where orders go (D-122), who may cancel an ordered item (D-126), kitchen screen or tickets and the kitchen's language (D-128), GST number, FSSAI number, tax type and tax rate (D-131). **[C]** Also whether a split is offered (D-129), the UPI ID (D-130), the menu languages (D-120) and the role switches (D-115); and, where used, takeaway from home with opening hours, advance percentage and minutes before pickup (D-148 to D-150), and the packing charge (D-153) **[C]**; who gets Counter access (D-176), and whether the restaurant uses coupons and offers (D-179) **[C]**.
 - FR-2.6 Onboarding checklist UI: **Later** (onboarding milestones are tracked from events and the roster sheet in the pilot, doc 09).
 
 **AC**
@@ -166,7 +167,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 ### E5 — AI menu reader — **Phase 2** (AI menu reader) **[C]** D-137
 
-- FR-5.1 Someone uploads photos or a PDF of a printed menu; AI drafts categories, items, price entries and descriptions. The Menuly team gets this first. Owners and Managers get it after 10 January 2027 and before the first restaurant (task Restaurant's own menu upload).
+- FR-5.1 Someone uploads photos or a PDF of a printed menu; AI drafts categories, items, price entries and descriptions. The Menuly team gets this first. Owners and Managers get it after the team and before the first restaurant (task Restaurant's own menu upload).
 - FR-5.2 It reads printed menus in English, Kannada, Hindi and Tamil. Handwritten boards are typed in.
 - FR-5.3 A menu without English also gets an English draft, because English is the base text (D-17). The printed Kannada, Hindi or Tamil text is kept as a translation draft **[C]**.
 - FR-5.4 The draft is shown beside the source, with the text as read. Fields read with low confidence are highlighted. **[C]** D-137. A person accepts, corrects or rejects each row; only accepted rows become items **[C]**.
@@ -307,13 +308,13 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 ### E15 — Tables and ordering — **Phase 2** (Tables and ordering, Ordering on the diner's phone, Offline ordering)
 
 - FR-15.1 The Owner, a Manager or the team sets up tables; each has a name or number and its own QR (FR-11.6). **[C]** D-121
-- FR-15.2 Staff open a table and close it. A closed table cannot send an order straight to the kitchen. **[C]** D-123. Making the bill stops new orders, and the paid bill closes the table **[C]**.
+- FR-15.2 **Table PIN:** browsing needs no PIN. A phone's first order at a table waits and the phone shows its own 4-digit PIN. The waiter reads it at the table and enters it for that table on their own phone; the order then goes to the kitchen, and the phone becomes the main phone. An order staff enter by hand opens the table without a PIN. **[C]** D-170. Making the bill stops new orders, and the paid bill closes the table and disconnects all phones. **[C]** D-171, D-172
 - FR-15.3 A diner picks dishes, a price entry and a quantity, and sends the order. No account is needed. An unavailable or hidden dish cannot be ordered **[C]**. **[C]** D-121
-- FR-15.4 Table orders go to the dashboard and the kitchen at once, or to staff first, per restaurant. With staff first, an unconfirmed order keeps sounding an alert and the diner sees "Waiting for staff". **[C]** D-122
+- FR-15.4 Table orders go to the dashboard and the kitchen at once, or to staff first, per restaurant. With staff first, an unconfirmed order keeps sounding an alert and the diner sees "Waiting for staff". **[C]** D-122. The PIN confirms the first order in both cases; with staff first, staff confirm every later one, also the first order of a phone that joined. **[C]** D-170, D-171
 - FR-15.5 A cooking request per item: ready-made choices in four languages plus free text of limited length. Free text reaches the kitchen as written. **[C]** D-125
-- FR-15.6 Call waiter alerts staff or the Manager with the table number until someone taps "On my way". **[C]** D-124
-- FR-15.7 Staff enter orders taken by hand; they join the table's bill. **[C]** D-126
-- FR-15.8 Cancelling an ordered item is possible only until the bill is made and always saves the name and the reason. Who may do it is a setting per restaurant: (a) Staff, Manager and Owner; (b) Manager and Owner only; (c) Staff until the kitchen starts cooking, then Manager and Owner only. The default is (c); it is set at onboarding and the Owner can change it later. **[C]** D-126. The kitchen has started cooking when it marks the item as being made; with printed tickets only, when the ticket was fetched by the printer **[C]**.
+- FR-15.6 Call waiter alerts staff or the Manager with the table number until someone taps "On my way". **[C]** D-124. Only a connected phone can call. **[C]** D-171
+- FR-15.7 Staff enter orders taken by hand; they open the table and join its bill. **[C]** D-126, D-170
+- FR-15.8 Cancelling an ordered item is possible only until the bill is made and always saves the name and the reason. Who may do it is a setting per restaurant: (a) Staff, Manager and Owner; (b) Manager and Owner only; (c) Staff until the kitchen starts cooking, then Manager and Owner only. The default is (c); it is set at onboarding and the Owner can change it later. **[C]** D-126. Someone with Counter access cancels like a Manager, under every setting (D-176), and every cancel asks for a second confirmation (D-173). **[C]** The kitchen has started cooking when it marks the item as being made; with printed tickets only, when the ticket was fetched by the printer **[C]**.
 - FR-15.9 The price of a line is taken on the server when the order arrives and does not change later. A diner cannot order a dish with price on request; staff add it and type the price. An offer price counts while the offer is valid. **[C]** D-121
 - FR-15.10 **Internet drops:** the order waits on the diner's phone or the staff tablet with "Not sent yet, you can also tell the staff". Within 5 minutes it sends by itself; after that it asks "Still want to send this order?". The restaurant keeps a printed menu. **[C]** D-127. It sends itself only while the page is open **[C]**.
 - FR-15.11 Limits per phone and table protect against floods of orders and calls. **[C]**
@@ -321,11 +322,18 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-15.13 **Takeaway at the table:** in the cart the diner marks the whole order or single items as takeaway and can split a quantity; staff can mark items too. Everything stays on the table's bill. **[C]** D-147. Staff can change the mark until the kitchen starts cooking the item **[C]**.
 - FR-15.14 Staff enter a takeaway order from the counter or a phone call with a name and no table; the customer pays at the counter, without an advance. **[C]** D-152
 - FR-15.15 Every order has a source and can hold an outside order number. **[C]** D-158
+- FR-15.16 **Waiting for the PIN:** after 5 minutes the phone shows "Call the staff"; after 15 minutes the order is cancelled and never reaches the kitchen. **[C]** D-170. The live orders page shows that a phone waits at a table, with a sound, but never its PIN, so nobody can enter it without going to the table **[R]**. A phone has one waiting order at a time **[R]**, and wrong PINs and the number of waiting phones per table are limited **[R]**.
+- FR-15.17 **Other phones:** they need a Yes to "Allow this phone?" on the main phone, also when they were already waiting. A No drops the order. Without an answer in 30 seconds the phone shows a new PIN, with the 5 and 15 minutes counted again **[R]**. **[C]** D-171
+- FR-15.18 **Main phone:** staff choose any connected phone at any time; the main phone can hand over itself; when it is removed and nobody is chosen, the phone that joined next follows. Staff remove one phone or all at once. A removed phone's dishes stay on the bill until staff cancel them. **[C]** D-171
+- FR-15.19 **Moving and joining tables:** staff move the open table with its orders and phones to a free table, or join tables into one bill. **[C]** D-175. After joining, the main phone of the table that stays is the main phone; the kitchen sees the new table **[R]**. Whoever may take orders may move and join **[R]**.
 
 **AC**
 - An order sent twice (double tap, retry after a lost connection) exists once.
-- With setting (c), Staff cannot cancel an item the kitchen has started, also by a direct API call; a Manager can.
-- A photo of a table's QR, used while the table is closed, never reaches the kitchen without staff.
+- With setting (c), Staff without Counter access cannot cancel an item the kitchen has started, also by a direct API call; a Manager and Counter access can.
+- A photo of a table's QR, used from outside, never reaches the kitchen: without the PIN entered or the main phone's Yes the order is cancelled after 15 minutes.
+- A PIN works once, only for its own phone and table, and not after the main phone was asked, the order was cancelled or the bill was paid.
+- Two waiters who enter two PINs at one table at the same moment get one main phone; the other phone is asked for on it.
+- The next customers at a table see nothing of the earlier ones, and an earlier phone cannot order any more without a new PIN or Yes.
 - A diner's phone can read and change only its own table's open visit, never an earlier visit or another table.
 - The restaurant's one QR never orders for a table, and offers takeaway only where the restaurant has it on.
 - With one order of three portions, one of them takeaway, the kitchen sees which one to pack and the bill has all three.
@@ -343,15 +351,15 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - After a lost connection the screen shows every order it missed.
 - A ticket printed again is marked as a copy.
 
-### E17 — Bills and payments — **Phase 2** (Bills and payments, Split bill, Printed bills, WhatsApp bills)
+### E17 — Bills and payments — **Phase 2** (Bills and payments, Split bill, Bill corrections and refunds, Cash count, Printed bills, WhatsApp bills)
 
 - FR-17.1 One bill per table by default. A restaurant can turn on a split, where each phone pays for what it ordered. **[C]** D-129. Staff put items entered by hand on one of the phones or on a separate part paid at the counter; each part is its own numbered bill.
 - FR-17.2 Three bill types from the restaurant's tax type: regular GST, composition (a "Bill of Supply", no GST added) and not registered. The CA confirms the format before the first restaurant. **[C]** D-131, D-141
 - FR-17.3 GST number, FSSAI number (required on every bill) and tax type are set at onboarding, and the tax rate after the CA confirms it. Ordering can be switched on only when the menu says whether prices include tax. No service charge. **[C]** D-131
-- FR-17.4 Bill numbers run in order per restaurant, at most 16 characters, never repeated. An Owner or Manager cancels a wrong bill with a reason; its number stays used, and the new bill gets the next number. After a restore from a backup, bills start a new series with its own letter. **[C]** D-131
+- FR-17.4 Bill numbers run in order per restaurant, at most 16 characters, never repeated. An Owner, a Manager or someone with Counter access cancels a wrong bill with a reason; its number stays used, and the new bill gets the next number. After a restore from a backup, bills start a new series with its own letter. **[C]** D-131
 - FR-17.5 The bill shows on the diner's screen in the chosen language, with tax words also in English, and a Download bill button. **[C]** D-131
-- FR-17.6 Pay with UPI opens the payment app with the amount filled in. The counter still takes QR, card and cash. Staff mark the bill paid and how. Menuly takes and checks no payment. **[C]** D-130
-- FR-17.7 At a table the diner may give a phone number while ordering or at billing, with a clear agreement line naming Menuly and the restaurant; it is used only to send the bill and deleted 30 days after the bill. Without a number the bill stays on screen. **[C]** D-132. The box appears once WhatsApp bills is built **[C]**.
+- FR-17.6 Pay with UPI opens the payment app with the amount filled in. The counter still takes QR, card and cash. Staff mark the bill paid and how: they see the amount, tap Mark as paid, and confirm on a second screen with the amount and the way of paying. Menuly takes and checks no payment. **[C]** D-130, D-173
+- FR-17.7 At a restaurant without coupons and offers, the diner at a table may give a phone number while ordering or at billing, with a clear agreement line naming Menuly and the restaurant; it is used only to send the bill and deleted 30 days after the bill. With coupons and offers, E22 applies. At the counter, staff may type in the customer's number to send the bill, by the same 30 days (D-178). Without a number the bill stays on screen. **[C]** D-132. The box appears once WhatsApp bills is built **[C]**.
 - FR-17.8 The WhatsApp message holds a link and the total, never the item list. **[C]** D-133
 - FR-17.9 Delivery app orders are uploaded, or typed in as a backup (E21). They stay apart from the restaurant's own bills, get no GST bill, and count in the sales of the day they were placed. **[C]** D-134
 - FR-17.10 The day's sales: the restaurant's own bills by way of paying, and delivery orders per app, shown apart. **[C]**
@@ -360,13 +368,25 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-17.13 Two ways to print: the browser's print window on the counter computer, to any printer installed on it; or a counter printer of the kitchen printer's type, which fetches the bill from the server. **[C]** D-159. The restaurant sets up a counter printer apart from its kitchen printer, and one printer can do both jobs **[C]**. Staff see a warning when it has stopped fetching **[C]**.
 - FR-17.14 The paper holds the same details as the bill on screen, the GST and FSSAI numbers and the bill number included. It fits 80 mm paper and also prints on A4. The languages follow FR-17.5, and Indian scripts print clearly. **[C]** D-159. On a counter printer they print as an image, like kitchen tickets **[C]**. A bill no diner opened on a phone prints in the language staff pick **[C]**. A takeaway customer's name and phone number are not printed **[C]**.
 - FR-17.15 Printing again shows "Duplicate" on the paper and keeps the bill number. A cancelled bill prints with "Cancelled". **[C]** D-159. The first press of Print counts as the first printing, in both ways, because the browser does not tell Menuly whether paper came out; after a paper jam or a closed print window the next one says "Duplicate" **[C]**. A cancelled bill printed again shows both words **[C]**.
+- FR-17.16 **Generate bill:** the main phone, or with the split each phone for its own part, shows the dishes and the total; the customer adds a coupon if they have one and confirms. The bill is made, ordering stops (for that part, with the split) and the waiter gets an alert. Staff can also make the bill. **[C]** D-172. Orders still waiting for a PIN, a Yes or staff are shown first and settled or dropped before the bill is made **[R]**. The other phones of the table see the bill **[R]**.
+- FR-17.17 **Undo paid:** Owner, Manager or Counter access, with a reason. The bill is unpaid again with the same number. **[C]** D-173. When the next customers already sit at the table, it shows in a list of unpaid bills, apart from the table; their visit, phones and bill are not touched **[R]**.
+- FR-17.18 **Corrected bill:** editing a bill that is made cancels it and makes a corrected bill with the next number; both stay on record and name each other **[R]**. **[C]** D-174. A coupon or discount of the old bill moves to the corrected one **[R]**. When the old bill was paid, staff take or give back the difference and record it **[R]**.
+- FR-17.19 **Refunds, discount, part payments:** a refund of a paid table bill, whole or in part **[R]**; a manual discount as an amount or a percentage **[R]**, before the bill is made, with a reason; payment in parts, such as cash and UPI, that add up to the total. **[C]** D-174. Refunds and discounts need Counter access. **[C]** D-176. The restaurant gives the money back itself; Menuly records it.
+- FR-17.20 **Rounding off** has its own line on the bill. **[C]** D-174. To the nearest rupee, if the CA agrees **[R]**.
+- FR-17.21 **Second confirmation** before a refund, cancelling a bill and cancelling a dish. **[C]** D-173
+- FR-17.22 **Cash count at closing:** the page shows the cash expected from the bills, staff type what they counted, and the difference is saved with name and time. **[C]** D-175. It starts from the cash put in at opening, and a later undo or refund shows as a change after the count **[R]**. Owner, Manager and Counter access count **[R]**.
+- FR-17.23 **Counter access** is a switch per staff member, turned on by the Owner or a Manager. Every edit saves name, time and reason and shows in the Owner's report. **[C]** D-176
 
 **AC**
-- A bill's content never changes after it is made; it can only be marked paid or cancelled.
+- A bill's content never changes after it is made; only its state does: paid, unpaid again, refunded, cancelled.
 - Two staff billing at the same moment get two different numbers.
 - The parts of a split add up to the table's total exactly.
 - A cancelled item is not on the bill.
-- A phone number is gone 30 days after its bill.
+- Undo paid works while the next customers sit at the table, and changes nothing for them.
+- Staff without Counter access cannot undo a payment, refund, discount or correct a bill, also by a direct API call.
+- One tap never marks a bill paid, refunds, or cancels a bill or a dish.
+- Parts of a payment that do not add up to the total are refused.
+- The phone number of a customer who did not join is gone 30 days after the bill.
 - Printing a bill twice, by either way or by two staff at the same moment, gives one paper without "Duplicate" and the same bill number on both.
 - A long bill with Kannada, Hindi and Tamil dish names is readable on 80 mm paper and on A4, with nothing cut off.
 
@@ -398,7 +418,7 @@ See FR-13.1 and FR-13.8.
 - FR-20.7 **Changed time:** the order goes to the kitchen only after the customer agrees on the page or staff record their yes from a call. After 10 minutes without an answer staff are alerted to call; if they cannot reach the customer they can cancel. A refusal and this cancellation bring a full refund.
 - FR-20.8 A later order waits on the dashboard and goes to the kitchen the restaurant's chosen number of minutes before pickup; staff can send it sooner.
 - FR-20.9 At closing time an unanswered order is rejected automatically, the customer is told on the page, and the refund is listed. An order still waiting for the customer's answer about a new time ends the same way **[C]**.
-- FR-20.10 **Refunds:** due when the restaurant rejects or cancels, or the customer cancels before cooking starts, which is when the kitchen starts the first dish **[C]**; not after that, and not when the customer never comes. The restaurant sends them itself by UPI. The dashboard lists refunds due, with amount, phone number and UPI reference **[C]**, until someone marks them done; the name and time are saved. If staff never checked the money (an early cancellation, or closing time), the list says "payment not checked", and staff can close the entry as "Payment not found", with name and time **[C]**.
+- FR-20.10 **Refunds:** due when the restaurant rejects or cancels, or the customer cancels before cooking starts, which is when the kitchen starts the first dish **[C]**; not after that, and not when the customer never comes. The restaurant sends them itself by UPI. The dashboard lists refunds due, with amount, phone number and UPI reference **[C]**, until an Owner, a Manager or someone with Counter access marks them done, with a second confirmation; the name and time are saved. D-173, D-176. If staff never checked the money (an early cancellation, or closing time), the list says "payment not checked", and an Owner, a Manager or someone with Counter access can close the entry as "Payment not found", with name and time **[R]**.
 - FR-20.11 The customer follows the order's status on the page and pays the rest at pickup. The bill shows the advance; its form follows the CA's advice (D-141).
 - FR-20.12 Staff mark an order nobody collects "Not collected"; the advance is kept.
 - FR-20.13 The advance is stored so that a payment gateway can confirm it later without a rebuild. D-155
@@ -426,6 +446,28 @@ See FR-13.1 and FR-13.8.
 - After saving, the file cannot be found in storage, older versions included.
 - A spreadsheet's formulas and macros are never run.
 
+### E22 — Coupons, saved spend and offers — **Phase 2** (Coupons and saved spend, WhatsApp offers) **[C]** D-177 to D-179
+
+- FR-22.1 The restaurant switches coupons and offers on at onboarding or later. While they are off, nobody is asked to join. One switch covers both **[R]**.
+- FR-22.2 When the menu opens through a table's QR, the page asks for a WhatsApp number to earn coupons, with a Skip button. The menu always works without it. A clear line beside the box names Menuly and the restaurant and says that the number is for the bill, coupons and offers; there is no tick box. The question is not repeated on the same phone during a visit **[R]**.
+- FR-22.3 A number joins when its first bill is paid, so a number typed by a stranger or from outside gets no offers **[R]**. A number that never gets a paid bill is deleted when the visit ends **[R]**.
+- FR-22.4 **Saved spend:** the paid total after discounts **[R]** of each table bill adds to the number's spend at that restaurant only. At the target a one-time code goes to WhatsApp and the count restarts at zero. A shared bill counts for the number of the main phone at that moment, also after a change of the main phone; it is shown before the bill is confirmed, when it can be changed. With the split, each part counts for its own number.
+- FR-22.5 Undo paid, a cancelled bill or a refund takes the spend back; a refund of a part takes back that part **[R]**. An unused coupon from it stops working. If it was used, the discount stays and the missing spend is subtracted from the next count.
+- FR-22.6 The Owner, a Manager or someone with Counter access sets the target, the amount or percentage, the minimum bill, the end date and the number of coupons, and adds or removes coupons. The terms of a coupon already sent do not change **[R]**.
+- FR-22.7 One coupon per bill, checked again when the bill is made. A coupon of a bill that is cancelled without a corrected one can be used again **[R]**. Coupons work only on table bills.
+- FR-22.8 **Offers:** the restaurant sends joined customers news of an offer, a discount, a new dish or an event. It fills in a text form that Meta has approved, sees how many people get it and how many messages are left this month, and confirms **[R]**. Whoever may set coupons may send offers **[R]**.
+- FR-22.9 Each plan has a number of offer messages a month. At the limit offers stop until the next month; earned coupons are still sent, and count.
+- FR-22.10 Every offer message has an easy way to stop: a link that names the restaurant, because one Menuly number may write for many restaurants **[R]**. Stopping ends coupons and offers messages; leaving also deletes the number and the spend **[R]**.
+- FR-22.11 A joined customer's number is kept until they ask to leave or have not visited for 12 months.
+
+**AC**
+- The menu, ordering and the bill work the same after Skip.
+- The same coupon used on two bills at the same moment works once.
+- Spend and coupons of one restaurant never show at another.
+- After stopping, no offer reaches the number, also from a send that has already started.
+- A number from takeaway from home or from the counter never gets an offer.
+- Numbers never show in a list to the restaurant's staff **[R]**.
+
 ## 6. Non-functional requirements
 
 ### 6.1 Public menu performance budget **[C]** (doc 08)
@@ -444,7 +486,7 @@ Capability-based authorization; tenant isolation; mandatory internal 2FA; an opt
 Hourly database dumps and daily volume snapshots, monthly long-term copies, restore drills before launch. During an outage of the single server the menu is unavailable; short downtime for deploys, patching and recovery is accepted; deploys run outside meal times (D-95, D-140). During an outage the restaurant works with its printed menu and by hand. Availability target 99.5% monthly during pilot (D-65).
 
 ### 6.6 Privacy **[C]**
-Minimal customer data (D-23): at a table the only personal detail is an optional phone number; takeaway from home needs a name and phone number, and takeaway entered by staff a name. All are deleted 30 days after the bill or the end of the order (cancelled, rejected, "Payment not found" or "Not collected") (D-132; the names **[C]**). No detail of a delivery app's customer is saved (D-154). Short advice on keeping phone numbers comes before the first restaurant (D-141); full legal review before Menuly scales beyond the 5–10 restaurant pilot, not before the pilot launch (D-71); no compliance claims based on technical controls alone.
+Minimal customer data (D-23): at a table the only personal detail is an optional phone number; takeaway from home needs a name and phone number, and takeaway entered by staff a name, with an optional number for the bill. A customer who joined for coupons is kept, with the spend at that restaurant, until they leave or have not visited for 12 months (D-178). All other details are deleted 30 days after the bill or the end of the order (cancelled, rejected, "Payment not found" or "Not collected") (D-132; the names **[C]**). No detail of a delivery app's customer is saved (D-154). Short advice on consent and on keeping phone numbers comes before the first restaurant (D-141); full legal review before Menuly scales beyond the 5–10 restaurant pilot, not before the pilot launch (D-71); no compliance claims based on technical controls alone.
 
 ### 6.7 Observability **[C]**
 As in doc 09: event IDs, server timestamps, restaurant IDs, actor and role, source app, release version; alerts tested before launch.

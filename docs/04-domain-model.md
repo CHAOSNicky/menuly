@@ -2,7 +2,7 @@
 
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision).
-**Built and planned:** this document describes the model of D-115 to D-160. The code has the earlier approval flow until Roles and one Save is built; §6.1 and §6.2 are the permissions in the code today, and §6A is what replaces them.
+**Built and planned:** this document describes the model of D-115 to D-180. The code has the earlier approval flow until Roles and one Save is built; §6.1 and §6.2 are the permissions in the code today, and §6A is what replaces them.
 
 ---
 
@@ -24,10 +24,11 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 | audit | AuditLog (domain events) |
 | translation | Translation (of an item, a category name or a custom price label), platform vocabulary labels (thin release, D-53) |
 | menuimport | MenuImport, ImportRow, AiRun (AI menu reader, D-137) |
-| ordering | OrderSource, DiningTable, TableVisit, Order, OrderLine, CookingRequestChoice, WaiterCall (D-121 to D-127, D-146, D-147, D-152, D-158); HomeOrder, Advance, RefundDue, OpeningHours (D-148 to D-151) |
+| ordering | OrderSource, DiningTable, TableVisit, Order, OrderLine, CookingRequestChoice, WaiterCall (D-121 to D-127, D-146, D-147, D-152, D-158), VisitPhone (D-170, D-171); HomeOrder, Advance, RefundDue, OpeningHours (D-148 to D-151) |
 | kitchen | KitchenSettings, Printer, PrintJob (D-128); bills use the same printers (D-159) |
-| bills | BillSettings, Bill, BillLine, Payment, BillContact (D-129 to D-133), BillPrint (D-159), PackingCharge (D-153), DeliveryUpload, DeliveryUploadRow, DeliveryDayTotal (D-134, D-154). Separate from `billing`, which is Menuly's own subscription |
-| messaging | OutboundMessage: WhatsApp codes and bills (D-133, D-135) |
+| bills | BillSettings, Bill, BillLine, Payment, BillContact (D-129 to D-133), BillPrint (D-159), PackingCharge (D-153), Discount, BillRefund, CashCount (D-174, D-175), DeliveryUpload, DeliveryUploadRow, DeliveryDayTotal (D-134, D-154). Separate from `billing`, which is Menuly's own subscription |
+| loyalty | JoinedCustomer, SpendEntry, Coupon, CouponSettings, OfferSend (D-177 to D-179) |
+| messaging | OutboundMessage: WhatsApp codes, bills, coupons and offers (D-133, D-135, D-177, D-179) |
 | later | analytics |
 
 ## 2. Glossary
@@ -50,12 +51,19 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 - **Dietary confirmation** — an Owner's or Manager's recorded confirmation of the dietary and allergen details of one exact version, whoever entered them: given in the app, or by phone or WhatsApp and recorded by the team with who, how and when. **[C]** D-117
 - **Role switch** — one of seven on/off settings of a restaurant that give or take a permission of a fixed role. **[C]** D-115
 - **Cancel setting** — who may cancel an ordered item at a restaurant: (a), (b) or (c). **[C]** D-126
-- **Table visit** — the time from staff opening a table until its bill is paid; it holds the orders and the phones of that table. **[C]**
+- **Table visit** — the time from a table's first accepted order (a PIN entered, or an order by staff) until its bill is paid; it holds the orders and the phones of that table. **[C]** D-170
+- **Table PIN** — the 4-digit number one phone shows with its waiting first order; staff read it at the table and enter it. **[C]** D-170
+- **Connected phone** — a phone let in by its PIN or by the main phone's Yes. **[C]** D-171
+- **Main phone** — the one connected phone of a visit that answers "Allow this phone?" and makes the shared bill. **[C]** D-171, D-172
+- **Counter access** — a switch on one staff member that allows edits of orders, bills, payments, refunds, discounts and coupons. **[C]** D-176
+- **Corrected bill** — the bill with the next number that replaces a cancelled one. **[C]** D-174
+- **Joined customer** — a phone number at one restaurant that agreed to the bill, coupons and offers on WhatsApp. **[C]** D-178
+- **Saved spend** — what a joined customer's paid table bills add up to since the last coupon, at one restaurant. **[C]** D-177
 - **Order** — what one phone or one staff member sent at one time. At a table its lines join the table's bill; a takeaway order without a table has its own bill. **[C]** D-121, D-126, D-148, D-152
 - **Order source** — where an order comes from: table, takeaway (phone call **[C]**), home, counter (**[C]**), or an outside platform. A row of platform data, so a new app needs no change to the tables. **[C]** D-158
 - **Outside order number** — the number an outside platform gave the order; unique per restaurant and source. **[C]** D-158
 - **Home order** — takeaway ordered on the online menu without a table, with an advance. **[C]** D-148, D-149
-- **Refund due** — an advance the restaurant has to send back itself; listed until someone marks it done. **[C]** D-151
+- **Refund due** — an advance the restaurant has to send back itself; listed until an Owner, a Manager or someone with Counter access marks it done. **[C]** D-151, D-176
 - **Bill** — the frozen, numbered document for a visit, or for one part of a split. **[C]** D-129, D-131
 - **Delivery order** — an order from Swiggy, Zomato, Zaaroz or another app, uploaded or typed in; a sales record only, never in the kitchen and never billed by Menuly. **[C]** D-134, D-154
 - **Day total** — one typed amount per app and day, used only while no order of that app is saved for that day. **[C]** D-154
@@ -96,6 +104,10 @@ erDiagram
   RESTAURANT ||--|| QR_CODE : has
   RESTAURANT ||--o{ DINING_TABLE : has
   DINING_TABLE ||--o{ TABLE_VISIT : "opened as"
+  TABLE_VISIT ||--o{ VISIT_PHONE : connects
+  RESTAURANT ||--o{ JOINED_CUSTOMER : "coupons for"
+  JOINED_CUSTOMER ||--o{ COUPON : earns
+  COUPON |o--o| BILL : "used on"
   TABLE_VISIT ||--o{ ORDER : collects
   ORDER ||--|{ ORDER_LINE : contains
   TABLE_VISIT ||--o{ WAITER_CALL : raises
@@ -126,7 +138,7 @@ erDiagram
 11. **An order line freezes what was ordered:** item, name, price entry label and price at the moment the server accepts it. Later menu changes do not touch it. **[C]**
 12. **Sending is safe to repeat.** The phone or tablet gives each order its own ID before sending, so a retry after a lost connection finds the order it already made. **[C]** implementing D-127
 13. **A bill is frozen.** It stores its own copy of names, prices, tax details and the restaurant's numbers. Its number is taken from a per-restaurant counter in the same transaction. **[C]** implementing D-131
-14. **A diner has no account.** A phone gets a random key for the visit it joined; the key ends with the visit. The phone number is a separate row that can be deleted without touching the bill. **[C]** implementing D-132
+14. **A diner has no account.** A phone gets a random key for the visit it joined; the key ends with the visit. The phone number is a separate row that can be deleted without touching the bill, a joined customer included. **[C]** implementing D-132, D-178
 
 ## 5. State machines
 
@@ -184,21 +196,38 @@ Same states and rules as 5.1, without the dietary confirmation.
 ### 5.10 Menu import (D-137)
 `uploaded → reading → ready → applied | discarded`; `reading → failed → reading` (try again). Each row is `pending → accepted | rejected`; an accepted row creates one item, once. In the team's upload the items wait for the onboarding approval, or go live under a change request after onboarding; in the restaurant's own upload they go live when the Owner or Manager publishes (D-116, D-143, D-144). Pages count towards the restaurant's daily limit when they are sent to the provider.
 
-### 5.11 Table visit **[C]** implementing D-121 to D-123
-`open → bill_made → paid → closed`; `open → closed` when nothing was ordered or everything was cancelled; `bill_made | paid → open` when an Owner or Manager cancels the bill (D-131). Staff open it. With staff first, a diner's order at a closed table waits for staff, and confirming it opens the table; straight to the kitchen, a closed table's order is refused with "Please ask staff to open the table". At most one visit per table is not closed. New orders are refused from `bill_made` on.
+### 5.11 Table visit and its phones **[C]** implementing D-121, D-122, D-170 to D-172
+**Visit:** `open → bill_made → closed`: when the last bill is paid, the visit closes in the same step, so the table is free; `open → closed` when nothing was ordered or everything was cancelled. It starts when a PIN is entered or staff enter an order by hand. `bill_made → open` when the bill is cancelled without a corrected one **[R]**. A corrected bill keeps the visit's state. Undo paid changes only the bill: a closed visit stays closed, so the next visit at the table is not touched (§5.14). At most one visit per table is not closed. New orders are refused from `bill_made` on; with the split, for the phone whose part is made. Closing a visit disconnects all its phones.
+
+**Phone:** `browsing → waiting_for_pin` with its first order, when the table has no main phone, or `browsing → asking_main_phone` when it has one.
+- `waiting_for_pin → connected` when staff enter its PIN for that table. When the table has no main phone, it becomes the main phone.
+- `waiting_for_pin → asking_main_phone` when another phone becomes the main phone first; its PIN stops working.
+- `asking_main_phone → connected` on Yes; `→ refused` on No, and the order is dropped; `→ waiting_for_pin` with a new PIN after 30 seconds without an answer. A late Yes still counts until the PIN is entered **[R]**.
+- `waiting_for_pin → expired` after 15 minutes; the "Call the staff" button shows after 5.
+- `connected → removed` by staff; `connected → ended` when the visit closes. A refused, expired or removed phone may start again with a new order **[R]**.
+
+**Main phone:** exactly one while any phone is connected through a PIN or a Yes. Staff choose another at any time, or it hands over itself; when it is removed and nobody is chosen, the phone that joined next follows. When no phone is connected, the next one needs a PIN.
+
+**Moving and joining (D-175):** an open visit moves to a free table with its orders and phones; or two open visits become one, whose main phone is that of the table that stays **[R]**.
 
 ### 5.12 Order line
-- Staff first: `waiting_for_staff → confirmed → in_kitchen → being_made → ready → served`. Straight to the kitchen: starts at `in_kitchen`.
-- Any state before the bill `→ cancelled`, with the name and a reason, by whom the restaurant's cancel setting allows (D-126): (a) Staff, Manager, Owner; (b) Manager, Owner; (c) Staff until `being_made`, then Manager and Owner. A restaurant with printed tickets only has no screen to tap, so its line becomes `being_made` when the printer fetches the ticket **[C]**.
+- A phone's first order starts at `waiting_for_table` while the phone waits for its PIN or the main phone. The PIN moves it to `in_kitchen`, whatever the route setting. A Yes moves it to `in_kitchen`, or with staff first to `waiting_for_staff`. A No or 15 minutes `→ cancelled`; it was never in the kitchen (D-170, D-171).
+- Every later order: staff first: `waiting_for_staff → confirmed → in_kitchen → being_made → ready → served`. Straight to the kitchen: starts at `in_kitchen`.
+- Any state before the bill `→ cancelled`, with the name and a reason, by whom the restaurant's cancel setting allows (D-126): (a) Staff, Manager, Owner; (b) Manager, Owner; (c) Staff until `being_made`, then Manager and Owner. Counter access counts as a Manager in all three (D-176). A restaurant with printed tickets only has no screen to tap, so its line becomes `being_made` when the printer fetches the ticket **[C]**.
 - Each line is eat-in or takeaway; splitting a quantity makes two lines (D-147). Staff can change the mark until `being_made` **[C]**.
 - A home order's lines start at `waiting_for_staff` and follow §5.17; the order is on no screen and sounds no alert before the reference number is sent. When a home order ends without cooking, its lines become `cancelled` with that reason; they become `in_kitchen` only from `accepted`. A counter or phone-call order entered by staff starts at `confirmed` with staff first, otherwise at `in_kitchen` **[C]**.
 - On the device only, never on the server: `not_sent → sending → sent`; `not_sent` sends by itself for 5 minutes, then asks (D-127).
 
 ### 5.13 Waiter call (D-124)
-`calling → on_my_way` (someone tapped) ; it also ends when the visit closes. The alert repeats while `calling`.
+Only from a connected phone (D-171). The "Call the staff" button of a phone that waits for its PIN is separate: it marks that waiting phone on the live orders page **[R]**. `calling → on_my_way` (someone tapped) ; it also ends when the visit closes. The alert repeats while `calling`.
 
-### 5.14 Bill (D-129 to D-131)
-`made → paid` (staff, with UPI, card or cash). `made | paid → cancelled` by an Owner or Manager with a reason: the number stays used, and a new bill for the same lines gets the next number (D-131). A takeaway order without a table gets one bill of its own. In a split, one bill per part; the visit is `paid` when every part is.
+### 5.14 Bill (D-129 to D-131, D-172 to D-174)
+- Made by the main phone, by each phone for its own part of a split, or by staff.
+- `made → paid` by staff, in two steps, with UPI, card or cash, or in parts that add up to the total.
+- `paid → made` (undo paid) by an Owner, a Manager or Counter access, with a reason. The number stays. The bill is on the list of unpaid bills, also when its visit is closed.
+- `made | paid → cancelled` by the same people, with a reason: the number stays used. A correction makes the new bill with the next number in the same step.
+- A refund does not change the state: the bill stays `paid` and shows what was given back **[R]**.
+- A takeaway order without a table gets one bill of its own. In a split, one bill per part; the visit closes when every part is paid.
 
 ### 5.15 Print job (D-128, D-159)
 `queued → fetched → printed | failed → queued` (try again, marked as a copy; a bill says "Duplicate") **[C]**. A bill printed from the browser has no print job, only a record of the print.
@@ -216,10 +245,16 @@ Same states and rules as 5.1, without the dietary confirmation.
 - **Refund due** (the whole advance): every `rejected`; every `cancelled` from `waiting_for_staff` on. **None:** `payment_not_found`, `not_collected`, `expired`. If the restaurant cancels only some items and the advance is more than what is left, the difference is due **[C]**.
 
 ### 5.18 Refund (D-151)
-`due → done`, with the name and time of who marked it. `due → not_found`, in the same way, only when staff had never checked the money **[C]**. Menuly sends no money.
+`due → done`, by an Owner, a Manager or Counter access, after a second confirmation, with the name and time (D-173, D-176). `due → not_found`, in the same way, only when staff had never checked the money **[C]**. Menuly sends no money.
 
 ### 5.19 Delivery upload (D-154) **[C]** for the state names
 `uploaded → reading → ready → saved | discarded`; `reading → failed → reading`. A row is new, already saved (skipped), or changed (staff decide). Saving writes the orders, removes that day's typed total of the app, and deletes the file, all from one confirmed list.
+
+### 5.20 Coupon and joined customer (D-177 to D-179) **[C]** for the rules, **[R]** for the state names
+- **Customer:** `entered → joined` with the first paid bill **[R]**; `entered → deleted` when the visit ends without one **[R]**. `joined → stopped` (no more coupons and offers messages); `joined | stopped → deleted` when they ask to leave or after 12 months without a visit.
+- **Coupon:** `active → used` when a bill with it is made; `used → active` when that bill is cancelled without a corrected one **[R]**; `active → expired` at its end date; `active → withdrawn` by an Owner, a Manager or Counter access, or when the spend behind it is taken back.
+- **Saved spend** is the sum of entries: a paid bill adds one; undo paid, a cancelled bill or a refund adds a negative one. Reaching the target makes a coupon and starts the count again. The sum may be below zero after a used coupon.
+- **Offer:** `draft → sending → sent`, or `stopped_at_limit` when the month's number is used up.
 
 ## 6. Permission matrix (**[C]** D-41, D-41a)
 
@@ -316,18 +351,22 @@ Invariants: exactly one Owner per restaurant; a Manager cannot remove, demote or
 | Tables, where orders go, kitchen; takeaway from home on or off, opening hours, minutes before pickup **[C]** | ✓ | ✓ | ✗ |
 | Advance percentage and packing charge **[C]** | ✓ | ✓ (switch) | ✗ |
 | Restaurant, bill and tax details | ✓ | ✓ (switch) | ✗ |
-| Open tables, take, confirm and accept orders, takeaway included; answer calls; pause takeaway from home **[C]** | ✓ | ✓ | ✓ (switches) |
-| Make bills, print them (D-159) and mark them paid; upload or type in delivery orders (D-154); mark refunds done (D-151) **[C]** | ✓ | ✓ | ✓ (switches) |
+| Enter a table PIN, choose or remove phones, move and join tables **[R]**; take, confirm and accept orders, takeaway included; answer calls; pause takeaway from home **[C]** | ✓ | ✓ | ✓ (switches) |
+| Make bills, print them (D-159) and mark them paid; upload or type in delivery orders (D-154) **[C]** | ✓ | ✓ | ✓ (switches) |
 | The day's sales | ✓ | ✓ | by switch |
 | Members (never the Owner) | ✓ | ✓ (switch) | ✗ |
-| Cancel an ordered item (D-126) | ✓ | ✓ | by the cancel setting |
-| Cancel a wrong bill (D-131) | ✓ | ✓ | ✗ |
+| Cancel an ordered item (D-126) | ✓ | ✓ | by the cancel setting, or Counter access |
+| Cancel or correct a bill, undo paid, refund (takeaway refunds included), discount (D-173, D-174, D-176) | ✓ | ✓ | only with Counter access |
+| Coupons and their settings; send offers **[R]** (D-177, D-179) | ✓ | ✓ | only with Counter access |
+| Cash count **[R]** (D-175) | ✓ | ✓ | only with Counter access |
+| Give or take Counter access (D-176) | ✓ | ✓ | ✗ |
+| Switch coupons and offers on or off **[R]** (D-179) | ✓ | ✓ | ✗ |
 | Change the Owner | — | — | — (Menuly only, D-101) |
 | Role switches (D-115) | ✓ | ✗ | ✗ |
 | The cancel setting (D-126) | ✓ | ✗ | ✗ |
 | How often the report of changes comes (D-118) | ✓ | ✗ | ✗ |
 
-**The seven switches (D-115).** Managers: invite and remove members; change restaurant and bill details. Staff: change prices; mark dishes sold out; take and confirm orders; make bills and mark them paid; see the day's sales. All are on at the start, except the day's sales for Staff. A switch only turns its cells on or off; it never gives a role something outside this list **[C]**. The kitchen screen is used with a Staff account **[C]**.
+**The seven switches (D-115).** Managers: invite and remove members; change restaurant and bill details. Staff: change prices; mark dishes sold out; take and confirm orders; make bills and mark them paid; see the day's sales. All are on at the start, except the day's sales for Staff. A switch only turns its cells on or off; it never gives a role something outside this list **[C]**. **Counter access** is not one of the seven: it belongs to one person, is off at the start **[R]**, and works also where the Staff switch for orders or bills is off **[R]** (D-176). The kitchen screen is used with a Staff account **[C]**.
 
 **Internal roles**
 
@@ -350,7 +389,7 @@ Invariants: exactly one Owner per restaurant; a Manager cannot remove, demote or
 
 Every other row of §6.1 and §6.2 stays (among them hide and show, photo rights, contact details, QR download, trial status and audit history), except approval on a restaurant's behalf, recording outside approvals of other content than dietary details, "publish is internal only", and choosing who approves a language, which end.
 
-**A diner's phone** holds no role. Its key reaches one visit of one table: read the menu, send orders, call the waiter, ask for the bill, see and pay its bill **[C]**. For takeaway from home the key reaches one order: follow it, answer a new time, cancel it, see its bill **[C]**.
+**A diner's phone** holds no role. Its key reaches one visit of one table. Before it is connected: read the menu, send one first order, and call the staff after 5 minutes. Connected: send orders, call the waiter, see and pay the bill. The main phone also allows other phones, hands over, and makes the bill (D-170 to D-172) **[C]**. For takeaway from home the key reaches one order: follow it, answer a new time, cancel it, see its bill **[C]**.
 
 ## 7. Domain invariants (tested)
 
@@ -370,7 +409,7 @@ Every other row of §6.1 and §6.2 stays (among them hide and show, photo rights
 14. An item has at most six price entries; `price_mode = on_request` has none (D-43).
 15. A photo version is published only if its payment and usage-rights requirements are met, or a founder-approved exception is recorded (D-22).
 16. A public snapshot never contains a translation that is not approved or is outdated (D-17, D-18).
-17. Staff never hold a capability to edit governed content, manage members or change settings, whatever the switches say; Photographer and Support hold no publish, approval or governed-content capability (D-41a, D-115). A Manager never changes the Owner, a role switch or the cancel setting.
+17. Staff never hold a capability to edit governed content, manage members or change settings, whatever the switches say, except the coupon settings with Counter access (D-176); Photographer and Support hold no publish, approval or governed-content capability (D-41a, D-115). A Manager never changes the Owner, a role switch or the cancel setting.
 18. Before the first publication nothing is public without an Owner's or Manager's Publish or approval (D-116, D-143). After it, every change by the team has a change request and a notice to the Owner; only hiding an item and pausing a menu need no request (D-144).
 19. An offer appears in a public snapshot only if it is in the baseline and the render time is inside its validity window; an offer price is above ₹0 (D-20, D-43) and below the original price **[R]**. An offer references its price entry by ID; a fast update changes entries in place and keeps their IDs, and an offer whose entry was removed or whose price is no longer above the offer price is not rendered and is flagged for review **[R]**.
 20. A paused restaurant's public snapshot is the paused page and carries `noindex`; menus are never paused manually by restaurant roles (D-04, D-34).
@@ -380,13 +419,13 @@ Every other row of §6.1 and §6.2 stays (among them hide and show, photo rights
 24. An `ai_generated` photo version is submitted only with its AI integrity checklist complete: matches the dish description, no ingredient the dish does not contain, closely resembles the actual dish (D-99).
 25. An Owner invitation never makes a second Owner: it is refused when an active Owner exists, when it is sent and again when it is accepted (the accept takes the restaurant's member lock; the unique index is the last guard, never the one that fires). At most one Owner invitation is pending per restaurant.
 
-26. A diner's phone reads and changes only the visit it joined or its own home order; IDs from the request never reach another table or restaurant (D-121).
-27. At a restaurant that sends orders straight to the kitchen, no diner's table order line reaches the kitchen while the table is closed (D-123).
+26. A diner's phone reads and changes only the visit it is connected to or its own home order, and nothing after it was removed or the visit closed; IDs from the request never reach another table or restaurant (D-121).
+27. No order line of a phone that was never connected to the visit reaches the kitchen or a bill, at any restaurant; the lines of a phone removed later stay (D-171). A phone connects only by its own PIN, entered by a signed-in restaurant user for that table, or by the main phone's Yes (D-170, D-171).
 28. One order ID from a device creates at most one order (D-127).
 29. A bill holds every line of its visit that is not cancelled, each line once, across all parts of a split; the parts add up to the visit's total in paise (D-129).
-30. Bill numbers of a restaurant are unique and in order within their series, a cancelled bill keeps its number, and a bill's content never changes. A restore starts a new series (D-131).
+30. Bill numbers of a restaurant are unique and in order within their series, a cancelled bill and a bill that is unpaid again keep their number, and a bill's content never changes. A restore starts a new series (D-131).
 31. A bill has the tax lines of the restaurant's tax type at the time it was made: none for composition and not registered (D-131).
-32. A diner's phone number at a table is stored only with agreement; a takeaway customer's name and number only for that order and its bill. They are deleted 30 days after the bill or the end of the order (cancelled, rejected, "Payment not found" or "Not collected") (D-132).
+32. A diner's phone number at a table is stored only with agreement; a takeaway customer's name and number only for that order and its bill. Except for a joined customer (item 47) they are deleted 30 days after the bill or the end of the order (cancelled, rejected, "Payment not found" or "Not collected") (D-132).
 33. A delivery order never has a bill number, an alert or a kitchen state (D-134).
 34. A feature that is off for a restaurant is refused by the server (D-138).
 35. A cancelled order line has a reason and is on no bill. Cancelled by staff, it also has their name, and the cancel setting allowed them at that moment (D-126), except when a home order is rejected or got no yes to a new time. A home order's lines can also be cancelled by the customer or by closing time (D-151).
@@ -398,6 +437,11 @@ Every other row of §6.1 and §6.2 stays (among them hide and show, photo rights
 41. An app's sales of a day come from its saved orders or from its typed total, never both; cancelled orders count in neither (D-154).
 42. The ids of a dish and of a price entry never change when it is edited, and are never given to another one (D-158).
 43. Printing never changes a bill or its number. Every print of a bill after the first says "Duplicate", and every print of a cancelled bill says "Cancelled" (D-159).
+44. A visit has at most one main phone, and it is connected (D-171).
+45. Undo paid, a refund, a discount, a corrected or cancelled bill and a coupon change have a name, a time and a reason, and were made by an Owner, a Manager or someone with Counter access at that moment (D-176). A coupon change by the system (used, expired, withdrawn with its spend) names its cause.
+46. The payments of a paid bill, with an advance counted on it, add up to its total, and refunds never exceed what was paid (D-174). A bill has at most one coupon, and a coupon is on at most one bill that is not cancelled (D-177).
+47. Saved spend, coupons and offers belong to one restaurant. A joined number is deleted when the customer asks or after 12 months without a visit (D-177, D-178). A number from takeaway from home or the counter never joins by that.
+48. No coupon or offer message goes to a number that did not join or has stopped, and no offer beyond the plan's monthly number (D-178, D-179).
 
 ## 8. Domain events
 The authoritative event catalogue is [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md) §4.

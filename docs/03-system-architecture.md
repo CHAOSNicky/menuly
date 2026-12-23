@@ -2,7 +2,7 @@
 
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision).
-**Built and planned:** approvals, review requests and translation approval are described as they are in the code today. D-115 to D-160 change them: who puts a menu live is in doc 02 §4.3, the model in doc 04, and each task updates this document with its code (doc 06 §1.1).
+**Built and planned:** approvals, review requests and translation approval are described as they are in the code today. D-115 to D-180 change them: who puts a menu live is in doc 02 §4.3, the model in doc 04, and each task updates this document with its code (doc 06 §1.1).
 
 ---
 
