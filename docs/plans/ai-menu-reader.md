@@ -2,12 +2,13 @@
 
 ## Now
 
-- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 to 8 are done.
-- **Next step:** Task 9 (add the dishes to the menu), once Roles and one Save are merged.
-- **Size:** 3.5 days, 24 to 27 December midday (3 days, plus half a day for the languages).
-- **Menus:** five pictures arrived on 2026-12-23 (two English, one each in Hindi, Kannada and Tamil), kept outside the repository and not sent to Sarvam. They are clean pictures that look computer-made, not photos of paper, and only one is in Kannada. The founder sent the same five again on 2026-12-23: one Kannada menu is enough (D-25).
-- **Waiting for:** the founder's check of Sarvam's terms (doc 12 §1.2a, X1), before a restaurant's real menu is sent; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
-- **Checks:** the checks of Tasks 1 to 8 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
+- **Done:** Tasks 1 to 8: the upload page and check screen, the reading and translating jobs, the journey, and the five test menus read with the real service.
+- **In progress:** Build phase. Task 9 (add the dishes to the menu) is open and not started. It waits for Roles and one Save on `main`, merged into this branch.
+- **Questions for the founder:** none.
+- **Waiting for:** the founder's check of Sarvam's terms (doc 12 §1.2a, X1) before a restaurant's real menu is sent; before the first deploy, the founder applies the bucket's CORS rule and stores `sarvam-key`; the founder's upload from a real iPhone, from the camera and from the photo library.
+- **Checks:** the checks of Tasks 1 to 8 passed (see Evidence). `make check`, Firefox and WebKit, and CI not run.
+- **Traps:** local journeys need the three `menuly.localhost` hosts in `/etc/hosts`, PostgreSQL started, and Mailpit or a stand-in answering on port 8025. Go tests need SeaweedFS running (`scripts/seaweedfs.sh run`). Read a check's result before committing: do not chain the commit after it with `;`.
+- **Next action:** once Roles and one Save is on `main`, merge it and start Task 9 on Sonnet 5.6, effort `high`, after the founder's go.
 
 ## Facts found (2026-12-23)
 
