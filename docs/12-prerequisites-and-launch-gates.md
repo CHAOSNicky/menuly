@@ -48,7 +48,7 @@ Dates and progress: [`STATUS.md`](STATUS.md), "Founder still has to do".
 | P2 | Infrastructure (D-95): production only; one EC2 `t4g.small` with Caddy, the API, the worker and PostgreSQL 17; one S3 bucket; SSM Parameter Store; OpenTofu and GitHub OIDC; below ₹4,000/month | Confirmed; V1 passed, V2–V7 not completed | First `tofu apply` (V1); pilot launch (all gates) |
 | P6 | Backups (D-27): hourly `pg_dump` to S3 (14 days), daily EBS snapshots (7), RPO ≤ 1 h, RTO ≤ 4 h | Confirmed | Restore drill (Testing and rehearsal) |
 | P12 | Error tracking (D-26): the application logs only | Confirmed | Monitoring |
-| P3 | Permission model (D-41, D-41a; from Roles and one Save on D-115 to D-117, D-126, D-143, D-144) | Confirmed | Roles and one Save |
+| P3 | Permission model (D-41, D-41a, D-115 to D-117, D-126, D-143, D-144) | Confirmed | Roles and one Save |
 | P4 | Platform Owner recovery (D-50): two Platform Owners (the second named by the founder), MFA, offline recovery codes, audited procedure | Confirmed | Login and roles |
 | P24 | Restaurant login by phone (D-135, D-136) and four languages everywhere (D-139) | Confirmed | Phone login; Four languages |
 | P13 | Slug rules (D-02) | Confirmed | Restaurants and teams |

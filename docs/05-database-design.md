@@ -172,6 +172,29 @@ CREATE TABLE platform_settings (                 -- single-row settings
 );
 -- The migration inserts the one row ('all_restaurants'). Roles and role_capabilities are not seeded by
 -- SQL: `menuly migrate up` syncs them from the code (authz.SystemRoles).
+
+-- Role switches (D-115). role_switches and role_switch_capabilities are platform data, synced from the code like roles.
+CREATE TABLE role_switches (
+  key        text PRIMARY KEY CHECK (char_length(key) BETWEEN 1 AND 60),
+  role_id    uuid NOT NULL REFERENCES roles(id),
+  default_on boolean NOT NULL
+);
+CREATE TABLE role_switch_capabilities (
+  switch_key text NOT NULL REFERENCES role_switches(key) ON DELETE CASCADE,
+  capability text NOT NULL,
+  PRIMARY KEY (switch_key, capability)
+);
+CREATE TABLE restaurant_role_switches (          -- a missing row means the default
+  restaurant_id uuid NOT NULL REFERENCES restaurants(id),
+  switch_key    text NOT NULL CHECK (char_length(switch_key) BETWEEN 1 AND 60),
+  is_on         boolean NOT NULL,
+  changed_by    uuid NOT NULL REFERENCES users(id),
+  changed_at    timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (restaurant_id, switch_key)
+);
+-- RLS: tenant_isolation, member_read (an active member reads the switches of their restaurant), migrator_all, readonly_read.
+-- The view member_capabilities (security_invoker) is each membership's role capabilities without those of its
+-- restaurant's turned-off switches. It is the only way to read a member's capabilities.
 ```
 
 Grants (`app_tenant`, the API): `SELECT, INSERT, UPDATE` on `users`, `sessions`, `auth_tokens`, `auth_failures`, `totp_factors`, `recovery_codes`; `DELETE` also on `recovery_codes`, `totp_factors`, `auth_failures`; `SELECT` on `roles`, `role_capabilities`, `platform_settings`; `SELECT, INSERT, UPDATE, DELETE` on `internal_role_assignments`. `app_platform` (worker, admin commands) has the same and `DELETE` on `sessions`, `auth_tokens` and `auth_failures` for the purge (§6). `app_readonly` has `SELECT` on every table of this section except `sessions`, `auth_tokens`, `totp_factors` and `recovery_codes`, and on `users` only through a column-level grant of every column except `password_hash` (a read of `password_hash`, or `SELECT *` on `users`, fails with permission denied). The policies on these tables' readers are in §2.
@@ -188,7 +211,9 @@ CREATE TABLE restaurants (
   status          text NOT NULL DEFAULT 'onboarding'
                   CHECK (status IN ('onboarding','active','paused','churned')),   -- paused: neutral page via QR, data kept (D-04); churned: manual, Menuly Admin (D-31)
   timezone        text NOT NULL DEFAULT 'Asia/Kolkata',
-  enabled_locales text[] NOT NULL DEFAULT ARRAY['en'],   -- languages offered on the public menu; kn/hi/ta enabled per restaurant (D-53); a language shows only approved translations (D-51)
+  enabled_locales text[] NOT NULL DEFAULT ARRAY['en'],   -- the languages the menu shows: English always, kn/hi/ta as picked (D-53, D-120); only approved translations are shown
+  onboarding_approved_at timestamptz,            -- set by the onboarding approval (D-143); with _by, both or neither
+  onboarding_approved_by uuid REFERENCES users(id),
   unavailable_default text NOT NULL DEFAULT 'show_as_unavailable'
                   CHECK (unavailable_default IN ('hide','show_as_unavailable')),
   tax_display     text NOT NULL DEFAULT 'not_specified'
@@ -216,11 +241,12 @@ CREATE TABLE restaurants (
 -- Tenant root: RLS policy uses id = app_current_restaurant(). A trigger rejects changing first_published_at once set.
 -- The built table holds id, slug, display_name, kind, status, created_at, updated_at and version, plus
 -- dashboard_access, dashboard_access_reason, churned_at, churn_reason, assigned_to and created_by and the
--- three table checks above, plus unavailable_default and tax_display (T7); each other column is added by an
--- expand migration in the step that first uses it.
+-- three table checks above, plus unavailable_default, tax_display, enabled_locales and the two onboarding
+-- columns; each other column is added by an expand migration in the step that first uses it.
 -- Policies for app_tenant: tenant_isolation (id = app_current_restaurant()), member_read and internal_read (§2).
 -- Grants for app_tenant: SELECT; INSERT on (id, slug, display_name, kind, assigned_to, created_by); UPDATE on
--- (slug, kind, assigned_to, updated_at, version, unavailable_default, tax_display). Never status or dashboard_access: the trial and billing steps
+-- (slug, kind, assigned_to, updated_at, version, unavailable_default, tax_display, enabled_locales,
+-- onboarding_approved_at, onboarding_approved_by). Never status or dashboard_access: the trial and billing steps
 -- change those; display_name goes live by the menu rules (D-116, D-143, D-144); its task adds the grant.
 -- Trigger restaurants_slug_rules (BEFORE INSERT or UPDATE OF slug) rejects a slug in reserved_slugs
 -- ('slug_reserved') and a slug that is in restaurant_slug_history or held by another restaurant ('slug_taken').
@@ -437,6 +463,10 @@ CREATE TABLE menu_item_revisions (               -- governed content (D-10)
   editors          uuid[] NOT NULL DEFAULT '{}',  -- every user who saved the revision, once each: an approval on behalf of the restaurant is refused for an editor (D-101)
   version          int NOT NULL DEFAULT 1,        -- optimistic concurrency of a draft save (FR-4.12)
   submitted_at     timestamptz,
+  dietary_confirmed_by  uuid REFERENCES users(id),   -- the Owner or Manager who confirmed diet and allergens (D-117)
+  dietary_confirmed_at  timestamptz,
+  dietary_confirmed_via text CHECK (dietary_confirmed_via IN ('app','phone','whatsapp')),
+  dietary_recorded_by   uuid REFERENCES users(id),   -- the team member; set exactly when via is not app, never the confirmer
   review_comment   text CHECK (char_length(review_comment) <= 1000),   -- the changes-requested comment; not content, the immutability trigger ignores it
   created_at       timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id),
@@ -514,7 +544,7 @@ CREATE TABLE featured_section_items (
 English is canonical (D-17) and `en` is never a translation locale. `restaurants.enabled_locales` holds the languages the menu shows, and every change is audited (`restaurant.languages_changed`, D-120). Until onboarding ends the team translates its English draft, else the approved English, into those languages; afterwards translations are of approved English only (D-111, D-161). One table holds the three subject types, since their states, checks and approvals are the same. A translation becomes `outdated` when its own English text changes; only `approved` translations of the current English can be published, otherwise English is shown (D-18). Until AI translation drafts exist, `origin = 'human'`.
 
 ```sql
-CREATE TABLE restaurant_language_approvers (     -- who approves each language for a restaurant (D-64, D-51)
+CREATE TABLE restaurant_language_approvers (     -- no longer written; kept for history (D-120)
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
   locale        text NOT NULL CHECK (locale IN ('kn','hi','ta')),
   approver_kind text NOT NULL CHECK (approver_kind IN ('restaurant','menuly_team')),   -- restaurant = Owner or Manager (D-41, D-51)
@@ -583,6 +613,7 @@ CREATE TABLE review_requests (
   first_viewed_at timestamptz,
   closed_at     timestamptz,
   version       int NOT NULL DEFAULT 1,          -- optimistic concurrency (FR-4.12)
+  kind          text NOT NULL DEFAULT 'items' CHECK (kind IN ('items','onboarding')),  -- onboarding: the whole menu (D-143), one open per restaurant
   locale        text CHECK (locale IN ('kn','hi','ta')),  -- a request of one language holds its translations (D-113); NULL: item revisions
   target_count            int NOT NULL DEFAULT 0 CHECK (target_count >= 0),     -- the counts are kept in the
   pending_count           int NOT NULL DEFAULT 0 CHECK (pending_count >= 0),    -- transaction that changes the targets,
@@ -594,7 +625,9 @@ CREATE TABLE review_requests (
 );
 CREATE INDEX ON review_requests (assigned_to, state);
 
--- One row per approval decision (D-11, D-12, D-64, D-108 to D-110). From Roles and one Save on: §3.13.
+-- One row per approval decision (D-11, D-12, D-64, D-108 to D-110, D-143, D-144). An Owner's or Manager's Save and
+-- onboarding approval are restaurant_approver rows; the team's Save after onboarding is menuly_on_request and names
+-- its change request. The other capacities, the evidence columns and their channels are for old rows only.
 CREATE TABLE approvals (
   id                    uuid PRIMARY KEY,
   restaurant_id         uuid NOT NULL REFERENCES restaurants(id),
@@ -603,7 +636,8 @@ CREATE TABLE approvals (
   target_content_sha256 bytea NOT NULL CHECK (octet_length(target_content_sha256) = 32),   -- the exact approved version
   approver_user_id      uuid NOT NULL REFERENCES users(id),   -- the Owner or Manager; the internal approver on behalf or for an own edit
   approver_capacity     text NOT NULL CHECK (approver_capacity IN
-                        ('restaurant_approver','menuly_language_approver','menuly_on_behalf','platform_owner_own_edit')),
+                        ('restaurant_approver','menuly_language_approver','menuly_on_behalf','platform_owner_own_edit','menuly_on_request')),
+  change_request_id     uuid,                    -- set exactly when the capacity is menuly_on_request (change_requests below)
   approved_at           timestamptz NOT NULL,    -- external: the time the approver agreed (evidence_agreed_at); otherwise the recording time
   channel               text NOT NULL CHECK (channel IN
                         ('in_app_save_and_approve','in_app_review','external_recorded','internal_on_behalf')),
@@ -626,7 +660,8 @@ CREATE TABLE approvals (
     (approver_capacity = 'restaurant_approver' AND channel IN ('in_app_save_and_approve','in_app_review','external_recorded'))
     OR (approver_capacity = 'menuly_on_behalf' AND channel = 'internal_on_behalf')
     OR (approver_capacity = 'platform_owner_own_edit' AND channel = 'in_app_save_and_approve')
-    OR (approver_capacity = 'menuly_language_approver' AND channel = 'in_app_review')),
+    OR (approver_capacity = 'menuly_language_approver' AND channel = 'in_app_review')
+    OR (approver_capacity = 'menuly_on_request' AND channel = 'in_app_save_and_approve')),
   -- evidence is set exactly when the channel is external_recorded or internal_on_behalf; a Platform Owner's own edit may carry it (D-109)
   CONSTRAINT approvals_evidence_by_channel CHECK (
     CASE WHEN channel IN ('external_recorded','internal_on_behalf') THEN evidence_method IS NOT NULL
@@ -663,6 +698,39 @@ CREATE INDEX ON review_targets (restaurant_id, target_type, target_id) WHERE dec
 -- in_app_review and internal_on_behalf; external_recorded is refused for it.
 -- Service rule: a revision is a pending target of at most one review request in state sent_to_owner.
 -- Approvals are append-only (no UPDATE or DELETE grant).
+
+CREATE TABLE change_requests (                   -- D-144: proof that the restaurant asked; insert only
+  id            uuid PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES restaurants(id),
+  asked_by      text NOT NULL CHECK (char_length(asked_by) BETWEEN 1 AND 100),   -- never in a log or an event
+  asked_via     text NOT NULL CHECK (asked_via IN ('phone','whatsapp','email','in_person')),
+  asked_at      timestamptz NOT NULL,
+  note          text CHECK (char_length(note) BETWEEN 1 AND 2000),               -- never in a log or an event
+  screenshot_asset_id uuid,                      -- private; its foreign key and upload come with Photos
+  recorded_by   uuid NOT NULL REFERENCES users(id),
+  recorded_at   timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (restaurant_id, id),
+  CHECK (note IS NOT NULL OR screenshot_asset_id IS NOT NULL)
+);
+CREATE TABLE team_changes (                      -- what the Owner is told: every change by the team after onboarding
+  id                uuid PRIMARY KEY,
+  restaurant_id     uuid NOT NULL REFERENCES restaurants(id),
+  change_request_id uuid,                        -- NULL for a change that needs none (a hide)
+  event_id          uuid NOT NULL,               -- the audit event of the change
+  kind              text NOT NULL CHECK (kind IN
+                    ('text','price','availability','structure','visibility','settings','translation','languages','dietary')),
+  subject_type      text NOT NULL,
+  subject_id        uuid NOT NULL,
+  detail            jsonb NOT NULL DEFAULT '{}', -- old and new value where short: a price in paise
+  made_by           uuid NOT NULL REFERENCES users(id),
+  made_at           timestamptz NOT NULL,
+  emailed_at        timestamptz,                 -- NULL until the Owner was emailed; the worker sets it
+  UNIQUE (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, change_request_id) REFERENCES change_requests (restaurant_id, id)
+);
+-- Both: RLS with tenant_isolation, migrator_all and readonly_read; app_tenant has SELECT and INSERT, app_platform
+-- SELECT and UPDATE of team_changes.emailed_at. The service rule (D-144): a change by the team after onboarding names
+-- a request recorded by that person in the last 24 hours, in the same transaction; hiding needs none.
 ```
 
 **Built tables (T8).** `review_requests`, `review_targets` and `approvals`, as above, with RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`); `review_requests` also has `internal_read` (§2), the other two none. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on `review_requests` and `review_targets` (and `DELETE` on `review_targets`, which a trigger refuses unless the request is a draft: the team edits the targets of a draft request), and `SELECT` and `INSERT` on `approvals`. A second trigger keeps a target as evidence: its request, type and target never change; while the request is a draft only its hash changes (the send freezes it); once the request is sent a pending target is decided once, and a decided target, or any target of a closed or cancelled request, never changes; `app_readonly` has `SELECT` on all three; `app_public` has nothing. `evidence_asset_id` (the optional screenshot of D-108) arrives with T9. The trigger `translations_reopen_on_cancel` returns the waiting translations of a cancelled request of one language to `checked`, whoever cancels it.
@@ -1088,11 +1156,6 @@ A starting point for each task's plan, not final DDL. Every table below has `res
 
 | Table | Change | Task |
 |---|---|---|
-| `approvals` | An Owner's or Manager's Save, Publish and onboarding approval stay `restaurant_approver` rows. New capacity `menuly_on_request` for the team's saves after onboarding, with `change_request_id` required. The other capacities, the evidence columns and their channels stay for old rows and are no longer written | Roles and one Save |
-| `menu_item_revisions` | `dietary_confirmed_by` (the Owner or Manager), `dietary_confirmed_at`, `dietary_confirmed_via` (`app`, `phone`, `whatsapp`), `dietary_recorded_by` (the team member; required unless `via = app`, and never the confirmer) (D-117) | Roles and one Save |
-| `review_requests`, `review_targets` | Used only for the onboarding approval of the whole menu (D-143) | Roles and one Save |
-| `restaurant_language_approvers` | No longer written; kept for history | Roles and one Save |
-| `restaurants` | `enabled_locales` (D-120) | Roles and one Save |
 | `users` | `ui_locale` accepts `hi` and `ta` | Four languages |
 | `users` | `email` becomes optional for `kind = 'restaurant'`; `login_phone` unique, `+91` and ten digits, with `login_phone_verified_at`; at least one of the two is set | Phone login |
 | `auth_tokens` | An invitation can name a phone number instead of an email | Phone login |
@@ -1100,28 +1163,9 @@ A starting point for each task's plan, not final DDL. Every table below has `res
 | `audit_logs` | `actor_kind` accepts `customer`, without any detail of the person | Tables and ordering |
 | `plans`, `subscriptions` | Several plans; the price at subscription stays in `price_paise_snapshot` | Subscription plans |
 
-**Roles, reports, import**
+**Reports and import**
 
 ```sql
-CREATE TABLE restaurant_role_switches (          -- D-115; a missing row means the default in code
-  restaurant_id uuid NOT NULL REFERENCES restaurants(id),
-  switch_key    text NOT NULL,                   -- one of the seven of D-115, validated against the code registry
-  is_on         boolean NOT NULL,
-  changed_by    uuid NOT NULL REFERENCES users(id),
-  changed_at    timestamptz NOT NULL DEFAULT now(),
-  PRIMARY KEY (restaurant_id, switch_key)
-);
-CREATE TABLE change_requests (                   -- D-144: proof that the restaurant asked; insert only
-  asked_by      text NOT NULL,                   -- who asked, as the team knows them; never in a log or event
-  asked_via     text NOT NULL CHECK (asked_via IN ('phone','whatsapp','email','in_person')),
-  asked_at      timestamptz NOT NULL,
-  note          text CHECK (char_length(note) <= 2000),
-  screenshot_asset_id uuid,                      -- private, like photo originals; never public
-  recorded_by   uuid NOT NULL REFERENCES users(id),
-  CHECK (note IS NOT NULL OR screenshot_asset_id IS NOT NULL)
-);
--- Every change by the team after onboarding, prices and availability included, names a change request in the
--- same transaction (service rule); hiding an item and pausing a menu do not. The Owner's notices read team_changes and this table (who asked).
 CREATE TABLE owner_report_settings (             -- D-118
   restaurant_id uuid PRIMARY KEY REFERENCES restaurants(id),
   frequency     text NOT NULL DEFAULT 'daily' CHECK (frequency IN ('daily','weekly')),

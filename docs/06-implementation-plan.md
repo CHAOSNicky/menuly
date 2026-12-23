@@ -166,6 +166,12 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 
 **Other documents.** Docs 03, 09 and 10 describe the design before D-115 to D-160. Where they differ, the register wins; each task updates its part of them in the same commit as its code. The names in doc 05 §3.13 are a starting point for each task's plan.
 
+**Left by Roles and one Save** for later tasks:
+
+- **Publishing:** an approval or a Save makes the public snapshot; onboarding ends at the first publication instead of at the onboarding approval; the public menu shows only the languages in `enabled_locales` and reads diet and allergen details only through `content.PublicDietary`.
+- **Photos:** the screenshot of a change request (its upload and foreign key).
+- **Four languages:** remove the retired capabilities and the email templates that are no longer sent.
+
 ### 1.2 The UPI test page **[C]**
 
 Built in Roles and one Save, removed in Bills and payments.

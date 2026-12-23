@@ -2,7 +2,7 @@
 
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision).
-**Built and planned:** approvals, review requests and translation approval are described as they are in the code today. D-115 to D-160 change them: who puts a menu live is in doc 02 §4.3, the model in doc 04, and each task updates this document with its code (doc 06 §1.1).
+**Built and planned:** one Save, the onboarding approval, changes on request and role switches are built. Publishing, the public menu and the phase 2 features are described as designed; each task updates this document with its code (doc 06 §1.1).
 
 ---
 
@@ -101,7 +101,8 @@ services/api/
 │   ├── identity/              # users, sessions, passwords, invitations, TOTP, recovery codes
 │   ├── tenancy/               # restaurants, memberships, internal access, slugs
 │   ├── catalog/               # menus, categories, items, price entries, fast-update fields
-│   ├── content/               # revisions, review requests, approvals (incl. external)
+│   ├── content/               # revisions, the onboarding approval and other review requests, approvals, diet and allergen confirmation
+│   ├── teamchange/            # may the team save now (the gate), change requests, the changes told to the Owner (D-143, D-144)
 │   ├── branding/              # branding revisions, templates, font catalog
 │   ├── media/                 # assets, upload validation, derivatives, storage
 │   ├── photography/           # jobs, photo tasks, photo versions
@@ -113,7 +114,7 @@ services/api/
 │   ├── audit/                 # event registry, audit writer
 │   ├── opsjobs/               # probes, reconciliation, traffic rollup, reports
 │   ├── importer/              # (later) AI extraction
-│   ├── translation/           # language approvers, translations and their approval, outdated marking, publishable (current) translations, vocabulary labels (thin release, D-53)
+│   ├── translation/           # the menu's languages, translations and their approval, outdated marking, publishable (current) translations, vocabulary labels (thin release, D-53)
 │   └── analytics/             # (later) customer-side analytics
 └── (tests)                    # integration, isolation and permission tests live in each package, on internal/platform/dbtest
 ```
@@ -147,8 +148,8 @@ request
 ```
 
 ### 6.1 Capability-based authorization **[C]** D-07, D-08
-- Capabilities are constants in a code registry (`catalog.price.update`, `catalog.availability.update`, `content.draft.edit`, `content.approve`, `content.external_approval.record`, `branding.draft.edit`, `photography.version.upload`, `publishing.publish`, `publishing.rollback`, `members.manage`, …).
-- Roles are rows in `roles` with `role_capabilities`; the predefined Owner/Manager/Staff and internal roles are seeded data. Handlers check capabilities, never role names. Custom roles later = new rows, no code change.
+- Capabilities are constants in a code registry (`catalog.price.update`, `catalog.availability.update`, `content.draft.edit`, `content.approve`, `translation.languages.select`, `branding.draft.edit`, `photography.version.upload`, `publishing.publish`, `publishing.rollback`, `members.manage`, …).
+- Roles are rows in `roles` with `role_capabilities`; the predefined Owner/Manager/Staff and internal roles are seeded data. Handlers check capabilities, never role names. Custom roles later = new rows, no code change. A restaurant's role switches (D-115) take capabilities away from its Managers or Staff; a member's capabilities are read only through the view `member_capabilities`, which applies them, so a turned-off switch holds from the next request.
 - Internal access policy is a platform setting (`all_restaurants` now). The `assigned_restaurants` mode uses `internal_restaurant_assignments`, enforced in the same middleware for every endpoint.
 - Capability sets per role: **[C]** D-41 (Owner and Manager hold the same full restaurant access; Staff update availability and prices) and D-41a (four internal roles: Platform Owner, Menuly Admin, Photographer, Support); see `04-domain-model.md` §6.
 
@@ -167,7 +168,8 @@ DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: colum
 ## 7. Approval, publishing and fast updates **[C]** D-62, D-63, D-116, D-143, D-144
 
 ### 7.1 Concepts
-- **Approved revision** (the code today; from Roles and one Save on: doc 04 §5.1)**:** governed content the Owner or a Manager (or the Menuly team: for languages it approves, and on the restaurant's behalf with evidence, D-101) has approved; a Platform Owner's own edit is approved by the Platform Owner in the same save, with no separate approval, and carries evidence of the restaurant's agreement only when it sets or changes dietary or allergen data (D-101, D-109). In the code today approval does not change the public menu, because Publishing is not built.
+- **Approved revision** (doc 04 §5.1)**:** governed content that an Owner or Manager saved or approved, or that the team saved on the restaurant's request (D-116, D-143, D-144). Approval does not change the public menu, because Publishing is not built.
+- **The team's changes** pass one gate, checked in the transaction of the change: free while the restaurant is in onboarding, refused while its approval waits, and after onboarding allowed only with a recorded change request, which the Owner is told about. Hiding needs none (D-144).
 - **Published baseline** (`publications`): created by the first publication (an Owner's or Manager's Publish or onboarding approval), by a published menu upload, and by each Save on a live menu; the team's Save after onboarding needs a change request (D-116, D-143, D-144). It freezes, for every item, which approved revision, photo version and branding revision are published, plus basic fields (D-44). It is internal (never served directly) and immutable.
 - **Public snapshot** (`public_snapshots`): the JSON document customers receive. Always rendered from exactly one baseline plus the current fast-update fields. Immutable and versioned. `restaurants.current_public_snapshot_id` points to the live one.
 

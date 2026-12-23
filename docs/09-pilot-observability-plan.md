@@ -4,7 +4,7 @@
 **Applies to:** the thin pilot release defined in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) §1.
 **Scope guard:** no product features are added. Everything here is either instrumentation inside workflows that already exist in the thin release, AWS configuration, internal scripts and jobs, or team process (Google Sheets, GitHub Issues).
 **Legal note:** Section 9 summarises Indian requirements. It is not legal advice. There is no counsel review for the 5–10 restaurant pilot (D-96); counsel confirms it before Menuly scales. The laws apply regardless of size.
-**Built and planned:** §4.6, the feeds in §4.7 and the review columns of §6 describe the events in the code today. Roles and one Save adds the events of the onboarding approval, the change request (never who asked or the note), the notice to the Owner and the diet confirmation, and updates this document (D-116, D-117, D-143, D-144).
+**Built and planned:** §4.4 to §4.6 and §4.9 describe the events the code records. A row or value marked "old rows only" is no longer recorded; its stored rows stay readable. The events of §4.7, §4.8 and §4.10 arrive with their tasks.
 
 ---
 
@@ -154,19 +154,20 @@ Offline onboarding milestones (first contact, menu source received, missing info
 
 ### 4.6 Owner or Manager review and approval
 
-An approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. A translation's approval is recorded the same way, with `target_type` `item_translation` or `text_translation`; `menuly_language_approver` is in old rows only. The screenshot (`evidence_asset_id`) is null until T9, and the note is never in the event.
+Old rows only: an approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. A translation's approval is recorded the same way, with `target_type` `item_translation` or `text_translation`; `menuly_language_approver` is in old rows only. The screenshot (`evidence_asset_id`) is null until T9, and the note is never in the event.
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
+| `change_request.recorded` | A | `asked_via` (`phone`, `whatsapp`, `email`, `in_person`), `has_screenshot`; never who asked or the note | changes on request |
 | `onboarding.sent` | A | `revision_count`, `translation_count`, `unchecked_translation_count` (open translations in a picked language that were left out) | RV-3 start |
 | `onboarding.approved` | A | `revision_count`, `translation_count`, `dietary_confirmed_count`, `seconds_since_sent` | RV-1, RV-3 |
 | `onboarding.changes_requested` | A | `revision_count`, `translation_count` (those sent back), `seconds_since_sent`; never the comments | RV-3, ME-4 |
-| `review_request.created` | A | `target_count`, `target_types{}` (requests of translations and of the previous release) | RV-3 |
-| `review_request.sent` | A | `target_count`, `notify_channel` (`email`) | RV-3 start |
+| `review_request.created` (old rows only) | A | `target_count`, `target_types{}` | RV-3 |
+| `review_request.sent` (old rows only) | A | `target_count`, `notify_channel` (`email`) | RV-3 start |
 | `review_request.viewed` | A | `first_view` (bool; recorded on the first open by a restaurant user only, so always true), `seconds_since_sent` | RV-3 breakdown (sent → seen → decided) |
 | `review_request.assignee_changed` | A | `from`, `to` (user IDs, null for none) | D-40 |
 | `review.changes_requested` | A | `review_request_id`, `target_type` (`item_revision`, `item_translation`, `text_translation`), `target_id`, `seconds_since_sent` (`review_request_id` and `seconds_since_sent` are null outside a review request; a batch decision of a request records one per target), `on_behalf`, `evidence_method` and `agreed_by_user_id` (null unless decided on the restaurant's behalf) | RV-3, ME-4, PH-6 |
-| `approval.recorded` | A | `target_type`, `target_id`, `target_content_sha256`, `approver_user_id`, `approver_capacity`, `channel` (`in_app_save_and_approve`, `in_app_review`, `external_recorded`, `internal_on_behalf`), `approved_at`, `recorded_by_user_id`, `evidence_asset_id`, `approval_id`, `evidence_method`, `agreed_by_user_id` (null without evidence), `review_request_id`, `seconds_since_sent` (null outside a review request), `change_request_id` (the restaurant's recorded request of a `menuly_on_request` approval, otherwise null) | RV-1, RV-3, RV-5, RV-8 |
+| `approval.recorded` | A | `target_type`, `target_id`, `target_content_sha256`, `approver_user_id`, `approver_capacity`, `channel` (`in_app_save_and_approve`, `in_app_review`; old rows only: `external_recorded`, `internal_on_behalf`), `approved_at`, `recorded_by_user_id`, `evidence_asset_id`, `approval_id`, `evidence_method`, `agreed_by_user_id` (null without evidence), `review_request_id`, `seconds_since_sent` (null outside a review request), `change_request_id` (the restaurant's recorded request of a `menuly_on_request` approval, otherwise null) | RV-1, RV-3, RV-5, RV-8 |
 | `item.dietary_confirmed` | A | `revision_id`, `via` (`app`, `phone`, `whatsapp`), `confirmed_by`, `recorded_by` (the team member who wrote it down, null in the app); never the details | RV-1, ME-4 |
 | `review_request.closed` | A | `state` (`completed`, `partially_completed`, or `cancelled` when the team cancels a draft or sent request), `approved_count`, `changes_requested_count`, `pending_count`, `archived_count` (targets set aside: the subject was archived, or its English changed), `duration_s` (from the send; null for a request cancelled before it was sent) | RV-3, RV-4 |
 

@@ -2,7 +2,7 @@
 
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision).
-**Built and planned:** this document describes the model of D-115 to D-160. The code has the earlier approval flow until Roles and one Save is built; §6.1 and §6.2 are the permissions of what is built, and §6.3 holds those of the tasks still to come.
+**Built and planned:** this document describes the model of D-115 to D-160. §6.1 and §6.2 are the permissions of what is built, and §6.3 holds those of the tasks still to come.
 
 ---
 
@@ -14,7 +14,7 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 | authz | Capability (code registry), Role, RoleCapability, RestaurantRoleSwitch (D-115), InternalAccessPolicy, InternalRestaurantAssignment |
 | tenancy | Restaurant, RestaurantProfile, Membership, InternalRoleAssignment, SlugHistory (old slugs redirect, never reused) |
 | catalog | Menu, Category, Item (structure + fast-update fields), ItemPriceEntry, FeaturedSection (later) |
-| content | ItemRevision, ReviewRequest, ReviewTarget and Approval (from Roles and one Save on only for the onboarding approval, D-143), ChangeRequest (proof of a change on request, D-144), DietaryConfirmation |
+| content | ItemRevision, ReviewRequest, ReviewTarget and Approval (from Roles and one Save on only for the onboarding approval, D-143), ChangeRequest (proof of a change on request, D-144), TeamChange (a change the Owner is told about), DietaryConfirmation |
 | branding | BrandingRevision, MenuTemplate |
 | media | MediaAsset, MediaRendition |
 | photography | PhotographyJob, PhotoTask, PhotoVersion, PhotoServiceRecord |
@@ -157,7 +157,7 @@ There is no `published` state: a revision is published when the current baseline
 Same states and rules as 5.1, without the dietary confirmation.
 
 ### 5.3 Onboarding approval and changes on request
-- **Onboarding approval (D-143):** `draft → sent → approved | changes_requested → sent` for the whole menu. The approval by an Owner or Manager is the first publication, in one step. No other approval is asked from the restaurant. Requests that are open when Roles and one Save is released stay open for a restaurant in onboarding.
+- **Onboarding approval (D-143):** `draft → sent → approved | changes_requested → sent` for the whole menu. The approval by an Owner or Manager is the first publication, in one step; until Publishing is built it ends onboarding and makes the versions approved. No other approval is asked from the restaurant. A sent request of single versions or translations stays open and can still be decided.
 - **Change request (D-144):** recorded once and never edited: who asked, how, when, and a screenshot or call note. One request can cover several changes **[C]**. The changes made under it are told to the Owner after the save.
 - **Hide and pause** by the team need no change request (D-144) and are told to the Owner **[C]**.
 
@@ -225,7 +225,7 @@ Same states and rules as 5.1, without the dietary confirmation.
 
 §6.1 and §6.2 are the permissions of what is built, and a test compares their tables with the code, so they change together with it. §6.3 holds the rows of tasks not built yet; the test does not read it.
 
-Capabilities are checked individually; the tables show the predefined sets. An Owner and a Manager have the same restaurant access except the role switches, which the Owner alone changes (D-41, D-115); **Staff change availability (and the unavailable display rule) and prices**, and cannot edit, approve or publish the menu; Menuly publishes only what the Owner or a Manager approved or asked for, with proof (D-116, D-143, D-144). Confirmed by D-41a: four internal roles with narrow scopes for Photographer and Support. Cells marked **[R]** are technical recommendations inside that model.
+Capabilities are checked individually; the tables show the predefined sets, with every role switch on. An Owner and a Manager have the same restaurant access except the role switches, which the Owner alone changes (D-41, D-115); **Staff change availability (and the unavailable display rule) and prices**, and cannot edit, approve or publish the menu; Menuly publishes only what the Owner or a Manager approved or asked for, with proof (D-116, D-143, D-144). Confirmed by D-41a: four internal roles with narrow scopes for Photographer and Support. Cells marked **[R]** are technical recommendations inside that model.
 
 ### 6.1 Internal roles **[C]** D-41a, D-50
 

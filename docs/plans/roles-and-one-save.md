@@ -3,13 +3,13 @@
 ## Now
 
 - **Done:** the plan is approved; rounds A (Tasks 1 to 4), B (Tasks 5 to 7), C (Tasks 8 and 9) and D (Tasks 10 to 12) are built, committed and pushed. Their checks passed.
-- **In progress:** Build phase, round E. Task 13 (UPI test page) is done; Task 14 and the end checks are next.
+- **In progress:** Build phase, round E. Tasks 13 and 14 are done; the end checks are running.
 - **Questions for the founder:** none.
 - **Not checked yet:** the new screens have not been seen in a running app: axe at 360 px and desktop, the 300-dish approval page and the Playwright journeys are Task 14's.
 - **Traps:** the restaurant row is locked first (`teamchange.Gate`), before review requests and items; `member_capabilities` is the only way to read a member's capabilities; a retired capability stays stored for one release; a team handler sets `Actor.Notify`, or the Owner gets no email.
 - **Traps in tests:** the fixture's `Admin` database connection is one connection, never used from two goroutines; only `make go-test` checks for races.
 - **Database tests here:** no Docker daemon; start the local cluster (`pg_ctlcluster 16 main start`), give `postgres` a throwaway password and set `MENULY_TEST_DATABASE_URL`.
-- **Next action:** Task 14 on the effort of its Model line.
+- **Next action:** the build-phase end checks.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax.
 
@@ -347,10 +347,10 @@ The release script already copies `static/site` into the package, so no workflow
 **Model:** Sonnet 5.6, `medium`.
 **Files:** `e2e/journeys/`, docs 02, 03 §7, 04 §5 and §7, 05 §3, 09 §4, 12; `cmd/menuly/seed.go`.
 
-- [ ] Journeys, each with axe at 360 px: `one-save` (Owner changes a dish and presses Save; the Manager sees it); `onboarding-approval` (the team sends, the Owner opens the emailed link signed out, asks for a change, the team sends again, the Owner ticks details and approves; the team is refused without a request, saves with one, and the Owner reads the notice and the email); `role-switches` (the Owner turns prices off, Staff loses it); `translations` rewritten to one approval. The journeys for on-behalf and external approval go with their feature; their other checks move to the new ones.
-- [ ] The `onboarding-approval` journey also covers what the two removed item-request journeys checked: the emailed link survives signing in, one email each to the Owner and the Manager and none to Staff, and the admin queue shows the request.
-- [ ] Documents describe what is built: remove "the code today" passages, §3.13 rows that are now real move to their sections, `team_changes` and the view are added, doc 09 lists the new events and marks the retired ones as "old rows only". Doc 06: what Publishing (the end of onboarding, `enabled_locales`, `PublicDietary`), Photos (the screenshot's foreign key and upload) and Four languages (retired capabilities, old email templates) take over.
-- [ ] Quick checks.
+- [x] Journeys, each with axe at 360 px: `one-save` (Owner changes a dish and presses Save; the Manager sees it); `onboarding-approval` (the team sends, the Owner opens the emailed link signed out, asks for a change, the team sends again, the Owner ticks details and approves; the team is refused without a request, saves with one, and the Owner reads the notice and the email); `role-switches` (the Owner turns prices off, Staff loses it); `translations` rewritten to one approval. The journeys for on-behalf and external approval go with their feature; their other checks move to the new ones.
+- [x] The `onboarding-approval` journey also covers what the two removed item-request journeys checked: the emailed link survives signing in, one email each to the Owner and the Manager and none to Staff, and the admin queue shows the request.
+- [x] Documents describe what is built: remove "the code today" passages, §3.13 rows that are now real move to their sections, `team_changes` and the view are added, doc 09 lists the new events and marks the retired ones as "old rows only". Doc 06: what Publishing (the end of onboarding, `enabled_locales`, `PublicDietary`), Photos (the screenshot's foreign key and upload) and Four languages (retired capabilities, old email templates) take over.
+- [x] Quick checks.
 
 ### Build-phase end checks
 
@@ -384,3 +384,4 @@ The release script already copies `static/site` into the package, so no workflow
 - Calls made while building Task 12: the home page shows the three latest changes; the notices list is the restaurant app's own; languages are picked on the languages screen, for the team with the change request bar; the diet confirmation list is shared by both dashboards and lives in `menu-editor`.
 - Task 12: `pnpm check` passed (round D). axe and Playwright journeys: not run; the journeys are type-checked only.
 - Task 13: the unit tests, `pnpm format:check`, `lint`, `typecheck`, knip, `make infra-check` and `make secrets-scan` passed; `/upi-test` and `/upi-test/` open behind local Caddy, with no axe finding, sideways scroll, console message or request at 360 px (English, Tamil) and 1280 px. Not tried on a real phone. Calls made: the page has a language choice with English first; an empty name is left out of the link; `knip.jsonc` ignores the vendored encoder.
+- Task 14: `make e2e` passed, 46 of 46 (Chromium, 1280 px and 360 px; Firefox and WebKit are not installed here). Calls made: the journey reset learned the new tables and columns; the menu-entry journey starts in onboarding; the translations journey ends with the one approval; the email of the team's changes is made due at once by the journey; `seed.go` needed no change.
