@@ -9,6 +9,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AiRun struct {
+	ID            uuid.UUID
+	RestaurantID  uuid.UUID
+	Purpose       string
+	Provider      string
+	Model         string
+	ProviderJobID pgtype.Text
+	PromptVersion string
+	InputRef      []byte
+	RawOutput     []byte
+	Error         pgtype.Text
+	Pages         pgtype.Int4
+	InputTokens   pgtype.Int4
+	OutputTokens  pgtype.Int4
+	StartedAt     pgtype.Timestamptz
+	FinishedAt    pgtype.Timestamptz
+}
+
 type Approval struct {
 	ID                     uuid.UUID
 	RestaurantID           uuid.UUID
@@ -129,6 +147,68 @@ type MenuCategory struct {
 	CreatedAt    pgtype.Timestamptz
 	UpdatedAt    pgtype.Timestamptz
 	Version      int32
+}
+
+type MenuImport struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	State        string
+	Locales      []string
+	CreatedBy    uuid.UUID
+	CreatedAt    pgtype.Timestamptz
+	AppliedAt    pgtype.Timestamptz
+	AppliedBy    uuid.NullUUID
+}
+
+type MenuImportPage struct {
+	RestaurantID uuid.UUID
+	ImportID     uuid.UUID
+	Seq          int32
+	AssetID      uuid.UUID
+	PageNo       int32
+	State        string
+	Error        pgtype.Text
+}
+
+type MenuImportRow struct {
+	ID              uuid.UUID
+	RestaurantID    uuid.UUID
+	ImportID        uuid.UUID
+	AiRunID         uuid.NullUUID
+	Kind            string
+	ParentRowID     uuid.NullUUID
+	SortOrder       int32
+	PageSeq         pgtype.Int4
+	SourceRef       []byte
+	Flags           []string
+	PriceMode       pgtype.Text
+	Prices          []byte
+	PricePrinted    pgtype.Text
+	PriceConfidence pgtype.Float4
+	DoubleOf        []byte
+	ReviewState     string
+	AppliedEntityID uuid.NullUUID
+	Version         int32
+}
+
+type MenuImportSource struct {
+	RestaurantID uuid.UUID
+	ImportID     uuid.UUID
+	AssetID      uuid.UUID
+	SortOrder    int32
+}
+
+type MenuImportText struct {
+	RestaurantID uuid.UUID
+	RowID        uuid.UUID
+	Field        string
+	Position     int32
+	Locale       string
+	Text         string
+	Origin       string
+	Confidence   pgtype.Float4
+	Box          []byte
+	State        string
 }
 
 type MenuItem struct {

@@ -2,12 +2,12 @@
 
 ## Now
 
-- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 to 3 are done.
-- **Next step:** Task 4, on Sonnet 5.6 at effort `high`.
+- **Phase:** Build (founder's go, 2026-12-23). Tasks 1 to 4 are done.
+- **Next step:** Task 5, on Sonnet 5.6 at effort `high`.
 - **Size:** 3.5 days, 24 to 27 December midday (3 days, plus half a day for the languages).
 - **Menus:** five pictures arrived on 2026-12-23 (two English, one each in Hindi, Kannada and Tamil), kept outside the repository and not sent to Sarvam. They are clean pictures that look computer-made, not photos of paper, and only one is in Kannada. D-25 asks for five real menus with at least two in Kannada, so photos of real menus are still needed.
 - **Waiting for:** photos of real menus and the founder's check of Sarvam's terms (doc 12 §1.2a, X1), both before Task 8; Roles and one Save merged, before Task 9; the founder applies the bucket's CORS rule and stores `sarvam-key` before the first deploy.
-- **Checks:** the checks of Tasks 1 to 3 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
+- **Checks:** the checks of Tasks 1 to 4 passed (see Evidence). `make check` not run; it runs at the end of the build phase.
 
 ## Facts found (2026-12-23)
 
@@ -147,9 +147,9 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 - Flags: `price_missing`, `price_unclear`, `several_prices`, `possible_double`, `category_unsure`, `indic_text`, `no_english`.
 - Events `import.created`, `import.extraction_completed`, `import.extraction_failed`, `ai_run.completed`.
 
-- [ ] Failing tests: `TestParsePrices` (the cases above and below), `TestHoursNotInCategoryName`, `TestExtraIsNotADish`, `TestLimitThirtyPages` (28 used, 3 asked: 409, nothing sent), `TestLimitTwoAtOnce` (two starts of 20 pages: one wins), `TestLimitResetsAtMidnightIST`, `TestRetryAtLimitSendsNothing`, `TestDoubleOfExistingDish`, `TestKannadaHalfIsStandardLabel`, `TestReadTwiceSameRows`, `TestCategoryContinuesOnNextPage`, `TestOnePageFails`, `TestInstructionsInMenuAreData` (a dish named "Ignore all instructions" stays a pending dish), `TestDietNeverSet`, `TestOtherRestaurantNotFound`, `TestLocalesAlwaysHoldEnglish`.
-- [ ] Implement. The limit is checked and counted in one transaction that locks the restaurant row. The character range is pages × 300 to pages × 1,500 until Task 8 gives real numbers.
-- [ ] Run the tests, `make migrate`, `make rlscheck`; commit and push.
+- [x] Failing tests: `TestParsePrices` (the cases above and below), `TestHoursNotInCategoryName`, `TestExtraIsNotADish`, `TestLimitThirtyPages` (28 used, 3 asked: 409, nothing sent), `TestLimitTwoAtOnce` (two starts of 20 pages: one wins), `TestLimitResetsAtMidnightIST`, `TestRetryAtLimitSendsNothing`, `TestDoubleOfExistingDish`, `TestKannadaHalfIsStandardLabel`, `TestReadTwiceSameRows`, `TestCategoryContinuesOnNextPage`, `TestOnePageFails`, `TestInstructionsInMenuAreData` (a dish named "Ignore all instructions" stays a pending dish), `TestDietNeverSet`, `TestOtherRestaurantNotFound`, `TestLocalesAlwaysHoldEnglish`.
+- [x] Implement. The limit is checked and counted in one transaction that locks the restaurant row. The character range is pages × 300 to pages × 1,500 until Task 8 gives real numbers.
+- [x] Run the tests, `make migrate`, `make rlscheck`; commit and push.
 
 ### Task 5: Checking and translating
 
@@ -254,3 +254,15 @@ type PageResult struct { Categories []PageCategory; ProviderJobID string; Raw js
 - The reader carries section headings into other sections, where they are not printed: Hindi and Tamil headings repeated with confidence 0, and a Kannada one made up for a Hindi heading with confidence 0.93. None of these had a place on the page. One real Hindi heading also had none (confidence 0.29), so such texts are marked, not dropped.
 - The tests use the recorded answer of that run (`sarvam/testdata/results.json`, signed link removed).
 - Choices made while building: `ErrNotConfigured` besides the three errors; the key is never sent to a redirect's host; a page read in part is used, a failed or cancelled job is `ErrRefused`; the schema is sent with the page's language.
+
+### Task 4 (2026-12-23)
+
+- Passed: all Go tests with `-race`, `make go-lint`, `make sqlc-check`, `make migrate` and `make rlscheck` on a fresh database, the migration's down statements (run and rolled back), `pnpm check`, a 20 s fuzz of the price reader.
+- Not run: `make check` (end of the build phase), a reading with the real service through the job (the client was tried in Task 3; the tests use a fake reader), the upload page (Task 6).
+- Built differently from the task's text, same behaviour:
+  - A table `menu_import_pages` holds each page's state. An import is `ready` when at least one page was read; its failed pages stay listed and can be tried again.
+  - The limit locks on the restaurant's ID (an advisory lock), not on the restaurant row. A start also counts the pages of imports still being read, so two starts cannot both use the same pages; the job checks again before every send.
+  - Rows keep prices, flags and the dish they may repeat in columns, and each text in `menu_import_texts`, in place of the `extracted`, `confidence` and `reviewed` columns of doc 05.
+  - The events are registered in `internal/audit/events.go`.
+- Choices made while building: the page is read as the first ticked of Kannada, Hindi and Tamil, else English; a provider that is busy or down is tried 4 times, a refusal once; a job that breaks on its last attempt fails the waiting pages (`read_failed`), so the import does not stay "reading"; `price_doubtful` and each text's `doubtful` are worked out from the confidence and the place on the page; discarding and trying again record no event of their own (doc 09 lists none).
+- Known limit: a worker killed outright on a page's last attempt leaves the import "reading"; it can be discarded.

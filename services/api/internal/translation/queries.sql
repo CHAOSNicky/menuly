@@ -224,3 +224,11 @@ FOR UPDATE;
 UPDATE vocab_labels
 SET label = @label, reviewed_by = @reviewed_by, reviewed_at = @now
 WHERE kind = @kind AND code = @code AND locale = @locale;
+
+-- name: DishTranslationNames :many
+SELECT i.id AS item_id, t.name
+FROM menu_items i
+JOIN translations t ON t.restaurant_id = i.restaurant_id AND t.item_id = i.id
+WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL AND t.name IS NOT NULL
+  AND t.state NOT IN ('superseded','discarded')
+ORDER BY i.sort_order, i.id;

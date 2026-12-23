@@ -788,7 +788,8 @@ CREATE TABLE menu_imports (
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
   state         text NOT NULL DEFAULT 'uploaded' CHECK (state IN
-                ('uploaded','extracting','extracted','in_review','applied','failed','discarded')),
+                ('uploaded','reading','ready','failed','applied','discarded')),   -- doc 04 §5.10
+  locales       text[] NOT NULL CHECK (locales <@ ARRAY['en','kn','hi','ta'] AND 'en' = ANY (locales)),
   created_by    uuid NOT NULL REFERENCES users(id),
   created_at    timestamptz NOT NULL DEFAULT now(),
   applied_at    timestamptz,
@@ -801,6 +802,18 @@ CREATE TABLE menu_import_sources (
   asset_id      uuid NOT NULL,
   sort_order    int NOT NULL,
   PRIMARY KEY (import_id, asset_id),
+  FOREIGN KEY (restaurant_id, import_id) REFERENCES menu_imports (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, asset_id) REFERENCES media_assets (restaurant_id, id)
+);
+CREATE TABLE menu_import_pages (                 -- one per page to read, so a failed page is sent again alone
+  restaurant_id uuid NOT NULL,
+  import_id     uuid NOT NULL,
+  seq           int NOT NULL,                    -- the page's place in the import
+  asset_id      uuid NOT NULL,
+  page_no       int NOT NULL,
+  state         text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','done','failed')),
+  error         text,
+  PRIMARY KEY (import_id, seq),
   FOREIGN KEY (restaurant_id, import_id) REFERENCES menu_imports (restaurant_id, id),
   FOREIGN KEY (restaurant_id, asset_id) REFERENCES media_assets (restaurant_id, id)
 );
@@ -819,24 +832,47 @@ CREATE TABLE ai_runs (                           -- shared by extraction and tra
   pages          int,                            -- counted per purpose for the restaurant's daily page limits (D-137, D-154)
   input_tokens   int, output_tokens int,
   started_at     timestamptz NOT NULL DEFAULT now(),
-  finished_at    timestamptz
+  finished_at    timestamptz,
+  UNIQUE (restaurant_id, id)
 );
 CREATE TABLE menu_import_rows (
   id              uuid PRIMARY KEY,
   restaurant_id   uuid NOT NULL,
   import_id       uuid NOT NULL,
-  ai_run_id       uuid REFERENCES ai_runs(id),
+  ai_run_id       uuid,
   kind            text NOT NULL CHECK (kind IN ('category','item')),
   parent_row_id   uuid,
-  sort_order      int NOT NULL,
-  extracted       jsonb NOT NULL,                -- verbatim: name_raw, price_raw, description_raw, language
-  source_ref      jsonb,                         -- {asset_id, page, bbox}
-  confidence      jsonb,                         -- per field, 0 to 1, from the provider; low values are highlighted (D-137)
-  flags           text[] NOT NULL DEFAULT '{}',  -- price_uncertain, name_unclear, multiple_prices, ...
-  reviewed        jsonb,                         -- values after human edit
+  sort_order      int NOT NULL,                  -- follows the pages, also for a page read later
+  page_seq        int,                           -- NULL: added by a person
+  source_ref      jsonb,                         -- {asset_id, page_no, box, price_box}
+  flags           text[] NOT NULL DEFAULT '{}',  -- price_missing, price_unclear, several_prices, possible_double,
+                                                 -- category_unsure, indic_text, no_english
+  price_mode      text CHECK (price_mode IN ('listed','on_request')),
+  prices          jsonb NOT NULL DEFAULT '[]',   -- [{label_code, amount_paise}]; any other label is a text of the row
+  price_printed   text,                          -- as read
+  price_confidence real,
+  double_of       jsonb,                         -- {name, item_id | row_id} of the dish it may repeat (FR-5.8)
   review_state    text NOT NULL DEFAULT 'pending' CHECK (review_state IN ('pending','accepted','rejected')),
   applied_entity_id uuid,                        -- idempotent apply
-  FOREIGN KEY (restaurant_id, import_id) REFERENCES menu_imports (restaurant_id, id)
+  version         int NOT NULL DEFAULT 1,        -- optimistic concurrency of a check
+  UNIQUE (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, import_id) REFERENCES menu_imports (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, ai_run_id) REFERENCES ai_runs (restaurant_id, id),
+  FOREIGN KEY (restaurant_id, parent_row_id) REFERENCES menu_import_rows (restaurant_id, id)
+);
+CREATE TABLE menu_import_texts (
+  restaurant_id uuid NOT NULL,
+  row_id        uuid NOT NULL,
+  field         text NOT NULL CHECK (field IN ('name','description','price_label')),
+  position      int NOT NULL DEFAULT 0,          -- of the price a label belongs to
+  locale        text NOT NULL CHECK (locale IN ('en','kn','hi','ta')),
+  text          text NOT NULL,
+  origin        text NOT NULL CHECK (origin IN ('printed','ai_draft','human')),
+  confidence    real,                            -- from the provider; low values are highlighted (D-137)
+  box           jsonb,                           -- NULL for a printed text: no place on the page, so it is highlighted
+  state         text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','accepted')),
+  PRIMARY KEY (row_id, field, position, locale),
+  FOREIGN KEY (restaurant_id, row_id) REFERENCES menu_import_rows (restaurant_id, id)
 );
 ```
 

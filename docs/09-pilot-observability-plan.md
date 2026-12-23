@@ -218,6 +218,9 @@ Photography is in the thin release. Must-have events:
 | `media.upload_requested` | A | `purpose`, `declared_bytes` | PH-4 |
 | `media.upload_validated` | A | `asset_id`, `detected_type`, `bytes`, `width`, `height`, `megapixels`, `sha256_prefix` | PH-1 |
 | `media.upload_rejected` | B | `reason`, `detected_type`, `bytes`, `megapixels` | PH-4 |
+| `import.created` | A | `files`, `pages`, `locales` | D-137 |
+| `import.extraction_completed` / `import.extraction_failed` | A | `pages`, `pages_failed`, `rows` (completed only) | D-137 |
+| `ai_run.completed` | A | `provider`, `model`, `prompt_version`, `pages`, `latency_ms`, `error_code` when it failed; `input_tokens`, `output_tokens` and `cost_estimate_paise` only when the provider reports them | D-137 |
 | `photo_task.state_changed` | A | `item_id`, `from`, `to` | PH-7 |
 | `photo_version.created` | A | `version_no`, `source_asset_id`, `edited_asset_id` | PH-5, PH-6 |
 | `photo_version.integrity_checklist_completed` | A | `checklist` (all booleans) | PH-3 |
@@ -231,7 +234,7 @@ Photography is in the thin release. Must-have events:
 
 Approvals of photo versions use `approval.recorded` (§4.6); public release uses `media.renditions_released` (§4.7). Team editing and shoot time come from the time log (`photo_editing`, `photo_shoot`, `photo_travel`).
 
-Later stages add: `import.created`, `import.extraction_completed` / `import.extraction_failed`, `import.row_reviewed`, `import.applied`, `ai_run.completed` (`provider`, `model`, `prompt_version`, `input_tokens`, `output_tokens`, `latency_ms`, `cost_estimate_paise`), `translation.state_changed` (`locale`, `from`, `to`) (translation workflow events themselves are must-have above; this list adds only the AI-run fields).
+Later stages add: `import.row_reviewed`, `import.applied`, `translation.state_changed` (`locale`, `from`, `to`) (translation workflow events themselves are must-have above; this list adds only the AI-run fields).
 
 ### 4.10 Operations and releases
 

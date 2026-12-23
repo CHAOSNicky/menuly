@@ -42,6 +42,42 @@ func (q *Queries) Asset(ctx context.Context, arg AssetParams) (AssetRow, error) 
 	return i, err
 }
 
+const assetStates = `-- name: AssetStates :many
+SELECT id, validation_state FROM media_assets
+WHERE restaurant_id = $1 AND id = ANY($2::uuid[]) AND purpose = $3 AND deleted_at IS NULL
+`
+
+type AssetStatesParams struct {
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+	Purpose      string
+}
+
+type AssetStatesRow struct {
+	ID              uuid.UUID
+	ValidationState string
+}
+
+func (q *Queries) AssetStates(ctx context.Context, arg AssetStatesParams) ([]AssetStatesRow, error) {
+	rows, err := q.db.Query(ctx, assetStates, arg.RestaurantID, arg.Ids, arg.Purpose)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AssetStatesRow
+	for rows.Next() {
+		var i AssetStatesRow
+		if err := rows.Scan(&i.ID, &i.ValidationState); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const assetToCheck = `-- name: AssetToCheck :one
 SELECT storage_key, validation_state
 FROM media_assets
@@ -146,6 +182,51 @@ func (q *Queries) InsertPage(ctx context.Context, arg InsertPageParams) error {
 		arg.Height,
 	)
 	return err
+}
+
+const pagesOfAssets = `-- name: PagesOfAssets :many
+SELECT asset_id, page_no, storage_key, width, height FROM media_pages
+WHERE restaurant_id = $1 AND asset_id = ANY($2::uuid[])
+ORDER BY asset_id, page_no
+`
+
+type PagesOfAssetsParams struct {
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+type PagesOfAssetsRow struct {
+	AssetID    uuid.UUID
+	PageNo     int32
+	StorageKey string
+	Width      int32
+	Height     int32
+}
+
+func (q *Queries) PagesOfAssets(ctx context.Context, arg PagesOfAssetsParams) ([]PagesOfAssetsRow, error) {
+	rows, err := q.db.Query(ctx, pagesOfAssets, arg.RestaurantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PagesOfAssetsRow
+	for rows.Next() {
+		var i PagesOfAssetsRow
+		if err := rows.Scan(
+			&i.AssetID,
+			&i.PageNo,
+			&i.StorageKey,
+			&i.Width,
+			&i.Height,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setAssetRejected = `-- name: SetAssetRejected :execrows

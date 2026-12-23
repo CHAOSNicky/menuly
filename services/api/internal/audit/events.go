@@ -945,6 +945,68 @@ var definitions = []Definition{
   }
 }`,
 	},
+	{
+		// doc 09 §4.9: a printed menu is to be read. The target is the import.
+		Name: "import.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["files", "pages", "locales"],
+  "properties": {
+    "files": {"type": "integer", "minimum": 1},
+    "pages": {"type": "integer", "minimum": 1, "maximum": 30},
+    "locales": {"type": "array", "items": {"enum": ["en", "kn", "hi", "ta"]}}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: reading ended with at least one page read.
+		Name: "import.extraction_completed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pages", "pages_failed", "rows"],
+  "properties": {
+    "pages": {"type": "integer", "minimum": 1},
+    "pages_failed": {"type": "integer", "minimum": 0},
+    "rows": {"type": "integer", "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: reading ended with no page read.
+		Name: "import.extraction_failed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pages", "pages_failed"],
+  "properties": {
+    "pages": {"type": "integer", "minimum": 1},
+    "pages_failed": {"type": "integer", "minimum": 1}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: one call to the AI provider ended. The target is the run;
+		// never the text read.
+		Name: "ai_run.completed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["provider", "model", "prompt_version", "latency_ms"],
+  "properties": {
+    "provider": {"type": "string", "maxLength": 50},
+    "model": {"type": "string", "maxLength": 50},
+    "prompt_version": {"type": "string", "maxLength": 50},
+    "pages": {"type": "integer", "minimum": 0},
+    "latency_ms": {"type": "integer", "minimum": 0},
+    "input_tokens": {"type": "integer", "minimum": 0},
+    "output_tokens": {"type": "integer", "minimum": 0},
+    "cost_estimate_paise": {"type": "integer", "minimum": 0},
+    "error_code": {"type": "string", "maxLength": 100}
+  }
+}`,
+	},
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's

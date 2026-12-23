@@ -157,3 +157,11 @@ WHERE restaurant_id = @restaurant_id AND id = @id;
 -- name: SetItemVisibility :exec
 UPDATE menu_items SET visibility = @visibility, updated_at = @now, version = version + 1
 WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: DishNames :many
+-- Every English name a dish of the menu has or is being given.
+SELECT i.id AS item_id, r.name_en
+FROM menu_items i
+JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.item_id = i.id
+WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL AND r.state NOT IN ('superseded','discarded')
+ORDER BY i.sort_order, i.id;

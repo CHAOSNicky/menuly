@@ -1166,6 +1166,139 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/restaurants/{rid}/menu-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the menu uploads
+         * @description The restaurant's latest 50, newest first.
+         *     Needs `restaurants.draft.edit`.
+         */
+        get: operations["getAdminMenuImports"];
+        put?: never;
+        /**
+         * Read uploaded menu files
+         * @description Starts reading checked uploads of the purpose `menu_source`, in the order given.
+         *     English is always among the languages. Each page sent to the reader counts
+         *     towards the restaurant's 30 pages a day (calendar day in India).
+         *     Needs `restaurants.draft.edit`.
+         */
+        post: operations["postAdminMenuImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/menu-imports/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What reading would use
+         * @description The pages of the uploads, the characters they may hold and the pages left today.
+         *     Needs `restaurants.draft.edit`.
+         */
+        get: operations["getAdminMenuImportEstimate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/menu-imports/{mid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The menu upload's ID. */
+                mid: components["parameters"]["MenuImportID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a menu upload
+         * @description Its pages, with links to their pictures that work for 15 minutes, and the rows read so far.
+         *     Needs `restaurants.draft.edit`.
+         */
+        get: operations["getAdminMenuImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/menu-imports/{mid}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The menu upload's ID. */
+                mid: components["parameters"]["MenuImportID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the failed pages again
+         * @description Sends only the pages that failed, within the day's limit.
+         *     Needs `restaurants.draft.edit`.
+         */
+        post: operations["postAdminMenuImportRetry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/menu-imports/{mid}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The menu upload's ID. */
+                mid: components["parameters"]["MenuImportID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discard a menu upload
+         * @description Nothing of it is read or added after this.
+         *     Needs `restaurants.draft.edit`.
+         */
+        post: operations["postAdminMenuImportDiscard"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/restaurants/{rid}/categories": {
         parameters: {
             query?: never;
@@ -2871,6 +3004,123 @@ export interface components {
             rejection_reason: string | null;
             page_count: number | null;
         };
+        MenuImportRequest: {
+            /** @description Checked uploads, in the order of the menu's pages. */
+            asset_ids: string[];
+            /** @description The languages the menu needs. English is added if left out. */
+            locales: ("en" | "kn" | "hi" | "ta")[];
+        };
+        MenuImportEstimate: {
+            pages: number;
+            characters_from: number;
+            characters_to: number;
+            pages_left: number;
+        };
+        MenuImportState: {
+            /** Format: uuid */
+            id: string;
+            state: components["schemas"]["MenuImportStateName"];
+        };
+        /**
+         * @description `uploaded`, then `reading`; `ready` when at least one page was read, `failed` when none was.
+         * @enum {string}
+         */
+        MenuImportStateName: "uploaded" | "reading" | "ready" | "failed" | "applied" | "discarded";
+        MenuImportList: {
+            imports: {
+                /** Format: uuid */
+                id: string;
+                state: components["schemas"]["MenuImportStateName"];
+                locales: string[];
+                /** Format: date-time */
+                created_at: string;
+                pages: number;
+                pages_failed: number;
+            }[];
+        };
+        MenuImport: {
+            /** Format: uuid */
+            id: string;
+            state: components["schemas"]["MenuImportStateName"];
+            locales: string[];
+            /** Format: date-time */
+            created_at: string;
+            pages: components["schemas"]["MenuImportPage"][];
+            rows: components["schemas"]["MenuImportRow"][];
+        };
+        MenuImportPage: {
+            /** @description The page's place in the import. */
+            seq: number;
+            /** Format: uuid */
+            asset_id: string;
+            page_no: number;
+            /** @enum {string} */
+            state: "pending" | "done" | "failed";
+            /**
+             * @description Why it failed: `daily_page_limit`, `provider_rate_limited`, `provider_unavailable`,
+             *     `provider_refused`, `provider_not_configured`, `page_missing` or `read_failed`.
+             */
+            error: string | null;
+            url: string;
+            width: number;
+            height: number;
+        };
+        /**
+         * @description A section or a dish read from the menu. It is no part of the menu until a person adds it.
+         *     `flags` say why to look closely. Diet and allergens are never read.
+         */
+        MenuImportRow: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "category" | "item";
+            /** @description The section of a dish. */
+            parent_row_id: string | null;
+            /** @description The `seq` of the page it was read on; null for a row a person added. */
+            page: number | null;
+            flags: ("price_missing" | "price_unclear" | "several_prices" | "possible_double" | "category_unsure" | "indic_text" | "no_english")[];
+            /** @enum {string|null} */
+            price_mode: "listed" | "on_request" | null;
+            prices: {
+                /** @description A standard label; any other label is a text of field `price_label` at the price's position. */
+                label_code?: string;
+                amount_paise: number;
+            }[] | null;
+            /** @description The price as printed. */
+            price_printed: string | null;
+            price_doubtful: boolean;
+            box: components["schemas"]["MenuImportBox"];
+            price_box: components["schemas"]["MenuImportBox"];
+            /** @description The dish this may repeat. */
+            double_of: {
+                name: string;
+                /** Format: uuid */
+                item_id?: string;
+                /** Format: uuid */
+                row_id?: string;
+            } | null;
+            /** @enum {string} */
+            review_state: "pending" | "accepted" | "rejected";
+            version: number;
+            texts: {
+                /** @enum {string} */
+                field: "name" | "description" | "price_label";
+                position: number;
+                /** @enum {string} */
+                locale: "en" | "kn" | "hi" | "ta";
+                text: string;
+                /** @enum {string} */
+                origin: "printed" | "ai_draft" | "human";
+                confidence: number | null;
+                box: components["schemas"]["MenuImportBox"];
+                /** @enum {string} */
+                state: "pending" | "accepted";
+                /** @description Read with low confidence, or without a place on the page, so it may not be printed there. */
+                doubtful: boolean;
+            }[];
+        };
+        /** @description A place on the page as left, top, right and bottom, each from 0 to 1. */
+        MenuImportBox: number[] | null;
         /**
          * @description Error response (RFC 9457 problem details, application/problem+json).
          *     Never holds internal detail.
@@ -4217,6 +4467,8 @@ export interface components {
         RestaurantID: string;
         /** @description The upload's asset ID. */
         UploadID: string;
+        /** @description The menu upload's ID. */
+        MenuImportID: string;
         /** @description The category ID. */
         CategoryID: string;
         /** @description The item ID. */
@@ -6109,6 +6361,257 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminMenuImports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The imports. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuImportList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postAdminMenuImport: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MenuImportRequest"];
+            };
+        };
+        responses: {
+            /** @description The import. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuImportState"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `daily_page_limit`: more pages than are left today (`errors.pages_left` says how many); `upload_not_ready`: a file is still being checked. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "daily_page_limit" | "upload_not_ready";
+                    };
+                };
+            };
+            /** @description `validation`: a field is invalid; `upload_rejected`: a file was refused. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "validation" | "upload_rejected";
+                    };
+                };
+            };
+        };
+    };
+    getAdminMenuImportEstimate: {
+        parameters: {
+            query: {
+                asset_ids: string[];
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The estimate. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuImportEstimate"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `upload_not_ready`: a file is still being checked. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "upload_not_ready";
+                    };
+                };
+            };
+            /** @description `validation`: no file or too many; `upload_rejected`: a file was refused. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "validation" | "upload_rejected";
+                    };
+                };
+            };
+        };
+    };
+    getAdminMenuImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The menu upload's ID. */
+                mid: components["parameters"]["MenuImportID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The import. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuImport"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postAdminMenuImportRetry: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The menu upload's ID. */
+                mid: components["parameters"]["MenuImportID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Being read again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuImportState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `daily_page_limit`: more pages than are left today (`errors.pages_left` says how many); `nothing_to_retry`: no page failed or reading is going on; `import_closed`: added or discarded. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "daily_page_limit" | "nothing_to_retry" | "import_closed";
+                    };
+                };
+            };
+        };
+    };
+    postAdminMenuImportDiscard: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The menu upload's ID. */
+                mid: components["parameters"]["MenuImportID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Discarded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuImportState"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `import_closed`: its rows are on the menu already. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "import_closed";
+                    };
+                };
+            };
         };
     };
     postAdminCategory: {

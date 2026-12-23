@@ -275,6 +275,40 @@ func (q *Queries) CurrentTranslations(ctx context.Context, restaurantID uuid.UUI
 	return items, nil
 }
 
+const dishTranslationNames = `-- name: DishTranslationNames :many
+SELECT i.id AS item_id, t.name
+FROM menu_items i
+JOIN translations t ON t.restaurant_id = i.restaurant_id AND t.item_id = i.id
+WHERE i.restaurant_id = $1 AND i.archived_at IS NULL AND t.name IS NOT NULL
+  AND t.state NOT IN ('superseded','discarded')
+ORDER BY i.sort_order, i.id
+`
+
+type DishTranslationNamesRow struct {
+	ItemID uuid.UUID
+	Name   pgtype.Text
+}
+
+func (q *Queries) DishTranslationNames(ctx context.Context, restaurantID uuid.UUID) ([]DishTranslationNamesRow, error) {
+	rows, err := q.db.Query(ctx, dishTranslationNames, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DishTranslationNamesRow
+	for rows.Next() {
+		var i DishTranslationNamesRow
+		if err := rows.Scan(&i.ItemID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertTranslation = `-- name: InsertTranslation :one
 INSERT INTO translations (id, restaurant_id, locale, subject_type, item_id, category_id, label_text, source_revision_id, source_sha256,
   name, description, ingredients, portion, origin, content_sha256, state, editors, checked_by, checked_at, created_by, created_at, updated_at)

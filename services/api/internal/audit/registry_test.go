@@ -96,6 +96,11 @@ func TestRegisteredEvents(t *testing.T) {
 		"media.upload_requested": ClassAudit,
 		"media.upload_validated": ClassAudit,
 		"media.upload_rejected":  ClassLog,
+		// AI menu reader (doc 09 §4.9)
+		"import.created":              ClassAudit,
+		"import.extraction_completed": ClassAudit,
+		"import.extraction_failed":    ClassAudit,
+		"ai_run.completed":            ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

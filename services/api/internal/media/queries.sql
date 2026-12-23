@@ -37,3 +37,12 @@ WHERE restaurant_id = @restaurant_id AND id = @id AND validation_state = 'pendin
 -- name: InsertPage :exec
 INSERT INTO media_pages (restaurant_id, asset_id, page_no, storage_key, width, height)
 VALUES (@restaurant_id, @asset_id, @page_no, @storage_key, @width, @height);
+
+-- name: AssetStates :many
+SELECT id, validation_state FROM media_assets
+WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]) AND purpose = @purpose AND deleted_at IS NULL;
+
+-- name: PagesOfAssets :many
+SELECT asset_id, page_no, storage_key, width, height FROM media_pages
+WHERE restaurant_id = @restaurant_id AND asset_id = ANY(@ids::uuid[])
+ORDER BY asset_id, page_no;

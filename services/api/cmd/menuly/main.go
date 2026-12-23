@@ -50,6 +50,8 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/jobs"
 	"github.com/chaosnicky/menuly/services/api/internal/media"
+	"github.com/chaosnicky/menuly/services/api/internal/menuimport"
+	"github.com/chaosnicky/menuly/services/api/internal/menuimport/sarvam"
 	"github.com/chaosnicky/menuly/services/api/internal/notify"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/buildinfo"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
@@ -258,6 +260,13 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	river.AddWorker(workers, &notify.TranslationChangesEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
 	river.AddWorker(workers, &media.ValidateWorker{Pool: pools.Platform, Storage: storage, Logger: logger})
+	queue, err := jobs.NewInsertClient(pools.Platform)
+	if err != nil {
+		return fmt.Errorf("menu reader queue: %w", err)
+	}
+	// Without a key the reader fails each page with provider_not_configured.
+	river.AddWorker(workers, &menuimport.ReadWorker{Pool: pools.Platform, Storage: storage, Queue: queue, Logger: logger,
+		Extractor: sarvam.New(cfg.SarvamKey), Provider: "sarvam", Model: sarvam.ExtractModel})
 	// The identity jobs run daily at 02:30 and 03:00 IST (doc 03 §9).
 	identity.RegisterJobs(workers, pools.Platform, logger)
 	err = runTogether(ctx,

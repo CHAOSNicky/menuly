@@ -25,6 +25,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/media"
+	"github.com/chaosnicky/menuly/services/api/internal/menuimport"
 	"github.com/chaosnicky/menuly/services/api/internal/notify"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
@@ -91,6 +92,8 @@ type Deps struct {
 	// Storage is the bucket uploads go to; nil: uploads answer an error
 	// (serve requires one in production).
 	Storage media.Storage
+	// Now is the clock of the daily page limit; nil: the wall clock. Tests set it.
+	Now func() time.Time
 }
 
 // newAuthEmailQueue builds the enqueue path of the auth emails; tests
@@ -154,11 +157,13 @@ func APIRoutes(d Deps) (Routes, error) {
 	translations := &translation.Handlers{Pool: cfg.Pool, Logger: d.Logger}
 	translationRoutes(routes.App, translations)
 	uploads := &media.Handlers{Service: &media.Service{Pool: cfg.Pool, Storage: d.Storage}}
+	menuImports := &menuimport.Handlers{Service: &menuimport.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now}}
 	if d.Pools != nil && d.Pools.Tenant != nil {
 		var err error
 		if uploads.Service.Queue, err = media.NewQueue(d.Pools.Tenant); err != nil {
 			return Routes{}, fmt.Errorf("media queue: %w", err)
 		}
+		menuImports.Service.Queue = uploads.Service.Queue // the same insert-only client
 	}
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
@@ -167,6 +172,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	adminRestaurantRoutes(routes.Admin, restaurants)
 	adminCatalogRoutes(routes.Admin, menu)
 	adminUploadRoutes(routes.Admin, uploads)
+	adminMenuImportRoutes(routes.Admin, menuImports)
 	adminContentRoutes(routes.Admin, revisions)
 	reviewQueueRoutes(routes.Admin, revisions)
 	adminTranslationRoutes(routes.Admin, translations)
@@ -233,6 +239,19 @@ func adminUploadRoutes(rs *authz.Routes, h *media.Handlers) {
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/uploads", edit, http.HandlerFunc(h.Request))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/uploads/{aid}/complete", edit, http.HandlerFunc(h.Complete))
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/uploads/{aid}", edit, http.HandlerFunc(h.Get))
+}
+
+// adminMenuImportRoutes declares the menu upload of the admin dashboard: the
+// uploaded pages are read and checked before anything reaches the menu (D-137).
+func adminMenuImportRoutes(rs *authz.Routes, h *menuimport.Handlers) {
+	edit := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsDraftEdit}
+	const base = "/api/admin/restaurants/{rid}/menu-imports"
+	rs.Handle(http.MethodPost, base, edit, http.HandlerFunc(h.Start))
+	rs.Handle(http.MethodGet, base, edit, http.HandlerFunc(h.List))
+	rs.Handle(http.MethodGet, base+"/estimate", edit, http.HandlerFunc(h.Estimate))
+	rs.Handle(http.MethodGet, base+"/{mid}", edit, http.HandlerFunc(h.Get))
+	rs.Handle(http.MethodPost, base+"/{mid}/retry", edit, http.HandlerFunc(h.Retry))
+	rs.Handle(http.MethodPost, base+"/{mid}/discard", edit, http.HandlerFunc(h.Discard))
 }
 
 // catalogRoutes declares the menu endpoints of the restaurant dashboard

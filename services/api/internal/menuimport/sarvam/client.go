@@ -45,6 +45,9 @@ var (
 	_ menuimport.Translator = (*Client)(nil)
 )
 
+// ExtractModel names the reader in the record of each run.
+const ExtractModel = "doc-ai-extract"
+
 // New returns the client of the real service.
 func New(key string) *Client {
 	return &Client{BaseURL: baseURL, Timeout: 90 * time.Second, Poll: time.Second, key: key,
