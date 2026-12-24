@@ -16,10 +16,11 @@ The only place that records status; every other file links here. Decisions and g
 - Menu translations (Kannada, Hindi and Tamil), merged on 2026-12-22 (pull request 29)
 - Roles and one Save, merged on 2026-12-23 (pull request 34)
 - AI menu reader, merged on 2026-12-24 (pull request 35)
+- Four languages, merged on 2026-12-25 (pull request 41)
 
 ## Current task
 
-**Four languages** (Session 1): built and reviewed; its pull request waits for the founder, who merges it only after the first deploy (founder, 2026-12-24).
+**Photos** (Session 1): the plan is being written.
 
 **Next:** Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
 
@@ -115,7 +116,7 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 
 ## Production
 
-- Release `45d576d` (menu translations included), deployed on 2026-12-22.
+- Release `391ad3c` (Four languages included), deployed on 2026-12-25. AI menu reader was deployed before it, on 2026-12-24.
 - The server is stopped until it is needed. The founder starts it before each deploy or test. It runs all the time once restaurants are onboarded.
 - No restaurant uses it yet, and no Savings Plan is bought.
 - Two Platform Owners are enrolled.
@@ -140,7 +141,6 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 | 24 Jan | The CA's advice on the tax on coupons, and on how to bill an advance, a kept advance and a refund of it | Coupons and saved spend; Takeaway from home |
 | 24 Jan | Meta's approval of the coupon and offer messages in four languages. Claude writes them by 10 Jan, you submit them | Coupons and saved spend, WhatsApp offers |
 | 4 Feb | Native speakers for Kannada, Hindi and Tamil | Wording fixes |
-| After the first deploy | Merge the Four languages pull request. The first deploy goes out without it: the release on the server still uses the permissions this task removes | Four languages |
 | Every day | Merge both sessions' work and read two short reports | The next day's tasks |
 
 ## Open questions
