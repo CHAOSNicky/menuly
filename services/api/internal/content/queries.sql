@@ -613,6 +613,13 @@ JOIN menu_items i ON i.restaurant_id = p.restaurant_id AND i.id = p.item_id
 WHERE p.restaurant_id = @restaurant_id AND i.archived_at IS NULL AND p.state IN ('waiting', 'changes_requested', 'approved')
 ORDER BY p.item_id, (p.state = 'approved');
 
+-- name: ShownPhotoOfItem :one
+-- ShownPhotos for one dish that is not archived.
+SELECT id, item_id, state, review_comment, content_sha256 FROM photo_versions
+WHERE restaurant_id = @restaurant_id AND item_id = @item_id AND state IN ('waiting', 'changes_requested', 'approved')
+ORDER BY (state = 'approved')
+LIMIT 1;
+
 -- name: SupersedePhotos :exec
 UPDATE photo_versions SET state = 'superseded' WHERE restaurant_id = @restaurant_id AND id = ANY (@ids::uuid[]);
 

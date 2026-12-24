@@ -420,6 +420,17 @@ func TestDishSaveWithPhotoOnly(t *testing.T) {
 	if code != http.StatusOK || e.texts(sentBack.id) != "changes_requested:Vada" || e.versions(sentBack.id) != "waiting" {
 		t.Errorf("sent back: %d %v, %q %q", code, p, e.texts(sentBack.id), e.versions(sentBack.id))
 	}
+	if n := e.count(`SELECT count(*) FROM menu_item_revisions WHERE item_id = $1 AND review_comment = 'Spell it out'`, sentBack.id); n != 1 {
+		t.Error("the comment on the version sent back is gone")
+	}
+
+	// Waiting, in no request: a Save that revised it would make it a draft again.
+	waiting := e.dish(admin, restA, "Upma")
+	e.exec(`UPDATE menu_item_revisions SET state = 'awaiting_approval', submitted_at = now() WHERE id = $1`, *waiting.draft)
+	code, p = e.saveDish(admin, restA, waiting, waiting.save("Upma", teamPhoto(nil, e.asset(restA))))
+	if code != http.StatusOK || e.texts(waiting.id) != "awaiting_approval:Upma" || e.versions(waiting.id) != "waiting" {
+		t.Errorf("waiting: %d %v, %q %q", code, p, e.texts(waiting.id), e.versions(waiting.id))
+	}
 
 	// After onboarding the photo alone is told and emailed to the Owner.
 	e.endOnboarding(restA)
@@ -469,6 +480,38 @@ func TestCreateDishWithPhoto(t *testing.T) {
 	expectFields(t, "replaces on a new dish", rec, http.StatusConflict, "photo_changed", map[string]string{"photo.replaces": "changed"})
 	if n := e.count(`SELECT count(*) FROM menu_items WHERE restaurant_id = $1`, restA); n != 2 {
 		t.Errorf("%d dishes, want 2: a refused photo adds no dish", n)
+	}
+}
+
+// TestTeamCreatesDishWithPhotoAfterOnboarding: it needs the restaurant's
+// request, approves both and tells the Owner in one email.
+func TestTeamCreatesDishWithPhotoAfterOnboarding(t *testing.T) {
+	e := newEnv(t)
+	owner := e.member(restA, "owner")
+	admin := e.team("menuly_admin")
+	body := newDish(e.category(owner, restA), "Masala Dosa")
+	body["photo"] = teamPhoto(nil, e.asset(restA))
+	e.endOnboarding(restA)
+
+	create := func() *httptest.ResponseRecorder {
+		return e.send(admin, http.MethodPost, pathOf(admin, restA, "/items"), body)
+	}
+	expect(t, "without a request", create(), http.StatusConflict, "change_request_required")
+	if n := e.count(`SELECT count(*) FROM menu_items`) + e.count(`SELECT count(*) FROM photo_versions`); n != 0 {
+		t.Fatalf("a refused save wrote %d rows", n)
+	}
+	e.asked(admin, restA)
+	rec := create()
+	expect(t, "on a request", rec, http.StatusCreated, "")
+	out := decode(t, rec)
+	id := uuid.MustParse(out["id"].(string))
+	if p, _ := out["photo"].(map[string]any); p == nil || p["state"] != "approved" || e.versions(id) != "approved" ||
+		e.texts(id) != "approved:Masala Dosa" {
+		t.Errorf("answered photo %v, stored %q and %q", out["photo"], e.versions(id), e.texts(id))
+	}
+	if n := e.count(`SELECT count(*) FROM team_changes WHERE subject_id = $1 AND kind IN ('structure', 'photo')
+		AND change_request_id = $2`, id, admin.request); n != 2 || e.emails() != 1 {
+		t.Errorf("%d notices and %d emails, want 2 and 1", n, e.emails())
 	}
 }
 
@@ -534,9 +577,9 @@ func TestPhotoPermissions(t *testing.T) {
 	// The capability of the route alone does not open …/photos.
 	expect(t, "approve without upload and rights", e.savePhotos(e.memberWith(restA, "photos.approve"), restA,
 		restaurantSave(change{item: d.id, asset: e.asset(restA)})), http.StatusForbidden, "forbidden_capability")
-	// The capability of the route alone does not open …/photos.
-	expect(t, "approve without upload and rights", e.savePhotos(e.memberWith(restA, "photos.approve"), restA,
-		restaurantSave(change{item: d.id, asset: e.asset(restA)})), http.StatusForbidden, "forbidden_capability")
+	// Nor does the team's upload without its rights record, on either way in.
+	noRecord := e.teamWithout("menuly_admin", "restaurants.photos.rights_record")
+	refused("a team role without the rights record", noRecord, http.StatusForbidden)
 	if e.texts(d.id) != "approved:Masala Dosa" || e.versions(d.id) != "" || e.count(`SELECT count(*) FROM menu_items`) != 1 {
 		t.Errorf("a refused save wrote: %q %q", e.texts(d.id), e.versions(d.id))
 	}

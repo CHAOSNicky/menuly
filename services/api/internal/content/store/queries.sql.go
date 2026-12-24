@@ -2921,6 +2921,40 @@ func (q *Queries) SetDietaryConfirmation(ctx context.Context, arg SetDietaryConf
 	return err
 }
 
+const shownPhotoOfItem = `-- name: ShownPhotoOfItem :one
+SELECT id, item_id, state, review_comment, content_sha256 FROM photo_versions
+WHERE restaurant_id = $1 AND item_id = $2 AND state IN ('waiting', 'changes_requested', 'approved')
+ORDER BY (state = 'approved')
+LIMIT 1
+`
+
+type ShownPhotoOfItemParams struct {
+	RestaurantID uuid.UUID
+	ItemID       uuid.UUID
+}
+
+type ShownPhotoOfItemRow struct {
+	ID            uuid.UUID
+	ItemID        uuid.UUID
+	State         string
+	ReviewComment pgtype.Text
+	ContentSha256 []byte
+}
+
+// ShownPhotos for one dish that is not archived.
+func (q *Queries) ShownPhotoOfItem(ctx context.Context, arg ShownPhotoOfItemParams) (ShownPhotoOfItemRow, error) {
+	row := q.db.QueryRow(ctx, shownPhotoOfItem, arg.RestaurantID, arg.ItemID)
+	var i ShownPhotoOfItemRow
+	err := row.Scan(
+		&i.ID,
+		&i.ItemID,
+		&i.State,
+		&i.ReviewComment,
+		&i.ContentSha256,
+	)
+	return i, err
+}
+
 const shownPhotos = `-- name: ShownPhotos :many
 SELECT DISTINCT ON (p.item_id) p.id, p.item_id, p.state, p.review_comment, p.content_sha256
 FROM photo_versions p

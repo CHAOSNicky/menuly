@@ -510,11 +510,29 @@ func ShownPhotos(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (map[uuid.UUID]P
 	}
 	out := make(map[uuid.UUID]Photo, len(rows))
 	for _, r := range rows {
-		p := Photo{ID: r.ID, Item: r.ItemID, State: r.State, SHA256: toArray(r.ContentSha256)}
-		if r.ReviewComment.Valid {
-			p.Comment = &r.ReviewComment.String
-		}
-		out[r.ItemID] = p
+		out[r.ItemID] = photoOf(r)
 	}
 	return out, nil
+}
+
+// ShownPhoto is ShownPhotos for one dish that is not archived, nil without a
+// photo.
+func ShownPhoto(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID) (*Photo, error) {
+	row, err := store.New(tx).ShownPhotoOfItem(ctx, store.ShownPhotoOfItemParams{RestaurantID: rid, ItemID: item})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // the dish has no photo
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read photo: %w", err)
+	}
+	p := photoOf(store.ShownPhotosRow(row))
+	return &p, nil
+}
+
+func photoOf(r store.ShownPhotosRow) Photo {
+	p := Photo{ID: r.ID, Item: r.ItemID, State: r.State, SHA256: toArray(r.ContentSha256)}
+	if r.ReviewComment.Valid {
+		p.Comment = &r.ReviewComment.String
+	}
+	return p
 }

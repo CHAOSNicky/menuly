@@ -139,10 +139,7 @@ func (s *Service) CreateItem(ctx context.Context, rid uuid.UUID, a Actor, in Ite
 		if err := s.savePhoto(ctx, tx, p, rid, out.ID, a, nil, in.Photo); err != nil {
 			return err
 		}
-		shown, err := content.ShownPhotos(ctx, tx, rid)
-		if photo, ok := shown[out.ID]; ok {
-			out.Photo = &photo
-		}
+		out.Photo, err = content.ShownPhoto(ctx, tx, rid, out.ID)
 		return err
 	})
 	if err != nil {

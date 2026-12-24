@@ -187,6 +187,21 @@ func (e *env) team(role string) *client {
 	return e.session(u, identity.AppAdmin)
 }
 
+// teamWithout adds a member of the Menuly team whose own role holds what role
+// holds, without the capability.
+func (e *env) teamWithout(role, capability string) *client {
+	e.t.Helper()
+	e.n++
+	custom := uuid.New()
+	e.exec(`INSERT INTO roles (id, key, scope, is_system, name) VALUES ($1, $2, 'internal', false, 'Test role')`,
+		custom, fmt.Sprintf("test_role_%d", e.n))
+	e.exec(`INSERT INTO role_capabilities (role_id, capability) SELECT $1, rc.capability FROM role_capabilities rc
+		JOIN roles r ON r.id = rc.role_id WHERE r.key = $2 AND rc.capability <> $3`, custom, role, capability)
+	u := e.user("internal")
+	e.exec(`INSERT INTO internal_role_assignments (user_id, role_id) VALUES ($1, $2)`, u, custom)
+	return e.session(u, identity.AppAdmin)
+}
+
 func hostOf(app identity.App) string {
 	if app == identity.AppAdmin {
 		return "admin." + testDomain
