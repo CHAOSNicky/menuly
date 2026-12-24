@@ -20,7 +20,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Photos** (Session 1): the plan is being written.
+**Photos** (Session 1): the plan is written and waits for the founder's approval.
 
 **Next:** Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
 

@@ -4,7 +4,7 @@
 
 ## 1. What Menuly is
 
-Menuly gives restaurants in Bengaluru, of any type, a branded, mobile-friendly digital menu in English, Kannada, Hindi and Tamil, with ordering from the table, a kitchen view and bills. It is software plus an optional managed photography and content service.
+Menuly gives restaurants in Bengaluru, of any type, a branded, mobile-friendly digital menu in English, Kannada, Hindi and Tamil, with ordering from the table, a kitchen view and bills. It is software plus an optional managed content service; a photography service comes in the next phase (D-182).
 
 1. The Menuly team creates the restaurant, drafts its menu from a photo or PDF with an AI reader, corrects it, and prepares photos and translations.
 2. An Owner or Manager approves the menu, and it goes live at `{slug}.menuly.co.in`. A restaurant can also upload, correct and publish its menu itself.
@@ -32,7 +32,7 @@ These come from the founder's original brief, as changed by the decisions named:
 
 - Bengaluru first, all restaurant types; one individually branded menu per restaurant.
 - Ordering, bills and table QR codes are part of the product (D-121 to D-134), and so are takeaway, also from home, and the upload of delivery app orders (D-146 to D-154), and coupons and offers for customers who join (D-177 to D-179). Menuly takes no payment for food itself: the diner pays in their own UPI app or at the counter (D-130), and an advance for takeaway goes straight to the restaurant (D-149). No POS integration, no native app, no Windows app for billing (D-159), and no custom domains at launch.
-- Revenue: a setup fee, a recurring subscription with more than one plan (D-138), and optional photography packages by item count.
+- Revenue: a setup fee, a recurring subscription with more than one plan (D-138), and, in the next phase, optional photography packages by item count (D-182).
 - Prices are never hard-coded, and figures the documents leave open are never invented.
 
 ## 4. Product guardrails

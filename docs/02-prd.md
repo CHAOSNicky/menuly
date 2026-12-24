@@ -19,7 +19,7 @@ Restaurant customers in Bengaluru often cannot tell what a dish looks like or co
 1. Give each pilot restaurant a branded, mobile-friendly, four-language digital menu reachable via one permanent QR. **[C]**
 2. Make menu content trustworthy: real or faithful photos, content put live or approved by the restaurant or changed at its request, dietary and allergen information confirmed by an Owner or Manager, AI output checked by a person, no draft shown publicly. **[C]**
 3. Let the restaurant run its own menu, prices and availability included, without waiting for the team. **[C]**
-4. Give the internal team an operational system for onboarding, photography, content preparation, the onboarding approval and changes on request. **[C]**
+4. Give the internal team an operational system for onboarding, dish photos, content preparation, the onboarding approval and changes on request. **[C]**
 5. Measure the pilot accurately (docs 08 and 09). **[C]**
 6. Let diners order from their table, the kitchen see the order, and staff bill the table, also when the internet drops for a short time. Take takeaway orders at the table, at the counter and from home, and count delivery app orders in the sales. **[C]** D-121 to D-134, D-146 to D-154, D-159, D-170 to D-176
 7. Bring customers back with coupons for their spend and with offers on WhatsApp. **[C]** D-177 to D-179
@@ -38,7 +38,7 @@ Accepted pilot criteria, targets and review rules are in [`08-pilot-success-crit
 | Persona | Description | Primary needs |
 |---|---|---|
 | **Platform Owner (super admin)** | Founder; technical escalation owner | Full control, visibility into all restaurants and operations |
-| **Internal team member** | Onboarding, content, photography, support, publishing | Clear work queues, fast editing tools, approval and publish tracking |
+| **Internal team member** | Onboarding, content, dish photos, support, publishing | Clear work queues, fast editing tools, approval and publish tracking |
 | **Pilot Operations Owner** | Founder's nominee; runs weekly reporting | Reliable weekly CSVs, scorecards, completeness checks |
 | **Restaurant owner** | Owns one outlet; often mobile-only, busy, may have no email | Quick updates with one Save, the own menu from a photo, a report of what others changed, correct bills |
 | **Restaurant manager** | Holds the same access as the owner | Everything the owner does, except changing the Owner and the role switches |
@@ -97,7 +97,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-1.3 Password reset by emailed single-use link (60 min expiry), for the Menuly team, and for restaurant users until Phone login. **[C]** D-100, D-135
 - FR-1.4 Invitation flow: internal team invites owner; the Owner or a Manager invites Managers and Staff; single-use link (7-day expiry, **[C]** D-100). The Menuly team is invited by email; restaurant users by phone number (FR-19.5). **[C]** D-06, D-136
 - FR-1.5 Login throttling per account and per IP (limits **[C]** D-100); generic error messages. **[C]**
-- FR-1.6 Authorization by permission capabilities. Roles are fixed permission sets stored as data; code checks capabilities only. **[C]** D-07, D-41, D-41a, D-115. **Owner and Manager:** every restaurant permission; a Manager cannot change the Owner (ownership changes only by a Menuly Admin or a Platform Owner, with evidence, D-101), the role switches or the cancel setting. **Staff:** availability and prices, taking orders and the counter work, as the switches allow; no governed content. **Platform Owner:** everything, including the role switches. **Menuly Admin:** restaurant setup, preparing the menu at onboarding, changes on request with proof, member management, every fast update, pause and reactivation. **Photographer:** assigned photography jobs and uploads only. **Support:** read all restaurants, update prices and availability on request, with proof.
+- FR-1.6 Authorization by permission capabilities. Roles are fixed permission sets stored as data; code checks capabilities only. **[C]** D-07, D-41, D-41a, D-115. **Owner and Manager:** every restaurant permission; a Manager cannot change the Owner (ownership changes only by a Menuly Admin or a Platform Owner, with evidence, D-101), the role switches or the cancel setting. **Staff:** availability and prices, taking orders and the counter work, as the switches allow; no governed content. **Platform Owner:** everything, including the role switches. **Menuly Admin:** restaurant setup, preparing the menu at onboarding, changes on request with proof, member management, every fast update, pause and reactivation. **Photographer:** no work in this phase (D-182). **Support:** read all restaurants, update prices and availability on request, with proof.
 - FR-1.13 **Role switches:** seven on/off switches per restaurant for what each role may do, changed only by the Owner and the Platform Owner, effective at once, checked on the server and audited. Managers: invite and remove members; change restaurant and bill details. Staff: change prices; mark dishes sold out; take and confirm orders; make bills and mark them paid; see the day's sales. All on at the start, except the day's sales for Staff. **[C]** D-115. Who may cancel an ordered item is a separate setting (FR-15.8).
 - FR-1.7 All internal users can access all restaurants; the backend supports restricting internal users to assigned restaurants later without code changes to endpoints. **[C]** D-08
 - FR-1.8 Mandatory TOTP 2FA for all internal users at every login; 10 single-use recovery codes (shown once, stored hashed); recovery by Platform Owner after identity verification, with session revocation and audit. **[C]** D-09. At least two Platform Owners with MFA; offline emergency recovery codes; audited administrative recovery procedure; super-admin credentials never shared. **[C]** D-50
@@ -202,7 +202,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - Unconfirmed dietary or allergen details show as "not provided".
 - A Manager can neither change the Owner nor a role switch, also by a direct API call.
 
-### E7 — Photography and media operations — Thin release: **Yes** **[C]** D-66
+### E7 — Dish photos — Thin release: **Yes** **[C]** D-66
 
 - FR-7.1 Dish photos come from the restaurant, or are AI-generated images made by the team. `ai_generated` is only for an item without an original photo (FR-7.15). Photos taken by Menuly, with jobs, schedules and payment, come with the photography package in the next phase. **[C]** D-66, D-99, D-182
 - FR-7.2 A photo is added on the dish's own page, with its one Save, or on a Photos page that lists every dish and takes several files at once. **[C]** D-116, D-182
