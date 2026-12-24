@@ -264,7 +264,7 @@ func (m *Members) inviteIn(ctx context.Context, tx pgx.Tx, rid, actor uuid.UUID,
 	default:
 		inv.UserID = u.ID
 		if locale.Valid {
-			if err := q.SetInvitedUserLocale(ctx, store.SetInvitedUserLocaleParams{UiLocale: locale.String, Now: ts(now), ID: u.ID}); err != nil {
+			if err := q.SetInvitedUserLocale(ctx, store.SetInvitedUserLocaleParams{UiLocale: locale.String, Now: ts(now), ID: u.ID, RestaurantID: rid}); err != nil {
 				return Invitation{}, fmt.Errorf("set invitation language: %w", err)
 			}
 		}

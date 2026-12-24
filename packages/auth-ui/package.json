@@ -2,7 +2,7 @@
   "name": "@menuly/auth-ui",
   "private": true,
   "version": "0.0.0",
-  "description": "Login, second factor, password reset and invitation screens shared by the dashboards (D-28).",
+  "description": "Login, second factor, password reset and invitation screens shared by the dashboards (D-139).",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

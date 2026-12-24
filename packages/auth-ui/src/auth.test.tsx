@@ -209,6 +209,34 @@ describe("login", () => {
 });
 
 describe("second factor", () => {
+  // Picked between the password and the code, after the login took its choice: it must
+  // not wait for the next person who logs in on this browser.
+  it("a language picked at the code step does not reach the next login", async () => {
+    let verified = false;
+    const { client } = scripted({
+      "GET /api/auth/session": () => (verified ? signedIn : pending("required")),
+      "POST /api/auth/totp/verify": () => {
+        verified = true;
+        return { body: { csrf_token: "CHANGE_ME_token_2" } };
+      },
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        {home}
+      </AuthGate>,
+      "/totp",
+    );
+    await screen.findByRole("heading", { name: "Two-step verification" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Language" }), {
+      target: { value: "kn" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "ಬದಲಿಗೆ ರಿಕವರಿ ಕೋಡ್ ಬಳಸಿ" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "abcd-efgh-jkmn" } });
+    fireEvent.click(screen.getByRole("button", { name: "ಪರಿಶೀಲಿಸಿ" }));
+    await screen.findByText("home placeholder");
+    await waitFor(() => expect(localStorage.getItem("menuly.ui_locale_chosen")).toBeNull());
+  });
+
   it("verifies a TOTP code, or a recovery code, and opens the home page", async () => {
     let verified = false;
     const { client, seen } = scripted({
@@ -528,6 +556,32 @@ describe("invitation, the language of the link", () => {
     await waitFor(() =>
       expect(seen.find((s) => s.path.endsWith("/accept"))?.body).toEqual({
         token: "CHANGE_ME_invite",
+        ui_locale: "ta",
+      }),
+    );
+  });
+
+  // A colleague is signed in on this browser: the invitee still reads, and keeps,
+  // the language of their own invitation.
+  it("keeps the link's language while someone else is signed in", async () => {
+    window.history.replaceState(null, "", "/invite#token=CHANGE_ME_invite&lang=ta");
+    const { client, seen } = scripted({
+      "GET /api/auth/session": signedIn,
+      "POST /api/auth/invitations/accept": { body: { existing_account: false } },
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        {home}
+      </AuthGate>,
+      "/invite",
+    );
+    await screen.findByRole("heading", { name: "உங்கள் அழைப்பை ஏற்கவும்" });
+    fireEvent.change(screen.getByLabelText("கடவுச்சொல்"), {
+      target: { value: "CHANGE_ME_long_password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "அழைப்பை ஏற்றுக்கொள்" }));
+    await waitFor(() =>
+      expect(seen.find((s) => s.path.endsWith("/accept"))?.body).toMatchObject({
         ui_locale: "ta",
       }),
     );

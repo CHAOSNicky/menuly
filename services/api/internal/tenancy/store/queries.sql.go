@@ -1117,19 +1117,33 @@ func (q *Queries) RoleSwitchSettings(ctx context.Context, restaurantID uuid.UUID
 
 const setInvitedUserLocale = `-- name: SetInvitedUserLocale :exec
 UPDATE users SET ui_locale = $1::text, updated_at = $2
-WHERE id = $3 AND kind = 'restaurant' AND status = 'invited'
+WHERE users.id = $3 AND users.kind = 'restaurant' AND users.status = 'invited'
+  AND NOT EXISTS (
+    SELECT 1 FROM auth_tokens t
+    WHERE t.user_id = users.id AND t.purpose = 'invitation' AND t.used_at IS NULL AND t.expires_at > $2
+      AND NOT EXISTS (
+        SELECT 1 FROM restaurant_memberships m
+        WHERE m.restaurant_id = $4 AND m.id = ANY (t.membership_ids)))
 `
 
 type SetInvitedUserLocaleParams struct {
-	UiLocale string
-	Now      pgtype.Timestamptz
-	ID       uuid.UUID
+	UiLocale     string
+	Now          pgtype.Timestamptz
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
 }
 
 // The language picked with a new invitation of a person who has not accepted
-// yet. An accepted account keeps its own.
+// yet. An accepted account keeps its own, and so does one with another
+// restaurant's invitation still open: a live token of a membership that is not
+// this restaurant's.
 func (q *Queries) SetInvitedUserLocale(ctx context.Context, arg SetInvitedUserLocaleParams) error {
-	_, err := q.db.Exec(ctx, setInvitedUserLocale, arg.UiLocale, arg.Now, arg.ID)
+	_, err := q.db.Exec(ctx, setInvitedUserLocale,
+		arg.UiLocale,
+		arg.Now,
+		arg.ID,
+		arg.RestaurantID,
+	)
 	return err
 }
 

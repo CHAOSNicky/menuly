@@ -52,7 +52,7 @@ func (e *authEnv) invite(c *cl, rest uuid.UUID, email, role string) (invitation,
 			if m.To != email {
 				e.t.Fatalf("invitation sent to %q, want %q", m.To, email)
 			}
-			// Emails are English only (D-103).
+			// No language picked: the email is English.
 			if strings.Contains(m.Text, "\n----\n") || strings.Count(m.Text, "#token=") != 1 {
 				e.t.Errorf("invitation has a second-language part: %q", m.Text)
 			}

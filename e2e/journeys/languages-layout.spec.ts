@@ -4,9 +4,11 @@ import { hi } from "../../packages/i18n/src/hi";
 import { kn } from "../../packages/i18n/src/kn";
 import { ta } from "../../packages/i18n/src/ta";
 import { expectAccessible } from "../lib/a11y";
+import { OwnerApi } from "../lib/api";
 import { setUILocale } from "../lib/db";
 import { ADMIN_ORIGIN, APP_ORIGIN, USERS } from "../lib/env";
 import { expect, test } from "../lib/test";
+import { tokenLink, waitForMail } from "../lib/mail";
 import { expectHome, fillLogin, listEveryone, loginInternal } from "../lib/ui";
 
 const STRINGS = { en, kn, hi, ta };
@@ -65,6 +67,23 @@ test("languages-layout: the restaurant dashboard", async ({ page }) => {
     await page.getByRole("combobox").selectOption(locale);
     await fits(page, locale, "login");
   }
+  // The other screens of a visitor: asking for a new password, and an invitation,
+  // which opens in the language of its link.
+  for (const locale of LOCALES) {
+    await page.goto(`${APP_ORIGIN}/reset`);
+    await page.getByRole("combobox").selectOption(locale);
+    await fits(page, locale, "reset");
+    const owner = await OwnerApi.login(USERS.owner);
+    const email = `e2e-layout-${locale}@example.test`;
+    try {
+      await owner.invite(email, "E2E Layout", "staff", locale);
+    } finally {
+      await owner.dispose();
+    }
+    await page.goto(tokenLink((await waitForMail(email)).text, "invite"));
+    await fits(page, locale, "invite");
+  }
+  await page.goto(`${APP_ORIGIN}/login`);
   await page.getByRole("combobox").selectOption("en");
   await fillLogin(page, APP_ORIGIN, USERS.owner);
   await expectHome(page, "restaurant");
@@ -113,6 +132,17 @@ test("languages-layout: the admin dashboard and the menu reader", async ({ page 
   ] as const) {
     await inEveryLanguage(page, ADMIN, screen, url);
   }
+  // The new restaurant form with its Owner, who is invited in a picked language.
+  await inEveryLanguage(
+    page,
+    ADMIN,
+    "admin-new-restaurant",
+    `${ADMIN_ORIGIN}/restaurants/new`,
+    async (strings) => {
+      await page.getByLabel(strings["admin.create.owner_toggle"]).check();
+      await expect(page.getByLabel(strings["members.invite.language"])).toBeVisible();
+    },
+  );
 
   // The upload page, with a refused file and the estimate of an accepted one.
   setUILocale(ADMIN, "en");
@@ -188,4 +218,9 @@ test("languages-layout: the admin dashboard and the menu reader", async ({ page 
   await inEveryLanguage(page, ADMIN, "import-add", check, async (strings) => {
     await expect(page.getByRole("button", { name: strings["menuImport.add.title"] })).toBeVisible();
   });
+});
+
+test("languages-layout: the team page", async ({ page }) => {
+  await loginInternal(page, USERS.platformOwner);
+  await inEveryLanguage(page, USERS.platformOwner, "admin-team", `${ADMIN_ORIGIN}/team`);
 });

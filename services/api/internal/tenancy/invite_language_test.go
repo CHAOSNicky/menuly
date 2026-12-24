@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
 )
 
@@ -75,6 +76,36 @@ func TestInvitationDoesNotChangeAnAccountsLanguage(t *testing.T) {
 	}
 }
 
+// While another restaurant's invitation of the same person is still open, a
+// restaurant cannot change the language that invitation was sent in.
+func TestAnotherRestaurantsInvitationKeepsItsLanguage(t *testing.T) {
+	e := newMemberEnv(t)
+	_, _, mgrA := e.restaurantUser(restA, "manager")
+	_, _, mgrB := e.restaurantUser(restB, "manager")
+	invite := func(as *client, rest uuid.UUID, locale string) {
+		t.Helper()
+		expect(t, "invite", e.send(as, http.MethodPost, membersPath(rest), invitee("shared@example.test", locale)), http.StatusCreated, "")
+	}
+	invite(mgrA, restA, "ta")
+	invite(mgrB, restB, "en")
+	if got := e.localeOf("shared@example.test"); got != "ta" {
+		t.Errorf("the second restaurant changed the language to %q", got)
+	}
+	// Not even once the second restaurant has its own open invitation.
+	invite(mgrB, restB, "kn")
+	if got := e.localeOf("shared@example.test"); got != "ta" {
+		t.Errorf("inviting again from the second restaurant changed it to %q", got)
+	}
+	// Once the other invitation is over, the restaurant's pick counts again.
+	e.exec(`UPDATE auth_tokens SET expires_at = now() - interval '1 minute'
+		WHERE user_id = (SELECT id FROM users WHERE email = 'shared@example.test')
+		AND membership_ids && ARRAY(SELECT id FROM restaurant_memberships WHERE restaurant_id = $1)`, restA)
+	invite(mgrB, restB, "hi")
+	if got := e.localeOf("shared@example.test"); got != "hi" {
+		t.Errorf("after the other invitation ended: %q, want hi", got)
+	}
+}
+
 // The Owner gets the picked language too, invited alone or with the new
 // restaurant.
 func TestOwnerInvitationLanguage(t *testing.T) {
@@ -119,5 +150,36 @@ func TestInvitationRefusesAnUnknownLanguage(t *testing.T) {
 	}
 	if n := e.count(`SELECT count(*) FROM restaurants WHERE slug = 'bad-cafe'`); n != 0 {
 		t.Error("a refused create left a restaurant")
+	}
+}
+
+// Every invitation route of the contract takes the picked language: the handler
+// tests check responses only, so the request bodies are checked here.
+func TestInvitationContractTakesALanguage(t *testing.T) {
+	t.Parallel()
+	doc, err := openapi3.NewLoader().LoadFromFile("../../openapi/openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := func(path string) openapi3.Schemas {
+		t.Helper()
+		op := doc.Paths.Value(path).Post
+		return op.RequestBody.Value.Content["application/json"].Schema.Value.Properties
+	}
+	for _, path := range []string{
+		"/api/restaurants/{rid}/members",
+		"/api/admin/restaurants/{rid}/members",
+		"/api/admin/restaurants/{rid}/owner-invitation",
+		"/api/admin/internal-users",
+	} {
+		if doc.Paths.Value(path) == nil {
+			t.Errorf("%s is not in the contract", path)
+		} else if body(path)["ui_locale"] == nil {
+			t.Errorf("%s: the request has no ui_locale", path)
+		}
+	}
+	owner := body("/api/admin/restaurants")["owner"]
+	if owner == nil || owner.Value.Properties["ui_locale"] == nil {
+		t.Error("/api/admin/restaurants: owner has no ui_locale")
 	}
 }

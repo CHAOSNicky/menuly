@@ -389,7 +389,7 @@ func TestInviteInternalUserAcceptsAtAdmin(t *testing.T) {
 		t.Error("user.invited not recorded")
 	}
 
-	// The email is English only (D-103), with the link at admin.
+	// The email is in the account's language (English here), with the link at admin.
 	var token string
 	for _, m := range e.deliverMessages() {
 		if l := adminInviteLinkRe.FindStringSubmatch(m.Text); l != nil {

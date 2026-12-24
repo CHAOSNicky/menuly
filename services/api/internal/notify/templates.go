@@ -17,7 +17,7 @@ import (
 const (
 	TemplateInvitation    = "invitation"
 	TemplatePasswordReset = "password_reset"
-	// TemplateChangesRequested carries no item content (D-103): a link and the
+	// TemplateChangesRequested carries no item content: a link and the
 	// restaurant's name.
 	TemplateChangesRequested = "changes_requested"
 	// TemplateTranslationChangesRequested carries no translation and no comment.

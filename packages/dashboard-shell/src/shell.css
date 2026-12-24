@@ -189,6 +189,11 @@
   gap: 0.5rem;
 }
 
+/* A checkbox keeps its own size beside its text, not the full width of a field. */
+.shell-check input {
+  width: auto;
+}
+
 /* Links to the menu screens on the restaurant home and the team's restaurant page. */
 .shell-links {
   display: flex;

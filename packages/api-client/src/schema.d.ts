@@ -373,7 +373,7 @@ export interface paths {
          *     choose (10 to 128 characters) and may correct their name; a user who
          *     already has an account keeps its password (a password in the request
          *     is ignored). The invited memberships become active; the user then
-         *     logs in. A wrong, used or expired token counts towards the per-IP failure limit (30 in 15 minutes, D-100); validation errors do not. The optional `ui_locale` stores the language chosen before login. Needs `Origin` and
+         *     logs in. A wrong, used or expired token counts towards the per-IP failure limit (30 in 15 minutes, D-100); validation errors do not. The optional `ui_locale` becomes the language of a new account; an account that exists keeps its own. Needs `Origin` and
          *     `X-Menuly-CSRF: 1`.
          */
         post: operations["postAuthInvitationsAccept"];
@@ -5979,6 +5979,7 @@ export interface operations {
                 "application/json": {
                     email: string;
                     full_name: string;
+                    ui_locale?: components["schemas"]["UILocale"];
                 };
             };
         };

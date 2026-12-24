@@ -59,9 +59,17 @@ VALUES (@id, @email::text, @full_name, 'restaurant', 'invited', coalesce(sqlc.na
 
 -- name: SetInvitedUserLocale :exec
 -- The language picked with a new invitation of a person who has not accepted
--- yet. An accepted account keeps its own.
+-- yet. An accepted account keeps its own, and so does one with another
+-- restaurant's invitation still open: a live token of a membership that is not
+-- this restaurant's.
 UPDATE users SET ui_locale = @ui_locale::text, updated_at = @now
-WHERE id = @id AND kind = 'restaurant' AND status = 'invited';
+WHERE users.id = @id AND users.kind = 'restaurant' AND users.status = 'invited'
+  AND NOT EXISTS (
+    SELECT 1 FROM auth_tokens t
+    WHERE t.user_id = users.id AND t.purpose = 'invitation' AND t.used_at IS NULL AND t.expires_at > @now
+      AND NOT EXISTS (
+        SELECT 1 FROM restaurant_memberships m
+        WHERE m.restaurant_id = @restaurant_id AND m.id = ANY (t.membership_ids)));
 
 -- name: LockInviteEmail :exec
 -- Serializes the first invitations of one email across restaurants and the
