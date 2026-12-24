@@ -788,6 +788,7 @@ CREATE TABLE media_renditions (                  -- small pictures of a dish pho
   UNIQUE (asset_id, format, width)
 );
 
+-- photography_jobs and photo_tasks: the photography package of the next phase (D-182), not built.
 CREATE TABLE photography_jobs (
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
@@ -820,35 +821,42 @@ CREATE TABLE photo_tasks (
   FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id)
 );
 
-CREATE TABLE photo_versions (
+CREATE TABLE photo_versions (                    -- the photo of a dish, governed content (doc 04 §5.5)
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL,
-  task_id          uuid NOT NULL,
-  version_no       int NOT NULL,
-  source           text NOT NULL CHECK (source IN ('restaurant_original','menuly_original','ai_generated')),
-                                                 -- D-99, D-119 [C]: stored, not shown in the dashboards for now; never in the public snapshot
-  source_asset_id  uuid NOT NULL,                -- original or AI-generated file retained (D-66)
-  edited_asset_id  uuid,                         -- edited master retained (D-66)
-  edit_notes       text,
-  integrity_checklist jsonb,                     -- originals: actual_dish, no_added_or_removed_ingredients, no_portion_change,
+  item_id          uuid NOT NULL,
+  version_no       int NOT NULL CHECK (version_no >= 1),
+  source           text NOT NULL CHECK (source IN ('restaurant_original','ai_generated')),
+                                                 -- D-99, D-119 [C]: stored, not shown in the dashboards; never in the public snapshot
+  source_asset_id  uuid NOT NULL,                -- the photo as received, or the AI image (D-66)
+  edited_asset_id  uuid,                         -- the edited photo, when the team changed it (D-66)
+  content_sha256   bytea NOT NULL,               -- hash of the shown file (edited, else as received); approvals reference it
+  integrity_checklist jsonb NOT NULL,            -- originals: actual_dish, no_added_or_removed_ingredients, no_portion_change,
                                                  -- no_material_change; ai_generated: matches_description,
-                                                 -- no_absent_ingredients, resembles_actual_dish; all true required to submit
-  content_sha256   bytea,                        -- hash of edited master; approvals reference it
-  state            text NOT NULL DEFAULT 'editing' CHECK (state IN
-                   ('editing','preview_ready','client_review','changes_requested','approved','superseded')),
+                                                 -- no_absent_ingredients, resembles_actual_dish
+  state            text NOT NULL CHECK (state IN ('waiting','changes_requested','approved','superseded')),
+  review_comment   text CHECK (char_length(review_comment) <= 1000),
+  confirmed_by     uuid REFERENCES users(id),    -- D-183 [C]: who, when and how, set together; always on an approved version
+  confirmed_at     timestamptz,
+  confirmed_via    text CHECK (confirmed_via IN ('in_app','onboarding_approval','change_request')),
   created_by       uuid NOT NULL REFERENCES users(id),
   created_at       timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id),
-  UNIQUE (task_id, version_no),
-  FOREIGN KEY (restaurant_id, task_id) REFERENCES photo_tasks (restaurant_id, id),
+  UNIQUE (item_id, version_no),
+  FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id),
   FOREIGN KEY (restaurant_id, source_asset_id) REFERENCES media_assets (restaurant_id, id),
   FOREIGN KEY (restaurant_id, edited_asset_id) REFERENCES media_assets (restaurant_id, id)
 );
+-- At most one open (waiting, changes_requested) and one approved version per item (partial unique indexes).
+-- Trigger photo_version_frozen: only state and review_comment change, and confirmed_* are set once.
 
 ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_photo_version_id)
   REFERENCES photo_versions (restaurant_id, id);
-
+-- Deferred constraint trigger approved_photo_rule, as approved_revision_rule: at commit the pointer names an
+-- approved version of the same item.
 ```
+
+`photo_versions` has RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`) and no `internal_read`; `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE`, `app_readonly` `SELECT`.
 
 ### 3.7 Menu import (AI menu reader, D-137)
 
@@ -1214,6 +1222,8 @@ A starting point for each task's plan, not final DDL. Every table below has `res
 | `auth_tokens` | An invitation can name a phone number instead of an email | Phone login |
 | `media_assets` | New purpose `delivery_file`; it keeps no `original_filename` | Delivery orders |
 | `change_requests` | `screenshot_asset_id` takes only a checked upload of purpose `change_request_proof` of the same restaurant; a request holds a note, a screenshot or both, and an empty note is stored as none | Photos |
+| `approvals`, `review_targets` | `target_type` `photo_version` is used; the pending target of a waiting photo that is replaced or removed is decided `replaced`, of an archived dish `item_archived` | Photos |
+| `team_changes` | `kind` accepts `photo`: one for each dish whose photo the team changed after onboarding | Photos |
 | `audit_logs` | `actor_kind` accepts `customer`, without any detail of the person | Tables and ordering |
 | `memberships` | `counter_access boolean NOT NULL DEFAULT false`, with who set it and when; only for Staff (D-176) | Tables and ordering |
 | `plans`, `subscriptions` | Several plans; the price at subscription stays in `price_paise_snapshot` | Subscription plans |

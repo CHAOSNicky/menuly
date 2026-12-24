@@ -674,7 +674,7 @@ var definitions = []Definition{
                "change_request_id"],
   "properties": {
     "approval_id": {"type": "string", "format": "uuid"},
-    "target_type": {"enum": ["item_revision", "item_translation", "text_translation"]},
+    "target_type": {"enum": ["item_revision", "photo_version", "item_translation", "text_translation"]},
     "target_id": {"type": "string", "format": "uuid"},
     "target_content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "approver_user_id": {"type": "string", "format": "uuid"},
@@ -1052,6 +1052,47 @@ var definitions = []Definition{
     "formats": {"type": "array", "minItems": 1, "items": {"enum": ["webp", "jpeg"]}},
     "widths": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}},
     "ms": {"type": "integer", "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: a new version of a dish's photo. The target is the version.
+		Name: "photo_version.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version_no", "source", "source_asset_id", "edited_asset_id"],
+  "properties": {
+    "version_no": {"type": "integer", "minimum": 1},
+    "source": {"enum": ["restaurant_original", "ai_generated"]},
+    "source_asset_id": {"type": "string", "format": "uuid"},
+    "edited_asset_id": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: the integrity check of a version, point by point. The
+		// target is the version.
+		Name: "photo_version.integrity_checklist_completed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["checklist"],
+  "properties": {
+    "checklist": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "boolean"}}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: a dish's photo was removed; its files are kept. The
+		// target is the version the dish showed.
+		Name: "photo_version.removed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["item_id"],
+  "properties": {
+    "item_id": {"type": "string", "format": "uuid"}
   }
 }`,
 	},

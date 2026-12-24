@@ -248,19 +248,20 @@ type MenuImportText struct {
 }
 
 type MenuItem struct {
-	ID                 uuid.UUID
-	RestaurantID       uuid.UUID
-	CategoryID         uuid.UUID
-	SortOrder          int32
-	PriceMode          string
-	Availability       string
-	UnavailableDisplay pgtype.Text
-	Visibility         string
-	ApprovedRevisionID uuid.NullUUID
-	ArchivedAt         pgtype.Timestamptz
-	CreatedAt          pgtype.Timestamptz
-	UpdatedAt          pgtype.Timestamptz
-	Version            int32
+	ID                     uuid.UUID
+	RestaurantID           uuid.UUID
+	CategoryID             uuid.UUID
+	SortOrder              int32
+	PriceMode              string
+	Availability           string
+	UnavailableDisplay     pgtype.Text
+	Visibility             string
+	ApprovedRevisionID     uuid.NullUUID
+	ArchivedAt             pgtype.Timestamptz
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
+	Version                int32
+	ApprovedPhotoVersionID uuid.NullUUID
 }
 
 type MenuItemPriceEntry struct {
@@ -310,6 +311,25 @@ type MenuItemRevisionOffer struct {
 	RevisionID       uuid.UUID
 	PriceEntryID     uuid.UUID
 	OfferAmountPaise int64
+}
+
+type PhotoVersion struct {
+	ID                 uuid.UUID
+	RestaurantID       uuid.UUID
+	ItemID             uuid.UUID
+	VersionNo          int32
+	Source             string
+	SourceAssetID      uuid.UUID
+	EditedAssetID      uuid.NullUUID
+	ContentSha256      []byte
+	IntegrityChecklist []byte
+	State              string
+	ReviewComment      pgtype.Text
+	ConfirmedBy        uuid.NullUUID
+	ConfirmedAt        pgtype.Timestamptz
+	ConfirmedVia       pgtype.Text
+	CreatedBy          uuid.UUID
+	CreatedAt          pgtype.Timestamptz
 }
 
 type PlatformSetting struct {

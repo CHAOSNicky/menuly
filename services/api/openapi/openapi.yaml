@@ -8148,7 +8148,7 @@ components:
         id: {type: string, format: uuid}
         kind:
           type: string
-          enum: [text, price, availability, structure, visibility, settings, translation, languages, dietary]
+          enum: [text, price, availability, structure, visibility, settings, translation, languages, dietary, photo]
         subject_type:
           type: string
           enum: [item, category, menu, restaurant, translation]

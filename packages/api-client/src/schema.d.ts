@@ -4647,7 +4647,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "text" | "price" | "availability" | "structure" | "visibility" | "settings" | "translation" | "languages" | "dietary";
+            kind: "text" | "price" | "availability" | "structure" | "visibility" | "settings" | "translation" | "languages" | "dietary" | "photo";
             /** @enum {string} */
             subject_type: "item" | "category" | "menu" | "restaurant" | "translation";
             /** Format: uuid */

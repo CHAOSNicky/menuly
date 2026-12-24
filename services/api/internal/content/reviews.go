@@ -485,18 +485,25 @@ func closedEvent(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, state string
 }
 
 // LockRequestsOfItem locks, in ID order, the sent review requests that hold a
-// pending target on a revision or a translation of the item, and returns their IDs. An archive
-// calls it before it locks the item (lock order), then SetAsideTargetsOfItem.
+// pending target on a revision, a translation or a photo of the item, and
+// returns their IDs. An archive or a save of the dish calls it before it locks
+// the item (lock order), then SetAsideTargetsOfItem.
 func LockRequestsOfItem(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID) ([]uuid.UUID, error) {
-	got, err := store.New(tx).LockRequestsOfItem(ctx, store.LockRequestsOfItemParams{RestaurantID: rid, ItemID: item})
+	return LockRequestsOfItems(ctx, tx, rid, []uuid.UUID{item})
+}
+
+// LockRequestsOfItems is LockRequestsOfItem for several items, in one ID order:
+// the first locks of a save of many photos.
+func LockRequestsOfItems(ctx context.Context, tx pgx.Tx, rid uuid.UUID, items []uuid.UUID) ([]uuid.UUID, error) {
+	got, err := store.New(tx).LockRequestsOfItems(ctx, store.LockRequestsOfItemsParams{RestaurantID: rid, ItemIds: items})
 	if err != nil {
-		return nil, fmt.Errorf("lock review requests of item: %w", err)
+		return nil, fmt.Errorf("lock review requests of items: %w", err)
 	}
 	return got, nil
 }
 
 // SetAsideTargetsOfItem sets aside the pending targets of sent requests on the
-// revisions and translations of an item that is being archived (decision item_archived, the
+// revisions, translations and photos of an item that is being archived (decision item_archived, the
 // founder's decision of 2026-12-20): they leave the request's pending count,
 // and a request with nothing left pending closes (review_request.closed). The
 // caller locked the requests with LockRequestsOfItem, then the item. A request

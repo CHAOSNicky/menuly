@@ -14,10 +14,10 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 | authz | Capability (code registry), Role, RoleCapability, RestaurantRoleSwitch (D-115), InternalAccessPolicy, InternalRestaurantAssignment |
 | tenancy | Restaurant, RestaurantProfile, Membership, InternalRoleAssignment, SlugHistory (old slugs redirect, never reused) |
 | catalog | Menu, Category, Item (structure + fast-update fields), ItemPriceEntry, FeaturedSection (later) |
-| content | ItemRevision, ReviewRequest, ReviewTarget and Approval (from Roles and one Save on only for the onboarding approval, D-143), ChangeRequest (proof of a change on request, D-144), TeamChange (a change the Owner is told about), DietaryConfirmation |
+| content | ItemRevision, ReviewRequest, ReviewTarget and Approval (from Roles and one Save on only for the onboarding approval, D-143), ChangeRequest (proof of a change on request, D-144), TeamChange (a change the Owner is told about), DietaryConfirmation, PhotoVersion (the photo of a dish) |
 | branding | BrandingRevision, MenuTemplate |
 | media | MediaAsset, MediaRendition |
-| photography | PhotographyJob, PhotoTask, PhotoVersion, PhotoServiceRecord |
+| photography | PhotographyJob, PhotoTask, PhotoServiceRecord (next phase, D-182) |
 | publishing | Publication (baseline), PublicationItem, PublicSnapshot |
 | qr | QrCode |
 | billing | Plan, PlanFeature, RestaurantFeature, TrialRecord/Subscription |
@@ -88,7 +88,7 @@ erDiagram
   RESTAURANT ||--o{ PHOTOGRAPHY_JOB : has
   PHOTOGRAPHY_JOB ||--o{ PHOTO_TASK : contains
   PHOTO_TASK }o--|| ITEM : for
-  PHOTO_TASK ||--o{ PHOTO_VERSION : iterations
+  ITEM ||--o{ PHOTO_VERSION : photo
   PHOTO_VERSION }o--|| MEDIA_ASSET : source
   PHOTO_VERSION }o--o| MEDIA_ASSET : edited_master
   MEDIA_ASSET ||--o{ MEDIA_RENDITION : renditions
@@ -176,8 +176,10 @@ Same states and rules as 5.1, without the dietary confirmation.
 ### 5.4 Photography job **[C]** D-66, D-99
 `requested → scheduled (on_site) → in_progress → in_review → completed`; non-completed → `cancelled`. Intake `restaurant_supplied`, `on_site` or `ai_generated` (the team creates AI images with an outside tool for items without an original photo).
 
-### 5.5 Photo task
-`awaiting_source → received → editing → preview_ready → approved | changes_requested (→ editing)`; who approves follows §5.1 (D-116, D-143, D-144); `approved → editing` for a replacement; `awaiting_source | received → cancelled`.
+### 5.5 Photo version (governed content) **[C]** D-66, D-99, D-116, D-183
+`waiting → approved | changes_requested`; each of these three `→ superseded`. An Owner's or Manager's photo is `approved` at once, and so is the team's after onboarding, on the restaurant's change request. The team's photo during onboarding is `waiting` for the onboarding approval. A dish has at most one open version (`waiting` or `changes_requested`) and one approved version, and shows the open one, else the approved one.
+
+A photo approved at once supersedes both; a waiting one supersedes only the open one. Removing the photo supersedes both, and the files are kept; the team needs a change request for it after onboarding (D-144). A save names the version it replaces, so it undoes nothing it did not show. A save of up to 60 photos is all or none. An AI image is only for a dish that shows no original photo (D-99). Each approved version records who confirmed it, when and how: in the app, by the onboarding approval, or on a change request (D-183).
 
 ### 5.6 Publication (baseline) and public snapshot
 - A baseline comes from the first publication, from a published menu upload, or from a Save on a live menu (the current baseline plus that change **[C]**).
@@ -386,7 +388,7 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 12. No capability check is written as a role-name comparison (lint rule).
 13. A slug is unique across current and retired slugs; a retired slug is never assigned again (D-02).
 14. An item has at most six price entries; `price_mode = on_request` has none (D-43).
-15. A photo version is published only if its payment and usage-rights requirements are met, or a founder-approved exception is recorded (D-22).
+15. An approved photo version records who confirmed it, when and how (in the app, by the onboarding approval, or on a change request), with its integrity checklist (D-22, D-183). Payment and usage-rights records for photos taken by Menuly arrive with the photography package (D-182).
 16. A public snapshot never contains a translation that is not approved or is outdated (D-17, D-18).
 17. Staff never hold a capability to edit governed content, manage members or change settings, whatever the switches say, except the coupon settings with Counter access (D-176); Photographer and Support hold no publish, approval or governed-content capability (D-41a, D-115). A Manager never changes the Owner, a role switch or the cancel setting.
 18. Before the first publication nothing is public without an Owner's or Manager's Publish or approval (D-116, D-143). After it, every change by the team has a change request and a notice to the Owner; only hiding an item and pausing a menu need no request (D-144).
@@ -394,8 +396,8 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 20. A paused restaurant's public snapshot is the paused page and carries `noindex`; menus are never paused manually by restaurant roles (D-04, D-34).
 21. No restaurant user holds a dashboard session for a restaurant whose recovery period has ended or that is `churned` (D-04, D-31).
 22. A restaurant user with a second step (PIN, or enrolled TOTP) has no session with access to restaurant endpoints before it is verified (D-135).
-23. Every photo version has a source (`restaurant_original`, `menuly_original` or `ai_generated`); the public snapshot never carries it, so no AI label appears on the public menu (D-99).
-24. An `ai_generated` photo version is submitted only with its AI integrity checklist complete: matches the dish description, no ingredient the dish does not contain, closely resembles the actual dish (D-99).
+23. Every photo version has a source (`restaurant_original` or `ai_generated`; `menuly_original` comes with the photography package, D-182). No API of a dashboard returns it (D-119) and the public snapshot never carries it, so no AI label appears on the public menu (D-99).
+24. A photo version is saved only with its integrity checklist complete. An original: the actual dish, no added or removed ingredients, no portion change, no material change (D-66). An AI image: matches the dish description, no ingredient the dish does not contain, closely resembles the actual dish (D-99); it is refused for a dish that shows an original photo.
 25. An Owner invitation never makes a second Owner: it is refused when an active Owner exists, when it is sent and again when it is accepted (the accept takes the restaurant's member lock; the unique index is the last guard, never the one that fires). At most one Owner invitation is pending per restaurant.
 
 26. A diner's phone reads and changes only the visit it is connected to or its own home order, and nothing after it was removed or the visit closed; IDs from the request never reach another table or restaurant (D-121).

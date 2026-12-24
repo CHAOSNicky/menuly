@@ -11,7 +11,7 @@ func TestNewTemplatesInFourLanguages(t *testing.T) {
 	const link = "https://app.menuly.localhost/r/x"
 	scripts := map[string][2]rune{"en": {'a', 'z'}, "kn": {0x0C80, 0x0CFF}, "hi": {0x0900, 0x097F}, "ta": {0x0B80, 0x0BFF}}
 	var lines []changeLine
-	for _, kind := range []string{"text", "price", "availability", "structure", "visibility", "settings", "translation", "languages", "dietary"} {
+	for _, kind := range []string{"text", "price", "availability", "structure", "visibility", "settings", "translation", "languages", "dietary", "photo"} {
 		lines = append(lines, changeLine{Name: "Idli", Kind: kind}, changeLine{Kind: kind})
 	}
 	for _, name := range []string{TemplateMenuApproval, TemplateMenuSentBack, TemplateTeamChanges} {

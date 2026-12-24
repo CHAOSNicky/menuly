@@ -103,6 +103,10 @@ func TestRegisteredEvents(t *testing.T) {
 		"media.upload_validated":     ClassAudit,
 		"media.upload_rejected":      ClassLog,
 		"media.renditions_generated": ClassAudit,
+		// Photos (doc 09 §4.9)
+		"photo_version.created":                       ClassAudit,
+		"photo_version.integrity_checklist_completed": ClassAudit,
+		"photo_version.removed":                       ClassAudit,
 		// AI menu reader (doc 09 §4.9)
 		"import.created":              ClassAudit,
 		"import.extraction_completed": ClassAudit,

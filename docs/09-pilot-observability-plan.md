@@ -152,7 +152,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 
 ### 4.6 Owner or Manager review and approval
 
-A translation's approval is recorded with `approval.recorded` too, with `target_type` `item_translation` or `text_translation`.
+A translation's approval is recorded with `approval.recorded` too, with `target_type` `item_translation` or `text_translation`; a photo's with `photo_version`, when an Owner or Manager saves it, or the team saves it on the restaurant's request.
 
 Old rows only: `menuly_language_approver`; an approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. The screenshot (`evidence_asset_id`) is null until T9, and the note is never in the event.
 
@@ -231,8 +231,9 @@ Photography is in the thin release. Must-have events:
 | `import.applied` | A | `categories`, `items`, `translations`, `not_added` (counts) | D-137 |
 | `ai_run.completed` | A | `provider`, `model`, `prompt_version`, `pages`, `latency_ms`, `error_code` when it failed; `input_tokens`, `output_tokens` and `cost_estimate_paise` only when the provider reports them | D-137 |
 | `photo_task.state_changed` | A | `item_id`, `from`, `to` | PH-7 |
-| `photo_version.created` | A | `version_no`, `source_asset_id`, `edited_asset_id` | PH-5, PH-6 |
+| `photo_version.created` | A | `version_no`, `source` (`restaurant_original`, `ai_generated`), `source_asset_id`, `edited_asset_id` (null when not edited) | PH-5, PH-6 |
 | `photo_version.integrity_checklist_completed` | A | `checklist` (all booleans) | PH-3 |
+| `photo_version.removed` | A | `item_id`; the target is the version the dish showed | PH-6 |
 | `media.renditions_generated` | A | `asset_id`, `formats[]`, `widths[]`, `ms` (to make them, storage left out) | performance |
 | `service_record.updated` | A | `kind`, `payment_state`, `usage_rights_status`, `agreement_signed` (bool) | D-22 |
 | `founder_exception.recorded` | A | `exception_id`, `rule` (`photo_payment`, `photo_usage_rights`), `approved_by`, `recorded_by` | D-22 |

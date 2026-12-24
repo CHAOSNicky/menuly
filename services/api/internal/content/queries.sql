@@ -286,24 +286,25 @@ SET pending_count = pending_count - 1,
 WHERE restaurant_id = @restaurant_id AND id = @id
 RETURNING state, sent_at, approved_count, changes_requested_count, pending_count, archived_count;
 
--- name: LockRequestsOfItem :many
--- The sent review requests that hold a pending target on a revision or a
--- translation of the item, locked in ID order: the first locks of an archive
--- (lock order, T8 plan).
+-- name: LockRequestsOfItems :many
+-- The sent review requests that hold a pending target on a revision, a
+-- translation or a photo of any of the items, locked in ID order: the first
+-- locks of an archive or a save of photos (lock order, T8 plan).
 SELECT r.id
 FROM review_requests r
 WHERE r.restaurant_id = @restaurant_id AND r.state = 'sent_to_owner'
   AND EXISTS (SELECT 1 FROM review_targets t
               LEFT JOIN menu_item_revisions v ON t.target_type = 'item_revision' AND v.restaurant_id = t.restaurant_id AND v.id = t.target_id
               LEFT JOIN translations tr ON t.target_type IN ('item_translation','text_translation') AND tr.restaurant_id = t.restaurant_id AND tr.id = t.target_id
+              LEFT JOIN photo_versions p ON t.target_type = 'photo_version' AND p.restaurant_id = t.restaurant_id AND p.id = t.target_id
               WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id AND t.decision = 'pending'
-                AND (v.item_id = @item_id::uuid OR tr.item_id = @item_id::uuid))
+                AND (v.item_id = ANY (@item_ids::uuid[]) OR tr.item_id = ANY (@item_ids::uuid[]) OR p.item_id = ANY (@item_ids::uuid[])))
 ORDER BY r.id
 FOR UPDATE OF r;
 
 -- name: SetAsideTargetsOfItem :many
--- Sets aside the pending targets of sent requests on revisions and translations
--- of the item (decision item_archived) and returns the request of each.
+-- Sets aside the pending targets of sent requests on revisions, translations and
+-- photos of the item (decision item_archived) and returns the request of each.
 UPDATE review_targets t
 SET decision = 'item_archived', decided_at = @now
 FROM review_requests q
@@ -312,7 +313,9 @@ WHERE t.restaurant_id = @restaurant_id AND t.decision = 'pending'
   AND ((t.target_type = 'item_revision' AND t.target_id IN (
           SELECT v.id FROM menu_item_revisions v WHERE v.restaurant_id = @restaurant_id AND v.item_id = @item_id::uuid))
     OR (t.target_type IN ('item_translation','text_translation') AND t.target_id IN (
-          SELECT tr.id FROM translations tr WHERE tr.restaurant_id = @restaurant_id AND tr.item_id = @item_id::uuid)))
+          SELECT tr.id FROM translations tr WHERE tr.restaurant_id = @restaurant_id AND tr.item_id = @item_id::uuid))
+    OR (t.target_type = 'photo_version' AND t.target_id IN (
+          SELECT p.id FROM photo_versions p WHERE p.restaurant_id = @restaurant_id AND p.item_id = @item_id::uuid)))
 RETURNING t.review_request_id;
 
 -- name: ApplyArchivedTargets :one
@@ -581,3 +584,61 @@ UPDATE restaurants SET onboarding_approved_at = @now, onboarding_approved_by = @
 
 -- name: OpenOnboardingReview :one
 SELECT * FROM review_requests WHERE restaurant_id = @restaurant_id AND kind = 'onboarding' AND state = 'sent_to_owner';
+
+-- Photos of dishes (Photos plan). The item's row lock guards its versions.
+
+-- name: LockPhotoItems :many
+-- The unarchived items of a save of photos, locked in ascending ID order.
+SELECT id FROM menu_items
+WHERE restaurant_id = @restaurant_id AND id = ANY (@ids::uuid[]) AND archived_at IS NULL
+ORDER BY id
+FOR UPDATE;
+
+-- name: CurrentPhotosOfItems :many
+-- The open and the approved version of each item's photo.
+SELECT id, item_id, state, source FROM photo_versions
+WHERE restaurant_id = @restaurant_id AND item_id = ANY (@item_ids::uuid[])
+  AND state IN ('waiting', 'changes_requested', 'approved');
+
+-- name: LastPhotoNumbers :many
+SELECT item_id, max(version_no)::int AS last_no FROM photo_versions
+WHERE restaurant_id = @restaurant_id AND item_id = ANY (@item_ids::uuid[])
+GROUP BY item_id;
+
+-- name: ShownPhotos :many
+-- The photo each unarchived dish shows: its open version, else its approved one.
+SELECT DISTINCT ON (p.item_id) p.id, p.item_id, p.state, p.review_comment, p.content_sha256
+FROM photo_versions p
+JOIN menu_items i ON i.restaurant_id = p.restaurant_id AND i.id = p.item_id
+WHERE p.restaurant_id = @restaurant_id AND i.archived_at IS NULL AND p.state IN ('waiting', 'changes_requested', 'approved')
+ORDER BY p.item_id, (p.state = 'approved');
+
+-- name: SupersedePhotos :exec
+UPDATE photo_versions SET state = 'superseded' WHERE restaurant_id = @restaurant_id AND id = ANY (@ids::uuid[]);
+
+-- name: SetAsidePhotoTargets :many
+-- Sets aside the pending targets of sent requests on photos that a save
+-- replaces or removes (decision replaced), and returns the request of each.
+UPDATE review_targets t
+SET decision = 'replaced', decided_at = @now
+FROM review_requests q
+WHERE t.restaurant_id = @restaurant_id AND t.decision = 'pending' AND t.target_type = 'photo_version' AND t.target_id = ANY (@ids::uuid[])
+  AND q.restaurant_id = t.restaurant_id AND q.id = t.review_request_id AND q.state = 'sent_to_owner'
+RETURNING t.review_request_id;
+
+-- name: InsertPhotoVersion :exec
+INSERT INTO photo_versions (id, restaurant_id, item_id, version_no, source, source_asset_id, edited_asset_id, content_sha256,
+  integrity_checklist, state, confirmed_by, confirmed_at, confirmed_via, created_by, created_at)
+VALUES (@id, @restaurant_id, @item_id, @version_no, @source, @source_asset_id, @edited_asset_id, @content_sha256,
+  @integrity_checklist, @state, @confirmed_by, @confirmed_at, sqlc.narg(confirmed_via), @created_by, @now);
+
+-- name: PointItemAtPhoto :exec
+-- version_id null: the dish has no approved photo.
+UPDATE menu_items SET approved_photo_version_id = @version_id, updated_at = @now
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: InsertPhotoApproval :exec
+INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at,
+  channel, recorded_at, change_request_id)
+VALUES (@id, @restaurant_id, 'photo_version', @target_id, @target_content_sha256, @approver_user_id, @approver_capacity, @now,
+  @channel, @now, @change_request_id);
