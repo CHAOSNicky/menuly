@@ -32,6 +32,9 @@ const (
 	phoneConnected = "connected"
 	phoneExpired   = "expired"
 	phoneTurned    = "turned_away"
+	phoneRefused   = "refused"
+	phoneRemoved   = "removed"
+	phoneEnded     = "ended"
 )
 
 // lockTable locks the table for the transaction. Every change at a table
@@ -61,6 +64,7 @@ func newChanges() *changes {
 func (c *changes) visit(id uuid.UUID)  { c.visits[id] = true }
 func (c *changes) device(id uuid.UUID) { c.devices[id] = true }
 func (c *changes) order(id uuid.UUID)  { c.orders[id] = true }
+func (c *changes) call(id uuid.UUID)   { c.calls[id] = true }
 
 func keys(m map[uuid.UUID]bool) []uuid.UUID {
 	out := make([]uuid.UUID, 0, len(m))
@@ -126,6 +130,7 @@ type tableState struct {
 	q       *store.Queries
 	rid     uuid.UUID
 	ch      *changes
+	pinKey  []byte
 }
 
 // settle applies what time has done at a locked table: a phone that waited 15
@@ -136,33 +141,67 @@ type tableState struct {
 // The due events are applied in the order of their times, so a table nobody
 // touched for an hour ends as one settled every second.
 func (s *Service) settle(ctx context.Context, tx pgx.Tx, rid uuid.UUID, t store.LockTableRow, now time.Time, ch *changes) error {
-	// What time does is the system's doing, whoever's request noticed it.
-	ctx = audit.WithActor(ctx, audit.Actor{Kind: "system"})
+	_, err := s.settleTable(ctx, tx, rid, t, now, ch)
+	return err
+}
+
+// settleTable is settle that returns the table's visit and phones for the
+// change that follows.
+func (s *Service) settleTable(ctx context.Context, tx pgx.Tx, rid uuid.UUID, t store.LockTableRow, now time.Time, ch *changes) (*tableState, error) {
 	st, err := loadTable(ctx, tx, rid, t.ID, ch)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	st.pinKey = s.Keys.TablePIN
+	// What time does is the system's doing, whoever's request noticed it.
+	system := audit.WithActor(ctx, audit.Actor{Kind: "system"})
 	for {
 		at, p, expiry := st.nextDue(now)
 		if p == nil {
 			break
 		}
 		if expiry {
-			err = st.drop(ctx, p, phoneExpired, "no_pin")
+			err = st.drop(system, p, phoneExpired, "no_pin")
 		} else {
-			err = st.toPIN(ctx, p, at)
+			err = st.toPIN(system, p, at)
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if err := st.arrange(ctx, at); err != nil {
-			return err
+		if err := st.arrange(system, at); err != nil {
+			return nil, err
 		}
 	}
-	if err := st.arrange(ctx, now); err != nil {
+	return st, st.finish(ctx, now)
+}
+
+// finish arranges the table after a change and writes the phones it moved.
+func (st *tableState) finish(ctx context.Context, now time.Time) error {
+	if err := st.arrange(audit.WithActor(ctx, audit.Actor{Kind: "system"}), now); err != nil {
 		return err
 	}
 	return st.save(ctx)
+}
+
+// atTable runs one change at a table: it locks the table, applies what time
+// has done, runs fn, arranges the table again and numbers what changed.
+func (s *Service) atTable(ctx context.Context, tx pgx.Tx, rid, tableID uuid.UUID, fn func(st *tableState, table store.LockTableRow, now time.Time) error) error {
+	table, err := lockTable(ctx, tx, rid, tableID)
+	if err != nil {
+		return err
+	}
+	now, ch := s.now(), newChanges()
+	st, err := s.settleTable(ctx, tx, rid, table, now, ch)
+	if err != nil {
+		return err
+	}
+	if err := fn(st, table, now); err != nil {
+		return err
+	}
+	if err := st.finish(ctx, now); err != nil {
+		return err
+	}
+	return ch.stamp(ctx, tx, rid)
 }
 
 func loadTable(ctx context.Context, tx pgx.Tx, rid, tableID uuid.UUID, ch *changes) (*tableState, error) {
@@ -224,7 +263,7 @@ func (st *tableState) toPIN(ctx context.Context, p *phone, at time.Time) error {
 	if st.countWaiting() >= maxWaitingForPIN {
 		return st.drop(ctx, p, phoneTurned, "turned_away")
 	}
-	p.row.PinRound++
+	st.assignRound(p)
 	p.row.WaitingSince = pgtype.Timestamptz{Time: at, Valid: true}
 	p.row.AskedAt = pgtype.Timestamptz{}
 	p.set(phoneWaiting)
@@ -354,6 +393,7 @@ func (st *tableState) save(ctx context.Context) error {
 			return fmt.Errorf("save a phone: %w", err)
 		}
 		st.ch.device(p.row.ID)
+		p.changed = false
 	}
 	return nil
 }

@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -47,7 +48,15 @@ type env struct {
 	roles    map[string]uuid.UUID
 	n        int
 	logs     *lockedBuffer
+	sink     io.Writer
+	// skew moves the API's clock ahead of the wall clock.
+	skew atomic.Int64
 }
+
+func (e *env) now() time.Time { return time.Now().Add(time.Duration(e.skew.Load())) }
+
+// advance moves the API's clock forward.
+func (e *env) advance(d time.Duration) { e.skew.Add(int64(d)) }
 
 // lockedBuffer collects the API's log lines of concurrent requests.
 type lockedBuffer struct {
@@ -102,16 +111,24 @@ func newEnv(t *testing.T) *env {
 	if os.Getenv("MENULY_TEST_LOGS") != "" {
 		sink = os.Stderr
 	}
-	logger := logging.New(io.MultiWriter(e.logs, sink), "test", "v1")
+	e.sink = io.MultiWriter(e.logs, sink)
+	e.restart(identity.NewBucket(1e6, 1e6))
+	return e
+}
+
+// restart builds the API with the given limit on diners' requests.
+func (e *env) restart(public *identity.Bucket) {
+	t, d := e.t, e.d
+	logger := logging.New(e.sink, "test", "v1")
 	routes, err := httpserver.APIRoutes(httpserver.Deps{
 		Config: config.Config{Env: config.EnvTest, Domain: testDomain}, Pools: d.Pools, Keys: e.keys, Sessions: e.sessions,
-		Logger: logger, AuthBucket: identity.NewBucket(1e6, 1e6),
+		Logger: logger, AuthBucket: identity.NewBucket(1e6, 1e6), Now: e.now,
+		PublicBucket: public,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.h = httpserver.Handler(logger, health.New(logger, time.Second), routes)
-	return e
 }
 
 func (e *env) exec(sql string, args ...any) {

@@ -1,6 +1,7 @@
 package ordering
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -277,4 +278,102 @@ func (h *Handlers) SetCancelRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, toSettingsJSON(v))
+}
+
+// EnterPIN answers POST /tables/{tid}/pin.
+func (h *Handlers) EnterPIN(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.call(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathID(w, r, "tid")
+	if !ok {
+		return
+	}
+	var body struct {
+		PIN string `json:"pin"`
+	}
+	if err := httpx.DecodeJSON(w, r, &body); err != nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	out, err := h.Service.EnterPIN(r.Context(), c.scope, id, body.PIN)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// onPath answers a change named by one ID of the path, with no body: 204.
+func (h *Handlers) onPath(name string, fn func(ctx context.Context, scope db.Scope, id uuid.UUID) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		c, ok := h.call(w, r)
+		if !ok {
+			return
+		}
+		id, ok := pathID(w, r, name)
+		if !ok {
+			return
+		}
+		noContent(w, r, fn(r.Context(), c.scope, id))
+	}
+}
+
+// ClearWaiting answers POST /tables/{tid}/clear-waiting.
+func (h *Handlers) ClearWaiting() http.HandlerFunc { return h.onPath("tid", h.Service.ClearWaiting) }
+
+// OnMyWay answers POST /tables/{tid}/on-my-way.
+func (h *Handlers) OnMyWay() http.HandlerFunc { return h.onPath("tid", h.Service.OnMyWay) }
+
+// CloseTable answers POST /tables/{tid}/close.
+func (h *Handlers) CloseTable() http.HandlerFunc { return h.onPath("tid", h.Service.CloseTable) }
+
+// RemoveAllPhones answers POST /tables/{tid}/remove-phones.
+func (h *Handlers) RemoveAllPhones() http.HandlerFunc {
+	return h.onPath("tid", h.Service.RemoveAllPhones)
+}
+
+// MakeMain answers POST /table-phones/{pid}/make-main.
+func (h *Handlers) MakeMain() http.HandlerFunc { return h.onPath("pid", h.Service.MakeMain) }
+
+// RemovePhone answers POST /table-phones/{pid}/remove.
+func (h *Handlers) RemovePhone() http.HandlerFunc { return h.onPath("pid", h.Service.RemovePhone) }
+
+// staffLineJSON is one line of an order staff take: a dish with its price on
+// request carries the price they type.
+type staffLineJSON struct {
+	lineJSON
+	TypedPricePaise int64 `json:"typed_price_paise"`
+}
+
+// PlaceOrder answers POST /orders.
+func (h *Handlers) PlaceOrder(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.call(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		ClientOrderID uuid.UUID       `json:"client_order_id"`
+		Source        string          `json:"source"`
+		TableID       uuid.UUID       `json:"table_id"`
+		CustomerName  string          `json:"customer_name"`
+		Lines         []staffLineJSON `json:"lines"`
+	}
+	if err := httpx.DecodeJSONLimit(w, r, &body, maxOrderBody); err != nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	order := StaffOrder{ClientOrderID: body.ClientOrderID, Source: body.Source, TableID: body.TableID,
+		CustomerName: body.CustomerName, Lines: make([]LineInput, len(body.Lines))}
+	for i, l := range body.Lines {
+		order.Lines[i] = l.input()
+		order.Lines[i].TypedPaise = l.TypedPricePaise
+	}
+	id, err := h.Service.PlaceStaff(r.Context(), c.scope, order)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, map[string]uuid.UUID{"order_id": id})
 }

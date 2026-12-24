@@ -5821,8 +5821,480 @@ paths:
                 $ref: "#/components/schemas/PublicTable"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/public/orders:
+    post:
+      operationId: "placePublicOrder"
+      summary: "Send an order from a phone"
+      description: "The phone makes its own random 256-bit key before its first send; an unknown key makes a new phone, which waits for a PIN or for the main phone. Sending the same client_order_id again answers as the first time."
+      tags: ["public-ordering"]
+      security:
+        - phoneKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicOrderRequest"
+      responses:
+        "200":
+          description: "What the phone shows next."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicPhone"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "Not now."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["ordering_off", "order_id_used", "order_waiting", "other_table"]
+        "422":
+          description: "The order cannot be taken as sent."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["validation", "item_unavailable", "price_on_request"]
+        "429":
+          description: "Too many requests."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["throttled", "too_many_orders", "ask_later"]
+  /api/public/table-phones/me:
+    get:
+      operationId: "getPublicPhone"
+      summary: "What this phone shows"
+      description: "The state of the phone with this key, its PIN while it waits, its own orders and, on the main phone, the open question."
+      tags: ["public-ordering"]
+      security:
+        - phoneKey: []
+      responses:
+        "200":
+          description: "The phone."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicPhone"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/public/table-phones/me/call-staff:
+    post:
+      operationId: "callStaffFromPhone"
+      summary: "Call the staff"
+      description: "A phone that has waited 5 minutes marks itself on the live orders page."
+      tags: ["public-ordering"]
+      security:
+        - phoneKey: []
+      responses:
+        "204":
+          description: "Done."
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "Not now."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["too_early", "not_waiting"]
+        "429":
+          description: "Too many requests."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["throttled", "too_many_orders", "ask_later"]
+  /api/public/table-phones/{pid}/answer:
+    parameters:
+      - name: "pid"
+        in: "path"
+        required: true
+        description: "The phone."
+        schema:
+          type: "string"
+          format: "uuid"
+    post:
+      operationId: "answerPhoneQuestion"
+      summary: "Let another phone in, or not"
+      description: "Only the main phone answers, about the phone it is asked about. A Yes still counts after 30 seconds, until staff enter that phone's PIN."
+      tags: ["public-ordering"]
+      security:
+        - phoneKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["allow"]
+              properties:
+                allow:
+                  type: "boolean"
+      responses:
+        "204":
+          description: "Done."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          description: "Too many requests."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["throttled", "too_many_orders", "ask_later"]
+  /api/public/table-phones/{pid}/make-main:
+    parameters:
+      - name: "pid"
+        in: "path"
+        required: true
+        description: "The phone."
+        schema:
+          type: "string"
+          format: "uuid"
+    post:
+      operationId: "handOverMainPhone"
+      summary: "Make another phone the main one"
+      description: "Only the main phone hands over, to a connected phone of its table."
+      tags: ["public-ordering"]
+      security:
+        - phoneKey: []
+      responses:
+        "204":
+          description: "Done."
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          description: "Too many requests."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["throttled", "too_many_orders", "ask_later"]
+  /api/restaurants/{rid}/orders:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: "placeOrder"
+      summary: "Take an order by hand"
+      description: "For a table, at the counter or on the phone. It counts as confirmed and goes to the kitchen at once. A table order opens a free table."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffOrderRequest"
+      responses:
+        "201":
+          description: "Saved."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                required: ["order_id"]
+                properties:
+                  order_id:
+                    type: "string"
+                    format: "uuid"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "Not now."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["order_id_used", "ordering_off"]
+        "422":
+          description: "The order cannot be taken as sent."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["validation", "item_unavailable", "price_required", "price_invalid", "price_not_allowed"]
+  /api/restaurants/{rid}/tables/{tid}/pin:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/TableID"
+    post:
+      operationId: "enterTablePin"
+      summary: "Enter the PIN a phone shows"
+      description: "Lets that phone in and opens the table."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["pin"]
+              properties:
+                pin:
+                  type: "string"
+      responses:
+        "200":
+          description: "Let in."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                required: ["phone_id", "is_main"]
+                properties:
+                  phone_id:
+                    type: "string"
+                    format: "uuid"
+                  is_main:
+                    type: "boolean"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: "No waiting phone of this table shows this PIN."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["pin_wrong"]
+        "429":
+          description: "Too many wrong PINs."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["pin_locked"]
+  /api/restaurants/{rid}/tables/{tid}/clear-waiting:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/TableID"
+    post:
+      operationId: "clearWaitingPhones"
+      summary: "Turn away the waiting phones of a table"
+      description: "Their orders are dropped."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: "Done."
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/tables/{tid}/on-my-way:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/TableID"
+    post:
+      operationId: "answerStaffCall"
+      summary: "Tell the phones that called that someone is coming"
+      description: "The waiting phones show that someone is on the way."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: "Done."
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/tables/{tid}/close:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/TableID"
+    post:
+      operationId: "closeTable"
+      summary: "Free the table"
+      description: "Disconnects its phones. With dishes on it, only at a test restaurant."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: "Done."
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "Dishes are not paid."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["table_not_empty"]
+  /api/restaurants/{rid}/tables/{tid}/remove-phones:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/TableID"
+    post:
+      operationId: "removeTablePhones"
+      summary: "Remove every phone of a table"
+      description: "The next phone needs a PIN."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: "Done."
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/table-phones/{pid}/make-main:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: "pid"
+        in: "path"
+        required: true
+        description: "The phone."
+        schema:
+          type: "string"
+          format: "uuid"
+    post:
+      operationId: "makeMainPhone"
+      summary: "Choose the main phone"
+      description: "Any connected phone of the table."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: "Done."
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/table-phones/{pid}/remove:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: "pid"
+        in: "path"
+        required: true
+        description: "The phone."
+        schema:
+          type: "string"
+          format: "uuid"
+    post:
+      operationId: "removeTablePhone"
+      summary: "Remove one phone"
+      description: "Its dishes stay on the table."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: "Done."
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
+    phoneKey:
+      type: http
+      scheme: bearer
+      description: The random key a diner's phone made; the server stores its hash.
     appSession:
       type: apiKey
       in: cookie
@@ -6218,6 +6690,200 @@ components:
                   code:
                     enum: [busy]
   schemas:
+    PublicOrderRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["table_code", "client_order_id", "lines"]
+      properties:
+        table_code:
+          type: "string"
+        client_order_id:
+          type: "string"
+          format: "uuid"
+        lines:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/PublicOrderLine"
+          minItems: 1
+          maxItems: 50
+    PublicOrderLine:
+      type: "object"
+      additionalProperties: false
+      required: ["item_id", "quantity"]
+      properties:
+        item_id:
+          type: "string"
+          format: "uuid"
+        price_entry_id:
+          type: "string"
+          format: "uuid"
+          description: "The price chosen; left out for a price on request."
+        quantity:
+          type: "integer"
+          minimum: 1
+          maximum: 50
+        takeaway:
+          type: "boolean"
+        request_codes:
+          type: "array"
+          items:
+            type: "string"
+        note:
+          type: "string"
+          maxLength: 200
+    StaffOrderRequest:
+      type: "object"
+      additionalProperties: false
+      required: ["client_order_id", "source", "lines"]
+      properties:
+        client_order_id:
+          type: "string"
+          format: "uuid"
+        source:
+          type: "string"
+          enum: ["table", "takeaway", "counter"]
+        table_id:
+          type: "string"
+          format: "uuid"
+        customer_name:
+          type: "string"
+          maxLength: 100
+        lines:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/StaffOrderLine"
+          minItems: 1
+          maxItems: 50
+    StaffOrderLine:
+      type: "object"
+      additionalProperties: false
+      required: ["item_id", "quantity"]
+      properties:
+        item_id:
+          type: "string"
+          format: "uuid"
+        price_entry_id:
+          type: "string"
+          format: "uuid"
+          description: "The price chosen; left out for a price on request."
+        quantity:
+          type: "integer"
+          minimum: 1
+          maximum: 50
+        takeaway:
+          type: "boolean"
+        request_codes:
+          type: "array"
+          items:
+            type: "string"
+        note:
+          type: "string"
+          maxLength: 200
+        typed_price_paise:
+          type: "integer"
+          format: "int64"
+          description: "Staff only: the price of a dish whose price is on request."
+    OrderLineState:
+      type: "string"
+      enum: ["waiting_for_table", "waiting_for_staff", "confirmed", "in_kitchen", "being_made", "ready", "cancelled"]
+    PublicPhone:
+      type: "object"
+      additionalProperties: false
+      required: ["phone_id", "table_label", "state", "staff_called", "staff_on_the_way", "is_main", "other_phones", "orders", "now"]
+      properties:
+        phone_id:
+          type: "string"
+          format: "uuid"
+        table_label:
+          type: "string"
+        state:
+          type: "string"
+          enum: ["waiting_for_pin", "asking_main_phone", "connected", "refused", "expired", "turned_away", "removed", "ended"]
+        pin:
+          type: "string"
+          pattern: "^[0-9]{4}$"
+        waiting_since:
+          type: "string"
+          format: "date-time"
+        call_staff_from:
+          type: "string"
+          format: "date-time"
+        staff_called:
+          type: "boolean"
+        staff_on_the_way:
+          type: "boolean"
+        is_main:
+          type: "boolean"
+        question:
+          type: "object"
+          additionalProperties: false
+          required: ["phone_id", "asked_at"]
+          properties:
+            phone_id:
+              type: "string"
+              format: "uuid"
+            asked_at:
+              type: "string"
+              format: "date-time"
+        other_phones:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            required: ["phone_id", "connected_at"]
+            properties:
+              phone_id:
+                type: "string"
+                format: "uuid"
+              connected_at:
+                type: "string"
+                format: "date-time"
+        orders:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            required: ["id", "placed_at", "lines"]
+            properties:
+              id:
+                type: "string"
+                format: "uuid"
+              placed_at:
+                type: "string"
+                format: "date-time"
+              lines:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/PublicPhoneLine"
+        now:
+          type: "string"
+          format: "date-time"
+    PublicPhoneLine:
+      type: "object"
+      additionalProperties: false
+      required: ["names", "quantity", "unit_paise", "state", "takeaway"]
+      properties:
+        names:
+          type: "object"
+          description: "The dish by language, as it was ordered."
+          additionalProperties:
+            type: "object"
+            additionalProperties: false
+            required: ["name"]
+            properties:
+              name:
+                type: "string"
+              label:
+                type: "string"
+        quantity:
+          type: "integer"
+        unit_paise:
+          type: "integer"
+          format: "int64"
+        state:
+          $ref: "#/components/schemas/OrderLineState"
+        takeaway:
+          type: "boolean"
     Names:
       type: "object"
       description: "A text by language code; English is always there."

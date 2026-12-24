@@ -245,7 +245,7 @@ GRANT INSERT ON visit_devices, orders, order_lines, order_line_requests, waiter_
 GRANT UPDATE (state, visit_id, pin_round, waiting_since, staff_called_at, staff_answered_at, asked_at, refused_at,
   connected_at, change_no) ON visit_devices TO app_diner;
 GRANT UPDATE (main_phone_id, change_no) ON table_visits TO app_diner;
-GRANT UPDATE (change_no) ON orders TO app_diner;
+GRANT UPDATE (visit_id, change_no) ON orders TO app_diner;
 GRANT UPDATE (state, cancelled_by_kind, cancel_reason) ON order_lines TO app_diner;
 GRANT UPDATE (change_no, answered_at) ON waiter_calls TO app_diner;
 GRANT UPDATE (change_no) ON order_feed TO app_diner;

@@ -3418,10 +3418,413 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an order from a phone
+         * @description The phone makes its own random 256-bit key before its first send; an unknown key makes a new phone, which waits for a PIN or for the main phone. Sending the same client_order_id again answers as the first time.
+         */
+        post: operations["placePublicOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/table-phones/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What this phone shows
+         * @description The state of the phone with this key, its PIN while it waits, its own orders and, on the main phone, the open question.
+         */
+        get: operations["getPublicPhone"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/table-phones/me/call-staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Call the staff
+         * @description A phone that has waited 5 minutes marks itself on the live orders page.
+         */
+        post: operations["callStaffFromPhone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/table-phones/{pid}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The phone. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let another phone in, or not
+         * @description Only the main phone answers, about the phone it is asked about. A Yes still counts after 30 seconds, until staff enter that phone's PIN.
+         */
+        post: operations["answerPhoneQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/table-phones/{pid}/make-main": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The phone. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make another phone the main one
+         * @description Only the main phone hands over, to a connected phone of its table.
+         */
+        post: operations["handOverMainPhone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take an order by hand
+         * @description For a table, at the counter or on the phone. It counts as confirmed and goes to the kitchen at once. A table order opens a free table.
+         */
+        post: operations["placeOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/tables/{tid}/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enter the PIN a phone shows
+         * @description Lets that phone in and opens the table.
+         */
+        post: operations["enterTablePin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/tables/{tid}/clear-waiting": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn away the waiting phones of a table
+         * @description Their orders are dropped.
+         */
+        post: operations["clearWaitingPhones"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/tables/{tid}/on-my-way": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tell the phones that called that someone is coming
+         * @description The waiting phones show that someone is on the way.
+         */
+        post: operations["answerStaffCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/tables/{tid}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Free the table
+         * @description Disconnects its phones. With dishes on it, only at a test restaurant.
+         */
+        post: operations["closeTable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/tables/{tid}/remove-phones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove every phone of a table
+         * @description The next phone needs a PIN.
+         */
+        post: operations["removeTablePhones"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/table-phones/{pid}/make-main": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The phone. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Choose the main phone
+         * @description Any connected phone of the table.
+         */
+        post: operations["makeMainPhone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/table-phones/{pid}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The phone. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove one phone
+         * @description Its dishes stay on the table.
+         */
+        post: operations["removeTablePhone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PublicOrderRequest: {
+            table_code: string;
+            /** Format: uuid */
+            client_order_id: string;
+            lines: components["schemas"]["PublicOrderLine"][];
+        };
+        PublicOrderLine: {
+            /** Format: uuid */
+            item_id: string;
+            /**
+             * Format: uuid
+             * @description The price chosen; left out for a price on request.
+             */
+            price_entry_id?: string;
+            quantity: number;
+            takeaway?: boolean;
+            request_codes?: string[];
+            note?: string;
+        };
+        StaffOrderRequest: {
+            /** Format: uuid */
+            client_order_id: string;
+            /** @enum {string} */
+            source: "table" | "takeaway" | "counter";
+            /** Format: uuid */
+            table_id?: string;
+            customer_name?: string;
+            lines: components["schemas"]["StaffOrderLine"][];
+        };
+        StaffOrderLine: {
+            /** Format: uuid */
+            item_id: string;
+            /**
+             * Format: uuid
+             * @description The price chosen; left out for a price on request.
+             */
+            price_entry_id?: string;
+            quantity: number;
+            takeaway?: boolean;
+            request_codes?: string[];
+            note?: string;
+            /**
+             * Format: int64
+             * @description Staff only: the price of a dish whose price is on request.
+             */
+            typed_price_paise?: number;
+        };
+        /** @enum {string} */
+        OrderLineState: "waiting_for_table" | "waiting_for_staff" | "confirmed" | "in_kitchen" | "being_made" | "ready" | "cancelled";
+        PublicPhone: {
+            /** Format: uuid */
+            phone_id: string;
+            table_label: string;
+            /** @enum {string} */
+            state: "waiting_for_pin" | "asking_main_phone" | "connected" | "refused" | "expired" | "turned_away" | "removed" | "ended";
+            pin?: string;
+            /** Format: date-time */
+            waiting_since?: string;
+            /** Format: date-time */
+            call_staff_from?: string;
+            staff_called: boolean;
+            staff_on_the_way: boolean;
+            is_main: boolean;
+            question?: {
+                /** Format: uuid */
+                phone_id: string;
+                /** Format: date-time */
+                asked_at: string;
+            };
+            other_phones: {
+                /** Format: uuid */
+                phone_id: string;
+                /** Format: date-time */
+                connected_at: string;
+            }[];
+            orders: {
+                /** Format: uuid */
+                id: string;
+                /** Format: date-time */
+                placed_at: string;
+                lines: components["schemas"]["PublicPhoneLine"][];
+            }[];
+            /** Format: date-time */
+            now: string;
+        };
+        PublicPhoneLine: {
+            /** @description The dish by language, as it was ordered. */
+            names: {
+                [key: string]: {
+                    name: string;
+                    label?: string;
+                };
+            };
+            quantity: number;
+            /** Format: int64 */
+            unit_paise: number;
+            state: components["schemas"]["OrderLineState"];
+            takeaway: boolean;
+        };
         /** @description A text by language code; English is always there. */
         Names: {
             en: string;
@@ -10848,6 +11251,524 @@ export interface operations {
                     "application/json": components["schemas"]["PublicTable"];
                 };
             };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    placePublicOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description What the phone shows next. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicPhone"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Not now. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "ordering_off" | "order_id_used" | "order_waiting" | "other_table";
+                    };
+                };
+            };
+            /** @description The order cannot be taken as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "validation" | "item_unavailable" | "price_on_request";
+                    };
+                };
+            };
+            /** @description Too many requests. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "throttled" | "too_many_orders" | "ask_later";
+                    };
+                };
+            };
+        };
+    };
+    getPublicPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The phone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicPhone"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    callStaffFromPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Not now. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "too_early" | "not_waiting";
+                    };
+                };
+            };
+            /** @description Too many requests. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "throttled" | "too_many_orders" | "ask_later";
+                    };
+                };
+            };
+        };
+    };
+    answerPhoneQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The phone. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    allow: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Too many requests. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "throttled" | "too_many_orders" | "ask_later";
+                    };
+                };
+            };
+        };
+    };
+    handOverMainPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The phone. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Too many requests. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "throttled" | "too_many_orders" | "ask_later";
+                    };
+                };
+            };
+        };
+    };
+    placeOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        order_id: string;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Not now. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "order_id_used" | "ordering_off";
+                    };
+                };
+            };
+            /** @description The order cannot be taken as sent. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "validation" | "item_unavailable" | "price_required" | "price_invalid" | "price_not_allowed";
+                    };
+                };
+            };
+        };
+    };
+    enterTablePin: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pin: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Let in. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        phone_id: string;
+                        is_main: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description No waiting phone of this table shows this PIN. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "pin_wrong";
+                    };
+                };
+            };
+            /** @description Too many wrong PINs. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "pin_locked";
+                    };
+                };
+            };
+        };
+    };
+    clearWaitingPhones: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    answerStaffCall: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    closeTable: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Dishes are not paid. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "table_not_empty";
+                    };
+                };
+            };
+        };
+    };
+    removeTablePhones: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    makeMainPhone: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The phone. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    removeTablePhone: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The phone. */
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
         };
     };

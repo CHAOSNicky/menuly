@@ -80,6 +80,9 @@ type Routes struct {
 	Restaurant *authz.Routes
 	// AuthLimit is the per-IP request limit on /api/auth/*; nil: none.
 	AuthLimit func(http.Handler) http.Handler
+	// PublicLimit is the per-IP limit on what guests send to /api/public/*;
+	// nil: none. All guests on a restaurant's Wi-Fi share one address.
+	PublicLimit func(http.Handler) http.Handler
 }
 
 // Deps are what the API's routes need.
@@ -92,6 +95,9 @@ type Deps struct {
 	// AuthBucket limits /api/auth/* per client IP; nil: AuthRequestRate
 	// with a burst of AuthRequestBurst.
 	AuthBucket *identity.Bucket
+	// PublicBucket limits what guests send to /api/public/* per client IP;
+	// nil: PublicRequestRate with a burst of PublicRequestBurst.
+	PublicBucket *identity.Bucket
 	// ReviewNotifier enqueues the emails of sent review requests and of changes
 	// requested; nil: the enqueuing queue on the tenant pool, or none without
 	// a database.
@@ -134,7 +140,11 @@ func APIRoutes(d Deps) (Routes, error) {
 	if bucket == nil {
 		bucket = identity.NewBucket(identity.AuthRequestRate, identity.AuthRequestBurst)
 	}
-	routes := Routes{Domain: d.Config.Domain, AuthLimit: bucket.Middleware("/api/auth/")}
+	public := d.PublicBucket
+	if public == nil {
+		public = identity.NewBucket(identity.PublicRequestRate, identity.PublicRequestBurst)
+	}
+	routes := Routes{Domain: d.Config.Domain, AuthLimit: bucket.Middleware("/api/auth/"), PublicLimit: public.Middleware("/api/public/")}
 	var enqueue identity.EnqueueAuthEmail
 	if d.Pools != nil && d.Pools.Tenant != nil {
 		var err error
@@ -238,6 +248,20 @@ func orderingRoutes(app, admin *authz.Routes, h *ordering.Handlers) {
 		app.Handle(r.method, "/api/restaurants/{rid}"+r.path, restaurant(r.app), r.h)
 		admin.Handle(r.method, "/api/admin/restaurants/{rid}"+r.path, internal(r.admin), r.h)
 	}
+	// Serving guests: the restaurant's own people, in its dashboard only.
+	handle := restaurant(authz.OrdersHandle)
+	for path, fn := range map[string]http.HandlerFunc{
+		"/orders":                       h.PlaceOrder,
+		"/tables/{tid}/pin":             h.EnterPIN,
+		"/tables/{tid}/clear-waiting":   h.ClearWaiting(),
+		"/tables/{tid}/on-my-way":       h.OnMyWay(),
+		"/tables/{tid}/close":           h.CloseTable(),
+		"/tables/{tid}/remove-phones":   h.RemoveAllPhones(),
+		"/table-phones/{pid}/make-main": h.MakeMain(),
+		"/table-phones/{pid}/remove":    h.RemovePhone(),
+	} {
+		app.Handle(http.MethodPost, "/api/restaurants/{rid}"+path, handle, fn)
+	}
 }
 
 // dinerRoutes declares what a guest at a table does on the restaurant's host
@@ -247,6 +271,11 @@ func dinerRoutes(rs *authz.Routes, h *ordering.DinerHandlers) {
 		rs.Handle(method, "/api/public"+path, authz.Rule{Access: authz.Diner, Reason: reason}, fn)
 	}
 	guest(http.MethodGet, "/tables/{code}", "a guest reads the table whose QR code they scanned", h.Table)
+	guest(http.MethodPost, "/orders", "a guest orders at a table; a new phone waits for a PIN or a Yes", h.Order)
+	guest(http.MethodGet, "/table-phones/me", "a guest's phone reads its own state, by its key", h.Me)
+	guest(http.MethodPost, "/table-phones/me/call-staff", "a waiting phone calls the staff", h.CallStaff)
+	guest(http.MethodPost, "/table-phones/{pid}/answer", "the main phone lets another in or not, by its key", h.Answer)
+	guest(http.MethodPost, "/table-phones/{pid}/make-main", "the main phone hands over, by its key", h.HandOver)
 }
 
 // switchRoutes declares the role switches (D-115): the Owner's in the
@@ -573,6 +602,9 @@ func Router(logger *slog.Logger, h *health.Health, routes Routes) chi.Router {
 	r := httpx.NewRouter(logger)
 	if routes.AuthLimit != nil {
 		r.Use(routes.AuthLimit)
+	}
+	if routes.PublicLimit != nil {
+		r.Use(routes.PublicLimit)
 	}
 	ops := authz.NewRoutes(nil).WithDomain(routes.Domain)
 	ops.Handle(http.MethodGet, "/health/live", authz.Rule{Access: authz.Public,

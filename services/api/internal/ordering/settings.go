@@ -142,7 +142,18 @@ func (s *Service) SetOrdering(ctx context.Context, scope db.Scope, a teamchange.
 		if next.On && !cur.On && !out.TaxDisplaySet {
 			return errTaxDisplayMissing
 		}
+		// Switching off drops the orders that still wait for a PIN. The tables are
+		// locked first, so no phone sends one meanwhile.
+		var tables []store.LockAllTablesRow
+		if cur.On && !next.On {
+			if tables, err = q.LockAllTables(ctx, rid); err != nil {
+				return fmt.Errorf("lock the tables: %w", err)
+			}
+		}
 		if err := saveSettings(ctx, q, rid, next); err != nil {
+			return err
+		}
+		if err := s.dropWaiting(ctx, tx, rid, tables, now); err != nil {
 			return err
 		}
 		event, err := record(ctx, tx, rid, "ordering_settings.changed", "restaurant", rid,

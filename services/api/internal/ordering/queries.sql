@@ -1,7 +1,8 @@
 -- name: LockRestaurant :one
 -- Serialises a restaurant's table and ordering setting changes, and keeps the
 -- tax display still while ordering is switched on.
-SELECT status FROM restaurants WHERE id = @id FOR UPDATE;
+-- NO KEY UPDATE: an order's foreign key must still be able to read the row.
+SELECT status FROM restaurants WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: GetSettings :one
 SELECT ordering_on, order_route, cancel_rule FROM ordering_settings WHERE restaurant_id = @restaurant_id;
@@ -136,3 +137,123 @@ SELECT t.kind, t.code, l.locale, l.label
 FROM vocab_terms t JOIN vocab_labels l ON l.kind = t.kind AND l.code = t.code
 WHERE t.kind IN ('price_label', 'cooking_request') AND t.active AND (l.locale = 'en' OR l.reviewed_at IS NOT NULL)
 ORDER BY t.kind, t.sort_order, t.code;
+
+-- name: LockAllTables :many
+SELECT id, label, removed_at FROM dining_tables
+WHERE restaurant_id = @restaurant_id AND removed_at IS NULL ORDER BY id FOR NO KEY UPDATE;
+
+-- name: RestaurantKind :one
+SELECT kind FROM restaurants WHERE id = @id;
+
+-- name: PhoneByKey :one
+-- The phone's latest record.
+SELECT id, table_id, state, pin_round, waiting_since, staff_called_at, staff_answered_at, asked_at, refused_at, connected_at
+FROM visit_devices WHERE restaurant_id = @restaurant_id AND key_hash = @key_hash
+ORDER BY created_at DESC, id DESC LIMIT 1;
+
+-- name: PhoneTable :one
+SELECT table_id FROM visit_devices WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: InsertPhone :exec
+INSERT INTO visit_devices (id, restaurant_id, table_id, key_hash, state, pin_round, waiting_since, created_at)
+VALUES (@id, @restaurant_id, @table_id, @key_hash, @state, @pin_round, @waiting_since, @created_at);
+
+-- name: ConnectPhoneByPIN :exec
+UPDATE visit_devices SET state = 'connected', visit_id = @visit_id, connected_at = @connected_at,
+  connected_by = @connected_by, asked_at = NULL
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: ConnectPhoneByYes :exec
+UPDATE visit_devices SET state = 'connected', visit_id = @visit_id, connected_at = @connected_at, asked_at = NULL
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: SetRefusedAt :exec
+UPDATE visit_devices SET refused_at = @refused_at WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: SetStaffCalled :exec
+UPDATE visit_devices SET staff_called_at = @staff_called_at WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: AnswerStaffCalls :many
+UPDATE visit_devices SET staff_answered_at = @staff_answered_at
+WHERE restaurant_id = @restaurant_id AND table_id = @table_id AND state IN ('waiting_for_pin', 'asking_main_phone')
+  AND staff_called_at IS NOT NULL AND staff_answered_at IS NULL
+RETURNING id;
+
+-- name: InsertVisit :exec
+INSERT INTO table_visits (id, restaurant_id, table_id, opened_by, opened_at)
+VALUES (@id, @restaurant_id, @table_id, @opened_by, @opened_at);
+
+-- name: CloseVisit :exec
+UPDATE table_visits SET state = 'closed', closed_at = @closed_at, main_phone_id = NULL
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: AnswerVisitCalls :many
+UPDATE waiter_calls SET answered_at = @answered_at, answered_by = @answered_by
+WHERE restaurant_id = @restaurant_id AND visit_id = @visit_id AND answered_at IS NULL
+RETURNING id;
+
+-- name: VisitHasDishes :one
+SELECT EXISTS (SELECT 1 FROM order_lines l JOIN orders o ON o.restaurant_id = l.restaurant_id AND o.id = l.order_id
+  WHERE o.restaurant_id = @restaurant_id AND o.visit_id = @visit_id AND l.state <> 'cancelled');
+
+-- name: MoveWaitingLines :many
+-- A phone was let in: what it sent goes on.
+UPDATE order_lines l SET state = @state
+FROM orders o
+WHERE l.restaurant_id = @restaurant_id AND l.state = 'waiting_for_table'
+  AND o.restaurant_id = l.restaurant_id AND o.id = l.order_id AND o.device_id = @device_id
+RETURNING l.id, l.order_id;
+
+-- name: SetOrdersVisit :many
+UPDATE orders SET visit_id = @visit_id
+WHERE restaurant_id = @restaurant_id AND device_id = @device_id AND visit_id IS NULL
+RETURNING id;
+
+-- name: PinTries :one
+SELECT wrong_count, locked_until FROM table_pin_tries
+WHERE restaurant_id = @restaurant_id AND table_id = @table_id AND user_id = @user_id;
+
+-- name: SaveTries :exec
+INSERT INTO table_pin_tries (restaurant_id, table_id, user_id, wrong_count, locked_until)
+VALUES (@restaurant_id, @table_id, @user_id, @wrong_count, @locked_until)
+ON CONFLICT (restaurant_id, table_id, user_id) DO UPDATE
+SET wrong_count = EXCLUDED.wrong_count, locked_until = EXCLUDED.locked_until;
+
+-- name: ClearTries :exec
+DELETE FROM table_pin_tries WHERE restaurant_id = @restaurant_id AND table_id = @table_id AND user_id = @user_id;
+
+-- name: OrderByClientID :one
+SELECT o.id, o.taken_by, d.key_hash FROM orders o
+LEFT JOIN visit_devices d ON d.restaurant_id = o.restaurant_id AND d.id = o.device_id
+WHERE o.restaurant_id = @restaurant_id AND o.client_order_id = @client_order_id;
+
+-- name: InsertOrder :one
+-- No row: the device sent this order before.
+INSERT INTO orders (id, restaurant_id, source, placed_at, client_order_id, table_id, visit_id, device_id,
+  taken_by, confirmed_at, confirmed_by)
+VALUES (@id, @restaurant_id, @source, @placed_at, @client_order_id, @table_id, @visit_id, @device_id,
+  @taken_by, @confirmed_at, @confirmed_by)
+ON CONFLICT (restaurant_id, client_order_id) DO NOTHING
+RETURNING id;
+
+-- name: InsertLine :exec
+INSERT INTO order_lines (id, restaurant_id, order_id, position, item_id, price_entry_id, item_name_en, price_label, names,
+  unit_paise, quantity, takeaway, request_note, state, cancelled_by_kind, cancel_reason)
+VALUES (@id, @restaurant_id, @order_id, @position, @item_id, @price_entry_id, @item_name_en, @price_label, @names,
+  @unit_paise, @quantity, @takeaway, @request_note, @state, @cancelled_by_kind, @cancel_reason);
+
+-- name: InsertLineRequest :exec
+INSERT INTO order_line_requests (restaurant_id, line_id, code) VALUES (@restaurant_id, @line_id, @code);
+
+-- name: InsertContact :exec
+INSERT INTO order_contacts (order_id, restaurant_id, customer_name, delete_after)
+VALUES (@order_id, @restaurant_id, @customer_name, @delete_after);
+
+-- name: CountPhoneOrdersSince :one
+SELECT count(*) FROM orders WHERE restaurant_id = @restaurant_id AND device_id = @device_id AND placed_at > @since;
+
+-- name: PhoneOrderLines :many
+SELECT o.id AS order_id, o.placed_at, l.names, l.quantity, l.unit_paise, l.state, l.takeaway
+FROM orders o JOIN order_lines l ON l.restaurant_id = o.restaurant_id AND l.order_id = o.id
+WHERE o.restaurant_id = @restaurant_id AND o.device_id = @device_id
+ORDER BY o.placed_at, o.id, l.position;

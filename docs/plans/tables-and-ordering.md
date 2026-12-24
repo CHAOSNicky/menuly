@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Phase:** Build. Tasks 1 to 4 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
-- **Next action:** Task 5.
+- **Phase:** Build. Tasks 1 to 6 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
+- **Next action:** Task 7.
 - **Usage limit:** the founder asked (2026-12-24) for a 30-minute pause if usage passes 90%, then carry on. The session shows only the limit's status, not a percentage.
 - **Migrations:** 00043 to 00054 (doc 06 §1.1). If a file on `main` has a higher number at the merge, renumber the new ones.
-- **Checks:** Go tests, lint, `sqlc diff`, `make migrate` and `make rlscheck` pass after Task 3. The web checks have not run.
+- **Checks:** Go tests, lint and `sqlc diff` pass after Task 6 (`make migrate` and `make rlscheck` last after Task 3). The web checks have not run.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
@@ -248,9 +248,9 @@ access rule `authz.Diner` with a Reason, only in the new table `Routes.Restauran
 `PIN(key []byte, phone uuid.UUID, round int) string`: HMAC-SHA256 over the phone ID and round, first 8 bytes modulo 10,000, four digits; `assignRound` raises the round until the PIN differs from the other waiting phones of the table and from the phone's previous one;
 `EnterPIN(ctx, scope db.Scope, tableID uuid.UUID, pin string) (PhoneResult, error)`; `Answer(ctx, d Diner, phone uuid.UUID, allow bool) error`; `MakeMain`, `RemovePhone`, `RemoveAllPhones`, `ClearWaiting`, `CallStaff`, `OnMyWay`, `CloseTable`, `Me(ctx, d Diner) (PhoneView, error)`.
 
-- [ ] Tests, failing, for the PIN: `TestFirstPinMakesMainPhone`, `TestTwoPinsAtOnce` (two goroutines: one main phone, the other is asked for on it), `TestWrongPinCounts` (5 wrong → 429 for that person and table; a colleague's right PIN works; after 60 seconds free again; a right PIN resets the count; the count is saved although the request fails), `TestOldPinRefused` (after expiry, after the main phone was asked, after use, after closing), `TestPinOfAnotherTableRefused`, `TestForeignTablePin404`, `TestPinSurvivesReload`, `TestFifthPhoneTurnedAway`, `TestTurnedAwayCancelsOrder` (fifth phone, silence with 4 waiting, main phone gone, Clear), `TestPinNeverInStaffAnswerLogOrEvent`.
-- [ ] Tests, failing, for the phones: `TestYesNoAndSilence`, `TestLateYes`, `TestRefusedPhoneAsksAgain` (after 1 minute; earlier 429 `ask_later`), `TestOneQuestionAtATime`, `TestHandOver`, `TestRemovedMainPhoneFollowedByNext`, `TestRemoveAllNeedsPinAgain`, `TestRemovedPhoneKeepsDishes`, `TestCallStaffAfterFiveMinutes`, `TestCloseDisconnectsAll`, `TestNextVisitSeesNothing`, `TestPhotoOfQRNeverReachesKitchen` (both routes: no PIN and no Yes leaves every line `cancelled` after 15 minutes).
-- [ ] Implement; security-relevant answers checked against the contract; quick checks with `-race`.
+- [x] Tests, failing, for the PIN: `TestFirstPinMakesMainPhone`, `TestTwoPinsAtOnce` (two goroutines: one main phone, the other is asked for on it), `TestWrongPinCounts` (5 wrong → 429 for that person and table; a colleague's right PIN works; after 60 seconds free again; a right PIN resets the count; the count is saved although the request fails), `TestOldPinRefused` (after expiry, after the main phone was asked, after use, after closing), `TestPinOfAnotherTableRefused`, `TestForeignTablePin404`, `TestPinSurvivesReload`, `TestFifthPhoneTurnedAway`, `TestTurnedAwayCancelsOrder` (fifth phone, silence with 4 waiting, main phone gone, Clear), `TestPinNeverInStaffAnswerLogOrEvent`.
+- [x] Tests, failing, for the phones: `TestYesNoAndSilence`, `TestLateYes`, `TestRefusedPhoneAsksAgain` (after 1 minute; earlier 429 `ask_later`), `TestOneQuestionAtATime`, `TestHandOver`, `TestRemovedMainPhoneFollowedByNext`, `TestRemoveAllNeedsPinAgain`, `TestRemovedPhoneKeepsDishes`, `TestCallStaffAfterFiveMinutes`, `TestCloseDisconnectsAll`, `TestNextVisitSeesNothing`, `TestPhotoOfQRNeverReachesKitchen` (both routes: no PIN and no Yes leaves every line `cancelled` after 15 minutes).
+- [x] Implement; security-relevant answers checked against the contract; quick checks with `-race`.
 
 ### Task 6: Sending orders
 
@@ -266,8 +266,8 @@ Where the lines start:
 | A phone let in by a Yes; any later order | `waiting_for_staff` | `in_kitchen` |
 | Staff, for a table, counter or phone call | `confirmed`, passed on to `in_kitchen` in the same step (`confirmed_by` is the staff member) | `in_kitchen` |
 
-- [ ] Tests, failing: `TestRouteTable` (the table above), `TestFirstOrderRetryKeepsPhone` (the answer to a first order is lost; the retry shows the same phone, order and PIN), `TestRepeatedSendIsOneOrder` (same `client_order_id` twice and at once; another phone's ID is 409 without details), `TestTwoPhonesOrderAtOnce`, `TestOneWaitingOrderPerPhone`, `TestSoldOutBetweenMenuAndOrder` (422 `item_unavailable` with the item IDs, nothing saved), `TestPriceTakenAtSend`, `TestHandOrderOpensTableWithoutPhone`, `TestCounterOrderHasNameAndNoTable`, `TestOrderLimits` (51 lines, 51 pieces, 201 characters, the 11th order in 5 minutes → 429), `TestAddressLimit` (the 61st unsafe public request in a minute → 429; reading is free), `TestOrderAfterCloseRefused`.
-- [ ] Implement; quick checks.
+- [x] Tests, failing: `TestRouteTable` (the table above), `TestFirstOrderRetryKeepsPhone` (the answer to a first order is lost; the retry shows the same phone, order and PIN), `TestRepeatedSendIsOneOrder` (same `client_order_id` twice and at once; another phone's ID is 409 without details), `TestTwoPhonesOrderAtOnce`, `TestOneWaitingOrderPerPhone`, `TestSoldOutBetweenMenuAndOrder` (422 `item_unavailable` with the item IDs, nothing saved), `TestPriceTakenAtSend`, `TestHandOrderOpensTableWithoutPhone`, `TestCounterOrderHasNameAndNoTable`, `TestOrderLimits` (51 lines, 51 pieces, 201 characters, the 11th order in 5 minutes → 429), `TestAddressLimit` (the 61st unsafe public request in a minute → 429; reading is free), `TestOrderAfterCloseRefused`.
+- [x] Implement; quick checks.
 
 ### Task 7: Handling orders and calls
 
