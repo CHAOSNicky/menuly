@@ -1,4 +1,12 @@
-import { act, cleanup, configure, fireEvent, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  configure,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
@@ -84,7 +92,7 @@ describe("live orders", () => {
     lost = false;
     await screen.findByRole("heading", { name: /Table 7/ });
     expect(screen.queryByText("Connection lost. Trying again.")).toBeNull();
-    expect(beeper.play).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(beeper.play).toHaveBeenCalledTimes(1));
     expect(seen.some((s) => s.search === "?since=5")).toBe(true);
   });
 
@@ -153,8 +161,9 @@ describe("live orders", () => {
     mount({ [LIVE]: { body: view({ change_no: 2, orders: [order()] }) } }, { beeper });
     await screen.findByRole("heading", { name: /Table 4/ });
     expect(screen.queryByRole("button", { name: "Turn sound on" })).toBeNull();
-    // What came while the page was closed sounds once it is back.
-    expect(beeper.play).toHaveBeenCalledTimes(1);
+    // What came while the page was closed sounds once it is back. The sound follows the
+    // drawing of the order, so it is waited for.
+    await waitFor(() => expect(beeper.play).toHaveBeenCalledTimes(1));
   });
 
   it("says that the login ended", async () => {

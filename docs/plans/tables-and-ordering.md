@@ -2,11 +2,10 @@
 
 ## Now
 
-- **Phase:** Review and close. All 11 build tasks done. The founder asked to finish every task without stopping (2026-12-24).
-- **Next action:** the final review and its fixes. No pull request until the founder asks.
-- **Usage limit:** the founder asked (2026-12-24) for a 30-minute pause if usage passes 90%, then carry on. The session shows only the limit's status, not a percentage.
+- **Phase:** Review and close, done except the founder's trial with two phones and a laptop (Exit check).
+- **Next action:** the founder's trial; then the pull request, when the founder asks.
 - **Migrations:** 00043 to 00045. If a file on `main` has a higher number at the merge, renumber the new ones.
-- **Checks (end of the build):** `make check`, `make migrate`, `make rlscheck` passed; the 66 Playwright journeys passed in Chromium, desktop and 360 px. Firefox and WebKit not run.
+- **Checks (after the review fixes):** `make check` passed; the 66 Playwright journeys passed in Chromium, desktop and 360 px, and the three ordering journeys again after the last change. `make migrate` and `make rlscheck` passed at the end of the build; no migration changed since. Firefox, WebKit, real phones and the CI run on a pull request: not run.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
@@ -328,6 +327,8 @@ Where the lines start:
 - The founder has tried it with two phones and a laptop.
 
 ## Evidence
+
+- **Final review (fresh code, security and spec reviewers):** fixed, each with a test seen failing first: a sold-out dish not named, a changed price not told, a hanging request, changes an open live page missed, "Log in again" doing nothing, the sound going off after taking an order, a late Yes not offered, no limit on the queue for the main phone, old orders in the live answer, a repeated send at another table, unconfirmed diet details shown, cooking requests only in the menu's languages, fifty of one dish over several lines, and the smaller faults of the screens. Known and left: a guest can call the staff only once per wait; Served can be set on a closed table's order, and undone and then cancelled by Staff (both are in the audit log); the text typed for "Other" is not shown on the card; a Manager without the members switch cannot open the Counter access screen; a turned-away phone's order is saved and has no cancel event; guest reads have no per-address limit until ordering opens to real restaurants (doc 06).
 
 - **Menu queries, 300 approved dishes with three translations each, as `app_diner` (local Postgres 16):** dishes 0.7 ms, prices 0.4 ms, translations 0.4 ms, words 0.1 ms. One restaurant's rows are the whole table here, so the plans read it in full; no index added.
 
