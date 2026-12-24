@@ -36,6 +36,7 @@ import { menu_approval } from "./en/menu_approval";
 import { change_request } from "./en/change_request";
 import { save } from "./en/save";
 import { menuImport } from "./en/menuImport";
+import { ordering } from "./en/ordering";
 
 export const en = {
   ...language,
@@ -72,4 +73,5 @@ export const en = {
   ...change_request,
   ...save,
   ...menuImport,
+  ...ordering,
 };

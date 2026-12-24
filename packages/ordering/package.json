@@ -1,0 +1,26 @@
+{
+  "name": "@menuly/ordering",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Live orders, order entry and table screens of the restaurant dashboard (D-121 to D-126, D-170, D-171).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3"
+  },
+  "dependencies": {
+    "@menuly/api-client": "workspace:*",
+    "@menuly/approvals": "workspace:*",
+    "@menuly/auth-ui": "workspace:*",
+    "@menuly/dashboard-shell": "workspace:*",
+    "@menuly/i18n": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

@@ -2,8 +2,8 @@
 
 ## Now
 
-- **Phase:** Build. Tasks 1 to 7 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
-- **Next action:** Task 8.
+- **Phase:** Build. Tasks 1 to 8 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
+- **Next action:** Task 9.
 - **Usage limit:** the founder asked (2026-12-24) for a 30-minute pause if usage passes 90%, then carry on. The session shows only the limit's status, not a percentage.
 - **Migrations:** 00043 to 00054 (doc 06 §1.1). If a file on `main` has a higher number at the merge, renumber the new ones.
 - **Checks:** Go tests, lint and `sqlc diff` pass after Task 7, `make migrate` and `make rlscheck` included. The web checks have not run.
@@ -284,8 +284,8 @@ Where the lines start:
 **Files:** `packages/ordering/src/{useLive,sounds,LiveOrders,PinEntry,Phones,CancelDish}.tsx`; the restaurant route table; texts.
 **Interfaces — Produces:** `useLive(rid): { view, connection: "ok" | "lost" | "signed_out" }`, asking 3 seconds after each answer, merging by ID; `nextSound(before: LiveView | null, after: LiveView): "none" | "once" | "repeat"`.
 
-- [ ] Tests, failing: `nextSound` table (first phone at a table: once; second phone waiting at the same table: none; any new order that goes to the kitchen, by phone or by hand: once; staff called, waiter call or order waiting for staff: repeat every 10 seconds until handled, also on the first load; anything else on the first load: none); `asks for one tap before sound`; `catches up after a lost connection`; `says that the login ended`; `enters a PIN and shows the tries left`; `counts minutes from the server's time, not the device's`; `cancel asks twice`; `hides Cancel where the rule refuses it`.
-- [ ] Build; first axe run at 360 px and desktop; look at it in the four languages.
+- [x] Tests, failing: `nextSound` table (first phone at a table: once; second phone waiting at the same table: none; any new order that goes to the kitchen, by phone or by hand: once; staff called, waiter call or order waiting for staff: repeat every 10 seconds until handled, also on the first load; anything else on the first load: none); `asks for one tap before sound`; `catches up after a lost connection`; `says that the login ended`; `enters a PIN and shows the tries left`; `counts minutes from the server's time, not the device's`; `cancel asks twice`; `hides Cancel where the rule refuses it`.
+- [x] Build; first axe run at 360 px and desktop; look at it in the four languages.
 
 ### Task 9: Taking an order, tables and settings
 

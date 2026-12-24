@@ -1,0 +1,97 @@
+/* Live orders and order entry. Tokens are the auth screens' placeholders until the T10
+   design system. */
+.ordering-cards {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.ordering-card {
+  border: 1px solid var(--auth-line);
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--auth-surface);
+  overflow-wrap: anywhere;
+}
+
+.ordering-waiting {
+  border: 2px solid var(--auth-accent);
+}
+
+.ordering-card h3 {
+  margin: 0;
+}
+
+.ordering-card-head,
+.ordering-actions,
+.ordering-dish,
+.ordering-pin {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+}
+
+.ordering-dishes,
+.ordering-phones {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ordering-dish-name {
+  font-weight: 700;
+}
+
+.ordering-cancelled .ordering-dish-name {
+  text-decoration: line-through;
+}
+
+.ordering-cancel {
+  flex-basis: 100%;
+}
+
+.ordering-cancel fieldset {
+  display: grid;
+  gap: 0.25rem;
+  border: 1px solid var(--auth-line);
+}
+
+.ordering-cancel label,
+.ordering-pack {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.ordering-card button,
+.ordering-card select,
+.ordering-card input:not([type="radio"]),
+.ordering-sound button,
+.ordering-banner button {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
+
+.ordering-pin input {
+  width: 6rem;
+  font-size: 1.25rem;
+  letter-spacing: 0.25em;
+}
+
+.ordering-primary {
+  font-weight: 700;
+}
+
+.ordering-banner {
+  border: 2px solid var(--auth-ink);
+  border-radius: 0.5rem;
+  padding: 0.5rem 1rem;
+  font-weight: 700;
+}
