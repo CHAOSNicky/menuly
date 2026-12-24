@@ -36,14 +36,29 @@ type ValidateArgs struct {
 func (ValidateArgs) Kind() string { return ValidateKind }
 
 // InsertOpts limits the attempts. Only a failure around the file (storage,
-// database) is tried again, over about a quarter of an hour.
-func (ValidateArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 6} }
+// database) is tried again, over about a quarter of an hour. The worker runs
+// one job at a time, so a batch of checks waits behind the emails (priority 1,
+// the default).
+func (ValidateArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: 6, Priority: 2}
+}
 
-// PurposeMenuSource is a photo or PDF of a printed menu (D-137).
-const PurposeMenuSource = "menu_source"
+// What an upload is for. It decides what the check accepts and makes.
+const (
+	// PurposeMenuSource is a photo or PDF of a printed menu (D-137).
+	PurposeMenuSource = "menu_source"
+	// PurposeDishPhoto is the photo of a dish.
+	PurposeDishPhoto = "dish_photo"
+	// PurposeChangeProof is the screenshot of a restaurant's request for a
+	// change (D-144).
+	PurposeChangeProof = "change_request_proof"
+)
 
-// uploadTypes are the content types an upload may declare. The declared type
-// only bounds the signed form; the worker decides from the file's first bytes.
+var purposes = []string{PurposeMenuSource, PurposeDishPhoto, PurposeChangeProof}
+
+// uploadTypes are the content types an upload may declare; only a printed menu
+// may be a PDF. The declared type only bounds the signed form; the worker
+// decides from the file's first bytes.
 var uploadTypes = []string{typeJPEG, typePNG, typeWebP, typePDF}
 
 const maxFilename = 255
@@ -61,7 +76,7 @@ type NewUpload struct {
 func (u NewUpload) check() (NewUpload, error) {
 	u.Filename = strings.TrimSpace(u.Filename)
 	bad := map[string]string{}
-	if u.Purpose != PurposeMenuSource {
+	if !slices.Contains(purposes, u.Purpose) {
 		bad["purpose"] = "unknown"
 	}
 	if u.Filename == "" || !plaintext.Valid(u.Filename, maxFilename) {
@@ -70,7 +85,7 @@ func (u NewUpload) check() (NewUpload, error) {
 	switch {
 	case u.ContentType == typeHEIC || u.ContentType == "image/heif":
 		bad["content_type"] = string(errHEIC) // not accepted (D-181)
-	case !slices.Contains(uploadTypes, u.ContentType):
+	case !slices.Contains(uploadTypes, u.ContentType), u.ContentType == typePDF && u.Purpose != PurposeMenuSource:
 		bad["content_type"] = "unsupported"
 	}
 	if u.ByteSize < 1 || u.ByteSize > MaxUploadBytes {

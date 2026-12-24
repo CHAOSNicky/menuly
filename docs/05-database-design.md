@@ -707,7 +707,7 @@ CREATE TABLE change_requests (                   -- D-144: proof that the restau
   asked_via     text NOT NULL CHECK (asked_via IN ('phone','whatsapp','email','in_person')),
   asked_at      timestamptz NOT NULL,
   note          text CHECK (char_length(note) BETWEEN 1 AND 2000),               -- never in a log or an event
-  screenshot_asset_id uuid,                      -- private; its foreign key and upload come with Photos
+  screenshot_asset_id uuid,                      -- private; FOREIGN KEY (restaurant_id, screenshot_asset_id) to media_assets
   recorded_by   uuid NOT NULL REFERENCES users(id),
   recorded_at   timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id),
@@ -719,7 +719,7 @@ CREATE TABLE team_changes (                      -- what the Owner is told: ever
   change_request_id uuid,                        -- NULL for a change that needs none (a hide)
   event_id          uuid NOT NULL,               -- the audit event of the change
   kind              text NOT NULL CHECK (kind IN
-                    ('text','price','availability','structure','visibility','settings','translation','languages','dietary')),
+                    ('text','price','availability','structure','visibility','settings','translation','languages','dietary','photo')),
   subject_type      text NOT NULL,
   subject_id        uuid NOT NULL,
   detail            jsonb NOT NULL DEFAULT '{}', -- old and new value where short: a price in paise
@@ -743,7 +743,7 @@ CREATE TABLE media_assets (
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
   purpose          text NOT NULL CHECK (purpose IN
-                   ('photo_source','photo_edited','logo','cover','approval_evidence','menu_source')),
+                   ('dish_photo','change_request_proof','logo','cover','approval_evidence','menu_source')),
                                                  -- the migrations allow a purpose from the task that builds its upload
   bucket           text NOT NULL,                -- always the private bucket
   storage_key      text NOT NULL UNIQUE,
@@ -773,17 +773,17 @@ CREATE TABLE media_pages (                       -- clean page pictures of a men
   FOREIGN KEY (restaurant_id, asset_id) REFERENCES media_assets (restaurant_id, id)
 );
 
-CREATE TABLE media_renditions (                  -- generated at approval into private storage
+CREATE TABLE media_renditions (                  -- small pictures of a dish photo, made when the file is checked
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL,
   asset_id      uuid NOT NULL,
   format        text NOT NULL CHECK (format IN ('webp','jpeg')),   -- D-30 [C]; AVIF only by a later founder decision (new migration)
   width         int NOT NULL, height int NOT NULL,
   byte_size     bigint NOT NULL,
-  private_key   text NOT NULL UNIQUE,
-  published_key text UNIQUE,                     -- set when copied to the published-images bucket at publish
-  published_at  timestamptz,
+  storage_key   text NOT NULL UNIQUE,            -- private
   created_at    timestamptz NOT NULL DEFAULT now(),
+  -- Publishing adds published_key and published_at, set when a picture is copied for the public menu.
+  -- app_tenant reads; only the worker (app_platform) writes.
   FOREIGN KEY (restaurant_id, asset_id) REFERENCES media_assets (restaurant_id, id),
   UNIQUE (asset_id, format, width)
 );
@@ -1212,7 +1212,7 @@ A starting point for each task's plan, not final DDL. Every table below has `res
 |---|---|---|
 | `users` | `email` becomes optional for `kind = 'restaurant'`; `login_phone` unique, `+91` and ten digits, with `login_phone_verified_at`; at least one of the two is set | Phone login |
 | `auth_tokens` | An invitation can name a phone number instead of an email | Phone login |
-| `media_assets` | New purposes `change_request_proof` and `delivery_file`; a delivery file keeps no `original_filename` | Photos; Delivery orders |
+| `media_assets` | New purpose `delivery_file`; it keeps no `original_filename` | Delivery orders |
 | `audit_logs` | `actor_kind` accepts `customer`, without any detail of the person | Tables and ordering |
 | `memberships` | `counter_access boolean NOT NULL DEFAULT false`, with who set it and when; only for Staff (D-176) | Tables and ordering |
 | `plans`, `subscriptions` | Several plans; the price at subscription stays in `price_paise_snapshot` | Subscription plans |

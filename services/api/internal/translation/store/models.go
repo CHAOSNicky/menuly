@@ -141,6 +141,18 @@ type MediaPage struct {
 	Height       int32
 }
 
+type MediaRendition struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	AssetID      uuid.UUID
+	Format       string
+	Width        int32
+	Height       int32
+	ByteSize     int64
+	StorageKey   string
+	CreatedAt    pgtype.Timestamptz
+}
+
 type MemberCapability struct {
 	RestaurantID uuid.UUID
 	UserID       uuid.UUID

@@ -13,6 +13,9 @@ CHECKOV_VERSION := 3.4.15
 GITLEAKS := go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION)
 # Build tools with the same Go toolchain as the module (go.mod is the single source).
 export GOTOOLCHAIN := go$(shell sed -n 's/^go //p' $(API)/go.mod)
+# The WebP encoder is translated to Go; without this tag it would look for the
+# machine's libwebp. Also set in ci.yml and infra/scripts/build-release.sh.
+export GOFLAGS := -tags=nodynamic
 
 .PHONY: help dev-init dev-up dev-down check secrets-scan security-check go-check go-lint go-test go-vuln sqlc sqlc-check web-check migrate rlscheck dev-web e2e texts-list infra-check uptime-lambda release
 

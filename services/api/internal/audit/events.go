@@ -1000,7 +1000,7 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["purpose", "declared_bytes"],
   "properties": {
-    "purpose": {"enum": ["menu_source"]},
+    "purpose": {"enum": ["menu_source", "dish_photo", "change_request_proof"]},
     "declared_bytes": {"type": "integer", "minimum": 1}
   }
 }`,
@@ -1036,6 +1036,22 @@ var definitions = []Definition{
     "detected_type": {"enum": ["", "image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"]},
     "bytes": {"type": "integer", "minimum": 0},
     "megapixels": {"type": "number", "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: the small pictures of a dish photo were made. The target
+		// is the upload.
+		Name: "media.renditions_generated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["asset_id", "formats", "widths", "ms"],
+  "properties": {
+    "asset_id": {"type": "string", "format": "uuid"},
+    "formats": {"type": "array", "minItems": 1, "items": {"enum": ["webp", "jpeg"]}},
+    "widths": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}},
+    "ms": {"type": "integer", "minimum": 0}
   }
 }`,
 	},

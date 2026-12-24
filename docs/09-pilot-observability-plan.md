@@ -222,7 +222,7 @@ Photography is in the thin release. Must-have events:
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
 | `photography_job.created` / `photography_job.state_changed` | A | `intake` (`restaurant_supplied`, `on_site`, `ai_generated`), `from`, `to`, `scheduled_start`, `assigned_to` | PH-7, PH-9 |
-| `media.upload_requested` | A | `purpose`, `declared_bytes` | PH-4 |
+| `media.upload_requested` | A | `purpose` (`menu_source`, `dish_photo`, `change_request_proof`), `declared_bytes` | PH-4 |
 | `media.upload_validated` | A | `asset_id`, `detected_type`, `bytes`, `width`, `height`, `megapixels`, `sha256_prefix` | PH-1 |
 | `media.upload_rejected` | B | `restaurant_id`, `reason`, `detected_type`, `bytes`, `megapixels` | PH-4 |
 | `import.created` | A | `files`, `pages`, `locales` | D-137 |
@@ -233,7 +233,7 @@ Photography is in the thin release. Must-have events:
 | `photo_task.state_changed` | A | `item_id`, `from`, `to` | PH-7 |
 | `photo_version.created` | A | `version_no`, `source_asset_id`, `edited_asset_id` | PH-5, PH-6 |
 | `photo_version.integrity_checklist_completed` | A | `checklist` (all booleans) | PH-3 |
-| `media.renditions_generated` | A | `asset_id`, `formats[]`, `widths[]`, `ms` | performance |
+| `media.renditions_generated` | A | `asset_id`, `formats[]`, `widths[]`, `ms` (to make them, storage left out) | performance |
 | `service_record.updated` | A | `kind`, `payment_state`, `usage_rights_status`, `agreement_signed` (bool) | D-22 |
 | `founder_exception.recorded` | A | `exception_id`, `rule` (`photo_payment`, `photo_usage_rights`), `approved_by`, `recorded_by` | D-22 |
 | `restaurant.languages_changed` | A | `from`, `to` (language codes) | D-120 |

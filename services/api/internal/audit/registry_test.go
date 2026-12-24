@@ -99,9 +99,10 @@ func TestRegisteredEvents(t *testing.T) {
 		// T8a Task 8 (doc 09 §4.9)
 		"vocabulary.label_approved": ClassAudit,
 		// AI menu reader (doc 09 §4.7)
-		"media.upload_requested": ClassAudit,
-		"media.upload_validated": ClassAudit,
-		"media.upload_rejected":  ClassLog,
+		"media.upload_requested":     ClassAudit,
+		"media.upload_validated":     ClassAudit,
+		"media.upload_rejected":      ClassLog,
+		"media.renditions_generated": ClassAudit,
 		// AI menu reader (doc 09 §4.9)
 		"import.created":              ClassAudit,
 		"import.extraction_completed": ClassAudit,

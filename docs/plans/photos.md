@@ -3,10 +3,10 @@
 ## Now
 
 - **Done:** the founder's five questions are answered and recorded (D-182 to D-184); this plan is written, checked by the spec review and approved by the founder on 2026-12-25, with the two texts of design notes 6 and 14.
-- **In progress:** the Plan phase is finished. Nothing is built; the build waits for the founder's go.
+- **In progress:** Build round A. Task 1 (small pictures of a dish photo) is built.
 - **Questions for the founder:** none.
 - **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email.
-- **Next action:** at the founder's go, Build round A, Task 1 (Sonnet 5.6, `high`), session on Opus 5.6 at medium effort.
+- **Next action:** Build round A, Task 2 (upload paths and capabilities).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development. Every build task goes to an implementer subagent on Sonnet 5.6 at the effort of its **Model** line, never Haiku. Steps use checkbox (`- [ ]`) syntax.
 
@@ -123,12 +123,12 @@ Rounds for the build (`/handoff` between rounds): **A** Tasks 1 to 3, **B** Task
 
 Migration 00027 (with a working Down): `media_assets.purpose` accepts `menu_source`, `dish_photo`, `change_request_proof`; table `media_renditions (id, restaurant_id, asset_id, format CHECK webp|jpeg, width, height, byte_size, storage_key UNIQUE, created_at, UNIQUE (asset_id, format, width), FK (restaurant_id, asset_id))` with the RLS policies and grants of `media_pages`; the foreign key `change_requests (restaurant_id, screenshot_asset_id) → media_assets (restaurant_id, id)`; `team_changes.kind` accepts `photo`. Publishing adds its own columns to `media_renditions`.
 
-- [ ] Tests first, in `renditions_test.go`: `TestRenditionSizes` (3000×2000 gives widths 320, 640, 1280 in both formats, heights 213, 427, 853, ±1; 500×400 gives 320 and 500; 200×100 gives 200 alone; 40×3000 keeps its shape); `TestRenditionFormats` (each decodes with `golang.org/x/image/webp` or `image/jpeg`, and the corner colours of the `corner` fixture are where they were); `TestEncoderUsesNoSystemLibrary` (`webp.Dynamic()` answers the error `webp: dynamic disabled`).
-- [ ] Tests first, in `validate_job_test.go`: `TestDishPhotoGetsRenditions` (six rows and objects at `media/renditions/{rid}/{asset}/{width}.{webp,jpg}`, no row in `media_pages`, the original at `media/originals/`); `TestSidewaysDishPhotoIsUpright`; `TestClearPNGBecomesWhite`; `TestDishPhotoRefusesPDF` (a PDF declared as JPEG is refused with `wrong_type`, for both new purposes); `TestProofBecomesOnePicture` (one `media_pages` row at `media/evidence/{rid}/{asset}.jpg`, no rendition); `TestDishPhotoTwiceSameResult`; `TestFailedDishPhotoLeavesNoPicture`; `TestRenditionsHoldNoMetadata`.
-- [ ] Build `renditions`: `draw.CatmullRom` from the upright picture of `photo()`; WebP quality 80, method 4; JPEG quality 82. Widths are 320, 640 and 1280 where narrower than the picture, plus the picture's own width when that is at most 1280. `ValidateArgs.InsertOpts` gets `Priority: 2`. The event `media.upload_requested` accepts the two new purposes. New audit event `media.renditions_generated` (version 1: `asset_id`, `formats`, `widths`, `ms`), recorded with the accepted dish photo.
-- [ ] Set the tag: `export GOFLAGS := -tags=nodynamic` in the `Makefile`, `GOFLAGS` in the Go jobs of `ci.yml`, `-tags nodynamic` in `build-release.sh`; the release build for arm64 is made once by hand and `file` says "statically linked".
-- [ ] Benchmark, `BenchmarkPhotoBatch`: 40 photos of 12, 15 of 24 and 5 of 48 megapixels (made in code), one at a time from bytes to renditions, storage left out. **Limits here:** at most 5 minutes for the 60 on one CPU (`GOMAXPROCS=1`), and at most 813 MB peak memory for the process (`/usr/bin/time -v`), the peak of a menu page today. Numbers go under Evidence. Over a limit: stop and ask the founder.
-- [ ] Quick checks; `make migrate` and `make rlscheck` on the local database, up, down and up again.
+- [x] Tests first, in `renditions_test.go`: `TestRenditionSizes` (3000×2000 gives widths 320, 640, 1280 in both formats, heights 213, 427, 853, ±1; 500×400 gives 320 and 500; 200×100 gives 200 alone; 40×3000 keeps its shape); `TestRenditionFormats` (each decodes with `golang.org/x/image/webp` or `image/jpeg`, and the corner colours of the `corner` fixture are where they were); `TestEncoderUsesNoSystemLibrary` (`webp.Dynamic()` answers the error `webp: dynamic disabled`).
+- [x] Tests first, in `validate_job_test.go`: `TestDishPhotoGetsRenditions` (six rows and objects at `media/renditions/{rid}/{asset}/{width}.{webp,jpg}`, no row in `media_pages`, the original at `media/originals/`); `TestSidewaysDishPhotoIsUpright`; `TestClearPNGBecomesWhite`; `TestDishPhotoRefusesPDF` (a PDF declared as JPEG is refused with `wrong_type`, for both new purposes); `TestProofBecomesOnePicture` (one `media_pages` row at `media/evidence/{rid}/{asset}.jpg`, no rendition); `TestDishPhotoTwiceSameResult`; `TestFailedDishPhotoLeavesNoPicture`; `TestRenditionsHoldNoMetadata`.
+- [x] Build `renditions`: `draw.CatmullRom` from the upright picture of `photo()`; WebP quality 80, method 4; JPEG quality 82. Widths are 320, 640 and 1280 where narrower than the picture, plus the picture's own width when that is at most 1280. `ValidateArgs.InsertOpts` gets `Priority: 2`. The event `media.upload_requested` accepts the two new purposes. New audit event `media.renditions_generated` (version 1: `asset_id`, `formats`, `widths`, `ms`), recorded with the accepted dish photo.
+- [x] Set the tag: `export GOFLAGS := -tags=nodynamic` in the `Makefile`, `GOFLAGS` in the Go jobs of `ci.yml`, `-tags nodynamic` in `build-release.sh`; the release build for arm64 is made once by hand and `file` says "statically linked".
+- [x] Benchmark, `BenchmarkPhotoBatch`: 40 photos of 12, 15 of 24 and 5 of 48 megapixels (made in code), one at a time from bytes to renditions, storage left out. **Limits here:** at most 5 minutes for the 60 on one CPU (`GOMAXPROCS=1`), and at most 813 MB peak memory for the process (`/usr/bin/time -v`), the peak of a menu page today. Numbers go under Evidence. Over a limit: stop and ask the founder.
+- [x] Quick checks; `make migrate` and `make rlscheck` on the local database, up, down and up again.
 
 ### Task 2: Upload paths for photos and screenshots
 
@@ -265,3 +265,11 @@ Dosas
 ## Evidence
 
 - Plan phase: no code, so `make check`, tests, journeys and the benchmark: not run.
+
+### Task 1
+
+- Tests first: the media tests did not compile (`undefined: renditions`), and `TestEncoderUsesNoSystemLibrary` fails without the build tag (`cannot load library: libwebp.so`). With the change: `go test -race -tags nodynamic ./...` in `services/api`, with database and object storage, passed.
+- Benchmark (`BenchmarkPhotoBatch`, x86-64 Xeon 2.3 GHz, `GOMAXPROCS=1`, `GOMEMLIMIT=700MiB`, storage left out): 60 photos in 161 s (limit 300 s); peak resident memory 486,364 kB, about 498 MB (limit 813 MB). Nothing was tuned. Not measured on the arm64 server.
+- arm64 release build with `-tags nodynamic`: `file` says "statically linked"; without the tag it is "dynamically linked".
+- Local database: `make migrate`, `make rlscheck`; 00027 down with a dish photo and a `photo` notice stored, then up and `make rlscheck` again: passed. Its Down restores the two narrower checks `NOT VALID`, so that it deletes no row.
+- `make go-lint`, `make sqlc-check`, `make go-vuln`, `make infra-check`: passed. `make check` and the journeys: not run (end of the build).

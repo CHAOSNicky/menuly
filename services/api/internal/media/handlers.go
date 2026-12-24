@@ -70,7 +70,11 @@ func (h *Handlers) Request(w http.ResponseWriter, r *http.Request) {
 		httpx.BadRequest(w, r)
 		return
 	}
-	id, up, err := h.Service.Request(r.Context(), rid, user, NewUpload(body))
+	in := NewUpload(body)
+	if in.Purpose != PurposeMenuSource {
+		in.Purpose = "" // this path takes menu pages only: the others need other capabilities
+	}
+	id, up, err := h.Service.Request(r.Context(), rid, user, in)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
