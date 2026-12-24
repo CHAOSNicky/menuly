@@ -44,12 +44,40 @@ export class OwnerApi {
     if (response.status() !== 201) throw new Error(`invite failed: ${response.status()}`);
   }
 
-  async addTables(labels: string[]): Promise<void> {
+  // Adds tables and answers with the link each one's QR code holds.
+  async addTables(labels: string[]): Promise<string[]> {
     const response = await this.ctx.post(`/api/restaurants/${this.restaurantId}/tables`, {
       headers: { Origin: APP_ORIGIN, "X-Menuly-CSRF": this.csrf },
       data: { labels },
     });
     if (response.status() !== 201) throw new Error(`adding tables failed: ${response.status()}`);
+    const { tables } = (await response.json()) as { tables: { url: string }[] };
+    return tables.map((t) => t.url);
+  }
+
+  // From the default setting: only Owner and Managers cancel an ordered dish.
+  async onlyManagersCancel(): Promise<void> {
+    const response = await this.ctx.put(
+      `/api/restaurants/${this.restaurantId}/ordering-settings/cancel-rule`,
+      {
+        headers: { Origin: APP_ORIGIN, "X-Menuly-CSRF": this.csrf },
+        data: { cancel_rule: "managers", from: "until_cooking" },
+      },
+    );
+    if (!response.ok()) throw new Error(`the cancel rule failed: ${response.status()}`);
+  }
+
+  // Gives this Staff member Counter access.
+  async giveCounterAccess(email: string): Promise<void> {
+    const headers = { Origin: APP_ORIGIN, "X-Menuly-CSRF": this.csrf };
+    const listed = await this.ctx.get(`/api/restaurants/${this.restaurantId}/members`);
+    const { members } = (await listed.json()) as { members: { id: string; email: string }[] };
+    const id = members.find((m) => m.email === email)?.id;
+    const response = await this.ctx.put(
+      `/api/restaurants/${this.restaurantId}/counter-access/${id}`,
+      { headers, data: { is_on: true, from: false } },
+    );
+    if (!response.ok()) throw new Error(`Counter access failed: ${response.status()}`);
   }
 
   // Switches ordering at tables on, from a restaurant that never had it.

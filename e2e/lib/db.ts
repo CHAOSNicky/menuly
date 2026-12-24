@@ -252,3 +252,9 @@ export function importedDishes(): Record<string, { paise: number; state: string 
 export function taxIncluded(slug: string): void {
   psql(`UPDATE restaurants SET tax_display = 'inclusive' WHERE slug = '${slug}'`);
 }
+
+// The first phone's time to answer about another phone has passed.
+export function mainPhoneDidNotAnswer(): void {
+  psql(`UPDATE visit_devices SET asked_at = asked_at - interval '1 minute',
+        waiting_since = waiting_since - interval '1 minute' WHERE state = 'asking_main_phone'`);
+}

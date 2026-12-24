@@ -11,7 +11,7 @@ const text = (key: keyof typeof en, params: Record<string, string> = {}) =>
 
 // The Owner adds tables, downloads a QR code, switches ordering on and gives a Staff
 // member Counter access (D-121, D-122, D-176).
-test("tables: set up, download a QR code and switch ordering on", async ({ page }) => {
+test("tables: set up, download a QR code and switch ordering on", async ({ page, browser }) => {
   taxIncluded("e2e-cafe");
   await fillLogin(page, APP_ORIGIN, USERS.owner);
   await expectHome(page, "restaurant");
@@ -25,6 +25,17 @@ test("tables: set up, download a QR code and switch ordering on", async ({ page 
   await page.getByLabel(en["tables.to"]).fill("3");
   await page.getByRole("button", { name: en["tables.add"] }).click();
   await expect(page.getByRole("heading", { name: "Table 3" })).toBeVisible();
+
+  // The link a QR code holds opens the table's page on the restaurant's host.
+  const link = await page.getByText(/\/q\//).first().textContent();
+  const context = await browser.newContext();
+  const phone = await context.newPage();
+  await phone.goto(link ?? "");
+  await expect(phone.getByRole("heading", { name: "E2E Cafe" })).toBeVisible();
+  await expect(phone.getByText("Test page")).toBeVisible();
+  await expect(phone.getByText("Table 1")).toBeVisible();
+  await expectAccessible(phone);
+  await context.close();
 
   const downloading = page.waitForEvent("download");
   await page.getByRole("link", { name: text("tables.download_png", { table: "Table 1" }) }).click();

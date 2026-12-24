@@ -55,10 +55,23 @@ test("live-orders: an order by hand reaches the live page", async ({ page }) => 
   await expect(page.getByText("1 × Filter Coffee")).toHaveCount(2);
   await expectAccessible(page);
 
-  await page
-    .getByRole("button", { name: text("ordering.cancel_dish", { dish: "Filter Coffee" }) })
-    .first()
-    .click();
+  // With the Owner's "only Owner and Managers" setting a Staff member cannot cancel,
+  // until they are given Counter access (D-126, D-176).
+  const cancel = page.getByRole("button", {
+    name: text("ordering.cancel_dish", { dish: "Filter Coffee" }),
+  });
+  const rules = await OwnerApi.login(USERS.owner);
+  try {
+    await rules.onlyManagersCancel();
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Table 2" }).first()).toBeVisible();
+    await expect(cancel).toHaveCount(0);
+    await rules.giveCounterAccess(USERS.staff);
+  } finally {
+    await rules.dispose();
+  }
+  await page.reload();
+  await cancel.first().click();
   await page.getByRole("radio", { name: en["ordering.reason.sold_out"] }).check();
   await expectAccessible(page);
   await page.getByRole("button", { name: en["ordering.cancel_this"] }).click();

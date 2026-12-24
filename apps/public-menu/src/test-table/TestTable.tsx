@@ -234,8 +234,9 @@ export default function TestTable({ code, pollMs = 3000 }: { code: string; pollM
                     <li key={`${o.id}/${i}`}>
                       <span>
                         {line.quantity} × {inLanguage(line.names, language)?.name}
-                      </span>{" "}
-                      — {t(`state.${line.state}`)}
+                      </span>
+                      {" — "}
+                      <span>{t(`state.${line.state}`)}</span>
                     </li>
                   )),
                 )}
