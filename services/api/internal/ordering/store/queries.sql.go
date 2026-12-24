@@ -236,6 +236,209 @@ func (q *Queries) LockTable(ctx context.Context, arg LockTableParams) (LockTable
 	return i, err
 }
 
+const menuDishes = `-- name: MenuDishes :many
+SELECT c.id AS category_id, c.name_en AS category_name, i.id AS item_id, i.price_mode, i.availability,
+       i.unavailable_display, r.name_en, r.dietary_class, r.offer_valid_from, r.offer_valid_to
+FROM menu_items i
+JOIN menu_categories c ON c.restaurant_id = i.restaurant_id AND c.id = i.category_id
+JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
+WHERE i.restaurant_id = $1 AND i.archived_at IS NULL AND i.visibility = 'visible'
+  AND c.archived_at IS NULL AND c.visibility = 'visible'
+ORDER BY c.sort_order, c.id, i.sort_order, i.id
+`
+
+type MenuDishesRow struct {
+	CategoryID         uuid.UUID
+	CategoryName       string
+	ItemID             uuid.UUID
+	PriceMode          string
+	Availability       string
+	UnavailableDisplay pgtype.Text
+	NameEn             string
+	DietaryClass       pgtype.Text
+	OfferValidFrom     pgtype.Timestamptz
+	OfferValidTo       pgtype.Timestamptz
+}
+
+// The dishes a guest or a waiter may see: approved content only, in a visible
+// category. Names and descriptions come from the approved revision.
+func (q *Queries) MenuDishes(ctx context.Context, restaurantID uuid.UUID) ([]MenuDishesRow, error) {
+	rows, err := q.db.Query(ctx, menuDishes, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MenuDishesRow
+	for rows.Next() {
+		var i MenuDishesRow
+		if err := rows.Scan(
+			&i.CategoryID,
+			&i.CategoryName,
+			&i.ItemID,
+			&i.PriceMode,
+			&i.Availability,
+			&i.UnavailableDisplay,
+			&i.NameEn,
+			&i.DietaryClass,
+			&i.OfferValidFrom,
+			&i.OfferValidTo,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const menuPrices = `-- name: MenuPrices :many
+SELECT e.id, e.item_id, e.label_code, e.label_custom, e.amount_paise, o.offer_amount_paise
+FROM menu_item_price_entries e
+JOIN menu_items i ON i.restaurant_id = e.restaurant_id AND i.id = e.item_id
+LEFT JOIN menu_item_revision_offers o ON o.restaurant_id = e.restaurant_id
+  AND o.revision_id = i.approved_revision_id AND o.price_entry_id = e.id
+WHERE e.restaurant_id = $1 AND i.archived_at IS NULL
+ORDER BY e.item_id, e.sort_order
+`
+
+type MenuPricesRow struct {
+	ID               uuid.UUID
+	ItemID           uuid.UUID
+	LabelCode        pgtype.Text
+	LabelCustom      pgtype.Text
+	AmountPaise      int64
+	OfferAmountPaise pgtype.Int8
+}
+
+// Every dish's prices as they are now, each with its approved offer, if any.
+func (q *Queries) MenuPrices(ctx context.Context, restaurantID uuid.UUID) ([]MenuPricesRow, error) {
+	rows, err := q.db.Query(ctx, menuPrices, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MenuPricesRow
+	for rows.Next() {
+		var i MenuPricesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemID,
+			&i.LabelCode,
+			&i.LabelCustom,
+			&i.AmountPaise,
+			&i.OfferAmountPaise,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const menuRestaurant = `-- name: MenuRestaurant :one
+SELECT tax_display, unavailable_default, enabled_locales FROM restaurants WHERE id = $1
+`
+
+type MenuRestaurantRow struct {
+	TaxDisplay         string
+	UnavailableDefault string
+	EnabledLocales     []string
+}
+
+func (q *Queries) MenuRestaurant(ctx context.Context, id uuid.UUID) (MenuRestaurantRow, error) {
+	row := q.db.QueryRow(ctx, menuRestaurant, id)
+	var i MenuRestaurantRow
+	err := row.Scan(&i.TaxDisplay, &i.UnavailableDefault, &i.EnabledLocales)
+	return i, err
+}
+
+const menuTranslations = `-- name: MenuTranslations :many
+SELECT locale, subject_type, item_id, category_id, label_text, name FROM translations
+WHERE restaurant_id = $1 AND state = 'approved'
+`
+
+type MenuTranslationsRow struct {
+	Locale      string
+	SubjectType string
+	ItemID      uuid.NullUUID
+	CategoryID  uuid.NullUUID
+	LabelText   pgtype.Text
+	Name        pgtype.Text
+}
+
+func (q *Queries) MenuTranslations(ctx context.Context, restaurantID uuid.UUID) ([]MenuTranslationsRow, error) {
+	rows, err := q.db.Query(ctx, menuTranslations, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MenuTranslationsRow
+	for rows.Next() {
+		var i MenuTranslationsRow
+		if err := rows.Scan(
+			&i.Locale,
+			&i.SubjectType,
+			&i.ItemID,
+			&i.CategoryID,
+			&i.LabelText,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const menuWords = `-- name: MenuWords :many
+SELECT t.kind, t.code, l.locale, l.label
+FROM vocab_terms t JOIN vocab_labels l ON l.kind = t.kind AND l.code = t.code
+WHERE t.kind IN ('price_label', 'cooking_request') AND t.active AND (l.locale = 'en' OR l.reviewed_at IS NOT NULL)
+ORDER BY t.kind, t.sort_order, t.code
+`
+
+type MenuWordsRow struct {
+	Kind   string
+	Code   string
+	Locale string
+	Label  string
+}
+
+// The platform's words for price labels and cooking requests. A word of
+// another language than English counts only once a Platform Owner approved it.
+func (q *Queries) MenuWords(ctx context.Context) ([]MenuWordsRow, error) {
+	rows, err := q.db.Query(ctx, menuWords)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MenuWordsRow
+	for rows.Next() {
+		var i MenuWordsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Code,
+			&i.Locale,
+			&i.Label,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const removeTable = `-- name: RemoveTable :exec
 UPDATE dining_tables SET removed_at = $1 WHERE restaurant_id = $2 AND id = $3
 `

@@ -3422,9 +3422,52 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description A text by language code; English is always there. */
+        Names: {
+            en: string;
+            kn?: string;
+            hi?: string;
+            ta?: string;
+        };
+        OrderMenu: {
+            tax_display: string;
+            categories: components["schemas"]["OrderMenuCategory"][];
+            cooking_requests: components["schemas"]["OrderMenuChoice"][];
+        };
+        OrderMenuCategory: {
+            /** Format: uuid */
+            id: string;
+            names: components["schemas"]["Names"];
+            dishes: components["schemas"]["OrderMenuDish"][];
+        };
+        OrderMenuDish: {
+            /** Format: uuid */
+            id: string;
+            names: components["schemas"]["Names"];
+            /** @enum {string} */
+            dietary_class?: "veg" | "non_veg" | "egg";
+            is_available: boolean;
+            is_on_request: boolean;
+            prices: components["schemas"]["OrderMenuPrice"][];
+        };
+        OrderMenuPrice: {
+            /** Format: uuid */
+            id: string;
+            label?: components["schemas"]["Names"];
+            /** Format: int64 */
+            amount_paise: number;
+            /** Format: int64 */
+            offer_paise?: number;
+        };
+        OrderMenuChoice: {
+            code: string;
+            names: components["schemas"]["Names"];
+        };
         PublicTable: {
             restaurant_name: string;
             table_label: string;
+            is_ordering_on: boolean;
+            menu: components["schemas"]["OrderMenu"];
         };
         CounterAccess: {
             /** Format: uuid */

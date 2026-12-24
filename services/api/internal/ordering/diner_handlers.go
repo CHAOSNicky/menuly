@@ -20,8 +20,10 @@ type DinerHandlers struct{ Service *Service }
 
 // DinerTable is what a guest reads after scanning a table's QR code.
 type DinerTable struct {
-	RestaurantName string `json:"restaurant_name"`
-	TableLabel     string `json:"table_label"`
+	RestaurantName string   `json:"restaurant_name"`
+	TableLabel     string   `json:"table_label"`
+	IsOrderingOn   bool     `json:"is_ordering_on"`
+	Menu           MenuView `json:"menu"`
 }
 
 // TableByCode reads the table of a code, in the guest's restaurant.
@@ -35,7 +37,15 @@ func (s *Service) TableByCode(ctx context.Context, d authz.DinerCaller, code str
 		if err != nil {
 			return fmt.Errorf("load the table of a code: %w", err)
 		}
-		out = DinerTable{RestaurantName: row.DisplayName, TableLabel: row.Label}
+		settings, err := LoadSettings(ctx, tx, d.RestaurantID)
+		if err != nil {
+			return err
+		}
+		menu, err := Menu(ctx, tx, d.RestaurantID, MenuOptions{Now: s.now()})
+		if err != nil {
+			return err
+		}
+		out = DinerTable{RestaurantName: row.DisplayName, TableLabel: row.Label, IsOrderingOn: settings.On, Menu: menu}
 		return nil
 	})
 	return out, err

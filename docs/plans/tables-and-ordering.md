@@ -2,8 +2,8 @@
 
 ## Now
 
-- **Phase:** Build. Tasks 1 to 3 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
-- **Next action:** Task 4.
+- **Phase:** Build. Tasks 1 to 4 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
+- **Next action:** Task 5.
 - **Usage limit:** the founder asked (2026-12-24) for a 30-minute pause if usage passes 90%, then carry on. The session shows only the limit's status, not a percentage.
 - **Migrations:** 00043 to 00054 (doc 06 §1.1). If a file on `main` has a higher number at the merge, renumber the new ones.
 - **Checks:** Go tests, lint, `sqlc diff`, `make migrate` and `make rlscheck` pass after Task 3. The web checks have not run.
@@ -236,8 +236,8 @@ access rule `authz.Diner` with a Reason, only in the new table `Routes.Restauran
 **Files:** `ordering/menu.go`; the vocabulary page's and its approval code's list of kinds (the `cooking_request` words themselves are seeded in Task 1).
 **Interfaces — Produces:** `Menu(ctx, tx pgx.Tx, rid uuid.UUID, o MenuOptions) (MenuView, error)` with `MenuOptions{Staff bool; Now time.Time}`; `PriceLine(ctx, tx, rid, in LineInput, o MenuOptions) (PricedLine, error)`, the only function that reads a price for an order. `LineInput{ItemID, PriceEntryID uuid.UUID; Quantity int; Takeaway bool; RequestCodes []string; Note string; TypedPaise int64}`.
 
-- [ ] Tests, failing: `TestMenuShowsOnlyApproved` (draft, hidden, hidden category, archived and sold-out dishes are not orderable), `TestOfferOnlyWhileValid` (one second before the start, inside, at the end; an offer no longer below the price is ignored), `TestOnRequestOnlyForStaff` (diner: absent from the menu, 422 `price_on_request` in an order; staff: `TypedPaise` required, above ₹0 and at most ₹10,00,000), `TestTypedPriceRefusedForListedDish`, `TestUnapprovedWordShowsEnglish`, `TestNamesInFourLanguagesAreCopied`.
-- [ ] Implement; `EXPLAIN` on the 300-item menu noted under Evidence.
+- [x] Tests, failing: `TestMenuShowsOnlyApproved` (draft, hidden, hidden category, archived and sold-out dishes are not orderable), `TestOfferOnlyWhileValid` (one second before the start, inside, at the end; an offer no longer below the price is ignored), `TestOnRequestOnlyForStaff` (diner: absent from the menu, 422 `price_on_request` in an order; staff: `TypedPaise` required, above ₹0 and at most ₹10,00,000), `TestTypedPriceRefusedForListedDish`, `TestUnapprovedWordShowsEnglish`, `TestNamesInFourLanguagesAreCopied`.
+- [x] Implement; `EXPLAIN` on the 300-item menu noted under Evidence.
 
 ### Task 5: The table PIN and the phones
 
@@ -330,3 +330,5 @@ Where the lines start:
 ## Evidence
 
 Nothing yet.
+
+- **Menu queries, 300 approved dishes with three translations each, as `app_diner` (local Postgres 16):** dishes 0.7 ms, prices 0.4 ms, translations 0.4 ms, words 0.1 ms. One restaurant's rows are the whole table here, so the plans read it in full; no index added.

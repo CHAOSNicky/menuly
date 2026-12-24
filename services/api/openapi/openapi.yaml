@@ -6218,15 +6218,110 @@ components:
                   code:
                     enum: [busy]
   schemas:
+    Names:
+      type: "object"
+      description: "A text by language code; English is always there."
+      required: ["en"]
+      properties:
+        en:
+          type: "string"
+        kn:
+          type: "string"
+        hi:
+          type: "string"
+        ta:
+          type: "string"
+      additionalProperties: false
+    OrderMenu:
+      type: "object"
+      additionalProperties: false
+      required: ["tax_display", "categories", "cooking_requests"]
+      properties:
+        tax_display:
+          type: "string"
+        categories:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/OrderMenuCategory"
+        cooking_requests:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/OrderMenuChoice"
+    OrderMenuCategory:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "names", "dishes"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        names:
+          $ref: "#/components/schemas/Names"
+        dishes:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/OrderMenuDish"
+    OrderMenuDish:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "names", "is_available", "is_on_request", "prices"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        names:
+          $ref: "#/components/schemas/Names"
+        dietary_class:
+          type: "string"
+          enum: ["veg", "non_veg", "egg"]
+        is_available:
+          type: "boolean"
+        is_on_request:
+          type: "boolean"
+        prices:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/OrderMenuPrice"
+    OrderMenuPrice:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "amount_paise"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        label:
+          $ref: "#/components/schemas/Names"
+        amount_paise:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+        offer_paise:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+    OrderMenuChoice:
+      type: "object"
+      additionalProperties: false
+      required: ["code", "names"]
+      properties:
+        code:
+          type: "string"
+        names:
+          $ref: "#/components/schemas/Names"
     PublicTable:
       type: "object"
       additionalProperties: false
-      required: ["restaurant_name", "table_label"]
+      required: ["restaurant_name", "table_label", "is_ordering_on", "menu"]
       properties:
         restaurant_name:
           type: "string"
         table_label:
           type: "string"
+        is_ordering_on:
+          type: "boolean"
+        menu:
+          $ref: "#/components/schemas/OrderMenu"
     CounterAccess:
       type: "object"
       additionalProperties: false

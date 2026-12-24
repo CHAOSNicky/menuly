@@ -99,3 +99,40 @@ UPDATE orders SET change_no = @change_no WHERE restaurant_id = @restaurant_id AN
 
 -- name: StampCalls :exec
 UPDATE waiter_calls SET change_no = @change_no WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
+
+-- name: MenuRestaurant :one
+SELECT tax_display, unavailable_default, enabled_locales FROM restaurants WHERE id = @id;
+
+-- name: MenuDishes :many
+-- The dishes a guest or a waiter may see: approved content only, in a visible
+-- category. Names and descriptions come from the approved revision.
+SELECT c.id AS category_id, c.name_en AS category_name, i.id AS item_id, i.price_mode, i.availability,
+       i.unavailable_display, r.name_en, r.dietary_class, r.offer_valid_from, r.offer_valid_to
+FROM menu_items i
+JOIN menu_categories c ON c.restaurant_id = i.restaurant_id AND c.id = i.category_id
+JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
+WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL AND i.visibility = 'visible'
+  AND c.archived_at IS NULL AND c.visibility = 'visible'
+ORDER BY c.sort_order, c.id, i.sort_order, i.id;
+
+-- name: MenuPrices :many
+-- Every dish's prices as they are now, each with its approved offer, if any.
+SELECT e.id, e.item_id, e.label_code, e.label_custom, e.amount_paise, o.offer_amount_paise
+FROM menu_item_price_entries e
+JOIN menu_items i ON i.restaurant_id = e.restaurant_id AND i.id = e.item_id
+LEFT JOIN menu_item_revision_offers o ON o.restaurant_id = e.restaurant_id
+  AND o.revision_id = i.approved_revision_id AND o.price_entry_id = e.id
+WHERE e.restaurant_id = @restaurant_id AND i.archived_at IS NULL
+ORDER BY e.item_id, e.sort_order;
+
+-- name: MenuTranslations :many
+SELECT locale, subject_type, item_id, category_id, label_text, name FROM translations
+WHERE restaurant_id = @restaurant_id AND state = 'approved';
+
+-- name: MenuWords :many
+-- The platform's words for price labels and cooking requests. A word of
+-- another language than English counts only once a Platform Owner approved it.
+SELECT t.kind, t.code, l.locale, l.label
+FROM vocab_terms t JOIN vocab_labels l ON l.kind = t.kind AND l.code = t.code
+WHERE t.kind IN ('price_label', 'cooking_request') AND t.active AND (l.locale = 'en' OR l.reviewed_at IS NOT NULL)
+ORDER BY t.kind, t.sort_order, t.code;

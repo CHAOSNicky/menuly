@@ -222,6 +222,8 @@ END
 $$;
 -- +goose StatementEnd
 CREATE POLICY diner_isolation ON restaurants FOR SELECT TO app_diner USING (id = app_current_restaurant());
+-- The words of the platform: price labels and cooking requests.
+CREATE POLICY diner_read ON vocab_labels FOR SELECT TO app_diner USING (true);
 CREATE POLICY diner_insert ON audit_logs FOR INSERT TO app_diner
   WITH CHECK (restaurant_id = app_current_restaurant() AND actor_kind IN ('customer','system'));
 
@@ -261,6 +263,7 @@ DROP TABLE visit_devices;
 DROP TABLE table_visits;
 DROP FUNCTION visit_main_phone_connected();
 DROP POLICY diner_insert ON audit_logs;
+DROP POLICY diner_read ON vocab_labels;
 DROP POLICY diner_isolation ON restaurants;
 -- +goose StatementBegin
 DO $$
