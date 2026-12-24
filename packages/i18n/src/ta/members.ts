@@ -53,4 +53,6 @@ export const members: Record<keyof typeof english, string> = {
   "members.transfer.error.no_active_owner":
     "உரிமையை ஒப்படைக்க உணவகத்துக்குச் செயலில் உள்ள உரிமையாளர் இல்லை.",
   "members.table_label": "உறுப்பினர் அட்டவணை",
+  "members.counter_access": "கவுண்டர் அனுமதி",
+  "members.counter_access_for": "கவுண்டர் அனுமதி: {name}",
 };

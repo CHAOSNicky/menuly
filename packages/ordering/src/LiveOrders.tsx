@@ -35,10 +35,12 @@ export function LiveOrders({
   rid,
   pollMs,
   beeper,
+  takeOrder,
 }: {
   rid: string;
   pollMs?: number;
   beeper?: Beeper;
+  takeOrder?: ReactNode;
 }) {
   const t = useT();
   const { client, refresh: readSession } = useAuth();
@@ -76,6 +78,7 @@ export function LiveOrders({
   return (
     <>
       <h1>{t("ordering.title")}</h1>
+      {takeOrder ? <p>{takeOrder}</p> : null}
       {sound.on ? null : (
         <p className="ordering-sound">
           <button type="button" className="ordering-primary" onClick={sound.switchOn}>

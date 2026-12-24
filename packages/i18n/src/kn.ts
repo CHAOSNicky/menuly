@@ -37,6 +37,7 @@ import { change_request } from "./kn/change_request";
 import { save } from "./kn/save";
 import { menuImport } from "./kn/menuImport";
 import { ordering } from "./kn/ordering";
+import { tables } from "./kn/tables";
 
 export const kn: Record<keyof typeof en, string> = {
   ...language,
@@ -74,4 +75,5 @@ export const kn: Record<keyof typeof en, string> = {
   ...save,
   ...menuImport,
   ...ordering,
+  ...tables,
 };

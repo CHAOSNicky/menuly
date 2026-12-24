@@ -35,6 +35,7 @@ import { change_request } from "./hi/change_request";
 import { save } from "./hi/save";
 import { menuImport } from "./hi/menuImport";
 import { ordering } from "./hi/ordering";
+import { tables } from "./hi/tables";
 
 export const hi: Record<keyof typeof en, string> = {
   ...language,
@@ -72,4 +73,5 @@ export const hi: Record<keyof typeof en, string> = {
   ...save,
   ...menuImport,
   ...ordering,
+  ...tables,
 };

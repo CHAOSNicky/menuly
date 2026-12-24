@@ -1,8 +1,62 @@
-import { LiveOrders } from "@menuly/ordering";
+import { Link } from "react-router";
+import { useAuth } from "@menuly/auth-ui";
+import { useT } from "@menuly/i18n";
+import { LiveOrders, OrderingSettings, Tables, TakeOrder } from "@menuly/ordering";
 import { useRestaurant } from "./RestaurantRoute";
 
 // The live orders page. The route needs `orders.handle` (route table).
 export function OrdersRoute() {
+  const t = useT();
   const restaurant = useRestaurant();
-  return <LiveOrders key={restaurant.id} rid={restaurant.id} />;
+  return (
+    <LiveOrders
+      key={restaurant.id}
+      rid={restaurant.id}
+      takeOrder={<Link to={`/r/${restaurant.id}/orders/new`}>{t("ordering.take.title")}</Link>}
+    />
+  );
+}
+
+// An order taken by hand. The route needs `orders.handle`.
+export function TakeOrderRoute() {
+  const t = useT();
+  const restaurant = useRestaurant();
+  return (
+    <TakeOrder
+      key={restaurant.id}
+      rid={restaurant.id}
+      back={
+        <p>
+          <Link to={`/r/${restaurant.id}/orders`}>{t("ordering.take.back")}</Link>
+        </p>
+      }
+    />
+  );
+}
+
+// Tables, their QR codes and the ordering settings. The route needs `tables.manage`; the
+// cancel setting is the Owner's.
+export function TablesRoute() {
+  const t = useT();
+  const restaurant = useRestaurant();
+  const { state } = useAuth();
+  const canSetCancelRule =
+    state.status === "signed_in" &&
+    state.session.memberships.some(
+      (m) =>
+        m.restaurant_id === restaurant.id && m.capabilities.includes("orders.cancel_rule.manage"),
+    );
+  return (
+    <>
+      <h1>{restaurant.display_name}</h1>
+      <Tables key={`t${restaurant.id}`} rid={restaurant.id} api="restaurant" />
+      <OrderingSettings
+        key={`s${restaurant.id}`}
+        rid={restaurant.id}
+        api="restaurant"
+        canSetCancelRule={canSetCancelRule}
+        taxLink={<Link to={`/r/${restaurant.id}/menu/settings`}>{t("menu.link.settings")}</Link>}
+      />
+    </>
+  );
 }

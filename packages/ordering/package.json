@@ -20,6 +20,7 @@
     "@menuly/auth-ui": "workspace:*",
     "@menuly/dashboard-shell": "workspace:*",
     "@menuly/i18n": "workspace:*",
+    "@menuly/menu-editor": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   }

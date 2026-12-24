@@ -192,6 +192,28 @@ describe("home and notices", () => {
     });
     expect(await screen.findByText(text)).toBeDefined();
   });
+
+  it.each([
+    ["ordering", { from: "off", to: "on" }, "Ordering at tables", "From Off to On"],
+    [
+      "order_route",
+      { from: "staff_first", to: "kitchen" },
+      "Where orders go",
+      "From Staff confirm first to Straight to the kitchen",
+    ],
+    ["tables", {}, "Tables and QR codes", undefined],
+  ])("a change of %s by the team reads in words", async (field, change, what, text) => {
+    mount(OWNER, `${home}/notices`, {
+      [`GET ${R}/notices`]: {
+        body: {
+          notices: [{ ...notice, kind: "settings", detail: { fields: [field], ...change } }],
+          next_cursor: null,
+        },
+      },
+    });
+    expect(await screen.findByText(what)).toBeDefined();
+    if (text) expect(screen.getByText(text)).toBeDefined();
+  });
 });
 
 describe("diet details", () => {

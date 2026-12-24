@@ -52,4 +52,6 @@ export const members: Record<keyof typeof english, string> = {
   "members.transfer.error.already_owner": "यह सदस्य पहले से मालिक है।",
   "members.transfer.error.no_active_owner": "रेस्तराँ में ऐसा कोई चालू मालिक नहीं है जिससे हक़ सौंपा जाए।",
   "members.table_label": "सदस्यों की तालिका",
+  "members.counter_access": "काउंटर अनुमति",
+  "members.counter_access_for": "काउंटर अनुमति: {name}",
 };

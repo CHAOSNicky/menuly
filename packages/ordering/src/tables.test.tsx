@@ -1,0 +1,163 @@
+import { cleanup, configure, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { AuthGate } from "@menuly/auth-ui";
+import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
+import { sessionOf } from "@menuly/dashboard-shell/testing";
+import { base, rid, tableId } from "./fixtures";
+import { OrderingSettings } from "./OrderingSettings";
+import { Tables } from "./Tables";
+
+configure({ asyncUtilTimeout: 4000 });
+
+beforeEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, "", "/");
+});
+afterEach(() => cleanup());
+
+type Handler = Parameters<typeof scripted>[0][string];
+
+function mount(routes: Record<string, Handler>, screenToShow: React.ReactNode) {
+  const { client, seen } = scripted({
+    "GET /api/auth/session": sessionOf({ kind: "restaurant" }),
+    ...routes,
+  });
+  renderAt(
+    <AuthGate app="restaurant" client={client}>
+      {screenToShow}
+    </AuthGate>,
+    "/",
+  );
+  return () => seen.filter((s) => s.method !== "GET");
+}
+
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+const change = (label: string | RegExp, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+const four = { id: tableId, label: "Table 4", url: "https://menuly.test/q/abc" };
+const list = { [`GET ${base}/tables`]: { body: { tables: [four] } } };
+
+const settings = {
+  ordering_on: false,
+  order_route: "staff_first",
+  cancel_rule: "staff",
+  tax_display_set: true,
+};
+const SETTINGS = `GET ${base}/ordering-settings`;
+
+describe("tables", () => {
+  it("adds tables 1 to 12 in one step", async () => {
+    const changes = mount(
+      {
+        [`GET ${base}/tables`]: { body: { tables: [] } },
+        [`POST ${base}/tables`]: { status: 201, body: { tables: [] } },
+      },
+      <Tables rid={rid} api="restaurant" />,
+    );
+    await screen.findByText("No tables yet.");
+    change("From number", "1");
+    change("To number", "12");
+    click("Add tables");
+    await waitFor(() => expect(changes()).toHaveLength(1));
+    const { labels } = changes()[0]?.body as { labels: string[] };
+    expect(labels).toHaveLength(12);
+    expect(labels[0]).toBe("Table 1");
+    expect(labels[11]).toBe("Table 12");
+  });
+
+  it("downloads the QR as PNG and SVG", async () => {
+    mount(list, <Tables rid={rid} api="restaurant" />);
+    for (const format of ["png", "svg"]) {
+      const link = await screen.findByRole("link", {
+        name: `Download ${format.toUpperCase()} for Table 4`,
+      });
+      expect(link.getAttribute("href")).toBe(`${base}/tables/${tableId}/qr?format=${format}`);
+      expect(link.hasAttribute("download")).toBe(true);
+    }
+  });
+
+  it("renames and removes a table, and says why an open one stays", async () => {
+    const changes = mount(
+      {
+        ...list,
+        [`PATCH ${base}/tables/${tableId}`]: problem(409, "label_taken"),
+        [`DELETE ${base}/tables/${tableId}`]: problem(409, "table_in_use"),
+      },
+      <Tables rid={rid} api="restaurant" />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Rename Table 4" }));
+    change("New name for Table 4", "Table 5");
+    click("Save name");
+    await screen.findByText("Another table has this name.");
+    click("Remove Table 4");
+    expect(changes()).toHaveLength(1);
+    click("Yes, remove Table 4");
+    await screen.findByText("Close the table before removing it.");
+    expect(changes().map((s) => s.method)).toEqual(["PATCH", "DELETE"]);
+  });
+});
+
+describe("ordering settings", () => {
+  it("says why ordering cannot be switched on", async () => {
+    mount(
+      { [SETTINGS]: { body: { ...settings, tax_display_set: false } } },
+      <OrderingSettings rid={rid} api="restaurant" canSetCancelRule />,
+    );
+    const on = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: "Take orders from tables",
+    });
+    expect(on.disabled).toBe(true);
+    expect(
+      screen.getByText(
+        "To switch ordering on, first choose whether prices include tax, in Menu settings.",
+      ),
+    ).toBeDefined();
+  });
+
+  it("saves ordering and the route with what it read", async () => {
+    const changes = mount(
+      {
+        [SETTINGS]: { body: settings },
+        [`PUT ${base}/ordering-settings`]: {
+          body: { ...settings, ordering_on: true, order_route: "kitchen" },
+        },
+      },
+      <OrderingSettings rid={rid} api="restaurant" canSetCancelRule />,
+    );
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Take orders from tables" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Straight to the kitchen" }));
+    click("Save ordering");
+    await screen.findByText("Saved.");
+    expect(changes()[0]?.body).toEqual({
+      ordering_on: true,
+      order_route: "kitchen",
+      from: { ordering_on: false, order_route: "staff_first" },
+    });
+  });
+
+  it("saves the cancel setting for whoever may set it", async () => {
+    const changes = mount(
+      {
+        [SETTINGS]: { body: settings },
+        [`PUT ${base}/ordering-settings/cancel-rule`]: {
+          body: { ...settings, cancel_rule: "managers" },
+        },
+      },
+      <OrderingSettings rid={rid} api="restaurant" canSetCancelRule />,
+    );
+    fireEvent.click(await screen.findByRole("radio", { name: "Only Owner and Managers" }));
+    click("Save cancel setting");
+    await screen.findByText("Saved.");
+    expect(changes()[0]?.body).toEqual({ cancel_rule: "managers", from: "staff" });
+  });
+
+  it("only shows the cancel setting to someone who may not set it", async () => {
+    mount(
+      { [SETTINGS]: { body: settings } },
+      <OrderingSettings rid={rid} api="restaurant" canSetCancelRule={false} />,
+    );
+    await screen.findByText("Any Staff member");
+    expect(screen.queryByRole("button", { name: "Save cancel setting" })).toBeNull();
+  });
+});

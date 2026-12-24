@@ -285,14 +285,14 @@ Where the lines start:
 **Interfaces — Produces:** `useLive(rid): { view, connection: "ok" | "lost" | "signed_out" }`, asking 3 seconds after each answer, merging by ID; `nextSound(before: LiveView | null, after: LiveView): "none" | "once" | "repeat"`.
 
 - [x] Tests, failing: `nextSound` table (first phone at a table: once; second phone waiting at the same table: none; any new order that goes to the kitchen, by phone or by hand: once; staff called, waiter call or order waiting for staff: repeat every 10 seconds until handled, also on the first load; anything else on the first load: none); `asks for one tap before sound`; `catches up after a lost connection`; `says that the login ended`; `enters a PIN and shows the tries left`; `counts minutes from the server's time, not the device's`; `cancel asks twice`; `hides Cancel where the rule refuses it`.
-- [x] Build; first axe run at 360 px and desktop; look at it in the four languages.
+- [ ] Build; first axe run at 360 px and desktop; look at it in the four languages.
 
 ### Task 9: Taking an order, tables and settings
 
 **Model:** Sonnet 5.6, `medium`.
 **Files:** `packages/ordering/src/{TakeOrder,Tables,OrderingSettings}.tsx`; `dashboard-shell/src/MembersPanel.tsx`; both route tables; texts.
 
-- [ ] Tests, failing: `a double tap sends one order` (one `client_order_id` until it succeeds), `asks for a price on request`, `needs a name without a table`, `marks one of three to pack`, `adds tables 1 to 12 in one step`, `downloads the QR as PNG and SVG`, `says why ordering cannot be switched on`, `shows Counter access on Staff rows only`.
+- [x] Tests, failing: `a double tap sends one order` (one `client_order_id` until it succeeds), `asks for a price on request`, `needs a name without a table`, `marks one of three to pack`, `adds tables 1 to 12 in one step`, `downloads the QR as PNG and SVG`, `says why ordering cannot be switched on`, `shows Counter access on Staff rows only`.
 - [ ] Build; first axe run; four languages.
 
 ### Task 10: The test page for phones

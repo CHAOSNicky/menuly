@@ -95,3 +95,77 @@
   padding: 0.5rem 1rem;
   font-weight: 700;
 }
+
+.ordering-take {
+  display: grid;
+  gap: 0.75rem;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.ordering-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  border: 1px solid var(--auth-line);
+  min-width: 0;
+}
+
+.ordering-choices label,
+.ordering-check {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.ordering-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  max-width: 24rem;
+}
+
+.ordering-picker {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ordering-picker li,
+.ordering-price,
+.ordering-typed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+}
+
+.ordering-picker li {
+  border-bottom: 1px solid var(--auth-line);
+  padding: 0.25rem 0;
+  overflow-wrap: anywhere;
+}
+
+.ordering-wide {
+  flex-basis: 100%;
+}
+
+.ordering-take button,
+.ordering-take select,
+.ordering-take input:not([type="radio"], [type="checkbox"]),
+.ordering-field input,
+.ordering-field select,
+.ordering-actions button,
+.ordering-actions a {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
+
+.ordering-actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

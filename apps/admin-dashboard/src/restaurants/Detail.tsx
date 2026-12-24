@@ -8,6 +8,7 @@ import { getRestaurant } from "../adminApi";
 import { LoadError } from "../LoadError";
 import { useLoad } from "../useLoad";
 import { DetailsSection } from "./DetailsSection";
+import { OrderingSection } from "./OrderingSection";
 import { OwnerSection } from "./OwnerSection";
 import { SendMenu } from "./SendMenu";
 import { SlugSection } from "./SlugSection";
@@ -93,6 +94,12 @@ function OpenRestaurant({ rid }: { rid: string }) {
           <h2 id="switches-heading">{t("role_switches.title")}</h2>
           <RoleSwitches api="admin" rid={restaurant.id} />
         </section>
+      ) : null}
+      {caps.includes("restaurants.tables.manage") ? (
+        <OrderingSection
+          rid={restaurant.id}
+          canSetRule={caps.includes("restaurants.cancel_rule.manage")}
+        />
       ) : null}
       <DetailsSection restaurant={restaurant} canEdit={canInvite} onChanged={reload} />
       <SlugSection

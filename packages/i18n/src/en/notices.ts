@@ -33,4 +33,11 @@ export const notices = {
   "notices.field.item_order": "Dishes put in a new order",
   "notices.field.name": "Name changed",
   "notices.via": "How: {via}",
+  "notices.field.ordering": "Ordering at tables",
+  "notices.field.order_route": "Where orders go",
+  "notices.field.tables": "Tables and QR codes",
+  "notices.value.on": "On",
+  "notices.value.off": "Off",
+  "notices.value.staff_first": "Staff confirm first",
+  "notices.value.kitchen": "Straight to the kitchen",
 };

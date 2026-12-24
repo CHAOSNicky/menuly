@@ -35,4 +35,11 @@ export const notices: Record<keyof typeof english, string> = {
   "notices.field.item_order": "व्यंजनों का क्रम बदला",
   "notices.field.name": "नाम बदला",
   "notices.via": "माध्यम: {via}",
+  "notices.field.ordering": "टेबल से ऑर्डर",
+  "notices.field.order_route": "ऑर्डर कहाँ जाते हैं",
+  "notices.field.tables": "टेबल और QR कोड",
+  "notices.value.on": "चालू",
+  "notices.value.off": "बंद",
+  "notices.value.staff_first": "पहले स्टाफ़ पक्का करे",
+  "notices.value.kitchen": "सीधे रसोई में",
 };

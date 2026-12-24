@@ -589,3 +589,44 @@ describe("creating an item as the team", () => {
     expect(seen.filter((r) => r.method === "POST")).toHaveLength(1);
   });
 });
+
+describe("tables of a restaurant", () => {
+  const table = "00000000-0000-0000-0000-00000000007a";
+  const admin = `/api/admin/restaurants/${RID}`;
+
+  it("a change by the team after onboarding names the restaurant's request", async () => {
+    const seen = mount(
+      [...TEAM_CAPS, "restaurants.tables.manage"],
+      {
+        ...detailRoutes(),
+        [`GET ${admin}/menu`]: { body: { onboarding: "ended" } },
+        [`GET ${admin}/change-requests/current`]: {
+          body: {
+            change_requests: [
+              { id: "request-1", asked_by: "Test Owner", expires_at: "2099-01-01T00:00:00Z" },
+            ],
+          },
+        },
+        [`GET ${admin}/tables`]: {
+          body: { tables: [{ id: table, label: "Table 4", url: "https://menuly.test/q/abc" }] },
+        },
+        [`GET ${admin}/ordering-settings`]: {
+          body: {
+            ordering_on: false,
+            order_route: "staff_first",
+            cancel_rule: "staff",
+            tax_display_set: true,
+          },
+        },
+        [`DELETE ${admin}/tables/${table}`]: { status: 204 },
+      },
+      `/restaurants/${RID}`,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Remove Table 4" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, remove Table 4" }));
+    await waitFor(() => expect(seen.some((s) => s.method === "DELETE")).toBe(true));
+    expect(seen.find((s) => s.method === "DELETE")?.changeRequest).toBe("request-1");
+    // The cancel setting is the Owner's after onboarding.
+    expect(screen.queryByRole("button", { name: "Save cancel setting" })).toBeNull();
+  });
+});

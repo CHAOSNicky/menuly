@@ -4,7 +4,7 @@ import { AuthGate } from "@menuly/auth-ui";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
 import { MembersPanel } from "./MembersPanel";
-import { restA, sessionOf } from "./testkit";
+import { membership, restA, sessionOf } from "./testkit";
 
 configure({ asyncUtilTimeout: 4000 });
 
@@ -396,5 +396,40 @@ describe("ownership transfer", () => {
     const region = await screen.findByRole("region", { name: "Members table" });
     expect(region.getAttribute("tabindex")).toBe("0");
     expect(within(region).getByRole("table")).toBeDefined();
+  });
+});
+
+describe("Counter access", () => {
+  const staff = member("00000000-0000-0000-0000-00000000c004", "Sam Staff", "staff", "active");
+  const counterPath = `/api/restaurants/${restA}/counter-access`;
+
+  it("shows Counter access on Staff rows only, and changes it", async () => {
+    const session = sessionOf({
+      kind: "restaurant",
+      memberships: [
+        membership(restA, "Test Cafe", ["members.manage", "members.counter_access.manage"]),
+      ],
+    });
+    const { client, seen } = scripted({
+      "GET /api/auth/session": session,
+      [listPath]: { body: { members: [...members, staff] } },
+      [`GET ${counterPath}`]: { body: { members: [{ id: staff.id, is_on: false }] } },
+      [`PUT ${counterPath}/${staff.id}`]: { body: { id: staff.id, is_on: true } },
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        <MembersPanel rid={restA} api="restaurant" />
+      </AuthGate>,
+      "/",
+    );
+    const box = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: "Counter access for Sam Staff",
+    });
+    // Only the one active Staff member the server listed; no Owner or Manager.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() => expect(seen.some((s) => s.method === "PUT")).toBe(true));
+    expect(seen.find((s) => s.method === "PUT")?.body).toEqual({ is_on: true, from: false });
   });
 });

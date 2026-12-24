@@ -35,6 +35,7 @@ import { change_request } from "./ta/change_request";
 import { save } from "./ta/save";
 import { menuImport } from "./ta/menuImport";
 import { ordering } from "./ta/ordering";
+import { tables } from "./ta/tables";
 
 export const ta: Record<keyof typeof en, string> = {
   ...language,
@@ -72,4 +73,5 @@ export const ta: Record<keyof typeof en, string> = {
   ...save,
   ...menuImport,
   ...ordering,
+  ...tables,
 };

@@ -52,4 +52,6 @@ export const members: Record<keyof typeof english, string> = {
   "members.transfer.error.already_owner": "ಈ ಸದಸ್ಯರು ಈಗಾಗಲೇ ಮಾಲೀಕರಾಗಿದ್ದಾರೆ.",
   "members.transfer.error.no_active_owner": "ಹಸ್ತಾಂತರಿಸಲು ರೆಸ್ಟೋರೆಂಟ್‌ಗೆ ಸಕ್ರಿಯ ಮಾಲೀಕರಿಲ್ಲ.",
   "members.table_label": "ಸದಸ್ಯರ ಕೋಷ್ಟಕ",
+  "members.counter_access": "ಕೌಂಟರ್ ಅನುಮತಿ",
+  "members.counter_access_for": "ಕೌಂಟರ್ ಅನುಮತಿ: {name}",
 };

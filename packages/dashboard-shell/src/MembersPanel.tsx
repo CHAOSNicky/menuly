@@ -5,7 +5,7 @@ import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { Field, FormError, useAuth } from "@menuly/auth-ui";
 import { InviteLanguage, useInviteLanguage } from "./InviteLanguage";
-import { changeRole, inviteMember, listMembers, removeMember } from "./membersApi";
+import { changeRole, inviteMember, listMembers, outcome, removeMember } from "./membersApi";
 import type { AssignableRole, Member, MemberApi, Outcome } from "./membersApi";
 import { TableRegion } from "./TableRegion";
 import { TransferForm } from "./TransferForm";
@@ -90,7 +90,7 @@ export function MembersPanel({
   canTransfer?: boolean;
 }) {
   const t = useT();
-  const { client } = useAuth();
+  const { client, state } = useAuth();
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [tick, setTick] = useState(0);
   const [problem, setProblem] = useState<MessageKey | null>(null);
@@ -98,6 +98,29 @@ export function MembersPanel({
   const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const headingId = useId();
+  // Counter access is given in the restaurant's own dashboard only (D-176).
+  const canCounter =
+    api === "restaurant" &&
+    state.status === "signed_in" &&
+    state.session.memberships.some(
+      (m) => m.restaurant_id === rid && m.capabilities.includes("members.counter_access.manage"),
+    );
+  // Who has it, by membership; only Staff are listed.
+  const [counter, setCounter] = useState<Map<string, boolean>>(new Map());
+
+  useEffect(() => {
+    if (!canCounter) return;
+    let current = true;
+    client.GET("/api/restaurants/{rid}/counter-access", { params: { path: { rid } } }).then(
+      ({ data }) => {
+        if (current && data) setCounter(new Map(data.members.map((m) => [m.id, m.is_on])));
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [client, rid, canCounter, tick]);
 
   useEffect(() => {
     let current = true;
@@ -180,6 +203,7 @@ export function MembersPanel({
               <th scope="col">{t("members.col.email")}</th>
               <th scope="col">{t("members.col.role")}</th>
               <th scope="col">{t("members.col.status")}</th>
+              {canCounter ? <th scope="col">{t("members.counter_access")}</th> : null}
               <th scope="col">{t("members.col.actions")}</th>
             </tr>
           </thead>
@@ -208,6 +232,31 @@ export function MembersPanel({
                 <td>
                   {t(m.status === "invited" ? "members.status.invited" : "members.status.active")}
                 </td>
+                {canCounter ? (
+                  <td>
+                    {m.role === "staff" && counter.has(m.id) ? (
+                      <input
+                        type="checkbox"
+                        aria-label={t("members.counter_access_for", { name: m.full_name })}
+                        checked={counter.get(m.id) === true}
+                        disabled={busy}
+                        onChange={(event) => {
+                          const on = event.target.checked;
+                          void act(async () => {
+                            const result = outcome(
+                              await client.PUT("/api/restaurants/{rid}/counter-access/{mid}", {
+                                params: { path: { rid, mid: m.id } },
+                                body: { is_on: on, from: !on },
+                              }),
+                            );
+                            if (result.ok) setCounter((was) => new Map(was).set(m.id, on));
+                            return result;
+                          }, null);
+                        }}
+                      />
+                    ) : null}
+                  </td>
+                ) : null}
                 <td>
                   {!removable(m, api) ? null : removing === m.id ? (
                     <div className="shell-confirm">
