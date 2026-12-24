@@ -1,7 +1,8 @@
 -- The photo of a dish as governed content (doc 05 §3.6; D-66, D-99, D-116,
 -- D-143, D-144, D-183): its versions, the approved one of each dish, and the
 -- rules the database keeps. Expand-only (D-75): a new table, a nullable column
--- and triggers that the release before never fires.
+-- and triggers. The release before writes no photo; of the triggers, only the
+-- one on menu_items fires for it, on each new dish, and returns at once.
 
 -- +goose Up
 

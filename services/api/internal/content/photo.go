@@ -10,6 +10,7 @@ package content
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -104,13 +105,19 @@ func (d dishPhotos) shown() *currentPhoto {
 // replaced or removed version is superseded and its files are kept.
 //
 // The errors are 422 on photos (required, too_many), photos[i].item_id
-// (duplicate, item_unknown), photos[i].asset_id and .original_asset_id
-// (not_ready, not_allowed), source, confirmed and checklist; 409 photo_changed
-// naming photos[i].replaces; and 409 photo_original_exists naming
-// photos[i].item_id (an AI image is only for a dish without an original).
+// (duplicate, item_unknown), photos[i].asset_id (not_ready),
+// photos[i].original_asset_id (not_ready, not_allowed, duplicate: the file of
+// asset_id), source, confirmed and checklist; 409 photo_changed naming
+// photos[i].replaces; and 409 photo_original_exists naming photos[i].item_id
+// (an AI image is only for a dish without an original).
 func SetPhotos(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid uuid.UUID, a teamchange.Actor, locked []uuid.UUID,
 	terms PhotoTerms, changes []PhotoChange, now time.Time,
 ) error {
+	// The gate asks no request for a hide; a photo of the team needs one after
+	// onboarding whatever pass it comes with (D-144).
+	if a.Internal && p.Ended && p.Request == nil {
+		return errors.New("content: a photo of the team after onboarding needs a recorded request")
+	}
 	source, checklist, err := checkPhotoTerms(p, a, terms, changes)
 	if err != nil {
 		return err
@@ -184,8 +191,13 @@ func checkPhotoTerms(p teamchange.Pass, a teamchange.Actor, terms PhotoTerms, ch
 		}
 		seen[c.Item] = true
 		// Only the team edits a photo, and keeps it as it was received too.
-		if c.Original != nil && (!a.Internal || c.Asset == nil) {
-			errs[fmt.Sprintf("photos[%d].original_asset_id", i)] = "not_allowed"
+		if c.Original != nil {
+			switch {
+			case !a.Internal || c.Asset == nil:
+				errs[fmt.Sprintf("photos[%d].original_asset_id", i)] = "not_allowed"
+			case *c.Original == *c.Asset: // one file is not an edit of itself
+				errs[fmt.Sprintf("photos[%d].original_asset_id", i)] = "duplicate"
+			}
 		}
 		adding = adding || c.Asset != nil
 	}

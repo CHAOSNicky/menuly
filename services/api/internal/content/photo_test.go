@@ -88,6 +88,7 @@ type photoSave struct {
 	rid      uuid.UUID // zero: restaurant A
 	notify   teamchange.Notifier
 	terms    content.PhotoTerms
+	hide     bool // the caller's change is a hide, which the gate asks no request for
 }
 
 func (f *apFx) save1(s photoSave, changes ...content.PhotoChange) error {
@@ -102,7 +103,7 @@ func (f *apFx) save1(s photoSave, changes ...content.PhotoChange) error {
 	ctx := audit.WithActor(context.Background(), audit.Actor{Kind: kind, UserID: s.by})
 	return db.InRestaurantTx(ctx, f.d.Pools.Tenant, db.Scope{RestaurantID: rid, UserID: s.by}, func(tx pgx.Tx) error {
 		a := teamchange.Actor{UserID: s.by, Internal: s.internal, HoldsDraft: s.internal, Request: s.request, Notify: s.notify}
-		p, err := teamchange.Gate(ctx, tx, rid, a, teamchange.Op{}, t0)
+		p, err := teamchange.Gate(ctx, tx, rid, a, teamchange.Op{Hide: s.hide}, t0)
 		if err != nil {
 			return err
 		}
@@ -473,6 +474,37 @@ func TestRemovePhoto(t *testing.T) {
 	}
 }
 
+// TestTeamPhotoNeedsTheRecordedRequest: a gate that asked for no request, as
+// the one of a hide, does not let the team change or remove a photo (D-144).
+func TestTeamPhotoNeedsTheRecordedRequest(t *testing.T) {
+	f := newApFx(t)
+	item, _ := f.listed()
+	f.baseline(item, plain)
+	if err := f.byOwner(adds(item, nil, f.photoAsset())); err != nil {
+		t.Fatal(err)
+	}
+	first := f.photos(item)[0]
+	f.endOnboarding()
+	for _, c := range []struct {
+		name   string
+		change content.PhotoChange
+	}{
+		{"a change", adds(item, &first.ID, f.photoAsset())},
+		{"a removal", removes(item, &first.ID)},
+	} {
+		err := f.save1(photoSave{by: f.admin, internal: true, terms: teamTerms(), hide: true}, c.change)
+		if err == nil || !strings.Contains(err.Error(), "needs a recorded request") {
+			t.Errorf("%s through a hide: %v", c.name, err)
+		}
+	}
+	if got := f.states(item); !slices.Equal(got, []string{"approved"}) {
+		t.Errorf("states %v", got)
+	}
+	if n := f.n(`SELECT count(*) FROM team_changes`); n != 0 {
+		t.Errorf("%d notices", n)
+	}
+}
+
 // twoVersions gives a dish an approved photo (the Owner's) and a waiting one
 // (the team's, during onboarding) and returns both.
 func (f *apFx) twoVersions() (uuid.UUID, versionRec, versionRec) {
@@ -755,6 +787,18 @@ func TestEditedPhotoKeepsBothFiles(t *testing.T) {
 	}
 }
 
+// TestEditedPhotoIsAnotherFile: the file as received and the edited one are two
+// files; one sent as both is not an edit.
+func TestEditedPhotoIsAnotherFile(t *testing.T) {
+	f := newApFx(t)
+	item, _ := f.listed()
+	asset := f.photoAsset()
+	change := adds(item, nil, asset)
+	change.Original = &asset
+	wantField(t, "one file as both", f.byTeam(teamTerms(), nil, change), "photos[0].original_asset_id", "duplicate")
+	f.nothingSaved("one file as both", item)
+}
+
 func TestPhotoMustBeChecked(t *testing.T) {
 	f := newApFx(t)
 	item, _ := f.listed()
@@ -915,6 +959,50 @@ func TestTwoSavesAtOnce(t *testing.T) {
 				t.Errorf("states %v, want %v", got, want)
 			}
 		})
+	}
+}
+
+// TestTwoSavesOfTwoDishesAtOnce: two saves that name the same two dishes in
+// opposite order do not wait for each other; one wins and the other is told the
+// photos changed.
+func TestTwoSavesOfTwoDishesAtOnce(t *testing.T) {
+	f := newApFx(t)
+	for round := range 8 {
+		dosa, _ := f.listed()
+		idli, _ := f.listed()
+		saves := [2][]content.PhotoChange{
+			{adds(dosa, nil, f.photoAsset()), adds(idli, nil, f.photoAsset())},
+			{adds(idli, nil, f.photoAsset()), adds(dosa, nil, f.photoAsset())},
+		}
+		var errs [2]error
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i, by := range []uuid.UUID{f.owner, f.manager} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				errs[i] = f.save1(photoSave{by: by, terms: ownerTerms()}, saves[i]...)
+			}()
+		}
+		close(start)
+		wg.Wait()
+		won := 0
+		for i, err := range errs {
+			if err == nil {
+				won++
+				continue
+			}
+			wantPhotoConflict(t, fmt.Sprintf("round %d, save %d", round, i), err, "photo_changed", "photos[0].replaces")
+		}
+		if won != 1 {
+			t.Fatalf("round %d: %d saves won, want 1", round, won)
+		}
+		for _, item := range []uuid.UUID{dosa, idli} {
+			if got := f.states(item); !slices.Equal(got, []string{"approved"}) {
+				t.Errorf("round %d: states %v", round, got)
+			}
+		}
 	}
 }
 
