@@ -19,7 +19,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Four languages** (Session 1): the last step, with the AI menu reader's screens; its plan file holds the progress. Its pull request is merged only after the first deploy (founder, 2026-12-24).
+**Four languages** (Session 1): built and reviewed; its pull request waits for the founder, who merges it only after the first deploy (founder, 2026-12-24).
 
 **Next:** Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
 
@@ -140,6 +140,7 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 | 24 Jan | The CA's advice on the tax on coupons, and on how to bill an advance, a kept advance and a refund of it | Coupons and saved spend; Takeaway from home |
 | 24 Jan | Meta's approval of the coupon and offer messages in four languages. Claude writes them by 10 Jan, you submit them | Coupons and saved spend, WhatsApp offers |
 | 4 Feb | Native speakers for Kannada, Hindi and Tamil | Wording fixes |
+| After the first deploy | Merge the Four languages pull request. The first deploy goes out without it: the release on the server still uses the permissions this task removes | Four languages |
 | Every day | Merge both sessions' work and read two short reports | The next day's tasks |
 
 ## Open questions
