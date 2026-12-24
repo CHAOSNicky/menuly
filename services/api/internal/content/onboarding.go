@@ -247,7 +247,11 @@ func readMenu(ctx context.Context, tx pgx.Tx, rid uuid.UUID, rest store.Onboardi
 		d.Translations = translationsOf(translation.Subject{Type: translation.SubjectItem, ID: i.ID}, translation.Text{Name: d.Content.NameEN,
 			Description: d.Content.DescriptionEN, Ingredients: d.Content.IngredientsEN, Portion: d.Content.PortionEN})
 		if p, ok := photos[i.ID]; ok {
-			d.Photo = out.photo(p, targets)
+			var approved *MenuPhoto
+			if i.PhotoID.Valid {
+				approved = &MenuPhoto{ID: i.PhotoID.UUID, SHA256: toArray(i.PhotoSha256)}
+			}
+			d.Photo = out.photo(p, approved, targets)
 		}
 		if hasOpen {
 			out.revisions = append(out.revisions, d)
@@ -267,15 +271,16 @@ func readMenu(ctx context.Context, tx pgx.Tx, rid uuid.UUID, rest store.Onboardi
 }
 
 // photo is what the approval shows of a dish's photo p, and notes what a send
-// takes. A photo that waits outside the request is not part of it.
-func (m *menuRead) photo(p Photo, targets *menuTargets) *MenuPhoto {
+// takes. A photo that waits outside the request is not part of it: the dish
+// shows its approved one, nil without.
+func (m *menuRead) photo(p Photo, approved *MenuPhoto, targets *menuTargets) *MenuPhoto {
 	view := &MenuPhoto{ID: p.ID, SHA256: p.SHA256}
 	switch {
 	case p.State == PhotoApproved:
 	case targets != nil:
 		t, ok := targets.photos[p.ID]
 		if !ok {
-			return nil
+			return approved
 		}
 		view.TargetID = &t
 	case p.State == PhotoWaiting:

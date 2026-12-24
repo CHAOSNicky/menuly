@@ -554,9 +554,14 @@ WHERE restaurant_id = @restaurant_id AND archived_at IS NULL
 ORDER BY sort_order, id;
 
 -- name: ApprovalItems :many
-SELECT id, category_id, price_mode, availability, unavailable_display, visibility FROM menu_items
-WHERE restaurant_id = @restaurant_id AND archived_at IS NULL
-ORDER BY sort_order, id;
+-- With the approved photo of each dish, which the approval shows when a waiting
+-- one is not in its request.
+SELECT i.id, i.category_id, i.price_mode, i.availability, i.unavailable_display, i.visibility,
+       p.id AS photo_id, p.content_sha256 AS photo_sha256
+FROM menu_items i
+LEFT JOIN photo_versions p ON p.restaurant_id = i.restaurant_id AND p.id = i.approved_photo_version_id
+WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL
+ORDER BY i.sort_order, i.id;
 
 -- name: ApprovalPrices :many
 SELECT e.id, e.item_id, e.label_code, e.label_custom, e.amount_paise
@@ -614,7 +619,8 @@ WHERE p.restaurant_id = @restaurant_id AND i.archived_at IS NULL AND p.state IN 
 ORDER BY p.item_id, (p.state = 'approved');
 
 -- name: ShownPhotoOfItem :one
--- ShownPhotos for one dish that is not archived.
+-- ShownPhotos for one dish. The caller guarantees that the dish is not
+-- archived: this query does not check it.
 SELECT id, item_id, state, review_comment, content_sha256 FROM photo_versions
 WHERE restaurant_id = @restaurant_id AND item_id = @item_id AND state IN ('waiting', 'changes_requested', 'approved')
 ORDER BY (state = 'approved')

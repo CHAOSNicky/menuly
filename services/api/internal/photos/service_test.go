@@ -675,6 +675,16 @@ func TestMenuNeverTellsTheSource(t *testing.T) {
 		expect(t, name, rec, http.StatusOK, "")
 		bodies[name] = rec.Body.String()
 	}
+	// The approval of the menu, with the waiting AI images.
+	expect(t, "send", e.send(admin, http.MethodPost, adminPath(restA, "/onboarding-approvals"), map[string]any{}), http.StatusCreated, "")
+	for name, c := range map[string]*client{"the Owner's approval": owner, "the team's approval": admin} {
+		rec := e.send(c, http.MethodGet, pathOf(c, restA, "/onboarding-approvals/current"), nil)
+		expect(t, name, rec, http.StatusOK, "")
+		bodies[name] = rec.Body.String()
+		if !strings.Contains(bodies[name], `"photo":{"id":`) {
+			t.Errorf("%s shows no photo: %s", name, bodies[name])
+		}
+	}
 	for name, got := range bodies {
 		for _, never := range []string{`"source"`, "ai_generated", "restaurant_original", "checklist"} {
 			if strings.Contains(got, never) {

@@ -150,9 +150,12 @@ func (q *Queries) ApprovalCategories(ctx context.Context, restaurantID uuid.UUID
 }
 
 const approvalItems = `-- name: ApprovalItems :many
-SELECT id, category_id, price_mode, availability, unavailable_display, visibility FROM menu_items
-WHERE restaurant_id = $1 AND archived_at IS NULL
-ORDER BY sort_order, id
+SELECT i.id, i.category_id, i.price_mode, i.availability, i.unavailable_display, i.visibility,
+       p.id AS photo_id, p.content_sha256 AS photo_sha256
+FROM menu_items i
+LEFT JOIN photo_versions p ON p.restaurant_id = i.restaurant_id AND p.id = i.approved_photo_version_id
+WHERE i.restaurant_id = $1 AND i.archived_at IS NULL
+ORDER BY i.sort_order, i.id
 `
 
 type ApprovalItemsRow struct {
@@ -162,8 +165,12 @@ type ApprovalItemsRow struct {
 	Availability       string
 	UnavailableDisplay pgtype.Text
 	Visibility         string
+	PhotoID            uuid.NullUUID
+	PhotoSha256        []byte
 }
 
+// With the approved photo of each dish, which the approval shows when a waiting
+// one is not in its request.
 func (q *Queries) ApprovalItems(ctx context.Context, restaurantID uuid.UUID) ([]ApprovalItemsRow, error) {
 	rows, err := q.db.Query(ctx, approvalItems, restaurantID)
 	if err != nil {
@@ -180,6 +187,8 @@ func (q *Queries) ApprovalItems(ctx context.Context, restaurantID uuid.UUID) ([]
 			&i.Availability,
 			&i.UnavailableDisplay,
 			&i.Visibility,
+			&i.PhotoID,
+			&i.PhotoSha256,
 		); err != nil {
 			return nil, err
 		}
@@ -3015,7 +3024,8 @@ type ShownPhotoOfItemRow struct {
 	ContentSha256 []byte
 }
 
-// ShownPhotos for one dish that is not archived.
+// ShownPhotos for one dish. The caller guarantees that the dish is not
+// archived: this query does not check it.
 func (q *Queries) ShownPhotoOfItem(ctx context.Context, arg ShownPhotoOfItemParams) (ShownPhotoOfItemRow, error) {
 	row := q.db.QueryRow(ctx, shownPhotoOfItem, arg.RestaurantID, arg.ItemID)
 	var i ShownPhotoOfItemRow

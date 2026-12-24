@@ -402,6 +402,67 @@ func TestCancelKeepsPhotosWaiting(t *testing.T) {
 	}
 }
 
+// The approval holds its locks first: the Owner's photo Save waits, then
+// supersedes the version just approved.
+func TestPhotoSaveRacesOnboardingApproval(t *testing.T) {
+	o := newOb(t)
+	item := o.dish(o.admin, obContent("Idli"))
+	seen := o.teamPhoto(item)
+	id := o.sendMenu()["id"].(string)
+	change := adds(item, &seen.ID, o.photoAsset())
+	release := o.approveInTx(o.current(o.owner))
+	saved := make(chan error, 1)
+	go func() { saved <- o.byOwner(change) }()
+	o.waitBlocked("%from restaurants%", saved)
+	if err := release(); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	if err := <-saved; err != nil {
+		t.Fatalf("save after the approval: %v", err)
+	}
+	if got := o.states(item); !slices.Equal(got, []string{"superseded", "approved"}) {
+		t.Fatalf("states %v", got)
+	}
+	versions := o.photos(item)
+	if via := versions[0].ConfirmedVia; via == nil || *via != "onboarding_approval" {
+		t.Errorf("the replaced version was not approved by the approval: %v", via)
+	}
+	if p := o.photoPointer(item); p == nil || *p != versions[1].ID {
+		t.Errorf("pointer %v, want %s", p, versions[1].ID)
+	}
+	if got := o.requestCounts(id); got != "completed 2 0 2 0 0" {
+		t.Errorf("request %s", got)
+	}
+}
+
+// A photo that waits outside the open request (the release before sends no
+// photo) is not part of it: the approval shows the approved one, and none for a
+// dish without.
+func TestPhotoWaitingOutsideTheRequest(t *testing.T) {
+	o := newOb(t)
+	had := o.dish(o.owner, obContent("Masala Dosa"))
+	bare := o.dish(o.admin, obContent("Idli"))
+	approved := o.ownerPhoto(had)
+	o.sendMenu()
+	for _, item := range []uuid.UUID{had, bare} {
+		asset := o.photoAsset()
+		o.exec(`INSERT INTO photo_versions (id, restaurant_id, item_id, version_no, source, source_asset_id, content_sha256,
+			integrity_checklist, state, created_by) VALUES ($1, $2, $3, 2, 'restaurant_original', $4, $5, '{}', 'waiting', $6)`,
+			uuid.New(), o.a, item, asset, o.sumOf(asset), o.apFx.admin)
+	}
+	cur := o.current(o.owner)
+	if p := photoOfDish(t, cur, had); p == nil || p["id"] != approved.ID.String() || p["target_id"] != nil {
+		t.Errorf("photo %v, want the approved one", p)
+	}
+	if p := photoOfDish(t, cur, bare); p != nil {
+		t.Errorf("photo %v, want none", p)
+	}
+	hxExpect(t, "approve", o.approveAs(o.owner, cur), http.StatusNoContent, "")
+	if got := o.states(had); !slices.Equal(got, []string{"approved", "waiting"}) {
+		t.Errorf("states %v", got)
+	}
+}
+
 // Approving a photo needs the capabilities for it, beside content.approve.
 func TestApprovalOfPhotosNeedsThePhotoCapabilities(t *testing.T) {
 	o := newOb(t)

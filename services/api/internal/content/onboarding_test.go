@@ -444,7 +444,7 @@ func (o *obFx) approveInTx(cur map[string]any) (release func() error) {
 	go func() {
 		ctx := audit.WithActor(context.Background(), audit.Actor{Kind: "restaurant", UserID: o.apFx.owner})
 		done <- db.InRestaurantTx(ctx, o.d.Pools.Tenant, db.Scope{RestaurantID: o.a, UserID: o.apFx.owner}, func(tx pgx.Tx) error {
-			err := content.ApproveOnboarding(ctx, tx, o.a, id, o.apFx.owner, menu, nil, false, time.Now())
+			err := content.ApproveOnboarding(ctx, tx, o.a, id, o.apFx.owner, menu, nil, true, time.Now())
 			close(held)
 			<-proceed
 			return err

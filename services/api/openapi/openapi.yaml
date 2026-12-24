@@ -5372,8 +5372,10 @@ paths:
       operationId: postOnboardingApprovalApprove
       summary: Approve the whole menu
       description: |
-        Approves every waiting version, the English first and then the translations, confirms the diet details of the versions
-        in `dietary`, and ends onboarding, all or none. Details that are not listed stay as they were.
+        Approves every waiting version, the English first and then the translations and the waiting photos, confirms the diet
+        details of the versions in `dietary`, and ends onboarding, all or none. Details that are not listed stay as they were.
+        A menu with a waiting photo needs `photos_confirmed` (422 `validation`, `photos_confirmed` `required`), and
+        `photos.approve` and `photos.rights.confirm` (403 `forbidden_capability`).
         409 `content_changed` when the menu is not the one of `menu_sha256`; 409 `review_closed` when the approval is no longer
         open; 409 `onboarding_ended`. Ticking details needs `content.dietary_attributes.set`.
         Needs `content.approve`.
@@ -5411,9 +5413,9 @@ paths:
       operationId: postOnboardingApprovalRequestChanges
       summary: Send the menu back with comments
       description: |
-        At least one comment, each on the `target_id` of a waiting version or translation (422 `validation` otherwise). Those
-        move to changes requested, the other versions keep waiting, the other translations are checked again, and the approval
-        closes. Nothing is approved. The team members who wrote what was sent back are emailed.
+        At least one comment, each on the `target_id` of a waiting version, translation or photo (422 `validation` otherwise).
+        Those move to changes requested, the other versions and photos keep waiting, the other translations are checked again,
+        and the approval closes. Nothing is approved. The team members who wrote or uploaded what was sent back are emailed.
         409 `review_closed` when the approval is no longer open.
         Needs `content.approve`.
       tags: [onboarding-approvals]
@@ -5733,7 +5735,7 @@ components:
         `translation_ids` (`translations_required`, `too_many_translations`),
         `translation_ids[i]` (`translation_duplicate`,
         `translation_not_checked`); the `translations[i]` of a recorded approval as
-        `decisions[i]`; evidence and approver errors as in
+        `decisions[i]`; `photos_confirmed` (`required`); evidence and approver errors as in
         `RevisionValidationFailed`.
       content:
         application/problem+json:
