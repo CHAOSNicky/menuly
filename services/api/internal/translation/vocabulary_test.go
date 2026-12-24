@@ -73,7 +73,7 @@ func TestApproveVocabulary(t *testing.T) {
 	x := newLhx(t)
 	terms := x.terms()
 	milk := terms["allergen milk"]
-	if milk.English == "" || milk.Labels["kn"] != (vocabLabel{Text: "ಹಾಲು"}) || milk.Labels["hi"].Text != "दूध" || len(milk.Labels) != 3 || len(terms) != 21 {
+	if milk.English == "" || milk.Labels["kn"] != (vocabLabel{Text: "ಹಾಲು"}) || milk.Labels["hi"].Text != "दूध" || len(milk.Labels) != 3 || len(terms) != 29 {
 		t.Fatalf("%d terms, milk %+v", len(terms), milk)
 	}
 	code, body := x.approve("kn", label("allergen", "milk", "ಹಾಲು", "ಹಾಲು"), label("allergen", "fish", "ಮೀನು", "  ಮೀನುಗಳು "))

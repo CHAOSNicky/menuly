@@ -1,5 +1,11 @@
 package audit
 
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+)
+
 // definitions lists every registered event. Schemas are closed objects:
 // a field that is not declared here cannot reach the audit log (doc 09 §4.1).
 var definitions = []Definition{
@@ -134,7 +140,7 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["kind", "code", "locale", "text_changed"],
   "properties": {
-    "kind": {"enum": ["dietary", "allergen", "price_label", "taste_tag", "featured_type", "dietary_attribute"]},
+    "kind": {"enum": ["dietary", "allergen", "price_label", "taste_tag", "featured_type", "dietary_attribute", "cooking_request"]},
     "code": {"type": "string", "pattern": "^[a-z_]{1,40}$"},
     "locale": {"enum": ["kn", "hi", "ta"]},
     "text_changed": {"type": "boolean"}
@@ -1133,6 +1139,30 @@ var definitions = []Definition{
   }
 }`,
 	},
+	// Tables and ordering (doc 09 §4, D-121 to D-126, D-170, D-171). Payloads
+	// hold IDs, counts, amounts in paise and codes only.
+	ordered("table.created", `{"table_id": `+uuidSchema+`}`),
+	ordered("table.renamed", `{"table_id": `+uuidSchema+`}`),
+	ordered("table.removed", `{"table_id": `+uuidSchema+`}`),
+	ordered("ordering_settings.changed", `{"ordering_on": {"type": "boolean"}, "order_route": {"enum": ["staff_first", "kitchen"]}}`),
+	ordered("cancel_rule.changed", `{"from": {"enum": ["staff", "managers", "until_cooking"]}, "to": {"enum": ["staff", "managers", "until_cooking"]}}`),
+}
+
+const uuidSchema = `{"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}`
+
+// ordered is an audit event of the ordering module whose payload is a closed
+// object with every one of the properties.
+func ordered(name, properties string) Definition {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(properties), &fields); err != nil {
+		panic("audit: " + name + ": " + err.Error())
+	}
+	required, err := json.Marshal(slices.Sorted(maps.Keys(fields)))
+	if err != nil {
+		panic("audit: " + name + ": " + err.Error())
+	}
+	return Definition{Name: name, Class: ClassAudit, Version: 1, Schema: `{"type": "object", "additionalProperties": false, "required": ` +
+		string(required) + `, "properties": ` + properties + `}`}
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's

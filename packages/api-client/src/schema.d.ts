@@ -3085,10 +3085,290 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the tables
+         * @description By name. Needs `tables.manage` (the team: `restaurants.tables.manage`).
+         */
+        get: operations["listTables"];
+        put?: never;
+        /**
+         * Add tables
+         * @description One table for each name, all or none. After onboarding the team needs the restaurant's recorded request (D-144).
+         */
+        post: operations["createTables"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/tables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the tables
+         * @description By name. Needs `tables.manage` (the team: `restaurants.tables.manage`).
+         */
+        get: operations["admin_listTables"];
+        put?: never;
+        /**
+         * Add tables
+         * @description One table for each name, all or none. After onboarding the team needs the restaurant's recorded request (D-144).
+         */
+        post: operations["admin_createTables"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/tables/{tid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a table
+         * @description Its QR code stops working and is never used again. A table with guests cannot be removed. After onboarding the team needs the restaurant's recorded request (D-144).
+         */
+        delete: operations["removeTable"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a table
+         * @description After onboarding the team needs the restaurant's recorded request (D-144).
+         */
+        patch: operations["renameTable"];
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/tables/{tid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a table
+         * @description Its QR code stops working and is never used again. A table with guests cannot be removed. After onboarding the team needs the restaurant's recorded request (D-144).
+         */
+        delete: operations["admin_removeTable"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a table
+         * @description After onboarding the team needs the restaurant's recorded request (D-144).
+         */
+        patch: operations["admin_renameTable"];
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/tables/{tid}/qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a table's QR code
+         * @description The code holds `https://<domain>/q/{code}`. Needs `qr.download` (the team: `restaurants.tables.manage`).
+         */
+        get: operations["downloadTableQR"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/tables/{tid}/qr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a table's QR code
+         * @description The code holds `https://<domain>/q/{code}`. Needs `qr.download` (the team: `restaurants.tables.manage`).
+         */
+        get: operations["admin_downloadTableQR"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/ordering-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the ordering settings
+         * @description Needs `tables.manage` (the team: `restaurants.tables.manage`).
+         */
+        get: operations["getOrderingSettings"];
+        /**
+         * Switch ordering on or off and set where orders go
+         * @description `from` is what the form was opened on. After onboarding the team needs the restaurant's recorded request (D-144).
+         */
+        put: operations["putOrderingSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/ordering-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the ordering settings
+         * @description Needs `tables.manage` (the team: `restaurants.tables.manage`).
+         */
+        get: operations["admin_getOrderingSettings"];
+        /**
+         * Switch ordering on or off and set where orders go
+         * @description `from` is what the form was opened on. After onboarding the team needs the restaurant's recorded request (D-144).
+         */
+        put: operations["admin_putOrderingSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/ordering-settings/cancel-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set who may cancel an ordered item
+         * @description Needs `orders.cancel_rule.manage` (the Owner). The team sets it only during onboarding (D-126).
+         */
+        put: operations["putCancelRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/ordering-settings/cancel-rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set who may cancel an ordered item
+         * @description Needs `orders.cancel_rule.manage` (the Owner). The team sets it only during onboarding (D-126).
+         */
+        put: operations["admin_putCancelRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Table: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            /** Format: uri */
+            url: string;
+        };
+        TableList: {
+            tables: components["schemas"]["Table"][];
+        };
+        OrderingSettings: {
+            ordering_on: boolean;
+            /** @enum {string} */
+            order_route: "staff_first" | "kitchen";
+            /** @enum {string} */
+            cancel_rule: "staff" | "managers" | "until_cooking";
+            tax_display_set: boolean;
+        };
         UploadRequest: {
             /** @enum {string} */
             purpose: "menu_source";
@@ -4459,7 +4739,7 @@ export interface components {
         };
         VocabularyTerm: {
             /** @enum {string} */
-            kind: "dietary" | "allergen" | "price_label" | "taste_tag" | "featured_type" | "dietary_attribute";
+            kind: "dietary" | "allergen" | "price_label" | "taste_tag" | "featured_type" | "dietary_attribute" | "cooking_request";
             code: string;
             english: string;
             labels: {
@@ -4735,6 +5015,8 @@ export interface components {
          *     onboarding, the change needs the restaurant's recorded request;
          *     `change_request_invalid`: the named request is not the caller's own for
          *     this restaurant from the last 24 hours, or the header is not an ID.
+         *     `ordering_on`: the tax display cannot go back to not specified while
+         *     ordering is on (D-131).
          */
         CatalogConflict: {
             headers: {
@@ -4743,7 +5025,7 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
-                    code?: "version_conflict" | "order_stale" | "category_not_empty" | "revision_locked" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review" | "onboarding_approval_open" | "change_request_required" | "change_request_invalid";
+                    code?: "version_conflict" | "order_stale" | "category_not_empty" | "revision_locked" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review" | "onboarding_approval_open" | "change_request_required" | "change_request_invalid" | "ordering_on";
                 };
             };
         };
@@ -4813,6 +5095,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The table ID. */
+        TableID: string;
         /** @description The review request ID. */
         ReviewRequestID: string;
         /** @description The restaurant ID. */
@@ -9636,6 +9920,709 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["ReviewConflict"];
             422: components["responses"]["ReviewValidationFailed"];
+        };
+    };
+    listTables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tables. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createTables: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    labels: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The added tables. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `label_taken`, `too_many_tables`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "label_taken" | "too_many_tables";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    admin_listTables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tables. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    admin_createTables: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    labels: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The added tables. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `label_taken`, `too_many_tables`, a missing request. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "label_taken" | "too_many_tables" | "change_request_required" | "change_request_invalid";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    removeTable: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `table_in_use`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "table_in_use";
+                    };
+                };
+            };
+        };
+    };
+    renameTable: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    label: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The table. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Table"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `label_taken`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "label_taken";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    admin_removeTable: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `table_in_use`, a missing request. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "table_in_use" | "change_request_required" | "change_request_invalid";
+                    };
+                };
+            };
+        };
+    };
+    admin_renameTable: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    label: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The table. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Table"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `label_taken`, a missing request. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "label_taken" | "change_request_required" | "change_request_invalid";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    downloadTableQR: {
+        parameters: {
+            query: {
+                format: string;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image, as a download. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": string;
+                    "image/png": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    admin_downloadTableQR: {
+        parameters: {
+            query: {
+                format: string;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The table ID. */
+                tid: components["parameters"]["TableID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image, as a download. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/svg+xml": string;
+                    "image/png": string;
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getOrderingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderingSettings"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putOrderingSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ordering_on: boolean;
+                    order_route: string;
+                    from: {
+                        ordering_on: boolean;
+                        order_route: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The settings as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderingSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `version_conflict`: the settings changed since they were read; `tax_display_missing`: ordering needs the menu to say whether prices include tax. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "version_conflict" | "tax_display_missing";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    admin_getOrderingSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderingSettings"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    admin_putOrderingSettings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ordering_on: boolean;
+                    order_route: string;
+                    from: {
+                        ordering_on: boolean;
+                        order_route: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The settings as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderingSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `version_conflict`: the settings changed since they were read; `tax_display_missing`: ordering needs the menu to say whether prices include tax. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "version_conflict" | "tax_display_missing" | "change_request_required" | "change_request_invalid";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    putCancelRule: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cancel_rule: string;
+                    from: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The settings as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderingSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `version_conflict`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "version_conflict";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    admin_putCancelRule: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cancel_rule: string;
+                    from: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The settings as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderingSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `version_conflict`; `onboarding_ended`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "version_conflict" | "onboarding_ended";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
         };
     };
 }

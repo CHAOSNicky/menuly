@@ -18,6 +18,7 @@ const KINDS: Term["kind"][] = [
   "price_label",
   "taste_tag",
   "featured_type",
+  "cooking_request",
 ];
 const LABEL_ERRORS: Record<string, MessageKey> = {
   label_required: "vocabulary.error.label_required",

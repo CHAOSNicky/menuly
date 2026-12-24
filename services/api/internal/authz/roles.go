@@ -38,6 +38,10 @@ var restaurantFull = []Capability{
 	BillingStatusView,
 	AuditRestaurantView,
 	ProfileContactsEdit,
+	TablesManage,
+	OrdersHandle,
+	OrdersCancel,
+	CounterAccessManage,
 }
 
 // menulyAdmin is the Menuly Admin column of doc 04 §6.1: every fast update and
@@ -77,6 +81,8 @@ var menulyAdmin = []Capability{
 	RightsExceptionRecord,
 	AuditView,
 	MembersOwnershipTransfer,
+	RestaurantsTablesManage,
+	RestaurantsCancelRuleManage,
 }
 
 // SystemRoles are the seven roles seeded by the migration command (doc 04 §6).
@@ -84,6 +90,7 @@ var menulyAdmin = []Capability{
 var SystemRoles = []SystemRole{
 	{Key: "owner", Name: "Owner", Scope: ScopeRestaurant, Capabilities: slices.Concat([]Capability{
 		RoleSwitchesManage,
+		CancelRuleManage,
 	}, restaurantFull)},
 	{Key: "manager", Name: "Manager", Scope: ScopeRestaurant, Capabilities: slices.Clone(restaurantFull)},
 	{Key: "staff", Name: "Staff", Scope: ScopeRestaurant, Capabilities: []Capability{
@@ -92,6 +99,7 @@ var SystemRoles = []SystemRole{
 		CatalogUnavailableRuleUpdate,
 		CatalogPriceUpdate,
 		QRDownload,
+		OrdersHandle,
 	}},
 	{Key: "platform_owner", Name: "Platform Owner", Scope: ScopeInternal, Capabilities: slices.Concat([]Capability{
 		InternalUsersManage,

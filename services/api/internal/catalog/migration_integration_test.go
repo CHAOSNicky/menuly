@@ -583,6 +583,7 @@ func TestVocabSeed(t *testing.T) {
 		"price_label":       {"half", "full", "regular", "large", "plate", "single", "double"},
 		"dietary":           {"veg", "non_veg", "egg"},
 		"dietary_attribute": {"jain_friendly", "vegan"},
+		"cooking_request":   {"less_spicy", "extra_spicy", "no_onion", "no_garlic", "less_oil", "less_salt", "no_sugar", "no_ice"},
 	}
 	rows, err := f.d.Admin.Query(context.Background(), `SELECT t.kind, t.code, l.label FROM vocab_terms t
 		LEFT JOIN vocab_labels l ON l.kind = t.kind AND l.code = t.code AND l.locale = 'en' ORDER BY t.kind, t.sort_order`)
@@ -629,8 +630,8 @@ func TestVocabSeed(t *testing.T) {
 
 	t.Run("the tenant role reads and never writes them", func(t *testing.T) {
 		err := f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
-			if n := count(t, ctx, tx, "vocab_terms"); n != 21 {
-				t.Errorf("app_tenant reads %d terms, want 21", n)
+			if n := count(t, ctx, tx, "vocab_terms"); n != 29 {
+				t.Errorf("app_tenant reads %d terms, want 29", n)
 			}
 			return nil
 		})

@@ -22,4 +22,5 @@ export const vocabulary: Record<keyof typeof english, string> = {
   "vocabulary.kind.price_label": "ಬೆಲೆ ಲೇಬಲ್‌ಗಳು",
   "vocabulary.kind.taste_tag": "ರುಚಿ ಟ್ಯಾಗ್‌ಗಳು",
   "vocabulary.kind.featured_type": "ವಿಶೇಷ ಬಗೆಗಳು",
+  "vocabulary.kind.cooking_request": "ಅಡುಗೆ ವಿನಂತಿಗಳು",
 };

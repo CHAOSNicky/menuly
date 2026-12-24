@@ -2,11 +2,10 @@
 
 ## Now
 
-- **Phase:** Plan finished; the founder approved the plan and its 12 calls (2026-12-24). Nothing is built. The build waits for the founder's go.
-- **Done:** the plan is written; the founder approved the table PIN rules, Counter access beside the Staff switch, the optional Served tap and one build in one pull request (2026-12-24).
-- **Next action:** on the founder's go, Task 1, Sonnet 5.6 at `high`.
+- **Phase:** Build. Task 1 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
+- **Next action:** Task 2.
 - **Migrations:** 00043 to 00054 (doc 06 §1.1). If a file on `main` has a higher number at the merge, renumber the new ones.
-- **Checks:** the plan was compared with the register and the documents, and what that found is worked in. Nothing else has run.
+- **Checks:** Go tests, lint and `sqlc diff` pass after Task 1. The web checks have not run.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
@@ -202,9 +201,9 @@ Journeys rerun: `role-switches`, `team`, `admin-members`, `restaurant-onboarding
 `Settings{On bool; Route string; CancelRule string}`, `LoadSettings(ctx, tx pgx.Tx, rid uuid.UUID) (Settings, error)` (defaults without a row: off, `staff_first`, `until_cooking`);
 `qrsvg.PNG(content string, pixels int) ([]byte, error)`.
 
-- [ ] Tests, failing: `TestNewSourceIsDataOnly` (`testapp` is added as a row), `TestQRCodeNeverReused` (remove a table, 1,000 new codes differ; the old one is 404), `TestTableLabelUniqueAmongOpen`, `TestOrderingNeedsTaxDisplay` (409 `tax_display_missing`), `TestTaxDisplayStaysWhileOrdering` (both orders and both at once; both paths lock the `restaurants` row), `TestCancelRuleOwnerOnly`, `TestInternalCancelRuleOnlyWhileOnboarding`, `TestTeamNeedsRequestAfterOnboarding`, `TestTableRedirect` (302 with `no-store`; retired slug goes to the current host; unknown and removed 404), `TestQRPNGScans` (decodes to the link at 1,024 px).
-- [ ] Migration, services, handlers, routes for both dashboards, contract, events; isolation and permission rows in the suites.
-- [ ] `make migrate`, `make rlscheck`, the package tests, lint.
+- [x] Tests, failing: `TestNewSourceIsDataOnly` (`testapp` is added as a row), `TestQRCodeNeverReused` (remove a table, 1,000 new codes differ; the old one is 404), `TestTableLabelUniqueAmongOpen`, `TestOrderingNeedsTaxDisplay` (409 `tax_display_missing`), `TestTaxDisplayStaysWhileOrdering` (both orders and both at once; both paths lock the `restaurants` row), `TestCancelRuleOwnerOnly`, `TestInternalCancelRuleOnlyWhileOnboarding`, `TestTeamNeedsRequestAfterOnboarding`, `TestTableRedirect` (302 with `no-store`; retired slug goes to the current host; unknown and removed 404), `TestQRPNGScans` (decodes to the link at 1,024 px).
+- [x] Migration, services, handlers, routes for both dashboards, contract, events; isolation and permission rows in the suites.
+- [x] `make migrate`, `make rlscheck`, the package tests, lint.
 
 ### Task 2: Counter access
 

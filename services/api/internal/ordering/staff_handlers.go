@@ -1,0 +1,280 @@
+package ordering
+
+import (
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	"github.com/chaosnicky/menuly/services/api/internal/authz"
+	"github.com/chaosnicky/menuly/services/api/internal/httpx"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/qrsvg"
+	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
+)
+
+const qrPixels = 1024
+
+// Handlers serves the dashboards' routes. The access middleware has checked
+// the restaurant and the capability.
+type Handlers struct {
+	Service *Service
+}
+
+// call is one authenticated request on a restaurant.
+type call struct {
+	principal authz.Principal
+	scope     db.Scope
+	actor     teamchange.Actor
+}
+
+func (h *Handlers) call(w http.ResponseWriter, r *http.Request) (call, bool) {
+	p, ok := authz.PrincipalFrom(r.Context())
+	if !ok || p.RestaurantID == uuid.Nil {
+		httpx.WriteStatus(w, r, http.StatusUnauthorized, "unauthenticated")
+		return call{}, false
+	}
+	a, err := teamchange.ActorOf(r, p)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return call{}, false
+	}
+	a.Notify = h.Service.Notifier
+	return call{principal: p, scope: db.Scope{RestaurantID: p.RestaurantID, UserID: p.UserID}, actor: a}, true
+}
+
+// pathID parses the {name} of the path; anything but a UUID is not found.
+func pathID(w http.ResponseWriter, r *http.Request, name string) (uuid.UUID, bool) {
+	id, err := uuid.Parse(chi.URLParam(r, name))
+	if err != nil || id == uuid.Nil {
+		httpx.WriteStatus(w, r, http.StatusNotFound, "not_found")
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
+type tableJSON struct {
+	ID    uuid.UUID `json:"id"`
+	Label string    `json:"label"`
+	URL   string    `json:"url"`
+}
+
+func toTableJSON(t Table) tableJSON { return tableJSON{ID: t.ID, Label: t.Label, URL: t.URL} }
+
+func tablesJSON(list []Table) map[string]any {
+	out := make([]tableJSON, 0, len(list))
+	for _, t := range list {
+		out = append(out, toTableJSON(t))
+	}
+	return map[string]any{"tables": out}
+}
+
+// Tables is GET …/tables.
+func (h *Handlers) Tables(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.call(w, r)
+	if !ok {
+		return
+	}
+	list, err := h.Service.Tables(r.Context(), c.scope)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, tablesJSON(list))
+}
+
+// CreateTables is POST …/tables.
+func (h *Handlers) CreateTables(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.call(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Labels []string `json:"labels"`
+	}
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Labels == nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	list, err := h.Service.CreateTables(r.Context(), c.scope, c.actor, in.Labels)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusCreated, tablesJSON(list))
+}
+
+// RenameTable is PATCH …/tables/{tid}.
+func (h *Handlers) RenameTable(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.call(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathID(w, r, "tid")
+	if !ok {
+		return
+	}
+	var in struct {
+		Label *string `json:"label"`
+	}
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Label == nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	t, err := h.Service.RenameTable(r.Context(), c.scope, c.actor, id, *in.Label)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toTableJSON(t))
+}
+
+// RemoveTable is DELETE …/tables/{tid}.
+func (h *Handlers) RemoveTable(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.call(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathID(w, r, "tid")
+	if !ok {
+		return
+	}
+	if err := h.Service.RemoveTable(r.Context(), c.scope, c.actor, id); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// fileName keeps the letters and digits of a table's name for a download.
+func fileName(label string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(label) {
+		if r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)) {
+			b.WriteRune(r)
+		} else if b.Len() > 0 && !strings.HasSuffix(b.String(), "-") {
+			b.WriteByte('-')
+		}
+	}
+	return "table-" + strings.Trim(b.String(), "-")
+}
+
+// TableQR is GET …/tables/{tid}/qr?format=svg|png.
+func (h *Handlers) TableQR(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.call(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathID(w, r, "tid")
+	if !ok {
+		return
+	}
+	format := r.URL.Query().Get("format")
+	if format != "svg" && format != "png" {
+		httpx.WriteError(w, r, apperr.Invalid("validation", map[string]string{"format": "format_invalid"}))
+		return
+	}
+	t, err := h.Service.Table(r.Context(), c.scope, id)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	var body []byte
+	contentType := "image/png"
+	if format == "svg" {
+		var svg string
+		if svg, err = qrsvg.SVG(t.URL); err == nil {
+			body, contentType = []byte(svg), "image/svg+xml"
+		}
+	} else {
+		body, err = qrsvg.PNG(t.URL, qrPixels)
+	}
+	if err != nil {
+		httpx.WriteError(w, r, fmt.Errorf("draw the QR code: %w", err))
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", "attachment; filename="+strconv.Quote(fileName(t.Label)+"."+format))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
+}
+
+type settingsJSON struct {
+	OrderingOn    bool   `json:"ordering_on"`
+	OrderRoute    string `json:"order_route"`
+	CancelRule    string `json:"cancel_rule"`
+	TaxDisplaySet bool   `json:"tax_display_set"`
+}
+
+func toSettingsJSON(v SettingsView) settingsJSON {
+	return settingsJSON{OrderingOn: v.On, OrderRoute: v.Route, CancelRule: v.CancelRule, TaxDisplaySet: v.TaxDisplaySet}
+}
+
+// Settings is GET …/ordering-settings.
+func (h *Handlers) Settings(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.call(w, r)
+	if !ok {
+		return
+	}
+	v, err := h.Service.Settings(r.Context(), c.scope)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toSettingsJSON(v))
+}
+
+// SetOrdering is PUT …/ordering-settings.
+func (h *Handlers) SetOrdering(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.call(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		OrderingOn *bool   `json:"ordering_on"`
+		OrderRoute *string `json:"order_route"`
+		From       *struct {
+			OrderingOn *bool   `json:"ordering_on"`
+			OrderRoute *string `json:"order_route"`
+		} `json:"from"`
+	}
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.OrderingOn == nil || in.OrderRoute == nil ||
+		in.From == nil || in.From.OrderingOn == nil || in.From.OrderRoute == nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	v, err := h.Service.SetOrdering(r.Context(), c.scope, c.actor,
+		Ordering{On: *in.From.OrderingOn, Route: *in.From.OrderRoute}, Ordering{On: *in.OrderingOn, Route: *in.OrderRoute})
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toSettingsJSON(v))
+}
+
+// SetCancelRule is PUT …/ordering-settings/cancel-rule.
+func (h *Handlers) SetCancelRule(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.call(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		CancelRule *string `json:"cancel_rule"`
+		From       *string `json:"from"`
+	}
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.CancelRule == nil || in.From == nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	v, err := h.Service.SetCancelRule(r.Context(), c.scope, c.actor, *in.From, *in.CancelRule)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toSettingsJSON(v))
+}

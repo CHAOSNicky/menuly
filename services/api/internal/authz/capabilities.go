@@ -61,6 +61,11 @@ const (
 	AuditRestaurantView          Capability = "audit.restaurant.view"
 	ProfileContactsEdit          Capability = "profile.contacts.edit"
 	RoleSwitchesManage           Capability = "role_switches.manage"
+	TablesManage                 Capability = "tables.manage"
+	OrdersHandle                 Capability = "orders.handle"
+	OrdersCancel                 Capability = "orders.cancel"
+	CancelRuleManage             Capability = "orders.cancel_rule.manage"
+	CounterAccessManage          Capability = "members.counter_access.manage"
 )
 
 // Internal capabilities (doc 04 §6.1). A row has one capability, except the rows
@@ -102,6 +107,8 @@ const (
 	MembersOwnershipTransfer         Capability = "members.ownership_transfer"
 	RestaurantsRoleSwitchesManage    Capability = "restaurants.role_switches.manage"
 	RestaurantsChangeRequestsRecord  Capability = "restaurants.change_requests.record"
+	RestaurantsTablesManage          Capability = "restaurants.tables.manage"
+	RestaurantsCancelRuleManage      Capability = "restaurants.cancel_rule.manage"
 )
 
 // A capability is renamed in two releases: the release that adds the new name
@@ -136,6 +143,11 @@ var registry = []CapabilityInfo{
 	{Name: AuditRestaurantView, Scope: ScopeRestaurant, MatrixRow: "View restaurant audit history"},
 	{Name: ProfileContactsEdit, Scope: ScopeRestaurant, MatrixRow: "Edit contact details, address and maps link (basic fields, D-44)"},
 	{Name: RoleSwitchesManage, Scope: ScopeRestaurant, MatrixRow: "Role switches (D-115)"},
+	{Name: TablesManage, Scope: ScopeRestaurant, MatrixRow: "Tables and their QR codes, ordering on or off, where orders go (D-121, D-122)"},
+	{Name: OrdersHandle, Scope: ScopeRestaurant, MatrixRow: "Enter a table PIN, choose or remove phones; take and confirm orders, takeaway included; answer calls (D-170, D-171)"},
+	{Name: OrdersCancel, Scope: ScopeRestaurant, MatrixRow: "Cancel an ordered item (D-126)"},
+	{Name: CancelRuleManage, Scope: ScopeRestaurant, MatrixRow: "The cancel setting (D-126)"},
+	{Name: CounterAccessManage, Scope: ScopeRestaurant, MatrixRow: "Give or take Counter access (D-176)"},
 
 	{Name: RestaurantsAccessAll, Scope: ScopeInternal, MatrixRow: "Access all restaurants (D-08)"},
 	{Name: RestaurantsCreate, Scope: ScopeInternal, MatrixRow: "Create restaurants, set their kind (D-105) and assignee (D-40, **[R]**), invite owners"},
@@ -172,6 +184,8 @@ var registry = []CapabilityInfo{
 	{Name: MembersOwnershipTransfer, Scope: ScopeInternal, MatrixRow: "Transfer restaurant ownership, with evidence (D-41)"},
 	{Name: RestaurantsRoleSwitchesManage, Scope: ScopeInternal, MatrixRow: "Role switches of a restaurant (D-115)"},
 	{Name: RestaurantsChangeRequestsRecord, Scope: ScopeInternal, MatrixRow: "Record the restaurant's request for a change, with proof (D-144)"},
+	{Name: RestaurantsTablesManage, Scope: ScopeInternal, MatrixRow: "Set up a restaurant's tables and where its orders go; after onboarding with proof (D-121, D-122, D-144)"},
+	{Name: RestaurantsCancelRuleManage, Scope: ScopeInternal, MatrixRow: "A restaurant's cancel setting, at onboarding only (D-126)"},
 }
 
 // All returns every registered capability.

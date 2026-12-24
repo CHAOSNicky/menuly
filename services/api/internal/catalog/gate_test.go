@@ -96,9 +96,40 @@ func (e *env) readImport(menu uuid.UUID) uuid.UUID {
 	return id
 }
 
+// table adds a table of restA.
+func (e *env) table() uuid.UUID {
+	e.t.Helper()
+	id := uuid.New()
+	e.exec(`INSERT INTO dining_tables (id, restaurant_id, label, qr_code) VALUES ($1, $2, $3, $4)`,
+		id, restA, "T"+id.String()[24:], strings.Map(func(r rune) rune {
+			if r >= '0' && r <= '9' {
+				return 'a' + r - '0'
+			}
+			return r
+		}, strings.ReplaceAll(id.String(), "-", "")[20:]))
+	return id
+}
+
 func gatedRoutes(menu uuid.UUID) map[string]gatedRoute {
 	const rid = "/api/admin/restaurants/{rid}"
 	return map[string]gatedRoute{
+		"POST " + rid + "/tables": {"settings", http.StatusCreated, func(e *env) (string, any) {
+			return at("/tables"), map[string]any{"labels": []string{"T-" + uuid.NewString()[:8]}}
+		}},
+		"PATCH " + rid + "/tables/{tid}": {"settings", http.StatusOK, func(e *env) (string, any) {
+			return at("/tables/{}", e.table()), map[string]any{"label": "R-" + uuid.NewString()[:8]}
+		}},
+		"DELETE " + rid + "/tables/{tid}": {"settings", http.StatusNoContent, func(e *env) (string, any) {
+			return at("/tables/{}", e.table()), nil
+		}},
+		"PUT " + rid + "/ordering-settings": {"settings", http.StatusOK, func(e *env) (string, any) {
+			from, to := "staff_first", "kitchen"
+			if e.count(`SELECT count(*) FROM ordering_settings WHERE restaurant_id = $1 AND order_route = 'kitchen'`, restA) == 1 {
+				from, to = to, from
+			}
+			return at("/ordering-settings"), map[string]any{"ordering_on": false, "order_route": to,
+				"from": map[string]any{"ordering_on": false, "order_route": from}}
+		}},
 		"PUT " + rid + "/languages": {"languages", http.StatusOK, func(e *env) (string, any) {
 			from, to := []string{"en"}, []string{"en", "kn"}
 			if e.count(`SELECT count(*) FROM restaurants WHERE id = $1 AND 'kn' = ANY (enabled_locales)`, restA) == 1 {
@@ -236,6 +267,7 @@ var ungatedRoutes = map[string]string{
 	"PUT /api/admin/restaurants/{rid}/profile":                            "contact details are not the menu",
 	"POST /api/admin/restaurants/{rid}/slug":                              "the web address is not the menu",
 	"PUT /api/admin/restaurants/{rid}/role-switches/{key}":                "role switches are not the menu",
+	"PUT /api/admin/restaurants/{rid}/ordering-settings/cancel-rule":      "the team sets it only during onboarding (D-126)",
 	"POST /api/admin/restaurants/{rid}/change-requests":                   "it records the request",
 	"POST /api/admin/restaurants/{rid}/dietary-confirmations":             "the recorded confirmation is its own proof; the Owner is told",
 	"POST /api/admin/restaurants/{rid}/revisions/{rev}/withdraw":          "takes a version back from review; changes nothing approved",

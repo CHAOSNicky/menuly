@@ -99,6 +99,16 @@ type ChangeRequest struct {
 	RecordedAt        pgtype.Timestamptz
 }
 
+type DiningTable struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	Label        string
+	QrCode       string
+	CreatedAt    pgtype.Timestamptz
+	RemovedAt    pgtype.Timestamptz
+	LockedAt     pgtype.Timestamptz
+}
+
 type InternalRestaurantAssignment struct {
 	UserID       uuid.UUID
 	RestaurantID uuid.UUID
@@ -298,6 +308,25 @@ type MenuItemRevisionOffer struct {
 	RevisionID       uuid.UUID
 	PriceEntryID     uuid.UUID
 	OfferAmountPaise int64
+}
+
+type OrderFeed struct {
+	RestaurantID uuid.UUID
+	ChangeNo     int64
+}
+
+type OrderSource struct {
+	Code  string
+	Kind  string
+	Live  bool
+	InUse bool
+}
+
+type OrderingSetting struct {
+	RestaurantID uuid.UUID
+	OrderingOn   bool
+	OrderRoute   string
+	CancelRule   string
 }
 
 type PlatformSetting struct {

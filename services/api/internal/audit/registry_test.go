@@ -109,6 +109,12 @@ func TestRegisteredEvents(t *testing.T) {
 		"ai_run.completed":            ClassAudit,
 		"import.row_reviewed":         ClassAudit,
 		"import.applied":              ClassAudit,
+		// Tables and ordering (doc 09 §4)
+		"table.created":             ClassAudit,
+		"table.renamed":             ClassAudit,
+		"table.removed":             ClassAudit,
+		"ordering_settings.changed": ClassAudit,
+		"cancel_rule.changed":       ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

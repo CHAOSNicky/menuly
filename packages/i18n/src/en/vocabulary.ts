@@ -21,4 +21,5 @@ export const vocabulary = {
   "vocabulary.kind.price_label": "Price labels",
   "vocabulary.kind.taste_tag": "Taste tags",
   "vocabulary.kind.featured_type": "Featured types",
+  "vocabulary.kind.cooking_request": "Cooking requests",
 };

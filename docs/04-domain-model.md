@@ -293,6 +293,8 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Trial dates, service, payment and rights records (D-22, D-39) | ✓ | ✓ | ✗ | read |
 | Record a founder-approved D-22 exception | ✓ (founder approval evidence required) | records only, with founder approval evidence | ✗ | ✗ |
 | View audit log | ✓ | ✓ | ✗ | ✓ |
+| Set up a restaurant's tables and where its orders go; after onboarding with proof (D-121, D-122, D-144) | ✓ | ✓ | ✗ | ✗ |
+| A restaurant's cancel setting, at onboarding only (D-126) | ✓ | ✓ | ✗ | ✗ |
 
 **[C]** (code mapping). The Platform Owner holds every capability of this table; the Menuly Admin holds every row except the Platform Owner's three (internal users and 2FA resets, platform settings, role switches). Internal work on a restaurant has its own capabilities (named `restaurants.*`), and the team holds no restaurant-role capability, so it approves nothing for a restaurant and confirms no dietary or allergen detail in its own name; it only records an Owner's or Manager's confirmation (D-117, D-143, D-144). Hiding an item and pausing a menu need no request (D-144). Ownership transfer is held by the Platform Owner and Menuly Admin (D-101). A row has one capability, except these rows, which have one capability per action because the actions differ in who holds them or in read versus write: internal users and 2FA resets, publish and roll back, content and translation review, price and availability, the three fast updates (unavailable rule, visibility, tax display), photo upload and rights evidence, billing records view and manage, photography job and version upload, and pause and reactivate. Member management is its own capability; the Owner changes only through ownership transfer. The Menuly Admin's pause and reactivation are built in T11. The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
 
@@ -325,6 +327,11 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Edit contact details, address and maps link (basic fields, D-44) | ✓ | ✓ (switch) | ✗ |
 | View trial/subscription status | ✓ | ✓ | ✗ |
 | View restaurant audit history | ✓ | ✓ | ✗ |
+| Tables and their QR codes, ordering on or off, where orders go (D-121, D-122) | ✓ | ✓ | ✗ |
+| Enter a table PIN, choose or remove phones; take and confirm orders, takeaway included; answer calls (D-170, D-171) | ✓ | ✓ | ✓ (switch) |
+| Cancel an ordered item (D-126) | ✓ | ✓ | by the cancel setting, or Counter access |
+| The cancel setting (D-126) | ✓ | ✗ | ✗ |
+| Give or take Counter access (D-176) | ✓ | ✓ | ✗ |
 
 **The seven switches (D-115).** Managers: invite and remove members; change restaurant and bill details. Staff: change prices; mark dishes sold out; take and confirm orders; make bills and mark them paid; see the day's sales. All are on at the start, except the day's sales for Staff. A switch only turns its cells on or off; it never gives a role something outside this list **[C]**. The kitchen screen is used with a Staff account **[C]**.
 
@@ -341,19 +348,16 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 | What | Owner | Manager | Staff |
 |---|:-:|:-:|:-:|
 | Upload a menu and publish it (D-116) | ✓ | ✓ | ✗ |
-| Tables, where orders go, kitchen; takeaway from home on or off, opening hours, minutes before pickup **[C]** | ✓ | ✓ | ✗ |
+| Kitchen settings; takeaway from home on or off, opening hours, minutes before pickup **[C]** | ✓ | ✓ | ✗ |
 | Advance percentage and packing charge **[C]** | ✓ | ✓ (switch) | ✗ |
 | Restaurant, bill and tax details | ✓ | ✓ (switch) | ✗ |
-| Enter a table PIN, choose or remove phones, move and join tables **[R]**; take, confirm and accept orders, takeaway included; answer calls; pause takeaway from home **[C]** | ✓ | ✓ | ✓ (switches) |
+| Move and join tables **[R]**; accept takeaway from home orders, pause takeaway from home **[C]** | ✓ | ✓ | ✓ (switches) |
 | Make bills, print them (D-159) and mark them paid; upload or type in delivery orders (D-154) **[C]** | ✓ | ✓ | ✓ (switches) |
 | The day's sales | ✓ | ✓ | by switch |
-| Cancel an ordered item (D-126) | ✓ | ✓ | by the cancel setting, or Counter access |
 | Cancel or correct a bill, undo paid, refund (takeaway refunds included), discount (D-173, D-174, D-176) | ✓ | ✓ | only with Counter access |
 | Coupons and their settings; send offers **[R]** (D-177, D-179) | ✓ | ✓ | only with Counter access |
 | Cash count **[R]** (D-175) | ✓ | ✓ | only with Counter access |
-| Give or take Counter access (D-176) | ✓ | ✓ | ✗ |
 | Switch coupons and offers on or off **[R]** (D-179) | ✓ | ✓ | ✗ |
-| The cancel setting (D-126) | ✓ | ✗ | ✗ |
 | How often the report of changes comes (D-118) | ✓ | ✗ | ✗ |
 
 **Counter access** is not one of the seven switches of §6.2: it belongs to one person, is off at the start **[R]**, and works also where the Staff switch for orders or bills is off **[R]** (D-176).
@@ -362,8 +366,7 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 
 | What | Platform Owner | Menuly Admin | Photographer | Support |
 |---|:-:|:-:|:-:|:-:|
-| The cancel setting: at onboarding only (D-126) | ✓ | ✓ | ✗ | ✗ |
-| Restaurant setup, where orders go (D-122), takeaway and packing settings at onboarding (D-148, D-153) **[C]**, AI menu reader (D-137) | ✓ | ✓ | ✗ | ✗ |
+| Restaurant setup: takeaway and packing settings at onboarding (D-148, D-153) **[C]**, AI menu reader (D-137) | ✓ | ✓ | ✗ | ✗ |
 | Reset a forgotten PIN or give a one-time code after calling back (D-135) **[C]** | ✓ | ✓ | ✗ | ✗ |
 | Plans, features per restaurant (D-138) **[C]** | ✓ | ✗ | ✗ | ✗ |
 | A restaurant's subscription price (D-138) | ✓ | ✗ | ✗ | ✗ |

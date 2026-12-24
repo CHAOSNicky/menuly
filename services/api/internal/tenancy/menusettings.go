@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/chaosnicky/menuly/services/api/internal/ordering/orderingstate"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/tenancy/store"
 )
@@ -40,6 +41,9 @@ func MenuSettings(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (Settings, erro
 // ErrVersionConflict is returned by the setters below when the restaurant's
 // version is not the caller's: another change came first.
 var ErrVersionConflict = errRestaurantVersion
+
+var errOrderingOn = apperr.New(apperr.Conflict, "ordering_on",
+	"Switch ordering off first: bills need to say whether prices include tax.")
 
 // Values of the two settings (doc 05 §3.2).
 var (
@@ -79,6 +83,18 @@ func SetTaxDisplay(ctx context.Context, tx pgx.Tx, rid uuid.UUID, value string, 
 	}
 	if cur.TaxDisplay == value {
 		return value, version, nil
+	}
+	// A bill says whether prices include tax, so the setting stays while
+	// guests can order (D-131, invariant 36). The restaurant row is locked,
+	// as it is when ordering is switched on.
+	if value == "not_specified" {
+		on, err := orderingstate.IsOn(ctx, tx, rid)
+		if err != nil {
+			return "", version, err
+		}
+		if on {
+			return "", version, errOrderingOn
+		}
 	}
 	if err := store.New(tx).SetTaxDisplay(ctx, store.SetTaxDisplayParams{ID: rid, TaxDisplay: value}); err != nil {
 		return "", version, fmt.Errorf("set tax display: %w", err)

@@ -27,6 +27,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/media"
 	"github.com/chaosnicky/menuly/services/api/internal/menuimport"
 	"github.com/chaosnicky/menuly/services/api/internal/notify"
+	"github.com/chaosnicky/menuly/services/api/internal/ordering"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
@@ -72,6 +73,8 @@ type Routes struct {
 	// App and Admin are the /api route tables of app.<domain> and
 	// admin.<domain>, each with its access rules (doc 03 §4 item 3d).
 	App, Admin *authz.Routes
+	// Apex is the table of the bare domain: the QR links of tables.
+	Apex *authz.Routes
 	// AuthLimit is the per-IP request limit on /api/auth/*; nil: none.
 	AuthLimit func(http.Handler) http.Handler
 }
@@ -181,6 +184,16 @@ func APIRoutes(d Deps) (Routes, error) {
 	vocabularyRoutes(routes.Admin, translations)
 	adminMemberRoutes(routes.Admin, members)
 	changeRequestRoutes(routes.Admin, &teamchange.Handlers{Requests: &teamchange.Requests{Pool: cfg.Pool}})
+	orders := &ordering.Handlers{Service: &ordering.Service{Pool: cfg.Pool, Keys: d.Keys, Domain: d.Config.Domain,
+		OriginPort: d.Config.OriginPort, Now: d.Now, Logger: d.Logger, Notifier: notifier}}
+	orderingRoutes(routes.App, routes.Admin, orders)
+	routes.Apex = authz.NewRoutes(nil)
+	redirect := &ordering.Redirect{Service: orders.Service}
+	if d.Pools != nil {
+		redirect.Public = d.Pools.Public
+	}
+	routes.Apex.Handle(http.MethodGet, "/q/{code}", authz.Rule{Access: authz.Public,
+		Reason: "a table's printed QR code; it redirects to the restaurant's host"}, redirect)
 	switchRoutes(routes.App, routes.Admin, &tenancy.SwitchHandlers{Switches: &tenancy.Switches{Pool: cfg.Pool}})
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
@@ -189,6 +202,33 @@ func APIRoutes(d Deps) (Routes, error) {
 		routes.HostCheck = tenancy.NewHostCheck(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
 	}
 	return routes, nil
+}
+
+// orderingRoutes declares the tables and the ordering settings (D-121, D-122,
+// D-126) of both dashboards.
+func orderingRoutes(app, admin *authz.Routes, h *ordering.Handlers) {
+	restaurant := func(c authz.Capability) authz.Rule { return authz.Rule{Access: authz.Restaurant, Capability: c} }
+	internal := func(c authz.Capability) authz.Rule {
+		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
+	}
+	type route struct {
+		method, path string
+		app, admin   authz.Capability
+		h            http.HandlerFunc
+	}
+	for _, r := range []route{
+		{http.MethodGet, "/tables", authz.TablesManage, authz.RestaurantsTablesManage, h.Tables},
+		{http.MethodPost, "/tables", authz.TablesManage, authz.RestaurantsTablesManage, h.CreateTables},
+		{http.MethodPatch, "/tables/{tid}", authz.TablesManage, authz.RestaurantsTablesManage, h.RenameTable},
+		{http.MethodDelete, "/tables/{tid}", authz.TablesManage, authz.RestaurantsTablesManage, h.RemoveTable},
+		{http.MethodGet, "/tables/{tid}/qr", authz.QRDownload, authz.RestaurantsTablesManage, h.TableQR},
+		{http.MethodGet, "/ordering-settings", authz.TablesManage, authz.RestaurantsTablesManage, h.Settings},
+		{http.MethodPut, "/ordering-settings", authz.TablesManage, authz.RestaurantsTablesManage, h.SetOrdering},
+		{http.MethodPut, "/ordering-settings/cancel-rule", authz.CancelRuleManage, authz.RestaurantsCancelRuleManage, h.SetCancelRule},
+	} {
+		app.Handle(r.method, "/api/restaurants/{rid}"+r.path, restaurant(r.app), r.h)
+		admin.Handle(r.method, "/api/admin/restaurants/{rid}"+r.path, internal(r.admin), r.h)
+	}
 }
 
 // switchRoutes declares the role switches (D-115): the Owner's in the
@@ -530,6 +570,7 @@ func Router(logger *slog.Logger, h *health.Health, routes Routes) chi.Router {
 	authz.MountGroups(r, routes.Domain, map[httpx.Group]*authz.Routes{
 		httpx.GroupApp:   routes.App,
 		httpx.GroupAdmin: routes.Admin,
+		httpx.GroupApex:  routes.Apex,
 	})
 	return r
 }
