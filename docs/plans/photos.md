@@ -3,10 +3,10 @@
 ## Now
 
 - **Done:** the founder's five questions are answered and recorded (D-182 to D-184); this plan is written, checked by the spec review and approved by the founder on 2026-12-25, with the two texts of design notes 6 and 14.
-- **In progress:** Build round A is built: Task 1 (small pictures of a dish photo), Task 2 (upload paths for dish photos and screenshots) and Task 3 (screenshot of a change request). Round B is built too: Task 4 (photo versions), Task 5 (saving and reading photos) and Task 6 (photos in the onboarding approval).
+- **In progress:** Build round A is built: Task 1 (small pictures of a dish photo), Task 2 (upload paths for dish photos and screenshots) and Task 3 (screenshot of a change request). Round B is built too: Task 4 (photo versions), Task 5 (saving and reading photos) and Task 6 (photos in the onboarding approval). Round C: Task 7 (photo on the dish page, screenshot in the request).
 - **Questions for the founder:** none.
 - **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email; on the restaurant routes of the admin dashboard a Photographer gets 404, not 403 (the access model hides restaurants from that role, doc 04 §6.1, D-41a).
-- **Next action:** Build round C, Task 7 (photo on the dish page, screenshot in the request).
+- **Next action:** Build round C, Task 8 (the Photos page).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development. Every build task goes to an implementer subagent on Sonnet 5.6 at the effort of its **Model** line, never Haiku. Steps use checkbox (`- [ ]`) syntax.
 
@@ -215,9 +215,9 @@ Migration 00028: `photo_versions (id, restaurant_id, item_id, version_no, source
 **Files:** create `packages/menu-editor/src/{uploads.ts,uploads.test.ts,PhotoField.tsx,PhotoTerms.tsx,photo.test.tsx}`, `packages/i18n/src/{en,kn,hi,ta}/{photo,upload}.ts`; change `ItemForm.tsx`, `menuApi.ts`, `useChangeRequest.tsx`, `revisionErrors.ts`, `apps/admin-dashboard/src/import/{UploadPage.tsx,importApi.ts,codes.ts}`.
 **Interfaces — Produces:** `uploadFile(client, target: "menu" | "photo" | "proof", api: MenuApiKind, rid: string, file: File, on: { checking(): void; stopped(): boolean }): Promise<{ ok: true; asset: string } | { ok: false; code: string }>`, the one upload used by all four screens (moved from `UploadPage.tsx`, same waiting times); `<PhotoField api rid photo value onChange />`; `<PhotoTerms api ended value onChange />` (one tick for the restaurant; kind and checklist for the team).
 
-- [ ] Tests first: picking a file shows it at once and "checking", then ready; Save is off while a file uploads or is checked, with the reason beside it; Save sends `replaces` and the tick; without the tick the message stands at the tick and nothing is sent; remove, and undo before Save; a failed upload offers "Try again" with the same file; a HEIC file gets the message of design note 14 without an upload; 409 `photo_changed` keeps what was typed; the team sees kind, checklist and the optional second file, the restaurant does not; Staff see no field; a sent-back photo shows the comment; the request form takes a screenshot without a note; the menu upload's tests pass unchanged.
-- [ ] Build. `accept="image/jpeg,image/png,image/webp"`. Pictures have the alternative text "Photo of {dish}". Texts in the four languages; the restaurant's tick is "These photos show our real dishes, unchanged, and we may use them.", for one photo "This photo shows our real dish, unchanged, and we may use it."
-- [ ] Quick checks (Vitest, lint, typecheck, text completeness).
+- [x] Tests first: picking a file shows it at once and "checking", then ready; Save is off while a file uploads or is checked, with the reason beside it; Save sends `replaces` and the tick; without the tick the message stands at the tick and nothing is sent; remove, and undo before Save; a failed upload offers "Try again" with the same file; a HEIC file gets the message of design note 14 without an upload; 409 `photo_changed` keeps what was typed; the team sees kind, checklist and the optional second file, the restaurant does not; Staff see no field; a sent-back photo shows the comment; the request form takes a screenshot without a note; the menu upload's tests pass unchanged.
+- [x] Build. `accept="image/jpeg,image/png,image/webp"`. Pictures have the alternative text "Photo of {dish}". Texts in the four languages; the restaurant's tick is "These photos show our real dishes, unchanged, and we may use them.", for one photo "This photo shows our real dish, unchanged, and we may use it."
+- [x] Quick checks (Vitest, lint, typecheck, text completeness).
 
 ### Task 8: The Photos page
 
@@ -308,3 +308,10 @@ Dosas
 - Tests first, in `onboarding_photo_test.go`: nine of them failed (no photo targets, no `photo` field, `photos_confirmed` refused as an unknown field, an unknown target type read as a translation). `TestApprovalWithoutWaitingPhotoNeedsNoTick` and `TestPhotoOfAnUnshownDishIsLeftOut` passed at once; the second fails when the photos of unshown dishes are noted too. With the change: `go test -race -tags nodynamic ./...` in `services/api`, with database and object storage, passed.
 - Choices within the design: approving waiting photos needs `photos.approve` and `photos.rights.confirm` beside `content.approve` (403), which the Owner and a Manager hold; the menu hash covers the shown file of each photo and is unchanged for a menu without photos; a send with a commented photo on a dish the menu shows is 409 `changes_open`, as for a commented dish.
 - `make go-lint`, `make sqlc-check`, `make secrets-scan`, `pnpm check`: passed. `make check`, `make go-vuln` (no dependency change) and the journeys: not run (end of the build). The approval screen sends no `photos_confirmed` until Task 9: until then a menu with waiting photos cannot be approved in the dashboard.
+
+### Task 7
+
+- Vitest: `uploads.test.ts` (the paths of each target, refusals, waiting) and `photo.test.tsx` (the dish page and the request's screenshot); the menu upload's tests pass unchanged.
+- `scripts/quiet.sh pnpm check` passes.
+- Dish page and request seen in Chromium at 360 px and 1280 px against the real server (temporary journey, not kept): upload, check, Save, saved picture, HEIC refusal, Kannada, the team's photo with a screenshot request; axe clean, no sideways scroll. Hindi and Tamil not looked at.
+- Interfaces as built: `uploadFile` also answers `pages` and takes an optional `slow()`; `<PhotoField api rid dish photo value onChange error />`, `<PhotoTerms api ended value onChange count errors />`; reusable beside them: `FileField`, `PhotoPicture`, `photoTerms()`.

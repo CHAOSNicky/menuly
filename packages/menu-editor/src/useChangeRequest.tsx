@@ -7,6 +7,8 @@ import { formatIst, istToIso } from "@menuly/approvals";
 import { outcome } from "@menuly/dashboard-shell";
 import type { components } from "@menuly/api-client";
 import type { Menu, MenuApiKind } from "./menuApi";
+import { FileField, uploading } from "./FileField";
+import type { Pick } from "./FileField";
 
 type ChangeRecord = components["schemas"]["ChangeRequestRecord"];
 type Via = ChangeRecord["asked_via"];
@@ -144,13 +146,18 @@ function RequestForm({
   const [via, setVia] = useState<Via>("phone");
   const [when, setWhen] = useState("");
   const [note, setNote] = useState("");
+  const [screenshot, setScreenshot] = useState<Pick | null>(null);
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function record(event: FormEvent) {
     event.preventDefault();
     const askedAt = istToIso(when);
-    if (askedBy.trim() === "" || note.trim() === "" || askedAt === null) {
+    if (screenshot?.status === "failed") {
+      setProblem("photo.error.failed_pick");
+      return;
+    }
+    if (askedBy.trim() === "" || (note.trim() === "" && !screenshot) || askedAt === null) {
       setProblem("change_request.error.incomplete");
       return;
     }
@@ -160,7 +167,13 @@ function RequestForm({
       const result = outcome(
         await client.POST("/api/admin/restaurants/{rid}/change-requests", {
           params: { path: { rid } },
-          body: { asked_by: askedBy.trim(), asked_via: via, asked_at: askedAt, note: note.trim() },
+          body: {
+            asked_by: askedBy.trim(),
+            asked_via: via,
+            asked_at: askedAt,
+            note: note.trim(),
+            ...(screenshot?.asset ? { screenshot_asset_id: screenshot.asset } : {}),
+          },
         }),
       );
       if (result.ok && result.data) onRecorded(result.data);
@@ -214,7 +227,22 @@ function RequestForm({
         autoComplete="off"
         maxLength={2000}
       />
-      <button type="submit" className="auth-primary" disabled={busy}>
+      <p className="auth-hint">{t("change_request.proof_hint")}</p>
+      <FileField
+        api="admin"
+        rid={rid}
+        target="proof"
+        label={t("change_request.screenshot")}
+        pick={screenshot}
+        onPick={setScreenshot}
+      />
+      {screenshot ? (
+        <button type="button" className="auth-link-button" onClick={() => setScreenshot(null)}>
+          {t("photo.discard")}
+        </button>
+      ) : null}
+      {uploading(screenshot) ? <p className="auth-hint">{t("photo.wait")}</p> : null}
+      <button type="submit" className="auth-primary" disabled={busy || uploading(screenshot)}>
         {t("change_request.record")}
       </button>
     </form>

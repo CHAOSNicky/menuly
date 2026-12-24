@@ -18,8 +18,12 @@ export const change_request: Record<keyof typeof english, string> = {
   "change_request.via.in_person": "நேரில்",
   "change_request.when": "கேட்ட நேரம் (இந்திய நேரம்)",
   "change_request.note": "அழைப்புக் குறிப்பு",
+  "change_request.screenshot": "ஸ்கிரீன்ஷாட்",
+  "change_request.proof_hint":
+    "அழைப்புக் குறிப்பை எழுதவும், ஸ்கிரீன்ஷாட்டைச் சேர்க்கவும், அல்லது இரண்டும் செய்யவும்.",
   "change_request.record": "கோரிக்கையைப் பதிவு செய்",
   "change_request.load_failed": "கோரிக்கைகளை ஏற்ற முடியவில்லை.",
-  "change_request.error.incomplete": "யார், எப்போது, அழைப்புக் குறிப்பு ஆகியவற்றை நிரப்பவும்.",
+  "change_request.error.incomplete":
+    "யார், எப்போது கேட்டார் என்று நிரப்பி, அழைப்புக் குறிப்பை எழுதவும் அல்லது ஸ்கிரீன்ஷாட்டைச் சேர்க்கவும்.",
   "change_request.error.invalid": "விவரங்களைச் சரிபார்க்கவும். நேரம் எதிர்காலத்தில் இருக்கக்கூடாது.",
 };

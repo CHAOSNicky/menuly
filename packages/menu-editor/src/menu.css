@@ -319,3 +319,31 @@
   padding: 0;
   min-width: 0;
 }
+
+/* Photos of dishes and the screenshot of a request. */
+.menu-photo-field,
+.menu-photo-terms {
+  display: grid;
+  gap: 0.5rem;
+  border: 1px solid var(--auth-line);
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  min-width: 0;
+}
+
+.menu-photo {
+  display: block;
+  max-width: min(100%, 20rem);
+  max-height: 20rem;
+  object-fit: contain;
+  border-radius: 0.5rem;
+}
+
+.menu-file input[type="file"] {
+  max-width: 100%;
+  min-height: 2.75rem;
+}
+
+.menu-file-name {
+  overflow-wrap: anywhere;
+}

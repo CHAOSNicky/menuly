@@ -8,3 +8,4 @@ export { parseRupees, toInputRupees } from "./rupees";
 export { useChangeRequest } from "./useChangeRequest";
 export { namingRequest } from "./menuApi";
 export { DietaryConfirm } from "./DietaryConfirm";
+export { uploadFile, uploadErrorKey, PICTURE_TYPES } from "./uploads";

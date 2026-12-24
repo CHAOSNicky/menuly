@@ -1,0 +1,15 @@
+import type { upload as english } from "../en/upload";
+
+export const upload: Record<keyof typeof english, string> = {
+  "upload.uploading": "பதிவேறுகிறது…",
+  "upload.checking": "கோப்பு சரிபார்க்கப்படுகிறது…",
+  "upload.still_checking": "கோப்பு இன்னும் சரிபார்க்கப்படுகிறது. சில நிமிடங்கள் ஆகலாம்.",
+  "upload.try_again": "மீண்டும் முயல்",
+  "upload.error.failed": "பதிவேற்றம் தோல்வியடைந்தது.",
+  "upload.error.heic":
+    "இந்தப் பட வடிவம் ஆதரிக்கப்படவில்லை. இதை உங்கள் iPhone-இலிருந்து பதிவேற்றவும், அல்லது முதலில் JPEG ஆகச் சேமிக்கவும்.",
+  "upload.error.too_large": "கோப்பு 25 MB-ஐ விடப் பெரியது.",
+  "upload.error.wrong_type": "JPEG, PNG அல்லது WebP படத்தைத் தேர்ந்தெடுக்கவும்.",
+  "upload.error.too_many_pixels": "படம் மிகப் பெரியது. சிறியதைத் தேர்ந்தெடுக்கவும்.",
+  "upload.error.unreadable": "கோப்பைப் படிக்க முடியவில்லை. வேறொன்றைத் தேர்ந்தெடுக்கவும்.",
+};

@@ -183,7 +183,6 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 | AI menu reader | The one-Save flow of Roles and one Save | Reads and checks drafts in its own tables; the step that creates items is built last, after Roles and one Save is merged |
 | Roles and one Save | The first publication, which ends onboarding | The recorded onboarding approval ends onboarding, so the proof rule can be tried; Publishing switches it to the first publication |
 | Tables and ordering | The kitchen that marks an item as being made (cancel setting (c)) | A test command marks an item of a test restaurant; the real mark comes with Kitchen screen |
-| Roles and one Save | A screenshot in a change request | The call note is required; the screenshot comes with Photos |
 | Photos | The upload base | AI menu reader builds it first; if it is late, Photos takes it over |
 | Tables and ordering | Diners who send orders and waiter calls | A plain test page, only for test restaurants, that sends an order and shows the PIN and "Allow this phone?" through the real server rules; the real screens come with Ordering on the diner's phone, and the test page is removed there |
 | Ordering on the diner's phone | Split bill, which is merged the day before it starts | If Split bill is late, the cart, the PIN and the phone screens are built first, Generate bill for one part last |
