@@ -1145,6 +1145,7 @@ var definitions = []Definition{
 	ordered("table.renamed", `{"table_id": `+uuidSchema+`}`),
 	ordered("table.removed", `{"table_id": `+uuidSchema+`}`),
 	ordered("ordering_settings.changed", `{"ordering_on": {"type": "boolean"}, "order_route": {"enum": ["staff_first", "kitchen"]}}`),
+	ordered("member.counter_access_changed", `{"membership_id": `+uuidSchema+`, "from": {"type": "boolean"}, "to": {"type": "boolean"}}`),
 	ordered("cancel_rule.changed", `{"from": {"enum": ["staff", "managers", "until_cooking"]}, "to": {"enum": ["staff", "managers", "until_cooking"]}}`),
 }
 

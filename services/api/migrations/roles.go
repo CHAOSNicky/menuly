@@ -54,7 +54,27 @@ SELECT $1, unnest($2::text[]) ON CONFLICT DO NOTHING`, id, caps); err != nil {
 			return fmt.Errorf("sync capabilities of %q: %w", r.Key, err)
 		}
 	}
-	return syncSwitches(ctx, tx)
+	if err := syncSwitches(ctx, tx); err != nil {
+		return err
+	}
+	return syncCounter(ctx, tx)
+}
+
+// syncCounter stores authz.CounterCapabilities, for the view
+// member_capabilities.
+func syncCounter(ctx context.Context, tx pgx.Tx) error {
+	caps := make([]string, len(authz.CounterCapabilities))
+	for i, c := range authz.CounterCapabilities {
+		caps[i] = string(c)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM counter_capabilities WHERE capability <> ALL ($1::text[])`, caps); err != nil {
+		return fmt.Errorf("sync Counter access: %w", err)
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO counter_capabilities (capability) SELECT unnest($1::text[]) ON CONFLICT DO NOTHING`, caps); err != nil {
+		return fmt.Errorf("sync Counter access: %w", err)
+	}
+	return nil
 }
 
 // syncSwitches stores authz.Switches and their capabilities, for the view

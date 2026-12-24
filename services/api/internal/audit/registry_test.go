@@ -115,6 +115,8 @@ func TestRegisteredEvents(t *testing.T) {
 		"table.removed":             ClassAudit,
 		"ordering_settings.changed": ClassAudit,
 		"cancel_rule.changed":       ClassAudit,
+		// Counter access (D-176)
+		"member.counter_access_changed": ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

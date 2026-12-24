@@ -22,7 +22,7 @@ var Switches = []Switch{
 	{Key: "staff.prices", Role: "staff", DefaultOn: true, Available: true, Capabilities: []Capability{CatalogPriceUpdate}},
 	{Key: "staff.availability", Role: "staff", DefaultOn: true, Available: true,
 		Capabilities: []Capability{CatalogAvailabilityUpdate, CatalogUnavailableRuleUpdate}},
-	{Key: "staff.orders", Role: "staff", DefaultOn: true},
+	{Key: "staff.orders", Role: "staff", DefaultOn: true, Available: true, Capabilities: []Capability{OrdersHandle}},
 	{Key: "staff.bills", Role: "staff", DefaultOn: true},
 	{Key: "staff.sales", Role: "staff"},
 }

@@ -2,10 +2,11 @@
 
 ## Now
 
-- **Phase:** Build. Task 1 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
-- **Next action:** Task 2.
+- **Phase:** Build. Tasks 1 and 2 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
+- **Next action:** Task 3.
+- **Usage limit:** the founder asked (2026-12-24) for a 30-minute pause if usage passes 90%, then carry on. The session shows only the limit's status, not a percentage.
 - **Migrations:** 00043 to 00054 (doc 06 §1.1). If a file on `main` has a higher number at the merge, renumber the new ones.
-- **Checks:** Go tests, lint and `sqlc diff` pass after Task 1. The web checks have not run.
+- **Checks:** Go tests, lint and `sqlc diff` pass after Task 2. The web checks have not run.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
@@ -211,8 +212,8 @@ Journeys rerun: `role-switches`, `team`, `admin-members`, `restaurant-onboarding
 **Files:** migration 00044; `authz/counter.go`, `authz/{switches,accessset}.go`; `tenancy/{counteraccess,members}.go`, `queries.sql`.
 **Interfaces — Produces:** `authz.CounterCapabilities []Capability` (`orders.handle`, `orders.cancel`); switch `staff.orders` with `Available: true`, `Capabilities: {OrdersHandle}`; `GET /counter-access` lists the Staff members with `is_on`; the existing member answers do not change.
 
-- [ ] Tests, failing: `TestCounterAccessWorksWithSwitchOff`, `TestSwitchOffStopsStaffWithoutIt` (next request, no new login), `TestCounterAccessOnlyForStaff` (409 `not_staff`; a Staff member made Manager, removed or invited again loses the flag), `TestStaffCannotGiveCounterAccess`, `TestPreviousReleaseReadsCapabilities` (the view's columns and the rows of members without the flag are unchanged).
-- [ ] Migration, sync in `menuly migrate up`, handler, event; quick checks and `make rlscheck`.
+- [x] Tests, failing: `TestCounterAccessWorksWithSwitchOff`, `TestSwitchOffStopsStaffWithoutIt` (next request, no new login), `TestCounterAccessOnlyForStaff` (409 `not_staff`; a Staff member made Manager, removed or invited again loses the flag), `TestStaffCannotGiveCounterAccess`, `TestPreviousReleaseReadsCapabilities` (the view's columns and the rows of members without the flag are unchanged).
+- [x] Migration, sync in `menuly migrate up`, handler, event; quick checks and `make rlscheck`.
 
 ### Task 3: Visits, orders and the diner's role
 

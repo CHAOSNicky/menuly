@@ -263,6 +263,9 @@ func memberRoutes(rs *authz.Routes, h *tenancy.MemberHandlers) {
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/members", manage, http.HandlerFunc(h.Invite))
 	rs.Handle(http.MethodPatch, "/api/restaurants/{rid}/members/{mid}", manage, http.HandlerFunc(h.ChangeRole))
 	rs.Handle(http.MethodDelete, "/api/restaurants/{rid}/members/{mid}", manage, http.HandlerFunc(h.Remove))
+	counter := authz.Rule{Access: authz.Restaurant, Capability: authz.CounterAccessManage}
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/counter-access", counter, http.HandlerFunc(h.CounterAccess))
+	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/counter-access/{mid}", counter, http.HandlerFunc(h.SetCounterAccess))
 }
 
 // restaurantRoutes declares the restaurant endpoints of the restaurant

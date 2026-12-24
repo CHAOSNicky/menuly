@@ -99,6 +99,10 @@ type ChangeRequest struct {
 	RecordedAt        pgtype.Timestamptz
 }
 
+type CounterCapability struct {
+	Capability string
+}
+
 type DiningTable struct {
 	ID           uuid.UUID
 	RestaurantID uuid.UUID
@@ -378,17 +382,20 @@ type RestaurantLanguageApprover struct {
 }
 
 type RestaurantMembership struct {
-	ID           uuid.UUID
-	RestaurantID uuid.UUID
-	UserID       uuid.UUID
-	RoleID       uuid.UUID
-	IsOwner      bool
-	Status       string
-	InvitedBy    uuid.NullUUID
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
-	Version      int32
-	InvitedName  pgtype.Text
+	ID              uuid.UUID
+	RestaurantID    uuid.UUID
+	UserID          uuid.UUID
+	RoleID          uuid.UUID
+	IsOwner         bool
+	Status          string
+	InvitedBy       uuid.NullUUID
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	Version         int32
+	InvitedName     pgtype.Text
+	CounterAccess   bool
+	CounterAccessBy uuid.NullUUID
+	CounterAccessAt pgtype.Timestamptz
 }
 
 type RestaurantProfile struct {

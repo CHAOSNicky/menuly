@@ -80,6 +80,8 @@ tags:
       sends it, an Owner or a Manager approves all of it or sends it back.
   - name: "tables"
     description: "A restaurant's tables, their QR codes and its ordering settings (D-121, D-122, D-126)."
+  - name: "orders"
+    description: "Counter access, the live orders page, orders and table visits (D-124, D-126, D-170, D-171, D-176)."
 paths:
   /health/live:
     get:
@@ -5707,6 +5709,93 @@ paths:
                         enum: ["version_conflict", "onboarding_ended"]
         "422":
           $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/counter-access:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: "listCounterAccess"
+      summary: "List the Staff with their Counter access"
+      description: "Needs `members.counter_access.manage` (the Owner and Managers, D-176)."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: "The Staff members."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                required: ["members"]
+                properties:
+                  members:
+                    type: "array"
+                    items:
+                      $ref: "#/components/schemas/CounterAccess"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/counter-access/{mid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: "mid"
+        in: "path"
+        required: true
+        description: "The membership ID."
+        schema:
+          type: "string"
+          format: "uuid"
+    put:
+      operationId: "putCounterAccess"
+      summary: "Give or take Counter access"
+      description: "`from` is what the caller saw."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["is_on", "from"]
+              properties:
+                is_on:
+                  type: "boolean"
+                from:
+                  type: "boolean"
+      responses:
+        "200":
+          description: "As it is now."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CounterAccess"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`not_staff`, `version_conflict`."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["not_staff", "version_conflict"]
 components:
   securitySchemes:
     appSession:
@@ -6104,6 +6193,16 @@ components:
                   code:
                     enum: [busy]
   schemas:
+    CounterAccess:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "is_on"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        is_on:
+          type: "boolean"
     Table:
       type: "object"
       additionalProperties: false
