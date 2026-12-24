@@ -98,14 +98,14 @@ migrate:
 rlscheck:
 	cd $(API) && go run ./cmd/rlscheck
 
-# Local HTTPS front (dev/Caddyfile): app., admin. and test-a.menuly.localhost on
-# port 8443, serving the built apps (pnpm build) and proxying /api/* to the API on
-# 127.0.0.1:8080, which needs MENULY_ORIGIN_PORT=8443. Needs caddy.
 # The texts of the screens, emails and error pages in the four languages, for the
 # native speakers (D-139).
 texts-list:
 	pnpm run texts:list
 
+# Local HTTPS front (dev/Caddyfile): app., admin. and test-a.menuly.localhost on
+# port 8443, serving the built apps (pnpm build) and proxying /api/* to the API on
+# 127.0.0.1:8080, which needs MENULY_ORIGIN_PORT=8443. Needs caddy.
 dev-web:
 	MENULY_DEV_ROOT=$(CURDIR) caddy run --config dev/Caddyfile --adapter caddyfile
 
