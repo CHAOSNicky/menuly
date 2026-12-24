@@ -171,17 +171,19 @@ func (s *Service) Request(ctx context.Context, rid, user uuid.UUID, in NewUpload
 	return id, up, nil
 }
 
-// Complete enqueues the check of an upload, once. A second call answers the
-// upload's state and changes nothing.
-func (s *Service) Complete(ctx context.Context, rid, user, id uuid.UUID) (Asset, error) {
+// Complete enqueues the check of an upload of the purpose, once. A second call
+// answers the upload's state and changes nothing. An upload of another purpose
+// is not found.
+func (s *Service) Complete(ctx context.Context, rid, user, id uuid.UUID, purpose string) (Asset, error) {
 	var out Asset
 	err := db.InRestaurantTx(ctx, s.Pool, db.Scope{RestaurantID: rid, UserID: user}, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		first, err := q.CompleteAsset(ctx, store.CompleteAssetParams{CompletedAt: s.now(), RestaurantID: rid, ID: id})
+		first, err := q.CompleteAsset(ctx, store.CompleteAssetParams{CompletedAt: s.now(), RestaurantID: rid, ID: id,
+			Purpose: purpose})
 		if err != nil {
 			return fmt.Errorf("confirm the upload: %w", err)
 		}
-		if out, err = read(ctx, q, rid, id); err != nil || first == 0 {
+		if out, err = read(ctx, q, rid, id, purpose); err != nil || first == 0 {
 			return err
 		}
 		if _, err := s.Queue.InsertTx(ctx, tx, ValidateArgs{RestaurantID: rid, AssetID: id}, nil); err != nil {
@@ -192,18 +194,19 @@ func (s *Service) Complete(ctx context.Context, rid, user, id uuid.UUID) (Asset,
 	return out, err
 }
 
-// Get returns the state of an upload.
-func (s *Service) Get(ctx context.Context, rid, user, id uuid.UUID) (Asset, error) {
+// Get returns the state of an upload of the purpose; one of another purpose is
+// not found.
+func (s *Service) Get(ctx context.Context, rid, user, id uuid.UUID, purpose string) (Asset, error) {
 	var out Asset
 	err := db.InRestaurantTx(ctx, s.Pool, db.Scope{RestaurantID: rid, UserID: user}, func(tx pgx.Tx) (err error) {
-		out, err = read(ctx, store.New(tx), rid, id)
+		out, err = read(ctx, store.New(tx), rid, id, purpose)
 		return err
 	})
 	return out, err
 }
 
-func read(ctx context.Context, q *store.Queries, rid, id uuid.UUID) (Asset, error) {
-	row, err := q.Asset(ctx, store.AssetParams{RestaurantID: rid, ID: id})
+func read(ctx context.Context, q *store.Queries, rid, id uuid.UUID, purpose string) (Asset, error) {
+	row, err := q.Asset(ctx, store.AssetParams{RestaurantID: rid, ID: id, Purpose: purpose})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Asset{}, errUploadNotFound
 	}

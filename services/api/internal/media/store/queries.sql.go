@@ -15,12 +15,13 @@ import (
 const asset = `-- name: Asset :one
 SELECT id, validation_state, rejection_reason, page_count
 FROM media_assets
-WHERE restaurant_id = $1 AND id = $2 AND deleted_at IS NULL
+WHERE restaurant_id = $1 AND id = $2 AND purpose = $3 AND deleted_at IS NULL
 `
 
 type AssetParams struct {
 	RestaurantID uuid.UUID
 	ID           uuid.UUID
+	Purpose      string
 }
 
 type AssetRow struct {
@@ -31,7 +32,7 @@ type AssetRow struct {
 }
 
 func (q *Queries) Asset(ctx context.Context, arg AssetParams) (AssetRow, error) {
-	row := q.db.QueryRow(ctx, asset, arg.RestaurantID, arg.ID)
+	row := q.db.QueryRow(ctx, asset, arg.RestaurantID, arg.ID, arg.Purpose)
 	var i AssetRow
 	err := row.Scan(
 		&i.ID,
@@ -106,7 +107,7 @@ func (q *Queries) AssetToCheck(ctx context.Context, arg AssetToCheckParams) (Ass
 
 const completeAsset = `-- name: CompleteAsset :execrows
 UPDATE media_assets SET completed_at = $1::timestamptz
-WHERE restaurant_id = $2 AND id = $3 AND deleted_at IS NULL
+WHERE restaurant_id = $2 AND id = $3 AND purpose = $4 AND deleted_at IS NULL
   AND completed_at IS NULL AND validation_state = 'pending'
 `
 
@@ -114,11 +115,17 @@ type CompleteAssetParams struct {
 	CompletedAt  pgtype.Timestamptz
 	RestaurantID uuid.UUID
 	ID           uuid.UUID
+	Purpose      string
 }
 
 // One row only the first time, and only before the check has decided.
 func (q *Queries) CompleteAsset(ctx context.Context, arg CompleteAssetParams) (int64, error) {
-	result, err := q.db.Exec(ctx, completeAsset, arg.CompletedAt, arg.RestaurantID, arg.ID)
+	result, err := q.db.Exec(ctx, completeAsset,
+		arg.CompletedAt,
+		arg.RestaurantID,
+		arg.ID,
+		arg.Purpose,
+	)
 	if err != nil {
 		return 0, err
 	}

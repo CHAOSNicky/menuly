@@ -3,10 +3,10 @@
 ## Now
 
 - **Done:** the founder's five questions are answered and recorded (D-182 to D-184); this plan is written, checked by the spec review and approved by the founder on 2026-12-25, with the two texts of design notes 6 and 14.
-- **In progress:** Build round A. Task 1 (small pictures of a dish photo) is built.
+- **In progress:** Build round A. Task 1 (small pictures of a dish photo) and Task 2 (upload paths for dish photos and screenshots) are built.
 - **Questions for the founder:** none.
-- **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email.
-- **Next action:** Build round A, Task 2 (upload paths and capabilities).
+- **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email; on the restaurant routes of the admin dashboard a Photographer gets 404, not 403 (no `restaurants.access_all`, D-08), so the tests of Tasks 3 and 5 expect 404.
+- **Next action:** Build round A, Task 3 (screenshot of a change request).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development. Every build task goes to an implementer subagent on Sonnet 5.6 at the effort of its **Model** line, never Haiku. Steps use checkbox (`- [ ]`) syntax.
 
@@ -136,9 +136,9 @@ Migration 00027 (with a working Down): `media_assets.purpose` accepts `menu_sour
 **Files:** `internal/media/{uploads,handlers}.go`, `queries.sql`, `internal/httpserver/server.go`, `internal/authz/capabilities.go` (table texts only), `openapi.yaml`, `packages/api-client/src/schema.d.ts`; docs 03 (API table), 04 §6.1, §6.2.
 **Interfaces — Consumes:** the two purposes. **Produces:** `func (h *Handlers) For(purpose string) *Handlers`; `Service.Request`, `Complete` and `Get` take the purpose and answer 404 for an upload of another one. Paths: `/api/restaurants/{rid}/photos/uploads` (capability `photos.supplied.upload`), `/api/admin/restaurants/{rid}/photos/uploads` (`restaurants.photos.upload`), `/api/admin/restaurants/{rid}/change-requests/uploads` (`restaurants.change_requests.record`), each with `POST`, `POST /{aid}/complete`, `GET /{aid}`. The body is that of `/uploads`, and `purpose` must be the path's.
 
-- [ ] Tests first: `TestUploadPathTakesOnlyItsPurpose`; `TestUploadOfOtherPurposeNotFound` (complete and read, both ways); `TestPhotoUploadRefusesPDFAndHEIC` (422 `unsupported`, `heic_not_supported`); `TestPhotoUploadPermissions` (Owner and Manager yes, Staff 403; Platform Owner and Menuly Admin yes, Support and Photographer 403); `TestProofUploadPermissions` (Support yes); `TestPhotoUploadOfOtherRestaurantNotFound`; the menu upload tests pass unchanged.
-- [ ] Build; the row of doc 04 §6.1 for `restaurants.photos.upload` and `restaurants.photos.rights_record` reads "Upload restaurant-supplied photos and AI-generated images, and record the restaurant's rights confirmation (D-22, D-99, D-101, D-183)", and the photography row "Photography jobs (next phase, D-182)", in the code table and the document.
-- [ ] Quick checks, the OpenAPI contract tests included.
+- [x] Tests first: `TestUploadPathTakesOnlyItsPurpose`; `TestUploadOfOtherPurposeNotFound` (complete and read, both ways); `TestPhotoUploadRefusesPDFAndHEIC` (422 `unsupported`, `heic_not_supported`); `TestPhotoUploadPermissions` (Owner and Manager yes, Staff 403; Platform Owner and Menuly Admin yes, Support 403, Photographer 404 by D-08); `TestProofUploadPermissions` (Support yes); `TestPhotoUploadOfOtherRestaurantNotFound`; the menu upload tests pass unchanged.
+- [x] Build; the row of doc 04 §6.1 for `restaurants.photos.upload` and `restaurants.photos.rights_record` reads "Upload restaurant-supplied photos and AI-generated images, and record the restaurant's rights confirmation (D-22, D-99, D-101, D-183)", and the photography row "Photography jobs (next phase, D-182)", in the code table and the document.
+- [x] Quick checks, the OpenAPI contract tests included.
 
 ### Task 3: Screenshot of a change request
 
@@ -273,3 +273,10 @@ Dosas
 - arm64 release build with `-tags nodynamic`: `file` says "statically linked"; without the tag it is "dynamically linked".
 - Local database: `make migrate`, `make rlscheck`; 00027 down with a dish photo and a `photo` notice stored, then up and `make rlscheck` again: passed. Its Down restores the two narrower checks `NOT VALID`, so that it deletes no row.
 - `make go-lint`, `make sqlc-check`, `make go-vuln`, `make infra-check`: passed. `make check` and the journeys: not run (end of the build).
+
+### Task 2
+
+- Tests first, in `upload_paths_test.go`: the six new tests failed (the new paths answered 404 and were not in the contract). With the change: `go test -race -tags nodynamic ./...` in `services/api`, with database and object storage, passed for every package but `media`, whose worker tests read every upload on the menu path; their helper now reads on the path of the upload's purpose, and `media` passed. The upload tests of the menu are unchanged.
+- A Photographer gets 404 on the dish photo and screenshot paths, as on the menu path.
+- Doc 04 §6.2 needs no change: its photo rows name the capability the restaurant's path checks.
+- `make go-lint`, `make sqlc-check`, `pnpm openapi:lint`, `api-client:check`, `typecheck`, `format:check`: passed. `make check` and the journeys: not run (end of the build).

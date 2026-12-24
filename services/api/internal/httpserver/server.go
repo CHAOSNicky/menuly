@@ -174,6 +174,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	adminRestaurantRoutes(routes.Admin, restaurants)
 	adminCatalogRoutes(routes.Admin, menu)
 	adminUploadRoutes(routes.Admin, uploads)
+	photoUploadRoutes(routes.App, uploads)
 	adminMenuImportRoutes(routes.Admin, menuImports)
 	adminContentRoutes(routes.Admin, revisions)
 	reviewQueueRoutes(routes.Admin, revisions)
@@ -260,14 +261,35 @@ func adminRestaurantRoutes(rs *authz.Routes, h *tenancy.RestaurantHandlers) {
 		authz.Rule{Access: authz.InternalRestaurant, Capability: authz.TenancySlugChange}, http.HandlerFunc(h.ChangeSlug))
 }
 
-// adminUploadRoutes declares the upload endpoints of the admin dashboard: the
-// team uploads a restaurant's printed menu (D-137), under the capability that
-// edits its drafts.
+// uploadRoutes declares the three endpoints of the upload path base: sign a
+// form, say the file is uploaded and read the result of its check. h takes one
+// purpose (media.Handlers.For).
+func uploadRoutes(rs *authz.Routes, base string, rule authz.Rule, h *media.Handlers) {
+	rs.Handle(http.MethodPost, base, rule, http.HandlerFunc(h.Request))
+	rs.Handle(http.MethodPost, base+"/{aid}/complete", rule, http.HandlerFunc(h.Complete))
+	rs.Handle(http.MethodGet, base+"/{aid}", rule, http.HandlerFunc(h.Get))
+}
+
+// photoUploadRoutes declares the upload of dish photos in the restaurant
+// dashboard.
+func photoUploadRoutes(rs *authz.Routes, h *media.Handlers) {
+	uploadRoutes(rs, "/api/restaurants/{rid}/photos/uploads",
+		authz.Rule{Access: authz.Restaurant, Capability: authz.PhotosSuppliedUpload}, h.For(media.PurposeDishPhoto))
+}
+
+// adminUploadRoutes declares the upload endpoints of the admin dashboard, one
+// path per purpose: the team uploads a restaurant's printed menu (D-137) under
+// the capability that edits its drafts, its dish photos, and the screenshot of
+// its request for a change (D-144).
 func adminUploadRoutes(rs *authz.Routes, h *media.Handlers) {
-	edit := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsDraftEdit}
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/uploads", edit, http.HandlerFunc(h.Request))
-	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/uploads/{aid}/complete", edit, http.HandlerFunc(h.Complete))
-	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/uploads/{aid}", edit, http.HandlerFunc(h.Get))
+	rule := func(c authz.Capability) authz.Rule {
+		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
+	}
+	const base = "/api/admin/restaurants/{rid}"
+	uploadRoutes(rs, base+"/uploads", rule(authz.RestaurantsDraftEdit), h.For(media.PurposeMenuSource))
+	uploadRoutes(rs, base+"/photos/uploads", rule(authz.RestaurantsPhotosUpload), h.For(media.PurposeDishPhoto))
+	uploadRoutes(rs, base+"/change-requests/uploads", rule(authz.RestaurantsChangeRequestsRecord),
+		h.For(media.PurposeChangeProof))
 }
 
 // adminMenuImportRoutes declares the menu upload of the admin dashboard: the

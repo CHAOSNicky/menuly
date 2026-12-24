@@ -89,7 +89,15 @@ func (c *checks) check(data []byte) (uuid.UUID, map[string]any) {
 
 func (c *checks) state(id uuid.UUID) map[string]any {
 	c.t.Helper()
-	rec := c.send(c.admin, http.MethodGet, uploadsPath(restA)+"/"+id.String(), nil)
+	var purpose string
+	if err := c.d.Admin.QueryRow(context.Background(), `SELECT purpose FROM media_assets WHERE id = $1`, id).Scan(&purpose); err != nil {
+		c.t.Fatal(err)
+	}
+	// An upload is read only on the path of its purpose.
+	path := map[string]func(uuid.UUID, ...string) string{
+		media.PurposeMenuSource: uploadsPath, media.PurposeDishPhoto: adminPhotoPath, media.PurposeChangeProof: proofPath,
+	}[purpose]
+	rec := c.send(c.admin, http.MethodGet, path(restA, "/", id.String()), nil)
 	expect(c.t, "state", rec, http.StatusOK, "")
 	return decode(c.t, rec)
 }
@@ -439,7 +447,7 @@ func (c *checks) storedAs(purpose string, data []byte) uuid.UUID {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	if _, err := s.Complete(c.t.Context(), restA, c.admin.user, id); err != nil {
+	if _, err := s.Complete(c.t.Context(), restA, c.admin.user, id, purpose); err != nil {
 		c.t.Fatal(err)
 	}
 	if err := c.storage.Put(context.Background(), quarantineKey(restA, id), "application/octet-stream", bytes.NewReader(data)); err != nil {

@@ -248,14 +248,18 @@ var ungatedRoutes = map[string]string{
 
 	// The menu reader works on an uploaded file and its own draft. The menu
 	// changes only when the draft is added, and that route (apply) is gated.
-	"POST /api/admin/restaurants/{rid}/uploads":                        "an uploaded file is not the menu",
-	"POST /api/admin/restaurants/{rid}/uploads/{aid}/complete":         "an uploaded file is not the menu",
-	"POST /api/admin/restaurants/{rid}/menu-imports":                   "reads a file into a draft; changes no menu",
-	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/retry":       "reads a failed page again; changes no menu",
-	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/discard":     "drops the draft; changes no menu",
-	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/rows":        "edits the draft; changes no menu",
-	"PATCH /api/admin/restaurants/{rid}/menu-imports/{mid}/rows/{row}": "edits the draft; changes no menu",
-	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/translate":   "writes draft texts of the upload; changes no menu",
+	"POST /api/admin/restaurants/{rid}/uploads":                                "an uploaded file is not the menu",
+	"POST /api/admin/restaurants/{rid}/uploads/{aid}/complete":                 "an uploaded file is not the menu",
+	"POST /api/admin/restaurants/{rid}/photos/uploads":                         "an uploaded file is not the menu",
+	"POST /api/admin/restaurants/{rid}/photos/uploads/{aid}/complete":          "an uploaded file is not the menu",
+	"POST /api/admin/restaurants/{rid}/change-requests/uploads":                "the screenshot is part of the request",
+	"POST /api/admin/restaurants/{rid}/change-requests/uploads/{aid}/complete": "the screenshot is part of the request",
+	"POST /api/admin/restaurants/{rid}/menu-imports":                           "reads a file into a draft; changes no menu",
+	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/retry":               "reads a failed page again; changes no menu",
+	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/discard":             "drops the draft; changes no menu",
+	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/rows":                "edits the draft; changes no menu",
+	"PATCH /api/admin/restaurants/{rid}/menu-imports/{mid}/rows/{row}":         "edits the draft; changes no menu",
+	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/translate":           "writes draft texts of the upload; changes no menu",
 }
 
 func (e *env) endOnboarding(rest uuid.UUID) {

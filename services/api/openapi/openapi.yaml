@@ -45,8 +45,12 @@ tags:
       A slug is never reused (D-02).
   - name: media
     description: |
-      Files the Menuly team uploads: a signed upload straight into private
-      storage, then a check in the background (doc 03 §8).
+      Uploaded files: a signed upload straight into private storage, then a
+      check in the background (doc 03 §8). Each purpose has its own paths,
+      because each needs another capability: `…/uploads` for the pages of a
+      printed menu, `…/photos/uploads` for dish photos and
+      `…/change-requests/uploads` for the screenshot of a restaurant's request.
+      A path reads only the uploads of its own purpose.
   - name: menu-import
     description: |
       The reading of a printed menu (D-137): its uploaded pages are read one by
@@ -2382,6 +2386,282 @@ paths:
       description: |
         `pending` until the check has decided; then `valid` with its page count, or `rejected` with a reason.
         Needs `restaurants.draft.edit`.
+      tags: [media]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The upload's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/photos/uploads:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postPhotoUpload
+      summary: Ask to upload a dish photo
+      description: |
+        As `POST …/uploads`, for the photo of a dish: the body's `purpose` is `dish_photo`,
+        and the file is a JPEG, PNG or WebP picture (no PDF, no HEIC, D-181).
+        Needs `photos.supplied.upload`.
+      tags: [media]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadRequest"
+      responses:
+        "201":
+          description: The signed form.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignedUpload"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/photos/uploads/{aid}/complete:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    post:
+      operationId: postPhotoUploadComplete
+      summary: Say a dish photo is uploaded
+      description: |
+        Enqueues the check of the file, once; a repeated call changes nothing. An upload of
+        another purpose is not found. Needs `photos.supplied.upload`.
+      tags: [media]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "202":
+          description: The upload's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/photos/uploads/{aid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    get:
+      operationId: getPhotoUpload
+      summary: Read the state of the upload of a dish photo
+      description: |
+        `pending` until the check has decided; then `valid` with no page count, or `rejected` with a
+        reason. An upload of another purpose is not found. Needs `photos.supplied.upload`.
+      tags: [media]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: The upload's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/photos/uploads:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminPhotoUpload
+      summary: Ask to upload a dish photo
+      description: |
+        As `POST …/uploads`, for the photo of a dish: the body's `purpose` is `dish_photo`,
+        and the file is a JPEG, PNG or WebP picture (no PDF, no HEIC, D-181).
+        Needs `restaurants.photos.upload`.
+      tags: [media]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadRequest"
+      responses:
+        "201":
+          description: The signed form.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignedUpload"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/photos/uploads/{aid}/complete:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    post:
+      operationId: postAdminPhotoUploadComplete
+      summary: Say a dish photo is uploaded
+      description: |
+        Enqueues the check of the file, once; a repeated call changes nothing. An upload of
+        another purpose is not found. Needs `restaurants.photos.upload`.
+      tags: [media]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "202":
+          description: The upload's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/photos/uploads/{aid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    get:
+      operationId: getAdminPhotoUpload
+      summary: Read the state of the upload of a dish photo
+      description: |
+        `pending` until the check has decided; then `valid` with no page count, or `rejected` with a
+        reason. An upload of another purpose is not found. Needs `restaurants.photos.upload`.
+      tags: [media]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The upload's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/change-requests/uploads:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminChangeRequestUpload
+      summary: Ask to upload a screenshot
+      description: |
+        As `POST …/uploads`, for the screenshot of a restaurant's request (D-144): the body's `purpose` is `change_request_proof`,
+        and the file is a JPEG, PNG or WebP picture (no PDF, no HEIC, D-181).
+        Needs `restaurants.change_requests.record`.
+      tags: [media]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadRequest"
+      responses:
+        "201":
+          description: The signed form.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignedUpload"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/change-requests/uploads/{aid}/complete:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    post:
+      operationId: postAdminChangeRequestUploadComplete
+      summary: Say a screenshot is uploaded
+      description: |
+        Enqueues the check of the file, once; a repeated call changes nothing. An upload of
+        another purpose is not found. Needs `restaurants.change_requests.record`.
+      tags: [media]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "202":
+          description: The upload's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/change-requests/uploads/{aid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    get:
+      operationId: getAdminChangeRequestUpload
+      summary: Read the state of the upload of a screenshot
+      description: |
+        `pending` until the check has decided; then `valid` with one page, or `rejected` with a
+        reason. An upload of another purpose is not found. Needs `restaurants.change_requests.record`.
       tags: [media]
       security:
         - adminSession: []
@@ -5446,13 +5726,15 @@ components:
       properties:
         purpose:
           type: string
-          enum: [menu_source]
+          description: The purpose of the path the file is uploaded on.
+          enum: [menu_source, dish_photo, change_request_proof]
         filename:
           type: string
           minLength: 1
           maxLength: 255
         content_type:
           type: string
+          description: Only the pages of a printed menu may be a PDF.
           enum: [image/jpeg, image/png, image/webp, application/pdf]
         byte_size:
           type: integer
