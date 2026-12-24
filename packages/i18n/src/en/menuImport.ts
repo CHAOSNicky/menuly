@@ -16,7 +16,7 @@ export const menuImport = {
   "menuImport.remove": "Remove",
   "menuImport.languages": "Languages the menu needs",
   "menuImport.english_always":
-    "English is always included because Menuly uses it as the base text. If your menu has no English, we make a draft for you to check.",
+    "English is always included because Menuly uses it as the base text. Where a dish or section has no English on your menu, we make a draft for you to check.",
   "menuImport.estimate": "Pages: {pages}. Characters: about {from} to {to}.",
   "menuImport.pages_left": "Pages left today: {left}",
   "menuImport.limit":

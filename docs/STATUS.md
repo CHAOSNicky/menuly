@@ -126,6 +126,7 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 | 24 Dec | The Sarvam AI account and key are ready. Put the key in the server's parameter store, and save it as a network secret for `api.sarvam.ai` in the cloud environment `menuly`, so the sessions can test with it. Check in Sarvam's terms whether uploaded files are stored or used for training, also for delivery app files that show customer details. Never paste the key into chat or the repository | AI menu reader |
 | 26 Dec | Start the WhatsApp setup with Meta: business account, phone number, payment in rupees, business verification. Ask whether a business without a registered company is accepted, whether one number may send bills **and offers** for many restaurants, whether a number given beside a clear line, without a tick box, is enough agreement for offers, and what an offer message costs | Phone login, WhatsApp bills, Coupons and saved spend, WhatsApp offers |
 | 27 Dec | Apply the file storage rule that lets the dashboards upload (a small server change this task prepares), before AI menu reader is deployed | AI menu reader, Photos |
+| After the deploy of AI menu reader | Try two photos of paper menus, one in Kannada | AI menu reader |
 | 28 Dec | Screenshots of the first menu design (the second by 20 Jan) | Branding and menu designs, Second menu design |
 | 3 Jan | A CA's advice on the three bill types, the bill format on screen and printed (80 mm and A4, with "Duplicate" and "Cancelled"; the printed part by 22 Jan at the latest), numbering, rounding off and the tax rate, and whether the customer may make the bill on their phone; also the tax on the packing charge and on takeaway, and that delivery app orders need no GST bill | Bills and payments; Printed bills |
 | 3 Jan | One restaurant's UPI ID and two or three phones, an iPhone included | The UPI button test; Takeaway from home |
@@ -142,11 +143,7 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 
 ## Open questions
 
-Found in the review of the AI menu reader. The code works either way.
-
-1. **When is an English draft made?** The register says "only when the menu has no English" (D-137). The reader makes one for each dish or section without printed English, also on a mixed menu, because every dish needs an English name. Recommendation: confirm it per dish.
-2. **Does the menu test count as passed?** The five menus were computer-made pictures, not photos of paper. No dish was missed and every rupee price was right, but 16 of 77 English drafts were wrong or poor (doc 03 §11). Recommendation: accept these mistakes, and try two photos of paper menus after the deploy, one in Kannada.
-3. **How long are the pictures of menu pages, the reader's answers and the checked rows kept?** The retention table names only the menu files, for the life of the account (doc 05 §6). Recommendation: the same period.
+None. New questions found while building are added here and brought to the founder.
 
 ## Task names
 

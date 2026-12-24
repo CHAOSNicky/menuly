@@ -169,7 +169,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 - FR-5.1 Someone uploads photos or a PDF of a printed menu; AI drafts categories, items, price entries and descriptions. The Menuly team gets this first. Owners and Managers get it after the team and before the first restaurant (task Restaurant's own menu upload).
 - FR-5.2 It reads printed menus in English, Kannada, Hindi and Tamil. Handwritten boards are typed in.
-- FR-5.3 A menu without English also gets an English draft, because English is the base text (D-17); the page tells the person so. Text printed in Kannada, Hindi or Tamil is kept as a translation draft and is not translated again. **[C]** D-137
+- FR-5.3 Each dish or section without printed English gets an English draft, also on a mixed menu, because English is the base text (D-17); the page tells the person so. Text printed in Kannada, Hindi or Tamil is kept as a translation draft and is not translated again. **[C]** D-137
 - FR-5.3a Before the reading starts, the person ticks the languages this menu needs; the restaurant's saved menu languages are ticked at the start. AI drafts are made only for the ticked languages, and at onboarding from English that a person has checked; they go live only with the Owner's or a Manager's approval of the whole menu (D-143). The page shows the estimated number of pages and characters first. **[C]** D-137
 - FR-5.4 The draft is shown beside the source, with the text as read. Fields read with low confidence are highlighted. **[C]** D-137. A person accepts, corrects or rejects each row; only accepted rows become items **[C]**.
 - FR-5.5 AI never confirms dietary or allergen details (D-117). Nothing publishes itself (D-64, D-145).

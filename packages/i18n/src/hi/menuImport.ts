@@ -16,7 +16,7 @@ export const menuImport: Record<keyof typeof english, string> = {
   "menuImport.remove": "हटाएँ",
   "menuImport.languages": "मेन्यू को चाहिए ये भाषाएँ",
   "menuImport.english_always":
-    "Menuly अंग्रेज़ी को मूल पाठ मानता है, इसलिए वह हमेशा शामिल रहती है। अगर आपके मेन्यू में अंग्रेज़ी नहीं है, तो हम जाँच के लिए एक मसौदा बनाते हैं।",
+    "Menuly अंग्रेज़ी को मूल पाठ मानता है, इसलिए वह हमेशा शामिल रहती है। अगर आपके मेन्यू में किसी व्यंजन या भाग का नाम अंग्रेज़ी में नहीं है, तो हम जाँच के लिए एक मसौदा बनाते हैं।",
   "menuImport.estimate": "पन्ने: {pages}। अक्षर: लगभग {from} से {to}।",
   "menuImport.pages_left": "आज बचे पन्ने: {left}",
   "menuImport.limit": "यह आज बचे पन्नों से ज़्यादा है। मेन्यू हाथ से टाइप करना अब भी संभव है।",

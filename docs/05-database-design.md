@@ -1570,7 +1570,7 @@ D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved 
 | `delivery_uploads` and their rows | 30 days after saving; the saved orders stay as sales records **[C]** |
 | Delivery app files (reports, screenshots) | deleted, every version, once the orders are saved; 1 day if the list is never saved **[C]** (D-154). The monthly exports leave them out |
 | Bills, their lines, payments and print records | as billing records, below; the CA confirms the period (D-141) |
-| Menu files for the AI menu reader; screenshots of change requests | life of account, like photo originals **[C]** |
+| Menu files for the AI menu reader, the pictures of their pages (`media/menu-pages/`), the reader's answers (`ai_runs`) and the checked rows and texts of an import; screenshots of change requests | life of account, like photo originals **[C]** |
 | Quarantine uploads | 1 day |
 | Rejected uploads | deleted immediately (metadata 30 days) |
 | Originals and edited masters | life of account; preserved while paused and during the D-04 recovery period; afterwards per the retention and legal policy (D-04, D-22, D-31) |
