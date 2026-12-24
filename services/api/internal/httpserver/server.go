@@ -27,6 +27,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/media"
 	"github.com/chaosnicky/menuly/services/api/internal/menuimport"
 	"github.com/chaosnicky/menuly/services/api/internal/notify"
+	"github.com/chaosnicky/menuly/services/api/internal/photos"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
@@ -168,6 +169,8 @@ func APIRoutes(d Deps) (Routes, error) {
 		menuImports.Service.Queue = uploads.Service.Queue // the same insert-only client
 	}
 	photoUploadRoutes(routes.App, uploads)
+	pictures := &photos.Handlers{Service: &photos.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier}}
+	photoRoutes(routes.App, pictures)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
@@ -175,6 +178,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	adminRestaurantRoutes(routes.Admin, restaurants)
 	adminCatalogRoutes(routes.Admin, menu)
 	adminUploadRoutes(routes.Admin, uploads)
+	adminPhotoRoutes(routes.Admin, pictures)
 	adminMenuImportRoutes(routes.Admin, menuImports)
 	adminContentRoutes(routes.Admin, revisions)
 	reviewQueueRoutes(routes.Admin, revisions)
@@ -277,6 +281,27 @@ func uploadRoutes(rs *authz.Routes, base string, rule authz.Rule, h *media.Handl
 func photoUploadRoutes(rs *authz.Routes, h *media.Handlers) {
 	uploadRoutes(rs, "/api/restaurants/{rid}/photos/uploads",
 		authz.Rule{Access: authz.Restaurant, Capability: authz.PhotosSuppliedUpload}, h.For(media.PurposeDishPhoto))
+}
+
+// photoRoutes declares the Photos page's Save and the private picture links of
+// the restaurant dashboard. Saving needs photos.approve here and, in the
+// handler, every photo capability (photos.MayAdd); whoever edits the menu may
+// look (D-184).
+func photoRoutes(rs *authz.Routes, h *photos.Handlers) {
+	rule := func(c authz.Capability) authz.Rule { return authz.Rule{Access: authz.Restaurant, Capability: c} }
+	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/photos", rule(authz.PhotosApprove), http.HandlerFunc(h.Save))
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/photo-versions/{pid}/image", rule(authz.ContentDraftEdit),
+		http.HandlerFunc(h.Image))
+}
+
+// adminPhotoRoutes declares the same for the Menuly team.
+func adminPhotoRoutes(rs *authz.Routes, h *photos.Handlers) {
+	rule := func(c authz.Capability) authz.Rule {
+		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
+	}
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/photos", rule(authz.RestaurantsPhotosUpload), http.HandlerFunc(h.Save))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/photo-versions/{pid}/image", rule(authz.RestaurantsAccessAll),
+		http.HandlerFunc(h.Image))
 }
 
 // adminUploadRoutes declares the upload endpoints of the admin dashboard, one

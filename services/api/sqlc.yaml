@@ -128,3 +128,17 @@ sql:
           - db_type: uuid
             nullable: true
             go_type: github.com/google/uuid.NullUUID
+  - engine: postgresql
+    schema: migrations
+    queries: internal/photos/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/photos/store
+        sql_package: pgx/v5
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type: github.com/google/uuid.NullUUID

@@ -13,6 +13,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
+	"github.com/chaosnicky/menuly/services/api/internal/photos"
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 )
 
@@ -70,6 +71,15 @@ type itemJSON struct {
 	Name               *string          `json:"name"`
 	Draft              *draftJSON       `json:"draft"`
 	Approved           *approvedJSON    `json:"approved"`
+	Photo              *photoJSON       `json:"photo"`
+}
+
+// photoJSON is the photo a dish shows: never its source (D-119) and no link;
+// the picture is read at …/photo-versions/{id}/image.
+type photoJSON struct {
+	ID      uuid.UUID `json:"id"`
+	State   string    `json:"state"`
+	Comment *string   `json:"comment"`
 }
 
 // draftJSON is an open revision of an item: the revision's ID, number, version
@@ -118,6 +128,9 @@ func toItemJSON(i MenuItem) itemJSON {
 		d := toDraftJSON(*i.Draft)
 		out.Draft = &d
 	}
+	if i.Photo != nil {
+		out.Photo = &photoJSON{ID: i.Photo.ID, State: i.Photo.State, Comment: i.Photo.Comment}
+	}
 	return out
 }
 
@@ -150,8 +163,11 @@ func (h *Handlers) Menu(w http.ResponseWriter, r *http.Request) {
 	}
 	// The open drafts go to people who edit drafts: content.draft.edit in a restaurant,
 	// restaurants.draft.edit in the team. Staff and Support get the live fields only.
+	// Photos go to whoever may open the picture: content.draft.edit, or in the
+	// team restaurants.access_all.
 	p, _ := authz.PrincipalFrom(r.Context())
-	m, err := h.Service.Menu(r.Context(), rid, a, p.Has(authz.ContentDraftEdit) || p.Has(authz.RestaurantsDraftEdit))
+	m, err := h.Service.Menu(r.Context(), rid, a, p.Has(authz.ContentDraftEdit) || p.Has(authz.RestaurantsDraftEdit),
+		p.Has(authz.ContentDraftEdit) || p.Has(authz.RestaurantsAccessAll))
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -349,11 +365,16 @@ func (h *Handlers) CreateItem(w http.ResponseWriter, r *http.Request) {
 			LabelCustom *string `json:"label_custom"`
 			AmountPaise int64   `json:"amount_paise"`
 		} `json:"prices"`
-		Content          *contentRequest `json:"content"`
-		DietaryConfirmed bool            `json:"dietary_confirmed"`
+		Content          *contentRequest   `json:"content"`
+		DietaryConfirmed bool              `json:"dietary_confirmed"`
+		Photo            *photos.DishPhoto `json:"photo"`
 	}
-	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.CategoryID == nil || in.PriceMode == nil || in.Content == nil {
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.CategoryID == nil || in.PriceMode == nil || in.Content == nil || !in.Photo.Says() {
 		httpx.BadRequest(w, r)
+		return
+	}
+	photo, ok := dishPhoto(w, r, p, in.Photo)
+	if !ok {
 		return
 	}
 	prices := make([]PriceEntry, 0, len(in.Prices))
@@ -361,12 +382,25 @@ func (h *Handlers) CreateItem(w http.ResponseWriter, r *http.Request) {
 		prices = append(prices, PriceEntry{LabelCode: str(p.LabelCode), LabelCustom: str(p.LabelCustom), AmountPaise: p.AmountPaise})
 	}
 	item, err := h.Service.CreateItem(r.Context(), rid, a, ItemInput{CategoryID: *in.CategoryID, PriceMode: *in.PriceMode, Prices: prices,
-		Content: in.Content.content(), Confirmation: confirmation(p, a, in.DietaryConfirmed)})
+		Content: in.Content.content(), Confirmation: confirmation(p, a, in.DietaryConfirmed), Photo: photo})
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusCreated, toItemJSON(item))
+}
+
+// dishPhoto is the photo of a dish's Save, nil without one. Sending one needs
+// every photo capability (photos.MayAdd), beside those of the text.
+func dishPhoto(w http.ResponseWriter, r *http.Request, p authz.Principal, in *photos.DishPhoto) (*DishPhoto, bool) {
+	if in == nil {
+		return nil, true
+	}
+	if !photos.MayAdd(p) {
+		httpx.WriteStatus(w, r, http.StatusForbidden, "forbidden_capability")
+		return nil, false
+	}
+	return &DishPhoto{Terms: in.Content(), Change: in.Change()}, true
 }
 
 // confirmation is what the request says about the diet details.
@@ -397,14 +431,19 @@ func (h *Handlers) SaveDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		DraftID          *uuid.UUID      `json:"draft_id"`
-		Version          *int32          `json:"version"`
-		ApprovedID       *uuid.UUID      `json:"approved_id"`
-		Content          *contentRequest `json:"content"`
-		DietaryConfirmed bool            `json:"dietary_confirmed"`
+		DraftID          *uuid.UUID        `json:"draft_id"`
+		Version          *int32            `json:"version"`
+		ApprovedID       *uuid.UUID        `json:"approved_id"`
+		Content          *contentRequest   `json:"content"`
+		DietaryConfirmed bool              `json:"dietary_confirmed"`
+		Photo            *photos.DishPhoto `json:"photo"`
 	}
-	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Content == nil || (in.DraftID != nil && in.Version == nil) {
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Content == nil || (in.DraftID != nil && in.Version == nil) || !in.Photo.Says() {
 		httpx.BadRequest(w, r)
+		return
+	}
+	photo, ok := dishPhoto(w, r, p, in.Photo)
+	if !ok {
 		return
 	}
 	var version int32
@@ -412,7 +451,7 @@ func (h *Handlers) SaveDraft(w http.ResponseWriter, r *http.Request) {
 		version = *in.Version
 	}
 	d, err := h.Service.SaveItem(r.Context(), rid, iid, a, DraftInput{DraftID: in.DraftID, Version: version, ApprovedID: in.ApprovedID, Content: in.Content.content(),
-		Confirmation: confirmation(p, a, in.DietaryConfirmed)})
+		Confirmation: confirmation(p, a, in.DietaryConfirmed), Photo: photo})
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return

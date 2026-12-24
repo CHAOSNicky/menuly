@@ -148,6 +148,13 @@ func gatedRoutes(menu uuid.UUID) map[string]gatedRoute {
 		"POST " + rid + "/items": {"structure", http.StatusCreated, func(e *env) (string, any) {
 			return at("/items"), newItem(e.category(menu), plainDosa())
 		}},
+		"POST " + rid + "/photos": {"photo", http.StatusNoContent, func(e *env) (string, any) {
+			_, iid := e.dish(menu)
+			return at("/photos"), map[string]any{"source": "restaurant_original", "confirmed": true,
+				"checklist": map[string]bool{"actual_dish": true, "no_added_or_removed_ingredients": true,
+					"no_portion_change": true, "no_material_change": true},
+				"photos": []any{map[string]any{"item_id": iid, "asset_id": e.photo()}}}
+		}},
 		"PATCH " + rid + "/items/{iid}": {"structure", http.StatusOK, func(e *env) (string, any) {
 			_, iid := e.dish(menu)
 			return at("/items/{}", iid), map[string]any{"category_id": e.category(menu), "version": 1}
@@ -195,6 +202,16 @@ func gatedRoutes(menu uuid.UUID) map[string]gatedRoute {
 				map[string]any{"unavailable_default": "show_as_unavailable", "version": e.restaurantVersion(restA)}
 		}},
 	}
+}
+
+// photo adds a checked dish photo of restA.
+func (e *env) photo() uuid.UUID {
+	e.t.Helper()
+	id := uuid.New()
+	e.exec(`INSERT INTO media_assets (id, restaurant_id, purpose, bucket, storage_key, sha256, validation_state, uploaded_by)
+		VALUES ($1, $2, 'dish_photo', 'menuly-test', $3, $4, 'valid', $5)`,
+		id, restA, "media/originals/"+id.String(), make([]byte, 32), e.user("internal"))
+	return id
 }
 
 func (e *env) pickKannada() {
@@ -293,6 +310,7 @@ func (e *env) menuState() string {
   (SELECT string_agg(to_jsonb(t)::text, ',' ORDER BY t.id) FROM menu_item_revisions t WHERE restaurant_id = $1),
   (SELECT to_jsonb(t)::text FROM restaurants t WHERE id = $1),
   (SELECT string_agg(to_jsonb(t)::text, ',' ORDER BY t.id) FROM translations t WHERE restaurant_id = $1),
+  (SELECT string_agg(to_jsonb(t)::text, ',' ORDER BY t.id) FROM photo_versions t WHERE restaurant_id = $1),
   (SELECT count(*)::text FROM team_changes WHERE restaurant_id = $1))`, restA).Scan(&out)
 	if err != nil {
 		e.t.Fatal(err)

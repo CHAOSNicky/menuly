@@ -51,6 +51,12 @@ tags:
       printed menu, `…/photos/uploads` for dish photos and
       `…/change-requests/uploads` for the screenshot of a restaurant's request.
       A path reads only the uploads of its own purpose.
+  - name: photos
+    description: |
+      The photos of dishes (D-99, D-183, D-184): one Save of many, the private
+      picture links, and the `photo` of a dish's one Save (tag catalog). No
+      answer tells a photo's source (D-119), and none holds a link but the
+      redirect of a picture path.
   - name: menu-import
     description: |
       The reading of a printed menu (D-137): its uploaded pages are read one by
@@ -2456,6 +2462,194 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/photos:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postPhotos
+      summary: Save the photos of many dishes
+      description: |
+        Saves the photos of 1 to 60 dishes, all or none. Every photo names its dish, the file (a checked upload of
+        purpose `dish_photo`) and, in `replaces`, the photo the dish showed (null or absent for none); a photo is removed
+        only in the dish's own Save. The photos are approved at once
+        (`confirmed_via` `in_app`): `confirmed` says that they show the real dishes, unchanged, and may be used;
+        `source` and `checklist` are not sent.
+        Needs `photos.supplied.upload`, `photos.approve` and `photos.rights.confirm` (Owner, Manager).
+        A 422 names `photos` (`required`, `too_many`), `photos[i].item_id` (`duplicate`, `item_unknown`),
+        `photos[i].asset_id` (`required`, `not_ready`), `source`, `confirmed` and `checklist`. 409 `photo_changed` names
+        `photos[i].replaces`; 409 `photo_original_exists` names `photos[i].item_id` (an AI image is only for a dish
+        without an original photo).
+      tags: [photos]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoSaveRequest"
+      responses:
+        "204":
+          description: Saved.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/photos:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminPhotos
+      summary: Save the photos of many dishes
+      description: |
+        Saves the photos of 1 to 60 dishes, all or none. Every photo names its dish, the file (a checked upload of
+        purpose `dish_photo`) and, in `replaces`, the photo the dish showed (null or absent for none); a photo is removed
+        only in the dish's own Save. The team sends the `source` and, in
+        `checklist`, every point of it. During onboarding the photos wait for the restaurant's approval. After it they are
+        approved on the restaurant's recorded request (`X-Menuly-Change-Request`), the Owner is told, and `confirmed` says
+        for photos of the restaurant that it confirmed its rights.
+        Needs `restaurants.photos.upload` and `restaurants.photos.rights_record`.
+        A 422 names `photos` (`required`, `too_many`), `photos[i].item_id` (`duplicate`, `item_unknown`),
+        `photos[i].asset_id` (`required`, `not_ready`), `source`, `confirmed` and `checklist`. 409 `photo_changed` names
+        `photos[i].replaces`; 409 `photo_original_exists` names `photos[i].item_id` (an AI image is only for a dish
+        without an original photo).
+      tags: [photos]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoSaveRequest"
+      responses:
+        "204":
+          description: Saved.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/photo-versions/{pid}/image:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/PhotoVersionID"
+    get:
+      operationId: getPhotoImage
+      summary: Open the picture of a dish photo
+      description: |
+        Redirects to a link to a small WebP picture that works for 15 minutes: the narrowest of at least `w` pixels,
+        else the widest. It shows the edited file, else the received one. The redirect may be reused for 10 minutes; a
+        page left open asks this path again. 404 for a photo of another restaurant. Needs `content.draft.edit`.
+      tags: [photos]
+      security:
+        - appSession: []
+      parameters:
+        - name: w
+          in: query
+          required: true
+          description: The width wanted, in pixels; else 422 `w`.
+          schema:
+            type: integer
+            enum: [320, 640, 1280]
+      responses:
+        "302":
+          description: The signed link.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+                format: uri
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum: ["private, max-age=600"]
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        default:
+          description: Any other failure, as a problem.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /api/admin/restaurants/{rid}/photo-versions/{pid}/image:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/PhotoVersionID"
+    get:
+      operationId: getAdminPhotoImage
+      summary: Open the picture of a dish photo
+      description: |
+        Redirects to a link to a small WebP picture that works for 15 minutes: the narrowest of at least `w` pixels,
+        else the widest. It shows the edited file, else the received one. The redirect may be reused for 10 minutes; a
+        page left open asks this path again. 404 for a photo of another restaurant. Needs `restaurants.access_all`.
+      tags: [photos]
+      security:
+        - adminSession: []
+      parameters:
+        - name: w
+          in: query
+          required: true
+          description: The width wanted, in pixels; else 422 `w`.
+          schema:
+            type: integer
+            enum: [320, 640, 1280]
+      responses:
+        "302":
+          description: The signed link.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+                format: uri
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum: ["private, max-age=600"]
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        default:
+          description: Any other failure, as a problem.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /api/restaurants/{rid}/photos/uploads:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -3450,7 +3644,7 @@ paths:
       description: |
         Adds an item at the end of a category with its price entries and its first version, in one step. Structure and
         prices need no approval (D-44); the content is saved as the one Save of the revisions route and is approved at
-        once, with `dietary_confirmed` as there.
+        once, with `dietary_confirmed` and `photo` as there.
         Needs `catalog.item.create`, `content.draft.edit` and `content.approve` (Owner, Manager).
       tags: [catalog]
       security:
@@ -3478,6 +3672,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/CatalogConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
   /api/restaurants/{rid}/items/{iid}:
@@ -3605,7 +3801,8 @@ paths:
         `version_conflict` and nothing is written. A version that waits for
         approval, or has changes requested, is replaced: it is discarded, its pending targets of sent review requests are
         set aside (decision `replaced`), and the saved content is approved. Content that is already the approved one
-        writes no new version. Content that sets or changes `jain_friendly` or `vegan` also needs
+        writes no new version. A `photo` is saved with the content, both or neither, and approved at once.
+        Content that sets or changes `jain_friendly` or `vegan` also needs
         `content.dietary_attributes.set` (403 `forbidden_capability`).
         `dietary_confirmed` says that the diet and allergen details are right. Without it they are confirmed only when
         each one was set in this save or was confirmed before; unconfirmed details are never shown to the public (D-117).
@@ -3717,7 +3914,7 @@ paths:
       description: |
         Adds an item at the end of a category with its price entries and its first version, in one step. Structure and
         prices need no approval (D-44). The content is saved as the one Save of the revisions route: a draft during
-        onboarding, approved on the restaurant's request after it.
+        onboarding, approved on the restaurant's request after it; so is its `photo`.
         Needs `restaurants.draft.edit`.
       tags: [catalog]
       security:
@@ -3878,6 +4075,9 @@ paths:
         `draft_id` and `version`; with none it carries `approved_id`, the approved version it was opened on (null for
         none); anything else is 409 `version_conflict`. A version that
         waits for approval and is in a sent review request is 409 `revision_locked`; in no sent request it is replaced.
+        A `photo` is saved with the content, both or neither: it waits for the onboarding approval, and after onboarding
+        it is approved on the same request. With unchanged content a `photo` leaves a version that waits or was sent
+        back as it is.
         The team never confirms diet details: `dietary_confirmed` true is 422 `confirmation_not_allowed`. A confirmation
         is kept only when nothing but the offers changed (D-117).
         A 422 names the fields of the content and of the offers, in the order the client sent them:
@@ -5494,6 +5694,14 @@ components:
       description: The session's `csrf_token`; the exact `Origin` is also required.
       schema:
         type: string
+    PhotoVersionID:
+      name: pid
+      in: path
+      required: true
+      description: The photo version ID, the `photo.id` of a dish.
+      schema:
+        type: string
+        format: uuid
     ChangeRequest:
       name: X-Menuly-Change-Request
       in: header
@@ -5704,6 +5912,9 @@ components:
         onboarding, the change needs the restaurant's recorded request;
         `change_request_invalid`: the named request is not the caller's own for
         this restaurant from the last 24 hours, or the header is not an ID.
+        Where photos are saved: `photo_changed`: the dish shows another photo
+        than `replaces` names; `photo_original_exists`: the dish has an original
+        photo, so it takes no AI image. Both name the field in `errors`.
       content:
         application/problem+json:
           schema:
@@ -5711,7 +5922,7 @@ components:
               - $ref: "#/components/schemas/Problem"
               - properties:
                   code:
-                    enum: [version_conflict, order_stale, category_not_empty, revision_locked, revision_state, content_changed, own_edit, not_own_edit, in_open_review, onboarding_approval_open, change_request_required, change_request_invalid]
+                    enum: [version_conflict, order_stale, category_not_empty, revision_locked, revision_state, content_changed, own_edit, not_own_edit, in_open_review, onboarding_approval_open, change_request_required, change_request_invalid, photo_changed, photo_original_exists]
     RevisionConflict:
       description: |
         `version_conflict`: the draft changed since it was read; `revision_state`:
@@ -7044,7 +7255,7 @@ components:
     MenuItem:
       type: object
       additionalProperties: false
-      required: [id, category_id, price_mode, prices, availability, unavailable_display, visibility, version, name, draft, approved]
+      required: [id, category_id, price_mode, prices, availability, unavailable_display, visibility, version, name, draft, approved, photo]
       properties:
         id:
           type: string
@@ -7084,6 +7295,30 @@ components:
             - $ref: "#/components/schemas/ApprovedRevision"
             - type: "null"
           description: The item's approved revision, or `null` without one or for a role that does not edit drafts.
+        photo:
+          anyOf:
+            - $ref: "#/components/schemas/MenuPhoto"
+            - type: "null"
+          description: The photo the dish shows, or `null` without one or for a role that may not open pictures (Staff).
+    MenuPhoto:
+      type: object
+      description: |
+        The photo a dish shows: its open version, else its approved one. No source and no link; the picture is at
+        `…/photo-versions/{id}/image`.
+      additionalProperties: false
+      required: [id, state, comment]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The photo version; a Save names it in `replaces`.
+        state:
+          type: string
+          enum: [waiting, changes_requested, approved]
+          description: It waits for the restaurant's approval; it was sent back; or it is approved.
+        comment:
+          type: [string, "null"]
+          description: What was asked when it was sent back.
     MenuCategory:
       type: object
       additionalProperties: false
@@ -8010,6 +8245,10 @@ components:
           $ref: "#/components/schemas/ItemContentRequest"
         dietary_confirmed:
           type: boolean
+        photo:
+          anyOf:
+            - $ref: "#/components/schemas/DishPhotoRequest"
+            - type: "null"
     ItemMoveRequest:
       type: object
       additionalProperties: false
@@ -8039,6 +8278,86 @@ components:
         dietary_confirmed:
           type: boolean
           description: The restaurant says the diet and allergen details are right; never from the team.
+        photo:
+          anyOf:
+            - $ref: "#/components/schemas/DishPhotoRequest"
+            - type: "null"
+          description: The dish's photo, saved with the content; absent or null leaves it as it is.
+    DishPhotoRequest:
+      type: object
+      description: |
+        The photo of a dish's one Save: a new photo, or with `asset_id` null its removal. Sending it needs the photo
+        capabilities beside those of the content: `photos.supplied.upload`, `photos.approve` and `photos.rights.confirm`
+        for a restaurant, `restaurants.photos.upload` and `restaurants.photos.rights_record` for the team. A 422 names
+        `photo.asset_id` (`not_ready`), `photo.original_asset_id` (`not_ready`, `not_allowed`, `duplicate`: the same
+        file as `asset_id`), `photo.source`, `photo.confirmed` and `photo.checklist`; 409 `photo_changed` names
+        `photo.replaces`, and 409 `photo_original_exists` names `photo.item_id`.
+      additionalProperties: false
+      required: [asset_id]
+      properties:
+        replaces:
+          type: [string, "null"]
+          format: uuid
+          description: The photo the dish showed when the form was opened; null or absent for none.
+        asset_id:
+          type: [string, "null"]
+          format: uuid
+          description: A checked upload of purpose `dish_photo`; null removes the photo.
+        original_asset_id:
+          type: [string, "null"]
+          format: uuid
+          description: Only the team, when it edited the photo; the photo as the restaurant sent it (D-66).
+        source:
+          $ref: "#/components/schemas/PhotoSource"
+        confirmed:
+          $ref: "#/components/schemas/PhotoConfirmed"
+        checklist:
+          $ref: "#/components/schemas/PhotoChecklist"
+    PhotoSaveRequest:
+      type: object
+      additionalProperties: false
+      required: [photos]
+      properties:
+        photos:
+          type: array
+          description: 1 to 60 photos, one per dish; else 422 `photos`.
+          items:
+            type: object
+            additionalProperties: false
+            required: [item_id, asset_id]
+            properties:
+              item_id:
+                type: string
+                format: uuid
+              replaces:
+                type: [string, "null"]
+                format: uuid
+              asset_id:
+                type: string
+                format: uuid
+        source:
+          $ref: "#/components/schemas/PhotoSource"
+        confirmed:
+          $ref: "#/components/schemas/PhotoConfirmed"
+        checklist:
+          $ref: "#/components/schemas/PhotoChecklist"
+    PhotoSource:
+      type: string
+      enum: [restaurant_original, ai_generated]
+      description: Only the team says it, for a new photo (D-99); a restaurant's photo is always its own original.
+    PhotoConfirmed:
+      type: boolean
+      description: |
+        The restaurant's tick that the photos show its real dishes, unchanged, and may be used. From the team after
+        onboarding, that the restaurant confirmed its rights to its photos (D-183).
+    PhotoChecklist:
+      type: object
+      description: |
+        Only the team: every point of the source, each true. An original: `actual_dish`,
+        `no_added_or_removed_ingredients`, `no_portion_change`, `no_material_change`. An AI image:
+        `matches_description`, `no_absent_ingredients`, `resembles_actual_dish`.
+      additionalProperties:
+        type: boolean
 
     PriceUpdateEntry:
       type: object

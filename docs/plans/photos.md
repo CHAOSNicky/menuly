@@ -3,10 +3,10 @@
 ## Now
 
 - **Done:** the founder's five questions are answered and recorded (D-182 to D-184); this plan is written, checked by the spec review and approved by the founder on 2026-12-25, with the two texts of design notes 6 and 14.
-- **In progress:** Build round A is built: Task 1 (small pictures of a dish photo), Task 2 (upload paths for dish photos and screenshots) and Task 3 (screenshot of a change request). Of round B, Task 4 (photo versions) is built.
+- **In progress:** Build round A is built: Task 1 (small pictures of a dish photo), Task 2 (upload paths for dish photos and screenshots) and Task 3 (screenshot of a change request). Of round B, Task 4 (photo versions) and Task 5 (saving and reading photos) are built.
 - **Questions for the founder:** none.
 - **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email; on the restaurant routes of the admin dashboard a Photographer gets 404, not 403 (the access model hides restaurants from that role, doc 04 §6.1, D-41a).
-- **Next action:** Build round B, Task 5 (saving and reading photos).
+- **Next action:** Build round B, Task 6 (photos in the onboarding approval).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development. Every build task goes to an implementer subagent on Sonnet 5.6 at the effort of its **Model** line, never Haiku. Steps use checkbox (`- [ ]`) syntax.
 
@@ -197,8 +197,8 @@ Migration 00028: `photo_versions (id, restaurant_id, item_id, version_no, source
 - `GET …/photo-versions/{pid}/image?w=320|640|1280` (design note 10): `content.draft.edit` or, for the team, `restaurants.access_all`.
 - The routes `…/photos` need `photos.approve` and `restaurants.photos.upload`; `photos.MayAdd(p authz.Principal) bool` checks every capability of design note 13, also for `photo` inside a dish's Save.
 
-- [ ] Tests first: `TestSaveManyPhotos`; `TestSaveTooManyPhotos` (61: 422); `TestDishSaveWithPhoto` (both saved; a stale text version saves neither; a stale photo saves neither); `TestDishSaveWithPhotoOnly` (unchanged text writes no new text version); `TestCreateDishWithPhoto`; `TestDishSaveWithoutPhotoLeavesIt`; `TestPhotoPermissions` (Staff and Support 403, Photographer 404, on `…/photos` and on a dish Save with `photo`); `TestMenuShowsPhotoState`; `TestStaffMenuHasNoPhoto`; `TestMenuNeverTellsTheSource`; `TestImageRedirect` (302, signed link of 15 minutes, `private, max-age=600`; another restaurant, unknown ID 404; `w=999` 422; signed out 401); `TestImageStillWorksLater` (the clock moved by one hour gives a new link); `TestNoLinkInLogs`.
-- [ ] Build; quick checks, contract tests included.
+- [x] Tests first: `TestSaveManyPhotos`; `TestSaveTooManyPhotos` (61: 422); `TestDishSaveWithPhoto` (both saved; a stale text version saves neither; a stale photo saves neither); `TestDishSaveWithPhotoOnly` (unchanged text writes no new text version); `TestCreateDishWithPhoto`; `TestDishSaveWithoutPhotoLeavesIt`; `TestPhotoPermissions` (Staff and Support 403, Photographer 404, on `…/photos` and on a dish Save with `photo`); `TestMenuShowsPhotoState`; `TestStaffMenuHasNoPhoto`; `TestMenuNeverTellsTheSource`; `TestImageRedirect` (302, signed link of 15 minutes, `private, max-age=600`; another restaurant, unknown ID 404; `w=999` 422; signed out 401); `TestImageStillWorksLater` (the clock moved by one hour gives a new link); `TestNoLinkInLogs`.
+- [x] Build; quick checks, contract tests included.
 
 ### Task 6: Photos in the onboarding approval
 
@@ -294,3 +294,11 @@ Dosas
 - Migration 00028's Down drops the versions and keeps the review targets and approvals of photos.
 - A throwaway database: `make migrate`, `make rlscheck` passed; with a version, a waiting target and an approval stored, down to 27 and up again, then a new photo saved.
 - `make go-lint`, `make sqlc-check`, `make secrets-scan`, `pnpm openapi:lint`, `api-client:check`, `typecheck`, `test`, `lint`, `knip`, `format:check`: passed. `make check`, `make go-vuln` (no dependency change), build and the journeys: not run (end of the build).
+
+### Task 5
+
+- Four review remarks on Task 4, with tests (`TestTeamPhotoNeedsTheRecordedRequest` and `TestEditedPhotoIsAnotherFile` failed first; `TestTwoSavesOfTwoDishesAtOnce` passed at once): a photo of the team after onboarding is refused without a recorded request, also behind a hide's gate; one file sent as both received and edited is 422 `original_asset_id` `duplicate`; the comment of migration 00028.
+- Tests first, in `internal/photos`: the 13 tests failed (the paths were not in the contract; a dish Save with `photo` answered 400). With the change: `go test -race -tags nodynamic ./...` in `services/api`, with database and object storage, passed for every package but `catalog`, whose gate walk asked for the new admin route; it is listed as gated, its state fingerprint includes photos, and `catalog` and `photos` passed. With the email notifier or the team's "text left alone" rule taken out, `TestSaveManyPhotos` and `TestDishSaveWithPhotoOnly` fail.
+- Choices within the design: `POST …/photos` takes no removal (422 `photos[i].asset_id` `required`); in a dish's Save `asset_id` null removes and an absent `asset_id` is 400, so that a photo is never removed by omission. With a photo and unchanged content the team's Save leaves a version that waits or was sent back as it is, with its comment; a restaurant's Save approves it, as a Save without a photo does. The photo's field errors are `photo.<field>`, `photo.item_id` for an AI image over an original. The picture of a replaced or removed version of the restaurant stays readable to those who may open pictures.
+- The menu read makes one more query (8 for the 300-dish menu, counted in `TestMenuReadQueryCount`).
+- `make go-lint`, `make sqlc-check`, `pnpm check`: passed. `make check`, `make go-vuln` (no dependency change) and the journeys: not run (end of the build).
