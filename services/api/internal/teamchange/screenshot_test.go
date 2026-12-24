@@ -85,6 +85,12 @@ func TestRequestNeedsNoteOrScreenshot(t *testing.T) {
 			t.Errorf("%s: errors %v, want note required", name, errs)
 		}
 	}
+	// A screenshot does not excuse a note that is too long.
+	rec := e.send(admin, http.MethodPost, requestsPath(restA),
+		requestBody(map[string]any{"note": strings.Repeat("a", 2001), "screenshot_asset_id": shot}))
+	if errs := fieldErrors(t, rec.Body.Bytes()); rec.Code != http.StatusUnprocessableEntity || len(errs) != 1 || errs["note"] != "invalid" {
+		t.Errorf("an over-long note with a screenshot: %d %s", rec.Code, rec.Body.String())
+	}
 	if n := e.count(`SELECT count(*) FROM change_requests`); n != 0 {
 		t.Fatalf("%d rows written by refused requests", n)
 	}
@@ -111,7 +117,7 @@ AND (note IS NULL) = ($2 = '') AND screenshot_asset_id IS NOT DISTINCT FROM $3`,
 		}
 	}
 	// The list of one's own requests says the same.
-	rec := e.send(admin, http.MethodGet, requestsPath(restA)+"/current", nil)
+	rec = e.send(admin, http.MethodGet, requestsPath(restA)+"/current", nil)
 	var list struct {
 		Requests []requestJSON `json:"change_requests"`
 	}
