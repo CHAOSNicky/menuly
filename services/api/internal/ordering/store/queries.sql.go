@@ -12,6 +12,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const answerCall = `-- name: AnswerCall :execrows
+UPDATE waiter_calls SET answered_at = $1, answered_by = $2
+WHERE restaurant_id = $3 AND id = $4 AND answered_at IS NULL
+`
+
+type AnswerCallParams struct {
+	AnsweredAt   pgtype.Timestamptz
+	AnsweredBy   uuid.NullUUID
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) AnswerCall(ctx context.Context, arg AnswerCallParams) (int64, error) {
+	result, err := q.db.Exec(ctx, answerCall,
+		arg.AnsweredAt,
+		arg.AnsweredBy,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const answerStaffCalls = `-- name: AnswerStaffCalls :many
 UPDATE visit_devices SET staff_answered_at = $1
 WHERE restaurant_id = $2 AND table_id = $3 AND state IN ('waiting_for_pin', 'asking_main_phone')
@@ -92,6 +117,48 @@ func (q *Queries) BumpFeed(ctx context.Context, restaurantID uuid.UUID) (int64, 
 	var change_no int64
 	err := row.Scan(&change_no)
 	return change_no, err
+}
+
+const callTable = `-- name: CallTable :one
+SELECT v.table_id FROM waiter_calls c JOIN table_visits v ON v.restaurant_id = c.restaurant_id AND v.id = c.visit_id
+WHERE c.restaurant_id = $1 AND c.id = $2
+`
+
+type CallTableParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) CallTable(ctx context.Context, arg CallTableParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, callTable, arg.RestaurantID, arg.ID)
+	var table_id uuid.UUID
+	err := row.Scan(&table_id)
+	return table_id, err
+}
+
+const cancelLine = `-- name: CancelLine :exec
+UPDATE order_lines SET state = 'cancelled', cancelled_by_kind = 'staff', cancelled_by = $1,
+  cancel_reason = $2, cancel_note = $3
+WHERE restaurant_id = $4 AND id = $5
+`
+
+type CancelLineParams struct {
+	CancelledBy  uuid.NullUUID
+	CancelReason pgtype.Text
+	CancelNote   pgtype.Text
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) CancelLine(ctx context.Context, arg CancelLineParams) error {
+	_, err := q.db.Exec(ctx, cancelLine,
+		arg.CancelledBy,
+		arg.CancelReason,
+		arg.CancelNote,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
 }
 
 const cancelWaitingLines = `-- name: CancelWaitingLines :many
@@ -212,6 +279,53 @@ func (q *Queries) ConnectPhoneByYes(ctx context.Context, arg ConnectPhoneByYesPa
 	return err
 }
 
+const copyLine = `-- name: CopyLine :exec
+INSERT INTO order_lines (id, restaurant_id, order_id, position, item_id, price_entry_id, item_name_en, price_label, names,
+  unit_paise, quantity, takeaway, request_note, state)
+SELECT $1::uuid, l.restaurant_id, l.order_id, $2::int, l.item_id, l.price_entry_id, l.item_name_en, l.price_label, l.names,
+  l.unit_paise, $3::int, $4::boolean, l.request_note, l.state
+FROM order_lines l WHERE l.restaurant_id = $5 AND l.id = $6
+`
+
+type CopyLineParams struct {
+	NewID        uuid.UUID
+	Position     int32
+	Quantity     int32
+	Takeaway     bool
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+// The portions of a line that are to pack, as a line of their own.
+func (q *Queries) CopyLine(ctx context.Context, arg CopyLineParams) error {
+	_, err := q.db.Exec(ctx, copyLine,
+		arg.NewID,
+		arg.Position,
+		arg.Quantity,
+		arg.Takeaway,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
+const copyLineRequests = `-- name: CopyLineRequests :exec
+INSERT INTO order_line_requests (restaurant_id, line_id, code)
+SELECT r.restaurant_id, $1::uuid, r.code FROM order_line_requests r
+WHERE r.restaurant_id = $2 AND r.line_id = $3
+`
+
+type CopyLineRequestsParams struct {
+	NewID        uuid.UUID
+	RestaurantID uuid.UUID
+	LineID       uuid.UUID
+}
+
+func (q *Queries) CopyLineRequests(ctx context.Context, arg CopyLineRequestsParams) error {
+	_, err := q.db.Exec(ctx, copyLineRequests, arg.NewID, arg.RestaurantID, arg.LineID)
+	return err
+}
+
 const countPhoneOrdersSince = `-- name: CountPhoneOrdersSince :one
 SELECT count(*) FROM orders WHERE restaurant_id = $1 AND device_id = $2 AND placed_at > $3
 `
@@ -262,12 +376,79 @@ func (q *Queries) CurrentVisit(ctx context.Context, arg CurrentVisitParams) (Cur
 	return i, err
 }
 
+const deleteCalls = `-- name: DeleteCalls :execrows
+DELETE FROM waiter_calls c USING table_visits v
+WHERE v.restaurant_id = c.restaurant_id AND v.id = c.visit_id AND v.closed_at <= $1::timestamptz
+`
+
+func (q *Queries) DeleteCalls(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCalls, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteContacts = `-- name: DeleteContacts :execrows
+DELETE FROM order_contacts WHERE delete_after <= $1::timestamptz
+`
+
+// The worker (app_platform), across restaurants.
+func (q *Queries) DeleteContacts(ctx context.Context, now pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteContacts, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deletePhones = `-- name: DeletePhones :execrows
+DELETE FROM visit_devices d
+WHERE d.state NOT IN ('waiting_for_pin', 'asking_main_phone', 'connected')
+  AND coalesce((SELECT v.closed_at FROM table_visits v WHERE v.restaurant_id = d.restaurant_id AND v.id = d.visit_id),
+        d.created_at) <= $1::timestamptz
+`
+
+func (q *Queries) DeletePhones(ctx context.Context, cutoff pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, deletePhones, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const ensureFeed = `-- name: EnsureFeed :exec
 INSERT INTO order_feed (restaurant_id) VALUES ($1) ON CONFLICT (restaurant_id) DO NOTHING
 `
 
 func (q *Queries) EnsureFeed(ctx context.Context, restaurantID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, ensureFeed, restaurantID)
+	return err
+}
+
+const feedNumber = `-- name: FeedNumber :one
+SELECT change_no FROM order_feed WHERE restaurant_id = $1
+`
+
+func (q *Queries) FeedNumber(ctx context.Context, restaurantID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, feedNumber, restaurantID)
+	var change_no int64
+	err := row.Scan(&change_no)
+	return change_no, err
+}
+
+const forgetPhones = `-- name: ForgetPhones :exec
+UPDATE orders o SET device_id = NULL
+FROM visit_devices d
+LEFT JOIN table_visits v ON v.restaurant_id = d.restaurant_id AND v.id = d.visit_id
+WHERE o.restaurant_id = d.restaurant_id AND o.device_id = d.id
+  AND d.state NOT IN ('waiting_for_pin', 'asking_main_phone', 'connected')
+  AND coalesce(v.closed_at, d.created_at) <= $1::timestamptz
+`
+
+// Unlinks orders from the phones DeletePhones is about to delete.
+func (q *Queries) ForgetPhones(ctx context.Context, cutoff pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, forgetPhones, cutoff)
 	return err
 }
 
@@ -309,6 +490,27 @@ func (q *Queries) GetTable(ctx context.Context, arg GetTableParams) (GetTableRow
 	var i GetTableRow
 	err := row.Scan(&i.ID, &i.Label, &i.QrCode)
 	return i, err
+}
+
+const insertCall = `-- name: InsertCall :exec
+INSERT INTO waiter_calls (id, restaurant_id, visit_id, called_at) VALUES ($1, $2, $3, $4)
+`
+
+type InsertCallParams struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	VisitID      uuid.UUID
+	CalledAt     pgtype.Timestamptz
+}
+
+func (q *Queries) InsertCall(ctx context.Context, arg InsertCallParams) error {
+	_, err := q.db.Exec(ctx, insertCall,
+		arg.ID,
+		arg.RestaurantID,
+		arg.VisitID,
+		arg.CalledAt,
+	)
+	return err
 }
 
 const insertContact = `-- name: InsertContact :exec
@@ -514,6 +716,72 @@ func (q *Queries) InsertVisit(ctx context.Context, arg InsertVisitParams) error 
 	return err
 }
 
+const keepContactUntil = `-- name: KeepContactUntil :exec
+UPDATE order_contacts SET delete_after = greatest(delete_after, $1::timestamptz)
+WHERE restaurant_id = $2 AND order_id = $3
+`
+
+type KeepContactUntilParams struct {
+	DeleteAfter  pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	OrderID      uuid.UUID
+}
+
+// A takeaway customer's name is kept 30 days past the latest of the order,
+// its serving and its cancellation (D-132).
+func (q *Queries) KeepContactUntil(ctx context.Context, arg KeepContactUntilParams) error {
+	_, err := q.db.Exec(ctx, keepContactUntil, arg.DeleteAfter, arg.RestaurantID, arg.OrderID)
+	return err
+}
+
+const latestCall = `-- name: LatestCall :one
+SELECT id, called_at, answered_at FROM waiter_calls
+WHERE restaurant_id = $1 AND visit_id = $2
+ORDER BY called_at DESC, id DESC LIMIT 1
+`
+
+type LatestCallParams struct {
+	RestaurantID uuid.UUID
+	VisitID      uuid.UUID
+}
+
+type LatestCallRow struct {
+	ID         uuid.UUID
+	CalledAt   pgtype.Timestamptz
+	AnsweredAt pgtype.Timestamptz
+}
+
+func (q *Queries) LatestCall(ctx context.Context, arg LatestCallParams) (LatestCallRow, error) {
+	row := q.db.QueryRow(ctx, latestCall, arg.RestaurantID, arg.VisitID)
+	var i LatestCallRow
+	err := row.Scan(&i.ID, &i.CalledAt, &i.AnsweredAt)
+	return i, err
+}
+
+const lineForKitchen = `-- name: LineForKitchen :one
+SELECT l.restaurant_id, l.order_id, l.state, r.kind FROM order_lines l
+JOIN restaurants r ON r.id = l.restaurant_id WHERE l.id = $1 FOR NO KEY UPDATE OF l
+`
+
+type LineForKitchenRow struct {
+	RestaurantID uuid.UUID
+	OrderID      uuid.UUID
+	State        string
+	Kind         string
+}
+
+func (q *Queries) LineForKitchen(ctx context.Context, id uuid.UUID) (LineForKitchenRow, error) {
+	row := q.db.QueryRow(ctx, lineForKitchen, id)
+	var i LineForKitchenRow
+	err := row.Scan(
+		&i.RestaurantID,
+		&i.OrderID,
+		&i.State,
+		&i.Kind,
+	)
+	return i, err
+}
+
 const listTables = `-- name: ListTables :many
 SELECT id, label, qr_code FROM dining_tables
 WHERE restaurant_id = $1 AND removed_at IS NULL
@@ -536,6 +804,380 @@ func (q *Queries) ListTables(ctx context.Context, restaurantID uuid.UUID) ([]Lis
 	for rows.Next() {
 		var i ListTablesRow
 		if err := rows.Scan(&i.ID, &i.Label, &i.QrCode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveCalls = `-- name: LiveCalls :many
+SELECT c.id, v.table_id, t.label AS table_label, c.called_at, c.answered_at
+FROM waiter_calls c
+JOIN table_visits v ON v.restaurant_id = c.restaurant_id AND v.id = c.visit_id
+JOIN dining_tables t ON t.restaurant_id = v.restaurant_id AND t.id = v.table_id
+WHERE c.restaurant_id = $1
+  AND CASE WHEN $2::bigint = 0 THEN c.answered_at IS NULL ELSE c.change_no > $2::bigint END
+ORDER BY c.called_at, c.id
+`
+
+type LiveCallsParams struct {
+	RestaurantID uuid.UUID
+	Since        int64
+}
+
+type LiveCallsRow struct {
+	ID         uuid.UUID
+	TableID    uuid.UUID
+	TableLabel string
+	CalledAt   pgtype.Timestamptz
+	AnsweredAt pgtype.Timestamptz
+}
+
+// since = 0: the open calls; else those that changed.
+func (q *Queries) LiveCalls(ctx context.Context, arg LiveCallsParams) ([]LiveCallsRow, error) {
+	rows, err := q.db.Query(ctx, liveCalls, arg.RestaurantID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveCallsRow
+	for rows.Next() {
+		var i LiveCallsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TableID,
+			&i.TableLabel,
+			&i.CalledAt,
+			&i.AnsweredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveLines = `-- name: LiveLines :many
+SELECT id, order_id, names, quantity, unit_paise, takeaway, state, request_note, cancel_reason, cancel_note
+FROM order_lines WHERE restaurant_id = $1 AND order_id = ANY($2::uuid[])
+ORDER BY order_id, position, id
+`
+
+type LiveLinesParams struct {
+	RestaurantID uuid.UUID
+	OrderIds     []uuid.UUID
+}
+
+type LiveLinesRow struct {
+	ID           uuid.UUID
+	OrderID      uuid.UUID
+	Names        []byte
+	Quantity     int32
+	UnitPaise    int64
+	Takeaway     bool
+	State        string
+	RequestNote  pgtype.Text
+	CancelReason pgtype.Text
+	CancelNote   pgtype.Text
+}
+
+func (q *Queries) LiveLines(ctx context.Context, arg LiveLinesParams) ([]LiveLinesRow, error) {
+	rows, err := q.db.Query(ctx, liveLines, arg.RestaurantID, arg.OrderIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveLinesRow
+	for rows.Next() {
+		var i LiveLinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderID,
+			&i.Names,
+			&i.Quantity,
+			&i.UnitPaise,
+			&i.Takeaway,
+			&i.State,
+			&i.RequestNote,
+			&i.CancelReason,
+			&i.CancelNote,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveOrders = `-- name: LiveOrders :many
+SELECT o.id, o.source, o.table_id, t.label AS table_label, c.customer_name, o.device_id, o.placed_at,
+  o.confirmed_at, o.served_at, v.state AS visit_state
+FROM orders o
+LEFT JOIN dining_tables t ON t.restaurant_id = o.restaurant_id AND t.id = o.table_id
+LEFT JOIN table_visits v ON v.restaurant_id = o.restaurant_id AND v.id = o.visit_id
+LEFT JOIN order_contacts c ON c.restaurant_id = o.restaurant_id AND c.order_id = o.id
+WHERE o.restaurant_id = $1 AND CASE WHEN $2::bigint = 0 THEN
+    (o.visit_id IS NOT NULL AND v.state <> 'closed')
+    OR (o.visit_id IS NULL AND o.table_id IS NOT NULL AND EXISTS (SELECT 1 FROM order_lines l
+        WHERE l.restaurant_id = o.restaurant_id AND l.order_id = o.id AND l.state = 'waiting_for_table'))
+    OR (o.table_id IS NULL AND o.placed_at > $3::timestamptz)
+  ELSE o.change_no > $2::bigint END
+ORDER BY o.placed_at, o.id
+`
+
+type LiveOrdersParams struct {
+	RestaurantID uuid.UUID
+	Since        int64
+	DayAgo       pgtype.Timestamptz
+}
+
+type LiveOrdersRow struct {
+	ID           uuid.UUID
+	Source       string
+	TableID      uuid.NullUUID
+	TableLabel   pgtype.Text
+	CustomerName pgtype.Text
+	DeviceID     uuid.NullUUID
+	PlacedAt     pgtype.Timestamptz
+	ConfirmedAt  pgtype.Timestamptz
+	ServedAt     pgtype.Timestamptz
+	VisitState   pgtype.Text
+}
+
+// since = 0: the open orders. A table's orders are open while its visit is, or
+// while they wait for a phone to be let in; an order without a table for a day.
+// Else: the orders that changed, open or not.
+func (q *Queries) LiveOrders(ctx context.Context, arg LiveOrdersParams) ([]LiveOrdersRow, error) {
+	rows, err := q.db.Query(ctx, liveOrders, arg.RestaurantID, arg.Since, arg.DayAgo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveOrdersRow
+	for rows.Next() {
+		var i LiveOrdersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Source,
+			&i.TableID,
+			&i.TableLabel,
+			&i.CustomerName,
+			&i.DeviceID,
+			&i.PlacedAt,
+			&i.ConfirmedAt,
+			&i.ServedAt,
+			&i.VisitState,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const livePhones = `-- name: LivePhones :many
+SELECT id, table_id, state, waiting_since, connected_at, staff_called_at, staff_answered_at FROM visit_devices
+WHERE restaurant_id = $1 AND table_id = ANY($2::uuid[])
+  AND state IN ('waiting_for_pin', 'asking_main_phone', 'connected')
+ORDER BY table_id, coalesce(connected_at, waiting_since), id
+`
+
+type LivePhonesParams struct {
+	RestaurantID uuid.UUID
+	TableIds     []uuid.UUID
+}
+
+type LivePhonesRow struct {
+	ID              uuid.UUID
+	TableID         uuid.UUID
+	State           string
+	WaitingSince    pgtype.Timestamptz
+	ConnectedAt     pgtype.Timestamptz
+	StaffCalledAt   pgtype.Timestamptz
+	StaffAnsweredAt pgtype.Timestamptz
+}
+
+func (q *Queries) LivePhones(ctx context.Context, arg LivePhonesParams) ([]LivePhonesRow, error) {
+	rows, err := q.db.Query(ctx, livePhones, arg.RestaurantID, arg.TableIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LivePhonesRow
+	for rows.Next() {
+		var i LivePhonesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TableID,
+			&i.State,
+			&i.WaitingSince,
+			&i.ConnectedAt,
+			&i.StaffCalledAt,
+			&i.StaffAnsweredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveRequests = `-- name: LiveRequests :many
+SELECT line_id, code FROM order_line_requests
+WHERE restaurant_id = $1 AND line_id = ANY($2::uuid[])
+ORDER BY line_id, code
+`
+
+type LiveRequestsParams struct {
+	RestaurantID uuid.UUID
+	LineIds      []uuid.UUID
+}
+
+type LiveRequestsRow struct {
+	LineID uuid.UUID
+	Code   string
+}
+
+func (q *Queries) LiveRequests(ctx context.Context, arg LiveRequestsParams) ([]LiveRequestsRow, error) {
+	rows, err := q.db.Query(ctx, liveRequests, arg.RestaurantID, arg.LineIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveRequestsRow
+	for rows.Next() {
+		var i LiveRequestsRow
+		if err := rows.Scan(&i.LineID, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveTableIDs = `-- name: LiveTableIDs :many
+SELECT v.table_id FROM table_visits v
+WHERE v.restaurant_id = $1
+  AND CASE WHEN $2::bigint = 0 THEN v.state <> 'closed' ELSE v.change_no > $2::bigint END
+UNION
+SELECT d.table_id FROM visit_devices d
+WHERE d.restaurant_id = $1
+  AND CASE WHEN $2::bigint = 0 THEN d.state IN ('waiting_for_pin', 'asking_main_phone', 'connected')
+      ELSE d.change_no > $2::bigint END
+`
+
+type LiveTableIDsParams struct {
+	RestaurantID uuid.UUID
+	Since        int64
+}
+
+// since = 0: the tables with an open visit or a phone; else those where either changed.
+func (q *Queries) LiveTableIDs(ctx context.Context, arg LiveTableIDsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, liveTableIDs, arg.RestaurantID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var table_id uuid.UUID
+		if err := rows.Scan(&table_id); err != nil {
+			return nil, err
+		}
+		items = append(items, table_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveTables = `-- name: LiveTables :many
+SELECT id, label FROM dining_tables WHERE restaurant_id = $1 AND id = ANY($2::uuid[])
+ORDER BY lower(label), label, id
+`
+
+type LiveTablesParams struct {
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+type LiveTablesRow struct {
+	ID    uuid.UUID
+	Label string
+}
+
+func (q *Queries) LiveTables(ctx context.Context, arg LiveTablesParams) ([]LiveTablesRow, error) {
+	rows, err := q.db.Query(ctx, liveTables, arg.RestaurantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveTablesRow
+	for rows.Next() {
+		var i LiveTablesRow
+		if err := rows.Scan(&i.ID, &i.Label); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveVisits = `-- name: LiveVisits :many
+SELECT id, table_id, opened_at, main_phone_id FROM table_visits
+WHERE restaurant_id = $1 AND state <> 'closed' AND table_id = ANY($2::uuid[])
+`
+
+type LiveVisitsParams struct {
+	RestaurantID uuid.UUID
+	TableIds     []uuid.UUID
+}
+
+type LiveVisitsRow struct {
+	ID          uuid.UUID
+	TableID     uuid.UUID
+	OpenedAt    pgtype.Timestamptz
+	MainPhoneID uuid.NullUUID
+}
+
+func (q *Queries) LiveVisits(ctx context.Context, arg LiveVisitsParams) ([]LiveVisitsRow, error) {
+	rows, err := q.db.Query(ctx, liveVisits, arg.RestaurantID, arg.TableIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveVisitsRow
+	for rows.Next() {
+		var i LiveVisitsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TableID,
+			&i.OpenedAt,
+			&i.MainPhoneID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -575,6 +1217,82 @@ func (q *Queries) LockAllTables(ctx context.Context, restaurantID uuid.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockLines = `-- name: LockLines :many
+SELECT id, position, state, quantity, takeaway FROM order_lines
+WHERE restaurant_id = $1 AND order_id = $2 ORDER BY id FOR NO KEY UPDATE
+`
+
+type LockLinesParams struct {
+	RestaurantID uuid.UUID
+	OrderID      uuid.UUID
+}
+
+type LockLinesRow struct {
+	ID       uuid.UUID
+	Position int32
+	State    string
+	Quantity int32
+	Takeaway bool
+}
+
+func (q *Queries) LockLines(ctx context.Context, arg LockLinesParams) ([]LockLinesRow, error) {
+	rows, err := q.db.Query(ctx, lockLines, arg.RestaurantID, arg.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockLinesRow
+	for rows.Next() {
+		var i LockLinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Position,
+			&i.State,
+			&i.Quantity,
+			&i.Takeaway,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockOrder = `-- name: LockOrder :one
+SELECT o.id, o.source, o.confirmed_at, o.served_at, v.state AS visit_state
+FROM orders o LEFT JOIN table_visits v ON v.restaurant_id = o.restaurant_id AND v.id = o.visit_id
+WHERE o.restaurant_id = $1 AND o.id = $2 FOR NO KEY UPDATE OF o
+`
+
+type LockOrderParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+type LockOrderRow struct {
+	ID          uuid.UUID
+	Source      string
+	ConfirmedAt pgtype.Timestamptz
+	ServedAt    pgtype.Timestamptz
+	VisitState  pgtype.Text
+}
+
+func (q *Queries) LockOrder(ctx context.Context, arg LockOrderParams) (LockOrderRow, error) {
+	row := q.db.QueryRow(ctx, lockOrder, arg.RestaurantID, arg.ID)
+	var i LockOrderRow
+	err := row.Scan(
+		&i.ID,
+		&i.Source,
+		&i.ConfirmedAt,
+		&i.ServedAt,
+		&i.VisitState,
+	)
+	return i, err
 }
 
 const lockRestaurant = `-- name: LockRestaurant :one
@@ -883,6 +1601,86 @@ func (q *Queries) OrderByClientID(ctx context.Context, arg OrderByClientIDParams
 	return i, err
 }
 
+const orderTable = `-- name: OrderTable :one
+SELECT table_id FROM orders WHERE restaurant_id = $1 AND id = $2
+`
+
+type OrderTableParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+// The table of an order, without a lock: NULL for an order without one.
+func (q *Queries) OrderTable(ctx context.Context, arg OrderTableParams) (uuid.NullUUID, error) {
+	row := q.db.QueryRow(ctx, orderTable, arg.RestaurantID, arg.ID)
+	var table_id uuid.NullUUID
+	err := row.Scan(&table_id)
+	return table_id, err
+}
+
+const overdueRestaurants = `-- name: OverdueRestaurants :many
+SELECT DISTINCT restaurant_id FROM visit_devices
+WHERE state IN ('waiting_for_pin', 'asking_main_phone') AND waiting_since <= $1::timestamptz
+ORDER BY restaurant_id
+`
+
+func (q *Queries) OverdueRestaurants(ctx context.Context, expired pgtype.Timestamptz) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, overdueRestaurants, expired)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var restaurant_id uuid.UUID
+		if err := rows.Scan(&restaurant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, restaurant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const overdueTables = `-- name: OverdueTables :many
+SELECT DISTINCT d.table_id FROM visit_devices d
+JOIN dining_tables t ON t.restaurant_id = d.restaurant_id AND t.id = d.table_id
+WHERE d.restaurant_id = $1 AND t.removed_at IS NULL
+  AND ((d.state IN ('waiting_for_pin', 'asking_main_phone') AND d.waiting_since <= $2::timestamptz)
+    OR (d.state = 'asking_main_phone' AND d.asked_at <= $3::timestamptz))
+ORDER BY d.table_id
+`
+
+type OverdueTablesParams struct {
+	RestaurantID uuid.UUID
+	Expired      pgtype.Timestamptz
+	Asked        pgtype.Timestamptz
+}
+
+// The tables where time has something to do: a phone waited past @expired, or
+// the main phone's question is older than @asked. Ascending, the lock order.
+func (q *Queries) OverdueTables(ctx context.Context, arg OverdueTablesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, overdueTables, arg.RestaurantID, arg.Expired, arg.Asked)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var table_id uuid.UUID
+		if err := rows.Scan(&table_id); err != nil {
+			return nil, err
+		}
+		items = append(items, table_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const phoneByKey = `-- name: PhoneByKey :one
 SELECT id, table_id, state, pin_round, waiting_since, staff_called_at, staff_answered_at, asked_at, refused_at, connected_at
 FROM visit_devices WHERE restaurant_id = $1 AND key_hash = $2
@@ -1106,6 +1904,78 @@ func (q *Queries) SaveTries(ctx context.Context, arg SaveTriesParams) error {
 	return err
 }
 
+const sendLinesToKitchen = `-- name: SendLinesToKitchen :exec
+UPDATE order_lines SET state = 'in_kitchen'
+WHERE restaurant_id = $1 AND order_id = $2 AND state IN ('waiting_for_staff', 'confirmed')
+`
+
+type SendLinesToKitchenParams struct {
+	RestaurantID uuid.UUID
+	OrderID      uuid.UUID
+}
+
+func (q *Queries) SendLinesToKitchen(ctx context.Context, arg SendLinesToKitchenParams) error {
+	_, err := q.db.Exec(ctx, sendLinesToKitchen, arg.RestaurantID, arg.OrderID)
+	return err
+}
+
+const setBeingMade = `-- name: SetBeingMade :exec
+UPDATE order_lines SET state = 'being_made' WHERE restaurant_id = $1 AND id = $2
+`
+
+type SetBeingMadeParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetBeingMade(ctx context.Context, arg SetBeingMadeParams) error {
+	_, err := q.db.Exec(ctx, setBeingMade, arg.RestaurantID, arg.ID)
+	return err
+}
+
+const setConfirmed = `-- name: SetConfirmed :exec
+UPDATE orders SET confirmed_at = $1, confirmed_by = $2
+WHERE restaurant_id = $3 AND id = $4
+`
+
+type SetConfirmedParams struct {
+	ConfirmedAt  pgtype.Timestamptz
+	ConfirmedBy  uuid.NullUUID
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetConfirmed(ctx context.Context, arg SetConfirmedParams) error {
+	_, err := q.db.Exec(ctx, setConfirmed,
+		arg.ConfirmedAt,
+		arg.ConfirmedBy,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
+const setLine = `-- name: SetLine :exec
+UPDATE order_lines SET quantity = $1, takeaway = $2 WHERE restaurant_id = $3 AND id = $4
+`
+
+type SetLineParams struct {
+	Quantity     int32
+	Takeaway     bool
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetLine(ctx context.Context, arg SetLineParams) error {
+	_, err := q.db.Exec(ctx, setLine,
+		arg.Quantity,
+		arg.Takeaway,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
 const setMainPhone = `-- name: SetMainPhone :exec
 UPDATE table_visits SET main_phone_id = $1 WHERE restaurant_id = $2 AND id = $3
 `
@@ -1191,6 +2061,28 @@ type SetRefusedAtParams struct {
 
 func (q *Queries) SetRefusedAt(ctx context.Context, arg SetRefusedAtParams) error {
 	_, err := q.db.Exec(ctx, setRefusedAt, arg.RefusedAt, arg.RestaurantID, arg.ID)
+	return err
+}
+
+const setServedAt = `-- name: SetServedAt :exec
+UPDATE orders SET served_at = $1, served_by = $2
+WHERE restaurant_id = $3 AND id = $4
+`
+
+type SetServedAtParams struct {
+	ServedAt     pgtype.Timestamptz
+	ServedBy     uuid.NullUUID
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetServedAt(ctx context.Context, arg SetServedAtParams) error {
+	_, err := q.db.Exec(ctx, setServedAt,
+		arg.ServedAt,
+		arg.ServedBy,
+		arg.RestaurantID,
+		arg.ID,
+	)
 	return err
 }
 
@@ -1409,4 +2301,33 @@ func (q *Queries) VisitHasDishes(ctx context.Context, arg VisitHasDishesParams) 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const visitOrders = `-- name: VisitOrders :many
+SELECT id FROM orders WHERE restaurant_id = $1 AND visit_id = $2
+`
+
+type VisitOrdersParams struct {
+	RestaurantID uuid.UUID
+	VisitID      uuid.NullUUID
+}
+
+func (q *Queries) VisitOrders(ctx context.Context, arg VisitOrdersParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, visitOrders, arg.RestaurantID, arg.VisitID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

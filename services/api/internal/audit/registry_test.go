@@ -127,6 +127,10 @@ func TestRegisteredEvents(t *testing.T) {
 		"table_visit.closed":          ClassAudit,
 		"order.placed":                ClassAudit,
 		"order.confirmed":             ClassAudit,
+		"order.served_changed":        ClassAudit,
+		"order_line.takeaway_changed": ClassAudit,
+		"waiter_call.made":            ClassAudit,
+		"waiter_call.answered":        ClassAudit,
 		// Counter access (D-176)
 		"member.counter_access_changed": ClassAudit,
 	}

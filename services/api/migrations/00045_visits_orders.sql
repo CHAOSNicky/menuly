@@ -234,6 +234,8 @@ GRANT UPDATE ON order_contacts, table_pin_tries TO app_tenant;
 GRANT DELETE ON order_contacts, visit_devices, waiter_calls TO app_platform;
 GRANT UPDATE ON table_visits, visit_devices, orders, order_lines, waiter_calls, order_feed, order_contacts TO app_platform;
 GRANT INSERT ON order_line_requests, order_lines TO app_platform;
+-- The worker locks a table to drop what waited too long.
+GRANT UPDATE (locked_at) ON dining_tables TO app_platform;
 
 GRANT USAGE ON SCHEMA public TO app_diner;
 GRANT SELECT ON dining_tables, table_visits, visit_devices, orders, order_lines, order_line_requests, waiter_calls,
@@ -278,4 +280,4 @@ END
 $$;
 -- +goose StatementEnd
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM app_diner;
-REVOKE ALL (locked_at) ON dining_tables FROM app_diner;
+REVOKE ALL (locked_at) ON dining_tables FROM app_diner, app_platform;

@@ -156,6 +156,19 @@ func InRestaurantTx(ctx context.Context, pool Beginner, scope Scope, fn func(pgx
 	return InTenantTx(ctx, pool, scope, fn)
 }
 
+// InRestaurantSnapshotTx is InRestaurantTx that reads one moment of the
+// database: REPEATABLE READ and read only, so several queries agree.
+func InRestaurantSnapshotTx(ctx context.Context, pool Beginner, scope Scope, fn func(pgx.Tx) error) error {
+	return InRestaurantTx(ctx, snapshot{pool}, scope, fn)
+}
+
+// snapshot begins every transaction of its pool as a read-only snapshot.
+type snapshot struct{ Beginner }
+
+func (s snapshot) BeginTx(ctx context.Context, _ pgx.TxOptions) (pgx.Tx, error) {
+	return s.Beginner.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+}
+
 // InVocabularyTx is InTx for a change to the platform vocabulary by user: it
 // sets app.user_id and app.vocabulary_write for the transaction only. No
 // restaurant and no internal access is set, so the transaction sees no

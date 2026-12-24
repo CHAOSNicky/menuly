@@ -262,6 +262,20 @@ func orderingRoutes(app, admin *authz.Routes, h *ordering.Handlers) {
 	} {
 		app.Handle(http.MethodPost, "/api/restaurants/{rid}"+path, handle, fn)
 	}
+	for _, r := range []struct {
+		method, path string
+		h            http.HandlerFunc
+	}{
+		{http.MethodGet, "/orders/live", h.Live},
+		{http.MethodGet, "/orders/menu", h.OrderMenu},
+		{http.MethodPost, "/orders/{oid}/confirm", h.Confirm()},
+		{http.MethodPut, "/orders/{oid}/served", h.SetServed},
+		{http.MethodPut, "/orders/{oid}/lines/{lid}/takeaway", h.SetTakeaway},
+		{http.MethodPost, "/orders/{oid}/lines/{lid}/cancel", h.CancelLine},
+		{http.MethodPost, "/waiter-calls/{cid}/on-my-way", h.AnswerCall()},
+	} {
+		app.Handle(r.method, "/api/restaurants/{rid}"+r.path, handle, r.h)
+	}
 }
 
 // dinerRoutes declares what a guest at a table does on the restaurant's host
@@ -272,6 +286,7 @@ func dinerRoutes(rs *authz.Routes, h *ordering.DinerHandlers) {
 	}
 	guest(http.MethodGet, "/tables/{code}", "a guest reads the table whose QR code they scanned", h.Table)
 	guest(http.MethodPost, "/orders", "a guest orders at a table; a new phone waits for a PIN or a Yes", h.Order)
+	guest(http.MethodPost, "/waiter-calls", "a connected phone calls the waiter, by its key", h.CallWaiter)
 	guest(http.MethodGet, "/table-phones/me", "a guest's phone reads its own state, by its key", h.Me)
 	guest(http.MethodPost, "/table-phones/me/call-staff", "a waiting phone calls the staff", h.CallStaff)
 	guest(http.MethodPost, "/table-phones/{pid}/answer", "the main phone lets another in or not, by its key", h.Answer)

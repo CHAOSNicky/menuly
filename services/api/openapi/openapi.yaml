@@ -6289,6 +6289,351 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/orders/live:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: "getLiveOrders"
+      summary: "What the live orders page shows"
+      description: "With since 0 everything open; else only what changed since that number, closed things included. Never a PIN or a phone's key."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - name: "since"
+          in: "query"
+          required: false
+          description: "The change_no of the last answer."
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 0
+      responses:
+        "200":
+          description: "The live view."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveView"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/orders/menu:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: "getStaffOrderMenu"
+      summary: "The menu and tables to take an order"
+      description: "Every dish, those with their price on request included."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: "The menu."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StaffOrderMenu"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/orders/{oid}/confirm:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: "oid"
+        in: "path"
+        required: true
+        description: "The order."
+        schema:
+          type: "string"
+          format: "uuid"
+    post:
+      operationId: "confirmOrder"
+      summary: "Confirm an order"
+      description: "Sends the waiting dishes to the kitchen. Confirming twice changes nothing."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: "Done."
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "Not now."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["table_closed", "nothing_to_confirm"]
+  /api/restaurants/{rid}/orders/{oid}/served:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: "oid"
+        in: "path"
+        required: true
+        description: "The order."
+        schema:
+          type: "string"
+          format: "uuid"
+    put:
+      operationId: "setOrderServed"
+      summary: "Mark an order served, or undo it"
+      description: "Nothing depends on the mark."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["is_served"]
+              properties:
+                is_served:
+                  type: "boolean"
+      responses:
+        "204":
+          description: "Done."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "Not now."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["nothing_to_serve"]
+  /api/restaurants/{rid}/orders/{oid}/lines/{lid}/takeaway:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: "oid"
+        in: "path"
+        required: true
+        description: "The order."
+        schema:
+          type: "string"
+          format: "uuid"
+      - name: "lid"
+        in: "path"
+        required: true
+        description: "The dish of the order."
+        schema:
+          type: "string"
+          format: "uuid"
+    put:
+      operationId: "setLineTakeaway"
+      summary: "Mark portions of a dish to pack"
+      description: "from_quantity is the quantity as read; quantity is how many of them to pack. Some of them makes two lines."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["from_quantity", "quantity"]
+              properties:
+                from_quantity:
+                  type: "integer"
+                  minimum: 1
+                quantity:
+                  type: "integer"
+                  minimum: 0
+      responses:
+        "204":
+          description: "Done."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "Not now."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["version_conflict", "being_made", "already_cancelled", "table_closed"]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/orders/{oid}/lines/{lid}/cancel:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: "oid"
+        in: "path"
+        required: true
+        description: "The order."
+        schema:
+          type: "string"
+          format: "uuid"
+      - name: "lid"
+        in: "path"
+        required: true
+        description: "The dish of the order."
+        schema:
+          type: "string"
+          format: "uuid"
+    post:
+      operationId: "cancelOrderLine"
+      summary: "Cancel a dish"
+      description: "Needs the restaurant's cancel setting, or orders.cancel. The text is for the reason \"other\" only."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["reason_code"]
+              properties:
+                reason_code:
+                  type: "string"
+                  enum: ["sold_out", "ordered_by_mistake", "changed_mind", "other"]
+                reason:
+                  type: "string"
+                  maxLength: 200
+      responses:
+        "204":
+          description: "Done."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          description: "Not allowed: by the cancel setting, or as for every change."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["csrf", "forbidden_capability", "restaurant_access_closed", "restaurant_read_only", "cancel_not_allowed"]
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "Not now."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["already_cancelled", "table_closed"]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/waiter-calls/{cid}/on-my-way:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: "cid"
+        in: "path"
+        required: true
+        description: "The call."
+        schema:
+          type: "string"
+          format: "uuid"
+    post:
+      operationId: "answerWaiterCall"
+      summary: "Answer a call for the waiter"
+      description: "Ends the repeating sound."
+      tags: ["orders"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: "Done."
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/public/waiter-calls:
+    post:
+      operationId: "callWaiterFromPhone"
+      summary: "Call the waiter"
+      description: "A connected phone calls; a table has one open call at a time."
+      tags: ["public-ordering"]
+      security:
+        - phoneKey: []
+      responses:
+        "204":
+          description: "Done."
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "Not now."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["not_connected"]
+        "429":
+          description: "Too many requests."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["throttled"]
 components:
   securitySchemes:
     phoneKey:
@@ -6690,6 +7035,191 @@ components:
                   code:
                     enum: [busy]
   schemas:
+    LiveView:
+      type: "object"
+      additionalProperties: false
+      required: ["change_no", "now", "tables", "orders", "calls"]
+      properties:
+        change_no:
+          type: "integer"
+          format: "int64"
+        now:
+          type: "string"
+          format: "date-time"
+        tables:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/LiveTable"
+        orders:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/LiveOrder"
+        calls:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/LiveCall"
+    LiveTable:
+      type: "object"
+      additionalProperties: false
+      required: ["table_id", "label", "phones"]
+      properties:
+        table_id:
+          type: "string"
+          format: "uuid"
+        label:
+          type: "string"
+        visit:
+          type: "object"
+          additionalProperties: false
+          required: ["id", "opened_at"]
+          properties:
+            id:
+              type: "string"
+              format: "uuid"
+            opened_at:
+              type: "string"
+              format: "date-time"
+        phones:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/LivePhone"
+    LivePhone:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "state", "is_main", "staff_called", "staff_on_the_way"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        state:
+          type: "string"
+          enum: ["waiting_for_pin", "asking_main_phone", "connected"]
+        is_main:
+          type: "boolean"
+        waiting_since:
+          type: "string"
+          format: "date-time"
+        connected_at:
+          type: "string"
+          format: "date-time"
+        staff_called:
+          type: "boolean"
+        staff_on_the_way:
+          type: "boolean"
+    LiveOrder:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "source", "placed_at", "closed", "lines"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        source:
+          type: "string"
+        table_id:
+          type: "string"
+          format: "uuid"
+        table_label:
+          type: "string"
+        customer_name:
+          type: "string"
+        phone_id:
+          type: "string"
+          format: "uuid"
+        placed_at:
+          type: "string"
+          format: "date-time"
+        confirmed_at:
+          type: "string"
+          format: "date-time"
+        served_at:
+          type: "string"
+          format: "date-time"
+        closed:
+          type: "boolean"
+        lines:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/LiveLine"
+    LiveLine:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "names", "quantity", "unit_paise", "takeaway", "state", "requests", "can_cancel"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        names:
+          type: "object"
+          additionalProperties:
+            type: "object"
+            additionalProperties: false
+            required: ["name"]
+            properties:
+              name:
+                type: "string"
+              label:
+                type: "string"
+        quantity:
+          type: "integer"
+        unit_paise:
+          type: "integer"
+          format: "int64"
+        takeaway:
+          type: "boolean"
+        state:
+          $ref: "#/components/schemas/OrderLineState"
+        requests:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/OrderMenuChoice"
+        note:
+          type: "string"
+        cancel_reason:
+          type: "string"
+        cancel_note:
+          type: "string"
+        can_cancel:
+          type: "boolean"
+    LiveCall:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "table_id", "table_label", "called_at", "answered"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        table_id:
+          type: "string"
+          format: "uuid"
+        table_label:
+          type: "string"
+        called_at:
+          type: "string"
+          format: "date-time"
+        answered:
+          type: "boolean"
+    StaffOrderMenu:
+      type: "object"
+      additionalProperties: false
+      required: ["menu", "tables", "is_ordering_on"]
+      properties:
+        menu:
+          $ref: "#/components/schemas/OrderMenu"
+        tables:
+          type: "array"
+          items:
+            type: "object"
+            additionalProperties: false
+            required: ["id", "label"]
+            properties:
+              id:
+                type: "string"
+                format: "uuid"
+              label:
+                type: "string"
+        is_ordering_on:
+          type: "boolean"
     PublicOrderRequest:
       type: "object"
       additionalProperties: false
@@ -6825,6 +7355,16 @@ components:
             asked_at:
               type: "string"
               format: "date-time"
+        waiter_call:
+          type: object
+          additionalProperties: false
+          required: [called_at, on_the_way]
+          properties:
+            called_at:
+              type: string
+              format: date-time
+            on_the_way:
+              type: boolean
         other_phones:
           type: "array"
           items:

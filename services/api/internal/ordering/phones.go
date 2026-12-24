@@ -311,6 +311,13 @@ func (s *Service) CloseTable(ctx context.Context, scope db.Scope, tableID uuid.U
 			return fmt.Errorf("close the table: %w", err)
 		}
 		st.ch.visit(st.visit.ID)
+		orders, err := st.q.VisitOrders(ctx, store.VisitOrdersParams{RestaurantID: st.rid, VisitID: nullID(st.visit.ID)})
+		if err != nil {
+			return fmt.Errorf("load the table's orders: %w", err)
+		}
+		for _, id := range orders {
+			st.ch.order(id) // screens drop them
+		}
 		calls, err := st.q.AnswerVisitCalls(ctx, store.AnswerVisitCallsParams{
 			RestaurantID: st.rid, VisitID: st.visit.ID, AnsweredAt: tsOf(now), AnsweredBy: nullID(scope.UserID)})
 		if err != nil {
@@ -339,9 +346,16 @@ type PhoneView struct {
 	StaffOnTheWay bool           `json:"staff_on_the_way"`
 	IsMain        bool           `json:"is_main"`
 	Question      *PhoneQuestion `json:"question,omitempty"`
+	WaiterCall    *PhoneCall     `json:"waiter_call,omitempty"`
 	OtherPhones   []OtherPhone   `json:"other_phones"`
 	Orders        []PhoneOrder   `json:"orders"`
 	Now           time.Time      `json:"now"`
+}
+
+// PhoneCall is the latest call for the waiter at the phone's table.
+type PhoneCall struct {
+	CalledAt time.Time `json:"called_at"`
+	OnTheWay bool      `json:"on_the_way"`
 }
 
 // PhoneQuestion asks the main phone about another one.
@@ -395,6 +409,14 @@ func (st *tableState) view(ctx context.Context, label string, key []byte, now ti
 		}
 	case phoneConnected:
 		out.IsMain = st.isMain(self)
+		if st.visit != nil {
+			call, err := st.q.LatestCall(ctx, store.LatestCallParams{RestaurantID: st.rid, VisitID: st.visit.ID})
+			if err == nil {
+				out.WaiterCall = &PhoneCall{CalledAt: call.CalledAt.Time, OnTheWay: call.AnsweredAt.Valid}
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return PhoneView{}, fmt.Errorf("load the call: %w", err)
+			}
+		}
 	default:
 		return out, nil // a phone that is out shows nothing of the table
 	}

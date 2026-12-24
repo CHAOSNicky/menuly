@@ -257,3 +257,185 @@ SELECT o.id AS order_id, o.placed_at, l.names, l.quantity, l.unit_paise, l.state
 FROM orders o JOIN order_lines l ON l.restaurant_id = o.restaurant_id AND l.order_id = o.id
 WHERE o.restaurant_id = @restaurant_id AND o.device_id = @device_id
 ORDER BY o.placed_at, o.id, l.position;
+
+-- name: OrderTable :one
+-- The table of an order, without a lock: NULL for an order without one.
+SELECT table_id FROM orders WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: LockOrder :one
+SELECT o.id, o.source, o.confirmed_at, o.served_at, v.state AS visit_state
+FROM orders o LEFT JOIN table_visits v ON v.restaurant_id = o.restaurant_id AND v.id = o.visit_id
+WHERE o.restaurant_id = @restaurant_id AND o.id = @id FOR NO KEY UPDATE OF o;
+
+-- name: LockLines :many
+SELECT id, position, state, quantity, takeaway FROM order_lines
+WHERE restaurant_id = @restaurant_id AND order_id = @order_id ORDER BY id FOR NO KEY UPDATE;
+
+-- name: SendLinesToKitchen :exec
+UPDATE order_lines SET state = 'in_kitchen'
+WHERE restaurant_id = @restaurant_id AND order_id = @order_id AND state IN ('waiting_for_staff', 'confirmed');
+
+-- name: SetConfirmed :exec
+UPDATE orders SET confirmed_at = @confirmed_at, confirmed_by = @confirmed_by
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: SetServedAt :exec
+UPDATE orders SET served_at = @served_at, served_by = @served_by
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: KeepContactUntil :exec
+-- A takeaway customer's name is kept 30 days past the latest of the order,
+-- its serving and its cancellation (D-132).
+UPDATE order_contacts SET delete_after = greatest(delete_after, @delete_after::timestamptz)
+WHERE restaurant_id = @restaurant_id AND order_id = @order_id;
+
+-- name: SetLine :exec
+UPDATE order_lines SET quantity = @quantity, takeaway = @takeaway WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: CopyLine :exec
+-- The portions of a line that are to pack, as a line of their own.
+INSERT INTO order_lines (id, restaurant_id, order_id, position, item_id, price_entry_id, item_name_en, price_label, names,
+  unit_paise, quantity, takeaway, request_note, state)
+SELECT @new_id::uuid, l.restaurant_id, l.order_id, @position::int, l.item_id, l.price_entry_id, l.item_name_en, l.price_label, l.names,
+  l.unit_paise, @quantity::int, @takeaway::boolean, l.request_note, l.state
+FROM order_lines l WHERE l.restaurant_id = @restaurant_id AND l.id = @id;
+
+-- name: CopyLineRequests :exec
+INSERT INTO order_line_requests (restaurant_id, line_id, code)
+SELECT r.restaurant_id, @new_id::uuid, r.code FROM order_line_requests r
+WHERE r.restaurant_id = @restaurant_id AND r.line_id = @line_id;
+
+-- name: CancelLine :exec
+UPDATE order_lines SET state = 'cancelled', cancelled_by_kind = 'staff', cancelled_by = @cancelled_by,
+  cancel_reason = @cancel_reason, cancel_note = @cancel_note
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: VisitOrders :many
+SELECT id FROM orders WHERE restaurant_id = @restaurant_id AND visit_id = @visit_id;
+
+-- name: LatestCall :one
+SELECT id, called_at, answered_at FROM waiter_calls
+WHERE restaurant_id = @restaurant_id AND visit_id = @visit_id
+ORDER BY called_at DESC, id DESC LIMIT 1;
+
+-- name: InsertCall :exec
+INSERT INTO waiter_calls (id, restaurant_id, visit_id, called_at) VALUES (@id, @restaurant_id, @visit_id, @called_at);
+
+-- name: CallTable :one
+SELECT v.table_id FROM waiter_calls c JOIN table_visits v ON v.restaurant_id = c.restaurant_id AND v.id = c.visit_id
+WHERE c.restaurant_id = @restaurant_id AND c.id = @id;
+
+-- name: AnswerCall :execrows
+UPDATE waiter_calls SET answered_at = @answered_at, answered_by = @answered_by
+WHERE restaurant_id = @restaurant_id AND id = @id AND answered_at IS NULL;
+
+-- name: OverdueTables :many
+-- The tables where time has something to do: a phone waited past @expired, or
+-- the main phone's question is older than @asked. Ascending, the lock order.
+SELECT DISTINCT d.table_id FROM visit_devices d
+JOIN dining_tables t ON t.restaurant_id = d.restaurant_id AND t.id = d.table_id
+WHERE d.restaurant_id = @restaurant_id AND t.removed_at IS NULL
+  AND ((d.state IN ('waiting_for_pin', 'asking_main_phone') AND d.waiting_since <= @expired::timestamptz)
+    OR (d.state = 'asking_main_phone' AND d.asked_at <= @asked::timestamptz))
+ORDER BY d.table_id;
+
+-- name: OverdueRestaurants :many
+SELECT DISTINCT restaurant_id FROM visit_devices
+WHERE state IN ('waiting_for_pin', 'asking_main_phone') AND waiting_since <= @expired::timestamptz
+ORDER BY restaurant_id;
+
+-- name: FeedNumber :one
+SELECT change_no FROM order_feed WHERE restaurant_id = @restaurant_id;
+
+-- name: LiveTableIDs :many
+-- since = 0: the tables with an open visit or a phone; else those where either changed.
+SELECT v.table_id FROM table_visits v
+WHERE v.restaurant_id = @restaurant_id
+  AND CASE WHEN @since::bigint = 0 THEN v.state <> 'closed' ELSE v.change_no > @since::bigint END
+UNION
+SELECT d.table_id FROM visit_devices d
+WHERE d.restaurant_id = @restaurant_id
+  AND CASE WHEN @since::bigint = 0 THEN d.state IN ('waiting_for_pin', 'asking_main_phone', 'connected')
+      ELSE d.change_no > @since::bigint END;
+
+-- name: LiveTables :many
+SELECT id, label FROM dining_tables WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[])
+ORDER BY lower(label), label, id;
+
+-- name: LiveVisits :many
+SELECT id, table_id, opened_at, main_phone_id FROM table_visits
+WHERE restaurant_id = @restaurant_id AND state <> 'closed' AND table_id = ANY(@table_ids::uuid[]);
+
+-- name: LivePhones :many
+SELECT id, table_id, state, waiting_since, connected_at, staff_called_at, staff_answered_at FROM visit_devices
+WHERE restaurant_id = @restaurant_id AND table_id = ANY(@table_ids::uuid[])
+  AND state IN ('waiting_for_pin', 'asking_main_phone', 'connected')
+ORDER BY table_id, coalesce(connected_at, waiting_since), id;
+
+-- name: LiveOrders :many
+-- since = 0: the open orders. A table's orders are open while its visit is, or
+-- while they wait for a phone to be let in; an order without a table for a day.
+-- Else: the orders that changed, open or not.
+SELECT o.id, o.source, o.table_id, t.label AS table_label, c.customer_name, o.device_id, o.placed_at,
+  o.confirmed_at, o.served_at, v.state AS visit_state
+FROM orders o
+LEFT JOIN dining_tables t ON t.restaurant_id = o.restaurant_id AND t.id = o.table_id
+LEFT JOIN table_visits v ON v.restaurant_id = o.restaurant_id AND v.id = o.visit_id
+LEFT JOIN order_contacts c ON c.restaurant_id = o.restaurant_id AND c.order_id = o.id
+WHERE o.restaurant_id = @restaurant_id AND CASE WHEN @since::bigint = 0 THEN
+    (o.visit_id IS NOT NULL AND v.state <> 'closed')
+    OR (o.visit_id IS NULL AND o.table_id IS NOT NULL AND EXISTS (SELECT 1 FROM order_lines l
+        WHERE l.restaurant_id = o.restaurant_id AND l.order_id = o.id AND l.state = 'waiting_for_table'))
+    OR (o.table_id IS NULL AND o.placed_at > @day_ago::timestamptz)
+  ELSE o.change_no > @since::bigint END
+ORDER BY o.placed_at, o.id;
+
+-- name: LiveLines :many
+SELECT id, order_id, names, quantity, unit_paise, takeaway, state, request_note, cancel_reason, cancel_note
+FROM order_lines WHERE restaurant_id = @restaurant_id AND order_id = ANY(@order_ids::uuid[])
+ORDER BY order_id, position, id;
+
+-- name: LiveRequests :many
+SELECT line_id, code FROM order_line_requests
+WHERE restaurant_id = @restaurant_id AND line_id = ANY(@line_ids::uuid[])
+ORDER BY line_id, code;
+
+-- name: LiveCalls :many
+-- since = 0: the open calls; else those that changed.
+SELECT c.id, v.table_id, t.label AS table_label, c.called_at, c.answered_at
+FROM waiter_calls c
+JOIN table_visits v ON v.restaurant_id = c.restaurant_id AND v.id = c.visit_id
+JOIN dining_tables t ON t.restaurant_id = v.restaurant_id AND t.id = v.table_id
+WHERE c.restaurant_id = @restaurant_id
+  AND CASE WHEN @since::bigint = 0 THEN c.answered_at IS NULL ELSE c.change_no > @since::bigint END
+ORDER BY c.called_at, c.id;
+
+-- name: DeleteContacts :execrows
+-- The worker (app_platform), across restaurants.
+DELETE FROM order_contacts WHERE delete_after <= @now::timestamptz;
+
+-- name: ForgetPhones :exec
+-- Unlinks orders from the phones DeletePhones is about to delete.
+UPDATE orders o SET device_id = NULL
+FROM visit_devices d
+LEFT JOIN table_visits v ON v.restaurant_id = d.restaurant_id AND v.id = d.visit_id
+WHERE o.restaurant_id = d.restaurant_id AND o.device_id = d.id
+  AND d.state NOT IN ('waiting_for_pin', 'asking_main_phone', 'connected')
+  AND coalesce(v.closed_at, d.created_at) <= @cutoff::timestamptz;
+
+-- name: DeletePhones :execrows
+DELETE FROM visit_devices d
+WHERE d.state NOT IN ('waiting_for_pin', 'asking_main_phone', 'connected')
+  AND coalesce((SELECT v.closed_at FROM table_visits v WHERE v.restaurant_id = d.restaurant_id AND v.id = d.visit_id),
+        d.created_at) <= @cutoff::timestamptz;
+
+-- name: DeleteCalls :execrows
+DELETE FROM waiter_calls c USING table_visits v
+WHERE v.restaurant_id = c.restaurant_id AND v.id = c.visit_id AND v.closed_at <= @cutoff::timestamptz;
+
+-- name: LineForKitchen :one
+SELECT l.restaurant_id, l.order_id, l.state, r.kind FROM order_lines l
+JOIN restaurants r ON r.id = l.restaurant_id WHERE l.id = @id FOR NO KEY UPDATE OF l;
+
+-- name: SetBeingMade :exec
+UPDATE order_lines SET state = 'being_made' WHERE restaurant_id = @restaurant_id AND id = @id;

@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Phase:** Build. Tasks 1 to 6 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
-- **Next action:** Task 7.
+- **Phase:** Build. Tasks 1 to 7 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
+- **Next action:** Task 8.
 - **Usage limit:** the founder asked (2026-12-24) for a 30-minute pause if usage passes 90%, then carry on. The session shows only the limit's status, not a percentage.
 - **Migrations:** 00043 to 00054 (doc 06 §1.1). If a file on `main` has a higher number at the merge, renumber the new ones.
-- **Checks:** Go tests, lint and `sqlc diff` pass after Task 6 (`make migrate` and `make rlscheck` last after Task 3). The web checks have not run.
+- **Checks:** Go tests, lint and `sqlc diff` pass after Task 7, `make migrate` and `make rlscheck` included. The web checks have not run.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
@@ -275,8 +275,8 @@ Where the lines start:
 **Files:** `ordering/{lines,calls,live,cleanup}.go`; `cmd/menuly/{admin,main}.go`.
 **Interfaces — Produces:** `Confirm`, `SetServed`, `SetTakeaway(ctx, scope, order, line uuid.UUID, from, pack int) error`, `CancelLine(ctx, scope, actor Actor, order, line uuid.UUID, r Reason) error`, `CallWaiter`, `AnswerCall`; `Live(ctx, scope db.Scope, since int64) (LiveView, error)` with `LiveView{ChangeNo int64; Now time.Time; Tables []TableCard; Orders []OrderCard; Calls []CallCard}`: with `since = 0` everything open, otherwise only what changed, closed ones included, read in one `REPEATABLE READ` transaction; `ordering.PeriodicJobs()`: every minute settle tables with overdue phones, once a day delete contacts past `delete_after` and phones and calls 30 days after their visit; `menuly admin mark-being-made --line <id>`, refused unless `kind = 'test'`.
 
-- [ ] Tests, failing: `TestCancelRules` (three settings × Staff, Counter access, Manager, Owner × before cooking, being made, order served), `TestCancelNeedsReason`, `TestConfirmRacesCancel`, `TestSplitForTakeaway` (3 portions, pack 1 → lines of 2 and 1, same price and requests; refused from `being_made` on; the same request twice splits once), `TestServedCanBeUndone`, `TestOneOpenCallPerVisit`, `TestCallEndsWithVisit`, `TestLiveOnlyChanges`, `TestLiveCatchesUp`, `TestLiveHasNoPinOrKey`, `TestCleanupTwiceIsHarmless`, `TestContactDeletedAfter30Days` (back-dated: served, cancelled, and never marked Served).
-- [ ] Implement; measure `GET /orders/live` with 40 open tables and note it under Evidence.
+- [x] Tests, failing: `TestCancelRules` (three settings × Staff, Counter access, Manager, Owner × before cooking, being made, order served), `TestCancelNeedsReason`, `TestConfirmRacesCancel`, `TestSplitForTakeaway` (3 portions, pack 1 → lines of 2 and 1, same price and requests; refused from `being_made` on; the same request twice splits once), `TestServedCanBeUndone`, `TestOneOpenCallPerVisit`, `TestCallEndsWithVisit`, `TestLiveOnlyChanges`, `TestLiveCatchesUp`, `TestLiveHasNoPinOrKey`, `TestCleanupTwiceIsHarmless`, `TestContactDeletedAfter30Days` (back-dated: served, cancelled, and never marked Served).
+- [x] Implement; measure `GET /orders/live` with 40 open tables and note it under Evidence.
 
 ### Task 8: Live orders page
 
@@ -332,3 +332,5 @@ Where the lines start:
 Nothing yet.
 
 - **Menu queries, 300 approved dishes with three translations each, as `app_diner` (local Postgres 16):** dishes 0.7 ms, prices 0.4 ms, translations 0.4 ms, words 0.1 ms. One restaurant's rows are the whole table here, so the plans read it in full; no index added.
+
+**`GET /orders/live`** with 40 open tables and 80 orders of 3 dishes, in a test with the contract check: 9 ms for everything, 2.5 ms when nothing changed; the orders query takes 0.1 ms. No index added.

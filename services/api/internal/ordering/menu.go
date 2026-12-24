@@ -13,6 +13,7 @@ import (
 
 	"github.com/chaosnicky/menuly/services/api/internal/ordering/store"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/plaintext"
 )
 
@@ -346,4 +347,65 @@ func (b *book) check(in LineInput) (PricedLine, error) {
 		}
 	}
 	return PricedLine{ItemID: in.ItemID, Quantity: in.Quantity, Takeaway: in.Takeaway, RequestCodes: in.RequestCodes, Note: note}, nil
+}
+
+// requestWords are the cooking requests' words by code, in the restaurant's
+// languages: what a screen shows next to a dish.
+func requestWords(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (map[string]Names, error) {
+	q := store.New(tx)
+	restaurant, err := q.MenuRestaurant(ctx, rid)
+	if err != nil {
+		return nil, fmt.Errorf("load the restaurant: %w", err)
+	}
+	words, err := q.MenuWords(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("load the words: %w", err)
+	}
+	out := map[string]Names{}
+	for _, w := range words {
+		if w.Kind != "cooking_request" || (w.Locale != "en" && !slices.Contains(restaurant.EnabledLocales, w.Locale)) {
+			continue
+		}
+		if out[w.Code] == nil {
+			out[w.Code] = Names{}
+		}
+		out[w.Code][w.Locale] = w.Label
+	}
+	return out, nil
+}
+
+// StaffMenu is what staff need to take an order: every dish, the tables, and
+// whether a free table may be opened.
+type StaffMenu struct {
+	Menu         MenuView     `json:"menu"`
+	Tables       []StaffTable `json:"tables"`
+	IsOrderingOn bool         `json:"is_ordering_on"`
+}
+
+// StaffTable is a table to take an order for.
+type StaffTable struct {
+	ID    uuid.UUID `json:"id"`
+	Label string    `json:"label"`
+}
+
+// StaffMenu reads the menu to order from, for staff.
+func (s *Service) StaffMenu(ctx context.Context, scope db.Scope) (StaffMenu, error) {
+	out := StaffMenu{Tables: []StaffTable{}}
+	err := s.inRestaurant(ctx, scope, func(tx pgx.Tx, q *store.Queries) error {
+		var err error
+		if out.Menu, err = Menu(ctx, tx, scope.RestaurantID, MenuOptions{Staff: true, Now: s.now()}); err != nil {
+			return err
+		}
+		tables, err := q.ListTables(ctx, scope.RestaurantID)
+		if err != nil {
+			return fmt.Errorf("list the tables: %w", err)
+		}
+		for _, t := range tables {
+			out.Tables = append(out.Tables, StaffTable{ID: t.ID, Label: t.Label})
+		}
+		settings, err := LoadSettings(ctx, tx, scope.RestaurantID)
+		out.IsOrderingOn = settings.On
+		return err
+	})
+	return out, err
 }

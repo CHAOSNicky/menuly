@@ -229,6 +229,21 @@ func (s *Service) RemoveTable(ctx context.Context, scope db.Scope, a teamchange.
 		if inUse {
 			return errTableInUse
 		}
+		// Phones may still wait there; nobody will let them in any more.
+		ch := newChanges()
+		st, err := s.settleTable(ctx, tx, rid, store.LockTableRow{ID: id}, now, ch)
+		if err != nil {
+			return err
+		}
+		if _, err := st.clearWaiting(ctx, "turned_away"); err != nil {
+			return err
+		}
+		if err := st.finish(ctx, now); err != nil {
+			return err
+		}
+		if err := ch.stamp(ctx, tx, rid); err != nil {
+			return err
+		}
 		if err := q.RemoveTable(ctx, store.RemoveTableParams{
 			RestaurantID: rid, ID: id, RemovedAt: pgtype.Timestamptz{Time: now, Valid: true},
 		}); err != nil {

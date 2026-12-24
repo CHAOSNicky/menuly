@@ -157,3 +157,9 @@ func (h *DinerHandlers) HandOver(w http.ResponseWriter, r *http.Request) {
 	}
 	noContent(w, r, h.Service.HandOver(r.Context(), d, id))
 }
+
+// CallWaiter answers POST /api/public/waiter-calls.
+func (h *DinerHandlers) CallWaiter(w http.ResponseWriter, r *http.Request) {
+	d, _ := authz.DinerFrom(r.Context())
+	noContent(w, r, h.Service.CallWaiter(r.Context(), d))
+}

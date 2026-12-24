@@ -377,3 +377,117 @@ func (h *Handlers) PlaceOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.WriteJSON(w, http.StatusCreated, map[string]uuid.UUID{"order_id": id})
 }
+
+// actor is what the cancel setting needs to know about the person asking.
+func (c call) cancelActor() CancelActor {
+	return CancelActor{MayCancelAny: c.principal.Has(authz.OrdersCancel)}
+}
+
+// Live answers GET /orders/live?since=.
+func (h *Handlers) Live(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.call(w, r)
+	if !ok {
+		return
+	}
+	since := int64(0)
+	if v := r.URL.Query().Get("since"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 0 {
+			httpx.BadRequest(w, r)
+			return
+		}
+		since = n
+	}
+	out, err := h.Service.Live(r.Context(), c.scope, c.cancelActor(), since)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// OrderMenu answers GET /orders/menu.
+func (h *Handlers) OrderMenu(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.call(w, r)
+	if !ok {
+		return
+	}
+	out, err := h.Service.StaffMenu(r.Context(), c.scope)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// Confirm answers POST /orders/{oid}/confirm.
+func (h *Handlers) Confirm() http.HandlerFunc { return h.onPath("oid", h.Service.Confirm) }
+
+// AnswerCall answers POST /waiter-calls/{cid}/on-my-way.
+func (h *Handlers) AnswerCall() http.HandlerFunc { return h.onPath("cid", h.Service.AnswerCall) }
+
+// SetServed answers PUT /orders/{oid}/served.
+func (h *Handlers) SetServed(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.call(w, r)
+	if !ok {
+		return
+	}
+	id, ok := pathID(w, r, "oid")
+	if !ok {
+		return
+	}
+	var body struct {
+		IsServed *bool `json:"is_served"`
+	}
+	if err := httpx.DecodeJSON(w, r, &body); err != nil || body.IsServed == nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	noContent(w, r, h.Service.SetServed(r.Context(), c.scope, id, *body.IsServed))
+}
+
+// line reads the order and line of the path.
+func (h *Handlers) line(w http.ResponseWriter, r *http.Request) (c call, order, line uuid.UUID, ok bool) {
+	if c, ok = h.call(w, r); !ok {
+		return
+	}
+	if order, ok = pathID(w, r, "oid"); !ok {
+		return
+	}
+	line, ok = pathID(w, r, "lid")
+	return
+}
+
+// SetTakeaway answers PUT /orders/{oid}/lines/{lid}/takeaway.
+func (h *Handlers) SetTakeaway(w http.ResponseWriter, r *http.Request) {
+	c, order, line, ok := h.line(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		From     *int `json:"from_quantity"`
+		Quantity *int `json:"quantity"`
+	}
+	if err := httpx.DecodeJSON(w, r, &body); err != nil || body.From == nil || body.Quantity == nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	noContent(w, r, h.Service.SetTakeaway(r.Context(), c.scope, order, line, *body.From, *body.Quantity))
+}
+
+// CancelLine answers POST /orders/{oid}/lines/{lid}/cancel.
+func (h *Handlers) CancelLine(w http.ResponseWriter, r *http.Request) {
+	c, order, line, ok := h.line(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		ReasonCode string `json:"reason_code"`
+		Reason     string `json:"reason"`
+	}
+	if err := httpx.DecodeJSON(w, r, &body); err != nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	noContent(w, r, h.Service.CancelLine(r.Context(), c.scope, c.cancelActor(), order, line, Reason{Code: body.ReasonCode, Note: body.Reason}))
+}
