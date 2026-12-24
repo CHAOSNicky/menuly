@@ -67,7 +67,7 @@ Not in this task: photos on the public menu (Publishing and Public menu and QR),
 7. **AI images (D-99):** only the team sends `ai_generated`. It is refused with 409 `photo_original_exists` when the dish shows an original photo. A restaurant's upload is always `restaurant_original`, and an original replaces an AI image any time.
 8. **A photo the team edited:** the team uploads the finished picture and, in a second optional field on the dish's page, the photo as the restaurant sent it. Both are kept (D-66). The Photos page is for photos that were not edited.
 9. **Upload paths per purpose,** because each needs another capability: `/uploads` (menu pages, as today), `/photos/uploads` (`dish_photo`), `/change-requests/uploads` (`change_request_proof`). Each path reads only uploads of its own purpose, so Support, who records requests, cannot read a menu upload.
-10. **Picture links:** `GET …/photos/{pid}/image?w=320|640|1280` checks the login and the restaurant, then redirects to a link signed for 15 minutes. The menu answer holds only the version's ID, so a page left open keeps working. The answer is `Cache-Control: private, max-age=600`.
+10. **Picture links:** `GET …/photo-versions/{pid}/image?w=320|640|1280` checks the login and the restaurant, then redirects to a link signed for 15 minutes. The menu answer holds only the version's ID, so a page left open keeps working. The answer is `Cache-Control: private, max-age=600`.
 11. **The screenshot** becomes one clean picture like a menu page (`media/evidence/…`), opened only by those who may record requests. The event says only that there is one.
 12. **Emails before pictures:** the worker runs one job at a time. `media.validate` gets a lower priority, so 60 photos do not hold back a login code.
 13. **Capabilities:** no new ones. Restaurant: `photos.supplied.upload`, `photos.approve` and `photos.rights.confirm` together (Owner, Manager). Team: `restaurants.photos.upload` and `restaurants.photos.rights_record` (Platform Owner, Menuly Admin). The Photographer's two stay stored and unused in this phase (D-182).
@@ -84,7 +84,7 @@ Not in this task: photos on the public menu (Publishing and Public menu and QR),
 
 | Screen | Endpoints (admin paths start with `/api/admin`) |
 |---|---|
-| Dish page | `POST …/photos/uploads`, `POST …/photos/uploads/{aid}/complete`, `GET …/photos/uploads/{aid}`; `POST …/items` and `POST …/items/{iid}/revisions` with `photo`; `GET …/photos/{pid}/image` |
+| Dish page | `POST …/photos/uploads`, `POST …/photos/uploads/{aid}/complete`, `GET …/photos/uploads/{aid}`; `POST …/items` and `POST …/items/{iid}/revisions` with `photo`; `GET …/photo-versions/{pid}/image` |
 | Photos page | the same uploads; `GET …/menu`; `POST …/photos` |
 | Menu approval | `GET …/onboarding-approvals/current` with `photo`; `approve` with `photos_confirmed`; `request-changes` with photo targets |
 | Record a request | `POST /api/admin/…/change-requests/uploads` (and complete, read); `POST …/change-requests` with `screenshot_asset_id`; `GET …/change-requests/{id}/screenshot/image` |
@@ -194,7 +194,7 @@ Migration 00028: `photo_versions (id, restaurant_id, item_id, version_no, source
 - `POST …/photos`: `{ photos: [{ item_id, replaces, asset_id }], source?, confirmed?, checklist? }`, 1 to 60 photos, 204.
 - `photo` in the bodies of `POST …/items` and `POST …/items/{iid}/revisions`: `{ replaces, asset_id, original_asset_id?, source?, confirmed?, checklist? }`; absent leaves the photo alone. Text and photo are saved in one transaction.
 - `photo` on each dish of the menu answer: `{ id, state, comment }` or null. No source, no link. Null for whoever may not open the picture (Staff).
-- `GET …/photos/{pid}/image?w=320|640|1280` (design note 10): `content.draft.edit` or, for the team, `restaurants.access_all`.
+- `GET …/photo-versions/{pid}/image?w=320|640|1280` (design note 10): `content.draft.edit` or, for the team, `restaurants.access_all`.
 - The routes `…/photos` need `photos.approve` and `restaurants.photos.upload`; `photos.MayAdd(p authz.Principal) bool` checks every capability of design note 13, also for `photo` inside a dish's Save.
 
 - [ ] Tests first: `TestSaveManyPhotos`; `TestSaveTooManyPhotos` (61: 422); `TestDishSaveWithPhoto` (both saved; a stale text version saves neither; a stale photo saves neither); `TestDishSaveWithPhotoOnly` (unchanged text writes no new text version); `TestCreateDishWithPhoto`; `TestDishSaveWithoutPhotoLeavesIt`; `TestPhotoPermissions` (Staff and Support 403, Photographer 404, on `…/photos` and on a dish Save with `photo`); `TestMenuShowsPhotoState`; `TestStaffMenuHasNoPhoto`; `TestMenuNeverTellsTheSource`; `TestImageRedirect` (302, signed link of 15 minutes, `private, max-age=600`; another restaurant, unknown ID 404; `w=999` 422; signed out 401); `TestImageStillWorksLater` (the clock moved by one hour gives a new link); `TestNoLinkInLogs`.
