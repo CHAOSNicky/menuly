@@ -16,9 +16,10 @@ function mergeById<T>(held: T[], changed: T[], id: (t: T) => string, done: (t: T
 }
 
 // The answer to "what changed since" put onto what the screen holds. A number lower than
-// ours means the server sent everything again.
-function merge(held: LiveView | null, next: LiveView): LiveView {
-  if (!held || next.change_no < held.change_no) return next;
+// ours means the server sent everything again, as does the answer to "since 0" (no `held`).
+function merge(last: LiveView | null, next: LiveView): LiveView {
+  const held =
+    last && next.change_no >= last.change_no ? last : { tables: [], orders: [], calls: [] };
   return {
     change_no: next.change_no,
     now: next.now,

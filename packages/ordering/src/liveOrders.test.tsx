@@ -113,6 +113,17 @@ describe("live orders", () => {
     expect(await screen.findByText("No orders right now.")).toBeDefined();
   });
 
+  it("shows the tables in their numbers' order from the first read", async () => {
+    const waiting = (table_id: string, label: string) =>
+      table({ table_id, label, phones: [phone({ id: table_id })] });
+    mount({
+      [LIVE]: { body: view({ tables: [waiting("t10", "Table 10"), waiting("t2", "Table 2")] }) },
+    });
+    await screen.findByRole("heading", { name: /Table 10/ });
+    const names = screen.getAllByRole("heading", { name: /Table/ }).map((h) => h.textContent);
+    expect(names[0]).toContain("Table 2");
+  });
+
   it("asks again after Log in again, when the login still holds", async () => {
     let n = 0;
     mount({
