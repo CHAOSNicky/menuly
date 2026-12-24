@@ -2,9 +2,9 @@
 
 ## Now
 
-- **Phase:** Plan. Nothing is built. The build starts only after the founder approves this plan.
+- **Phase:** Plan finished; the founder approved the plan and its 12 calls (2026-12-24). Nothing is built. The build waits for the founder's go.
 - **Done:** the plan is written; the founder approved the table PIN rules, Counter access beside the Staff switch, the optional Served tap and one build in one pull request (2026-12-24).
-- **Next action:** the founder reads "Calls made in this plan" and approves the plan. Then Task 1, Sonnet 5.6 at `high`.
+- **Next action:** on the founder's go, Task 1, Sonnet 5.6 at `high`.
 - **Migrations:** 00043 to 00054 (doc 06 §1.1). If a file on `main` has a higher number at the merge, renumber the new ones.
 - **Checks:** the plan was compared with the register and the documents, and what that found is worked in. Nothing else has run.
 
@@ -71,7 +71,7 @@ Approved together with the first four:
 - *A diner's database access:* (a) `app_tenant` with checks in Go only; (b) a new login role, which needs a mapping on the server; (c) a role without login, `app_diner`, that the API switches to inside the transaction (`SET LOCAL ROLE`). (c) is chosen: the database itself limits a diner to one restaurant and to the ordering tables, and `menuly db roles`, which every deploy runs, creates it without a server change.
 - *The PIN:* (a) store its keyed hash; (b) work it out from the server's key, the phone's ID and a counter. (b) is chosen: the phone can show the same PIN after a reload, and no PIN is stored at all.
 
-### Calls made in this plan, for the founder's approval
+### Calls made in this plan, approved by the founder (2026-12-24)
 
 1. **Everyone with the live orders page open hears the sound.** The page keeps the phone's screen on where the browser allows it. A phone in a pocket with its screen off makes no sound; the restaurant needs one open screen.
 2. **"Someone responds" to "Call the staff"** means a tap on "On my way", the PIN entered, or Clear.
