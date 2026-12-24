@@ -36,7 +36,7 @@ make check        # runs the CI checks that need no database
 
 `make e2e` builds the apps and the API, creates a throwaway database on the server of `DATABASE_URL` (a superuser, as in `.env.example`), migrates and seeds it (`menuly seed e2e`), starts the API, the worker and Caddy, and runs the Playwright journeys in Chromium, Firefox and WebKit at a desktop and a 360 px viewport. It needs:
 
-- `127.0.0.1 app.menuly.localhost admin.menuly.localhost test-a.menuly.localhost` in `/etc/hosts`;
+- `127.0.0.1 app.menuly.localhost admin.menuly.localhost test-a.menuly.localhost e2e-cafe.menuly.localhost menuly.localhost` in `/etc/hosts`;
 - `caddy` and `psql` on the PATH;
 - object storage: a server on port 8333 (`make dev-up`) is used; otherwise `scripts/seaweedfs.sh` downloads the pinned SeaweedFS binary, checks it and runs it;
 - Mailpit: `make dev-up` (the compose service), or a running instance on port 8025, or a `mailpit` binary on the PATH (`E2E_MAILPIT_BIN` names one);

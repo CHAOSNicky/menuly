@@ -2,7 +2,7 @@
   "name": "@menuly/public-menu",
   "private": true,
   "version": "0.0.0",
-  "description": "Customer-facing menu at {slug}.menuly.co.in. Strict size budget (doc 02 §6.1).",
+  "description": "Customer-facing menu at {slug}.menuly.co.in. Strict size budget (doc 02 \u00a76.1).",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,5 +13,8 @@
   "dependencies": {
     "react": "19.3.1",
     "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@menuly/api-client": "workspace:*"
   }
 }

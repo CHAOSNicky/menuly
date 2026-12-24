@@ -2,8 +2,8 @@
 
 ## Now
 
-- **Phase:** Build. Tasks 1 to 9 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
-- **Next action:** Task 10.
+- **Phase:** Build. Tasks 1 to 10 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
+- **Next action:** Task 11.
 - **Usage limit:** the founder asked (2026-12-24) for a 30-minute pause if usage passes 90%, then carry on. The session shows only the limit's status, not a percentage.
 - **Migrations:** 00043 to 00054 (doc 06 §1.1). If a file on `main` has a higher number at the merge, renumber the new ones.
 - **Checks:** Go tests, lint and `sqlc diff` pass after Task 7, `make migrate` and `make rlscheck` included. The web checks have not run.
@@ -300,8 +300,8 @@ Where the lines start:
 **Model:** Sonnet 5.6, `medium`.
 **Files:** `apps/public-menu/src/test-table/`; `apps/public-menu/src/App.tsx` (path `/t/:code`); `dev/Caddyfile` (serve the public menu app and `/api/public/*` on restaurant hosts, `/q/*` on the main site).
 
-- [ ] Tests, failing: `keeps its key and order after a reload`, `shows the PIN, Call the staff and the end`, `asks Allow this phone with Yes and No`, `says Please ask the staff when turned away`, `shows Disconnected after closing`.
-- [ ] Build it plain: text, buttons, a line "Test page", `noindex`; the key in `localStorage` under the table's code. It is removed in Ordering on the diner's phone.
+- [x] Tests, failing: `keeps its key and order after a reload`, `shows the PIN, Call the staff and the end`, `asks Allow this phone with Yes and No`, `says Please ask the staff when turned away`, `shows Disconnected after closing`.
+- [x] Build it plain: text, buttons, a line "Test page", `noindex`; the key in `localStorage` under the table's code. It is removed in Ordering on the diner's phone.
 
 ### Task 11: Journeys and documents
 
