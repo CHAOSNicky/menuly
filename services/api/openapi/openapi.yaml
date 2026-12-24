@@ -32,8 +32,8 @@ tags:
   - name: change-requests
     description: |
       The restaurant's request for a change, recorded by the team with who
-      asked, how, when and a note. After onboarding the team saves only with
-      one (D-144).
+      asked, how, when, and a note, a screenshot or both. After onboarding the
+      team saves only with one (D-144).
   - name: role-switches
     description: |
       The seven switches by which the Owner limits what Managers and Staff may
@@ -908,7 +908,11 @@ paths:
       summary: Record the restaurant's request for a change
       description: |
         `asked_by` is 1 to 100 characters and `note` 1 to 2,000, both plain
-        single-line text; `asked_at` is not in the future. The request allows
+        single-line text; `asked_at` is not in the future. The proof is a note,
+        a screenshot or both: without `screenshot_asset_id` the note is needed
+        (422 `note` `required`). The screenshot is an upload of
+        `…/change-requests/uploads` of this restaurant that has passed its
+        check, else 422 `screenshot_asset_id` `not_ready`. The request allows
         its recorder's changes for 24 hours. Needs
         `restaurants.change_requests.record` (Platform Owner, Menuly Admin,
         Support) and a restaurant the user's access mode shows (D-08).
@@ -924,7 +928,7 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [asked_by, asked_via, asked_at, note]
+              required: [asked_by, asked_via, asked_at]
               properties:
                 asked_by:
                   type: string
@@ -935,6 +939,9 @@ paths:
                   format: date-time
                 note:
                   type: string
+                screenshot_asset_id:
+                  type: [string, "null"]
+                  format: uuid
       responses:
         "201":
           description: The recorded request.
@@ -984,6 +991,53 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/change-requests/{id}/screenshot/image:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: id
+        in: path
+        required: true
+        description: The change request ID.
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getAdminChangeRequestScreenshot
+      summary: Open the screenshot of a request
+      description: |
+        Redirects to a link to the picture that works for 15 minutes. 404 for a
+        request of another restaurant or without a screenshot. Needs
+        `restaurants.change_requests.record`; the person who recorded the
+        request does not have to be the one who opens it.
+      tags: [change-requests]
+      security:
+        - adminSession: []
+      responses:
+        "302":
+          description: The signed link.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+                format: uri
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum: ["private, no-store"]
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          description: Any other failure, as a problem.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /api/restaurants/{rid}/members:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -6642,7 +6696,7 @@ components:
     ChangeRequestRecord:
       type: object
       additionalProperties: false
-      required: [id, asked_by, asked_via, asked_at, note, recorded_at, expires_at]
+      required: [id, asked_by, asked_via, asked_at, note, has_screenshot, recorded_at, expires_at]
       properties:
         id:
           type: string
@@ -6657,6 +6711,10 @@ components:
           format: date-time
         note:
           type: string
+          description: Empty when the screenshot alone is the proof.
+        has_screenshot:
+          type: boolean
+          description: A picture is attached, opened at `…/change-requests/{id}/screenshot/image`.
         recorded_at:
           type: string
           format: date-time

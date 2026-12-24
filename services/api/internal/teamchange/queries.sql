@@ -31,15 +31,24 @@ SELECT EXISTS (SELECT 1 FROM change_requests
   WHERE restaurant_id = @restaurant_id AND id = @id AND recorded_by = @recorded_by AND recorded_at > @since);
 
 -- name: InsertChangeRequest :exec
-INSERT INTO change_requests (id, restaurant_id, asked_by, asked_via, asked_at, note, recorded_by, recorded_at)
-VALUES (@id, @restaurant_id, @asked_by, @asked_via, @asked_at, @note::text, @recorded_by, @recorded_at);
+-- A request holds a note, a screenshot or both; an empty note is none.
+INSERT INTO change_requests (id, restaurant_id, asked_by, asked_via, asked_at, note, screenshot_asset_id,
+  recorded_by, recorded_at)
+VALUES (@id, @restaurant_id, @asked_by, @asked_via, @asked_at, nullif(@note::text, ''), @screenshot_asset_id,
+  @recorded_by, @recorded_at);
 
 -- name: RecentChangeRequests :many
-SELECT id, asked_by, asked_via, asked_at, coalesce(note, '')::text AS note, recorded_at
+SELECT id, asked_by, asked_via, asked_at, coalesce(note, '')::text AS note, recorded_at,
+       (screenshot_asset_id IS NOT NULL)::boolean AS has_screenshot
 FROM change_requests
 WHERE restaurant_id = @restaurant_id AND recorded_by = @recorded_by AND recorded_at > @since
 ORDER BY recorded_at DESC, id DESC
 LIMIT 20;
+
+-- name: ChangeRequestScreenshot :one
+-- No row for a request without a screenshot.
+SELECT screenshot_asset_id FROM change_requests
+WHERE restaurant_id = @restaurant_id AND id = @id AND screenshot_asset_id IS NOT NULL;
 
 -- name: InsertTeamChange :exec
 INSERT INTO team_changes (id, restaurant_id, change_request_id, event_id, kind, subject_type, subject_id, detail, made_by, made_at)

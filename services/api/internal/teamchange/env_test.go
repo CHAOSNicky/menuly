@@ -19,6 +19,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx/openapitest"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
+	"github.com/chaosnicky/menuly/services/api/internal/media"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/dbtest"
@@ -43,7 +44,10 @@ type env struct {
 	n        int
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvWith(t, nil) }
+
+// newEnvWith is newEnv with object storage, for the screenshot links.
+func newEnvWith(t *testing.T, storage media.Storage) *env {
 	t.Helper()
 	d := dbtest.New(t)
 	ctx := context.Background()
@@ -63,7 +67,7 @@ func newEnv(t *testing.T) *env {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	routes, err := httpserver.APIRoutes(httpserver.Deps{
 		Config: config.Config{Env: config.EnvTest, Domain: domain}, Pools: d.Pools, Keys: e.keys, Sessions: e.sessions,
-		Logger: logger, AuthBucket: identity.NewBucket(1e6, 1e6),
+		Logger: logger, AuthBucket: identity.NewBucket(1e6, 1e6), Storage: storage,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -158,7 +158,7 @@ Old rows only: `menuly_language_approver`; an approval given by the Platform Own
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
-| `change_request.recorded` | A | `asked_via` (`phone`, `whatsapp`, `email`, `in_person`), `has_screenshot`; never who asked or the note | changes on request |
+| `change_request.recorded` | A | `asked_via` (`phone`, `whatsapp`, `email`, `in_person`), `has_screenshot`; never who asked, the note, the screenshot's ID or a link to it | changes on request |
 | `onboarding.sent` | A | `revision_count`, `translation_count`, `unchecked_translation_count` (open translations in a picked language that were left out) | RV-3 start |
 | `onboarding.approved` | A | `revision_count`, `translation_count`, `dietary_confirmed_count`, `seconds_since_sent` | RV-1, RV-3 |
 | `onboarding.changes_requested` | A | `revision_count`, `translation_count` (those sent back), `seconds_since_sent`; never the comments | RV-3, ME-4 |

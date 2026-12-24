@@ -3,10 +3,10 @@
 ## Now
 
 - **Done:** the founder's five questions are answered and recorded (D-182 to D-184); this plan is written, checked by the spec review and approved by the founder on 2026-12-25, with the two texts of design notes 6 and 14.
-- **In progress:** Build round A. Task 1 (small pictures of a dish photo) and Task 2 (upload paths for dish photos and screenshots) are built.
+- **In progress:** Build round A is built: Task 1 (small pictures of a dish photo), Task 2 (upload paths for dish photos and screenshots) and Task 3 (screenshot of a change request).
 - **Questions for the founder:** none.
 - **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email; on the restaurant routes of the admin dashboard a Photographer gets 404, not 403 (the access model hides restaurants from that role, doc 04 §6.1, D-41a).
-- **Next action:** Build round A, Task 3 (screenshot of a change request).
+- **Next action:** Build round B, Task 4 (photo versions).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development. Every build task goes to an implementer subagent on Sonnet 5.6 at the effort of its **Model** line, never Haiku. Steps use checkbox (`- [ ]`) syntax.
 
@@ -87,7 +87,7 @@ Not in this task: photos on the public menu (Publishing and Public menu and QR),
 | Dish page | `POST …/photos/uploads`, `POST …/photos/uploads/{aid}/complete`, `GET …/photos/uploads/{aid}`; `POST …/items` and `POST …/items/{iid}/revisions` with `photo`; `GET …/photos/{pid}/image` |
 | Photos page | the same uploads; `GET …/menu`; `POST …/photos` |
 | Menu approval | `GET …/onboarding-approvals/current` with `photo`; `approve` with `photos_confirmed`; `request-changes` with photo targets |
-| Record a request | `POST /api/admin/…/change-requests/uploads` (and complete, read); `POST …/change-requests` with `screenshot_asset_id`; `GET …/change-requests/{id}/screenshot` |
+| Record a request | `POST /api/admin/…/change-requests/uploads` (and complete, read); `POST …/change-requests` with `screenshot_asset_id`; `GET …/change-requests/{id}/screenshot/image` |
 
 **Journeys touched:** new `photos.spec.ts`; `onboarding-approval`, `menu-import` (shared upload code), `menu-entry`, `one-save`, `languages-layout` (the new page at 360 px).
 
@@ -144,10 +144,10 @@ Migration 00027 (with a working Down): `media_assets.purpose` accepts `menu_sour
 
 **Model:** Sonnet 5.6, `high` (private evidence).
 **Files:** `internal/teamchange/{requests,handlers}.go`, `queries.sql`, `internal/httpserver/server.go`, `openapi.yaml`; docs 05 §3.13, 09 §4.6.
-**Interfaces — Consumes:** `media.CheckedAssets`, `PurposeChangeProof`, `media.Pages`. **Produces:** `RequestInput.Screenshot *uuid.UUID` (JSON `screenshot_asset_id`); `Request.HasScreenshot bool` (JSON `has_screenshot`); `GET /api/admin/restaurants/{rid}/change-requests/{id}/screenshot`, 302 to a 15-minute link, capability `restaurants.change_requests.record`, `Cache-Control: private, no-store`.
+**Interfaces — Consumes:** `media.CheckedAssets`, `PurposeChangeProof`, `media.Pages`. **Produces:** `RequestInput.Screenshot *uuid.UUID` (JSON `screenshot_asset_id`); `Request.HasScreenshot bool` (JSON `has_screenshot`); `GET /api/admin/restaurants/{rid}/change-requests/{id}/screenshot/image`, 302 to a 15-minute link, capability `restaurants.change_requests.record`, `Cache-Control: private, no-store`.
 
-- [ ] Tests first: `TestRequestNeedsNoteOrScreenshot` (neither: 422 `note` `required`; each alone and both: 201); `TestScreenshotMustBeChecked` (pending, refused, a dish photo, or another restaurant's: 422 `screenshot_asset_id` `not_ready`); `TestScreenshotOpensForTheTeamOnly` (Support 302, Photographer 404, another restaurant 404, a request without one 404); `TestRequestEventHasNoPersonalData` extended: `has_screenshot` is true, no asset ID, no link.
-- [ ] Build; quick checks.
+- [x] Tests first: `TestRequestNeedsNoteOrScreenshot` (neither: 422 `note` `required`; each alone and both: 201); `TestScreenshotMustBeChecked` (pending, refused, a dish photo, or another restaurant's: 422 `screenshot_asset_id` `not_ready`); `TestScreenshotOpensForTheTeamOnly` (Support 302, Photographer 404, another restaurant 404, a request without one 404); `TestRequestEventHasNoPersonalData` extended: `has_screenshot` is true, no asset ID, no link.
+- [x] Build; quick checks.
 
 ### Task 4: Photo versions
 
@@ -280,3 +280,9 @@ Dosas
 - A Photographer gets 404 on the dish photo and screenshot paths, as on the menu path.
 - Doc 04 §6.2 needs no change: its photo rows name the capability the restaurant's path checks.
 - `make go-lint`, `make sqlc-check`, `pnpm openapi:lint`, `api-client:check`, `typecheck`, `format:check`: passed. `make check` and the journeys: not run (end of the build).
+
+### Task 3
+
+- Tests first: with the tests only, `TestRequestNeedsNoteOrScreenshot`, `TestScreenshotMustBeChecked`, `TestScreenshotOpensForTheTeamOnly` and the extended `TestRequestEventHasNoPersonalData` failed (400, the field was unknown). With the change: `go test -race -tags nodynamic ./...` in `services/api`, with database and object storage, passed; the screenshot test reads the picture through the signed link.
+- The picture's path ends in `/screenshot/image`: the contract linter and the client generator refuse `…/{id}/screenshot` as ambiguous with `…/uploads/{aid}`. A redirect has no 2xx answer, so the contract names a `default` problem answer.
+- `make go-lint`, `make sqlc-check`, `make secrets-scan`, `pnpm openapi:lint`, `api-client:check`, `typecheck`, `test`, `format:check`: passed. `make check` and the journeys: not run (end of the build).

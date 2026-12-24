@@ -502,7 +502,11 @@ export interface paths {
         /**
          * Record the restaurant's request for a change
          * @description `asked_by` is 1 to 100 characters and `note` 1 to 2,000, both plain
-         *     single-line text; `asked_at` is not in the future. The request allows
+         *     single-line text; `asked_at` is not in the future. The proof is a note,
+         *     a screenshot or both: without `screenshot_asset_id` the note is needed
+         *     (422 `note` `required`). The screenshot is an upload of
+         *     `…/change-requests/uploads` of this restaurant that has passed its
+         *     check, else 422 `screenshot_asset_id` `not_ready`. The request allows
          *     its recorder's changes for 24 hours. Needs
          *     `restaurants.change_requests.record` (Platform Owner, Menuly Admin,
          *     Support) and a restaurant the user's access mode shows (D-08).
@@ -530,6 +534,34 @@ export interface paths {
          *     first, at most 20. Needs `restaurants.change_requests.record`.
          */
         get: operations["getAdminRestaurantCurrentChangeRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/change-requests/{id}/screenshot/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The change request ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Open the screenshot of a request
+         * @description Redirects to a link to the picture that works for 15 minutes. 404 for a
+         *     request of another restaurant or without a screenshot. Needs
+         *     `restaurants.change_requests.record`; the person who recorded the
+         *     request does not have to be the one who opens it.
+         */
+        get: operations["getAdminChangeRequestScreenshot"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3830,7 +3862,10 @@ export interface components {
             asked_via: "phone" | "whatsapp" | "email" | "in_person";
             /** Format: date-time */
             asked_at: string;
+            /** @description Empty when the screenshot alone is the proof. */
             note: string;
+            /** @description A picture is attached, opened at `…/change-requests/{id}/screenshot/image`. */
+            has_screenshot: boolean;
             /** Format: date-time */
             recorded_at: string;
             /** Format: date-time */
@@ -5857,7 +5892,9 @@ export interface operations {
                     asked_via: string;
                     /** Format: date-time */
                     asked_at: string;
-                    note: string;
+                    note?: string;
+                    /** Format: uuid */
+                    screenshot_asset_id?: string | null;
                 };
             };
         };
@@ -5904,6 +5941,43 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminChangeRequestScreenshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The change request ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed link. */
+            302: {
+                headers: {
+                    Location: string;
+                    "Cache-Control": "private, no-store";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Any other failure, as a problem. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getRestaurantMembers: {

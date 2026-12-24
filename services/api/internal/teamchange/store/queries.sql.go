@@ -12,22 +12,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const changeRequestScreenshot = `-- name: ChangeRequestScreenshot :one
+SELECT screenshot_asset_id FROM change_requests
+WHERE restaurant_id = $1 AND id = $2 AND screenshot_asset_id IS NOT NULL
+`
+
+type ChangeRequestScreenshotParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+// No row for a request without a screenshot.
+func (q *Queries) ChangeRequestScreenshot(ctx context.Context, arg ChangeRequestScreenshotParams) (uuid.NullUUID, error) {
+	row := q.db.QueryRow(ctx, changeRequestScreenshot, arg.RestaurantID, arg.ID)
+	var screenshot_asset_id uuid.NullUUID
+	err := row.Scan(&screenshot_asset_id)
+	return screenshot_asset_id, err
+}
+
 const insertChangeRequest = `-- name: InsertChangeRequest :exec
-INSERT INTO change_requests (id, restaurant_id, asked_by, asked_via, asked_at, note, recorded_by, recorded_at)
-VALUES ($1, $2, $3, $4, $5, $6::text, $7, $8)
+INSERT INTO change_requests (id, restaurant_id, asked_by, asked_via, asked_at, note, screenshot_asset_id,
+  recorded_by, recorded_at)
+VALUES ($1, $2, $3, $4, $5, nullif($6::text, ''), $7,
+  $8, $9)
 `
 
 type InsertChangeRequestParams struct {
-	ID           uuid.UUID
-	RestaurantID uuid.UUID
-	AskedBy      string
-	AskedVia     string
-	AskedAt      pgtype.Timestamptz
-	Note         string
-	RecordedBy   uuid.UUID
-	RecordedAt   pgtype.Timestamptz
+	ID                uuid.UUID
+	RestaurantID      uuid.UUID
+	AskedBy           string
+	AskedVia          string
+	AskedAt           pgtype.Timestamptz
+	Note              string
+	ScreenshotAssetID uuid.NullUUID
+	RecordedBy        uuid.UUID
+	RecordedAt        pgtype.Timestamptz
 }
 
+// A request holds a note, a screenshot or both; an empty note is none.
 func (q *Queries) InsertChangeRequest(ctx context.Context, arg InsertChangeRequestParams) error {
 	_, err := q.db.Exec(ctx, insertChangeRequest,
 		arg.ID,
@@ -36,6 +58,7 @@ func (q *Queries) InsertChangeRequest(ctx context.Context, arg InsertChangeReque
 		arg.AskedVia,
 		arg.AskedAt,
 		arg.Note,
+		arg.ScreenshotAssetID,
 		arg.RecordedBy,
 		arg.RecordedAt,
 	)
@@ -274,7 +297,8 @@ func (q *Queries) OwnChangeRequest(ctx context.Context, arg OwnChangeRequestPara
 }
 
 const recentChangeRequests = `-- name: RecentChangeRequests :many
-SELECT id, asked_by, asked_via, asked_at, coalesce(note, '')::text AS note, recorded_at
+SELECT id, asked_by, asked_via, asked_at, coalesce(note, '')::text AS note, recorded_at,
+       (screenshot_asset_id IS NOT NULL)::boolean AS has_screenshot
 FROM change_requests
 WHERE restaurant_id = $1 AND recorded_by = $2 AND recorded_at > $3
 ORDER BY recorded_at DESC, id DESC
@@ -288,12 +312,13 @@ type RecentChangeRequestsParams struct {
 }
 
 type RecentChangeRequestsRow struct {
-	ID         uuid.UUID
-	AskedBy    string
-	AskedVia   string
-	AskedAt    pgtype.Timestamptz
-	Note       string
-	RecordedAt pgtype.Timestamptz
+	ID            uuid.UUID
+	AskedBy       string
+	AskedVia      string
+	AskedAt       pgtype.Timestamptz
+	Note          string
+	RecordedAt    pgtype.Timestamptz
+	HasScreenshot bool
 }
 
 func (q *Queries) RecentChangeRequests(ctx context.Context, arg RecentChangeRequestsParams) ([]RecentChangeRequestsRow, error) {
@@ -312,6 +337,7 @@ func (q *Queries) RecentChangeRequests(ctx context.Context, arg RecentChangeRequ
 			&i.AskedAt,
 			&i.Note,
 			&i.RecordedAt,
+			&i.HasScreenshot,
 		); err != nil {
 			return nil, err
 		}

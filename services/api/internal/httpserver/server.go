@@ -181,7 +181,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	adminTranslationRoutes(routes.Admin, translations)
 	vocabularyRoutes(routes.Admin, translations)
 	adminMemberRoutes(routes.Admin, members)
-	changeRequestRoutes(routes.Admin, &teamchange.Handlers{Requests: &teamchange.Requests{Pool: cfg.Pool}})
+	changeRequestRoutes(routes.Admin, &teamchange.Handlers{Requests: &teamchange.Requests{Pool: cfg.Pool, Storage: d.Storage}})
 	switchRoutes(routes.App, routes.Admin, &tenancy.SwitchHandlers{Switches: &tenancy.Switches{Pool: cfg.Pool}})
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
@@ -204,11 +204,13 @@ func switchRoutes(app, admin *authz.Routes, h *tenancy.SwitchHandlers) {
 }
 
 // changeRequestRoutes declares the record of a restaurant's request for a
-// change (D-144), which the team needs after onboarding.
+// change (D-144), which the team needs after onboarding, and its screenshot.
 func changeRequestRoutes(admin *authz.Routes, h *teamchange.Handlers) {
 	record := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.RestaurantsChangeRequestsRecord}
 	admin.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/change-requests", record, http.HandlerFunc(h.Record))
 	admin.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/change-requests/current", record, http.HandlerFunc(h.Current))
+	admin.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/change-requests/{id}/screenshot/image", record,
+		http.HandlerFunc(h.Screenshot))
 }
 
 // noticeRoutes declares the Owner's list of the changes the team made (D-144).
