@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Done:** the founder's five questions are answered and recorded (D-182 to D-184); this plan is written and checked by the spec review.
-- **In progress:** Plan phase. Nothing is built.
-- **Questions for the founder:** approve the plan. It includes two wordings to say yes to: the Owner's tick (design note 6) and the message for a refused iPhone file format (design note 14).
+- **Done:** the founder's five questions are answered and recorded (D-182 to D-184); this plan is written, checked by the spec review and approved by the founder on 2026-12-25, with the two texts of design notes 6 and 14.
+- **In progress:** the Plan phase is finished. Nothing is built; the build waits for the founder's go.
+- **Questions for the founder:** none.
 - **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email.
-- **Next action:** after the founder's yes, Build round A, Task 1 (Sonnet 5.6, `high`), session on Opus 5.6 at medium effort.
+- **Next action:** at the founder's go, Build round A, Task 1 (Sonnet 5.6, `high`), session on Opus 5.6 at medium effort.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development. Every build task goes to an implementer subagent on Sonnet 5.6 at the effort of its **Model** line, never Haiku. Steps use checkbox (`- [ ]`) syntax.
 
@@ -71,7 +71,7 @@ Not in this task: photos on the public menu (Publishing and Public menu and QR),
 11. **The screenshot** becomes one clean picture like a menu page (`media/evidence/…`), opened only by those who may record requests. The event says only that there is one.
 12. **Emails before pictures:** the worker runs one job at a time. `media.validate` gets a lower priority, so 60 photos do not hold back a login code.
 13. **Capabilities:** no new ones. Restaurant: `photos.supplied.upload`, `photos.approve` and `photos.rights.confirm` together (Owner, Manager). Team: `restaurants.photos.upload` and `restaurants.photos.rights_record` (Platform Owner, Menuly Admin). The Photographer's two stay stored and unused in this phase (D-182).
-14. **The message for an iPhone file (HEIC).** D-181 fixes: "This photo format is not supported. Upload it from your iPhone, or save it as JPEG or PDF first." Dish photos and screenshots take no PDF, so here it would send people to a second refusal. Proposed for these two places only: "This photo format is not supported. Upload it from your iPhone, or save it as JPEG first." With the founder's yes, D-181 gets a note of it before Task 7; without it, D-181's text is used.
+14. **The message for an iPhone file (HEIC).** D-181 fixes: "This photo format is not supported. Upload it from your iPhone, or save it as JPEG or PDF first." Dish photos and screenshots take no PDF, so here it would send people to a second refusal. For these two places the text is (approved by the founder, 2026-12-25; D-181): "This photo format is not supported. Upload it from your iPhone, or save it as JPEG first."
 
 ### Limits to record in doc 06 at the close
 
