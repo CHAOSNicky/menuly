@@ -22,6 +22,7 @@ export const members = {
   "members.invite.email": "Email address",
   "members.invite.name": "Full name",
   "members.invite.role": "Role",
+  "members.invite.language": "Language of the email",
   "members.invite.send": "Send invitation",
   "members.invite.sent": "Invitation sent. The link works for 7 days.",
   "members.error.email": "Enter a valid email address.",

@@ -14,7 +14,7 @@ import { TOTPEnrolScreen } from "./TOTPEnrolScreen";
 import { TOTPVerifyScreen } from "./TOTPVerifyScreen";
 import { AUTH_PATHS, returnPathOf, safeReturnPath } from "./returnPath";
 import type { ReturnState } from "./returnPath";
-import { storeLocale } from "./strings";
+import { clearLocaleChosen, storeLocale } from "./strings";
 
 // Where a visitor in this state belongs on an auth path, or null when the path is theirs.
 function redirectFor(path: string, state: SessionState, app: AuthApp): string | null {
@@ -87,14 +87,18 @@ export function AuthGate({
     };
   }, [client]);
 
-  // The user's stored language wins over the one chosen before login.
+  // The user's stored language wins over the one chosen before login, and uses up a
+  // choice still waiting from before. The invitation page keeps the language of its
+  // link: it may be for someone else than whoever is signed in (doc 03 §13).
   const stored = state.status === "signed_in" ? state.session.user.ui_locale : null;
+  const onInvitation = pathname === "/invite";
   useEffect(() => {
-    if (stored) {
-      setLocale(stored);
-      storeLocale(stored);
-    }
-  }, [stored, setLocale]);
+    if (!stored) return;
+    clearLocaleChosen();
+    if (onInvitation) return;
+    setLocale(stored);
+    storeLocale(stored);
+  }, [stored, onInvitation, setLocale]);
 
   // A visitor who loses a session (logout) is not sent back to the page they left: only
   // a visitor who asked for a page without a session has it kept for after login. The

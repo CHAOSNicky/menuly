@@ -95,6 +95,35 @@ func TestOnlyPlatformOwnerManagesInternalUsers(t *testing.T) {
 	}
 }
 
+// An internal invitation carries the language the inviter picked (D-139):
+// stored on the new account, changed by inviting again before it is accepted.
+func TestInternalInvitationLanguage(t *testing.T) {
+	e := newAuthEnv(t)
+	_, owner := e.staffMember("owner@example.test", "platform_owner")
+	invite := func(email, locale string, status int, code string) {
+		t.Helper()
+		in := map[string]any{"email": email, "full_name": "New Person", "role": "support"}
+		if locale != "" {
+			in["ui_locale"] = locale
+		}
+		expect(t, email+" "+locale, e.send(owner, http.MethodPost, internalUsersPath, in), status, code)
+	}
+	for _, c := range []struct{ locale, want string }{{"hi", "hi"}, {"ta", "ta"}, {"", "ta"}} {
+		invite("new@example.test", c.locale, http.StatusCreated, "")
+		if n := e.count(`SELECT count(*) FROM users WHERE email = 'new@example.test' AND ui_locale = $1`, c.want); n != 1 {
+			t.Errorf("after inviting with %q the language is not %s", c.locale, c.want)
+		}
+	}
+	invite("plain@example.test", "", http.StatusCreated, "")
+	if n := e.count(`SELECT count(*) FROM users WHERE email = 'plain@example.test' AND ui_locale = 'en'`); n != 1 {
+		t.Error("an account without a picked language is not English")
+	}
+	invite("other@example.test", "fr", http.StatusUnprocessableEntity, "validation")
+	if n := e.count(`SELECT count(*) FROM users WHERE email = 'other@example.test'`); n != 0 {
+		t.Error("a refused invitation created a user")
+	}
+}
+
 func TestCannotLeaveFewerThanTwoPlatformOwners(t *testing.T) {
 	e := newAuthEnv(t)
 	_, p1 := e.staffMember("owner1@example.test", "platform_owner")
@@ -360,7 +389,7 @@ func TestInviteInternalUserAcceptsAtAdmin(t *testing.T) {
 		t.Error("user.invited not recorded")
 	}
 
-	// The email is English only (D-103), with the link at admin.
+	// The email is in the account's language (English here), with the link at admin.
 	var token string
 	for _, m := range e.deliverMessages() {
 		if l := adminInviteLinkRe.FindStringSubmatch(m.Text); l != nil {

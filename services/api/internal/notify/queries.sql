@@ -2,7 +2,7 @@
 -- The token of an auth email with its user, locked until the transaction
 -- ends so two runs of one job cannot mint at once.
 SELECT t.id, t.user_id, t.purpose, t.expires_at, t.used_at, t.sent_at,
-       u.email, u.kind, u.status
+       u.email, u.kind, u.status, u.ui_locale
 FROM auth_tokens t
 JOIN users u ON u.id = t.user_id
 WHERE t.id = @id
@@ -43,7 +43,7 @@ WHERE rr.restaurant_id = @restaurant_id AND rr.id = @id;
 -- (restaurants.draft.edit) and access_capability (restaurants.access_all) and
 -- sees the restaurant under the access mode (D-08: every restaurant, or the
 -- restaurants assigned to them), as the admin routes require.
-SELECT v.state, v.item_id, r.display_name, u.email, u.kind, u.status,
+SELECT v.state, v.item_id, r.display_name, u.email, u.kind, u.status, u.ui_locale,
        EXISTS (
          SELECT 1 FROM restaurant_memberships m
          JOIN member_capabilities rc ON rc.restaurant_id = m.restaurant_id AND rc.user_id = m.user_id
@@ -74,7 +74,7 @@ WHERE v.restaurant_id = @restaurant_id AND v.id = @id;
 -- the restaurant under the access mode (D-08). waiting counts the translations
 -- of the decision at decided_at that the user wrote and that are still
 -- changes_requested.
-SELECT rr.locale, r.display_name, u.email, u.kind, u.status,
+SELECT rr.locale, r.display_name, u.email, u.kind, u.status, u.ui_locale,
        (EXISTS (
           SELECT 1 FROM internal_role_assignments ira
           JOIN role_capabilities rc ON rc.role_id = ira.role_id

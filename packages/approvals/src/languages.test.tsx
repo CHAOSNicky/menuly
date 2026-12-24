@@ -1,3 +1,4 @@
+import type { UILocale } from "@menuly/i18n";
 import { cleanup, configure, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
@@ -33,9 +34,13 @@ const languages = (kn: Record<string, unknown> = {}): Reply => ({
   body: { languages: [language("kn", kn), language("hi"), language("ta")] },
 });
 
-function mount(extra: Record<string, Reply>, sheetPath?: (locale: string) => string) {
+function mount(
+  extra: Record<string, Reply>,
+  sheetPath?: (locale: string) => string,
+  locale: UILocale = "en",
+) {
   const { client } = scripted({
-    "GET /api/auth/session": session("restaurant", "en"),
+    "GET /api/auth/session": session("restaurant", locale),
     ...extra,
   });
   renderAt(
@@ -63,6 +68,12 @@ describe("languages screen", () => {
     expect(within(row("Kannada")).queryByText(/waiting/)).toBeNull();
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.queryByRole("link", { name: /Open translations/ })).toBeNull();
+  });
+
+  it("shows a name once when the UI language is that language", async () => {
+    mount({ [LIST]: languages() }, undefined, "kn");
+    await screen.findByRole("heading", { level: 2, name: /ಕನ್ನಡ/ });
+    expect(within(row("ಕನ್ನಡ")).getAllByText("ಕನ್ನಡ")).toHaveLength(1);
   });
 
   it("links to the sheet of each language", async () => {

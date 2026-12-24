@@ -1,3 +1,4 @@
+import type { UILocale } from "@menuly/i18n";
 import { membership, sessionOf } from "@menuly/dashboard-shell/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
 
@@ -29,13 +30,13 @@ export const STAFF_CAPS = [
 export const adminBase = `/api/admin/restaurants/${rid}`;
 
 // A signed-in Menuly team member holding the given internal capabilities.
-export function adminSession(internalCapabilities: string[], locale: "en" | "kn" = "en"): Reply {
+export function adminSession(internalCapabilities: string[], locale: UILocale = "en"): Reply {
   const reply = sessionOf({ kind: "internal", internalCapabilities });
   const body = reply.body as { user: object };
   return { body: { ...body, user: { ...body.user, kind: "internal", ui_locale: locale } } };
 }
 
-export function session(capabilities: string[], locale: "en" | "kn" = "en"): Reply {
+export function session(capabilities: string[], locale: UILocale = "en"): Reply {
   const reply = sessionOf({
     kind: "restaurant",
     memberships: [membership(rid, "E2E Cafe", capabilities)],

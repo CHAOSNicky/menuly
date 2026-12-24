@@ -17,6 +17,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
+	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/ids"
@@ -129,6 +130,7 @@ type CreateInput struct {
 type OwnerInput struct {
 	Email    string
 	FullName string
+	Locale   *string // the language of the email, nil when none was picked
 }
 
 // Created is what Create made.
@@ -171,6 +173,7 @@ func (r *Restaurants) Create(ctx context.Context, actor uuid.UUID, in CreateInpu
 		errs[f] = c
 	}
 	var ownerEmail, ownerName string
+	var ownerLocale pgtype.Text
 	if in.Owner != nil {
 		if r.Members == nil || r.Members.EnqueueAuthEmail == nil {
 			return Created{}, errors.New("tenancy: no auth email queue")
@@ -182,6 +185,9 @@ func (r *Restaurants) Create(ctx context.Context, actor uuid.UUID, in CreateInpu
 			} else {
 				errs["owner_email"] = "invalid"
 			}
+		}
+		if ownerLocale, err = identity.PickedLocale(in.Owner.Locale); err != nil {
+			errs["owner_ui_locale"] = "invalid"
 		}
 	}
 	if len(errs) != 0 {
@@ -212,7 +218,7 @@ func (r *Restaurants) Create(ctx context.Context, actor uuid.UUID, in CreateInpu
 		if in.Owner == nil {
 			return nil
 		}
-		inv, err := r.Members.inviteIn(ctx, tx, rid, actor, ownerEmail, ownerName, ownerRoleKey, true)
+		inv, err := r.Members.inviteIn(ctx, tx, rid, actor, ownerEmail, ownerName, ownerRoleKey, ownerLocale, true)
 		suppressed = inv.Suppressed
 		return err
 	})

@@ -28,7 +28,10 @@ export async function waitForMail(
 
 // The one https link with a token fragment (/invite or /reset) in an email.
 export function tokenLink(text: string, path: "invite" | "reset"): string {
-  const match = new RegExp(`https://[^\\s"<>]+/${path}#token=[A-Za-z0-9_-]+`).exec(text);
+  // An invitation link also names the language of its email, after the token.
+  const match = new RegExp(`https://[^\\s"<>]+/${path}#token=[A-Za-z0-9_-]+(&lang=[a-z]{2})?`).exec(
+    text,
+  );
   if (!match) throw new Error(`no /${path} link in the email`);
   return match[0];
 }

@@ -1,4 +1,5 @@
 import { en } from "../../packages/i18n/src/en";
+import { hi } from "../../packages/i18n/src/hi";
 import { OwnerApi } from "../lib/api";
 import { expectAccessible } from "../lib/a11y";
 import { APP_ORIGIN, NEW_PASSWORD, USERS } from "../lib/env";
@@ -8,8 +9,8 @@ import { expectHome, fillLogin } from "../lib/ui";
 
 const INVITEE = "e2e-invitee@example.test";
 
-// The Owner invites a Staff user (by API: T6 builds the screen). The English
-// email carries the link with the token in the fragment; no second factor is
+// The Owner invites a Staff user (by API: T6 builds the screen). The email
+// carries the link with the token in the fragment; no second factor is
 // asked of a restaurant user (D-36).
 test("restaurant-invitation", async ({ page }) => {
   const owner = await OwnerApi.login(USERS.owner);
@@ -22,7 +23,7 @@ test("restaurant-invitation", async ({ page }) => {
   const mail = await waitForMail(INVITEE);
   expect(mail.subject).toBeTruthy();
   expect(mail.text).toContain("You are invited to a Menuly dashboard");
-  expect(mail.text).not.toMatch(/[ಀ-೿]/); // English only (D-103)
+  expect(mail.text).not.toMatch(/[ಀ-೿]/); // no language picked: English
   const link = tokenLink(mail.text, "invite");
   expect(link.startsWith(`${APP_ORIGIN}/invite#token=`)).toBe(true);
 
@@ -80,4 +81,34 @@ test("restaurant-invitation: a signed-in user accepts an invitation to another r
   await page.getByLabel(en["auth.invite.existing"]).check();
   await page.getByRole("button", { name: en["auth.invite.submit"] }).click();
   await expect(page.getByRole("status")).toHaveText(en["auth.invite.done_existing"]);
+});
+
+// The inviter picks the language: the email and the page it opens are in it.
+test("restaurant-invitation: a person invited in Hindi", async ({ page }) => {
+  const owner = await OwnerApi.login(USERS.owner);
+  try {
+    await owner.invite(INVITEE, "E2E Invitee", "staff", "hi");
+  } finally {
+    await owner.dispose();
+  }
+
+  const mail = await waitForMail(INVITEE);
+  expect(mail.subject).toBe("आपको Menuly पर आमंत्रित किया गया है");
+  expect(mail.text).toContain("नमस्ते,");
+  const link = tokenLink(mail.text, "invite");
+  expect(link).toContain("&lang=hi");
+
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: hi["auth.invite.title"] })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "hi");
+  await expect(page).not.toHaveURL(/token=/);
+  await page.getByLabel(hi["auth.password.label"]).fill(NEW_PASSWORD);
+  await expectAccessible(page);
+  await page.getByRole("button", { name: hi["auth.invite.submit"] }).click();
+  await expect(page.getByRole("status")).toHaveText(hi["auth.invite.done_new"]);
+
+  // The new account keeps it, also in a login that names no language.
+  await page.evaluate(() => localStorage.clear());
+  await fillLogin(page, APP_ORIGIN, INVITEE, NEW_PASSWORD);
+  await expectHome(page, "restaurant", { locale: "hi" });
 });

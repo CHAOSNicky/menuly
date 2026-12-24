@@ -74,7 +74,7 @@ func TestInvitePlatformOwnerCommand(t *testing.T) {
 	}
 	var user uuid.UUID
 	if err := e.d.Admin.QueryRow(context.Background(), `SELECT id FROM users WHERE email = 'owner2@example.test' AND kind = 'internal'
-		AND status = 'invited' AND full_name = 'Second Owner' AND password_hash IS NULL`).Scan(&user); err != nil {
+		AND status = 'invited' AND full_name = 'Second Owner' AND password_hash IS NULL AND ui_locale = 'en'`).Scan(&user); err != nil {
 		t.Fatalf("the invited user: %v", err)
 	}
 	if n := e.count(`SELECT count(*) FROM internal_role_assignments a JOIN roles r ON r.id = a.role_id WHERE a.user_id = $1 AND r.key = 'platform_owner'`, user); n != 1 {

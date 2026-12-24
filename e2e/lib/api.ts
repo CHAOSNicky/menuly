@@ -31,10 +31,15 @@ export class OwnerApi {
     return new OwnerApi(ctx, csrf, first.restaurant_id);
   }
 
-  async invite(email: string, fullName: string, role: "manager" | "staff"): Promise<void> {
+  async invite(
+    email: string,
+    fullName: string,
+    role: "manager" | "staff",
+    uiLocale?: "en" | "kn" | "hi" | "ta",
+  ): Promise<void> {
     const response = await this.ctx.post(`/api/restaurants/${this.restaurantId}/members`, {
       headers: { Origin: APP_ORIGIN, "X-Menuly-CSRF": this.csrf },
-      data: { email, full_name: fullName, role },
+      data: { email, full_name: fullName, role, ui_locale: uiLocale },
     });
     if (response.status() !== 201) throw new Error(`invite failed: ${response.status()}`);
   }

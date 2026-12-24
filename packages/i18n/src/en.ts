@@ -1,5 +1,6 @@
-// English UI strings (D-28), one file per area in en/: a key's area is its part
-// before the first dot. Keys are the contract: kn/ must define every key.
+// English UI strings, one file per area in en/: a key's area is its part before
+// the first dot. Keys are the contract: kn/, hi/ and ta/ must define every key
+// (D-139).
 // Placeholders are written {name} and filled by useT's second argument.
 import { language } from "./en/language";
 import { common } from "./en/common";

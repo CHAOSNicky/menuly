@@ -79,12 +79,13 @@ func (h *InternalHandlers) Invite(w http.ResponseWriter, r *http.Request) {
 		Email    *string `json:"email"`
 		FullName *string `json:"full_name"`
 		Role     *string `json:"role"`
+		UILocale *string `json:"ui_locale"`
 	}
 	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Email == nil || in.FullName == nil || in.Role == nil {
 		httpx.BadRequest(w, r)
 		return
 	}
-	inv, err := h.Users.Invite(r.Context(), actor, InviteInternalInput{Email: *in.Email, FullName: *in.FullName, Role: *in.Role})
+	inv, err := h.Users.Invite(r.Context(), actor, InviteInternalInput{Email: *in.Email, FullName: *in.FullName, Role: *in.Role, Locale: in.UILocale})
 	if invalidInput(err) {
 		httpx.BadRequest(w, r)
 		return

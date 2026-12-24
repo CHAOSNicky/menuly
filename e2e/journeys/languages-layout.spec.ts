@@ -1,0 +1,226 @@
+import type { Page } from "@playwright/test";
+import { en } from "../../packages/i18n/src/en";
+import { hi } from "../../packages/i18n/src/hi";
+import { kn } from "../../packages/i18n/src/kn";
+import { ta } from "../../packages/i18n/src/ta";
+import { expectAccessible } from "../lib/a11y";
+import { OwnerApi } from "../lib/api";
+import { setUILocale } from "../lib/db";
+import { ADMIN_ORIGIN, APP_ORIGIN, USERS } from "../lib/env";
+import { expect, test } from "../lib/test";
+import { tokenLink, waitForMail } from "../lib/mail";
+import { expectHome, fillLogin, listEveryone, loginInternal } from "../lib/ui";
+
+const STRINGS = { en, kn, hi, ta };
+type Locale = keyof typeof STRINGS;
+const LOCALES: Locale[] = ["en", "kn", "hi", "ta"];
+const ADMIN = "admin@example.test";
+
+// What is wider than the screen, named so that a failure says where to look.
+const overflow = (page: Page) =>
+  page.evaluate(() => {
+    const root = document.documentElement;
+    if (root.scrollWidth <= root.clientWidth) return [];
+    return [...document.querySelectorAll("body *")]
+      .filter((e) => e.getBoundingClientRect().right > root.clientWidth + 0.5)
+      .map((e) => `${e.tagName.toLowerCase()}.${e.className}: ${e.textContent?.slice(0, 40)}`)
+      .slice(0, 4);
+  });
+
+// The screen as it is now, in one language: it fits the width and axe passes.
+async function fits(page: Page, locale: Locale, screen: string): Promise<void> {
+  await expect(page.locator("html")).toHaveAttribute("lang", locale);
+  await expect(page.getByRole("heading").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByText(STRINGS[locale]["common.loading"], { exact: true })).toHaveCount(0);
+  if (locale === "ta" && process.env["E2E_SCREENSHOTS"]) {
+    await page.screenshot({
+      path: `${process.env["E2E_SCREENSHOTS"]}/${screen}.png`,
+      fullPage: true,
+    });
+  }
+  expect.soft(await overflow(page), `${screen} in ${locale} is wider than the screen`).toEqual([]);
+  await expectAccessible(page);
+}
+
+async function inEveryLanguage(
+  page: Page,
+  email: string,
+  screen: string,
+  url: string,
+  ready?: (strings: (typeof STRINGS)[Locale]) => Promise<void>,
+): Promise<void> {
+  for (const locale of LOCALES) {
+    setUILocale(email, locale);
+    await page.goto(url);
+    await ready?.(STRINGS[locale]);
+    await fits(page, locale, screen);
+  }
+}
+
+test.use({ viewport: { width: 360, height: 740 } });
+test.describe.configure({ timeout: 240_000 });
+
+test("languages-layout: the restaurant dashboard", async ({ page }) => {
+  await page.goto(`${APP_ORIGIN}/login`);
+  for (const locale of LOCALES) {
+    await page.getByRole("combobox").selectOption(locale);
+    await fits(page, locale, "login");
+  }
+  // The other screens of a visitor: asking for a new password, and an invitation,
+  // which opens in the language of its link.
+  for (const locale of LOCALES) {
+    await page.goto(`${APP_ORIGIN}/reset`);
+    await page.getByRole("combobox").selectOption(locale);
+    await fits(page, locale, "reset");
+    const owner = await OwnerApi.login(USERS.owner);
+    const email = `e2e-layout-${locale}@example.test`;
+    try {
+      await owner.invite(email, "E2E Layout", "staff", locale);
+    } finally {
+      await owner.dispose();
+    }
+    await page.goto(tokenLink((await waitForMail(email)).text, "invite"));
+    await fits(page, locale, "invite");
+  }
+  await page.goto(`${APP_ORIGIN}/login`);
+  await page.getByRole("combobox").selectOption("en");
+  await fillLogin(page, APP_ORIGIN, USERS.owner);
+  await expectHome(page, "restaurant");
+  const home = page.url();
+
+  await page.goto(`${home}/menu`);
+  const dish = page.locator('a[href*="/menu/items/"]:not([href$="/new"])').first();
+  const item = await dish.getAttribute("href");
+  expect(item).toBeTruthy();
+
+  for (const [screen, url] of [
+    ["home", home],
+    ["members", `${home}/members`],
+    ["menu", `${home}/menu`],
+    ["item", `${APP_ORIGIN}${item}`],
+    ["languages", `${home}/languages`],
+    ["reviews", `${home}/reviews`],
+    ["account", `${APP_ORIGIN}/account`],
+  ] as const) {
+    await inEveryLanguage(page, USERS.owner, screen, url);
+  }
+});
+
+// A made-up printed page.
+async function photo(page: Page, heading: string): Promise<Buffer> {
+  const printed = await page.context().newPage();
+  await printed.setContent(
+    `<body style="font:32px sans-serif;width:600px;height:800px"><h1>${heading}</h1></body>`,
+  );
+  const picture = await printed.screenshot({ type: "jpeg" });
+  await printed.close();
+  return picture;
+}
+
+test("languages-layout: the admin dashboard and the menu reader", async ({ page }) => {
+  await loginInternal(page, ADMIN);
+  await listEveryone(page);
+  await page.getByRole("link", { name: "E2E Cafe" }).click();
+  await expect(page.getByRole("link", { name: en["menuImport.link"] })).toBeVisible();
+  const restaurant = page.url();
+
+  for (const [screen, url] of [
+    ["admin-restaurants", `${ADMIN_ORIGIN}/restaurants`],
+    ["admin-restaurant", restaurant],
+    ["admin-review-queue", `${ADMIN_ORIGIN}/reviews`],
+  ] as const) {
+    await inEveryLanguage(page, ADMIN, screen, url);
+  }
+  // The new restaurant form with its Owner, who is invited in a picked language.
+  await inEveryLanguage(
+    page,
+    ADMIN,
+    "admin-new-restaurant",
+    `${ADMIN_ORIGIN}/restaurants/new`,
+    async (strings) => {
+      await page.getByLabel(strings["admin.create.owner_toggle"]).check();
+      await expect(page.getByLabel(strings["members.invite.language"])).toBeVisible();
+    },
+  );
+
+  // The upload page, with a refused file and the estimate of an accepted one.
+  setUILocale(ADMIN, "en");
+  await page.goto(`${restaurant}/import`);
+  const files = [
+    { name: "page-1.jpg", mimeType: "image/jpeg", buffer: await photo(page, "Dosas") },
+    { name: "IMG_0001.HEIC", mimeType: "image/heic", buffer: Buffer.from("x") },
+  ];
+  for (const locale of LOCALES) {
+    const strings = STRINGS[locale];
+    setUILocale(ADMIN, locale);
+    await page.goto(`${restaurant}/import`);
+    await page.getByLabel(strings["menuImport.files"]).setInputFiles(files);
+    await expect(page.getByRole("listitem").filter({ hasText: "IMG_0001.HEIC" })).toContainText(
+      strings["menuImport.error.heic_not_supported"],
+    );
+    await expect(page.getByRole("button", { name: strings["menuImport.start"] })).toBeEnabled();
+    await fits(page, locale, "import-upload");
+  }
+
+  setUILocale(ADMIN, "en");
+  await page.goto(`${restaurant}/import`);
+  await page.getByLabel(en["menuImport.files"]).setInputFiles(files.slice(0, 1));
+  await page.getByRole("checkbox", { name: en["language.name.kn"] }).check();
+  await page.getByRole("button", { name: en["menuImport.start"] }).click();
+  const row = (name: string) => page.getByRole("button", { name: new RegExp(`^${name}`) });
+  await expect(row("Masala Dosa")).toBeVisible();
+  const check = page.url();
+
+  // One dish open, with all its fields and its part of the printed page.
+  await inEveryLanguage(page, ADMIN, "import-check", check, async () => {
+    await row("Masala Dosa").click();
+    await expect(row("Masala Dosa")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  // The list of earlier uploads.
+  await inEveryLanguage(page, ADMIN, "import-earlier", `${restaurant}/import`, async (strings) => {
+    await expect(page.getByRole("heading", { name: strings["menuImport.earlier"] })).toBeVisible();
+  });
+
+  // Every row accepted, then translated: the second check and the panel that adds the dishes.
+  setUILocale(ADMIN, "en");
+  await page.goto(check);
+  const accept = page.getByRole("button", { name: en["menuImport.accept"], exact: true });
+  // Each accept opens the next row that still waits; `done` rows are checked already.
+  const acceptAll = async (names: string[], done: number) => {
+    await row("Dosas").click();
+    for (const [i, name] of names.entries()) {
+      await expect(row(name)).toHaveAttribute("aria-expanded", "true");
+      await accept.click();
+      const progress = en["menuImport.progress"]
+        .replace("{done}", String(done + i + 1))
+        .replace("{total}", "3");
+      await expect(page.getByText(progress)).toBeVisible();
+    }
+  };
+  const translate = page.getByRole("button", {
+    name: new RegExp(en["menuImport.translate"].split("{")[0] ?? ""),
+  });
+  await acceptAll(["Dosas", "Masala Dosa", "Set Dosa"], 0);
+  await translate.click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: en["menuImport.step_translations"] }),
+  ).toBeVisible();
+  await inEveryLanguage(page, ADMIN, "import-translations", check, async () => {
+    await row("Dosas").click();
+    await expect(row("Dosas")).toHaveAttribute("aria-expanded", "true");
+  });
+  setUILocale(ADMIN, "en");
+  await page.goto(check);
+  // Masala Dosa keeps its printed Kannada name, so only the other two wait.
+  await acceptAll(["Dosas", "Set Dosa"], 1);
+  await inEveryLanguage(page, ADMIN, "import-add", check, async (strings) => {
+    await expect(page.getByRole("button", { name: strings["menuImport.add.title"] })).toBeVisible();
+  });
+});
+
+test("languages-layout: the team page", async ({ page }) => {
+  await loginInternal(page, USERS.platformOwner);
+  await inEveryLanguage(page, USERS.platformOwner, "admin-team", `${ADMIN_ORIGIN}/team`);
+});

@@ -3,8 +3,8 @@
 // serves them (infra/instance/Caddyfile, D-85 amended by D-95) sends it.
 //
 // Rules: self-contained (no <script>, no external or relative resource
-// references, no inline event handlers), noindex, lang set, at most 8 KB,
-// exactly one <style> element.
+// references, no inline event handlers), noindex, lang set, one section per
+// language of D-139, at most 8 KB, exactly one <style> element.
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,6 +25,12 @@ for (const name of readdirSync(dir).filter((f) => f.endsWith(".html"))) {
   if (/\son[a-z]+\s*=/i.test(html)) fail("contains an inline event handler");
   if (!/<meta name="robots" content="noindex"/.test(html)) fail("missing noindex");
   if (!/<html lang="[a-z]{2}"/.test(html)) fail("missing lang attribute");
+  // The pages run no script, so each one says its message in every language.
+  for (const lang of ["en", "kn", "hi", "ta"]) {
+    if (html.split(`<section lang="${lang}">`).length !== 2) {
+      fail(`needs exactly one <section lang="${lang}">`);
+    }
+  }
 
   const styles = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)];
   if (styles.length !== 1) {

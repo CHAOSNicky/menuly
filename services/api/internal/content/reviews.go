@@ -74,9 +74,6 @@ type Notifier interface {
 	// The Owner's email of the team's changes, which the catalog and the
 	// translations ask for through the same queue.
 	teamchange.Notifier
-	// ReviewSent emails the users (the Owner and every active Manager) that a
-	// request was sent to the restaurant.
-	ReviewSent(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, users []uuid.UUID) error
 	// ChangesRequested emails the editors of revision rev, other than the
 	// decider, that changes were requested.
 	ChangesRequested(ctx context.Context, tx pgx.Tx, rid, rev uuid.UUID, users []uuid.UUID) error

@@ -143,8 +143,8 @@ var definitions = []Definition{
 	},
 	{
 		// doc 09 §4.4: the worker sent the email of an auth token
-		// (notify.auth_email) or a review email (notify.review_email,
-		// notify.changes_requested_email); a platform event of the system.
+		// (notify.auth_email) or one of its other email jobs; a platform event
+		// of the system. review_requested is in old rows only.
 		Name: "email.sent", Class: ClassAudit, Platform: true, Version: 1,
 		Schema: `{
   "type": "object",

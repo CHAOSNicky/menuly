@@ -12,15 +12,13 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
 )
 
-// Template names: templates/<name>.txt, English, or templates/<name>.<locale>.txt
-// for each of the four languages (D-139). The older emails change in the task
-// Four languages.
+// Template names: every email is templates/<name>.<locale>.txt, one for each of
+// the four languages (D-139).
 const (
 	TemplateInvitation    = "invitation"
 	TemplatePasswordReset = "password_reset"
-	// TemplateReviewRequested and TemplateChangesRequested carry no item
-	// content (D-103): a link, the restaurant's name and a count.
-	TemplateReviewRequested  = "review_requested"
+	// TemplateChangesRequested carries no item content: a link and the
+	// restaurant's name.
 	TemplateChangesRequested = "changes_requested"
 	// TemplateTranslationChangesRequested carries no translation and no comment.
 	TemplateTranslationChangesRequested = "translation_changes_requested"
@@ -34,11 +32,17 @@ const (
 	TemplateTeamChanges = "team_changes"
 )
 
-// emailLocales are the languages of the templates that exist in each.
+// emailLocales are the languages of the emails.
 var emailLocales = []string{"en", "kn", "hi", "ta"}
 
-// languageNames are the English names of the translation languages.
-var languageNames = map[string]string{"kn": "Kannada", "hi": "Hindi", "ta": "Tamil"}
+// languageNames are the names of the translation languages in each language of
+// the emails.
+var languageNames = map[string]map[string]string{
+	"en": {"kn": "Kannada", "hi": "Hindi", "ta": "Tamil"},
+	"kn": {"kn": "ಕನ್ನಡ", "hi": "ಹಿಂದಿ", "ta": "ತಮಿಳು"},
+	"hi": {"kn": "कन्नड़", "hi": "हिन्दी", "ta": "तमिल"},
+	"ta": {"kn": "கன்னடம்", "hi": "இந்தி", "ta": "தமிழ்"},
+}
 
 // A template file is plain text: the subject on the first line, a blank line,
 // then the body. A {{/* comment */}} is not sent.
@@ -50,10 +54,12 @@ var templates = template.Must(parseTemplates())
 
 func parseTemplates() (*template.Template, error) {
 	root := template.New("").Option("missingkey=error")
-	names := []string{TemplateInvitation, TemplatePasswordReset, TemplateReviewRequested, TemplateChangesRequested,
-		TemplateTranslationChangesRequested}
+	var names []string
 	for _, locale := range emailLocales {
-		names = append(names, TemplateMenuApproval+"."+locale, TemplateMenuSentBack+"."+locale, TemplateTeamChanges+"."+locale)
+		for _, n := range []string{TemplateInvitation, TemplatePasswordReset, TemplateChangesRequested,
+			TemplateTranslationChangesRequested, TemplateMenuApproval, TemplateMenuSentBack, TemplateTeamChanges} {
+			names = append(names, n+"."+locale)
+		}
 	}
 	for _, n := range names {
 		b, err := templateFS.ReadFile("templates/" + n + ".txt")
@@ -73,7 +79,7 @@ type templateData struct {
 	ValidMinutes int // the lifetime of a reset link
 	ValidDays    int // the lifetime of an invitation link
 	// RestaurantName and Count are those of the review emails: the
-	// restaurant's display name and the number of items sent.
+	// restaurant's display name and the number of translations sent back.
 	RestaurantName string
 	Count          int
 	// Language is set when what was sent is translations of one language.
@@ -114,32 +120,32 @@ func render(name string, data templateData) (subject, body string, err error) {
 	return subject, body, nil
 }
 
-// Compose builds the message of a template with its link, as the
-// notify.auth_email job sends it.
-func Compose(name, to, link string) (Message, error) {
-	subject, body, err := render(name, newTemplateData(link))
-	return Message{To: to, Subject: subject, Text: body}, err
+// Compose builds the message of a template with its link in the reader's
+// language, as the notify.auth_email job sends it.
+func Compose(name, locale, to, link string) (Message, error) {
+	return composeReview(name, locale, to, link, "", "", 0)
 }
 
-// ComposeReview builds the message of a review email: the link to the review
-// or the item, the restaurant's display name and the number of items sent.
-func ComposeReview(name, to, link, restaurantName string, count int) (Message, error) {
-	return composeReview(name, to, link, restaurantName, "", count)
+// ComposeReview builds the message of a review email in the reader's language:
+// the link to the item or the sheet, the restaurant's display name and a count.
+func ComposeReview(name, locale, to, link, restaurantName string, count int) (Message, error) {
+	return composeReview(name, locale, to, link, restaurantName, "", count)
 }
 
-// composeReview is ComposeReview for count translations of locale, or for items
-// when locale is empty.
-func composeReview(name, to, link, restaurantName, locale string, count int) (Message, error) {
+// composeReview is ComposeReview for count translations into translated, or for
+// no translations when translated is empty. A reader whose language the
+// templates do not have gets English.
+func composeReview(name, locale, to, link, restaurantName, translated string, count int) (Message, error) {
+	locale = emailLocale(locale)
 	data := newTemplateData(link)
-	data.RestaurantName, data.Count, data.Language = restaurantName, count, languageNames[locale]
-	subject, body, err := render(name, data)
+	data.RestaurantName, data.Count, data.Language = restaurantName, count, languageNames[locale][translated]
+	subject, body, err := render(name+"."+locale, data)
 	return Message{To: to, Subject: subject, Text: body}, err
 }
 
-// composeIn builds the message of a template that exists in each language, in
-// the reader's (English for one it does not have).
+// composeIn builds the message of an email about a restaurant.
 func composeIn(name, locale, to, link, restaurantName string) (Message, error) {
-	return composeReview(name+"."+emailLocale(locale), to, link, restaurantName, "", 0)
+	return composeReview(name, locale, to, link, restaurantName, "", 0)
 }
 
 // emailLocale is the reader's language, English for one the templates do not

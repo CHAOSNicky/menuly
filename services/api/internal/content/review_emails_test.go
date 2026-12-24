@@ -58,7 +58,6 @@ func (x *hx) runEmailJobs() []notify.Message {
 	log := logging.New(x.logs, "test", "v1")
 	ctx := audit.WithSource(context.Background(), "worker")
 	mailer := notify.ReviewMailer{Pool: x.d.Pools.Platform, Sender: sender, Domain: hxDomain, Logger: log}
-	rw := &notify.ReviewEmailWorker{ReviewMailer: mailer}
 	cw := &notify.ChangesRequestedEmailWorker{ReviewMailer: mailer}
 	aw := &notify.MenuApprovalEmailWorker{ReviewMailer: mailer}
 	bw := &notify.MenuSentBackEmailWorker{ReviewMailer: mailer}
@@ -82,10 +81,6 @@ func (x *hx) runEmailJobs() []notify.Message {
 	for _, j := range jobs {
 		row := &rivertype.JobRow{ID: 1, Kind: j.kind}
 		switch j.kind {
-		case notify.ReviewEmailKind:
-			var a notify.ReviewEmailArgs
-			_ = json.Unmarshal(j.args, &a)
-			err = rw.Work(ctx, &river.Job[notify.ReviewEmailArgs]{JobRow: row, Args: a})
 		case notify.MenuApprovalEmailKind:
 			var a notify.MenuApprovalEmailArgs
 			_ = json.Unmarshal(j.args, &a)
@@ -115,60 +110,14 @@ func (x *hx) emailOf(u uuid.UUID) string {
 	return e
 }
 
-// sendOld sends a request of the previous release as its removed route did: the
-// service and the enqueuing notifier in one transaction.
+// sendOld sends a request of the previous release as its removed route did:
+// the service alone, which emails nobody any more.
 func (x *hx) sendOld(f *rvFx, id uuid.UUID, version int32) error {
 	x.t.Helper()
-	q, err := notify.NewReviewQueue(x.d.Pools.Tenant)
-	if err != nil {
-		x.t.Fatal(err)
-	}
 	return f.as(f.admin, true, func(ctx context.Context, tx pgx.Tx) error {
-		users, err := content.SendReview(ctx, tx, f.a, id, version, time.Now())
-		if err != nil {
-			return err
-		}
-		return q.ReviewSent(ctx, tx, f.a, id, users)
+		_, err := content.SendReview(ctx, tx, f.a, id, version, time.Now())
+		return err
 	})
-}
-
-// TestReviewEmailsEndToEnd sends with the enqueuing notifier:
-// sending a request enqueues one email per Owner and active Manager (not Staff,
-// not a removed Manager); a stale send enqueues nothing; the workers send to
-// exactly those two users, with no item content.
-func TestReviewEmailsEndToEnd(t *testing.T) {
-	x := newEmailHx(t)
-	_, rev := x.revisionOf(x.a, x.manager, false, plain, content.StateAwaitingApproval)
-	f := &rvFx{apFx: x.apFx, support: x.support}
-	req := f.mustCreate("Lunch menu", rev.ID)
-
-	if err := x.sendOld(f, req.ID, req.Version+5); err == nil {
-		t.Fatal("a stale send was accepted")
-	}
-	if n := len(x.jobUsers(notify.ReviewEmailKind)); n != 0 {
-		t.Fatalf("a refused send enqueued %d jobs", n)
-	}
-	if err := x.sendOld(f, req.ID, req.Version); err != nil {
-		t.Fatal(err)
-	}
-	got := x.jobUsers(notify.ReviewEmailKind)
-	if len(got) != 2 || got[x.owner] != 1 || got[x.manager] != 1 {
-		t.Fatalf("review email jobs %v: want the Owner and the Manager once each (Staff %s, removed %s)", got, x.other, x.removed)
-	}
-	msgs := x.runEmailJobs()
-	if len(msgs) != 2 {
-		t.Fatalf("sent %d emails: %v", len(msgs), msgs)
-	}
-	to := map[string]bool{}
-	for _, m := range msgs {
-		to[m.To] = true
-		if strings.Contains(m.Subject+m.Text, plain.NameEN) {
-			t.Errorf("the email carries the item name:\n%s", m.Text)
-		}
-	}
-	if !to[x.emailOf(x.owner)] || !to[x.emailOf(x.manager)] {
-		t.Errorf("sent to %v", to)
-	}
 }
 
 // TestChangesRequestedEmailToEditors: the Owner, who also edited the revision,
@@ -188,7 +137,6 @@ func TestChangesRequestedEmailToEditors(t *testing.T) {
 	if err := x.sendOld(f, req.ID, req.Version); err != nil {
 		t.Fatal(err)
 	}
-	x.runEmailJobs() // the review request's own email
 	var target uuid.UUID
 	if err := x.d.Admin.QueryRow(context.Background(), `SELECT id FROM review_targets WHERE review_request_id = $1`, req.ID).Scan(&target); err != nil {
 		t.Fatal(err)

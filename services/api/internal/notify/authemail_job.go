@@ -188,7 +188,11 @@ func (w *AuthEmailWorker) mint(ctx context.Context, tx pgx.Tx, id uuid.UUID, now
 	}
 	// The token is in the fragment, which the browser does not send.
 	link := httpx.Origin(group, w.Domain, w.OriginPort) + path + "#token=" + raw
-	msg, err := Compose(template, t.Email, link)
+	if template == TemplateInvitation {
+		// The person has no session yet: the page opens in the email's language.
+		link += "&lang=" + emailLocale(t.UiLocale)
+	}
+	msg, err := Compose(template, t.UiLocale, t.Email, link)
 	if err != nil {
 		return outgoing{}, "", err
 	}

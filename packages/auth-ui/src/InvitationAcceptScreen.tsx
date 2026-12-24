@@ -1,19 +1,19 @@
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Link } from "react-router";
-import { useLocale, useT } from "@menuly/i18n";
+import { isUILocale, useLocale, useT } from "@menuly/i18n";
 import { AuthLayout } from "./AuthLayout";
 import { useAuth } from "./context";
 import { Field } from "./Field";
 import { FormError } from "./FormError";
-import { errorKey, passwordLengthOk } from "./strings";
+import { clearLocaleChosen, errorKey, passwordLengthOk, storeLocale } from "./strings";
 import { useAction } from "./useAction";
-import { useHashToken } from "./useHashToken";
+import { useHashLink } from "./useHashToken";
 
 export function InvitationAcceptScreen() {
   const t = useT();
-  const { locale } = useLocale();
+  const { locale, setLocale } = useLocale();
   const { client } = useAuth();
-  const token = useHashToken();
+  const { token, lang } = useHashLink();
   const [existing, setExisting] = useState(false);
   const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
@@ -49,6 +49,15 @@ export function InvitationAcceptScreen() {
     }
     return errorKey(response.status, problem?.code);
   });
+
+  // The invited person has no session yet: the page opens in the language of the email,
+  // before it is painted. Nobody chose it here, so the next login does not send it.
+  useLayoutEffect(() => {
+    if (!isUILocale(lang)) return;
+    setLocale(lang);
+    storeLocale(lang);
+    clearLocaleChosen();
+  }, [lang, setLocale]);
 
   const loginLink = (
     <p>

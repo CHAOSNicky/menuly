@@ -447,7 +447,7 @@ paths:
     put:
       operationId: putAuthUILocale
       summary: Set the dashboard language
-      description: Stores the user's UI language (D-28).
+      description: Stores the user's UI language (D-139).
       tags: [auth]
       security:
         - appSession: []
@@ -670,7 +670,7 @@ paths:
         choose (10 to 128 characters) and may correct their name; a user who
         already has an account keeps its password (a password in the request
         is ignored). The invited memberships become active; the user then
-        logs in. A wrong, used or expired token counts towards the per-IP failure limit (30 in 15 minutes, D-100); validation errors do not. The optional `ui_locale` stores the language chosen before login. Needs `Origin` and
+        logs in. A wrong, used or expired token counts towards the per-IP failure limit (30 in 15 minutes, D-100); validation errors do not. The optional `ui_locale` becomes the language of a new account; an account that exists keeps its own. Needs `Origin` and
         `X-Menuly-CSRF: 1`.
       tags: [auth, members]
       parameters:
@@ -1017,8 +1017,9 @@ paths:
       summary: Invite a member
       description: |
         Invites a person as a Manager or Staff; the Owner role is never
-        invited (400). The worker emails a link valid for 7 days (D-100),
-        English then Kannada, with the token in the fragment. Inviting a person
+        invited (400). The worker emails a link valid for 7 days (D-100), in
+        the invited account's language, with the token in the fragment.
+        Inviting a person
         who is already invited or was removed sends a new link and ends the
         earlier one. An email that belongs to an internal or a disabled user is
         answered exactly like a successful invitation (201, fresh random IDs,
@@ -1065,6 +1066,8 @@ paths:
                   - properties:
                       code:
                         enum: [already_member]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/restaurants/{rid}/members/{mid}:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -1182,8 +1185,9 @@ paths:
       summary: Invite a member
       description: |
         Invites a person as a Manager or Staff; the Owner role is never
-        invited (400). The worker emails a link valid for 7 days (D-100),
-        English then Kannada, with the token in the fragment. Inviting a person
+        invited (400). The worker emails a link valid for 7 days (D-100), in
+        the invited account's language, with the token in the fragment.
+        Inviting a person
         who is already invited or was removed sends a new link and ends the
         earlier one. An email that belongs to an internal or a disabled user is
         answered exactly like a successful invitation (201, fresh random IDs,
@@ -1230,6 +1234,8 @@ paths:
                   - properties:
                       code:
                         enum: [already_member]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/admin/restaurants/{rid}/members/{mid}:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -1352,6 +1358,8 @@ paths:
                 full_name:
                   type: string
                   maxLength: 480
+                ui_locale:
+                  $ref: "#/components/schemas/UILocale"
       responses:
         "201":
           description: The invitation is created and its email queued.
@@ -1379,6 +1387,8 @@ paths:
                   - properties:
                       code:
                         enum: [owner_exists, already_member]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/restaurants/{rid}:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -1902,8 +1912,8 @@ paths:
       summary: Invite an internal user
       description: |
         Creates the invited user with one internal role and emails a link valid
-        for 7 days (D-100), English then Kannada, with the token in the
-        fragment of `https://admin.<domain>/invite`. The invitee sets a
+        for 7 days (D-100), in the invited account's language, with the token
+        in the fragment of `https://admin.<domain>/invite`. The invitee sets a
         password at `admin.` and then enrols the mandatory second factor
         (D-09). Inviting a user who is still invited sends a new link and ends
         the earlier one. Needs `internal.users.manage`.
@@ -5889,8 +5899,8 @@ components:
             type: string
     UILocale:
       type: string
-      enum: [en, kn]
-      description: The dashboard language (D-28).
+      enum: [en, kn, hi, ta]
+      description: The dashboard language (D-139).
     LoginRequest:
       type: object
       additionalProperties: false
@@ -6073,6 +6083,8 @@ components:
             full_name:
               type: string
               maxLength: 480
+            ui_locale:
+              $ref: "#/components/schemas/UILocale"
         profile:
           type: object
           additionalProperties: false
@@ -6277,6 +6289,8 @@ components:
           type: string
           maxLength: 100
           description: An internal role key.
+        ui_locale:
+          $ref: "#/components/schemas/UILocale"
     InternalInvitation:
       type: object
       additionalProperties: false
@@ -6324,6 +6338,8 @@ components:
           maxLength: 120
         role:
           $ref: "#/components/schemas/AssignableRole"
+        ui_locale:
+          $ref: "#/components/schemas/UILocale"
     MemberInvitation:
       type: object
       additionalProperties: false

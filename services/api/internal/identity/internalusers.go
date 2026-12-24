@@ -153,6 +153,7 @@ type InviteInternalInput struct {
 	Email    string
 	FullName string
 	Role     string
+	Locale   *string // the language of the email, nil when none was picked
 }
 
 // InternalInvitation is what an invitation created.
@@ -186,6 +187,10 @@ func (s *InternalUsers) InviteTx(ctx context.Context, tx pgx.Tx, actor uuid.UUID
 	if err != nil {
 		return InternalInvitation{}, err
 	}
+	locale, err := PickedLocale(in.Locale)
+	if err != nil {
+		return InternalInvitation{}, err
+	}
 	if s.EnqueueAuthEmail == nil {
 		return InternalInvitation{}, errors.New("identity: no auth email queue")
 	}
@@ -210,7 +215,7 @@ func (s *InternalUsers) InviteTx(ctx context.Context, tx pgx.Tx, actor uuid.UUID
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		inv.UserID = ids.New()
-		if err := q.InsertInvitedInternalUser(ctx, store.InsertInvitedInternalUserParams{ID: inv.UserID, Email: email, FullName: name, Now: ts(now)}); err != nil {
+		if err := q.InsertInvitedInternalUser(ctx, store.InsertInvitedInternalUserParams{ID: inv.UserID, Email: email, FullName: name, UiLocale: locale, Now: ts(now)}); err != nil {
 			return InternalInvitation{}, fmt.Errorf("insert user: %w", err)
 		}
 	case err != nil:
@@ -219,7 +224,7 @@ func (s *InternalUsers) InviteTx(ctx context.Context, tx pgx.Tx, actor uuid.UUID
 		return InternalInvitation{}, errEmailUnavail
 	default:
 		inv.UserID = u.ID
-		if err := q.ReinviteInternalUser(ctx, store.ReinviteInternalUserParams{ID: u.ID, FullName: name, Now: ts(now)}); err != nil {
+		if err := q.ReinviteInternalUser(ctx, store.ReinviteInternalUserParams{ID: u.ID, FullName: name, UiLocale: locale, Now: ts(now)}); err != nil {
 			return InternalInvitation{}, fmt.Errorf("update user: %w", err)
 		}
 		if err := q.ExpireLiveTokens(ctx, store.ExpireLiveTokensParams{Now: ts(now), UserID: u.ID, Purpose: "invitation"}); err != nil {

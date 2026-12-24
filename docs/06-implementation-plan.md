@@ -9,7 +9,7 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 
 ## 1. Thin-release tasks in dependency order
 
-Each task lists what it depends on, the decisions and gates it relies on, and its exit check. Both dashboards and all emails exist in English, Kannada, Hindi and Tamil (D-139): every new screen, email, message, bill and ticket adds all four texts, written by Claude and checked by a native speaker before launch. The finished tasks have dashboards in English and Kannada and emails in English; Four languages adds the rest. Every task ships with migrations, OpenAPI updates, tests (including isolation and permission tests for new endpoints), domain events (doc 09) and documentation.
+Each task lists what it depends on, the decisions and gates it relies on, and its exit check. Both dashboards and all emails exist in English, Kannada, Hindi and Tamil (D-139): every new screen, email, message, bill and ticket adds all four texts, written by Claude and checked by a native speaker before launch. Every task ships with migrations, OpenAPI updates, tests (including isolation and permission tests for new endpoints), domain events (doc 09) and documentation.
 
 | Task | Depends on | Decisions and gates | Exit check |
 |---|---|---|---|
@@ -47,7 +47,7 @@ Each task lists what it depends on, the decisions and gates it relies on, and it
 | **Restaurant's own menu upload** | AI menu reader; Publishing | D-116, D-117, D-120, D-137, D-145 | The Owner or a Manager uploads a photo or PDF on their phone, checks the draft beside the source, corrects it, ticks the diet and allergen details they confirm, and publishes, with no step by Menuly; on a live menu the draft changes nothing until they publish, and possible doubles are shown; the same daily page limit as the team; the restaurant writes its own translations and confirms outdated ones; the screens in four languages; isolation and permission tests (Staff refused) |
 | **Adding a language later** | AI menu reader; Publishing | D-120, D-137, D-145 | A language picked after the upload is translated on its own, only for dishes without it; after an edit of one dish's English, only that dish gets a new draft; a price change translates nothing; a person checks every draft and a text a person wrote is never overwritten; the number of characters is shown first. Before the first restaurant; until then a person types these translations |
 | **Second menu design** | Branding and menu designs | D-37 | The second template from the founder's screenshots, in all four scripts, with cart and order screens |
-| **Owner report** | Roles and one Save; Publishing | D-118 | Every change by others (who, what, old and new, when), daily or weekly, only when there are changes, in the Owner's language; always in the dashboard, by email when the Owner has one; edits of orders, bills, payments, refunds, discounts and coupons with name, time and reason (D-176), added as each task is built |
+| **Owner report** | Roles and one Save; Publishing | D-118 | Every change by others (who, what, old and new, when), daily or weekly, only when there are changes, in the Owner's language; always in the dashboard, by email when the Owner has one; edits of orders, bills, payments, refunds, discounts and coupons with name, time and reason (D-176), added as each task is built. For the Menuly team, in the admin dashboard: the list, across restaurants, of dishes whose diet and allergen details wait for confirmation, and the log of all changes on request (FR-14.1) |
 | **Kitchen printing** | Kitchen screen | D-128 | One 80 mm printer model that fetches tickets by itself; a fetched ticket counts as cooking started where there is no kitchen screen (D-126) **[C]**; its own key per printer; tickets as images in Indian scripts; a ticket never lost or printed twice without a mark; a warning when the printer stops asking |
 | **Printed bills** | Kitchen printing; Bills and payments; Split bill | D-131, D-141, D-159 | A Print button on every bill, for the browser's print window (80 mm and A4) and for a counter printer that fetches from the server; the same details as the bill on screen; each printing recorded before it starts, so every one after the first says "Duplicate", also when two staff print at the same moment; "Cancelled" on a cancelled bill; the bill number never changes; the bill's language, with tax words also in English; clear Indian scripts, as an image on the counter printer; Staff without the bill permission refused, another restaurant's bill is 404. Tried on a real 80 mm printer in both ways and on A4 paper. Bills for takeaway from home print the same way once that task is built. No Windows app |
 | **WhatsApp bills** | Bills and payments; WhatsApp setup with Meta | D-132, D-133, D-178 | Phone number with the agreement line; the number typed in by staff for a counter order; a link and the total only; a link that cannot be guessed and shows only that bill; numbers deleted 30 days after the bill by a daily job, with a test; failures shown to staff; the daily message limit watched |
@@ -143,12 +143,12 @@ Session 1 and Session 2 each have their own branch and their own pull request. B
 | 31 Dec | Branding and menu designs: 00032–00035 | |
 | 2 Jan | Publishing: 00036–00042 | then Tables and ordering: 00043–00054 |
 | 4 Jan | Public menu and QR: 00055–00057 | then Kitchen screen: 00058–00059 |
-| 6–8 Jan | Restaurant's own menu upload: 00060–00062; Owner report: 00063–00064 | |
-| 9–10 Jan | then On-site photo shoots: 00077–00078 | first Bills and payments: 00065–00076; last Split bill: 00079–00080 |
+| 6–9 Jan | Restaurant's own menu upload: 00060–00062; Owner report: 00063–00064 | |
+| 9–11 Jan | last On-site photo shoots: 00079–00080 | first Bills and payments: 00065–00076; then Split bill: 00077–00078 |
 | 13 Jan | | Phone login: 00081–00086 |
-| 15–16 Jan | Ordering on the diner's phone: 00087–00091 | then Bill corrections and refunds: 00092–00097 |
-| 17 Jan | Offline ordering: 00098–00099 | then Moving and joining tables: 00100–00102 |
-| 18–20 Jan | Fixes: 00103–00105 | then fixes: 00106–00108 |
+| 16 Jan | Ordering on the diner's phone: 00087–00091 | then Bill corrections and refunds: 00092–00097 |
+| 18 Jan | Offline ordering: 00098–00099 | then Moving and joining tables: 00100–00102 |
+| 19–20 Jan | Fixes: 00103–00105 | then fixes: 00106–00108 |
 | 21–22 Jan | Second menu design: 00109 | then Kitchen printing: 00110–00112 |
 | 23–24 Jan | then Delivery orders: 00115–00119 | first Printed bills: 00113–00114 |
 | 25–26 Jan | Cash count: 00120–00121 | then WhatsApp bills: 00122–00125 |
@@ -188,7 +188,7 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 | Roles and one Save | A screenshot in a change request | The call note is required; the screenshot comes with Photos |
 | Photos | The upload base | AI menu reader builds it first; if it is late, Photos takes it over |
 | Tables and ordering | Diners who send orders and waiter calls | A plain test page, only for test restaurants, that sends an order and shows the PIN and "Allow this phone?" through the real server rules; the real screens come with Ordering on the diner's phone, and the test page is removed there |
-| Ordering on the diner's phone | Split bill, which is merged on the evening of its first day | The cart, the PIN and the phone screens are built first, Generate bill for one part last |
+| Ordering on the diner's phone | Split bill, which is merged the day before it starts | If Split bill is late, the cart, the PIN and the phone screens are built first, Generate bill for one part last |
 | Tables and ordering | The packing charge | Takeaway items are marked and cost nothing extra; the charge comes with Bills and payments |
 | Bills and payments, Split bill | The diner's screen | A small bill page opened by its private link, which staff show as a QR code. The test page of Tables and ordering stands in for the main phone and for "Phone 1" and "Phone 2" of the split |
 | Tables and ordering, Kitchen screen, Bills and payments | The published menu | The approved menu, read directly; switched to the published menu in Ordering on the diner's phone |
@@ -197,9 +197,8 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 
 **Left by Roles and one Save** for later tasks:
 
-- **Publishing:** an approval or a Save makes the public snapshot; onboarding ends at the first publication instead of at the onboarding approval; the public menu shows only the languages in `enabled_locales` and reads diet and allergen details only through `content.PublicDietary`.
+- **Publishing:** an approval or a Save makes the public snapshot; onboarding ends at the first publication instead of at the onboarding approval; the public menu shows only the languages in `enabled_locales` and reads diet and allergen details only through `content.PublicDietary`; remove the `notify.review_email` job kind, which only ends jobs the release before queued.
 - **Photos:** the screenshot of a change request (its upload and foreign key).
-- **Four languages:** remove the retired capabilities and the email templates that are no longer sent.
 
 ### 1.2 The UPI test page **[C]**
 
@@ -246,4 +245,5 @@ Consolidated in [`12-prerequisites-and-launch-gates.md`](12-prerequisites-and-la
 - **Menu editing:** item archive, move and reorder have an API and no screen; there is no unarchive. The settings screen is reached from the home page only.
 - **Approvals:** a review request that cannot be sent does not name the item that stops it. An email may be sent twice after a job retry.
 - **AI menu reader:** HEIC is not accepted (D-181). Adding an upload to the menu closes it, so a row left out is typed by hand. Translating has no daily limit of its own. If the worker is killed on the last attempt, a page stays "Being read" (the upload can be discarded) or a file stays "Checking" (choose it again). The record of a refused upload is not deleted after 30 days yet (doc 05 §6).
+- **Four languages:** this task is deployed only after Roles and one Save has been deployed on its own, because the release before that still uses the capabilities this task removes. After a switch back to the release before this task, a user whose language is Hindi or Tamil cannot open the dashboard until the language is set back to English, which takes a database change.
 - **Menu translations:** an approval given outside the app records every waiting translation of the request, never a part. A closed translation request shows the current English, not the English it was approved against. The browser's back button does not warn about unsaved translation text. After a switch back to the release before Menu translations and forward again, a waiting translation of an archived item blocks "Approve all" until the team cancels and resends the request.

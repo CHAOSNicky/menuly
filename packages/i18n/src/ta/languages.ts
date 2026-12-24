@@ -5,7 +5,7 @@ export const languages: Record<keyof typeof english, string> = {
   "languages.load_failed": "மொழிகளை ஏற்ற முடியவில்லை.",
   "languages.empty": "மொழிகள் எதுவும் இல்லை.",
   "languages.count.nothing": "மொழிபெயர்க்க இன்னும் எதுவும் இல்லை.",
-  "languages.count.approved": "{total} இல் {n} ஒப்புக்கொள்ளப்பட்டது",
+  "languages.count.approved": "ஒப்புக்கொள்ளப்பட்டவை: {n} / {total}",
   "languages.count.waiting": "ஒப்புதலுக்குக் காத்திருப்பவை: {n}",
   "languages.count.outdated": "மீண்டும் ஒப்புக்கொள்ள வேண்டியவை: {n}",
   "languages.count.missing": "மொழிபெயர்க்கப்படாதவை: {n}",

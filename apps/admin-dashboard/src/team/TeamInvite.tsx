@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { Field, FormError, useAuth } from "@menuly/auth-ui";
+import { InviteLanguage, useInviteLanguage } from "@menuly/dashboard-shell";
 import { TEAM_ROLES, inviteTeamMember } from "../adminApi";
 import type { TeamRole } from "../adminApi";
 
@@ -14,6 +15,7 @@ export function TeamInvite({ onInvited }: { onInvited: () => void }) {
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState<TeamRole>("support");
+  const [language, setLanguage] = useInviteLanguage();
   const [errors, setErrors] = useState<{ email?: MessageKey; name?: MessageKey }>({});
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [done, setDone] = useState(false);
@@ -37,6 +39,7 @@ export function TeamInvite({ onInvited }: { onInvited: () => void }) {
         email: cleanEmail,
         full_name: cleanName,
         role,
+        ui_locale: language,
       } as Parameters<typeof inviteTeamMember>[1]);
       if (result.ok) {
         setDone(true);
@@ -96,6 +99,7 @@ export function TeamInvite({ onInvited }: { onInvited: () => void }) {
           ))}
         </select>
       </div>
+      <InviteLanguage value={language} onChange={setLanguage} />
       <button type="submit" className="auth-primary" disabled={busy}>
         {t("members.invite.send")}
       </button>

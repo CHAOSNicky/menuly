@@ -2,7 +2,7 @@
   "name": "@menuly/restaurant-dashboard",
   "private": true,
   "version": "0.0.0",
-  "description": "Restaurant dashboard at app.menuly.co.in. English and Kannada UI from T5 (D-28).",
+  "description": "Restaurant dashboard at app.menuly.co.in. UI in English, Kannada, Hindi and Tamil (D-139).",
   "type": "module",
   "scripts": {
     "dev": "vite",

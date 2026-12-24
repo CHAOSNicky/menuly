@@ -1,0 +1,28 @@
+import type { prices as english } from "../en/prices";
+
+export const prices: Record<keyof typeof english, string> = {
+  "prices.title": "दाम",
+  "prices.mode": "दाम का तरीका",
+  "prices.mode.listed": "लिखा हुआ दाम",
+  "prices.mode.on_request": "दाम पूछने पर",
+  "prices.on_request_note": "कोई दाम नहीं दिखेगा। ग्राहक रेस्तराँ से पूछते हैं।",
+  "prices.label": "दाम का लेबल (दाम {n})",
+  "prices.label.none": "कोई लेबल नहीं",
+  "prices.label.custom": "अपना लेबल",
+  "prices.custom": "अपने लेबल का पाठ (दाम {n})",
+  "prices.amount": "रुपये में राशि (दाम {n})",
+  "prices.add": "दाम जोड़ें",
+  "prices.remove": "दाम हटाएँ (दाम {n})",
+  "prices.max": "ज़्यादा से ज़्यादा 6 दाम जोड़ सकते हैं।",
+  "prices.save": "दाम सहेजें",
+  "prices.saved": "दाम सहेज लिए गए।",
+  "prices.error.amount_invalid": "120 या 120.50 जैसी राशि डालें।",
+  "prices.error.amount_zero": "राशि ₹0 से ज़्यादा होनी चाहिए।",
+  "prices.error.amount_too_large": "राशि ₹10,00,000 से ज़्यादा नहीं हो सकती।",
+  "prices.error.label_required": "दो या ज़्यादा दाम हों तो हर एक का लेबल चाहिए।",
+  "prices.error.label_duplicate": "हर दाम का लेबल अलग होना चाहिए।",
+  "prices.error.label_invalid": "कोई तय लेबल चुनें, या 1 से 30 अक्षरों का लिखें।",
+  "prices.error.entries_count": "1 से 6 दाम डालें।",
+  "prices.error.version_conflict": "किसी और ने ये दाम बदले। नवीनतम दाम दिखाए गए हैं; फिर कोशिश करें।",
+  "prices.error.forbidden": "आपको दाम बदलने की अनुमति नहीं है।",
+};

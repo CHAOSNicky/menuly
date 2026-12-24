@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { Field, FormError, useAuth } from "@menuly/auth-ui";
-import { outcome } from "@menuly/dashboard-shell";
+import { InviteLanguage, outcome, useInviteLanguage } from "@menuly/dashboard-shell";
 import type { components } from "@menuly/api-client";
 import { inviteOwner } from "../adminApi";
 import { LoadError } from "../LoadError";
@@ -26,6 +26,7 @@ function OwnerForm({
   const { client } = useAuth();
   const [email, setEmail] = useState(pending?.email ?? "");
   const [name, setName] = useState(pending?.full_name ?? "");
+  const [language, setLanguage] = useInviteLanguage();
   const [errors, setErrors] = useState<{ email?: MessageKey; name?: MessageKey }>({});
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [done, setDone] = useState(false);
@@ -44,7 +45,11 @@ function OwnerForm({
     if (found.email || found.name) return;
     setBusy(true);
     try {
-      const result = await inviteOwner(client, rid, { email: cleanEmail, full_name: cleanName });
+      const result = await inviteOwner(client, rid, {
+        email: cleanEmail,
+        full_name: cleanName,
+        ui_locale: language,
+      });
       if (result.ok) {
         setDone(true);
         onSent();
@@ -88,6 +93,7 @@ function OwnerForm({
         onChange={setName}
         error={errors.name ? t(errors.name) : null}
       />
+      <InviteLanguage value={language} onChange={setLanguage} />
       <button type="submit" className="auth-primary" disabled={busy}>
         {t(pending ? "admin.owner.again" : "admin.owner.invite")}
       </button>

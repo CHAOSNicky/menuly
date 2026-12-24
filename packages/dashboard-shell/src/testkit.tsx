@@ -23,11 +23,17 @@ export function sessionOf(options: {
   totpEnrolled?: boolean;
   memberships?: Membership[];
   internalCapabilities?: string[];
+  uiLocale?: string;
 }): Reply {
   return {
     body: {
       ...(signedIn.body as object),
-      user: { ...user, kind: options.kind, full_name: "Test User" },
+      user: {
+        ...user,
+        kind: options.kind,
+        full_name: "Test User",
+        ui_locale: options.uiLocale ?? user.ui_locale,
+      },
       totp_enrolled: options.totpEnrolled ?? false,
       memberships: options.memberships ?? [],
       internal_capabilities: options.internalCapabilities ?? [],

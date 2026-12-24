@@ -150,6 +150,28 @@ func (e *env) count(sql string, args ...any) int {
 	return n
 }
 
+// The link of an invitation names the account's language after the token, in
+// the fragment, so the page opens in it; a password reset link does not.
+func TestInvitationLinkCarriesTheLanguage(t *testing.T) {
+	e := newEnv(t)
+	for _, c := range []struct{ email, status, purpose, locale, want string }{
+		{"new@example.test", "invited", "invitation", "kn", "&lang=kn"},
+		{"old@example.test", "active", "invitation", "en", "&lang=en"},
+		{"reset@example.test", "active", "password_reset", "ta", ""},
+	} {
+		u := e.user(c.email, "restaurant", c.status, c.locale)
+		if err := e.work(e.token(u, c.purpose, time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		msgs := e.sender.all()
+		m := msgs[len(msgs)-1]
+		l, _ := link(t, m)
+		if !strings.Contains(m.Text, l+c.want+"\n") {
+			t.Errorf("%s: want %q right after the token in:\n%s", c.email, c.want, m.Text)
+		}
+	}
+}
+
 func TestAuthEmailJobMintsTokenAndSends(t *testing.T) {
 	e := newEnv(t)
 	u := e.user("owner@example.test", "restaurant", "active", "en")
@@ -301,22 +323,29 @@ func TestAuthEmailJobSkipsDeadTokens(t *testing.T) {
 	}
 }
 
-// Emails are English only (D-103): the UI language of the user does not
-// change the text.
-func TestAuthEmailIsEnglishWhateverTheUILocale(t *testing.T) {
+// The email of an auth link is in the language of the account (D-139), whatever
+// the browser that asked for it; the event keeps the template's name.
+func TestAuthEmailInTheUsersLanguage(t *testing.T) {
 	e := newEnv(t)
-	u := e.user("owner@example.test", "restaurant", "active", "kn")
+	u := e.user("owner@example.test", "restaurant", "active", "ta")
 	if err := e.work(e.token(u, "password_reset", time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	m := e.sender.all()[0]
 	l, _ := link(t, m)
-	want, err := notify.Compose(notify.TemplatePasswordReset, m.To, l)
+	want, err := notify.Compose(notify.TemplatePasswordReset, "ta", m.To, l)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m != want || !strings.HasPrefix(m.Subject, "Reset your Menuly password") {
-		t.Fatalf("message %+v, want the English template %+v", m, want)
+	en, err := notify.Compose(notify.TemplatePasswordReset, "en", m.To, l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m != want || m.Subject == en.Subject {
+		t.Fatalf("message %+v, want the Tamil template %+v", m, want)
+	}
+	if n := e.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'email.sent' AND payload->>'template' = 'password_reset'`); n != 1 {
+		t.Errorf("email.sent events: %d", n)
 	}
 }
 

@@ -1,5 +1,6 @@
 // Package notify sends email: the Sender implementations (SMTP to Mailpit
-// locally, SES in production), the plain-text templates (English only, D-103), and the notify.auth_email job that mints and sends the links of
+// locally, SES in production), the plain-text templates in the four languages
+// (D-139), and the notify.auth_email job that mints and sends the links of
 // password resets and invitations (doc 03 §9).
 package notify
 

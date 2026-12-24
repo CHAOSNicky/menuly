@@ -264,7 +264,7 @@ export interface paths {
         get?: never;
         /**
          * Set the dashboard language
-         * @description Stores the user's UI language (D-28).
+         * @description Stores the user's UI language (D-139).
          */
         put: operations["putAuthUILocale"];
         post?: never;
@@ -373,7 +373,7 @@ export interface paths {
          *     choose (10 to 128 characters) and may correct their name; a user who
          *     already has an account keeps its password (a password in the request
          *     is ignored). The invited memberships become active; the user then
-         *     logs in. A wrong, used or expired token counts towards the per-IP failure limit (30 in 15 minutes, D-100); validation errors do not. The optional `ui_locale` stores the language chosen before login. Needs `Origin` and
+         *     logs in. A wrong, used or expired token counts towards the per-IP failure limit (30 in 15 minutes, D-100); validation errors do not. The optional `ui_locale` becomes the language of a new account; an account that exists keeps its own. Needs `Origin` and
          *     `X-Menuly-CSRF: 1`.
          */
         post: operations["postAuthInvitationsAccept"];
@@ -558,8 +558,9 @@ export interface paths {
         /**
          * Invite a member
          * @description Invites a person as a Manager or Staff; the Owner role is never
-         *     invited (400). The worker emails a link valid for 7 days (D-100),
-         *     English then Kannada, with the token in the fragment. Inviting a person
+         *     invited (400). The worker emails a link valid for 7 days (D-100), in
+         *     the invited account's language, with the token in the fragment.
+         *     Inviting a person
          *     who is already invited or was removed sends a new link and ends the
          *     earlier one. An email that belongs to an internal or a disabled user is
          *     answered exactly like a successful invitation (201, fresh random IDs,
@@ -634,8 +635,9 @@ export interface paths {
         /**
          * Invite a member
          * @description Invites a person as a Manager or Staff; the Owner role is never
-         *     invited (400). The worker emails a link valid for 7 days (D-100),
-         *     English then Kannada, with the token in the fragment. Inviting a person
+         *     invited (400). The worker emails a link valid for 7 days (D-100), in
+         *     the invited account's language, with the token in the fragment.
+         *     Inviting a person
          *     who is already invited or was removed sends a new link and ends the
          *     earlier one. An email that belongs to an internal or a disabled user is
          *     answered exactly like a successful invitation (201, fresh random IDs,
@@ -969,8 +971,8 @@ export interface paths {
         /**
          * Invite an internal user
          * @description Creates the invited user with one internal role and emails a link valid
-         *     for 7 days (D-100), English then Kannada, with the token in the
-         *     fragment of `https://admin.<domain>/invite`. The invitee sets a
+         *     for 7 days (D-100), in the invited account's language, with the token
+         *     in the fragment of `https://admin.<domain>/invite`. The invitee sets a
          *     password at `admin.` and then enrols the mandatory second factor
          *     (D-09). Inviting a user who is still invited sends a new link and ends
          *     the earlier one. Needs `internal.users.manage`.
@@ -3330,10 +3332,10 @@ export interface components {
             };
         };
         /**
-         * @description The dashboard language (D-28).
+         * @description The dashboard language (D-139).
          * @enum {string}
          */
-        UILocale: "en" | "kn";
+        UILocale: "en" | "kn" | "hi" | "ta";
         LoginRequest: {
             email: string;
             password: string;
@@ -3425,6 +3427,7 @@ export interface components {
             owner?: {
                 email: string;
                 full_name: string;
+                ui_locale?: components["schemas"]["UILocale"];
             };
             profile?: {
                 /** @description Indian mobile number, `+91` and ten digits starting 6 to 9. Empty or missing is not set. */
@@ -3546,6 +3549,7 @@ export interface components {
             full_name: string;
             /** @description An internal role key. */
             role: string;
+            ui_locale?: components["schemas"]["UILocale"];
         };
         InternalInvitation: {
             /** Format: uuid */
@@ -3569,6 +3573,7 @@ export interface components {
             email: string;
             full_name: string;
             role: components["schemas"]["AssignableRole"];
+            ui_locale?: components["schemas"]["UILocale"];
         };
         MemberInvitation: {
             /** Format: uuid */
@@ -5736,6 +5741,7 @@ export interface operations {
                     };
                 };
             };
+            422: components["responses"]["ValidationFailed"];
         };
     };
     deleteRestaurantMember: {
@@ -5881,6 +5887,7 @@ export interface operations {
                     };
                 };
             };
+            422: components["responses"]["ValidationFailed"];
         };
     };
     deleteAdminRestaurantMember: {
@@ -5972,6 +5979,7 @@ export interface operations {
                 "application/json": {
                     email: string;
                     full_name: string;
+                    ui_locale?: components["schemas"]["UILocale"];
                 };
             };
         };
@@ -6004,6 +6012,7 @@ export interface operations {
                     };
                 };
             };
+            422: components["responses"]["ValidationFailed"];
         };
     };
     getRestaurant: {

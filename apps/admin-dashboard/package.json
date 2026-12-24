@@ -2,7 +2,7 @@
   "name": "@menuly/admin-dashboard",
   "private": true,
   "version": "0.0.0",
-  "description": "Internal admin dashboard at admin.menuly.co.in. English and Kannada UI from T5 (D-28).",
+  "description": "Internal admin dashboard at admin.menuly.co.in. UI in English, Kannada, Hindi and Tamil (D-139).",
   "type": "module",
   "scripts": {
     "dev": "vite",

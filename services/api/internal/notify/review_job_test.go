@@ -118,18 +118,45 @@ func (r *rvEnv) jobArgs(kind string) [][]byte {
 	return out
 }
 
-// runReviewJobs works every queued review email job as the worker does.
-func (r *rvEnv) runReviewJobs() {
-	r.t.Helper()
+// A job queued by the release that still sent review emails ends without an
+// email or an error (the kind stays registered for one release, D-75).
+func TestOldReviewEmailJobIsDropped(t *testing.T) {
+	r := newRvEnv(t)
+	owner := r.member("owner@example.com", "owner", "active")
+	r.request("sent_to_owner")
+	a := notify.ReviewEmailArgs{RestaurantID: r.rid, ReviewRequestID: r.req, UserID: owner}
 	ctx := audit.WithSource(r.t.Context(), "worker")
-	for _, b := range r.jobArgs(notify.ReviewEmailKind) {
-		var a notify.ReviewEmailArgs
-		if err := json.Unmarshal(b, &a); err != nil {
-			r.t.Fatal(err)
-		}
-		if err := r.review.Work(ctx, &river.Job[notify.ReviewEmailArgs]{JobRow: &rivertype.JobRow{ID: 1, Kind: notify.ReviewEmailKind}, Args: a}); err != nil {
-			r.t.Fatalf("review email job: %v", err)
-		}
+	if err := r.review.Work(ctx, &river.Job[notify.ReviewEmailArgs]{JobRow: &rivertype.JobRow{ID: 1, Kind: notify.ReviewEmailKind}, Args: a}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(r.sender.all()); n != 0 {
+		t.Fatalf("sent %d messages", n)
+	}
+	if n := r.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'email.sent'`); n != 0 {
+		t.Errorf("email.sent events: %d", n)
+	}
+}
+
+// The changes email is in the reader's language (D-139).
+func TestChangesRequestedEmailInTheReadersLanguage(t *testing.T) {
+	r := newRvEnv(t)
+	manager := r.member("manager@example.com", "manager", "active")
+	r.exec(`UPDATE users SET ui_locale = 'hi' WHERE id = $1`, manager)
+	r.revision("changes_requested", manager)
+	if err := r.tenantTx(manager, func(tx pgx.Tx) error {
+		return r.queue.ChangesRequested(r.t.Context(), tx, r.rid, r.rev, []uuid.UUID{manager})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.runChangesJobs()
+	got := r.sender.all()
+	link := "https://app." + domain + "/r/" + r.rid.String() + "/menu/items/" + r.item.String()
+	want, err := notify.ComposeReview(notify.TemplateChangesRequested, "hi", "manager@example.com", link, "Bistro A", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != want {
+		t.Errorf("sent %+v, want %+v", got, want)
 	}
 }
 
@@ -157,84 +184,6 @@ func (r *rvEnv) recipients(msgs []notify.Message) map[string]notify.Message {
 		m[x.To] = x
 	}
 	return m
-}
-
-func TestReviewEmailSentToOwnerAndManagers(t *testing.T) {
-	r := newRvEnv(t)
-	owner := r.member("owner@example.com", "owner", "active")
-	manager := r.member("manager@example.com", "manager", "active")
-	staff := r.member("staff@example.com", "staff", "active")
-	removed := r.member("removed@example.com", "manager", "removed")
-	r.request("sent_to_owner")
-	r.revision("awaiting_approval")
-	// The API enqueues the recipients it computed; the worker checks them again,
-	// so Staff and a removed Manager get nothing even when named.
-	if err := r.tenantTx(owner, func(tx pgx.Tx) error {
-		return r.queue.ReviewSent(r.t.Context(), tx, r.rid, r.req, []uuid.UUID{owner, manager, staff, removed})
-	}); err != nil {
-		t.Fatal(err)
-	}
-	r.runReviewJobs()
-	got := r.recipients(r.sender.all())
-	if len(got) != 2 || len(r.sender.all()) != 2 {
-		t.Fatalf("sent to %v", got)
-	}
-	m, ok := got["owner@example.com"]
-	if !ok || got["manager@example.com"].To == "" {
-		t.Fatalf("sent to %v", got)
-	}
-	if !strings.Contains(m.Subject, "Bistro A") {
-		t.Errorf("subject %q", m.Subject)
-	}
-	for _, sent := range r.sender.all() { // D-103: no item content
-		if strings.Contains(sent.Subject+sent.Text, "Secret Special Dish") {
-			t.Errorf("the email carries an item name:\n%s\n%s", sent.Subject, sent.Text)
-		}
-	}
-	if want := "https://app." + domain + "/r/" + r.rid.String() + "/reviews/" + r.req.String(); !strings.Contains(m.Text, want) {
-		t.Errorf("body has no link %s:\n%s", want, m.Text)
-	}
-	if n := r.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'email.sent' AND payload->>'template' = 'review_requested'`); n != 2 {
-		t.Errorf("email.sent events: %d", n)
-	}
-	for _, u := range []uuid.UUID{owner, manager} {
-		if n := r.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'email.sent' AND target_id = $1 AND payload ? 'provider_message_id'`, u); n != 1 {
-			t.Errorf("email.sent for %s: %d", u, n)
-		}
-	}
-	// A recipient who left is skipped with a reason in the log, not an error.
-	if !strings.Contains(r.logs.String(), "not_an_approver") {
-		t.Errorf("no skip reason in the log:\n%s", r.logs.String())
-	}
-}
-
-func TestReviewEmailSkippedAfterCancel(t *testing.T) {
-	r := newRvEnv(t)
-	owner := r.member("owner@example.com", "owner", "active")
-	r.request("sent_to_owner")
-	if err := r.tenantTx(owner, func(tx pgx.Tx) error {
-		return r.queue.ReviewSent(r.t.Context(), tx, r.rid, r.req, []uuid.UUID{owner})
-	}); err != nil {
-		t.Fatal(err)
-	}
-	r.exec(`UPDATE review_requests SET state = 'cancelled' WHERE id = $1`, r.req)
-	r.runReviewJobs()
-	if n := len(r.sender.all()); n != 0 {
-		t.Fatalf("sent %d messages for a cancelled request", n)
-	}
-	if n := r.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'email.sent'`); n != 0 {
-		t.Errorf("email.sent events: %d", n)
-	}
-	if !strings.Contains(r.logs.String(), "not_sent") {
-		t.Errorf("no skip reason in the log:\n%s", r.logs.String())
-	}
-	// A disabled user is skipped too.
-	r.exec(`UPDATE review_requests SET state = 'sent_to_owner' WHERE id = $1`, r.req)
-	r.exec(`UPDATE users SET status = 'disabled' WHERE id = $1`, owner)
-	r.runReviewJobs()
-	if n := len(r.sender.all()); n != 0 {
-		t.Fatalf("sent %d messages to a disabled user", n)
-	}
 }
 
 func TestChangesRequestedEmailToEditors(t *testing.T) {
@@ -297,11 +246,9 @@ func TestReviewTemplatesRender(t *testing.T) {
 		name, subject string
 		count         int
 	}{
-		{notify.TemplateReviewRequested, "Menuly: review needed for Bistro A", 1},
-		{notify.TemplateReviewRequested, "Menuly: review needed for Bistro A", 3},
 		{notify.TemplateChangesRequested, "Menuly: changes requested for an item of Bistro A", 1},
 	} {
-		m, err := notify.ComposeReview(c.name, "owner@example.com", link, "Bistro A", c.count)
+		m, err := notify.ComposeReview(c.name, "en", "owner@example.com", link, "Bistro A", c.count)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -314,20 +261,6 @@ func TestReviewTemplatesRender(t *testing.T) {
 		if strings.ContainsAny(m.Subject+m.Text, "{}") || strings.Contains(m.Text, "<no value>") {
 			t.Errorf("%s: unrendered template:\n%s", c.name, m.Text)
 		}
-		if c.name == notify.TemplateReviewRequested {
-			// Approving an item never publishes it here (D-13), and the team no
-			// longer publishes on its behalf (D-116): the email promises neither.
-			if strings.Contains(m.Text, "until you approve") || strings.Contains(m.Text, "publish") {
-				t.Errorf("the review email misstates what approval does:\n%s", m.Text)
-			}
-			want := "3 changes"
-			if c.count == 1 {
-				want = "1 change "
-			}
-			if !strings.Contains(m.Text, want) {
-				t.Errorf("count %d: want %q in\n%s", c.count, want, m.Text)
-			}
-		}
 	}
 }
 
@@ -339,9 +272,6 @@ func TestReviewEmailJobUniqueByArgs(t *testing.T) {
 	r.revision("changes_requested")
 	if err := r.tenantTx(owner, func(tx pgx.Tx) error {
 		for i := 0; i < 2; i++ {
-			if err := r.queue.ReviewSent(r.t.Context(), tx, r.rid, r.req, []uuid.UUID{owner, manager}); err != nil {
-				return err
-			}
 			if err := r.queue.ChangesRequested(r.t.Context(), tx, r.rid, r.rev, []uuid.UUID{manager}); err != nil {
 				return err
 			}
@@ -350,9 +280,6 @@ func TestReviewEmailJobUniqueByArgs(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(r.jobArgs(notify.ReviewEmailKind)); n != 2 {
-		t.Errorf("review email jobs: %d", n)
-	}
 	if n := len(r.jobArgs(notify.ChangesRequestedEmailKind)); n != 1 {
 		t.Errorf("changes requested jobs: %d", n)
 	}
@@ -360,9 +287,10 @@ func TestReviewEmailJobUniqueByArgs(t *testing.T) {
 	r2 := newRvEnv(t)
 	o2 := r2.member("owner@example.com", "owner", "active")
 	r2.request("sent_to_owner")
+	r2.revision("changes_requested")
 	errRollback := context.Canceled
 	err := r2.tenantTx(o2, func(tx pgx.Tx) error {
-		if err := r2.queue.ReviewSent(r2.t.Context(), tx, r2.rid, r2.req, []uuid.UUID{o2}); err != nil {
+		if err := r2.queue.ChangesRequested(r2.t.Context(), tx, r2.rid, r2.rev, []uuid.UUID{o2}); err != nil {
 			return err
 		}
 		return errRollback
@@ -370,7 +298,7 @@ func TestReviewEmailJobUniqueByArgs(t *testing.T) {
 	if !errors.Is(err, errRollback) {
 		t.Fatalf("err %v", err)
 	}
-	if n := len(r2.jobArgs(notify.ReviewEmailKind)); n != 0 {
+	if n := len(r2.jobArgs(notify.ChangesRequestedEmailKind)); n != 0 {
 		t.Errorf("a rolled-back send left %d jobs", n)
 	}
 }

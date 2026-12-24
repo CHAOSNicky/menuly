@@ -52,7 +52,7 @@ func (e *authEnv) invite(c *cl, rest uuid.UUID, email, role string) (invitation,
 			if m.To != email {
 				e.t.Fatalf("invitation sent to %q, want %q", m.To, email)
 			}
-			// Emails are English only (D-103).
+			// No language picked: the email is English.
 			if strings.Contains(m.Text, "\n----\n") || strings.Count(m.Text, "#token=") != 1 {
 				e.t.Errorf("invitation has a second-language part: %q", m.Text)
 			}
@@ -270,6 +270,32 @@ func TestInvitationAcceptStoresUILocale(t *testing.T) {
 	expect(t, "accept", e.accept(map[string]any{"token": token, "password": invitedPassword, "ui_locale": "kn"}), http.StatusOK, "")
 	if n := e.count(`SELECT count(*) FROM users WHERE id = $1 AND ui_locale = 'kn'`, inv.UserID); n != 1 {
 		t.Errorf("ui_locale not stored")
+	}
+}
+
+func TestInvitationAcceptStoresHindiAndTamil(t *testing.T) {
+	e := newAuthEnv(t)
+	owner := e.ownerClient(authRestA, "owner@example.test")
+	for email, locale := range map[string]string{"cook@example.test": "hi", "waiter@example.test": "ta"} {
+		inv, token := e.invite(owner, authRestA, email, "staff")
+		expect(t, "accept "+locale, e.accept(map[string]any{"token": token, "password": invitedPassword, "ui_locale": locale}), http.StatusOK, "")
+		if n := e.count(`SELECT count(*) FROM users WHERE id = $1 AND ui_locale = $2`, inv.UserID, locale); n != 1 {
+			t.Errorf("ui_locale %s not stored", locale)
+		}
+	}
+}
+
+// An account that exists keeps its own language: the browser that opens the
+// invitation may be set to another one.
+func TestAcceptKeepsTheLanguageOfAnExistingAccount(t *testing.T) {
+	e := newAuthEnv(t)
+	owner := e.ownerClient(authRestA, "owner@example.test")
+	u := e.user("cook@example.test", "restaurant", "active")
+	e.exec(`UPDATE users SET ui_locale = 'ta' WHERE id = $1`, u)
+	_, token := e.invite(owner, authRestA, "cook@example.test", "staff")
+	expect(t, "accept", e.accept(map[string]any{"token": token, "ui_locale": "en"}), http.StatusOK, "")
+	if n := e.count(`SELECT count(*) FROM users WHERE id = $1 AND ui_locale = 'ta'`, u); n != 1 {
+		t.Error("the language of an existing account changed")
 	}
 }
 

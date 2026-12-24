@@ -32,3 +32,6 @@ CLAUDE.local.md
 
 # claude-security scan reports (each folder also carries its own .gitignore)
 /CLAUDE-SECURITY-*/
+
+# Made by `make texts-list` for the native speakers
+texts-for-review.csv

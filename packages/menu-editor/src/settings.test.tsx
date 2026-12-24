@@ -1,3 +1,4 @@
+import type { UILocale } from "@menuly/i18n";
 import { cleanup, configure, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
@@ -19,7 +20,7 @@ type Handler = Reply | ((seen: { body: unknown }) => Reply);
 function settings(
   routes: Record<string, Handler>,
   caps: string[] = OWNER_CAPS,
-  locale: "en" | "kn" = "en",
+  locale: UILocale = "en",
 ) {
   const { client, seen } = scripted({
     "GET /api/auth/session": session(caps, locale),

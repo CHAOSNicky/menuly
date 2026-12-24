@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import type { ApiClient, components } from "@menuly/api-client";
 import { useAuth } from "@menuly/auth-ui";
 import { outcome } from "@menuly/dashboard-shell";
-import { useT } from "@menuly/i18n";
+import { OWN_NAMES, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { languagesApi } from "./approvalsApi";
 import type { ReviewApiKind } from "./approvalsApi";
@@ -12,9 +12,6 @@ import type { ReviewApiKind } from "./approvalsApi";
 type Language = components["schemas"]["Language"];
 type Load =
   { status: "loading" } | { status: "error" } | { status: "ready"; languages: Language[] };
-
-// Each language in its own script, the same in either UI language.
-const OWN_NAMES: Record<Language["locale"], string> = { kn: "ಕನ್ನಡ", hi: "हिन्दी", ta: "தமிழ்" };
 
 const COUNTS: { field: "waiting" | "outdated" | "missing"; message: MessageKey }[] = [
   { field: "waiting", message: "languages.count.waiting" },
@@ -104,7 +101,14 @@ export function LanguagesScreen({
           return (
             <li key={locale} className="review-list-item">
               <h2>
-                {name} <span lang={locale}>{OWN_NAMES[locale]}</span>
+                {name}
+                {/* In its own language the name is already in its own script. */}
+                {OWN_NAMES[locale] === name ? null : (
+                  <>
+                    {" "}
+                    <span lang={locale}>{OWN_NAMES[locale]}</span>
+                  </>
+                )}
               </h2>
               {language.total === 0 ? (
                 <span>{t("languages.count.nothing")}</span>

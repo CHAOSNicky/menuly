@@ -89,7 +89,7 @@ CREATE TABLE users (
   phone            text,                         -- optional contact, not a login identifier (D-36)
   kind             text NOT NULL CHECK (kind IN ('internal','restaurant')),
   status           text NOT NULL DEFAULT 'invited' CHECK (status IN ('invited','active','disabled')),
-  ui_locale        text NOT NULL DEFAULT 'en' CHECK (ui_locale IN ('en','kn')),   -- dashboard UI language (D-28 [C]); 'hi' and 'ta' are added in Four languages
+  ui_locale        text NOT NULL DEFAULT 'en' CHECK (ui_locale IN ('en','kn','hi','ta')),   -- dashboard UI language (D-139)
   last_login_at    timestamptz,
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now()
@@ -1210,7 +1210,6 @@ A starting point for each task's plan, not final DDL. Every table below has `res
 
 | Table | Change | Task |
 |---|---|---|
-| `users` | `ui_locale` accepts `hi` and `ta` | Four languages |
 | `users` | `email` becomes optional for `kind = 'restaurant'`; `login_phone` unique, `+91` and ten digits, with `login_phone_verified_at`; at least one of the two is set | Phone login |
 | `auth_tokens` | An invitation can name a phone number instead of an email | Phone login |
 | `media_assets` | New purposes `change_request_proof` and `delivery_file`; a delivery file keeps no `original_filename` | Photos; Delivery orders |

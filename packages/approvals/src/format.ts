@@ -8,7 +8,7 @@ export function formatRupees(paise: number): string {
   return rest === 0 ? `₹${grouped}` : `₹${grouped}.${String(rest).padStart(2, "0")}`;
 }
 
-const LOCALES: Record<UILocale, string> = { en: "en-IN", kn: "kn-IN" };
+const LOCALES: Record<UILocale, string> = { en: "en-IN", kn: "kn-IN", hi: "hi-IN", ta: "ta-IN" };
 
 // A date ("31 Dec") or a date and time ("20 Dec 2026, 10:00") in India time (Asia/Kolkata).
 export function formatIst(iso: string, locale: UILocale, withTime = false): string {

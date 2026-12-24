@@ -375,7 +375,7 @@ describe("review list", () => {
     const full = request([target(1)], { id: id(500 + n), title: `Menu update ${n}`, ...over });
     return Object.fromEntries(Object.entries(full).filter(([key]) => key !== "targets"));
   };
-  function renderList(routes: Record<string, object>, locale: "en" | "kn" = "en") {
+  function renderList(routes: Record<string, object>, locale: UILocale = "en") {
     const { client } = scripted({
       "GET /api/auth/session": session("restaurant", locale),
       ...routes,

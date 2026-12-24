@@ -15,12 +15,13 @@ The only place that records status; every other file links here. Decisions and g
 - Approvals
 - Menu translations (Kannada, Hindi and Tamil), merged on 2026-12-22 (pull request 29)
 - Roles and one Save, merged on 2026-12-23 (pull request 34)
+- AI menu reader, merged on 2026-12-24 (pull request 35)
 
 ## Current task
 
-**AI menu reader** (Session 2) is built and reviewed on its own branch; its pull request waits for the founder.
+**Four languages** (Session 1): built and reviewed; its pull request waits for the founder, who merges it only after the first deploy (founder, 2026-12-24).
 
-**Next:** Four languages (Session 1), then Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
+**Next:** Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
 
 ## Phase 2 task list
 
@@ -43,16 +44,16 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 | 3–4 Jan | 1 | **Public menu and QR** | A customer scans the restaurant's QR and reads the menu in the languages the restaurant picked | Publishing | 2 | Scan the test restaurant's QR with an Android phone and an iPhone; switch the language |
 | 4–9 Jan | 2 | **Bills and payments** | The customer makes the numbered bill on the main phone, or staff make it, with the packing charge and the rounding on their own lines. The customer sees it, downloads it or presses Pay with UPI. Staff tap Mark as paid and confirm on a second screen, also for part cash and part UPI. A wrong bill can be cancelled with a reason. When it is paid, all phones are disconnected | Tables and the staff side; the CA's advice, one UPI ID and two or three phones (3 Jan) | 5 | Make a bill on the main phone, press Pay with UPI with a small real amount, and mark it paid in two steps. Pay another one half in cash, half by UPI. Then send a new order from the same phone: it needs a new PIN |
 | 5–6 Jan | 1 | **Restaurant's own menu upload** | An Owner or Manager uploads a photo or PDF of their menu, checks and corrects what the AI read, and publishes it without Menuly. They can write their own translations | AI menu reader; Publishing | 2 | As the Owner of a new test restaurant, photograph a menu with your phone, correct the draft, publish it and open the public menu |
-| 7–8 Jan | 1 | **Owner report** | The Owner gets a daily or weekly report of what others changed. It is built so that edits of orders, bills, refunds and coupons, with name, time and reason, show up as each of those tasks is finished | Roles and one Save; Publishing | 1.5 | Change a dish as the Manager and read the Owner's report the next morning; look again after Bill corrections and refunds |
-| 8–9 Jan | 1 | **Adding a language later** | A language picked later is translated by AI, only for the dishes without it; an edited dish is translated again on its own. Until then a person types these translations | AI menu reader, whose pull request brings its decision; Publishing | 1 | Add Hindi to the test restaurant and see only the missing dishes translated; change one description and see one new draft |
-| 9–10 Jan | 1 | **On-site photo shoots** | The team plans a shoot and assigns a photographer | Photos | 1 | Plan a shoot and open it as the photographer |
+| 7–9 Jan | 1 | **Owner report** | The Owner gets a daily or weekly report of what others changed. It is built so that edits of orders, bills, refunds and coupons, with name, time and reason, show up as each of those tasks is finished. **Also, for the Menuly team:** one list, across all restaurants, of dishes whose diet details wait for confirmation, and the log of all changes made on request | Roles and one Save; Publishing | 2.5 | Change a dish as the Manager and read the Owner's report the next morning; look again after Bill corrections and refunds. In the admin dashboard, open both lists with two test restaurants and find a waiting dish and a change on request of each |
+| 9–10 Jan | 1 | **Adding a language later** | A language picked later is translated by AI, only for the dishes without it; an edited dish is translated again on its own. Until then a person types these translations | AI menu reader, whose pull request brings its decision; Publishing | 1 | Add Hindi to the test restaurant and see only the missing dishes translated; change one description and see one new draft |
+| 10–11 Jan | 1 | **On-site photo shoots** | The team plans a shoot and assigns a photographer | Photos | 1 | Plan a shoot and open it as the photographer |
 | 9–10 Jan | 2 | **Split bill** | With the split on, each phone makes the bill for its own part and pays for its own dishes | Bills and payments | 1.5 | Turn the split on, order from two phones, make both bills and compare them with the total |
-| 10–15 Jan | 1 | **Ordering on the diner's phone** | A diner scans the table's QR, picks dishes, adds a cooking request, marks the order or single items as takeaway, sees the packing charge and sends the order. The phone shows the PIN, "Allow this phone?", "Call the staff", handing over the main phone, Call waiter and Generate bill | Public menu and QR; the staff side; Kitchen screen; Bills and payments; Split bill | 5.5 | Sit at a test table with two phones and do one full meal: PIN, second phone, three portions with one as takeaway, call the waiter, make the bill, pay |
+| 11–16 Jan | 1 | **Ordering on the diner's phone** | A diner scans the table's QR, picks dishes, adds a cooking request, marks the order or single items as takeaway, sees the packing charge and sends the order. The phone shows the PIN, "Allow this phone?", "Call the staff", handing over the main phone, Call waiter and Generate bill | Public menu and QR; the staff side; Kitchen screen; Bills and payments; Split bill | 5.5 | Sit at a test table with two phones and do one full meal: PIN, second phone, three portions with one as takeaway, call the waiter, make the bill, pay |
 | 11–13 Jan | 2 | **Phone login**, first part: the code by email and the PIN; the WhatsApp code if Meta is ready | Restaurant users sign in with their phone number and a code, with an optional PIN | Roles and one Save; WhatsApp setup with Meta (started by 26 Dec) | 2.5 | Sign in with a code by email, set a PIN, sign in again; with Meta ready, invite your own second number as Staff |
 | 13–16 Jan | 2 | **Bill corrections and refunds** | Owner, Manager and Counter access undo a payment, also when the next customers sit at the table, correct a bill that is made, refund a table bill and give a discount, each with a reason and a second confirmation | Bills and payments; Split bill; the CA's advice on them (12 Jan) | 3 | Mark a bill paid, seat new customers at the table, undo the payment: the old bill is unpaid with its number, the new table is unchanged. Correct a bill and look at both numbers. Try each as Staff without Counter access: refused |
-| 16–17 Jan | 2 | **Moving and joining tables** | Staff move customers to another table with their orders and phones, or join two tables into one bill | Bills and payments; Split bill; Ordering on the diner's phone | 1.5 | Move a table in the middle of a meal and order again; join two tables and make one bill |
-| 16–17 Jan | 1 | **Offline ordering** | An order waits on the phone or tablet when the internet drops and sends itself within 5 minutes; later the phone asks first | Ordering on the diner's phone | 2 | Turn on flight mode, send an order, turn it off after one minute, then try again after six |
-| 18–20 Jan | 1 and 2 | **Try everything** | One full order works from scan to paid bill at a test restaurant | All of the above | 2.5 | Run a mock service with two phones and a tablet, the PIN, a corrected bill and one takeaway order included; each problem goes on one list |
+| 17–18 Jan | 2 | **Moving and joining tables** | Staff move customers to another table with their orders and phones, or join two tables into one bill | Bills and payments; Split bill; Ordering on the diner's phone | 1.5 | Move a table in the middle of a meal and order again; join two tables and make one bill |
+| 17–18 Jan | 1 | **Offline ordering** | An order waits on the phone or tablet when the internet drops and sends itself within 5 minutes; later the phone asks first | Ordering on the diner's phone | 2 | Turn on flight mode, send an order, turn it off after one minute, then try again after six |
+| 19–20 Jan | 1 and 2 | **Try everything** | One full order works from scan to paid bill at a test restaurant | All of the above | 2 | Run a mock service with two phones and a tablet, the PIN, a corrected bill and one takeaway order included; each problem goes on one list |
 
 ### After 20 January: ready for a real restaurant
 
@@ -89,7 +90,7 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 - Second menu design, printed kitchen tickets, printed bills, bills on WhatsApp, the cash count, takeaway from home, delivery app orders, coupons and offers, subscription plans, monitoring, the rehearsal and the launch.
 - **Phone login** is split. The code by email and the PIN come by 13 January, the WhatsApp code by then only if Meta is ready, otherwise by 3 February.
 - **The box for a phone number** comes with WhatsApp bills, and the question when the menu opens with Coupons and saved spend.
-- **There is no spare day before 18 January.** The only buffer of the working version is the two and a half days of trying everything. The likeliest to run late are Tables and ordering, Bills and payments, and Ordering on the diner's phone.
+- **There is no spare day before 19 January.** The only buffer of the working version is the two days of trying everything. The likeliest to run late are Tables and ordering, Bills and payments, and Ordering on the diner's phone.
 - **The working version is for trying, not for real diners:** the restore test, the load test and the native speakers' check come later. If the CA's advice is not there in time, bills are built for trying only and corrected before the first restaurant.
 
 ### Limits to expect
@@ -139,6 +140,7 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 | 24 Jan | The CA's advice on the tax on coupons, and on how to bill an advance, a kept advance and a refund of it | Coupons and saved spend; Takeaway from home |
 | 24 Jan | Meta's approval of the coupon and offer messages in four languages. Claude writes them by 10 Jan, you submit them | Coupons and saved spend, WhatsApp offers |
 | 4 Feb | Native speakers for Kannada, Hindi and Tamil | Wording fixes |
+| After the first deploy | Merge the Four languages pull request. The first deploy goes out without it: the release on the server still uses the permissions this task removes | Four languages |
 | Every day | Merge both sessions' work and read two short reports | The next day's tasks |
 
 ## Open questions

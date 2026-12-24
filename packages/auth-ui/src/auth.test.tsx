@@ -105,6 +105,7 @@ describe("login", () => {
 
   it("sends the language chosen before login and goes to the second factor", async () => {
     localStorage.setItem("menuly.ui_locale", "kn");
+    localStorage.setItem("menuly.ui_locale_chosen", "1");
     let sessions = 0;
     const { client, seen } = scripted({
       "GET /api/auth/session": () => (sessions++ === 0 ? unauthenticated : pending("required")),
@@ -134,10 +135,108 @@ describe("login", () => {
       ui_locale: "kn",
     });
     expect(login?.csrf).toBe("1");
+    // Once sent, the choice is used up: the next person's login does not carry it.
+    expect(localStorage.getItem("menuly.ui_locale_chosen")).toBeNull();
+  });
+
+  // Two people on one browser: the second must keep the language of their own account.
+  it("a login sends the language only when the person chose it since the last login", async () => {
+    let account = "ta";
+    let inside = false;
+    const { client, seen } = scripted({
+      "GET /api/auth/session": () =>
+        inside
+          ? { body: { ...(signedIn.body as object), user: { ...user, ui_locale: account } } }
+          : unauthenticated,
+      "POST /api/auth/login": () => {
+        inside = true;
+        return {
+          body: {
+            user: { ...user, ui_locale: account },
+            mfa: "none",
+            csrf_token: "CHANGE_ME_token",
+          },
+        };
+      },
+      "POST /api/auth/logout": () => {
+        inside = false;
+        return { status: 204 };
+      },
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        <Where />
+      </AuthGate>,
+      "/login",
+    );
+    const logIn = async (title: string, email: string, password: string, submit: string) => {
+      await screen.findByRole("heading", { name: title });
+      type(email, "owner@example.test");
+      type(password, "CHANGE_ME_password");
+      fireEvent.click(screen.getByRole("button", { name: submit }));
+    };
+    await logIn("Log in", "Email", "Password", "Log in");
+    await screen.findByText("at /");
+    fireEvent.click(screen.getByRole("button", { name: "வெளியேறு" }));
+    account = "kn";
+    await logIn("உள்நுழைவு", "மின்னஞ்சல்", "கடவுச்சொல்", "உள்நுழை");
+    await waitFor(() => expect(document.documentElement.lang).toBe("kn"));
+    const logins = seen.filter((s) => s.path === "/api/auth/login");
+    expect(logins).toHaveLength(2);
+    expect(logins[1]?.body).not.toHaveProperty("ui_locale");
+  });
+
+  it("ignores a stored language it does not know", async () => {
+    localStorage.setItem("menuly.ui_locale", "fr");
+    localStorage.setItem("menuly.ui_locale_chosen", "1");
+    const { client, seen } = scripted({
+      "GET /api/auth/session": unauthenticated,
+      "POST /api/auth/login": problem(401, "invalid_credentials"),
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        {home}
+      </AuthGate>,
+      "/login",
+    );
+    await screen.findByRole("heading", { name: "Log in" });
+    type("Email", "owner@example.test");
+    type("Password", "CHANGE_ME_password");
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+    await screen.findByRole("alert");
+    expect(seen.find((s) => s.path === "/api/auth/login")?.body).not.toHaveProperty("ui_locale");
   });
 });
 
 describe("second factor", () => {
+  // Picked between the password and the code, after the login took its choice: it must
+  // not wait for the next person who logs in on this browser.
+  it("a language picked at the code step does not reach the next login", async () => {
+    let verified = false;
+    const { client } = scripted({
+      "GET /api/auth/session": () => (verified ? signedIn : pending("required")),
+      "POST /api/auth/totp/verify": () => {
+        verified = true;
+        return { body: { csrf_token: "CHANGE_ME_token_2" } };
+      },
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        {home}
+      </AuthGate>,
+      "/totp",
+    );
+    await screen.findByRole("heading", { name: "Two-step verification" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Language" }), {
+      target: { value: "kn" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "ಬದಲಿಗೆ ರಿಕವರಿ ಕೋಡ್ ಬಳಸಿ" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "abcd-efgh-jkmn" } });
+    fireEvent.click(screen.getByRole("button", { name: "ಪರಿಶೀಲಿಸಿ" }));
+    await screen.findByText("home placeholder");
+    await waitFor(() => expect(localStorage.getItem("menuly.ui_locale_chosen")).toBeNull());
+  });
+
   it("verifies a TOTP code, or a recovery code, and opens the home page", async () => {
     let verified = false;
     const { client, seen } = scripted({
@@ -426,6 +525,77 @@ describe("invitation", () => {
   });
 });
 
+describe("invitation, the language of the link", () => {
+  function open(fragment: string) {
+    window.history.replaceState(null, "", `/invite#token=CHANGE_ME_invite${fragment}`);
+    const { client, seen } = scripted({
+      "GET /api/auth/session": unauthenticated,
+      "POST /api/auth/invitations/accept": { body: { existing_account: true } },
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        {home}
+      </AuthGate>,
+      "/invite",
+    );
+    return seen;
+  }
+
+  it("the invitation page opens in the language of the link", async () => {
+    // Someone else chose a language on this browser and did not log in.
+    localStorage.setItem("menuly.ui_locale", "kn");
+    localStorage.setItem("menuly.ui_locale_chosen", "1");
+    const seen = open("&lang=ta");
+    await screen.findByRole("heading", { name: "உங்கள் அழைப்பை ஏற்கவும்" });
+    expect(window.location.hash).toBe("");
+    expect(localStorage.getItem("menuly.ui_locale")).toBe("ta");
+    // The link's language is nobody's choice: the next login does not send it.
+    expect(localStorage.getItem("menuly.ui_locale_chosen")).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(screen.getByRole("button", { name: "அழைப்பை ஏற்றுக்கொள்" }));
+    await waitFor(() =>
+      expect(seen.find((s) => s.path.endsWith("/accept"))?.body).toEqual({
+        token: "CHANGE_ME_invite",
+        ui_locale: "ta",
+      }),
+    );
+  });
+
+  // A colleague is signed in on this browser: the invitee still reads, and keeps,
+  // the language of their own invitation.
+  it("keeps the link's language while someone else is signed in", async () => {
+    window.history.replaceState(null, "", "/invite#token=CHANGE_ME_invite&lang=ta");
+    const { client, seen } = scripted({
+      "GET /api/auth/session": signedIn,
+      "POST /api/auth/invitations/accept": { body: { existing_account: false } },
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        {home}
+      </AuthGate>,
+      "/invite",
+    );
+    await screen.findByRole("heading", { name: "உங்கள் அழைப்பை ஏற்கவும்" });
+    fireEvent.change(screen.getByLabelText("கடவுச்சொல்"), {
+      target: { value: "CHANGE_ME_long_password" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "அழைப்பை ஏற்றுக்கொள்" }));
+    await waitFor(() =>
+      expect(seen.find((s) => s.path.endsWith("/accept"))?.body).toMatchObject({
+        ui_locale: "ta",
+      }),
+    );
+  });
+
+  it("ignores a language it does not know", async () => {
+    localStorage.setItem("menuly.ui_locale", "kn");
+    open("&lang=fr");
+    await screen.findByRole("heading", { name: "Accept your invitation" });
+    expect(window.location.hash).toBe("");
+    expect(localStorage.getItem("menuly.ui_locale")).toBe("kn");
+  });
+});
+
 describe("invitation, existing account ticked by mistake", () => {
   it("unticks the box and asks for a password when the API says a new user needs one", async () => {
     window.history.replaceState(null, "", "/invite#token=CHANGE_ME_invite");
@@ -481,6 +651,68 @@ describe("logout from the closed screen", () => {
 });
 
 describe("language switch", () => {
+  const choose = (locale: string, label = "Language") =>
+    fireEvent.change(screen.getByRole("combobox", { name: label }), { target: { value: locale } });
+
+  it("lists the four languages in their own script and marks the current one", async () => {
+    const { client } = scripted({ "GET /api/auth/session": unauthenticated });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        {home}
+      </AuthGate>,
+      "/login",
+      "hi",
+    );
+    const select = (await screen.findByRole("combobox", { name: "भाषा" })) as HTMLSelectElement;
+    expect([...select.options].map((o) => [o.value, o.textContent, o.lang])).toEqual([
+      ["en", "English", "en"],
+      ["kn", "ಕನ್ನಡ", "kn"],
+      ["hi", "हिन्दी", "hi"],
+      ["ta", "தமிழ்", "ta"],
+    ]);
+    expect(select.value).toBe("hi");
+  });
+
+  it("choosing Tamil changes the screen, this browser and the account", async () => {
+    const { client, seen } = scripted({
+      "GET /api/auth/session": signedIn,
+      "PUT /api/auth/me/ui-locale": { status: 204 },
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        <LanguageSwitch />
+        <p>home placeholder</p>
+      </AuthGate>,
+      "/",
+    );
+    await screen.findByText("home placeholder");
+    choose("ta");
+    await waitFor(() => expect(document.documentElement.lang).toBe("ta"));
+    expect(screen.getByRole("combobox", { name: "மொழி" })).toBeDefined();
+    expect(localStorage.getItem("menuly.ui_locale")).toBe("ta");
+    expect(seen.find((s) => s.method === "PUT")?.body).toEqual({ ui_locale: "ta" });
+  });
+
+  it("keeps the language and says so when it cannot be saved", async () => {
+    const { client } = scripted({
+      "GET /api/auth/session": signedIn,
+      "PUT /api/auth/me/ui-locale": problem(500, "internal"),
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        <LanguageSwitch />
+        <p>home placeholder</p>
+      </AuthGate>,
+      "/",
+    );
+    await screen.findByText("home placeholder");
+    choose("kn");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "ನಿಮ್ಮ ಭಾಷೆಯ ಆಯ್ಕೆಯನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+    );
+    expect(document.documentElement.lang).toBe("kn");
+  });
+
   it("stores the language, calls PUT /api/auth/me/ui-locale and renders in Kannada", async () => {
     const { client, seen } = scripted({
       "GET /api/auth/session": signedIn,
@@ -494,13 +726,15 @@ describe("language switch", () => {
       "/",
     );
     await screen.findByText("home placeholder");
-    fireEvent.click(screen.getByRole("button", { name: "Switch language to Kannada" }));
+    choose("kn");
     await waitFor(() => expect(document.documentElement.lang).toBe("kn"));
     const put = seen.find((s) => s.path === "/api/auth/me/ui-locale");
     expect(put?.method).toBe("PUT");
     expect(put?.body).toEqual({ ui_locale: "kn" });
     expect(localStorage.getItem("menuly.ui_locale")).toBe("kn");
-    expect(screen.getByRole("button", { name: "ಭಾಷೆ ಬದಲಿಸಿ: ಇಂಗ್ಲಿಷ್" })).toBeDefined();
+    // The account has it: nothing is left over for the next person's login.
+    expect(localStorage.getItem("menuly.ui_locale_chosen")).toBeNull();
+    expect(screen.getByRole("combobox", { name: "ಭಾಷೆ" })).toBeDefined();
   });
 
   it("before login it only stores the choice", async () => {
@@ -512,10 +746,11 @@ describe("language switch", () => {
       "/login",
     );
     await screen.findByRole("heading", { name: "Log in" });
-    fireEvent.click(screen.getByRole("button", { name: "Switch language to Kannada" }));
+    choose("kn");
     await screen.findByRole("heading", { name: "ಲಾಗಿನ್" });
     expect(seen.some((s) => s.method === "PUT")).toBe(false);
     expect(localStorage.getItem("menuly.ui_locale")).toBe("kn");
+    expect(localStorage.getItem("menuly.ui_locale_chosen")).toBe("1");
   });
 
   it("the stored language of the user wins after login", async () => {

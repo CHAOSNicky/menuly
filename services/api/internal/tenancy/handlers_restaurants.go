@@ -118,6 +118,7 @@ func (h *RestaurantHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		Owner       *struct {
 			Email    *string `json:"email"`
 			FullName *string `json:"full_name"`
+			UILocale *string `json:"ui_locale"`
 		} `json:"owner"`
 	}
 	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.DisplayName == nil || in.Slug == nil ||
@@ -130,7 +131,7 @@ func (h *RestaurantHandlers) Create(w http.ResponseWriter, r *http.Request) {
 		ci.Profile = in.Profile.input()
 	}
 	if in.Owner != nil {
-		ci.Owner = &OwnerInput{Email: *in.Owner.Email, FullName: *in.Owner.FullName}
+		ci.Owner = &OwnerInput{Email: *in.Owner.Email, FullName: *in.Owner.FullName, Locale: in.Owner.UILocale}
 	}
 	c, err := h.Restaurants.Create(r.Context(), p.UserID, ci)
 	if err != nil {
@@ -160,12 +161,13 @@ func (h *RestaurantHandlers) InviteOwner(w http.ResponseWriter, r *http.Request)
 	var in struct {
 		Email    *string `json:"email"`
 		FullName *string `json:"full_name"`
+		UILocale *string `json:"ui_locale"`
 	}
 	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.Email == nil || in.FullName == nil {
 		httpx.BadRequest(w, r)
 		return
 	}
-	inv, err := h.Members.InviteOwner(r.Context(), p.RestaurantID, p.UserID, InviteInput{Email: *in.Email, FullName: *in.FullName})
+	inv, err := h.Members.InviteOwner(r.Context(), p.RestaurantID, p.UserID, InviteInput{Email: *in.Email, FullName: *in.FullName, Locale: in.UILocale})
 	if invalidInput(err) {
 		httpx.BadRequest(w, r)
 		return

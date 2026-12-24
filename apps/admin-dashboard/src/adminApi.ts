@@ -61,7 +61,7 @@ export async function changeSlug(client: ApiClient, rid: string, slug: string, v
 export async function inviteOwner(
   client: ApiClient,
   rid: string,
-  body: { email: string; full_name: string },
+  body: { email: string; full_name: string; ui_locale: components["schemas"]["UILocale"] },
 ) {
   return outcome(
     await client.POST("/api/admin/restaurants/{rid}/owner-invitation", {

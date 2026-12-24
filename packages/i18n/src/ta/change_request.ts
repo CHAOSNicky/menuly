@@ -8,7 +8,7 @@ export const change_request: Record<keyof typeof english, string> = {
     "மெனு உணவகத்தின் ஒப்புதலுக்காகக் காத்திருப்பதால் மாற்ற முடியாது. முதலில் ஒப்புதல் கோரிக்கையை ரத்து செய்யவும். மறைப்பது இன்னும் இயலும்.",
   "change_request.invalid":
     "அந்தக் கோரிக்கையைப் பயன்படுத்த முடியாது. உணவகத்தின் கோரிக்கையை மீண்டும் பதிவு செய்யவும்.",
-  "change_request.current": "கேட்டவர்: {name}. {until} வரை பயன்படுத்தலாம்.",
+  "change_request.current": "கேட்டவர்: {name}. பயன்படுத்தக்கூடிய கடைசி நேரம்: {until}.",
   "change_request.new": "புதிய கோரிக்கையைப் பதிவு செய்",
   "change_request.asked_by": "யார் கேட்டார்",
   "change_request.via": "எப்படிக் கேட்டார்",

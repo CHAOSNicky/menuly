@@ -43,18 +43,21 @@ const members = [
 ];
 
 const list = { body: { members } };
-const sessionReply = sessionOf({ kind: "restaurant" });
 
 function panel(
   routes: Record<string, Reply | ((seen: { body: unknown }) => Reply)>,
   props: Partial<Parameters<typeof MembersPanel>[0]> = {},
+  locale: Parameters<typeof renderAt>[2] = "en",
 ) {
-  const { client, seen } = scripted({ "GET /api/auth/session": sessionReply, ...routes });
+  // The account's language is the one the screens show.
+  const session = sessionOf({ kind: "restaurant", uiLocale: locale });
+  const { client, seen } = scripted({ "GET /api/auth/session": session, ...routes });
   renderAt(
     <AuthGate app={props.api === "admin" ? "admin" : "restaurant"} client={client}>
       <MembersPanel rid={restA} api="restaurant" {...props} />
     </AuthGate>,
     "/",
+    locale,
   );
   return seen;
 }
@@ -278,8 +281,33 @@ describe("invitation", () => {
       email: "new.person@example.test",
       full_name: "New Person",
       role: "staff",
+      ui_locale: "en",
     });
     expect((screen.getByLabelText("Email address") as HTMLInputElement).value).toBe("");
+  });
+
+  it("the form starts with the inviter's language and sends the picked one", async () => {
+    let body: unknown;
+    panel(
+      {
+        [listPath]: list,
+        [post]: (s) => {
+          body = s.body;
+          return problem(400, "invalid_request");
+        },
+      },
+      {},
+      "hi",
+    );
+    await screen.findByText("Max Manager");
+    const language = screen.getByRole<HTMLSelectElement>("combobox", { name: "ईमेल की भाषा" });
+    expect(language.value).toBe("hi");
+    expect([...language.options].map((o) => o.value)).toEqual(["en", "kn", "hi", "ta"]);
+    fireEvent.change(language, { target: { value: "ta" } });
+    type("ईमेल पता", "cook@example.test");
+    type("पूरा नाम", "New Cook");
+    fireEvent.click(screen.getByRole("button", { name: "निमंत्रण भेजें" }));
+    await waitFor(() => expect(body).toMatchObject({ ui_locale: "ta" }));
   });
 
   it("shows a refused request as one form message", async () => {

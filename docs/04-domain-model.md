@@ -318,7 +318,7 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Approve photos, including AI-generated images (D-99) | ✓ | ✓ | ✗ |
 | Confirm usage rights for restaurant-supplied photos, with evidence (D-22) | ✓ | ✓ | ✗ |
 | Confirm dietary and allergen details, "Jain-friendly" and "Vegan" included (D-16, D-117) | ✓ | ✓ | ✗ |
-| Choose dashboard UI language (English / Kannada, D-28): a per-user setting of every signed-in user, internal users included, not a capability (D-101) | ✓ | ✓ | ✓ |
+| Choose dashboard UI language (English / Kannada / Hindi / Tamil, D-139): a per-user setting of every signed-in user, internal users included, not a capability (D-101) | ✓ | ✓ | ✓ |
 | Download QR | ✓ | ✓ | ✓ |
 | Manage members (invite, change roles, remove; never the Owner, D-41) | ✓ | ✓ (switch) | ✗ |
 | Role switches (D-115) | ✓ | ✗ | ✗ |
@@ -327,8 +327,6 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | View restaurant audit history | ✓ | ✓ | ✗ |
 
 **The seven switches (D-115).** Managers: invite and remove members; change restaurant and bill details. Staff: change prices; mark dishes sold out; take and confirm orders; make bills and mark them paid; see the day's sales. All are on at the start, except the day's sales for Staff. A switch only turns its cells on or off; it never gives a role something outside this list **[C]**. The kitchen screen is used with a Staff account **[C]**.
-
-The dashboard UI languages are English, Kannada, Hindi and Tamil (D-28). The row above names the two that are built; the row and the test that quotes it change in Four languages.
 
 While a restaurant is paused after trial expiry or after a paid lapse's grace, every restaurant role is read-only (D-04). After the recovery period ends, or when the restaurant is `churned`, restaurant users have no dashboard access (D-04 and D-31). The Owner receives a daily email digest of the price changes made by anyone else (Staff, Managers and the Menuly team: Support, Menuly Admin, Platform Owner), only on days with such changes (D-41).
 

@@ -2,6 +2,7 @@ import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { createClient } from "@menuly/api-client";
 import { LocaleProvider } from "@menuly/i18n";
+import type { UILocale } from "@menuly/i18n";
 import { MemoryRouter } from "react-router";
 
 // Test helpers: a scripted fetch and a render wrapper. Values are placeholders.
@@ -82,7 +83,7 @@ export function pending(mfa: "required" | "enrolment_required"): Reply {
 export function renderAt(
   ui: ReactNode,
   path: string | { pathname: string; state: unknown },
-  locale: "en" | "kn" = "en",
+  locale: UILocale = "en",
 ) {
   return render(
     <LocaleProvider locale={locale}>
