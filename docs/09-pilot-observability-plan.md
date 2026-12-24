@@ -74,7 +74,7 @@
 | `event_version` | int | yes | Bumped when the payload shape changes |
 | `occurred_at` | timestamptz | yes | Database clock (`clock_timestamp()`), stored in UTC |
 | `restaurant_id` | uuid | yes, except platform events | Platform events (no tenant) are explicitly marked `platform` in the registry |
-| `actor_kind` | text | yes | `internal`, `restaurant`, `system` |
+| `actor_kind` | text | yes | `internal`, `restaurant`, `system`, `customer` (a diner; no user ID and no detail of the person) |
 | `actor_user_id` | uuid | if a user acted | |
 | `actor_role` | text | if a user acted | Role **at the time of the action** (`owner`, `manager`, `staff`, `platform_owner`, `menuly_admin`, `photographer`, `support`; D-41, D-41a) |
 | `source_app` | text | yes | `admin`, `restaurant`, `public`, `worker`, `cli` |
@@ -253,6 +253,29 @@ Approvals of photo versions use `approval.recorded` (§4.6); public release uses
 | `job.queue_depth` | B metric | `queue`, `depth`, `oldest_age_s` | worker stalls (BG-2 drill 4) |
 | `data.exported` | A | `scope`, `requested_by` | export and DPDP requests |
 | `db.break_glass_session` | E + PostgreSQL logs | GitHub issue with `engineer-intervention` label; PostgreSQL connection log | OP-1, OP-4 |
+
+### 4.11 Tables and ordering
+
+Every payload holds IDs, counts, fixed codes and amounts only, never a PIN, a phone's key, a customer's name or a text someone typed. The actor of a diner's event is `customer`, without any detail of the person.
+
+| Event | Class | Key payload fields | Feeds (doc 08) |
+|---|---|---|---|
+| `table.created` / `table.renamed` / `table.removed` | A | `table_id` | setup |
+| `ordering_settings.changed` | A | `ordering_on`, `order_route` (`staff_first`, `kitchen`) | setup |
+| `cancel_rule.changed` | A | `from`, `to` (`staff`, `managers`, `until_cooking`) | permissions |
+| `member.counter_access_changed` | A | `membership_id`, `from`, `to` | permissions |
+| `table_visit.opened` / `table_visit.closed` | A | `table_id` | OP-1 |
+| `table_phone.connected` | A | `table_id`, `via` (`pin`, `main_phone`) | OR-2, OR-15 |
+| `table_phone.refused` / `table_phone.expired` / `table_phone.removed` | A | `table_id` | OR-2, OR-15 |
+| `table_phone.main_changed` | A | `table_id` | |
+| `table_phone.waiting_cleared` | A | `table_id`, `phone_count` | abuse |
+| `table_pin.locked` | A | `table_id` | abuse |
+| `order.placed` | A | `source`, `table_id`, `line_count`, `total_paise` | OR-1, OR-6, OR-7 |
+| `order.confirmed` | A | `source` | OR-6 |
+| `order.served_changed` | A | `is_served` | |
+| `order_line.takeaway_changed` | A | `order_id`, `takeaway_quantity` | |
+| `order_line.cancelled` | A | `order_id`, `reason_code` (`sold_out`, `ordered_by_mistake`, `changed_mind`, `other`, `no_pin`, `refused`, `turned_away`, `ordering_off`) | OR-9 |
+| `waiter_call.made` / `waiter_call.answered` | A | `table_id` | |
 
 ## 5. Sources and how each is configured
 

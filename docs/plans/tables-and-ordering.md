@@ -308,8 +308,8 @@ Where the lines start:
 **Model:** Sonnet 5.6, `medium`.
 
 - [x] Journeys: `table-pin` (two phones and a waiter: PIN, Yes, No, silence with a moved clock, close, next guests), `live-orders` (staff first, confirm, cancel with and without Counter access, takeaway mark, waiter call), `tables` (set up, QR link opens the test page). Rerun the journeys named above.
-- [ ] Documents: the founder's answers in the register (D-170, D-171, D-176 and a new entry for the calls above); docs 02 E15, 03 (route groups, diner role, polling), 04 §5.11 to §5.13 and §6, 05 §2 and §3.13, 06 (this row, stand-ins, left for later tasks), 08 OR-15, 09, 12; `docs/STATUS.md`.
-- [ ] Left for later tasks, written in doc 06: Bills and payments replaces Close table and sets `delete_after`; Kitchen screen replaces `mark-being-made`; Ordering on the diner's phone opens the diner routes beyond test restaurants, reads the published menu and removes the test page; Public menu and QR adds the restaurant's code to `/q/`.
+- [x] Documents: the founder's answers in the register (D-170, D-171, D-176 and a new entry for the calls above); docs 02 E15, 03 (route groups, diner role, polling), 04 §5.11 to §5.13 and §6, 05 §2 and §3.13, 06 (this row, stand-ins, left for later tasks), 08 OR-15, 09, 12; `docs/STATUS.md`.
+- [x] Left for later tasks, written in doc 06: Bills and payments replaces Close table and sets `delete_after`; Kitchen screen replaces `mark-being-made`; Ordering on the diner's phone opens the diner routes beyond test restaurants, reads the published menu and removes the test page; Public menu and QR adds the restaurant's code to `/q/`.
 
 ### Build-phase end checks
 
@@ -328,8 +328,6 @@ Where the lines start:
 - The founder has tried it with two phones and a laptop.
 
 ## Evidence
-
-Nothing yet.
 
 - **Menu queries, 300 approved dishes with three translations each, as `app_diner` (local Postgres 16):** dishes 0.7 ms, prices 0.4 ms, translations 0.4 ms, words 0.1 ms. One restaurant's rows are the whole table here, so the plans read it in full; no index added.
 

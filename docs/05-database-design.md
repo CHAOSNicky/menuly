@@ -33,6 +33,9 @@
 --               no peer mapping lets the API's operating-system user open it, D-75)
 -- app_public:   public read path only [R]; no BYPASSRLS; SELECT on the allow-listed columns of
 --               restaurants, restaurant_slug_history, qr_codes and public_snapshots, with RLS policies (§3.8)
+--               and of dining_tables, for the link behind a table's QR code
+-- app_diner:    a guest at a table; NOLOGIN, the API switches to it with SET LOCAL ROLE inside the restaurant
+--               transaction; RLS enforced by diner_isolation policies; only the ordering tables and the menu
 -- app_readonly: SELECT on every table except users.password_hash (and the secret identity tables, §3.1) for
 --               support/reporting; NOLOGIN until a reporting login is mapped
 
@@ -1214,7 +1217,7 @@ A starting point for each task's plan, not final DDL. Every table below has `res
 | `auth_tokens` | An invitation can name a phone number instead of an email | Phone login |
 | `media_assets` | New purposes `change_request_proof` and `delivery_file`; a delivery file keeps no `original_filename` | Photos; Delivery orders |
 | `audit_logs` | `actor_kind` accepts `customer`, without any detail of the person | Tables and ordering |
-| `memberships` | `counter_access boolean NOT NULL DEFAULT false`, with who set it and when; only for Staff (D-176) | Tables and ordering |
+| `restaurant_memberships` | `counter_access boolean NOT NULL DEFAULT false`, with who set it and when; only for Staff (D-176); a change of role or status takes it away (built) | Tables and ordering |
 | `plans`, `subscriptions` | Several plans; the price at subscription stays in `price_paise_snapshot` | Subscription plans |
 
 **Reports and import**
@@ -1228,7 +1231,7 @@ CREATE TABLE owner_report_settings (             -- D-118
 -- The report reads audit_logs; it has no table of changes. Menu import: §3.7.
 ```
 
-**Tables and orders**
+**Tables and orders** (built by Tables and ordering, except the parts named for later tasks; the migrations 00043 to 00045 are the exact form. As built: `dining_tables` also has `locked_at`, only so that a role may lock the row; `order_feed` holds one change number per restaurant, and visits, phones, orders and calls carry the number of their last change; `visit_devices` keeps a `pin_round` instead of a PIN hash and has the states of doc 04 §5.11; `table_pin_tries` counts wrong PINs; `ordering_settings` has `ordering_on`, `order_route` and `cancel_rule` only; an order keeps `confirmed_at`, `served_at` and who did it; a cancelled line keeps a fixed reason code and an optional text. A guest's transaction runs as `app_diner`.)
 
 ```sql
 CREATE TABLE ordering_settings (                 -- D-122, D-128, D-129
@@ -1530,7 +1533,7 @@ CREATE TABLE restaurant_features (               -- one restaurant's exception t
 );
 ```
 
-**Access for a diner's phone.** The public menu keeps its read-only role `app_public`. Orders, calls and bills need writes, so they go through their own route group: a phone that is not connected can only write its one waiting order and, after 5 minutes, its call for the staff; the server finds the restaurant from the table's code, the phone's key or, for takeaway from home, the menu's host, then opens a restaurant transaction limited to that visit or order. The plan of Tables and ordering decides the database role and its grants, and the security review checks them.
+**Access for a diner's phone.** The public menu keeps its read-only role `app_public`. Orders, calls and bills need writes, so they go through their own route group as the role `app_diner` (§2): a phone that is not connected can only write its one waiting order and, after 5 minutes, its call for the staff; the server finds the restaurant from the table's code, the phone's key or, for takeaway from home, the menu's host, then opens a restaurant transaction and switches to `app_diner`. RLS limits it to that restaurant; its grants cover only the ordering tables, the menu it may read and the columns it may change. The API, not the database, limits it to the phone's own visit and order.
 
 **Load.** Orders and waiter calls are small, but screens ask often. Each screen asks only for what changed since its last answer; the rehearsal tests a full restaurant ordering at once on the one server (D-140).
 
@@ -1561,7 +1564,7 @@ D-31 [C]: churned and paused restaurants' data is kept until a counsel-approved 
 |---|---|
 | Customer analytics events | none collected in the first pilot (D-23) |
 | Public traffic daily aggregates | see doc 09 §8 |
-| **Customer's phone number and name** (`bill_contacts`, `order_contacts`) | deleted 30 days after the bill or the end of the order (cancelled, rejected, "Payment not found" or "Not collected") by a daily job (D-132); for an order never sent, the next day **[C]**. The hourly dumps and snapshots that still hold them expire within 14 days more; the monthly exports leave both tables out **[C]**. Logs and events never hold it |
+| **Customer's phone number and name** (`bill_contacts`, `order_contacts`) | deleted 30 days after the bill or the end of the order (cancelled, rejected, "Payment not found" or "Not collected") by a daily job (D-132); until Bills and payments exists, 30 days after a takeaway order, or after it was marked served or cancelled when that is later (D-182); for an order never sent, the next day **[C]**. The hourly dumps and snapshots that still hold them expire within 14 days more; the monthly exports leave both tables out **[C]**. Logs and events never hold it |
 | **Joined customers** (`joined_customers`, `spend_entries`, unused `coupons`) | until the customer asks to leave, or 12 months after the last visit, by a daily job (D-178); an entered number without a paid bill, when the visit ends **[R]**. The monthly exports leave the numbers out **[R]** |
 | `bill_refunds`, `cash_counts` | as billing records |
 | `visit_devices`, `waiter_calls`, `print_jobs`, `outbound_messages` | 30 days after the visit, or after a takeaway order ends **[C]** |

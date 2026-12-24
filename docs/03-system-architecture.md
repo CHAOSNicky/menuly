@@ -65,7 +65,7 @@ The API and worker are one binary with two modes. Every deploy ships one release
 | `menuly.co.in` | Main website and permanent QR links | `/q/*` → API (no caching); `/*` → static site |
 | `app.menuly.co.in` | Restaurant dashboard | `/api/*` → API; `/*` → dashboard bundle |
 | `admin.menuly.co.in` | Internal dashboard | `/api/*` → API; `/*` → admin bundle; AWS WAF deferred (D-95) |
-| `{slug}.menuly.co.in` | Public menus | `/api/public/*` → API; `/media/*` → published renditions on the instance disk; `/*` → public-menu bundle after a host check by the API (retired slugs get a `301`, D-02) |
+| `{slug}.menuly.co.in` | Public menus, and the page behind a table's QR code (`/t/{code}`) | `/api/public/*` → API; `/media/*` → published renditions on the instance disk; `/*` → public-menu bundle after a host check by the API (retired slugs get a `301`, D-02) |
 
 There are no staging hostnames; `staging` stays a reserved slug. On every host, a `502`, `503` or `504` from the API is replaced by the matching static error page (D-85).
 
@@ -115,6 +115,7 @@ services/api/
 │   ├── opsjobs/               # probes, reconciliation, traffic rollup, reports
 │   ├── media/                 # uploads, their check and the pictures of menu pages
 │   ├── menuimport/            # AI menu reader; menuimport/sarvam is the provider
+│   ├── ordering/              # tables, visits, phones and their PIN, orders, waiter calls, live screens (D-121 to D-126, D-170, D-171, D-182)
 │   ├── translation/           # the menu's languages, translations and their approval, outdated marking, publishable (current) translations, vocabulary labels (thin release, D-53)
 │   └── analytics/             # (later) customer-side analytics
 └── (tests)                    # integration, isolation and permission tests live in each package, on internal/platform/dbtest
@@ -161,10 +162,18 @@ request
 | 2 | Typed `db.Scope` required by tenant stores |
 | 3 | PostgreSQL RLS (`FORCE ROW LEVEL SECURITY`) keyed on `app.restaurant_id` |
 | 4 | Composite foreign keys `(restaurant_id, id)` |
-| 5 | Public API reads only the current public snapshot, QR codes and slug history, through the separate `app_public` role (RLS applies, no BYPASSRLS). The restaurant is resolved from the slug in the path, which must match the viewer host (§7.3) |
+| 5 | The public menu path reads only the current public snapshot, QR codes and slug history, through the separate `app_public` role (RLS applies, no BYPASSRLS). The restaurant is resolved from the slug in the path, which must match the viewer host (§7.3) |
+| 5a | A guest at a table: the restaurant comes from the host, the phone from a random key it keeps, the table from its QR code. The API then opens a restaurant transaction and switches to `app_diner` (`SET LOCAL ROLE`), which reaches only that restaurant's ordering tables and menu (§6.3) |
 | 6 | Automated isolation and permission suites over every endpoint |
 
-DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: column-restricted `SELECT` plus RLS policies that expose only current snapshots, non-revoked QR codes and slug history; no BYPASSRLS), `app_platform` (BYPASSRLS; only the worker and the `menuly admin` commands use it, never the API, which reads across restaurants only through RLS policies keyed on `app.user_id`: `self_read`, `member_read`, `internal_read`; later admin queues add their own `internal_read`-style policies), `app_migrator`, `app_readonly`.
+DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: column-restricted `SELECT` plus RLS policies that expose only current snapshots, non-revoked QR codes and slug history; no BYPASSRLS), `app_diner` (no login; the API switches to it for a guest at a table; RLS applies, column-restricted grants), `app_platform` (BYPASSRLS; only the worker and the `menuly admin` commands use it, never the API, which reads across restaurants only through RLS policies keyed on `app.user_id`: `self_read`, `member_read`, `internal_read`; later admin queues add their own `internal_read`-style policies), `app_migrator`, `app_readonly`.
+
+### 6.3 Guests at a table and the live screens
+
+- **Guests** have no account and no cookie. The routes under `/api/public/` check the host and the request's `Origin`, take the phone's key from the `X-Menuly-Phone` header and limit orders, calls and answers to 60 a minute per internet address (D-182).
+- **The PIN** is never stored: it is worked out on the server from a secret, the phone's ID and a counter, so the same phone sees the same PIN after a reload.
+- **Live screens ask again** every 3 seconds with the last change number they saw, and the server answers only what changed since (`order_feed`). A lost connection needs no special case. A guest's page asks the same way for its own state.
+- **The server decides time limits** (5 and 15 minutes, 30 seconds, 1 minute) on every request. The worker's cleanup only tidies up, so a late job never lets an order through.
 
 ## 7. Approval, publishing and fast updates **[C]** D-62, D-63, D-116, D-143, D-144
 
@@ -326,6 +335,7 @@ REST + JSON, contract-first OpenAPI 3.1 with a generated TS client; Go handlers 
 | Menu upload (admin) | `POST/GET /api/admin/restaurants/{rid}/menu-imports` (`asset_ids`, `locales`), `GET .../menu-imports/estimate?asset_ids=`, `GET .../menu-imports/{mid}`, `POST .../menu-imports/{mid}/retry` and `/discard`, `POST .../menu-imports/{mid}/rows`, `PATCH .../rows/{row}` (`version`; 409 `version_conflict`), `GET .../menu-imports/{mid}/translation-estimate`, `POST .../menu-imports/{mid}/translate`, `POST .../menu-imports/{mid}/apply` (after onboarding with `X-Menuly-Change-Request`); 409 `daily_page_limit` (`errors.pages_left`), `upload_not_ready`, `nothing_to_retry`, `import_closed`, `import_not_ready`, `import_translating`, `nothing_to_add`, and the change-request codes on apply; 422 `upload_rejected`, and on apply the row and field the menu refuses (built) |
 | Publishing | `GET /api/admin/restaurants/{rid}/publish-preview` (diff), `POST .../publications`, `POST .../publications/{id}/rollback`; the restaurant's Publish and approval routes are named in the plan of Publishing (D-116, D-143) |
 | Public | `GET /api/public/menus/{slug}` **[R]**, `GET /q/{code}` |
+| Tables and ordering (built) | Restaurant and team: `GET/POST .../tables`, `PATCH/DELETE .../tables/{tid}`, `GET .../tables/{tid}/qr`, `GET/PUT .../ordering-settings`, `PUT .../ordering-settings/cancel-rule`. Restaurant only: `GET .../orders/live?since=`, `GET .../orders/menu`, `POST .../orders`, `POST .../orders/{oid}/confirm`, `PUT .../orders/{oid}/served`, `PUT .../orders/{oid}/lines/{lid}/takeaway`, `POST .../orders/{oid}/lines/{lid}/cancel`, `POST .../tables/{tid}/pin` (and `/clear-waiting`, `/on-my-way`, `/close`, `/remove-phones`), `POST .../table-phones/{pid}/make-main` and `/remove`, `POST .../waiter-calls/{cid}/on-my-way`, `GET .../counter-access`, `PUT .../counter-access/{mid}`. Guest, on the restaurant's host: `GET /api/public/tables/{code}`, `POST /api/public/orders`, `POST /api/public/waiter-calls`, `GET /api/public/table-phones/me`, `POST .../me/call-staff`, `POST /api/public/table-phones/{pid}/answer` and `/make-main`. Orders carry an ID made on the device, so a repeated send creates one order (D-127) |
 | Languages | `GET .../languages` (each of `kn`, `hi`, `ta` with `enabled`, whether the menu shows it, and the counts `total`, `approved`, `outdated`, `waiting`, `missing`), `PUT .../languages` (`enabled` holds `en` and any of the three, `from` the selection it replaces; 409 `version_conflict` when `from` is not the current one; a language switched off keeps its translations; D-120; `translation.languages.select`, for the team `restaurants.access_all` to read and `restaurants.languages.select` to select, and after onboarding with the restaurant's recorded request) |
 | Notices | `GET /api/restaurants/{rid}/notices` (the team's changes, newest first, 20 to a page with `cursor` and `next_cursor`: the kind, the subject and its name as it is now, what changed, when, and who asked, how and when; never the request's note; `audit.restaurant.view`; D-144) |
 | Vocabulary (admin) | `GET /api/admin/vocabulary` (every fixed public word with its English label and, per language, the label and whether it is approved), `POST /api/admin/vocabulary/{locale}/approve` (`labels[]` of `kind`, `code`, `seen`, `label`; all or none; 409 `content_changed` when `seen` is not the stored label; D-114; `platform.settings.manage`) |

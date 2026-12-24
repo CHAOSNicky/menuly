@@ -184,7 +184,7 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 |---|---|---|
 | AI menu reader | The one-Save flow of Roles and one Save | Reads and checks drafts in its own tables; the step that creates items is built last, after Roles and one Save is merged |
 | Roles and one Save | The first publication, which ends onboarding | The recorded onboarding approval ends onboarding, so the proof rule can be tried; Publishing switches it to the first publication |
-| Tables and ordering | The kitchen that marks an item as being made (cancel setting (c)) | A test command marks an item of a test restaurant; the real mark comes with Kitchen screen |
+| Tables and ordering | The kitchen that marks an item as being made (cancel setting (c)) | `menuly admin mark-being-made` marks a line of a test restaurant; the real mark comes with Kitchen screen |
 | Roles and one Save | A screenshot in a change request | The call note is required; the screenshot comes with Photos |
 | Photos | The upload base | AI menu reader builds it first; if it is late, Photos takes it over |
 | Tables and ordering | Diners who send orders and waiter calls | A plain test page, only for test restaurants, that sends an order and shows the PIN and "Allow this phone?" through the real server rules; the real screens come with Ordering on the diner's phone, and the test page is removed there |
@@ -199,6 +199,13 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 
 - **Publishing:** an approval or a Save makes the public snapshot; onboarding ends at the first publication instead of at the onboarding approval; the public menu shows only the languages in `enabled_locales` and reads diet and allergen details only through `content.PublicDietary`; remove the `notify.review_email` job kind, which only ends jobs the release before queued.
 - **Photos:** the screenshot of a change request (its upload and foreign key).
+
+**Left by Tables and ordering** for later tasks:
+
+- **Bills and payments:** replaces Close table at a restaurant that is not a test restaurant with dishes on the table (D-182), and sets `delete_after` of a takeaway customer's name from the bill.
+- **Kitchen screen:** replaces `menuly admin mark-being-made` with the real mark.
+- **Ordering on the diner's phone:** opens the guest routes beyond test restaurants, reads the published menu instead of the approved one, and removes the test page `/t/{code}`.
+- **Public menu and QR:** adds the restaurant's own code to `/q/`, which answers table codes only.
 
 ### 1.2 The UPI test page **[C]**
 

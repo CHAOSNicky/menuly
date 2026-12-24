@@ -21,7 +21,9 @@ The only place that records status; every other file links here. Decisions and g
 
 **Four languages** (Session 1): built and reviewed; its pull request waits for the founder, who merges it only after the first deploy (founder, 2026-12-24).
 
-**Next:** Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
+**Tables and ordering** (Session 2): built, in review and close. No pull request yet. It waits for the founder's trial with two phones and a laptop.
+
+Each task needs the founder's go-ahead.
 
 ## Phase 2 task list
 
