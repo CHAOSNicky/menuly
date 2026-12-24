@@ -43,6 +43,12 @@ async function opened(page: Page, name: string): Promise<void> {
 // are refused, one page fails at the provider and is read again, a price is corrected, a dish
 // rejected, the rest translated into Kannada, accepted and added to the menu on the restaurant's request (D-137, D-144).
 test("menu-import", async ({ page }) => {
+  // The page and the storage talk over HTTPS only: Safari blocks everything else (mixed content).
+  const insecure: string[] = [];
+  page.on("request", (request) => {
+    const { protocol, origin } = new URL(request.url());
+    if (protocol === "http:") insecure.push(origin);
+  });
   // The second page is refused once.
   await fetch(`${FAKE_SARVAM}/control?failAfter=1`);
   await loginInternal(page, "admin@example.test");
@@ -173,4 +179,5 @@ test("menu-import", async ({ page }) => {
   await page.goBack();
   await page.getByRole("link", { name: en["menuImport.title"] }).click();
   await expect(page.getByRole("checkbox", { name: en["language.name.kn"] })).toBeChecked();
+  expect(insecure).toEqual([]);
 });

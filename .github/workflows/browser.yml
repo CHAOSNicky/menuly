@@ -74,7 +74,7 @@ jobs:
       - name: Install Caddy
         run: go install "github.com/caddyserver/caddy/v2/cmd/caddy@$(sed -n 's/^CADDY_VERSION=//p' infra/scripts/build-release.sh)"
       - name: Resolve the test hosts to this machine
-        run: echo "127.0.0.1 app.menuly.localhost admin.menuly.localhost test-a.menuly.localhost e2e-bistro.menuly.localhost e2e-bistro-old.menuly.localhost e2e-bistro-two.menuly.localhost" | sudo tee -a /etc/hosts
+        run: echo "127.0.0.1 app.menuly.localhost admin.menuly.localhost test-a.menuly.localhost storage.menuly.localhost e2e-bistro.menuly.localhost e2e-bistro-old.menuly.localhost e2e-bistro-two.menuly.localhost" | sudo tee -a /etc/hosts
       - name: Cache the Playwright browsers
         id: browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

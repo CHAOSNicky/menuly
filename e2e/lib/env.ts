@@ -12,6 +12,8 @@ export const FAKE_SARVAM = `http://127.0.0.1:${FAKE_SARVAM_PORT}`;
 
 export const APP_ORIGIN = `https://app.${DOMAIN}:${HTTPS_PORT}`;
 export const ADMIN_ORIGIN = `https://admin.${DOMAIN}:${HTTPS_PORT}`;
+// The object storage, as the browser and the API reach it.
+export const STORAGE_ORIGIN = `https://storage.${DOMAIN}:${HTTPS_PORT}`;
 export const TOSSER_ORIGIN = `https://test-a.${DOMAIN}:${HTTPS_PORT}`;
 
 // Placeholder password of every seeded user (services/api/cmd/menuly/seed.go).

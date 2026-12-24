@@ -13,6 +13,7 @@ import {
   HTTPS_PORT,
   MAILPIT_API,
   SMTP_PORT,
+  STORAGE_ORIGIN,
 } from "./lib/env";
 import { PSQL, snapshotSeed } from "./lib/db";
 
@@ -76,10 +77,10 @@ function databaseUrls(): { admin: string; e2e: string; name: string } {
 }
 
 export default async function globalSetup(): Promise<() => Promise<void>> {
-  for (const host of ["app", "admin", "test-a"]) {
+  for (const host of ["app", "admin", "test-a", "storage"]) {
     await lookup(`${host}.${DOMAIN}`).catch(() =>
       fail(
-        `${host}.${DOMAIN} does not resolve: add "127.0.0.1 app.${DOMAIN} admin.${DOMAIN} test-a.${DOMAIN}" to /etc/hosts`,
+        `${host}.${DOMAIN} does not resolve: add "127.0.0.1 app.${DOMAIN} admin.${DOMAIN} test-a.${DOMAIN} storage.${DOMAIN}" to /etc/hosts`,
       ),
     );
   }
@@ -144,6 +145,22 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       execFileSync(seaweed, args, { env: storageEnv, stdio: ["ignore", "ignore", "inherit"] });
     }
 
+    // Before the API, which reaches the storage through it.
+    start(
+      "caddy",
+      "caddy",
+      ["run", "--config", path.join(root, "dev/Caddyfile"), "--adapter", "caddyfile"],
+      {
+        ...process.env,
+        MENULY_DEV_ROOT: root,
+        // Only under make e2e: one client address per request (dev/Caddyfile).
+        MENULY_E2E_PROXY: "e2e-client-ip",
+        XDG_DATA_HOME: path.join(runDir, "caddy-data"),
+        XDG_CONFIG_HOME: path.join(runDir, "caddy-config"),
+      },
+    );
+    await waitFor("Caddy", https(`https://app.${DOMAIN}:${HTTPS_PORT}/`));
+
     adminSql(db.admin, `CREATE DATABASE ${db.name}`);
     process.env["E2E_DATABASE_URL"] = db.e2e;
 
@@ -156,6 +173,10 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       SMTP_HOST: "127.0.0.1",
       SMTP_PORT,
       ...storage,
+      // Over HTTPS, as in production: Safari sends nothing from an HTTPS page to an
+      // http address, this machine's own included. The storage client trusts Caddy's local root.
+      S3_ENDPOINT: STORAGE_ORIGIN,
+      AWS_CA_BUNDLE: caddyRoot,
       MENULY_S3_BUCKET: "menuly-e2e",
       AWS_REGION: "ap-south-1",
       // Never the real provider, and never a real key.
@@ -185,21 +206,6 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     });
     await waitFor("the API", http(`http://127.0.0.1:${API_PORT}/health/ready`));
     await waitFor("the worker", http(`http://127.0.0.1:${workerPort}/health/ready`));
-
-    start(
-      "caddy",
-      "caddy",
-      ["run", "--config", path.join(root, "dev/Caddyfile"), "--adapter", "caddyfile"],
-      {
-        ...process.env,
-        MENULY_DEV_ROOT: root,
-        // Only under make e2e: one client address per request (dev/Caddyfile).
-        MENULY_E2E_PROXY: "e2e-client-ip",
-        XDG_DATA_HOME: path.join(runDir, "caddy-data"),
-        XDG_CONFIG_HOME: path.join(runDir, "caddy-config"),
-      },
-    );
-    await waitFor("Caddy", https(`https://app.${DOMAIN}:${HTTPS_PORT}/`));
   } catch (error) {
     await stopAll();
     adminSql(db.admin, `DROP DATABASE IF EXISTS ${db.name} WITH (FORCE)`);
