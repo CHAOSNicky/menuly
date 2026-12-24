@@ -264,7 +264,7 @@ export interface paths {
         get?: never;
         /**
          * Set the dashboard language
-         * @description Stores the user's UI language (D-28).
+         * @description Stores the user's UI language (D-139).
          */
         put: operations["putAuthUILocale"];
         post?: never;
@@ -558,8 +558,9 @@ export interface paths {
         /**
          * Invite a member
          * @description Invites a person as a Manager or Staff; the Owner role is never
-         *     invited (400). The worker emails a link valid for 7 days (D-100),
-         *     English then Kannada, with the token in the fragment. Inviting a person
+         *     invited (400). The worker emails a link valid for 7 days (D-100), in
+         *     the invited account's language, with the token in the fragment.
+         *     Inviting a person
          *     who is already invited or was removed sends a new link and ends the
          *     earlier one. An email that belongs to an internal or a disabled user is
          *     answered exactly like a successful invitation (201, fresh random IDs,
@@ -634,8 +635,9 @@ export interface paths {
         /**
          * Invite a member
          * @description Invites a person as a Manager or Staff; the Owner role is never
-         *     invited (400). The worker emails a link valid for 7 days (D-100),
-         *     English then Kannada, with the token in the fragment. Inviting a person
+         *     invited (400). The worker emails a link valid for 7 days (D-100), in
+         *     the invited account's language, with the token in the fragment.
+         *     Inviting a person
          *     who is already invited or was removed sends a new link and ends the
          *     earlier one. An email that belongs to an internal or a disabled user is
          *     answered exactly like a successful invitation (201, fresh random IDs,
@@ -969,8 +971,8 @@ export interface paths {
         /**
          * Invite an internal user
          * @description Creates the invited user with one internal role and emails a link valid
-         *     for 7 days (D-100), English then Kannada, with the token in the
-         *     fragment of `https://admin.<domain>/invite`. The invitee sets a
+         *     for 7 days (D-100), in the invited account's language, with the token
+         *     in the fragment of `https://admin.<domain>/invite`. The invitee sets a
          *     password at `admin.` and then enrols the mandatory second factor
          *     (D-09). Inviting a user who is still invited sends a new link and ends
          *     the earlier one. Needs `internal.users.manage`.

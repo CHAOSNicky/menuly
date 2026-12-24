@@ -9,7 +9,7 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 
 ## 1. Thin-release tasks in dependency order
 
-Each task lists what it depends on, the decisions and gates it relies on, and its exit check. Both dashboards and all emails exist in English, Kannada, Hindi and Tamil (D-139): every new screen, email, message, bill and ticket adds all four texts, written by Claude and checked by a native speaker before launch. The finished tasks have dashboards in English and Kannada and emails in English; Four languages adds the rest. Every task ships with migrations, OpenAPI updates, tests (including isolation and permission tests for new endpoints), domain events (doc 09) and documentation.
+Each task lists what it depends on, the decisions and gates it relies on, and its exit check. Both dashboards and all emails exist in English, Kannada, Hindi and Tamil (D-139): every new screen, email, message, bill and ticket adds all four texts, written by Claude and checked by a native speaker before launch. Every task ships with migrations, OpenAPI updates, tests (including isolation and permission tests for new endpoints), domain events (doc 09) and documentation.
 
 | Task | Depends on | Decisions and gates | Exit check |
 |---|---|---|---|
@@ -245,4 +245,5 @@ Consolidated in [`12-prerequisites-and-launch-gates.md`](12-prerequisites-and-la
 - **Menu editing:** item archive, move and reorder have an API and no screen; there is no unarchive. The settings screen is reached from the home page only.
 - **Approvals:** a review request that cannot be sent does not name the item that stops it. An email may be sent twice after a job retry.
 - **AI menu reader:** HEIC is not accepted (D-181). Adding an upload to the menu closes it, so a row left out is typed by hand. Translating has no daily limit of its own. If the worker is killed on the last attempt, a page stays "Being read" (the upload can be discarded) or a file stays "Checking" (choose it again). The record of a refused upload is not deleted after 30 days yet (doc 05 §6).
+- **Four languages:** this task is deployed only after Roles and one Save has been deployed on its own, because the release before that still uses the capabilities this task removes. After a switch back to the release before this task, a user whose language is Hindi or Tamil cannot open the dashboard until the language is set back to English.
 - **Menu translations:** an approval given outside the app records every waiting translation of the request, never a part. A closed translation request shows the current English, not the English it was approved against. The browser's back button does not warn about unsaved translation text. After a switch back to the release before Menu translations and forward again, a waiting translation of an archived item blocks "Approve all" until the team cancels and resends the request.

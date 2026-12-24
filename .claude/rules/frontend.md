@@ -8,7 +8,7 @@ paths:
 
 Design: [doc 03](../../docs/03-system-architecture.md) §13, [doc 02](../../docs/02-prd.md), budgets in [doc 08](../../docs/08-pilot-success-criteria.md). ESLint and Prettier enforce style.
 
-- **Strings:** every new text a user sees exists in English, Kannada, Hindi and Tamil (D-139). Claude writes all four values together; no pending marker; a native speaker checks them before launch. Existing screens change in the task Four languages. Never hard-code visible text.
+- **Strings:** every new text a user sees exists in English, Kannada, Hindi and Tamil (D-139). Claude writes all four values together; no pending marker; a native speaker checks them before launch. Never hard-code visible text.
 - **No raw HTML injection:** no `dangerouslySetInnerHTML`, `innerHTML` or `eval`. Restaurant content is text.
 - **Accessibility (QR-5):** semantic elements, a label for every input, visible focus, alt text for every image, colour contrast AA, usable at 200% zoom and on a 360 px wide screen.
 - **Public menu budgets (QR-4):** the public menu app stays small. Before adding a dependency to `apps/public-menu`, state its gzipped size in the commit message. Lazy-load images; serve the renditions the API provides.

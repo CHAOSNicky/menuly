@@ -58,7 +58,7 @@ Test first. Evidence before "done": a check that was not run is reported as "not
 
 - The Go toolchain comes from `services/api/go.mod` (the Makefile sets `GOTOOLCHAIN`). Run Go tools through `make`.
 - pnpm installs only versions published at least one day ago (`minimumReleaseAge`) and runs install scripts only for packages in `onlyBuiltDependencies`.
-- Every new text a user sees, emails included, exists in English, Kannada, Hindi and Tamil (D-139). Claude writes all four; a native speaker checks them before launch. Existing screens and emails change in the task Four languages.
+- Every new text a user sees, emails included, exists in English, Kannada, Hindi and Tamil (D-139). Claude writes all four; a native speaker checks them before launch.
 - The command guard (`.claude/hooks/guard.py`) reads the whole command line: a heredoc whose text names a blocked command is blocked too. Write such text with the Edit tool.
 - Documents: keep the status labels (**[C]**, **[R]**, Confirmed, Recommendation), describe the current state only, no history wording, no personal details.
 
