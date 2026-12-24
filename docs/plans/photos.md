@@ -1,0 +1,264 @@
+# Photos: implementation plan
+
+## Now
+
+- **Done:** the founder's five questions are answered and recorded (D-182 to D-184); this plan is written.
+- **In progress:** Plan phase. Nothing is built.
+- **Questions for the founder:** approve the plan. It includes one wording that differs from the first sketch (design note 6).
+- **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email.
+- **Next action:** after the founder's yes, Build round A, Task 1 (Sonnet 5.6, `high`), session on Opus 5.6 at medium effort.
+
+> **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development. Every build task goes to an implementer subagent on Sonnet 5.6 at the effort of its **Model** line, never Haiku. Steps use checkbox (`- [ ]`) syntax.
+
+**Goal:** the restaurant or the Menuly team adds one photo to each dish, on the dish's page or many at once on a Photos page, by the same rules as the rest of the menu.
+
+**Architecture:** the upload base of the AI menu reader (`internal/media`) gets two more purposes; its worker makes the small pictures of a dish photo when it checks the file. A photo is governed content: its versions, approvals and place in the onboarding approval live in `internal/content` next to the text versions. A small package `internal/photos` holds the Photos page's Save and the private picture links; `internal/catalog` calls the same content functions from the dish's one Save.
+
+**Tech stack:** as today, plus one Go module for WebP: `github.com/gen2brain/webp` v0.6.4 (MIT, no C code), and `golang.org/x/image/draw` from a module already used.
+
+**Spec:** doc 06 §1 (row Photos), §1.1; doc 02 E7, §4.3; doc 03 §8; doc 04 §5.3, §6, §7 invariants 3, 7, 8, 12, 17, 23, 24; doc 05 §3.6, §3.13; doc 09 §4.6, §4.9; D-21, D-22, D-30, D-62, D-66, D-83, D-99, D-116, D-119, D-139, D-143, D-144, D-181 to D-184.
+
+## What the founder will see
+
+1. **On a dish's page** there is a photo field: the picture, "Add photo" or "Change photo", and "Remove photo". It goes with the page's one Save.
+2. **A Photos page** in both dashboards lists the dishes by category with their picture. Several files are picked at once; each gets its dish from a list; one tick and one Save cover them all.
+3. **The restaurant** ticks once: "These photos show our real dishes, unchanged, and we may use them."
+4. **The team** says whether the photos are from the restaurant or are AI images, and ticks the checklist. During onboarding the photos wait for the restaurant's approval. After it, the team needs the recorded request, and the Owner is told.
+5. **The Owner's approval of the menu** shows each dish's photo. A photo can be sent back with a comment. When the menu has photos from the team, the approval needs one more tick.
+6. **A change request** takes a screenshot, a note, or both.
+
+Not in this task: photos on the public menu (Publishing and Public menu and QR), the picture shown when a dish has no photo (Branding and menu designs), cropping, photos taken by Menuly (next phase, D-182).
+
+## Global Constraints
+
+- The repository is public: tests use made-up pictures drawn in code and names like `Masala Dosa`; never a real photo or chat screenshot.
+- **Migrations 00027 and 00028 only** (00029–00031 stay free), expand-only (D-75): the release on `main` today still works on the migrated database.
+- Accepted files: JPEG, PNG, WebP for these purposes; no PDF, no HEIC (D-181). At most 25 MB and 50 megapixels. The worker decides from the file's first bytes, never from the declared type.
+- Renditions: WebP and JPEG at widths 320, 640 and 1280 px (D-30), never wider than the picture. No metadata survives.
+- **Nothing public:** every object stays under `media/` in the private bucket; pictures are read through links signed for 15 minutes, made only after login (D-184). Nothing is written to `media/published/`.
+- Capabilities are checked by name on the server, never by role name.
+- The source of a photo is stored and never returned by an API that a dashboard shows (D-119).
+- **Lock order:** restaurant row, review requests (ascending ID), menu, categories, items (ascending ID), translations. The item's row lock guards its photo versions.
+- File names, comments, the person who asked, notes and signed links never reach a log or an event.
+- Every new text exists in English, Kannada, Hindi and Tamil in the same commit (D-139).
+- API sections owned here: `photos` (`/photos`) and new purposes of `media`; every changed endpoint is in `openapi.yaml`, with `packages/api-client/src/schema.d.ts` regenerated.
+
+## Review Focus
+
+- **Two files for the same dish in one Save:** refused before anything is saved, with the message at the second file (Tasks 4 and 8).
+- **The connection drops while ten files upload:** the failed ones say so and can be tried again; the others stay (Tasks 7 and 8).
+- **Someone else changed the dish's photo meanwhile:** nothing is saved, the person is told which dish, the uploaded files stay on the page (Tasks 4 and 8).
+- **Odd pictures:** taken sideways, see-through PNG, very tall, smaller than 320 px: upright, on white, never stretched or enlarged (Task 1).
+- **A page left open for an hour:** its pictures still load (Task 5).
+
+## Design notes
+
+1. **WebP library.** Go has no WebP encoder, and the release is built without C code for the small arm64 server, so libvips would need a changed release and server. `gen2brain/webp` is the WebP library itself translated to Go. Its build tag `nodynamic` keeps it from looking for a library on the machine; the tag is set in the `Makefile`, `ci.yml` and `infra/scripts/build-release.sh`. `release.yml` and `deploy.yml` do not change. If Task 1 misses its time or memory limit, the build stops and the founder is asked.
+2. **Small pictures are made when the file is checked**, not at approval: the dashboards and the approval need them before that. They stay private. This changes FR-7.6 and doc 03 §8, a recommendation (**[R]**), not a decision.
+3. **States of a photo version:** `waiting`, `changes_requested`, `approved`, `superseded`. At most one open (`waiting` or `changes_requested`) and one approved version per dish. The dish shows its open version, else its approved one.
+   - Owner or Manager: approved at once (`restaurant_approver`, `in_app_save_and_approve`).
+   - Team during onboarding: `waiting`; the onboarding approval approves it.
+   - Team after onboarding: approved at once on the request (`menuly_on_request`), and the Owner is told (kind `photo`).
+   - Remove: the shown version becomes `superseded` and the dish has no photo; files are kept. The team needs a request for it after onboarding; only hiding needs none (D-144).
+4. **Save names what it replaces** (`replaces`: the shown version, or null). A mismatch answers 409 `photo_changed` and saves nothing. A Save of many photos is one transaction: all or none, at most 60.
+5. **How each photo is confirmed (D-183)** is stored on its version with who and when: `in_app`, `onboarding_approval` or `change_request`. The one tick of the restaurant is stored on every photo of that Save, with all four points of the original-photo checklist. The team sends the checklist point by point: four for an original (`actual_dish`, `no_added_or_removed_ingredients`, `no_portion_change`, `no_material_change`), three for an AI image (`matches_description`, `no_absent_ingredients`, `resembles_actual_dish`). After onboarding the team also ticks, for photos from the restaurant, that the restaurant confirmed its rights.
+6. **The Owner's tick at the approval** reads: "The photos match our dishes, and we may use the photos we sent." The first sketch said "These photos show our dishes". An AI image does not show the real dish, and the screen does not label it (D-119), so the Owner should not be asked to say so. The tick is needed when the menu shows at least one waiting photo; without it the answer is 422 and nothing is approved.
+7. **AI images (D-99):** only the team sends `ai_generated`. It is refused with 409 `photo_original_exists` when the dish shows an original photo. A restaurant's upload is always `restaurant_original`, and an original replaces an AI image any time.
+8. **A photo the team edited:** the team uploads the finished picture and, in a second optional field on the dish's page, the photo as the restaurant sent it. Both are kept (D-66). The Photos page is for photos that were not edited.
+9. **Upload paths per purpose,** because each needs another capability: `/uploads` (menu pages, as today), `/photos/uploads` (`dish_photo`), `/change-requests/uploads` (`change_request_proof`). Each path reads only uploads of its own purpose, so Support, who records requests, cannot read a menu upload.
+10. **Picture links:** `GET …/photos/{pid}/image?w=320|640|1280` checks the login and the restaurant, then redirects to a link signed for 15 minutes. The menu answer holds only the version's ID, so a page left open keeps working. The answer is `Cache-Control: private, max-age=600`.
+11. **The screenshot** becomes one clean picture like a menu page (`media/evidence/…`), opened only by those who may record requests. The event says only that there is one.
+12. **Emails before pictures:** the worker runs one job at a time. `media.validate` gets a lower priority, so 60 photos do not hold back a login code.
+13. **Capabilities:** no new ones. Restaurant: `photos.supplied.upload`, `photos.approve` and `photos.rights.confirm` together (Owner, Manager). Team: `restaurants.photos.upload` and `restaurants.photos.rights_record` (Platform Owner, Menuly Admin). The Photographer's two stay stored and unused in this phase (D-182).
+
+### Limits to record in doc 06 at the close
+
+- An uploaded file that is never saved on a dish stays in private storage; nothing removes it.
+- Colour profiles are dropped: a photo from a phone with a wide-colour camera can look slightly less strong.
+- The 15-minute target for 60 photos (D-83) is tested here on another machine; the test on the real server belongs to Testing and rehearsal.
+
+### Screens and endpoints
+
+| Screen | Endpoints (admin paths start with `/api/admin`) |
+|---|---|
+| Dish page | `POST …/photos/uploads`, `POST …/photos/uploads/{aid}/complete`, `GET …/photos/uploads/{aid}`; `POST …/items` and `POST …/items/{iid}/revisions` with `photo`; `GET …/photos/{pid}/image` |
+| Photos page | the same uploads; `GET …/menu`; `POST …/photos` |
+| Menu approval | `GET …/onboarding-approvals/current` with `photo`; `approve` with `photos_confirmed`; `request-changes` with photo targets |
+| Record a request | `POST /api/admin/…/change-requests/uploads` (and complete, read); `POST …/change-requests` with `screenshot_asset_id`; `GET …/change-requests/{id}/screenshot` |
+
+**Journeys touched:** new `photos.spec.ts`; `onboarding-approval`, `menu-import` (shared upload code), `menu-entry`, `one-save`, `languages-layout` (the new page at 360 px).
+
+### Files
+
+```text
+services/api/migrations/{00027_photo_uploads,00028_photo_versions}.sql
+services/api/internal/media/{renditions,uploads,validate_job,handlers}.go, queries.sql
+services/api/internal/content/{photo,onboarding}.go, queries.sql
+services/api/internal/photos/{service,handlers}.go, queries.sql
+services/api/internal/catalog/{catalog,items,handlers}.go
+services/api/internal/teamchange/{gate,requests,handlers}.go
+packages/menu-editor/src/{uploads.ts,PhotoField.tsx,PhotoTerms.tsx,PhotosScreen.tsx,ItemForm.tsx,useChangeRequest.tsx}
+packages/approvals/src/MenuApproval.tsx
+packages/i18n/src/{en,kn,hi,ta}/{photo,upload}.ts
+e2e/journeys/photos.spec.ts
+```
+
+## Tasks
+
+Rounds for the build (`/handoff` between rounds): **A** Tasks 1 to 3, **B** Tasks 4 to 6, **C** Tasks 7 to 9, **D** Task 10 and the end checks. For every task: write the named tests and see them fail, build, see them pass; then "quick checks" (the named tests, format and lint of what changed, `sqlc` output current), tick the steps here, commit and push.
+
+### Task 1: Small pictures of a dish photo
+
+**Model:** Sonnet 5.6, `high` (uploads, memory).
+**Files:** create `internal/media/renditions.go`, `renditions_test.go`, `renditions_bench_test.go`, `migrations/00027_photo_uploads.sql`; change `internal/media/{uploads,validate_job}.go`, `queries.sql`, `internal/audit/events.go`, `services/api/go.mod`, `Makefile`, `.github/workflows/ci.yml`, `infra/scripts/build-release.sh`; docs 03 §8 and its library line, 05 §3.6, 09 §4.9, 10 §3 (worker row).
+**Interfaces — Produces:**
+
+- `const PurposeDishPhoto = "dish_photo"`, `const PurposeChangeProof = "change_request_proof"`
+- `type Rendition struct { Format string; Width, Height int; Data []byte }` and `func renditions(page *image.RGBA) ([]Rendition, error)`
+- `func CheckedAssets(ctx context.Context, tx pgx.Tx, rid uuid.UUID, assets []uuid.UUID, purpose string) (map[uuid.UUID][32]byte, error)`: the SHA-256 of each asset that is valid and of that purpose; the others are missing from the map
+- `func RenditionKey(ctx context.Context, tx pgx.Tx, rid, asset uuid.UUID, width int) (string, error)`: the WebP at least that wide, else the widest; `ErrNoObject` when there is none
+
+Migration 00027 (with a working Down): `media_assets.purpose` accepts `menu_source`, `dish_photo`, `change_request_proof`; table `media_renditions (id, restaurant_id, asset_id, format CHECK webp|jpeg, width, height, byte_size, storage_key UNIQUE, created_at, UNIQUE (asset_id, format, width), FK (restaurant_id, asset_id))` with the RLS policies and grants of `media_pages`; the foreign key `change_requests (restaurant_id, screenshot_asset_id) → media_assets (restaurant_id, id)`; `team_changes.kind` accepts `photo`. Publishing adds its own columns to `media_renditions`.
+
+- [ ] Tests first, in `renditions_test.go`: `TestRenditionSizes` (3000×2000 gives widths 320, 640, 1280 in both formats, heights 213, 427, 853, ±1; 500×400 gives 320 and 500; 200×100 gives 200 alone; 40×3000 keeps its shape); `TestRenditionFormats` (each decodes with `golang.org/x/image/webp` or `image/jpeg`, and the corner colours of the `corner` fixture are where they were); `TestEncoderUsesNoSystemLibrary` (`webp.Dynamic()` answers the error `webp: dynamic disabled`).
+- [ ] Tests first, in `validate_job_test.go`: `TestDishPhotoGetsRenditions` (six rows and objects at `media/renditions/{rid}/{asset}/{width}.{webp,jpg}`, no row in `media_pages`, the original at `media/originals/`); `TestSidewaysDishPhotoIsUpright`; `TestClearPNGBecomesWhite`; `TestDishPhotoRefusesPDF` (a PDF declared as JPEG is refused with `wrong_type`, for both new purposes); `TestProofBecomesOnePicture` (one `media_pages` row at `media/evidence/{rid}/{asset}.jpg`, no rendition); `TestDishPhotoTwiceSameResult`; `TestFailedDishPhotoLeavesNoPicture`; `TestRenditionsHoldNoMetadata`.
+- [ ] Build `renditions`: `draw.CatmullRom` from the upright picture of `photo()`; WebP quality 80, method 4; JPEG quality 82. Widths are 320, 640 and 1280 where narrower than the picture, plus the picture's own width when that is at most 1280. `ValidateArgs.InsertOpts` gets `Priority: 2`. New audit event `media.renditions_generated` (version 1: `asset_id`, `formats`, `widths`, `ms`), recorded with the accepted dish photo.
+- [ ] Set the tag: `export GOFLAGS := -tags=nodynamic` in the `Makefile`, `GOFLAGS` in the Go jobs of `ci.yml`, `-tags nodynamic` in `build-release.sh`; the release build for arm64 is made once by hand and `file` says "statically linked".
+- [ ] Benchmark, `BenchmarkPhotoBatch`: 40 photos of 12, 15 of 24 and 5 of 48 megapixels (made in code), one at a time from bytes to renditions, storage left out. **Limits here:** at most 5 minutes for the 60 on one CPU (`GOMAXPROCS=1`), and at most 813 MB peak memory for the process (`/usr/bin/time -v`), the peak of a menu page today. Numbers go under Evidence. Over a limit: stop and ask the founder.
+- [ ] Quick checks; `make migrate` and `make rlscheck` on the local database, up, down and up again.
+
+### Task 2: Upload paths for photos and screenshots
+
+**Model:** Sonnet 5.6, `high` (permissions).
+**Files:** `internal/media/{uploads,handlers}.go`, `queries.sql`, `internal/httpserver/server.go`, `internal/authz/capabilities.go` (table texts only), `openapi.yaml`, `packages/api-client/src/schema.d.ts`; docs 03 (API table), 04 §6.1, §6.2.
+**Interfaces — Consumes:** the two purposes. **Produces:** `func (h *Handlers) For(purpose string) *Handlers`; `Service.Request`, `Complete` and `Get` take the purpose and answer 404 for an upload of another one. Paths: `/api/restaurants/{rid}/photos/uploads` (capability `photos.supplied.upload`), `/api/admin/restaurants/{rid}/photos/uploads` (`restaurants.photos.upload`), `/api/admin/restaurants/{rid}/change-requests/uploads` (`restaurants.change_requests.record`), each with `POST`, `POST /{aid}/complete`, `GET /{aid}`. The body is that of `/uploads`, and `purpose` must be the path's.
+
+- [ ] Tests first: `TestUploadPathTakesOnlyItsPurpose`; `TestUploadOfOtherPurposeNotFound` (complete and read, both ways); `TestPhotoUploadRefusesPDFAndHEIC` (422 `unsupported`, `heic_not_supported`); `TestPhotoUploadPermissions` (Owner and Manager yes, Staff 403; Platform Owner and Menuly Admin yes, Support and Photographer 403); `TestProofUploadPermissions` (Support yes); `TestPhotoUploadOfOtherRestaurantNotFound`; the menu upload tests pass unchanged.
+- [ ] Build; the row of doc 04 §6.1 for `restaurants.photos.upload` and `restaurants.photos.rights_record` reads "Upload restaurant-supplied photos and AI-generated images, and record the restaurant's rights confirmation (D-22, D-99, D-101, D-183)", and the photography row "Photography jobs (next phase, D-182)", in the code table and the document.
+- [ ] Quick checks, the OpenAPI contract tests included.
+
+### Task 3: Screenshot of a change request
+
+**Model:** Sonnet 5.6, `high` (private evidence).
+**Files:** `internal/teamchange/{requests,handlers}.go`, `queries.sql`, `internal/httpserver/server.go`, `openapi.yaml`; docs 05 §3.13, 09 §4.6.
+**Interfaces — Consumes:** `media.CheckedAssets`, `PurposeChangeProof`, `media.Pages`. **Produces:** `RequestInput.Screenshot *uuid.UUID` (JSON `screenshot_asset_id`); `Request.HasScreenshot bool` (JSON `has_screenshot`); `GET /api/admin/restaurants/{rid}/change-requests/{id}/screenshot`, 302 to a 15-minute link, capability `restaurants.change_requests.record`, `Cache-Control: private, no-store`.
+
+- [ ] Tests first: `TestRequestNeedsNoteOrScreenshot` (neither: 422 `note` `required`; each alone and both: 201); `TestScreenshotMustBeChecked` (pending, refused, a dish photo, or another restaurant's: 422 `screenshot_asset_id` `not_ready`); `TestScreenshotOpensForTheTeamOnly` (Support 302, Photographer 403, another restaurant 404, a request without one 404); `TestRequestEventHasNoPersonalData` extended: `has_screenshot` is true, no asset ID, no link.
+- [ ] Build; quick checks.
+
+### Task 4: Photo versions
+
+**Model:** Sonnet 5.6, `high` (governed content, database rules).
+**Files:** create `migrations/00028_photo_versions.sql`, `internal/content/photo.go`, `photo_test.go`; change `internal/content/queries.sql`, `internal/catalog/items.go` (archive), `internal/teamchange/gate.go` (`KindPhoto Kind = "photo"`), `internal/audit/events.go`; docs 04 §5.5, §7 (15, 23, 24), 05 §3.6, 09 §4.6, §4.9.
+**Interfaces — Consumes:** `media.CheckedAssets`, `teamchange.Pass`. **Produces:**
+
+```go
+type PhotoTerms struct {
+	Source    string          // empty for the restaurant
+	Confirmed bool            // the restaurant's tick; for the team: the restaurant confirmed its rights
+	Checklist map[string]bool // the team's
+}
+type PhotoChange struct {
+	Item     uuid.UUID
+	Replaces *uuid.UUID // the shown version, nil: none
+	Asset    *uuid.UUID // nil: remove the photo
+	Original *uuid.UUID // the team: the photo as received, when Asset is edited
+}
+type Photo struct {
+	ID     uuid.UUID
+	Item   uuid.UUID
+	State  string // waiting, changes_requested or approved
+	Comment *string
+	SHA256 [32]byte
+}
+func LockRequestsOfItems(ctx context.Context, tx pgx.Tx, rid uuid.UUID, items []uuid.UUID) ([]uuid.UUID, error)
+func SetPhotos(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid uuid.UUID, a teamchange.Actor, locked []uuid.UUID, terms PhotoTerms, changes []PhotoChange, now time.Time) error
+func ShownPhotos(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (map[uuid.UUID]Photo, error) // by item
+```
+
+Migration 00028: `photo_versions (id, restaurant_id, item_id, version_no, source CHECK restaurant_original|ai_generated, source_asset_id NOT NULL, edited_asset_id, content_sha256 32 bytes, integrity_checklist jsonb NOT NULL, state, review_comment, confirmed_by, confirmed_at, confirmed_via CHECK in_app|onboarding_approval|change_request, created_by, created_at)`; tenant-safe foreign keys to the item and both assets; `UNIQUE (item_id, version_no)`; partial unique indexes for one open and one approved version per item; the three `confirmed_*` set together, and always on an approved version; a trigger that lets only `state`, `review_comment` and, once, `confirmed_*` change; RLS and grants as `menu_item_revisions`. `menu_items.approved_photo_version_id` with its foreign key. `content_sha256` is the hash of the shown file (edited, else as received).
+
+- [ ] Tests first: `TestRestaurantPhotoIsApprovedAtOnce` (version, approval row with target `photo_version`, `approved_photo_version_id`, all four checklist points, `in_app`); `TestTeamPhotoWaitsDuringOnboarding`; `TestTeamPhotoAfterOnboardingNeedsRequest` (without: 409 `change_request_required`; with: approved, `change_request`, one Owner's notice of kind `photo` per dish); `TestReplaceKeepsTheOldVersion`; `TestRemovePhoto`; `TestPhotoChangedMeanwhile` (409 `photo_changed`, nothing saved, also with 3 photos of which one is stale); `TestSameDishTwice` (422 `photos[1].item_id` `duplicate`); `TestTermsRequired` (restaurant without the tick 422 `confirmed` `required`; team without a source 422, with a missing or false point 422 `checklist` `incomplete`, an original after onboarding without `Confirmed` 422; a removal needs none); `TestRestaurantCannotSendASource` (422 `source` `not_allowed`); `TestAIImageOnlyWithoutOriginal` (409 `photo_original_exists`; allowed over an AI image; an original replaces an AI image); `TestEditedPhotoKeepsBothFiles`; `TestPhotoMustBeChecked` (pending, refused, other purpose, other restaurant: 422 `asset_id` `not_ready`); `TestArchivedDishTakesNoPhoto`; `TestArchiveSetsPhotoTargetAside`; `TestTwoSavesAtOnce` (one wins, the other gets 409, never 500); `TestPhotoVersionsIsolated`; `TestPhotoVersionFrozen` (the trigger).
+- [ ] Build. `LockRequestsOfItem` and `SetAsideTargetsOfItem` also see photo targets; a restaurant's photo that replaces a waiting one sets its target aside as `replaced`. Events: `photo_version.created` (`version_no`, `source`, `source_asset_id`, `edited_asset_id`), `photo_version.integrity_checklist_completed` (`checklist`), `photo_version.removed` (`item_id`); `approval.recorded` accepts the target `photo_version`.
+- [ ] Quick checks; `make migrate`, `make rlscheck`, up, down and up again.
+
+### Task 5: Saving and reading photos
+
+**Model:** Sonnet 5.6, `high` (permissions, private files).
+**Files:** create `internal/photos/{service,handlers,service_test}.go`; change `internal/catalog/{catalog,items,handlers}.go`, `internal/httpserver/server.go`, `openapi.yaml` (tag `photos`), the generated client; doc 03 API table.
+**Interfaces — Consumes:** Task 4's functions, `media.RenditionKey`. **Produces:**
+
+- `POST …/photos`: `{ photos: [{ item_id, replaces, asset_id }], source?, confirmed?, checklist? }`, 1 to 60 photos, 204.
+- `photo` in the bodies of `POST …/items` and `POST …/items/{iid}/revisions`: `{ replaces, asset_id, original_asset_id?, source?, confirmed?, checklist? }`; absent leaves the photo alone. Text and photo are saved in one transaction.
+- `photo` on each dish of the menu answer: `{ id, state, comment }` or null. No source, no link. Staff get it only for an approved photo.
+- `GET …/photos/{pid}/image?w=320|640|1280` (design note 10): `content.draft.edit` or, for the team, `restaurants.access.all`.
+- The routes `…/photos` need `photos.approve` and `restaurants.photos.upload`; `photos.MayAdd(p authz.Principal) bool` checks every capability of design note 13, also for `photo` inside a dish's Save.
+
+- [ ] Tests first: `TestSaveManyPhotos`; `TestSaveTooManyPhotos` (61: 422); `TestDishSaveWithPhoto` (both saved; a stale text version saves neither; a stale photo saves neither); `TestDishSaveWithPhotoOnly` (unchanged text writes no new text version); `TestCreateDishWithPhoto`; `TestDishSaveWithoutPhotoLeavesIt`; `TestPhotoPermissions` (Staff, Support, Photographer 403 on `…/photos` and on a dish Save with `photo`); `TestMenuShowsPhotoState`; `TestMenuNeverTellsTheSource`; `TestImageRedirect` (302, signed link of 15 minutes, `private, max-age=600`; another restaurant, unknown ID 404; `w=999` 422; signed out 401); `TestImageStillWorksLater` (the clock moved by one hour gives a new link); `TestNoLinkInLogs`.
+- [ ] Build; quick checks, contract tests included.
+
+### Task 6: Photos in the onboarding approval
+
+**Model:** Sonnet 5.6, `high` (approval).
+**Files:** `internal/content/{onboarding,onboarding_handlers}.go`, `queries.sql`, `internal/audit/events.go`, `openapi.yaml`; docs 04 §5.3, 09 §4.6.
+**Interfaces — Consumes:** `ShownPhotos`. **Produces:** `MenuDish.Photo *MenuPhoto` (`ID`, `SHA256`, `TargetID *uuid.UUID`), JSON `photo: { id, target_id }`; `ApproveOnboarding(ctx, tx, rid, id, by uuid.UUID, menu [32]byte, dietary []Seen, photos bool, now time.Time) error`, JSON `photos_confirmed`; the events `onboarding.sent`, `onboarding.approved` and `onboarding.changes_requested` at version 2 with `photo_count`.
+
+- [ ] Tests first: `TestSendIncludesWaitingPhotos` (one target per waiting photo, none for an approved one); `TestApprovalHashCoversPhotos` (a changed or removed photo gives another hash, and an approval with the old one answers `content_changed`); `TestApprovalNeedsThePhotoTick` (422 `photos_confirmed` `required`, nothing approved; not needed when no photo waits); `TestApprovalApprovesPhotos` (approved, `onboarding_approval`, by whom and when, approval row with its target); `TestPhotoSentBack` (comment on a photo alone; state `changes_requested`; its uploader is told; the menu cannot be sent again before the photo is replaced or removed); `TestOwnersPhotoWhileMenuWaits` (the waiting one is `superseded`, its target `replaced`, the request's counts right); `TestCancelKeepsPhotosWaiting`.
+- [ ] Build; quick checks; the existing onboarding tests pass, changed only where a new argument needs it.
+
+### Task 7: Photo on the dish page, screenshot in the request
+
+**Model:** Sonnet 5.6, `medium`.
+**Files:** create `packages/menu-editor/src/{uploads.ts,uploads.test.ts,PhotoField.tsx,PhotoTerms.tsx,photo.test.tsx}`, `packages/i18n/src/{en,kn,hi,ta}/{photo,upload}.ts`; change `ItemForm.tsx`, `menuApi.ts`, `useChangeRequest.tsx`, `revisionErrors.ts`, `apps/admin-dashboard/src/import/{UploadPage.tsx,importApi.ts,codes.ts}`.
+**Interfaces — Produces:** `uploadFile(client, target: "menu" | "photo" | "proof", api: MenuApiKind, rid: string, file: File, on: { checking(): void; stopped(): boolean }): Promise<{ ok: true; asset: string } | { ok: false; code: string }>`, the one upload used by all four screens (moved from `UploadPage.tsx`, same waiting times); `<PhotoField api rid photo value onChange />`; `<PhotoTerms api ended value onChange />` (one tick for the restaurant; kind and checklist for the team).
+
+- [ ] Tests first: picking a file shows it at once and "checking", then ready; Save is off while a file uploads or is checked, with the reason beside it; Save sends `replaces` and the tick; without the tick the message stands at the tick and nothing is sent; remove, and undo before Save; a failed upload offers "Try again" with the same file; a HEIC file gets D-181's message without an upload; 409 `photo_changed` keeps what was typed; the team sees kind, checklist and the optional second file, the restaurant does not; Staff see no field; a sent-back photo shows the comment; the request form takes a screenshot without a note; the menu upload's tests pass unchanged.
+- [ ] Build. `accept="image/jpeg,image/png,image/webp"`. Pictures have the alternative text "Photo of {dish}". Texts in the four languages; the restaurant's tick is "These photos show our real dishes, unchanged, and we may use them.", for one photo "This photo shows our real dish, unchanged, and we may use it."
+- [ ] Quick checks (Vitest, lint, typecheck, text completeness).
+
+### Task 8: The Photos page
+
+**Model:** Sonnet 5.6, `medium`.
+**Files:** create `packages/menu-editor/src/{PhotosScreen.tsx,photos.test.tsx}`; change `packages/menu-editor/src/index.ts`, the route tables of both dashboards, the restaurant page of the admin dashboard (a link beside the menu), styles.
+**Interfaces — Consumes:** `uploadFile`, `PhotoTerms`, `POST …/photos`. **Produces:** `<PhotosScreen api rid />` at `/r/:rid/photos` (navigation, capability `photos.approve`) and `/restaurants/:rid/photos`.
+
+```text
+Photos                                    [Add photos]
+New (3)
+[img] IMG_201.jpg   Dish: [Masala Dosa     v]   [x]
+[img] IMG_202.jpg   Dish: [Choose a dish   v]   [x]
+[img] IMG_203.jpg   Did not upload. [Try again]  [x]
+[ ] These photos show our real dishes, unchanged, and we may use them.
+[Save]
+Dosas
+[img]  Masala Dosa        [Change]
+[   ]  Ghee Roast         [Add]
+```
+
+- [ ] Tests first: ten files upload at most three at a time; one that fails leaves the others; the same dish chosen twice is marked and Save is off; Save is off until every file has a dish and the tick is set, and says what is missing; more than 60 files are refused with a message; Change and Add open the file picker with the dish already chosen; after Save the new pictures show and the list "New" is empty; 409 `photo_changed` names the dish and keeps the files; a dish archived meanwhile is marked at its file; the team during a waiting approval sees the page locked; an empty menu says so.
+- [ ] Build at 360 px first; pictures load lazily at 320 px; leaving the page with unsaved files asks first.
+- [ ] Quick checks; look at the page in the app in the four languages at 360 px.
+
+### Task 9: Photos in the approval screen and the Owner's notices
+
+**Model:** Sonnet 5.6, `medium`.
+**Files:** `packages/approvals/src/{MenuApproval.tsx,menuApproval.test.tsx}`, `apps/restaurant-dashboard/src/NoticesRoute.tsx`, `packages/i18n/src/{en,kn,hi,ta}/{menu_approval,notices}.ts`, `internal/notify/templates/team_changes.{en,kn,hi,ta}.txt` and their test.
+
+- [ ] Tests first: each dish shows its photo, or nothing where it has none; a waiting photo has its own comment box; the tick of design note 6 shows only when a photo waits; Approve without it puts the message at the tick and sends nothing; the notice and the email say "photo changed" in the four languages, with no link and no picture.
+- [ ] Build; quick checks.
+
+### Task 10: Journeys, documents, end checks
+
+**Model:** Sonnet 5.6, `medium`.
+**Files:** `e2e/journeys/{photos,onboarding-approval,languages-layout}.spec.ts`, `docs/06-implementation-plan.md` (limits), docs 02 to 05, 08 (PH rows), 09, 10 where a task above left a sentence out of date.
+
+- [ ] `photos.spec.ts`, each screen with axe: the Owner adds a photo on a dish; the Owner adds three on the Photos page, one of them sideways; the picture is on the page after a reload; its image address, opened signed out, answers 401.
+- [ ] `onboarding-approval.spec.ts`: the team adds two photos, an original and an AI image; the Owner sends one back; the team replaces it; the Owner ticks and approves; after that the team changes a photo on a request with a screenshot, and the Owner's email says so.
+- [ ] Documents: 04 §5.4 and §5.5 (jobs and tasks leave, the states of design note 3 come in), invariants 15, 23, 24; 05 §3.6 and §3.10 (`photography_jobs`, `photo_tasks`, `service_records`, `founder_exceptions` marked "next phase, D-182"); 08 PH-5, PH-6, PH-7, PH-9, PH-10 (next phase, or measured on photo versions); 09 §4.7 and §4.9 the same; the limits above in 06.
+- [ ] `make check`, `make migrate`, `make rlscheck` and the touched journeys, once; results under Evidence.
+
+**Review and close** (session on Opus 5.6, high effort): `security-reviewer` on the diff (uploads, signed links, isolation, permissions), `spec-reviewer` on the diff, `/code-review`; fixes; `make check`; then ask the founder about the pull request.
+
+## Evidence
+
+- Plan phase: no code, so `make check`, tests, journeys and the benchmark: not run.

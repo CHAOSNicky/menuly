@@ -56,7 +56,7 @@ Dates and progress: [`STATUS.md`](STATUS.md), "Founder still has to do".
 | P19 | Report of changes to the Owner (D-118) | Confirmed | Owner report |
 | P16 | Templates (D-37: two before the pilot, from the founder's screenshots), placeholder (D-52), previews (D-21), images (D-30), assignment (D-40) | Confirmed; the screenshots are an input from the founder | Photos, Branding and menu designs |
 | P15 | Who puts a menu live (D-116, D-143, D-144); publish scope (D-42); emergency corrections (D-46) | Confirmed | Publishing |
-| P17 | Photography rights and payment (D-22): no written agreement and no usage-rights record for Menuly-shot photos in the pilot; payment gate; rights confirmation for restaurant-supplied photos | Confirmed | Publishing any pilot photo |
+| P17 | Photo rights (D-22, D-182, D-183): photos only from the restaurant or AI images made by the team; how the restaurant confirms them; no payment rule in this phase | Confirmed | Publishing any pilot photo |
 | P23 | Trial and subscription (D-04, D-05, D-31, D-39) | Confirmed | Publishing |
 | P26 | Pilot terms (D-93): the standard trial, ₹0 for 30 days | Confirmed. The subscription price is ₹1,000 per month with no GST in Phase 1 (D-93), until the plans of D-138 are decided | Pilot launch (Launch checks) |
 | P21 | Rendering (D-32), indexing (D-34), footer mark (D-38), main website (D-54) | Confirmed | Public menu and QR |
@@ -152,7 +152,7 @@ The founder runs the pilot with 5–10 restaurants without legal counsel, withou
 - [ ] Price entries: at most six; standard and custom labels shown as entered (D-43).
 - [ ] Slug change: old host redirects permanently; a retired slug cannot be assigned again (D-02).
 - [ ] Languages: only approved translations are published; an English change marks translations outdated; unapproved or outdated translations fall back to English; no automatic transliteration; only the languages the restaurant picked are shown (D-17, D-18, D-120).
-- [ ] Photos: an unpaid or rights-pending photo is never published unless a founder-approved exception is recorded (D-22); an AI-generated image is published only with its AI integrity checklist (D-99), and every photo goes live by the menu rules (D-116, D-143, D-144).
+- [ ] Photos: a photo without its confirmation is never published (D-183); an AI-generated image is published only with its AI integrity checklist (D-99), and every photo goes live by the menu rules (D-116, D-143, D-144).
 - [ ] Emergency correction: a wrong price fixed by fast update reaches the public menu within 60 s, with no CDN purge (D-46).
 
 - [ ] Menu rules: an Owner's Save is live at once; a menu the team prepared is not public before the approval; a team change after onboarding is refused without proof, and the Owner is told after it; hiding and pausing work without a request (D-116, D-143, D-144).

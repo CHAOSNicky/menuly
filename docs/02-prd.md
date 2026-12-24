@@ -44,7 +44,7 @@ Accepted pilot criteria, targets and review rules are in [`08-pilot-success-crit
 | **Restaurant manager** | Holds the same access as the owner | Everything the owner does, except changing the Owner and the role switches |
 | **Restaurant staff** | Delegated users | Mark items sold out, update prices, take and confirm orders, answer waiter calls, make bills |
 | **Kitchen** | Uses a screen, printed tickets or both; signs in with a Staff account | See each order at once, in the kitchen's language |
-| **Photographer / Support (internal)** | Narrow internal roles (D-41a) | Assigned photography jobs; restaurant-requested price and availability updates |
+| **Photographer / Support (internal)** | Narrow internal roles (D-41a) | Photographer: no work in this phase (D-182). Support: restaurant-requested price and availability updates |
 | **Diner (customer)** | No account, on a phone, possibly weak signal | Fast load, clear photos, dietary clarity, own language, easy ordering, a clear bill |
 
 ## 4. Content governance model (cross-cutting)
@@ -204,22 +204,22 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 ### E7 — Photography and media operations — Thin release: **Yes** **[C]** D-66
 
-- FR-7.1 Photography jobs with intake `restaurant_supplied`, `on_site` or `ai_generated`; all supported in the pilot. `ai_generated` is only for an item without an original photo (FR-7.15). **[C]** D-66, D-99
-- FR-7.2 On-site jobs: schedule, location notes, assigned photographer, status.
-- FR-7.3 Per-item photo tasks: `awaiting_source` → `received` → `editing` → `preview_ready` → `approved` | `changes_requested` (→ `editing`); `cancelled`.
-- FR-7.4 Each edit round is a photo version (source asset + edited asset + notes + integrity checklist). All versions retained.
+- FR-7.1 Dish photos come from the restaurant, or are AI-generated images made by the team. `ai_generated` is only for an item without an original photo (FR-7.15). Photos taken by Menuly, with jobs, schedules and payment, come with the photography package in the next phase. **[C]** D-66, D-99, D-182
+- FR-7.2 A photo is added on the dish's own page, with its one Save, or on a Photos page that lists every dish and takes several files at once. **[C]** D-116, D-182
+- FR-7.3 States of a photo: `waiting` (for the onboarding approval) → `approved` or `changes_requested`; `superseded` when another photo replaces it or it is removed. An Owner's or Manager's photo, and the team's on a recorded request, is `approved` at once. **[C]** D-116, D-143, D-144
+- FR-7.4 Each new photo of a dish is a photo version (the file as received, the edited file if the team edited it, the integrity checklist). All versions retained.
 - FR-7.5 Originals and edited masters stored privately; never served publicly. **[C]**
-- FR-7.6 Approved photo derivatives (WebP + JPEG, several widths) are generated into private storage at approval and copied to public delivery **only when included in a publication**. **[R]** (implements D-62)
+- FR-7.6 Photo derivatives (WebP + JPEG, several widths) are made in private storage when an upload is checked, and copied to public delivery **only when included in a publication**. **[R]** (implements D-62)
 - FR-7.7 One primary photo per item. **[C]**
 - FR-7.8 Image-integrity checklist recorded on every version. Original photos: actual dish; no added/removed ingredients; no enlarged portions; no material change in appearance. AI-generated images: matches the dish description; no ingredient the dish does not contain; closely resembles the actual dish. **[C]** D-66, D-99
 - FR-7.9 Upload validation: size limit at upload, magic-byte sniff, full decode with pixel limit, metadata stripped on derivatives, HEIC refused with a clear message (D-181). **[C]**
-- FR-7.10 **[C]** D-22: in the pilot there is **no written photography agreement** and **no usage-rights record for Menuly-shot photos** (both before scaling or when needed, D-96). Payment status is recorded; photos may be uploaded and prepared before payment but are not published until the payment requirement is met; any exception needs explicit founder approval and an audit record. Restaurant ownership after payment is **business intent only**. Restaurant-supplied photos need the restaurant's recorded rights confirmation with evidence (e.g. accepted onboarding terms); no payment gate unless editing is a paid service. **[C]** D-22
-- FR-7.11 Previews in the restaurant dashboard plus expiring signed preview links; a photo goes live by the menu rules (§4.3). **[C]** D-21, D-116, D-143, D-144
+- FR-7.10 **[C]** D-22, D-183: an Owner or Manager confirms with one tick that the photos show the real dishes, unchanged, and that the restaurant may use them. For photos sent to the team, the onboarding approval carries that confirmation; after onboarding the recorded request does. There is no payment rule for photos in this phase (D-182).
+- FR-7.11 Previews in the two dashboards, after login only; no link opens a photo without login. A photo goes live by the menu rules (§4.3). **[C]** D-184, D-116, D-143, D-144
 - FR-7.12 Items may go live without a photo using a neutral graphic placeholder, or with an approved AI-generated image; never a stock image. **[C]** D-52, D-99
 - FR-7.13 Derivatives are WebP with JPEG fallback; AVIF only by a later founder decision after benchmarks. **[C]** D-30
-- FR-7.14 Photography jobs, the onboarding approval and restaurants carry an assignee; queues filter by assignee. **[C]** D-40
+- FR-7.14 The onboarding approval and restaurants carry an assignee; queues filter by assignee. **[C]** D-40
 - FR-7.15 AI-generated images: allowed only for an item without an original photo; the team creates the image with an outside tool from the dish's details (name, description, ingredients and, where available, the restaurant's description of how it looks) and uploads it with the source `ai_generated`; it goes live by the same rules; an original photo can replace it at any time. In-app generation is a later candidate. **[C]** D-99
-- FR-7.16 Every photo version stores its source: `restaurant_original`, `menuly_original` or `ai_generated`. The source is not shown in the dashboards for now, and never on the public menu. **[C]** D-99, D-119
+- FR-7.16 Every photo version stores its source: `restaurant_original` or `ai_generated` (`menuly_original` comes with the photography package). The source is not shown in the dashboards for now, and never on the public menu. **[C]** D-99, D-119, D-182
 - FR-7.17 The "AI image" badge and the list of items without an original photo are left out for now. **[C]** D-119
 
 **AC**
@@ -292,14 +292,14 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-13.8 The server refuses a feature that is off. Switching ordering off never loses an open bill **[C]**. At a restaurant that takes orders the automatic pause comes at 5 in the morning, never during service, and staff can finish open bills. **[C]** D-04
 - FR-13.2 Trial starts at the first successful publication; later publications do not restart it. **[C]**
 - FR-13.3 Trial expiry **[C]** D-04: after the 30-day trial the public menu is paused (neutral paused page via the same QR), the dashboard becomes read-only, data and photos are preserved; a 30-day recovery period follows in which the restaurant can subscribe and reactivate without rebuilding; permanent deletion follows a separate retention and legal policy. No deletion is implemented (D-31). The pause is **automatic at day 30, always, with no extensions**; when the recovery period ends without a subscription the menu stays paused, restaurant users lose dashboard access (sessions revoked; login shows a paused notice), data is kept, export is offered on request (D-31), and a Menuly Admin can still reactivate, which restores access (D-04). A lapsed paid subscription gets a 7-day grace period with the menu live and notices to the owner, then the same pause. **[C]** D-04. The owner sees the trial end date in the dashboard.
-- FR-13.4 Photography service records with separate payment status and usage-rights status, agreement reference, and founder-approved exceptions. **[C]** D-22
+- FR-13.4 Photography service records, their payment status and payment exceptions: **Later**, with the photography package. **[C]** D-22, D-182
 - FR-13.5 Payments and subscription status recorded manually; gateway and recurring billing chosen after pricing and terms are set. **[C]** D-39. Setup/photography packages and reminders: **Later**.
 - FR-13.6 Pilot terms: pilot restaurants get the standard free trial: ₹0 for 30 days from their first successful publication; at day 30 the menu pauses automatically unless a subscription is recorded (D-04). No separate pilot plan or pilot subscription. **[C]** D-93
 - FR-13.7 `churned` is set only manually by a Menuly Admin, with a reason, when a restaurant leaves; it behaves like a paused restaurant after its recovery period (neutral paused page, no restaurant dashboard access, data kept); a Menuly Admin can reactivate. **[C]** D-31
 
 ### E14 — Platform operations — Thin release: **Yes**
 
-- FR-14.1 Admin dashboard: restaurant list; queues for photos to edit, **menus waiting for the restaurant's approval**, dietary details waiting for confirmation, the log of changes on request; failed background jobs. **[C]**
+- FR-14.1 Admin dashboard: restaurant list; queues for **menus waiting for the restaurant's approval**, dietary details waiting for confirmation, the log of changes on request; failed background jobs. **[C]**
 - FR-14.2 Internal accounts with roles (Platform Owner, Menuly Admin, Photographer, Support) and mandatory 2FA. **[C]** D-41a
 - FR-14.3 Internal users act within any restaurant; each access and action is audited. **[C]**
 - FR-14.4 Audit log for important changes, viewable by internal users. **[C]**
