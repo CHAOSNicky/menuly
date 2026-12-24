@@ -75,6 +75,9 @@ type Routes struct {
 	App, Admin *authz.Routes
 	// Apex is the table of the bare domain: the QR links of tables.
 	Apex *authz.Routes
+	// Restaurant is the table of restaurant hosts (<slug>.<domain>): what a
+	// guest at a table does.
+	Restaurant *authz.Routes
 	// AuthLimit is the per-IP request limit on /api/auth/*; nil: none.
 	AuthLimit func(http.Handler) http.Handler
 }
@@ -194,6 +197,12 @@ func APIRoutes(d Deps) (Routes, error) {
 	}
 	routes.Apex.Handle(http.MethodGet, "/q/{code}", authz.Rule{Access: authz.Public,
 		Reason: "a table's printed QR code; it redirects to the restaurant's host"}, redirect)
+	diners := authz.DinerConfig{Tenant: cfg.Pool, Domain: d.Config.Domain, OriginPort: d.Config.OriginPort}
+	if d.Pools != nil {
+		diners.Public = d.Pools.Public
+	}
+	routes.Restaurant = authz.NewDinerRoutes(diners)
+	dinerRoutes(routes.Restaurant, &ordering.DinerHandlers{Service: orders.Service})
 	switchRoutes(routes.App, routes.Admin, &tenancy.SwitchHandlers{Switches: &tenancy.Switches{Pool: cfg.Pool}})
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
@@ -229,6 +238,15 @@ func orderingRoutes(app, admin *authz.Routes, h *ordering.Handlers) {
 		app.Handle(r.method, "/api/restaurants/{rid}"+r.path, restaurant(r.app), r.h)
 		admin.Handle(r.method, "/api/admin/restaurants/{rid}"+r.path, internal(r.admin), r.h)
 	}
+}
+
+// dinerRoutes declares what a guest at a table does on the restaurant's host
+// (D-124, D-126).
+func dinerRoutes(rs *authz.Routes, h *ordering.DinerHandlers) {
+	guest := func(method, path, reason string, fn http.HandlerFunc) {
+		rs.Handle(method, "/api/public"+path, authz.Rule{Access: authz.Diner, Reason: reason}, fn)
+	}
+	guest(http.MethodGet, "/tables/{code}", "a guest reads the table whose QR code they scanned", h.Table)
 }
 
 // switchRoutes declares the role switches (D-115): the Owner's in the
@@ -574,6 +592,8 @@ func Router(logger *slog.Logger, h *health.Health, routes Routes) chi.Router {
 		httpx.GroupApp:   routes.App,
 		httpx.GroupAdmin: routes.Admin,
 		httpx.GroupApex:  routes.Apex,
+
+		httpx.GroupRestaurantHost: routes.Restaurant,
 	})
 	return r
 }

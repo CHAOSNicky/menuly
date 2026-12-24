@@ -12,6 +12,57 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const bumpFeed = `-- name: BumpFeed :one
+UPDATE order_feed SET change_no = change_no + 1 WHERE restaurant_id = $1 RETURNING change_no
+`
+
+func (q *Queries) BumpFeed(ctx context.Context, restaurantID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, bumpFeed, restaurantID)
+	var change_no int64
+	err := row.Scan(&change_no)
+	return change_no, err
+}
+
+const cancelWaitingLines = `-- name: CancelWaitingLines :many
+UPDATE order_lines l SET state = 'cancelled', cancelled_by_kind = 'system', cancel_reason = $1
+FROM orders o
+WHERE l.restaurant_id = $2 AND l.state = 'waiting_for_table'
+  AND o.restaurant_id = l.restaurant_id AND o.id = l.order_id AND o.device_id = $3
+RETURNING l.id, l.order_id
+`
+
+type CancelWaitingLinesParams struct {
+	Reason       pgtype.Text
+	RestaurantID uuid.UUID
+	DeviceID     uuid.NullUUID
+}
+
+type CancelWaitingLinesRow struct {
+	ID      uuid.UUID
+	OrderID uuid.UUID
+}
+
+// The lines a phone sent that nobody has let through yet.
+func (q *Queries) CancelWaitingLines(ctx context.Context, arg CancelWaitingLinesParams) ([]CancelWaitingLinesRow, error) {
+	rows, err := q.db.Query(ctx, cancelWaitingLines, arg.Reason, arg.RestaurantID, arg.DeviceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CancelWaitingLinesRow
+	for rows.Next() {
+		var i CancelWaitingLinesRow
+		if err := rows.Scan(&i.ID, &i.OrderID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countTables = `-- name: CountTables :one
 SELECT count(*) FROM dining_tables WHERE restaurant_id = $1 AND removed_at IS NULL
 `
@@ -21,6 +72,28 @@ func (q *Queries) CountTables(ctx context.Context, restaurantID uuid.UUID) (int6
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const currentVisit = `-- name: CurrentVisit :one
+SELECT id, main_phone_id FROM table_visits
+WHERE restaurant_id = $1 AND table_id = $2 AND state <> 'closed' FOR NO KEY UPDATE
+`
+
+type CurrentVisitParams struct {
+	RestaurantID uuid.UUID
+	TableID      uuid.UUID
+}
+
+type CurrentVisitRow struct {
+	ID          uuid.UUID
+	MainPhoneID uuid.NullUUID
+}
+
+func (q *Queries) CurrentVisit(ctx context.Context, arg CurrentVisitParams) (CurrentVisitRow, error) {
+	row := q.db.QueryRow(ctx, currentVisit, arg.RestaurantID, arg.TableID)
+	var i CurrentVisitRow
+	err := row.Scan(&i.ID, &i.MainPhoneID)
+	return i, err
 }
 
 const ensureFeed = `-- name: EnsureFeed :exec
@@ -138,6 +211,31 @@ func (q *Queries) LockRestaurant(ctx context.Context, id uuid.UUID) (string, err
 	return status, err
 }
 
+const lockTable = `-- name: LockTable :one
+SELECT id, label, removed_at FROM dining_tables
+WHERE restaurant_id = $1 AND id = $2 FOR NO KEY UPDATE
+`
+
+type LockTableParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+type LockTableRow struct {
+	ID        uuid.UUID
+	Label     string
+	RemovedAt pgtype.Timestamptz
+}
+
+// Every change at a table starts here, so two of them never run at once. The
+// order of locks: the table, its visit, its phones, orders, lines, the feed.
+func (q *Queries) LockTable(ctx context.Context, arg LockTableParams) (LockTableRow, error) {
+	row := q.db.QueryRow(ctx, lockTable, arg.RestaurantID, arg.ID)
+	var i LockTableRow
+	err := row.Scan(&i.ID, &i.Label, &i.RemovedAt)
+	return i, err
+}
+
 const removeTable = `-- name: RemoveTable :exec
 UPDATE dining_tables SET removed_at = $1 WHERE restaurant_id = $2 AND id = $3
 `
@@ -192,6 +290,47 @@ func (q *Queries) SaveSettings(ctx context.Context, arg SaveSettingsParams) erro
 	return err
 }
 
+const setMainPhone = `-- name: SetMainPhone :exec
+UPDATE table_visits SET main_phone_id = $1 WHERE restaurant_id = $2 AND id = $3
+`
+
+type SetMainPhoneParams struct {
+	MainPhoneID  uuid.NullUUID
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetMainPhone(ctx context.Context, arg SetMainPhoneParams) error {
+	_, err := q.db.Exec(ctx, setMainPhone, arg.MainPhoneID, arg.RestaurantID, arg.ID)
+	return err
+}
+
+const setPhone = `-- name: SetPhone :exec
+UPDATE visit_devices SET state = $1, pin_round = $2, waiting_since = $3, asked_at = $4
+WHERE restaurant_id = $5 AND id = $6
+`
+
+type SetPhoneParams struct {
+	State        string
+	PinRound     int32
+	WaitingSince pgtype.Timestamptz
+	AskedAt      pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetPhone(ctx context.Context, arg SetPhoneParams) error {
+	_, err := q.db.Exec(ctx, setPhone,
+		arg.State,
+		arg.PinRound,
+		arg.WaitingSince,
+		arg.AskedAt,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
 const slugOfTableCode = `-- name: SlugOfTableCode :one
 SELECT r.slug FROM dining_tables t JOIN restaurants r ON r.id = t.restaurant_id
 WHERE t.qr_code = $1 AND t.removed_at IS NULL
@@ -204,6 +343,89 @@ func (q *Queries) SlugOfTableCode(ctx context.Context, qrCode string) (string, e
 	var slug string
 	err := row.Scan(&slug)
 	return slug, err
+}
+
+const stampCalls = `-- name: StampCalls :exec
+UPDATE waiter_calls SET change_no = $1 WHERE restaurant_id = $2 AND id = ANY($3::uuid[])
+`
+
+type StampCallsParams struct {
+	ChangeNo     int64
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+func (q *Queries) StampCalls(ctx context.Context, arg StampCallsParams) error {
+	_, err := q.db.Exec(ctx, stampCalls, arg.ChangeNo, arg.RestaurantID, arg.Ids)
+	return err
+}
+
+const stampOrders = `-- name: StampOrders :exec
+UPDATE orders SET change_no = $1 WHERE restaurant_id = $2 AND id = ANY($3::uuid[])
+`
+
+type StampOrdersParams struct {
+	ChangeNo     int64
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+func (q *Queries) StampOrders(ctx context.Context, arg StampOrdersParams) error {
+	_, err := q.db.Exec(ctx, stampOrders, arg.ChangeNo, arg.RestaurantID, arg.Ids)
+	return err
+}
+
+const stampPhones = `-- name: StampPhones :exec
+UPDATE visit_devices SET change_no = $1 WHERE restaurant_id = $2 AND id = ANY($3::uuid[])
+`
+
+type StampPhonesParams struct {
+	ChangeNo     int64
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+func (q *Queries) StampPhones(ctx context.Context, arg StampPhonesParams) error {
+	_, err := q.db.Exec(ctx, stampPhones, arg.ChangeNo, arg.RestaurantID, arg.Ids)
+	return err
+}
+
+const stampVisits = `-- name: StampVisits :exec
+UPDATE table_visits SET change_no = $1 WHERE restaurant_id = $2 AND id = ANY($3::uuid[])
+`
+
+type StampVisitsParams struct {
+	ChangeNo     int64
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+func (q *Queries) StampVisits(ctx context.Context, arg StampVisitsParams) error {
+	_, err := q.db.Exec(ctx, stampVisits, arg.ChangeNo, arg.RestaurantID, arg.Ids)
+	return err
+}
+
+const tableByCode = `-- name: TableByCode :one
+SELECT t.id, t.label, r.display_name FROM dining_tables t JOIN restaurants r ON r.id = t.restaurant_id
+WHERE t.restaurant_id = $1 AND t.qr_code = $2 AND t.removed_at IS NULL
+`
+
+type TableByCodeParams struct {
+	RestaurantID uuid.UUID
+	QrCode       string
+}
+
+type TableByCodeRow struct {
+	ID          uuid.UUID
+	Label       string
+	DisplayName string
+}
+
+func (q *Queries) TableByCode(ctx context.Context, arg TableByCodeParams) (TableByCodeRow, error) {
+	row := q.db.QueryRow(ctx, tableByCode, arg.RestaurantID, arg.QrCode)
+	var i TableByCodeRow
+	err := row.Scan(&i.ID, &i.Label, &i.DisplayName)
+	return i, err
 }
 
 const tableForUpdate = `-- name: TableForUpdate :one
@@ -227,4 +449,69 @@ func (q *Queries) TableForUpdate(ctx context.Context, arg TableForUpdateParams) 
 	var i TableForUpdateRow
 	err := row.Scan(&i.ID, &i.Label, &i.QrCode)
 	return i, err
+}
+
+const tableHasVisit = `-- name: TableHasVisit :one
+SELECT EXISTS (SELECT 1 FROM table_visits
+  WHERE restaurant_id = $1 AND table_id = $2 AND state <> 'closed')
+`
+
+type TableHasVisitParams struct {
+	RestaurantID uuid.UUID
+	TableID      uuid.UUID
+}
+
+func (q *Queries) TableHasVisit(ctx context.Context, arg TableHasVisitParams) (bool, error) {
+	row := q.db.QueryRow(ctx, tableHasVisit, arg.RestaurantID, arg.TableID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const tablePhones = `-- name: TablePhones :many
+SELECT id, state, pin_round, waiting_since, asked_at, connected_at FROM visit_devices
+WHERE restaurant_id = $1 AND table_id = $2
+  AND state IN ('waiting_for_pin', 'asking_main_phone', 'connected')
+ORDER BY id FOR NO KEY UPDATE
+`
+
+type TablePhonesParams struct {
+	RestaurantID uuid.UUID
+	TableID      uuid.UUID
+}
+
+type TablePhonesRow struct {
+	ID           uuid.UUID
+	State        string
+	PinRound     int32
+	WaitingSince pgtype.Timestamptz
+	AskedAt      pgtype.Timestamptz
+	ConnectedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) TablePhones(ctx context.Context, arg TablePhonesParams) ([]TablePhonesRow, error) {
+	rows, err := q.db.Query(ctx, tablePhones, arg.RestaurantID, arg.TableID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TablePhonesRow
+	for rows.Next() {
+		var i TablePhonesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.State,
+			&i.PinRound,
+			&i.WaitingSince,
+			&i.AskedAt,
+			&i.ConnectedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

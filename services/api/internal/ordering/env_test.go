@@ -271,3 +271,26 @@ func appPath(rest uuid.UUID, tail string) string { return "/api/restaurants/" + 
 func adminPath(rest uuid.UUID, tail string) string {
 	return "/api/admin/restaurants/" + rest.String() + tail
 }
+
+// dinerRequest is a request of a diner's phone to the restaurant's host; key is
+// the phone's key, empty for none.
+func (e *env) dinerRequest(slug, key, method, path string, body any) *http.Request {
+	e.t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&buf).Encode(body); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	req := httptest.NewRequestWithContext(e.t.Context(), method, path, &buf)
+	req.Host = slug + "." + testDomain
+	req.RemoteAddr = "192.0.2.20:40000"
+	req.Header.Set("Content-Type", "application/json")
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	if method != http.MethodGet {
+		req.Header.Set("Origin", "https://"+slug+"."+testDomain)
+	}
+	return req
+}

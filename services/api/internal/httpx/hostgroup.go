@@ -81,6 +81,19 @@ func GroupOf(host, domain string) (Group, bool) {
 	return GroupRestaurantHost, true
 }
 
+// RestaurantSlug is the slug of a restaurant host, or false for any other
+// host.
+func RestaurantSlug(host, domain string) (string, bool) {
+	if g, ok := GroupOf(host, domain); !ok || g != GroupRestaurantHost {
+		return "", false
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	slug, _, _ := strings.Cut(strings.ToLower(host), ".")
+	return slug, true
+}
+
 // RequestGroup is GroupOf of the request's Host header. Forwarding headers such
 // as X-Forwarded-Host are never read: Caddy forwards the original Host.
 func RequestGroup(r *http.Request, domain string) (Group, bool) {

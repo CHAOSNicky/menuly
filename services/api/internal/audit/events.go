@@ -1147,6 +1147,9 @@ var definitions = []Definition{
 	ordered("ordering_settings.changed", `{"ordering_on": {"type": "boolean"}, "order_route": {"enum": ["staff_first", "kitchen"]}}`),
 	ordered("member.counter_access_changed", `{"membership_id": `+uuidSchema+`, "from": {"type": "boolean"}, "to": {"type": "boolean"}}`),
 	ordered("cancel_rule.changed", `{"from": {"enum": ["staff", "managers", "until_cooking"]}, "to": {"enum": ["staff", "managers", "until_cooking"]}}`),
+	ordered("table_phone.expired", `{"table_id": `+uuidSchema+`}`),
+	ordered("table_phone.main_changed", `{"table_id": `+uuidSchema+`}`),
+	ordered("order_line.cancelled", `{"order_id": `+uuidSchema+`, "reason_code": {"enum": ["sold_out", "ordered_by_mistake", "changed_mind", "other", "no_pin", "refused", "turned_away", "ordering_off"]}}`),
 }
 
 const uuidSchema = `{"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}`

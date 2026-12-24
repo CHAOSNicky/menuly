@@ -64,14 +64,14 @@ func TestEnsureRolesIsIdempotent(t *testing.T) {
 		if bypass != (name == "app_platform") {
 			t.Errorf("%s: rolbypassrls = %v", name, bypass)
 		}
-		if login != (name != "app_readonly") {
+		if login != (name != "app_readonly" && name != "app_diner") {
 			t.Errorf("%s: rolcanlogin = %v", name, login)
 		}
 		if super {
 			t.Errorf("%s must not be a superuser", name)
 		}
 	}
-	for _, n := range []string{"app_migrator", "app_tenant", "app_platform", "app_public", "app_readonly"} {
+	for _, n := range []string{"app_migrator", "app_tenant", "app_platform", "app_public", "app_readonly", "app_diner"} {
 		if !seen[n] {
 			t.Errorf("role %s missing", n)
 		}

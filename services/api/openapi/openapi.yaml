@@ -82,6 +82,8 @@ tags:
     description: "A restaurant's tables, their QR codes and its ordering settings (D-121, D-122, D-126)."
   - name: "orders"
     description: "Counter access, the live orders page, orders and table visits (D-124, D-126, D-170, D-171, D-176)."
+  - name: "public-ordering"
+    description: "What a guest at a table does, on the restaurant's host (test restaurants only)."
 paths:
   /health/live:
     get:
@@ -5796,6 +5798,29 @@ paths:
                   - properties:
                       code:
                         enum: ["not_staff", "version_conflict"]
+  /api/public/tables/{code}:
+    parameters:
+      - name: "code"
+        in: "path"
+        required: true
+        description: "The code in the table's QR code."
+        schema:
+          type: "string"
+    get:
+      operationId: "getPublicTable"
+      summary: "The table of a QR code"
+      description: "The restaurant and the table a guest scanned. A restaurant that does not take orders this way, and a code that is not one of its tables, are 404."
+      tags: ["public-ordering"]
+      security: []
+      responses:
+        "200":
+          description: "The table."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicTable"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     appSession:
@@ -6193,6 +6218,15 @@ components:
                   code:
                     enum: [busy]
   schemas:
+    PublicTable:
+      type: "object"
+      additionalProperties: false
+      required: ["restaurant_name", "table_label"]
+      properties:
+        restaurant_name:
+          type: "string"
+        table_label:
+          type: "string"
     CounterAccess:
       type: "object"
       additionalProperties: false

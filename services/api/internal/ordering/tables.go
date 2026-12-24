@@ -33,6 +33,7 @@ var (
 	errTableNotFound = apperr.New(apperr.NotFound, "not_found", "No such table.")
 	errLabelTaken    = apperr.New(apperr.Conflict, "label_taken", "Another table has this name.")
 	errTooManyTables = apperr.New(apperr.Conflict, "too_many_tables", "A restaurant has at most 100 tables.")
+	errTableInUse    = apperr.New(apperr.Conflict, "table_in_use", "Close the table before removing it.")
 )
 
 // Table is one table of a restaurant.
@@ -220,6 +221,14 @@ func (s *Service) RenameTable(ctx context.Context, scope db.Scope, a teamchange.
 func (s *Service) RemoveTable(ctx context.Context, scope db.Scope, a teamchange.Actor, id uuid.UUID) error {
 	rid := scope.RestaurantID
 	return s.changeTable(ctx, scope, a, id, func(tx pgx.Tx, q *store.Queries, _ store.TableForUpdateRow, pass teamchange.Pass, now time.Time) error {
+		// The table row is locked, so no visit can open meanwhile.
+		inUse, err := q.TableHasVisit(ctx, store.TableHasVisitParams{RestaurantID: rid, TableID: id})
+		if err != nil {
+			return fmt.Errorf("check the table's visit: %w", err)
+		}
+		if inUse {
+			return errTableInUse
+		}
 		if err := q.RemoveTable(ctx, store.RemoveTableParams{
 			RestaurantID: rid, ID: id, RemovedAt: pgtype.Timestamptz{Time: now, Valid: true},
 		}); err != nil {

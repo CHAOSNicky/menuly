@@ -3395,10 +3395,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/tables/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The code in the table's QR code. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The table of a QR code
+         * @description The restaurant and the table a guest scanned. A restaurant that does not take orders this way, and a code that is not one of its tables, are 404.
+         */
+        get: operations["getPublicTable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PublicTable: {
+            restaurant_name: string;
+            table_label: string;
+        };
         CounterAccess: {
             /** Format: uuid */
             id: string;
@@ -10755,6 +10782,30 @@ export interface operations {
                     };
                 };
             };
+        };
+    };
+    getPublicTable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The code in the table's QR code. */
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The table. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTable"];
+                };
+            };
+            404: components["responses"]["NotFound"];
         };
     };
 }

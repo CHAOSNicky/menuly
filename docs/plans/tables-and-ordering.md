@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Phase:** Build. Tasks 1 and 2 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
-- **Next action:** Task 3.
+- **Phase:** Build. Tasks 1 to 3 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
+- **Next action:** Task 4.
 - **Usage limit:** the founder asked (2026-12-24) for a 30-minute pause if usage passes 90%, then carry on. The session shows only the limit's status, not a percentage.
 - **Migrations:** 00043 to 00054 (doc 06 §1.1). If a file on `main` has a higher number at the merge, renumber the new ones.
-- **Checks:** Go tests, lint and `sqlc diff` pass after Task 2. The web checks have not run.
+- **Checks:** Go tests, lint, `sqlc diff`, `make migrate` and `make rlscheck` pass after Task 3. The web checks have not run.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
@@ -227,8 +227,8 @@ access rule `authz.Diner` with a Reason, only in the new table `Routes.Restauran
 
 `Settle` runs in every table transaction after `lockTable`, in this order: waiting phones older than 15 minutes become `expired` and their order is cancelled by `system`; the question at the head of the queue older than 30 seconds becomes `waiting_for_pin` with a new round and `waiting_since = asked_at + 30 s`, or `turned_away` when 4 wait; the next phone in the queue (oldest `waiting_since` first) gets `asked_at = now`; without a main phone, the connected phone with the oldest `connected_at` becomes main, or, with none connected, the queue moves to `waiting_for_pin`, the first 4 places filled. It repeats until nothing changes, so a table nobody touched for an hour ends in the same state as one settled every second. Every diner function runs as `app_diner` in the tests.
 
-- [ ] Tests, failing: `TestOrderFromNewSource` (an order of a source added only as a row) and `TestOutsideNumberUniquePerSource`, `TestDinerRoleReach` (as `app_diner`: users, memberships, contacts and another restaurant's rows are refused or empty; `RESET ROLE` state never leaks into the pool's next transaction), `TestDinerRouteOnlyForTestRestaurants`, `TestDinerRoutePausedRestaurant`, `TestOrderingOffFinishesOpenTables`, `TestDinerForeignOrigin403`, `TestOneOpenVisitPerTable`, `TestMainPhoneIsConnected` (constraint trigger, invariant 44), table test `TestSettle` with one case per sentence above and a gap of one hour, `TestFeedNumbersInCommitOrder` (20 concurrent writers; a reader that polls sees each change once).
-- [ ] Migration, role, access rule, `Settle`; `make migrate`, `make rlscheck`, quick checks.
+- [x] Tests, failing: `TestOrderFromNewSource` (an order of a source added only as a row) and `TestOutsideNumberUniquePerSource`, `TestDinerRoleReach` (as `app_diner`: users, memberships, contacts and another restaurant's rows are refused or empty; `RESET ROLE` state never leaks into the pool's next transaction), `TestDinerRouteOnlyForTestRestaurants`, `TestDinerRoutePausedRestaurant`, `TestOrderingOffFinishesOpenTables`, `TestDinerForeignOrigin403`, `TestOneOpenVisitPerTable`, `TestMainPhoneIsConnected` (constraint trigger, invariant 44), table test `TestSettle` with one case per sentence above and a gap of one hour, `TestFeedNumbersInCommitOrder` (20 concurrent writers; a reader that polls sees each change once).
+- [x] Migration, role, access rule, `Settle`; `make migrate`, `make rlscheck`, quick checks.
 
 ### Task 4: The menu to order from
 

@@ -45,3 +45,57 @@ UPDATE dining_tables SET removed_at = @removed_at WHERE restaurant_id = @restaur
 -- these columns are granted).
 SELECT r.slug FROM dining_tables t JOIN restaurants r ON r.id = t.restaurant_id
 WHERE t.qr_code = @qr_code AND t.removed_at IS NULL;
+
+-- name: TableHasVisit :one
+SELECT EXISTS (SELECT 1 FROM table_visits
+  WHERE restaurant_id = @restaurant_id AND table_id = @table_id AND state <> 'closed');
+
+-- name: LockTable :one
+-- Every change at a table starts here, so two of them never run at once. The
+-- order of locks: the table, its visit, its phones, orders, lines, the feed.
+SELECT id, label, removed_at FROM dining_tables
+WHERE restaurant_id = @restaurant_id AND id = @id FOR NO KEY UPDATE;
+
+-- name: TableByCode :one
+SELECT t.id, t.label, r.display_name FROM dining_tables t JOIN restaurants r ON r.id = t.restaurant_id
+WHERE t.restaurant_id = @restaurant_id AND t.qr_code = @qr_code AND t.removed_at IS NULL;
+
+-- name: CurrentVisit :one
+SELECT id, main_phone_id FROM table_visits
+WHERE restaurant_id = @restaurant_id AND table_id = @table_id AND state <> 'closed' FOR NO KEY UPDATE;
+
+-- name: TablePhones :many
+SELECT id, state, pin_round, waiting_since, asked_at, connected_at FROM visit_devices
+WHERE restaurant_id = @restaurant_id AND table_id = @table_id
+  AND state IN ('waiting_for_pin', 'asking_main_phone', 'connected')
+ORDER BY id FOR NO KEY UPDATE;
+
+-- name: SetPhone :exec
+UPDATE visit_devices SET state = @state, pin_round = @pin_round, waiting_since = @waiting_since, asked_at = @asked_at
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: SetMainPhone :exec
+UPDATE table_visits SET main_phone_id = @main_phone_id WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: CancelWaitingLines :many
+-- The lines a phone sent that nobody has let through yet.
+UPDATE order_lines l SET state = 'cancelled', cancelled_by_kind = 'system', cancel_reason = @reason
+FROM orders o
+WHERE l.restaurant_id = @restaurant_id AND l.state = 'waiting_for_table'
+  AND o.restaurant_id = l.restaurant_id AND o.id = l.order_id AND o.device_id = @device_id
+RETURNING l.id, l.order_id;
+
+-- name: BumpFeed :one
+UPDATE order_feed SET change_no = change_no + 1 WHERE restaurant_id = @restaurant_id RETURNING change_no;
+
+-- name: StampVisits :exec
+UPDATE table_visits SET change_no = @change_no WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
+
+-- name: StampPhones :exec
+UPDATE visit_devices SET change_no = @change_no WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
+
+-- name: StampOrders :exec
+UPDATE orders SET change_no = @change_no WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
+
+-- name: StampCalls :exec
+UPDATE waiter_calls SET change_no = @change_no WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
