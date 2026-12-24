@@ -28,6 +28,7 @@ make dev-up       # starts Postgres, object storage, mail capture on 127.0.0.1
 set -a; . ./.env; set +a
 make migrate      # applies migrations to DATABASE_URL
 make rlscheck     # verifies row-level security on every tenant table
+scripts/seaweedfs.sh bucket menuly-local   # once: the local bucket for uploads
 make check        # runs the CI checks that need no database
 ```
 
@@ -37,6 +38,7 @@ make check        # runs the CI checks that need no database
 
 - `127.0.0.1 app.menuly.localhost admin.menuly.localhost test-a.menuly.localhost` in `/etc/hosts`;
 - `caddy` and `psql` on the PATH;
+- object storage: a server on port 8333 (`make dev-up`) is used; otherwise `scripts/seaweedfs.sh` downloads the pinned SeaweedFS binary, checks it and runs it;
 - Mailpit: `make dev-up` (the compose service), or a running instance on port 8025, or a `mailpit` binary on the PATH (`E2E_MAILPIT_BIN` names one);
 - the browsers: `pnpm --filter @menuly/e2e exec playwright install --with-deps`. `E2E_BROWSERS=chromium` runs one browser only; `PLAYWRIGHT_CHROMIUM_EXECUTABLE=<path>` makes it use an existing Chromium (for a machine that cannot install browsers).
 

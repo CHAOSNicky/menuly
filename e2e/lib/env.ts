@@ -6,6 +6,14 @@ export const API_PORT = process.env["E2E_API_PORT"] ?? "8080";
 export const MAILPIT_API = process.env["E2E_MAILPIT_URL"] ?? "http://127.0.0.1:8025";
 export const SMTP_PORT = process.env["E2E_SMTP_PORT"] ?? "1025";
 
+// The stand-in for the AI provider (e2e/fake-sarvam.mjs).
+export const FAKE_SARVAM_PORT = process.env["E2E_SARVAM_PORT"] ?? "8090";
+export const FAKE_SARVAM = `http://127.0.0.1:${FAKE_SARVAM_PORT}`;
+
+// The object storage, as the browser and the API reach it (e2e/storage.Caddyfile).
+export const STORAGE_PORT = process.env["E2E_STORAGE_PORT"] ?? "8444";
+export const STORAGE_ORIGIN = `https://localhost:${STORAGE_PORT}`;
+
 export const APP_ORIGIN = `https://app.${DOMAIN}:${HTTPS_PORT}`;
 export const ADMIN_ORIGIN = `https://admin.${DOMAIN}:${HTTPS_PORT}`;
 export const TOSSER_ORIGIN = `https://test-a.${DOMAIN}:${HTTPS_PORT}`;

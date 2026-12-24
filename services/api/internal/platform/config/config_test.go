@@ -241,3 +241,82 @@ func TestMailAndSMTPDefaults(t *testing.T) {
 		t.Fatalf("override: %q %q", cfg.MailFrom, cfg.SMTPAddr)
 	}
 }
+
+func TestStorageValues(t *testing.T) {
+	cfg, err := fromLookup(lookupFrom(map[string]string{
+		"MENULY_S3_BUCKET": "menuly-local", "S3_ENDPOINT": "http://127.0.0.1:8333",
+		"S3_ACCESS_KEY_ID": "CHANGE_ME_A", "S3_SECRET_ACCESS_KEY": "CHANGE_ME_B",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.S3Bucket != "menuly-local" || cfg.S3Endpoint != "http://127.0.0.1:8333" ||
+		cfg.S3AccessKeyID != "CHANGE_ME_A" || cfg.S3SecretAccessKey != "CHANGE_ME_B" {
+		t.Fatalf("storage config: %+v", cfg)
+	}
+}
+
+// Production reaches Amazon S3 through the instance role: an endpoint or keys
+// from the environment would send restaurants' files elsewhere.
+func TestStorageInProduction(t *testing.T) {
+	production := func(extra map[string]string) (Config, error) {
+		m := map[string]string{"MENULY_ENV": EnvProduction, "MENULY_DOMAIN": "menuly.co.in"}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return fromLookup(lookupFrom(m))
+	}
+	for name, value := range map[string]string{
+		"S3_ENDPOINT": "http://127.0.0.1:8333", "S3_ACCESS_KEY_ID": "CHANGE_ME_A", "S3_SECRET_ACCESS_KEY": "CHANGE_ME_B",
+	} {
+		if _, err := production(map[string]string{name: value}); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s in production: %v", name, err)
+		}
+	}
+	cfg, err := production(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cfg.RequireStorage(); err == nil || !strings.Contains(err.Error(), "MENULY_S3_BUCKET") {
+		t.Errorf("production without a bucket: %v", err)
+	}
+	cfg, err = production(map[string]string{"MENULY_S3_BUCKET": "menuly-data"})
+	if err != nil || cfg.RequireStorage() != nil {
+		t.Errorf("production with a bucket: %v, %v", err, cfg.RequireStorage())
+	}
+	local, err := fromLookup(lookupFrom(nil))
+	if err != nil || local.RequireStorage() != nil {
+		t.Errorf("local without a bucket: %v", err)
+	}
+}
+
+// The provider key is optional: without it only the menu reader fails.
+func TestSarvamKey(t *testing.T) {
+	for _, value := range []string{"", "CHANGE_ME_PROVIDER_KEY"} {
+		cfg, err := fromLookup(func(name string) (string, bool) {
+			if name == "MENULY_SARVAM_KEY" {
+				return value, value != ""
+			}
+			return "", false
+		})
+		if err != nil || cfg.SarvamKey != value {
+			t.Errorf("%q: %q, %v", value, cfg.SarvamKey, err)
+		}
+	}
+}
+
+// A stand-in for the provider is for tests: in production it would take the
+// menus and the key elsewhere.
+func TestSarvamURL(t *testing.T) {
+	const url = "http://127.0.0.1:8090"
+	cfg, err := fromLookup(lookupFrom(map[string]string{"MENULY_SARVAM_URL": url}))
+	if err != nil || cfg.SarvamURL != url {
+		t.Errorf("local: %q, %v", cfg.SarvamURL, err)
+	}
+	_, err = fromLookup(lookupFrom(map[string]string{
+		"MENULY_ENV": EnvProduction, "MENULY_DOMAIN": "menuly.co.in", "MENULY_SARVAM_URL": url,
+	}))
+	if err == nil || !strings.Contains(err.Error(), "MENULY_SARVAM_URL") {
+		t.Errorf("production: %v", err)
+	}
+}

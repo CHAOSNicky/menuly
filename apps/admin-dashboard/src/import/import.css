@@ -1,0 +1,170 @@
+/* The menu upload. Tokens are the auth screens' placeholders until the T10 design system. */
+.import-upload {
+  max-width: 40rem;
+}
+
+.import-upload button,
+.import-split button,
+.import-translate button,
+.import-failed button {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
+
+.import-upload input[type="file"] {
+  max-width: 100%;
+}
+
+.import-choice {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.import-choice input {
+  width: auto;
+}
+
+.import-note {
+  margin: 0.25rem 0 0;
+  color: var(--auth-muted);
+  font-size: 0.875rem;
+}
+
+.import-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+
+.import-files,
+.import-rows,
+.import-flags {
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-files li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  align-items: center;
+}
+
+.import-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.import-split {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 48rem) {
+  .import-split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .import-page {
+    position: sticky;
+    top: 0.5rem;
+  }
+}
+
+.import-scroll {
+  max-height: 80vh;
+  overflow: auto;
+  border: 1px solid var(--auth-line);
+  background: var(--auth-surface);
+}
+
+@media (max-width: 47.99rem) {
+  .import-scroll {
+    max-height: 45vh;
+  }
+}
+
+.import-picture {
+  position: relative;
+}
+
+.import-picture img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.import-mark {
+  position: absolute;
+  border: 3px solid var(--auth-accent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.import-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: center;
+  width: 100%;
+  margin-top: 0.25rem;
+  padding: 0.5rem;
+  border: 1px solid var(--auth-line);
+  border-radius: var(--auth-radius);
+  background: var(--auth-surface);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.import-row[aria-expanded="true"] {
+  border: 2px solid var(--auth-accent);
+}
+
+.import-dish {
+  margin-inline-start: 1rem;
+}
+
+.import-editor {
+  padding: 0.5rem;
+  border: 1px solid var(--auth-line);
+  background: var(--auth-surface);
+}
+
+.import-editor input:not([type="radio"]),
+.import-editor textarea,
+.import-editor select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  font: inherit;
+}
+
+.import-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+}
+
+.import-flags li {
+  padding: 0 0.5rem;
+  border: 1px solid var(--auth-danger);
+  border-radius: var(--auth-radius);
+}
+
+.import-price {
+  border-top: 1px solid var(--auth-line);
+  padding: 0.5rem 0;
+}
+
+.import-add button {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}

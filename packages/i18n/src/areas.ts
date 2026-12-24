@@ -9,4 +9,5 @@ export const FOUR_LANGUAGE_AREAS: readonly string[] = [
   "languages",
   "role_switches",
   "notices",
+  "menuImport",
 ];

@@ -1,7 +1,7 @@
 # 02 — Product Requirements Document
 
 **Product:** Menuly (domain `menuly.co.in`; customer-facing brand Menuly; no registered company for now, D-33)
-**Phases:** 1 (the menu) and 2 (roles and one Save, ordering, bills, phone login, AI menu reader, plans; D-115 to D-180). Phase 2 is built before the first restaurant ([`STATUS.md`](STATUS.md) says which tasks are built)
+**Phases:** 1 (the menu) and 2 (roles and one Save, ordering, bills, phone login, AI menu reader, plans; D-115 to D-181). Phase 2 is built before the first restaurant ([`STATUS.md`](STATUS.md) says which tasks are built)
 Decision status: [`07-decision-register.md`](07-decision-register.md) (authoritative).
 **Legend:** **[C]** confirmed · **[R]** technical recommendation (implementation detail, not a founder decision). Legal work is deferred until scaling, except the advice of D-141 (D-96); gates are in doc 07 §2.
 **Build marker:** each epic shows **Thin release: Yes / Partial / Later**, or **Phase 2** with the task that builds it. "Later" means still in Phase 1, built after the pilot validates the core workflow. Nothing is removed from Phase 1 (D-29).
@@ -135,7 +135,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-3.3 Templates: 3–5 in Phase 1, designs supplied by the founder's team; **two** built before the pilot (thin release), the rest after. **[C]** D-37. Each template is code with a validated configuration schema.
 - FR-3.4 Colour safety: contrast computed; text colour adjusted or combination rejected below WCAG 2.1 AA. **[R]**
 - FR-3.5 Each template's Latin font is paired with tested Kannada, Devanagari and Tamil fonts **[C]** D-37; both thin-release templates support all four scripts (D-53).
-- FR-3.6 Logo/cover uploads: JPEG, PNG, WebP, HEIC; no SVG. **[R]**
+- FR-3.6 Logo/cover uploads: JPEG, PNG, WebP; no SVG, no HEIC (D-181). **[R]**
 - FR-3.7 Branding or template changes never change the QR. **[C]**
 
 ### E4 — Menu management — Thin release: **Yes**
@@ -169,7 +169,8 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 - FR-5.1 Someone uploads photos or a PDF of a printed menu; AI drafts categories, items, price entries and descriptions. The Menuly team gets this first. Owners and Managers get it after the team and before the first restaurant (task Restaurant's own menu upload).
 - FR-5.2 It reads printed menus in English, Kannada, Hindi and Tamil. Handwritten boards are typed in.
-- FR-5.3 A menu without English also gets an English draft, because English is the base text (D-17). The printed Kannada, Hindi or Tamil text is kept as a translation draft **[C]**.
+- FR-5.3 Each dish or section without printed English gets an English draft, also on a mixed menu, because English is the base text (D-17); the page tells the person so. Text printed in Kannada, Hindi or Tamil is kept as a translation draft and is not translated again. **[C]** D-137
+- FR-5.3a Before the reading starts, the person ticks the languages this menu needs; the restaurant's saved menu languages are ticked at the start. AI drafts are made only for the ticked languages, and at onboarding from English that a person has checked; they go live only with the Owner's or a Manager's approval of the whole menu (D-143). The page shows the estimated number of pages and characters first. **[C]** D-137
 - FR-5.4 The draft is shown beside the source, with the text as read. Fields read with low confidence are highlighted. **[C]** D-137. A person accepts, corrects or rejects each row; only accepted rows become items **[C]**.
 - FR-5.5 AI never confirms dietary or allergen details (D-117). Nothing publishes itself (D-64, D-145).
 - FR-5.6 Each restaurant may have 30 pages read a day. **[C]** D-137. A provider failure or a reached limit shows a clear message; typing the menu in by hand always works **[C]**.
@@ -211,7 +212,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-7.6 Approved photo derivatives (WebP + JPEG, several widths) are generated into private storage at approval and copied to public delivery **only when included in a publication**. **[R]** (implements D-62)
 - FR-7.7 One primary photo per item. **[C]**
 - FR-7.8 Image-integrity checklist recorded on every version. Original photos: actual dish; no added/removed ingredients; no enlarged portions; no material change in appearance. AI-generated images: matches the dish description; no ingredient the dish does not contain; closely resembles the actual dish. **[C]** D-66, D-99
-- FR-7.9 Upload validation: size limit at upload, magic-byte sniff, full decode with pixel limit, metadata stripped on derivatives, HEIC accepted. **[C]**
+- FR-7.9 Upload validation: size limit at upload, magic-byte sniff, full decode with pixel limit, metadata stripped on derivatives, HEIC refused with a clear message (D-181). **[C]**
 - FR-7.10 **[C]** D-22: in the pilot there is **no written photography agreement** and **no usage-rights record for Menuly-shot photos** (both before scaling or when needed, D-96). Payment status is recorded; photos may be uploaded and prepared before payment but are not published until the payment requirement is met; any exception needs explicit founder approval and an audit record. Restaurant ownership after payment is **business intent only**. Restaurant-supplied photos need the restaurant's recorded rights confirmation with evidence (e.g. accepted onboarding terms); no payment gate unless editing is a paid service. **[C]** D-22
 - FR-7.11 Previews in the restaurant dashboard plus expiring signed preview links; a photo goes live by the menu rules (§4.3). **[C]** D-21, D-116, D-143, D-144
 - FR-7.12 Items may go live without a photo using a neutral graphic placeholder, or with an approved AI-generated image; never a stock image. **[C]** D-52, D-99
@@ -228,7 +229,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 ### E8 — Translations — Thin release: **Yes** (D-53)
 
 - FR-8.1 Locales `en`, `kn`, `hi`, `ta` in Phase 1, including the thin release. **[C]** D-53. English is the canonical source language; the others are separate translations. **[C]** D-17 The team translates items, category names and custom price labels, beside the English, in the admin dashboard, and translates approved English only. **[C]** D-111. Until onboarding ends it may also translate its own English draft, only into the picked languages; both are approved together. **[C]** D-161. Owners and Managers get the same for their own menu with Restaurant's own menu upload **[C]**.
-- FR-8.2 AI translations are drafts only and never auto-publish; an unapproved AI translation is never displayed. **[C]** D-18, D-64. AI drafts from English into the other languages come later; until then a person writes the translations **[C]**.
+- FR-8.2 AI translations are drafts only and never auto-publish; an unapproved AI translation is never displayed. **[C]** D-18, D-64. AI drafts are made only for the languages the menu needs: for a ticked language at a menu upload, for a language picked later (only dishes that do not have it), and for one dish after its English text is edited. **[C]** D-120, D-137. The last two come with the task Adding a language later; until then a person types them. A person can always write a translation instead.
 - FR-8.3 The Owner or a Manager picks the languages the menu shows; the team can set them at onboarding and, on request, later (D-101 (c), D-144) **[C]**. An Owner's or Manager's own translation goes live with their Save; the team's follows the menu rules (§4.3). Each language has its own status; only approved translations are published. **[C]** D-120
 - FR-8.4 A change to English source content marks affected translations as potentially outdated; they must be saved again or confirmed before publication. **[C]** D-17. Only a change of the English text (name, description, ingredients, portion) does this, not a price, offer, dietary or allergen change; an Owner, a Manager or the team can confirm an outdated translation as "Still correct" without retyping it. **[C]** D-111, D-120. Binding each translation to the English text it translates **[R]**.
 - FR-8.5 If a translation is not approved (or is outdated), the English dish name is shown; no automatic transliteration; manually reviewed transliteration allowed where appropriate. **[C]** D-18. An outdated or unapproved translation is excluded from the next publication and the item shows English in that language; publication is not blocked (derived, D-17/D-18/D-42).

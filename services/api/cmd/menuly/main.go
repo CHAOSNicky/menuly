@@ -49,6 +49,9 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/jobs"
+	"github.com/chaosnicky/menuly/services/api/internal/media"
+	"github.com/chaosnicky/menuly/services/api/internal/menuimport"
+	"github.com/chaosnicky/menuly/services/api/internal/menuimport/sarvam"
 	"github.com/chaosnicky/menuly/services/api/internal/notify"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/buildinfo"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
@@ -165,6 +168,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		logger.Warn("DATABASE_URL not set: readiness has no database check (local/test only)")
 	}
 
+	storage, err := objectStorage(ctx, cfg)
+	if err != nil {
+		return err
+	}
 	h := health.New(logger, readinessTimeout, checks...)
 	routes, err := apiRoutes(httpserver.Deps{
 		Config:   cfg,
@@ -172,6 +179,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Keys:     identity.DeriveKeys(cfg.SessionKey, cfg.TOTPKey),
 		Sessions: &identity.Sessions{},
 		Logger:   logger,
+		Storage:  storage,
 	})
 	if err != nil {
 		return err
@@ -183,6 +191,19 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	}
 	logger.Info("listening", "addr", ln.Addr().String())
 	return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger)
+}
+
+// objectStorage is the bucket uploads go to, or nil when none is configured
+// (local development and tests only).
+func objectStorage(ctx context.Context, cfg config.Config) (media.Storage, error) {
+	if err := cfg.RequireStorage(); err != nil {
+		return nil, err
+	}
+	if cfg.S3Bucket == "" {
+		return nil, nil
+	}
+	return media.NewS3(ctx, media.S3Config{Bucket: cfg.S3Bucket, Region: cfg.AWSRegion, Endpoint: cfg.S3Endpoint,
+		AccessKeyID: cfg.S3AccessKeyID, SecretAccessKey: cfg.S3SecretAccessKey})
 }
 
 // checkStoredCapabilities logs stored capabilities this release does not know
@@ -206,6 +227,10 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		return err
 	}
 	sender, err := mailSender(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	storage, err := objectStorage(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -240,6 +265,20 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
 	river.AddWorker(workers, &notify.TeamChangesEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
+	river.AddWorker(workers, &media.ValidateWorker{Pool: pools.Platform, Storage: storage, Logger: logger})
+	queue, err := jobs.NewInsertClient(pools.Platform)
+	if err != nil {
+		return fmt.Errorf("menu reader queue: %w", err)
+	}
+	provider := sarvam.New(cfg.SarvamKey)
+	if cfg.SarvamURL != "" {
+		provider.BaseURL = cfg.SarvamURL
+	}
+	// Without a key the reader fails each page with provider_not_configured.
+	river.AddWorker(workers, &menuimport.ReadWorker{Pool: pools.Platform, Storage: storage, Queue: queue, Logger: logger,
+		Extractor: provider, Provider: "sarvam", Model: sarvam.ExtractModel})
+	river.AddWorker(workers, &menuimport.TranslateWorker{Pool: pools.Platform, Queue: queue, Logger: logger,
+		Translator: provider, Provider: "sarvam", Model: sarvam.TranslateModel})
 	// The identity jobs run daily at 02:30 and 03:00 IST (doc 03 §9).
 	identity.RegisterJobs(workers, pools.Platform, logger)
 	err = runTogether(ctx,

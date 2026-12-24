@@ -19,6 +19,9 @@ TimeoutStopSec=120
 # memory during photo batches (doc 10 §1, §7).
 Nice=10
 MemoryMax=900M
+# The Go heap target stays under MemoryMax, so the GC works before the cgroup
+# kills the process: a large progressive JPEG after a PDF needs it.
+Environment=GOMEMLIMIT=700MiB
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict

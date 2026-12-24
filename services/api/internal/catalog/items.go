@@ -84,12 +84,37 @@ func priceParams(rid, item uuid.UUID, e PriceEntry, order int) store.InsertPrice
 // records item.created and the version's events; creating prices is not a price change,
 // so no item.prices_updated (UP-3 and UP-4 count changes).
 func (s *Service) CreateItem(ctx context.Context, rid uuid.UUID, a Actor, in ItemInput) (MenuItem, error) {
+	prices, c, err := s.checkItem(ctx, a, in)
+	if err != nil {
+		return MenuItem{}, err
+	}
+	var out MenuItem
+	err = s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
+		var err error
+		out, err = s.insertItem(ctx, tx, p, rid, a, in, prices, c, viaManual)
+		return err
+	})
+	if err != nil {
+		return MenuItem{}, err
+	}
+	return out, nil
+}
+
+// How an item came to the menu (doc 09: item.created).
+const (
+	viaManual = "manual"
+	viaImport = "import"
+)
+
+// checkItem validates a new item and gives its prices and content.
+func (s *Service) checkItem(ctx context.Context, a Actor, in ItemInput) ([]PriceEntry, content.ItemContent, error) {
+	var none content.ItemContent
 	if err := noTeamConfirmation(a, in.Confirmation); err != nil {
-		return MenuItem{}, s.invalid(ctx, "item", err)
+		return nil, none, s.invalid(ctx, "item", err)
 	}
 	for i, e := range in.Prices {
 		if e.ID != nil {
-			return MenuItem{}, s.invalid(ctx, "item", apperr.Invalid(codeValidation, map[string]string{fmt.Sprintf("prices[%d].id", i): "entry_unknown"}))
+			return nil, none, s.invalid(ctx, "item", apperr.Invalid(codeValidation, map[string]string{fmt.Sprintf("prices[%d].id", i): "entry_unknown"}))
 		}
 	}
 	prices, perr := ValidatePrices(in.PriceMode, in.Prices)
@@ -97,64 +122,64 @@ func (s *Service) CreateItem(ctx context.Context, rid uuid.UUID, a Actor, in Ite
 	// A new item has no price entry to key an offer on yet.
 	oerr := content.ValidateOffersAsSent(in.Content.Offers, c, nil, in.PriceMode)
 	if err := mergeInvalid(perr, cerr, oerr); err != nil {
-		return MenuItem{}, s.invalid(ctx, "item", err)
+		return nil, none, s.invalid(ctx, "item", err)
 	}
-	var out MenuItem
-	err := s.change(ctx, rid, a, teamchange.Op{}, func(tx pgx.Tx, p teamchange.Pass) error {
-		q := store.New(tx)
-		// The category row lock keeps a concurrent archive from emptying and
-		// archiving it between this check and the insert.
-		if _, err := q.CategoryForUpdate(ctx, store.CategoryForUpdateParams{RestaurantID: rid, ID: in.CategoryID}); errors.Is(err, pgx.ErrNoRows) {
-			return s.invalid(ctx, "item", unknownCategory())
-		} else if err != nil {
-			return fmt.Errorf("lock category: %w", err)
-		}
-		order, err := q.NextItemOrder(ctx, store.NextItemOrderParams{RestaurantID: rid, CategoryID: in.CategoryID})
-		if err != nil {
-			return fmt.Errorf("next item position: %w", err)
-		}
-		row, err := q.InsertItem(ctx, store.InsertItemParams{ID: ids.New(), RestaurantID: rid, CategoryID: in.CategoryID, SortOrder: order,
-			PriceMode: in.PriceMode, Now: ts(s.now())})
-		if err != nil {
-			return fmt.Errorf("insert item: %w", err)
-		}
-		out = MenuItem{ID: row.ID, CategoryID: in.CategoryID, SortOrder: order, PriceMode: in.PriceMode, Availability: "available",
-			Visibility: VisibilityVisible, Version: row.Version, Prices: make([]PriceEntry, 0, len(prices))}
-		for i, e := range prices {
-			price := priceParams(rid, row.ID, e, i)
-			if err := q.InsertPriceEntry(ctx, price); err != nil {
-				return fmt.Errorf("insert price entry: %w", err)
-			}
-			id := price.ID
-			e.ID = &id
-			out.Prices = append(out.Prices, e)
-		}
-		actx := auditCtx(ctx, a)
-		event, err := audit.Record(actx, tx, audit.Event{Name: "item.created", RestaurantID: rid, TargetType: "item", TargetID: row.ID,
-			Payload: map[string]any{"category_id": in.CategoryID.String(), "price_mode": in.PriceMode, "created_via": "manual"}})
-		if err != nil {
-			return err
-		}
-		d, err := content.CreateDraft(actx, tx, rid, row.ID, editorOf(a), c, nil, s.now())
-		if err != nil {
-			return err
-		}
-		if _, err := s.finish(actx, tx, p, rid, row.ID, a, &d, nil, nil, in.Confirmation); err != nil {
-			return err
-		}
-		name := d.Content.NameEN
-		out.Name = &name
-		if d.State == content.StateApproved {
-			out.Approved = &content.Approved{ID: d.ID, RevisionNo: d.RevisionNo, Content: d.Content, SHA256: d.SHA256, Confirmation: d.Confirmation}
-		} else {
-			out.Draft = &d
-		}
-		return s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "item", row.ID, event, changed("created"))
-	})
+	return prices, c, nil
+}
+
+// insertItem adds the checked item inside the transaction of a change.
+func (s *Service) insertItem(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid uuid.UUID, a Actor, in ItemInput,
+	prices []PriceEntry, c content.ItemContent, via string) (MenuItem, error) {
+	var none MenuItem
+	q := store.New(tx)
+	// The category row lock keeps a concurrent archive from emptying and
+	// archiving it between this check and the insert.
+	if _, err := q.CategoryForUpdate(ctx, store.CategoryForUpdateParams{RestaurantID: rid, ID: in.CategoryID}); errors.Is(err, pgx.ErrNoRows) {
+		return none, s.invalid(ctx, "item", unknownCategory())
+	} else if err != nil {
+		return none, fmt.Errorf("lock category: %w", err)
+	}
+	order, err := q.NextItemOrder(ctx, store.NextItemOrderParams{RestaurantID: rid, CategoryID: in.CategoryID})
 	if err != nil {
-		return MenuItem{}, err
+		return none, fmt.Errorf("next item position: %w", err)
 	}
-	return out, nil
+	row, err := q.InsertItem(ctx, store.InsertItemParams{ID: ids.New(), RestaurantID: rid, CategoryID: in.CategoryID, SortOrder: order,
+		PriceMode: in.PriceMode, Now: ts(s.now())})
+	if err != nil {
+		return none, fmt.Errorf("insert item: %w", err)
+	}
+	out := MenuItem{ID: row.ID, CategoryID: in.CategoryID, SortOrder: order, PriceMode: in.PriceMode, Availability: "available",
+		Visibility: VisibilityVisible, Version: row.Version, Prices: make([]PriceEntry, 0, len(prices))}
+	for i, e := range prices {
+		price := priceParams(rid, row.ID, e, i)
+		if err := q.InsertPriceEntry(ctx, price); err != nil {
+			return none, fmt.Errorf("insert price entry: %w", err)
+		}
+		id := price.ID
+		e.ID = &id
+		out.Prices = append(out.Prices, e)
+	}
+	actx := auditCtx(ctx, a)
+	event, err := audit.Record(actx, tx, audit.Event{Name: "item.created", RestaurantID: rid, TargetType: "item", TargetID: row.ID,
+		Payload: map[string]any{"category_id": in.CategoryID.String(), "price_mode": in.PriceMode, "created_via": via}})
+	if err != nil {
+		return none, err
+	}
+	d, err := content.CreateDraft(actx, tx, rid, row.ID, editorOf(a), c, nil, s.now())
+	if err != nil {
+		return none, err
+	}
+	if _, err := s.finish(actx, tx, p, rid, row.ID, a, &d, nil, nil, in.Confirmation); err != nil {
+		return none, err
+	}
+	name := d.Content.NameEN
+	out.Name = &name
+	if d.State == content.StateApproved {
+		out.Approved = &content.Approved{ID: d.ID, RevisionNo: d.RevisionNo, Content: d.Content, SHA256: d.SHA256, Confirmation: d.Confirmation}
+	} else {
+		out.Draft = &d
+	}
+	return out, s.tell(ctx, tx, p, rid, a, teamchange.KindStructure, "item", row.ID, event, changed("created"))
 }
 
 // lockItem loads and locks an unarchived item of the restaurant.

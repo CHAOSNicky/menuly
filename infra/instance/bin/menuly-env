@@ -3,10 +3,10 @@
 # Parameter Store. Every parameter under <prefix>/app/ becomes MENULY_<NAME>
 # (upper case, dashes to underscores). Each file is root:root 0600 (systemd
 # reads EnvironmentFile as root before it drops privileges):
-#   api.env      everything (the API)
+#   api.env      everything but the parameters named in worker_only (the API)
 #   worker.env   only what the worker needs: the settings below and the SSM
-#                parameters named in worker_params (never session-key or
-#                totp-key)
+#                parameters named in worker_params and worker_only (never
+#                session-key or totp-key)
 #   migrate.env  only MENULY_ENV, DATABASE_URL and MENULY_DOMAIN (menuly
 #                migrate up, menuly event release-deployed)
 # A stale /etc/menuly/menuly.env (the T4 release's copy of api.env) is deleted:
@@ -22,6 +22,8 @@ owner=${MENULY_ENV_OWNER:-root:root}
 
 # SSM parameters (last path element) that also go to worker.env.
 worker_params=(mail-from)
+# SSM parameters that only the worker gets: it alone calls the AI provider.
+worker_only=(sarvam-key)
 
 params=$(aws ssm get-parameters-by-path --path "$MENULY_SSM_PREFIX/app/" --recursive --with-decryption \
   --query 'Parameters[].[Name,Value]' --output text)
@@ -58,7 +60,11 @@ while IFS=$'\t' read -r name value; do
   key=$(tr 'a-z-' 'A-Z_' <<<"$base")
   [[ "$key" =~ ^[A-Z0-9_]+$ ]] || { echo "bad parameter name $name" >&2; exit 1; }
   line=$(printf 'MENULY_%s=%s' "$key" "$value")
-  echo "$line" >>"$api"
+  target=$api
+  for w in "${worker_only[@]}"; do
+    if [ "$base" = "$w" ]; then target=$worker; fi
+  done
+  echo "$line" >>"$target"
   for w in "${worker_params[@]}"; do
     if [ "$base" = "$w" ]; then echo "$line" >>"$worker"; fi
   done

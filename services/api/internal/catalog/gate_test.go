@@ -73,6 +73,29 @@ func at(tail string, id ...uuid.UUID) string {
 	return adminPath(restA, tail)
 }
 
+// readImport adds a read upload with one accepted dish of an accepted section,
+// which the menu has already, so that adding it makes one change.
+func (e *env) readImport(menu uuid.UUID) uuid.UUID {
+	e.t.Helper()
+	cid := e.category(menu)
+	var name string
+	if err := e.d.Admin.QueryRow(context.Background(), `SELECT name_en FROM menu_categories WHERE id = $1`, cid).Scan(&name); err != nil {
+		e.t.Fatal(err)
+	}
+	id, section, dish := uuid.New(), uuid.New(), uuid.New()
+	e.exec(`INSERT INTO menu_imports (id, restaurant_id, state, locales, created_by) VALUES ($1, $2, 'ready', '{en}', $3)`,
+		id, restA, e.user("internal"))
+	e.exec(`INSERT INTO menu_import_rows (id, restaurant_id, import_id, kind, sort_order, review_state)
+		VALUES ($1, $2, $3, 'category', 1, 'accepted')`, section, restA, id)
+	e.exec(`INSERT INTO menu_import_rows (id, restaurant_id, import_id, kind, parent_row_id, sort_order, price_mode, prices, review_state)
+		VALUES ($1, $2, $3, 'item', $4, 2, 'on_request', '[]', 'accepted')`, dish, restA, id, section)
+	for row, text := range map[uuid.UUID]string{section: name, dish: "Idli"} {
+		e.exec(`INSERT INTO menu_import_texts (restaurant_id, row_id, field, locale, text, origin, state)
+			VALUES ($1, $2, 'name', 'en', $3, 'human', 'accepted')`, restA, row, text)
+	}
+	return id
+}
+
 func gatedRoutes(menu uuid.UUID) map[string]gatedRoute {
 	const rid = "/api/admin/restaurants/{rid}"
 	return map[string]gatedRoute{
@@ -98,6 +121,9 @@ func gatedRoutes(menu uuid.UUID) map[string]gatedRoute {
 			id, content, source := e.categoryTranslation(menu, translation.StateOutdated)
 			return at("/translations/kn/confirm"), map[string]any{"translations": []any{
 				map[string]any{"id": id, "content_sha256": content, "source_sha256": source}}}
+		}},
+		"POST " + rid + "/menu-imports/{mid}/apply": {"structure", http.StatusOK, func(e *env) (string, any) {
+			return at("/menu-imports/{}/apply", e.readImport(menu)), nil
 		}},
 		"POST " + rid + "/categories": {"structure", http.StatusCreated, func(*env) (string, any) {
 			return at("/categories"), map[string]any{"name": "Desserts"}
@@ -219,6 +245,17 @@ var ungatedRoutes = map[string]string{
 	"PUT /api/admin/restaurants/{rid}/onboarding-approvals/{id}/assignee": "who follows up is not the menu",
 
 	"POST /api/admin/restaurants/{rid}/translations/{locale}/discard": "drops an unsent translation; changes nothing the menu shows",
+
+	// The menu reader works on an uploaded file and its own draft. The menu
+	// changes only when the draft is added, and that route (apply) is gated.
+	"POST /api/admin/restaurants/{rid}/uploads":                        "an uploaded file is not the menu",
+	"POST /api/admin/restaurants/{rid}/uploads/{aid}/complete":         "an uploaded file is not the menu",
+	"POST /api/admin/restaurants/{rid}/menu-imports":                   "reads a file into a draft; changes no menu",
+	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/retry":       "reads a failed page again; changes no menu",
+	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/discard":     "drops the draft; changes no menu",
+	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/rows":        "edits the draft; changes no menu",
+	"PATCH /api/admin/restaurants/{rid}/menu-imports/{mid}/rows/{row}": "edits the draft; changes no menu",
+	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/translate":   "writes draft texts of the upload; changes no menu",
 }
 
 func (e *env) endOnboarding(rest uuid.UUID) {

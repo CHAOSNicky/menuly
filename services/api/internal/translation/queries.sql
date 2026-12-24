@@ -123,7 +123,7 @@ FOR UPDATE;
 INSERT INTO translations (id, restaurant_id, locale, subject_type, item_id, category_id, label_text, source_revision_id, source_sha256,
   name, description, ingredients, portion, origin, content_sha256, state, editors, checked_by, checked_at, created_by, created_at, updated_at)
 VALUES (@id, @restaurant_id, @locale, @subject_type, @item_id, @category_id, @label_text, @source_revision_id, @source_sha256,
-  @name, @description, @ingredients, @portion, 'human', @content_sha256, @state, @editors, @checked_by, @checked_at, @created_by, @now, @now)
+  @name, @description, @ingredients, @portion, @origin, @content_sha256, @state, @editors, @checked_by, @checked_at, @created_by, @now, @now)
 RETURNING *;
 
 -- name: UpdateDraft :one
@@ -233,8 +233,23 @@ UPDATE vocab_labels
 SET label = @label, reviewed_by = @reviewed_by, reviewed_at = @now
 WHERE kind = @kind AND code = @code AND locale = @locale;
 
+-- name: DishTranslationNames :many
+SELECT i.id AS item_id, t.name
+FROM menu_items i
+JOIN translations t ON t.restaurant_id = i.restaurant_id AND t.item_id = i.id
+WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL AND t.name IS NOT NULL
+  AND t.state NOT IN ('superseded','discarded')
+ORDER BY i.sort_order, i.id;
+
 -- name: OpenAndApproved :many
 -- Every row that is open or approved, for the approval of the whole menu.
 SELECT * FROM translations
 WHERE restaurant_id = @restaurant_id AND state IN ('draft','checked','awaiting_approval','changes_requested','approved')
 ORDER BY id;
+
+-- name: HasTranslation :one
+-- Whether the subject has an open or live row in the language.
+SELECT EXISTS (
+  SELECT 1 FROM translations
+  WHERE restaurant_id = @restaurant_id AND subject_type = @subject_type AND subject_key = @subject_key AND locale = @locale
+    AND state IN ('draft','checked','awaiting_approval','changes_requested','approved','outdated'));

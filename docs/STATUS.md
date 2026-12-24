@@ -14,12 +14,11 @@ The only place that records status; every other file links here. Decisions and g
 - Menu editing
 - Approvals
 - Menu translations (Kannada, Hindi and Tamil), merged on 2026-12-22 (pull request 29)
+- Roles and one Save, merged on 2026-12-23 (pull request 34)
 
 ## Current task
 
-**Roles and one Save** (Session 1): built and reviewed; its pull request waits for the founder.
-
-**AI menu reader** (Session 2) is being built on its own branch; its plan file holds the progress.
+**AI menu reader** (Session 2) is built and reviewed on its own branch; its pull request waits for the founder.
 
 **Next:** Four languages (Session 1), then Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
 
@@ -95,7 +94,7 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 
 ### Limits to expect
 
-- The AI menu reader makes mistakes, most likely with prices, Kannada names and the English draft. A person must compare every dish with the paper.
+- The AI menu reader makes mistakes, most likely in the English draft and in single letters of Kannada names. Photos of paper menus are not tested yet. A person must compare every dish with the paper.
 - Where the kitchen has only printed tickets, "cooking has started" means that the printer took the ticket.
 - The browser does not tell Menuly whether paper came out. After a paper jam or a closed print window, the next print of that bill says "Duplicate".
 - Printing from the browser uses the computer's own print window and paper size. Staff choose the printer there once.
@@ -124,10 +123,10 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 
 | By | What | What waits for it |
 |---|---|---|
-| 24 Dec | Merge the pull request of Roles and one Save | Four languages, Photos |
 | 24 Dec | The Sarvam AI account and key are ready. Put the key in the server's parameter store, and save it as a network secret for `api.sarvam.ai` in the cloud environment `menuly`, so the sessions can test with it. Check in Sarvam's terms whether uploaded files are stored or used for training, also for delivery app files that show customer details. Never paste the key into chat or the repository | AI menu reader |
-| 24 Dec | The five printed menus are ready, two of them in Kannada. Upload them to the session of AI menu reader; they stay out of the repository | AI menu reader |
 | 26 Dec | Start the WhatsApp setup with Meta: business account, phone number, payment in rupees, business verification. Ask whether a business without a registered company is accepted, whether one number may send bills **and offers** for many restaurants, whether a number given beside a clear line, without a tick box, is enough agreement for offers, and what an offer message costs | Phone login, WhatsApp bills, Coupons and saved spend, WhatsApp offers |
+| 27 Dec | Apply the file storage rule that lets the dashboards upload (a small server change this task prepares), before AI menu reader is deployed | AI menu reader, Photos |
+| After the deploy of AI menu reader | Try two photos of paper menus, one in Kannada | AI menu reader |
 | 28 Dec | Screenshots of the first menu design (the second by 20 Jan) | Branding and menu designs, Second menu design |
 | 3 Jan | A CA's advice on the three bill types, the bill format on screen and printed (80 mm and A4, with "Duplicate" and "Cancelled"; the printed part by 22 Jan at the latest), numbering, rounding off and the tax rate, and whether the customer may make the bill on their phone; also the tax on the packing charge and on takeaway, and that delivery app orders need no GST bill | Bills and payments; Printed bills |
 | 3 Jan | One restaurant's UPI ID and two or three phones, an iPhone included | The UPI button test; Takeaway from home |
