@@ -19,6 +19,9 @@ export interface NewPhoto {
   refused?: MessageKey | null;
   // Someone else changed the dish's photo.
   conflict?: boolean;
+  // The photo the dish showed when it was chosen for this file (null: none), which a
+  // Save says it replaces; not yet known while undefined.
+  replaces?: string | null | undefined;
 }
 
 // How many files are sent and checked at the same time.
@@ -32,12 +35,15 @@ export function usePhotoUploads(api: MenuApiKind, rid: string) {
   const [entries, setEntries] = useState<NewPhoto[]>([]);
   const queue = useRef<{ key: number; file: File }[]>([]);
   const running = useRef(0);
-  const dropped = useRef(new Set<number>());
+  // One for every upload that runs.
+  const sending = useRef(new Map<number, AbortController>());
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
+    const running = sending.current;
     return () => {
       alive.current = false;
+      for (const upload of running.values()) upload.abort();
     };
   }, []);
 
@@ -55,11 +61,15 @@ export function usePhotoUploads(api: MenuApiKind, rid: string) {
         const { key, file } = job;
         running.current++;
         update(key, { status: "uploading" });
+        const upload = new AbortController();
+        sending.current.set(key, upload);
         void uploadFile(client, "photo", api, rid, file, {
           checking: () => update(key, { status: "checking" }),
           slow: () => update(key, { slow: true }),
-          stopped: () => !alive.current || dropped.current.has(key),
+          stopped: () => upload.signal.aborted || !alive.current,
+          signal: upload.signal,
         }).then((result) => {
+          sending.current.delete(key);
           running.current--;
           update(
             key,
@@ -74,12 +84,14 @@ export function usePhotoUploads(api: MenuApiKind, rid: string) {
     next();
   }, [client, api, rid, update]);
 
+  // Answers the keys of the new entries.
   const add = useCallback(
     (files: File[], item: string) => {
       const added = files.map((file): NewPhoto => ({ key: ++keys, file, status: "waiting", item }));
       setEntries((all) => [...all, ...added]);
       queue.current.push(...added);
       pump();
+      return added.map((e) => e.key);
     },
     [pump],
   );
@@ -91,9 +103,9 @@ export function usePhotoUploads(api: MenuApiKind, rid: string) {
     },
     [pump, update],
   );
-  // Takes files off the page; an upload that runs is not asked about any more.
+  // Takes files off the page; an upload that runs is cut off and frees its place.
   const remove = useCallback((gone: number[]) => {
-    for (const key of gone) dropped.current.add(key);
+    for (const key of gone) sending.current.get(key)?.abort();
     queue.current = queue.current.filter((job) => !gone.includes(job.key));
     setEntries((all) => all.filter((e) => !gone.includes(e.key)));
   }, []);

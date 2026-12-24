@@ -13,7 +13,7 @@ import { LoadGate } from "./LoadGate";
 import { usePhotoUploads } from "./usePhotoUploads";
 import type { NewPhoto } from "./usePhotoUploads";
 import { NOT_A_PICTURE } from "./PhotoField";
-import { FilePicture, PhotoPicture } from "./PhotoPicture";
+import { FileThumbnail, PhotoPicture } from "./PhotoPicture";
 import { PhotoTerms } from "./PhotoTerms";
 import { EMPTY_TERMS, photoTerms } from "./photoTerms";
 import type { PhotoTermsErrors, PhotoTermsValue } from "./photoTerms";
@@ -42,6 +42,8 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
   const [busy, setBusy] = useState(false);
   // The menu that a refusal showed to be out of date, until it is read again.
   const [outdated, setOutdated] = useState<Menu | null>(null);
+  // The new row of a file picked at a dish, to be brought into sight.
+  const [newKey, setNewKey] = useState<number | null>(null);
   // Raised by a refused Save: the focus goes to the first field in question.
   const [toError, setToError] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -56,6 +58,12 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
         ?.focus();
     }
   }, [toError]);
+  useEffect(() => {
+    if (newKey === null) return;
+    const select = root.current?.querySelector<HTMLSelectElement>(`[data-key="${newKey}"] select`);
+    select?.scrollIntoView?.({ block: "center" });
+    select?.focus({ preventScroll: true });
+  }, [newKey]);
   useLeaveGuard(entries.length > 0, t("photo.page.leave"));
 
   const categories = menu?.categories.filter((c) => c.items.length > 0) ?? [];
@@ -72,6 +80,15 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
   );
   const fresh = menu !== outdated;
   const conflicts = fresh ? entries.filter((e) => e.conflict && dishOf(e)) : [];
+  // What a Save will replace is noted when a dish is chosen, and again only when a
+  // conflict shows the person the photo that is there now.
+  if (menu && fresh) {
+    for (const e of entries) {
+      if (e.replaces === undefined && dishOf(e)) {
+        uploads.update(e.key, { replaces: dishes.get(e.item)?.photo?.id ?? null });
+      }
+    }
+  }
 
   const ended = menu?.onboarding === "ended";
   const terms =
@@ -85,6 +102,7 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
       : []),
     ...(entries.some((e) => e.status === "failed") ? ["photo.error.failed_pick" as const] : []),
     ...(entries.some((e) => !dishOf(e)) ? ["photo.page.need_dish" as const] : []),
+    ...(twice.size > 0 ? ["photo.page.need_own" as const] : []),
     ...("errors" in said ? Object.values(said.errors) : []),
   ];
 
@@ -98,7 +116,8 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
       return;
     }
     setProblem(null);
-    uploads.add(files, item);
+    const [first] = uploads.add(files, item);
+    if (item) setNewKey(first ?? null);
   }
 
   async function save(current: Menu) {
@@ -114,12 +133,14 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
         ...said.body,
         photos: sent.map((e) => ({
           item_id: e.item,
-          replaces: dishes.get(e.item)?.photo?.id ?? null,
+          replaces: e.replaces ?? null,
           asset_id: e.asset as string,
         })),
       });
       if (result.ok) {
         uploads.remove(sent.map((e) => e.key));
+        // A dish chosen before the menu is read again waits for it.
+        setOutdated(current);
         setTicked(null);
         setNotice(api === "restaurant" ? "save.not_live" : "photo.saved");
         addButton.current?.focus();
@@ -133,7 +154,9 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
         return entry ? [{ key: entry.key, field: found?.[2], code }] : [];
       });
       if (result.status === 409 && result.code === "photo_changed") {
-        for (const { key } of about) uploads.update(key, { conflict: true });
+        for (const { key } of about) {
+          uploads.update(key, { conflict: true, replaces: undefined });
+        }
         setOutdated(current);
         reload();
       } else if (result.status === 409 && result.code === "photo_original_exists") {
@@ -241,45 +264,63 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
                       void save(current);
                     }}
                   >
-                    <h3>{t("photo.page.new", { count: String(entries.length) })}</h3>
-                    <ul className="photos-list">
-                      {entries.map((entry) => (
-                        <NewRow
-                          key={entry.key}
-                          api={api}
-                          rid={rid}
-                          entry={entry}
-                          value={dishOf(entry)}
-                          categories={categories}
-                          duplicate={twice.has(entry.key)}
-                          theirs={conflicts.includes(entry) ? dishes.get(entry.item) : undefined}
-                          fallback={addButton}
-                          onDish={(item) =>
-                            uploads.update(entry.key, { item, refused: null, conflict: false })
+                    <fieldset className="menu-lock" disabled={busy}>
+                      <h3>{t("photo.page.new", { count: String(entries.length) })}</h3>
+                      <ul className="photos-list">
+                        {entries.map((entry) => (
+                          <NewRow
+                            key={entry.key}
+                            api={api}
+                            rid={rid}
+                            entry={entry}
+                            value={dishOf(entry)}
+                            categories={categories}
+                            duplicate={twice.has(entry.key)}
+                            theirs={conflicts.includes(entry) ? dishes.get(entry.item) : undefined}
+                            fallback={addButton}
+                            onDish={(item) =>
+                              uploads.update(entry.key, {
+                                item,
+                                replaces: undefined,
+                                refused: null,
+                                conflict: false,
+                              })
+                            }
+                            onRetry={() => uploads.retry(entry)}
+                            onDrop={() => {
+                              if (problem === "photo.page.too_many") setProblem(null);
+                              uploads.remove([entry.key]);
+                            }}
+                          />
+                        ))}
+                      </ul>
+                      <PhotoTerms
+                        api={api}
+                        ended={ended}
+                        count={entries.length}
+                        value={terms}
+                        errors={termsErrors}
+                        onChange={(value) => {
+                          setTermsErrors({});
+                          // An original photo of the restaurant may replace an original one.
+                          if (value.source === "restaurant_original") {
+                            for (const e of entries) {
+                              if (e.refused === "photo.error.original_exists") {
+                                uploads.update(e.key, { refused: null });
+                              }
+                            }
                           }
-                          onRetry={() => uploads.retry(entry)}
-                          onDrop={() => uploads.remove([entry.key])}
-                        />
-                      ))}
-                    </ul>
-                    <PhotoTerms
-                      api={api}
-                      ended={ended}
-                      count={entries.length}
-                      value={terms}
-                      errors={termsErrors}
-                      onChange={(value) => {
-                        setTermsErrors({});
-                        setTicked({ files: entries.map((e) => e.file), value });
-                      }}
-                    />
-                    <button
-                      type="submit"
-                      className="auth-primary"
-                      disabled={busy || !fresh || missing.length > 0 || twice.size > 0}
-                    >
-                      {t("item.save")}
-                    </button>
+                          setTicked({ files: entries.map((e) => e.file), value });
+                        }}
+                      />
+                      <button
+                        type="submit"
+                        className="auth-primary"
+                        disabled={busy || !fresh || missing.length > 0}
+                      >
+                        {t("item.save")}
+                      </button>
+                    </fieldset>
                     {missing.map((key) => (
                       <p key={key} className="auth-hint">
                         {t(key)}
@@ -388,11 +429,12 @@ function NewRow({
     <li
       ref={row}
       className="photos-row"
+      data-key={entry.key}
       // A Save was refused because of this file or its dish.
       data-question={entry.conflict || status === "failed" ? true : undefined}
     >
       <div className="photos-thumb">
-        {NOT_A_PICTURE.has(entry.code ?? "") ? null : <FilePicture file={file} dish={dish} />}
+        {NOT_A_PICTURE.has(entry.code ?? "") ? null : <FileThumbnail file={file} dish={dish} />}
       </div>
       <div className="photos-about">
         <p id={`${id}-name`} className="menu-file-name">

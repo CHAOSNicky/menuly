@@ -20,6 +20,8 @@ export interface UploadHooks {
   stopped(): boolean;
   // The check takes longer than usual.
   slow?(): void;
+  // Ends the upload at once and cuts off the file that is being sent.
+  signal?: AbortSignal;
 }
 
 // The pictures a dish photo and a screenshot can be.
@@ -79,16 +81,48 @@ function paths(client: ApiClient, target: UploadTarget, api: MenuApiKind, rid: s
 }
 
 // Sends a file to private storage with the signed form of its upload. No cookie goes along.
-async function sendFile(url: string, fields: Record<string, string>, file: File): Promise<boolean> {
+async function sendFile(
+  url: string,
+  fields: Record<string, string>,
+  file: File,
+  signal: AbortSignal | undefined,
+): Promise<boolean> {
   const form = new FormData();
   for (const [name, value] of Object.entries(fields)) form.append(name, value);
   form.append("file", file);
-  const answer = await fetch(url, { method: "POST", body: form, credentials: "omit" });
+  const answer = await fetch(url, {
+    method: "POST",
+    body: form,
+    credentials: "omit",
+    ...(signal ? { signal } : {}),
+  });
   return answer.ok;
 }
 
 // Uploads one file and waits for the server's check of it. It never throws.
-export async function uploadFile(
+export function uploadFile(
+  client: ApiClient,
+  target: UploadTarget,
+  api: MenuApiKind,
+  rid: string,
+  file: File,
+  on: UploadHooks,
+): Promise<UploadResult> {
+  const run = send(client, target, api, rid, file, on);
+  const { signal } = on;
+  if (!signal) return run;
+  // A request that never answers does not hold up an upload that was ended.
+  return Promise.race([
+    run,
+    new Promise<UploadResult>((resolve) => {
+      const stop = () => resolve({ ok: false, code: "stopped" });
+      if (signal.aborted) stop();
+      else signal.addEventListener("abort", stop, { once: true });
+    }),
+  ]);
+}
+
+async function send(
   client: ApiClient,
   target: UploadTarget,
   api: MenuApiKind,
@@ -117,7 +151,8 @@ export async function uploadFile(
       return fail(code === "unsupported" ? "wrong_type" : "upload_failed");
     }
     const { asset_id: asset, url, fields } = asked.data;
-    if (!(await sendFile(url, fields, file))) return fail("upload_failed");
+    if (on.signal?.aborted) return fail("stopped");
+    if (!(await sendFile(url, fields, file, on.signal))) return fail("upload_failed");
     if (!outcome(await calls.complete(asset)).ok) return fail("upload_failed");
     on.checking();
     // The server gives every upload a result; it may wait for other files first.

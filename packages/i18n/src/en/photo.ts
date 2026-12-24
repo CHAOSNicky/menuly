@@ -65,4 +65,5 @@ export const photo = {
     "Someone else changed the photo of {dishes}. Check what is shown at your file. Save again to use yours.",
   "photo.page.removed_theirs": "Someone else removed this dish's photo.",
   "photo.page.leave": "Your new photos are not saved. Leave this page?",
+  "photo.page.need_own": "Two files have the same dish. Give each file its own dish.",
 };

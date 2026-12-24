@@ -177,6 +177,8 @@ describe("the Photos page", () => {
     expect(dishOf("b.jpg").getAttribute("aria-invalid")).toBe("true");
     expect(within(row("b.jpg")).getByText(en["photo.page.duplicate"])).toBeDefined();
     expect(save().disabled).toBe(true);
+    const form = save().closest("form") as HTMLElement;
+    expect(within(form).getByText(en["photo.page.need_own"])).toBeDefined();
     choose("b.jpg", item.coffee);
     expect(save().disabled).toBe(false);
   });
@@ -230,9 +232,11 @@ describe("the Photos page", () => {
     expect(clicked.mock.instances[0]).toBe(single());
     fireEvent.change(single(), { target: { files: [file("new.jpg")] } });
     expect(dishOf("new.jpg").value).toBe(item.dosa);
+    await waitFor(() => expect(document.activeElement).toBe(dishOf("new.jpg")));
     fireEvent.click(screen.getByRole("button", { name: "Add photo of Filter Coffee" }));
     fireEvent.change(single(), { target: { files: [file("cup.jpg")] } });
     expect(dishOf("cup.jpg").value).toBe(item.coffee);
+    await waitFor(() => expect(document.activeElement).toBe(dishOf("cup.jpg")));
   });
 
   it("saves every photo at once, shows the new pictures and empties New", async () => {
@@ -437,5 +441,202 @@ describe("the Photos page", () => {
     expect(unload()).toBe(true);
     expect(leave()).toBe(false);
     expect(ask).toHaveBeenCalledWith(en["photo.page.leave"]);
+  });
+
+  it("makes small previews one at a time and lets each bitmap go", async () => {
+    let now = 0;
+    let most = 0;
+    const close = vi.fn();
+    const bitmaps = vi.fn(async () => {
+      most = Math.max(most, ++now);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      now--;
+      return { width: 320, height: 240, close };
+    });
+    vi.stubGlobal("createImageBitmap", bitmaps);
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as never);
+    show();
+    await add("a.jpg", "b.jpg", "c.jpg");
+    await waitFor(() => expect(close).toHaveBeenCalledTimes(3));
+    expect(most).toBe(1);
+    expect(bitmaps.mock.calls[0]).toEqual([expect.any(File), { resizeWidth: 320 }]);
+    expect(drawImage).toHaveBeenCalledTimes(3);
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(within(row("a.jpg")).getByRole("img", { name: "Photo of a.jpg" })).toBeDefined();
+  });
+
+  it("shows the file itself when no small preview can be made", async () => {
+    vi.stubGlobal("createImageBitmap", async () => {
+      throw new Error("no");
+    });
+    show();
+    await add("a.jpg");
+    await waitFor(() =>
+      expect(within(row("a.jpg")).getByRole("img").getAttribute("src")).toBe("blob:local"),
+    );
+  });
+
+  it("does not overwrite a photo that another person saved after the dish was chosen", async () => {
+    let body = withPhotos({ [item.dosa]: photoOf(700) });
+    const seen = show({
+      [`GET ${base}/menu`]: () => ({ body }),
+      [`POST ${base}/photos`]: () => {
+        // Refused for the other file; the menu read after it has their new photo.
+        body = withPhotos({ [item.dosa]: photoOf(701) });
+        return problem(422, "validation", { "photos[1].asset_id": "not_ready" });
+      },
+    });
+    await add("a.jpg", "b.jpg");
+    await allReady(2);
+    choose("a.jpg", item.dosa);
+    choose("b.jpg", item.coffee);
+    tick();
+    fireEvent.click(save());
+    await screen.findByText(en["photo.error.not_ready"]);
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("region", { name: "Breakfast" }))
+          .getByRole("img", { name: "Photo of Masala Dosa" })
+          .getAttribute("src"),
+      ).toBe(`${base}/photo-versions/${id(701)}/image?w=320`),
+    );
+    fireEvent.click(within(row("b.jpg")).getByRole("button", { name: en["photo.discard"] }));
+    await waitFor(() => expect(save().disabled).toBe(false));
+    fireEvent.click(save());
+    await waitFor(() => expect(posted(seen, `${base}/photos`)).toHaveLength(2));
+    expect(posted(seen, `${base}/photos`)[1]).toMatchObject({
+      photos: [{ item_id: item.dosa, replaces: id(700) }],
+    });
+  });
+
+  it("locks the New list while a Save is on its way", async () => {
+    show({ [`POST ${base}/photos`]: problem(500, "internal") });
+    await add("a.jpg");
+    await allReady(1);
+    choose("a.jpg", item.dosa);
+    tick();
+    fireEvent.click(save());
+    expect(dishOf("a.jpg").matches(":disabled")).toBe(true);
+    expect(screen.getByRole("checkbox", { name: /we may use/ }).matches(":disabled")).toBe(true);
+    await screen.findByText(en["auth.error.generic"]);
+    expect(dishOf("a.jpg").matches(":disabled")).toBe(false);
+  });
+
+  it("drops a waiting file and a running one, and aborts what is being sent", async () => {
+    const sent: { name: string; signal: AbortSignal; done: () => void }[] = [];
+    vi.stubGlobal("fetch", (_url: string, init: { body: FormData; signal: AbortSignal }) => {
+      return new Promise<Response>((resolve) => {
+        sent.push({
+          name: (init.body.get("file") as File).name,
+          signal: init.signal,
+          done: () => resolve(new Response(null, { status: 204 })),
+        });
+      });
+    });
+    show();
+    await add("1.jpg", "2.jpg", "3.jpg", "4.jpg", "5.jpg");
+    await waitFor(() => expect(sent).toHaveLength(3));
+    const drop = (name: string) =>
+      fireEvent.click(within(row(name)).getByRole("button", { name: en["photo.discard"] }));
+    drop("4.jpg");
+    drop("1.jpg");
+    expect(sent.find((s) => s.name === "1.jpg")?.signal.aborted).toBe(true);
+    // The slot is free although the dropped request never answers.
+    await waitFor(() => expect(sent).toHaveLength(4));
+    expect(sent[3]?.name).toBe("5.jpg");
+  });
+
+  it("stops everything when the page is left with files waiting", async () => {
+    const signals: AbortSignal[] = [];
+    vi.stubGlobal("fetch", (_url: string, init: { signal: AbortSignal }) => {
+      signals.push(init.signal);
+      return new Promise<Response>(() => {});
+    });
+    const seen = show();
+    await add("1.jpg", "2.jpg", "3.jpg", "4.jpg", "5.jpg");
+    await waitFor(() => expect(signals).toHaveLength(3));
+    cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(signals.every((s) => s.aborted)).toBe(true);
+    expect(posted(seen, `${base}/photos/uploads`)).toHaveLength(3);
+  });
+
+  it("forgets that there were too many files once some are dropped", async () => {
+    show();
+    await add("a.jpg");
+    await add(...Array.from({ length: 60 }, (_, n) => `IMG_${n}.jpg`));
+    expect(screen.getByText(en["photo.page.too_many"])).toBeDefined();
+    fireEvent.click(within(row("a.jpg")).getByRole("button", { name: en["photo.discard"] }));
+    expect(screen.queryByText(en["photo.page.too_many"])).toBeNull();
+  });
+
+  it("lets the original-photo mark go when the team takes the restaurant's photos", async () => {
+    show(
+      {
+        [`POST ${adminBase}/photos`]: problem(409, "photo_original_exists", {
+          "photos[0].item_id": "photo_original_exists",
+        }),
+      },
+      { api: "admin" },
+    );
+    await add("a.jpg");
+    await allReady(1);
+    choose("a.jpg", item.dosa);
+    fireEvent.click(screen.getByRole("radio", { name: en["photo.source.ai_generated"] }));
+    for (const box of screen.getAllByRole("checkbox")) fireEvent.click(box);
+    fireEvent.click(save());
+    await screen.findByText(en["photo.error.original_exists"]);
+    fireEvent.click(screen.getByRole("radio", { name: en["photo.source.restaurant_original"] }));
+    expect(screen.queryByText(en["photo.error.original_exists"])).toBeNull();
+  });
+
+  it("after onboarding locks the team until a request is recorded, and names it", async () => {
+    const record = {
+      id: id(500),
+      asked_by: "Owner",
+      asked_via: "phone",
+      asked_at: "2026-12-20T04:30:00Z",
+      note: "Photos",
+      expires_at: "2099-01-01T00:00:00Z",
+    };
+    const seen = show(
+      {
+        [`GET ${adminBase}/change-requests/current`]: { body: { change_requests: [] } },
+        [`POST ${adminBase}/change-requests`]: { status: 201, body: record },
+        [`POST ${adminBase}/photos`]: { status: 204 },
+      },
+      { api: "admin", menuBody: withPhotos({}, "ended") },
+    );
+    await screen.findByText(en["change_request.locked"]);
+    const addButton = screen.getByRole("button", { name: en["photo.page.add"] });
+    expect(addButton.matches(":disabled")).toBe(true);
+    fireEvent.change(screen.getByLabelText(en["change_request.asked_by"]), {
+      target: { value: "Owner" },
+    });
+    fireEvent.change(screen.getByLabelText(en["change_request.when"]), {
+      target: { value: "2026-12-20T10:00" },
+    });
+    fireEvent.change(screen.getByLabelText(en["change_request.note"]), {
+      target: { value: "Photos" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: en["change_request.record"] }));
+    await waitFor(() => expect(addButton.matches(":disabled")).toBe(false));
+    await add("a.jpg");
+    await allReady(1);
+    choose("a.jpg", item.dosa);
+    fireEvent.click(screen.getByRole("radio", { name: en["photo.source.restaurant_original"] }));
+    for (const box of screen.getAllByRole("checkbox")) {
+      if (box !== screen.getByRole("checkbox", { name: en["photo.rights_one"] })) {
+        fireEvent.click(box);
+      }
+    }
+    expect(save().disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: en["photo.rights_one"] }));
+    fireEvent.click(save());
+    await screen.findByText(en["photo.saved"]);
+    const post = seen.find((r) => r.method === "POST" && r.path === `${adminBase}/photos`);
+    expect(post?.changeRequest).toBe(id(500));
+    expect(post?.body).toMatchObject({ source: "restaurant_original", confirmed: true });
   });
 });
