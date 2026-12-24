@@ -51,6 +51,14 @@ type menuDishJSON struct {
 	Visibility         string                `json:"visibility"`
 	Revision           menuVersionJSON       `json:"revision"`
 	Translations       []menuTranslationJSON `json:"translations"`
+	Photo              *menuPhotoJSON        `json:"photo"`
+}
+
+// menuPhotoJSON is a dish's photo: never its source (D-119) and no link; the
+// picture is read at …/photo-versions/{id}/image.
+type menuPhotoJSON struct {
+	ID       uuid.UUID  `json:"id"`
+	TargetID *uuid.UUID `json:"target_id"`
 }
 
 type menuCategoryJSON struct {
@@ -102,6 +110,9 @@ func menuJSON(m MenuForApproval, internal bool) onboardingJSON {
 				UnavailableDisplay: d.UnavailableDisplay, Visibility: d.Visibility, Translations: menuTranslationsJSON(d.Translations),
 				Revision: menuVersionJSON{d.Revision, d.TargetID, hex.EncodeToString(d.SHA256[:]), ToItemContentJSON(d.Content),
 					DietaryState(d.Content, d.Confirmation)}}
+			if d.Photo != nil {
+				cat.Dishes[j].Photo = &menuPhotoJSON{d.Photo.ID, d.Photo.TargetID}
+			}
 		}
 		out.Categories[i] = cat
 	}
@@ -228,6 +239,7 @@ func (h *Handlers) ApproveOnboarding(w http.ResponseWriter, r *http.Request) {
 			RevisionID *uuid.UUID `json:"revision_id"`
 			SHA256     *string    `json:"content_sha256"`
 		} `json:"dietary"`
+		PhotosConfirmed bool `json:"photos_confirmed"`
 	}
 	if err := httpx.DecodeJSONLimit(w, r, &in, maxOnboardingBody); err != nil || in.MenuSHA256 == nil || in.Dietary == nil {
 		httpx.BadRequest(w, r)
@@ -252,7 +264,7 @@ func (h *Handlers) ApproveOnboarding(w http.ResponseWriter, r *http.Request) {
 		dietary[i] = Seen{Revision: *d.RevisionID, SHA256: sha}
 	}
 	if h.run(w, r, q, 0, func(ctx context.Context, tx pgx.Tx) error {
-		return ApproveOnboarding(ctx, tx, q.rid, q.target, q.p.UserID, menu, dietary, h.now())
+		return ApproveOnboarding(ctx, tx, q.rid, q.target, q.p.UserID, menu, dietary, in.PhotosConfirmed, h.now())
 	}) {
 		noContent(w)
 	}

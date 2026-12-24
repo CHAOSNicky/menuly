@@ -3,10 +3,10 @@
 ## Now
 
 - **Done:** the founder's five questions are answered and recorded (D-182 to D-184); this plan is written, checked by the spec review and approved by the founder on 2026-12-25, with the two texts of design notes 6 and 14.
-- **In progress:** Build round A is built: Task 1 (small pictures of a dish photo), Task 2 (upload paths for dish photos and screenshots) and Task 3 (screenshot of a change request). Of round B, Task 4 (photo versions) and Task 5 (saving and reading photos) are built.
+- **In progress:** Build round A is built: Task 1 (small pictures of a dish photo), Task 2 (upload paths for dish photos and screenshots) and Task 3 (screenshot of a change request). Round B is built too: Task 4 (photo versions), Task 5 (saving and reading photos) and Task 6 (photos in the onboarding approval).
 - **Questions for the founder:** none.
 - **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email; on the restaurant routes of the admin dashboard a Photographer gets 404, not 403 (the access model hides restaurants from that role, doc 04 §6.1, D-41a).
-- **Next action:** Build round B, Task 6 (photos in the onboarding approval).
+- **Next action:** Build round C, Task 7 (photo on the dish page, screenshot in the request).
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development. Every build task goes to an implementer subagent on Sonnet 5.6 at the effort of its **Model** line, never Haiku. Steps use checkbox (`- [ ]`) syntax.
 
@@ -206,8 +206,8 @@ Migration 00028: `photo_versions (id, restaurant_id, item_id, version_no, source
 **Files:** `internal/content/{onboarding,onboarding_handlers}.go`, `queries.sql`, `internal/audit/events.go`, `openapi.yaml`; docs 04 §5.3, 09 §4.6.
 **Interfaces — Consumes:** `ShownPhotos`. **Produces:** `MenuDish.Photo *MenuPhoto` (`ID`, `SHA256`, `TargetID *uuid.UUID`), JSON `photo: { id, target_id }`; `ApproveOnboarding(ctx, tx, rid, id, by uuid.UUID, menu [32]byte, dietary []Seen, photos bool, now time.Time) error`, JSON `photos_confirmed`; the reads of request targets (`lockDecision`, `CurrentOnboarding`) handle `photo_version` by name, no longer as a translation; the event of a sent-back version accepts `photo_version`; the events `onboarding.sent`, `onboarding.approved` and `onboarding.changes_requested` at version 2 with `photo_count`.
 
-- [ ] Tests first: `TestSendIncludesWaitingPhotos` (one target per waiting photo, none for an approved one); `TestApprovalHashCoversPhotos` (a changed or removed photo gives another hash, and an approval with the old one answers `content_changed`); `TestApprovalNeedsThePhotoTick` (422 `photos_confirmed` `required`, nothing approved; not needed when no photo waits); `TestApprovalApprovesPhotos` (approved, `onboarding_approval`, by whom and when, approval row with its target); `TestPhotoSentBack` (comment on a photo alone; state `changes_requested`; its uploader is told; the menu cannot be sent again before the photo is replaced or removed); `TestOwnersPhotoWhileMenuWaits` (the waiting one is `superseded`, its target `replaced`, the request's counts right); `TestCancelKeepsPhotosWaiting`.
-- [ ] Build; quick checks; the existing onboarding tests pass, changed only where a new argument needs it.
+- [x] Tests first: `TestSendIncludesWaitingPhotos` (one target per waiting photo, none for an approved one); `TestApprovalHashCoversPhotos` (a changed or removed photo gives another hash, and an approval with the old one answers `content_changed`); `TestApprovalNeedsThePhotoTick` (422 `photos_confirmed` `required`, nothing approved; not needed when no photo waits); `TestApprovalApprovesPhotos` (approved, `onboarding_approval`, by whom and when, approval row with its target); `TestPhotoSentBack` (comment on a photo alone; state `changes_requested`; its uploader is told; the menu cannot be sent again before the photo is replaced or removed); `TestOwnersPhotoWhileMenuWaits` (the waiting one is `superseded`, its target `replaced`, the request's counts right); `TestCancelKeepsPhotosWaiting`.
+- [x] Build; quick checks; the existing onboarding tests pass, changed only where a new argument needs it.
 
 ### Task 7: Photo on the dish page, screenshot in the request
 
@@ -302,3 +302,9 @@ Dosas
 - Choices within the design: `POST …/photos` takes no removal (422 `photos[i].asset_id` `required`); in a dish's Save `asset_id` null removes and an absent `asset_id` is 400, so that a photo is never removed by omission. With a photo and unchanged content the team's Save leaves a version that waits or was sent back as it is, with its comment; a restaurant's Save approves it, as a Save without a photo does. The photo's field errors are `photo.<field>`, `photo.item_id` for an AI image over an original. The picture of a replaced or removed version of the restaurant stays readable to those who may open pictures.
 - The menu read makes one more query (8 for the 300-dish menu, counted in `TestMenuReadQueryCount`).
 - `make go-lint`, `make sqlc-check`, `pnpm check`: passed. `make check`, `make go-vuln` (no dependency change) and the journeys: not run (end of the build).
+
+### Task 6
+
+- Tests first, in `onboarding_photo_test.go`: nine of them failed (no photo targets, no `photo` field, `photos_confirmed` refused as an unknown field, an unknown target type read as a translation). `TestApprovalWithoutWaitingPhotoNeedsNoTick` and `TestPhotoOfAnUnshownDishIsLeftOut` passed at once; the second fails when the photos of unshown dishes are noted too. With the change: `go test -race -tags nodynamic ./...` in `services/api`, with database and object storage, passed.
+- Choices within the design: approving waiting photos needs `photos.approve` and `photos.rights.confirm` beside `content.approve` (403), which the Owner and a Manager hold; the menu hash covers the shown file of each photo and is unchanged for a menu without photos; a send with a commented photo on a dish the menu shows is 409 `changes_open`, as for a commented dish.
+- `make go-lint`, `make sqlc-check`, `make secrets-scan`, `pnpm check`: passed. `make check`, `make go-vuln` (no dependency change) and the journeys: not run (end of the build). The approval screen sends no `photos_confirmed` until Task 9: until then a menu with waiting photos cannot be approved in the dashboard.

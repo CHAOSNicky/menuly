@@ -660,7 +660,7 @@ var definitions = []Definition{
 }`,
 	},
 	{
-		// doc 09 §4.6: an approval of an item revision or a translation (D-11, D-12, D-101,
+		// doc 09 §4.6: an approval of an item revision, a photo or a translation (D-11, D-12, D-101,
 		// D-108 to D-110). The evidence note is never recorded here; the
 		// approvals row holds it. review_request_id and seconds_since_sent are
 		// null outside a review request; evidence_method and agreed_by_user_id
@@ -709,7 +709,7 @@ var definitions = []Definition{
 }`,
 	},
 	{
-		// doc 09 §4.6: changes were requested on an item revision or a translation. Outside a
+		// doc 09 §4.6: changes were requested on an item revision, a photo or a translation. Outside a
 		// review request review_request_id and seconds_since_sent are null. A
 		// decision on the restaurant's behalf (on_behalf) names how the
 		// restaurant asked (evidence_method) and who (agreed_by_user_id); the
@@ -721,7 +721,7 @@ var definitions = []Definition{
   "required": ["review_request_id", "target_type", "target_id", "seconds_since_sent", "on_behalf", "evidence_method", "agreed_by_user_id"],
   "properties": {
     "review_request_id": {"type": ["string", "null"], "format": "uuid"},
-    "target_type": {"enum": ["item_revision", "item_translation", "text_translation"]},
+    "target_type": {"enum": ["item_revision", "photo_version", "item_translation", "text_translation"]},
     "target_id": {"type": "string", "format": "uuid"},
     "seconds_since_sent": {"type": ["integer", "null"], "minimum": 0},
     "on_behalf": {"type": "boolean"},
@@ -733,46 +733,49 @@ var definitions = []Definition{
 	{
 		// doc 09 §4.6: the team sent the whole menu for the restaurant's approval
 		// (D-143); counts only.
-		Name: "onboarding.sent", Class: ClassAudit, Version: 1,
+		Name: "onboarding.sent", Class: ClassAudit, Version: 2,
 		Schema: `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["revision_count", "translation_count", "unchecked_translation_count"],
+  "required": ["revision_count", "translation_count", "unchecked_translation_count", "photo_count"],
   "properties": {
     "revision_count": {"type": "integer", "minimum": 0},
     "translation_count": {"type": "integer", "minimum": 0},
-    "unchecked_translation_count": {"type": "integer", "minimum": 0}
+    "unchecked_translation_count": {"type": "integer", "minimum": 0},
+    "photo_count": {"type": "integer", "minimum": 0}
   }
 }`,
 	},
 	{
 		// doc 09 §4.6: an Owner or a Manager approved the whole menu, which ends
 		// onboarding.
-		Name: "onboarding.approved", Class: ClassAudit, Version: 1,
+		Name: "onboarding.approved", Class: ClassAudit, Version: 2,
 		Schema: `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["revision_count", "translation_count", "dietary_confirmed_count", "seconds_since_sent"],
+  "required": ["revision_count", "translation_count", "dietary_confirmed_count", "seconds_since_sent", "photo_count"],
   "properties": {
     "revision_count": {"type": "integer", "minimum": 0},
     "translation_count": {"type": "integer", "minimum": 0},
     "dietary_confirmed_count": {"type": "integer", "minimum": 0},
-    "seconds_since_sent": {"type": "integer", "minimum": 0}
+    "seconds_since_sent": {"type": "integer", "minimum": 0},
+    "photo_count": {"type": "integer", "minimum": 0}
   }
 }`,
 	},
 	{
 		// doc 09 §4.6: an Owner or a Manager sent the menu back; never the
 		// comments.
-		Name: "onboarding.changes_requested", Class: ClassAudit, Version: 1,
+		Name: "onboarding.changes_requested", Class: ClassAudit, Version: 2,
 		Schema: `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["revision_count", "translation_count", "seconds_since_sent"],
+  "required": ["revision_count", "translation_count", "seconds_since_sent", "photo_count"],
   "properties": {
     "revision_count": {"type": "integer", "minimum": 0},
     "translation_count": {"type": "integer", "minimum": 0},
-    "seconds_since_sent": {"type": "integer", "minimum": 0}
+    "seconds_since_sent": {"type": "integer", "minimum": 0},
+    "photo_count": {"type": "integer", "minimum": 0}
   }
 }`,
 	},

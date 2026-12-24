@@ -170,6 +170,7 @@ Same states and rules as 5.1, without the dietary confirmation.
 
 ### 5.3 Onboarding approval and changes on request
 - **Onboarding approval (D-143):** `draft → sent → approved | changes_requested → sent` for the whole menu. The approval by an Owner or Manager is the first publication, in one step; until Publishing is built it ends onboarding and makes the versions approved. No other approval is asked from the restaurant. A sent request of single versions or translations stays open and can still be decided.
+- **Photos in the onboarding approval:** each waiting photo of a dish the menu shows is sent with it and approved with it, after one tick on the photos, by a person who may approve photos and confirm their rights (D-183). An Owner or Manager can send a photo back with a comment; the menu cannot be sent again until that photo is replaced or removed. A cancelled approval leaves its photos waiting.
 - **Change request (D-144):** recorded once and never edited: who asked, how, when, and a screenshot or call note. One request can cover several changes **[C]**. The changes made under it are told to the Owner after the save.
 - **Hide and pause** by the team need no change request (D-144) and are told to the Owner **[C]**.
 

@@ -65,6 +65,7 @@ var (
 	errNotOwnEdit        = apperr.New(apperr.Conflict, "not_own_edit", "Only the Platform Owner's own edit, with no other editor, is approved this way.")
 	errInOpenReview      = apperr.New(apperr.Conflict, "in_open_review", "The revision is part of a review request that was sent; reload and try again.")
 	errDietaryCapability = apperr.New(apperr.Forbidden, "forbidden_capability", "You may not set Jain-friendly or Vegan.")
+	errPhotoCapability   = apperr.New(apperr.Forbidden, "forbidden_capability", "You may not approve photos.")
 )
 
 // Approver is the user who acts: the approver in the app, the internal user on
@@ -650,13 +651,11 @@ func Approve(ctx context.Context, tx pgx.Tx, rid uuid.UUID, in ApproveInput, now
 	default:
 		p.ReviewTargetID = uuid.NullUUID{UUID: target, Valid: true}
 	}
-	var method, agreedBy any
 	if evidence != nil {
 		p.EvidenceMethod = pgtype.Text{String: evidence.Method, Valid: true}
 		p.EvidenceAgreedByUserID = uuid.NullUUID{UUID: evidence.AgreedBy, Valid: true}
 		p.EvidenceAgreedAt = pgtype.Timestamptz{Time: evidence.AgreedAt, Valid: true}
 		p.EvidenceNote = pgtype.Text{String: evidence.Note, Valid: true}
-		method, agreedBy = evidence.Method, evidence.AgreedBy.String()
 	}
 	if err := q.InsertApproval(ctx, p); err != nil {
 		return uuid.Nil, fmt.Errorf("insert approval: %w", err)
@@ -665,20 +664,9 @@ func Approve(ctx context.Context, tx pgx.Tx, rid uuid.UUID, in ApproveInput, now
 	if err != nil {
 		return uuid.Nil, err
 	}
-	requestID, seconds := sent.payload(now)
-	var recorder, changeRequest any
-	if in.RecordedBy != nil {
-		recorder = in.RecordedBy.String()
-	}
-	if in.ChangeRequest != nil {
-		changeRequest = in.ChangeRequest.String()
-	}
-	event, err := audit.Record(ctx, tx, audit.Event{Name: "approval.recorded", RestaurantID: rid, TargetType: "revision", TargetID: rev.ID, Payload: map[string]any{
-		"approval_id": id.String(), "target_type": "item_revision", "target_id": rev.ID.String(), "target_content_sha256": fmt.Sprintf("%x", rev.SHA256),
-		"approver_user_id": in.Approver.UserID.String(), "approver_capacity": in.Capacity, "channel": in.Channel,
-		"approved_at": approvedAt.UTC().Format(time.RFC3339), "recorded_by_user_id": recorder, "evidence_asset_id": nil,
-		"evidence_method": method, "agreed_by_user_id": agreedBy, "review_request_id": requestID, "seconds_since_sent": seconds,
-		"change_request_id": changeRequest}})
+	event, err := recordApproval(ctx, tx, rid, approvalRecord{subject: "revision", targetType: "item_revision", id: id, target: rev.ID,
+		sha256: rev.SHA256, approver: in.Approver.UserID, capacity: in.Capacity, channel: in.Channel, approvedAt: approvedAt,
+		recordedBy: in.RecordedBy, changeRequest: in.ChangeRequest, evidence: evidence, sent: sent}, now)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -686,6 +674,43 @@ func Approve(ctx context.Context, tx pgx.Tx, rid uuid.UUID, in ApproveInput, now
 		*in.Event = event
 	}
 	return id, nil
+}
+
+// approvalRecord is what approval.recorded says of an approval of a revision or
+// a photo version.
+type approvalRecord struct {
+	subject, targetType string // the event's target and the approval's: revision, item_revision; photo_version twice
+	id, target          uuid.UUID
+	sha256              [32]byte
+	approver            uuid.UUID
+	capacity, channel   string
+	approvedAt          time.Time
+	recordedBy          *uuid.UUID
+	changeRequest       *uuid.UUID
+	evidence            *Evidence
+	sent                *sentRequest // the review request whose target it decided
+}
+
+// recordApproval records approval.recorded and returns the event's ID.
+func recordApproval(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a approvalRecord, now time.Time) (uuid.UUID, error) {
+	var recorder, changeRequest, method, agreedBy any
+	if a.recordedBy != nil {
+		recorder = a.recordedBy.String()
+	}
+	if a.changeRequest != nil {
+		changeRequest = a.changeRequest.String()
+	}
+	if a.evidence != nil {
+		method, agreedBy = a.evidence.Method, a.evidence.AgreedBy.String()
+	}
+	requestID, seconds := a.sent.payload(now)
+	return audit.Record(ctx, tx, audit.Event{Name: "approval.recorded", RestaurantID: rid, TargetType: a.subject, TargetID: a.target,
+		Payload: map[string]any{
+			"approval_id": a.id.String(), "target_type": a.targetType, "target_id": a.target.String(),
+			"target_content_sha256": fmt.Sprintf("%x", a.sha256), "approver_user_id": a.approver.String(), "approver_capacity": a.capacity,
+			"channel": a.channel, "approved_at": a.approvedAt.UTC().Format(time.RFC3339), "recorded_by_user_id": recorder,
+			"evidence_asset_id": nil, "evidence_method": method, "agreed_by_user_id": agreedBy, "review_request_id": requestID,
+			"seconds_since_sent": seconds, "change_request_id": changeRequest}})
 }
 
 // checkPairing refuses a capacity and channel that the approvals table would

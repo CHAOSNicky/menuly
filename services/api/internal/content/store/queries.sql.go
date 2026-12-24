@@ -233,6 +233,34 @@ func (q *Queries) ApprovalPrices(ctx context.Context, restaurantID uuid.UUID) ([
 	return items, nil
 }
 
+const approveWaitingPhoto = `-- name: ApproveWaitingPhoto :execrows
+UPDATE photo_versions SET state = 'approved', confirmed_by = $1, confirmed_at = $2, confirmed_via = $3
+WHERE restaurant_id = $4 AND id = $5 AND state = 'waiting'
+`
+
+type ApproveWaitingPhotoParams struct {
+	ConfirmedBy  uuid.NullUUID
+	Now          pgtype.Timestamptz
+	ConfirmedVia pgtype.Text
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+// The confirmation of a waiting version that the onboarding approval approves.
+func (q *Queries) ApproveWaitingPhoto(ctx context.Context, arg ApproveWaitingPhotoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, approveWaitingPhoto,
+		arg.ConfirmedBy,
+		arg.Now,
+		arg.ConfirmedVia,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const approvedRevisionsOf = `-- name: ApprovedRevisionsOf :many
 SELECT r.id, r.item_id, r.revision_no, r.name_en, r.description_en, r.ingredients_en, r.dietary_class,
        r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to, r.content_sha256,
@@ -784,9 +812,9 @@ func (q *Queries) InsertOnboardingReview(ctx context.Context, arg InsertOnboardi
 
 const insertPhotoApproval = `-- name: InsertPhotoApproval :exec
 INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at,
-  channel, recorded_at, change_request_id)
+  channel, recorded_at, review_target_id, change_request_id)
 VALUES ($1, $2, 'photo_version', $3, $4, $5, $6, $7,
-  $8, $7, $9)
+  $8, $7, $9, $10)
 `
 
 type InsertPhotoApprovalParams struct {
@@ -798,6 +826,7 @@ type InsertPhotoApprovalParams struct {
 	ApproverCapacity    string
 	Now                 pgtype.Timestamptz
 	Channel             string
+	ReviewTargetID      uuid.NullUUID
 	ChangeRequestID     uuid.NullUUID
 }
 
@@ -811,7 +840,32 @@ func (q *Queries) InsertPhotoApproval(ctx context.Context, arg InsertPhotoApprov
 		arg.ApproverCapacity,
 		arg.Now,
 		arg.Channel,
+		arg.ReviewTargetID,
 		arg.ChangeRequestID,
+	)
+	return err
+}
+
+const insertPhotoTarget = `-- name: InsertPhotoTarget :exec
+INSERT INTO review_targets (id, restaurant_id, review_request_id, target_type, target_id, target_content_sha256)
+VALUES ($1, $2, $3, 'photo_version', $4, $5)
+`
+
+type InsertPhotoTargetParams struct {
+	ID                  uuid.UUID
+	RestaurantID        uuid.UUID
+	ReviewRequestID     uuid.UUID
+	TargetID            uuid.UUID
+	TargetContentSha256 []byte
+}
+
+func (q *Queries) InsertPhotoTarget(ctx context.Context, arg InsertPhotoTargetParams) error {
+	_, err := q.db.Exec(ctx, insertPhotoTarget,
+		arg.ID,
+		arg.RestaurantID,
+		arg.ReviewRequestID,
+		arg.TargetID,
+		arg.TargetContentSha256,
 	)
 	return err
 }
@@ -2691,6 +2745,26 @@ func (q *Queries) SaveDraft(ctx context.Context, arg SaveDraftParams) (int64, er
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const sendBackPhoto = `-- name: SendBackPhoto :one
+UPDATE photo_versions SET state = 'changes_requested', review_comment = $1
+WHERE restaurant_id = $2 AND id = $3 AND state = 'waiting'
+RETURNING created_by
+`
+
+type SendBackPhotoParams struct {
+	Comment      pgtype.Text
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+// Returns who uploaded the version, to tell them.
+func (q *Queries) SendBackPhoto(ctx context.Context, arg SendBackPhotoParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, sendBackPhoto, arg.Comment, arg.RestaurantID, arg.ID)
+	var created_by uuid.UUID
+	err := row.Scan(&created_by)
+	return created_by, err
 }
 
 const sendReviewRow = `-- name: SendReviewRow :one

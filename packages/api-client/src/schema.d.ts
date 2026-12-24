@@ -3292,8 +3292,9 @@ export interface paths {
         /**
          * Read the menu that waits for approval
          * @description The menu that waits for the restaurant's approval: categories in order, every dish with its prices, the version the
-         *     approval covers and its translations, the custom price labels, and `menu_sha256`, which an approval names. A version or
-         *     translation with a `target_id` waits for this approval; one without is approved already. 404 when no approval waits.
+         *     approval covers, its translations and its photo, the custom price labels, and `menu_sha256`, which an approval names. A
+         *     version, translation or photo with a `target_id` waits for this approval; one without is approved already. 404 when no
+         *     approval waits.
          *     The first read sets `first_viewed_at`.
          *     Needs `content.approve`.
          */
@@ -3378,10 +3379,11 @@ export interface paths {
         put?: never;
         /**
          * Send the whole menu for approval
-         * @description Closes the requests still open, takes the open version of every dish and every checked translation in a picked
-         *     language, and emails the Owner and every active Manager. `assigned_to` absent or `null` is the restaurant's assignee.
+         * @description Closes the requests still open, takes the open version of every dish, every checked translation in a picked language
+         *     and every waiting photo, and emails the Owner and every active Manager. `assigned_to` absent or `null` is the
+         *     restaurant's assignee.
          *     While it waits the team cannot change the menu (409 `onboarding_approval_open` elsewhere).
-         *     409 `changes_open` when a dish still has a comment, `onboarding_ended`, `menu_empty`.
+         *     409 `changes_open` when a dish or its photo still has a comment, `onboarding_ended`, `menu_empty`.
          *     Needs `review.request.send`.
          */
         post: operations["postAdminOnboardingApproval"];
@@ -3404,8 +3406,9 @@ export interface paths {
         /**
          * Read the menu that waits for approval
          * @description The menu that waits for the restaurant's approval: categories in order, every dish with its prices, the version the
-         *     approval covers and its translations, the custom price labels, and `menu_sha256`, which an approval names. A version or
-         *     translation with a `target_id` waits for this approval; one without is approved already. 404 when no approval waits.
+         *     approval covers, its translations and its photo, the custom price labels, and `menu_sha256`, which an approval names. A
+         *     version, translation or photo with a `target_id` waits for this approval; one without is approved already. 404 when no
+         *     approval waits.
          *     Needs `restaurants.access_all`.
          */
         get: operations["getAdminOnboardingApproval"];
@@ -4513,6 +4516,16 @@ export interface components {
                 dietary_state: components["schemas"]["DietaryState"];
             };
             translations: components["schemas"]["OnboardingTranslations"];
+            /** @description The dish's photo, `null` without one; the picture is read at `…/photo-versions/{id}/image`. */
+            photo: {
+                /** Format: uuid */
+                id: string;
+                /**
+                 * Format: uuid
+                 * @description What a comment names; `null` for a photo that is approved already.
+                 */
+                target_id: string | null;
+            } | null;
         };
         OnboardingLabel: {
             label: string;
@@ -4521,6 +4534,8 @@ export interface components {
         OnboardingApproveRequest: {
             menu_sha256: string;
             dietary: components["schemas"]["SeenVersion"][];
+            /** @description The tick on the photos, needed when a photo of the menu waits. */
+            photos_confirmed?: boolean;
         };
         OnboardingChangesRequest: {
             comments: {

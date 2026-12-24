@@ -83,6 +83,15 @@ type MenuDish struct {
 	Confirmation                        *Confirmation
 	TargetID                            *uuid.UUID
 	Translations                        []MenuTranslation
+	Photo                               *MenuPhoto // nil: the dish shows none
+}
+
+// MenuPhoto is the photo of a dish as the approval shows it: the one waiting in
+// the request (TargetID set), else the approved one.
+type MenuPhoto struct {
+	ID       uuid.UUID
+	SHA256   [32]byte
+	TargetID *uuid.UUID
 }
 
 // MenuCategory is a category with its dishes, in menu order.
@@ -119,20 +128,52 @@ type menuRead struct {
 	menu      MenuForApproval
 	revisions []MenuDish // send: the dishes whose version is open
 	sending   []translation.Entry
+	photos    []MenuPhoto // send: the waiting photos of the dishes shown
+	commented bool        // send: a dish shown has a photo that was sent back
 	unchecked int
 	approved  map[uuid.UUID]Approved
 }
 
-// menuTargets are the pending targets of a request: target ID by the revision
-// or translation it names. It is nil while the menu is being sent.
+// menuTargets are the pending targets of a request: target ID by the revision,
+// translation or photo version it names. It is nil while the menu is being sent.
 type menuTargets struct {
-	revisions, translations map[uuid.UUID]uuid.UUID
+	revisions, translations, photos map[uuid.UUID]uuid.UUID
+}
+
+// readTargets reads the pending targets of the approval id, by what each names
+// and as rows. A type this release does not know is an error: it is never taken
+// for another one.
+func readTargets(ctx context.Context, q *store.Queries, rid, id uuid.UUID) (*menuTargets, []store.RequestTargetsRow, error) {
+	all, err := q.RequestTargets(ctx, store.RequestTargetsParams{RestaurantID: rid, ReviewRequestID: id})
+	if err != nil {
+		return nil, nil, fmt.Errorf("read review targets: %w", err)
+	}
+	out := &menuTargets{revisions: map[uuid.UUID]uuid.UUID{}, translations: map[uuid.UUID]uuid.UUID{}, photos: map[uuid.UUID]uuid.UUID{}}
+	var pending []store.RequestTargetsRow
+	for _, t := range all {
+		var named map[uuid.UUID]uuid.UUID
+		switch t.TargetType {
+		case "item_revision":
+			named = out.revisions
+		case "item_translation", "text_translation":
+			named = out.translations
+		case "photo_version":
+			named = out.photos
+		default:
+			return nil, nil, fmt.Errorf("content: approval %s has a target of type %q", id, t.TargetType)
+		}
+		if t.Decision == "pending" {
+			named[t.TargetID] = t.ID
+			pending = append(pending, t)
+		}
+	}
+	return out, pending, nil
 }
 
 // readMenu reads the menu in a fixed number of queries. With targets nil it
 // reads what a send would cover: each dish's open version, else its approved
-// one, and the checked translations of them. Otherwise it reads what the
-// request with those targets covers.
+// one, the checked translations of them and the dish's photo. Otherwise it
+// reads what the request with those targets covers.
 func readMenu(ctx context.Context, tx pgx.Tx, rid uuid.UUID, rest store.OnboardingRestaurantRow, targets *menuTargets) (menuRead, error) {
 	q := store.New(tx)
 	out := menuRead{menu: MenuForApproval{TaxDisplay: rest.TaxDisplay, UnavailableDefault: rest.UnavailableDefault,
@@ -158,6 +199,10 @@ func readMenu(ctx context.Context, tx pgx.Tx, rid uuid.UUID, rest store.Onboardi
 		return out, err
 	}
 	rows, err := translation.Entries(ctx, tx, rid)
+	if err != nil {
+		return out, err
+	}
+	photos, err := ShownPhotos(ctx, tx, rid)
 	if err != nil {
 		return out, err
 	}
@@ -201,6 +246,9 @@ func readMenu(ctx context.Context, tx pgx.Tx, rid uuid.UUID, rest store.Onboardi
 		}
 		d.Translations = translationsOf(translation.Subject{Type: translation.SubjectItem, ID: i.ID}, translation.Text{Name: d.Content.NameEN,
 			Description: d.Content.DescriptionEN, Ingredients: d.Content.IngredientsEN, Portion: d.Content.PortionEN})
+		if p, ok := photos[i.ID]; ok {
+			d.Photo = out.photo(p, targets)
+		}
 		if hasOpen {
 			out.revisions = append(out.revisions, d)
 		}
@@ -216,6 +264,26 @@ func readMenu(ctx context.Context, tx pgx.Tx, rid uuid.UUID, rest store.Onboardi
 			Translations: translationsOf(translation.Subject{Type: translation.SubjectLabel, Label: l}, translation.Text{Name: l})})
 	}
 	return out, nil
+}
+
+// photo is what the approval shows of a dish's photo p, and notes what a send
+// takes. A photo that waits outside the request is not part of it.
+func (m *menuRead) photo(p Photo, targets *menuTargets) *MenuPhoto {
+	view := &MenuPhoto{ID: p.ID, SHA256: p.SHA256}
+	switch {
+	case p.State == PhotoApproved:
+	case targets != nil:
+		t, ok := targets.photos[p.ID]
+		if !ok {
+			return nil
+		}
+		view.TargetID = &t
+	case p.State == PhotoWaiting:
+		m.photos = append(m.photos, *view)
+	default:
+		m.commented = true
+	}
+	return view
 }
 
 // translations picks what the approval shows of one subject's rows, one per
@@ -271,6 +339,7 @@ type hashedDish struct {
 	Prices       []hashedPrice       `json:"prices"`
 	Version      string              `json:"version"`
 	Translations []hashedTranslation `json:"translations"`
+	Photo        string              `json:"photo,omitempty"` // the hash of the shown file
 }
 
 type hashedPrice struct {
@@ -304,7 +373,7 @@ func hashedTranslations(list []MenuTranslation) []hashedTranslation {
 // MenuHash is the hash of the menu a person looked at: names and visibility of
 // the categories, the dishes in order with prices, visibility, availability and
 // content, the restaurant's sold-out default and tax display, the picked
-// languages and the translations. An approval names it, so it is never given to
+// languages, the translations and the photos. An approval names it, so it is never given to
 // a menu the person did not see.
 func MenuHash(m MenuForApproval) [32]byte {
 	cats := make([]hashedCategory, len(m.Categories))
@@ -317,6 +386,9 @@ func MenuHash(m MenuForApproval) [32]byte {
 			}
 			dishes[j] = hashedDish{ID: d.ID, Visibility: d.Visibility, Availability: d.Availability, SoldOut: d.UnavailableDisplay,
 				PriceMode: d.PriceMode, Prices: prices, Version: hex.EncodeToString(d.SHA256[:]), Translations: hashedTranslations(d.Translations)}
+			if d.Photo != nil {
+				dishes[j].Photo = hex.EncodeToString(d.Photo.SHA256[:])
+			}
 		}
 		cats[i] = hashedCategory{c.ID, c.Name, c.Visibility, hashedTranslations(c.Translations), dishes}
 	}
@@ -361,8 +433,8 @@ func lockOnboarding(ctx context.Context, q *store.Queries, rid uuid.UUID) (store
 }
 
 // SendOnboarding sends the whole menu to the restaurant: it closes the requests
-// still open, takes the open version of every dish and every checked
-// translation in a picked language, and creates the sent request. assignee nil
+// still open, takes the open version of every dish, every checked translation in
+// a picked language and every waiting photo, and creates the sent request. assignee nil
 // is the restaurant's assignee.
 func SendOnboarding(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, assignee *uuid.UUID, now time.Time) (SentMenu, error) {
 	none := SentMenu{}
@@ -419,6 +491,9 @@ func SendOnboarding(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, assignee 
 	if err != nil {
 		return none, err
 	}
+	if read.commented {
+		return none, errChangesOpen
+	}
 	if !slices.ContainsFunc(read.menu.Categories, func(c MenuCategory) bool { return len(c.Dishes) > 0 }) {
 		return none, errMenuEmpty
 	}
@@ -445,7 +520,7 @@ func SendOnboarding(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, assignee 
 	}
 
 	id := ids.New()
-	count := len(read.revisions) + len(sent)
+	count := len(read.revisions) + len(sent) + len(read.photos)
 	if err := q.InsertOnboardingReview(ctx, store.InsertOnboardingReviewParams{ID: id, RestaurantID: rid, Title: onboardingTitle, CreatedBy: by,
 		AssignedTo: nullID(assignee), TargetCount: int32(count)}); err != nil { //nolint:gosec // bounded by the menu
 		return none, fmt.Errorf("insert onboarding approval: %w", err)
@@ -463,11 +538,17 @@ func SendOnboarding(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, assignee 
 			return none, fmt.Errorf("insert review target: %w", err)
 		}
 	}
+	for _, p := range read.photos {
+		if err := q.InsertPhotoTarget(ctx, store.InsertPhotoTargetParams{ID: ids.New(), RestaurantID: rid, ReviewRequestID: id,
+			TargetID: p.ID, TargetContentSha256: p.SHA256[:]}); err != nil {
+			return none, fmt.Errorf("insert review target: %w", err)
+		}
+	}
 	if _, err := q.SendReviewRow(ctx, store.SendReviewRowParams{RestaurantID: rid, ID: id, Now: ts(now)}); err != nil {
 		return none, fmt.Errorf("send onboarding approval: %w", err)
 	}
 	if err := recordRequestEvent(ctx, tx, rid, id, "onboarding.sent", map[string]any{"revision_count": len(read.revisions),
-		"translation_count": len(sent), "unchecked_translation_count": read.unchecked}); err != nil {
+		"translation_count": len(sent), "unchecked_translation_count": read.unchecked, "photo_count": len(read.photos)}); err != nil {
 		return none, err
 	}
 	out := SentMenu{Unchecked: read.unchecked}
@@ -502,13 +583,15 @@ type onboardingDecision struct {
 	req          store.ReviewRequest
 	revisions    map[uuid.UUID]store.RequestTargetsRow // by target ID
 	translations map[uuid.UUID]store.TranslationTargetsRow
+	photos       map[uuid.UUID]store.RequestTargetsRow // by target ID
 	read         menuRead
 }
 
 // lockDecision locks everything a decision on the onboarding approval id
 // touches, in the lock order, and reads it.
 func lockDecision(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID) (onboardingDecision, error) {
-	d := onboardingDecision{revisions: map[uuid.UUID]store.RequestTargetsRow{}, translations: map[uuid.UUID]store.TranslationTargetsRow{}}
+	d := onboardingDecision{revisions: map[uuid.UUID]store.RequestTargetsRow{}, translations: map[uuid.UUID]store.TranslationTargetsRow{},
+		photos: map[uuid.UUID]store.RequestTargetsRow{}}
 	q := store.New(tx)
 	var err error
 	if d.rest, err = lockOnboarding(ctx, q, rid); err != nil {
@@ -543,20 +626,18 @@ func lockDecision(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID) (onboarding
 	if err := lockMenu(ctx, q, rid); err != nil {
 		return d, err
 	}
-	all, err := q.RequestTargets(ctx, store.RequestTargetsParams{RestaurantID: rid, ReviewRequestID: id})
+	targets, pending, err := readTargets(ctx, q, rid, id)
 	if err != nil {
-		return d, fmt.Errorf("read review targets: %w", err)
+		return d, err
 	}
-	targets := &menuTargets{revisions: map[uuid.UUID]uuid.UUID{}, translations: map[uuid.UUID]uuid.UUID{}}
 	var trs []uuid.UUID
-	for _, t := range all {
-		if t.Decision != "pending" {
-			continue
-		}
-		if t.TargetType == "item_revision" {
-			d.revisions[t.ID], targets.revisions[t.TargetID] = t, t.ID
-		} else {
-			targets.translations[t.TargetID] = t.ID
+	for _, t := range pending {
+		switch t.TargetType {
+		case "item_revision":
+			d.revisions[t.ID] = t
+		case "photo_version":
+			d.photos[t.ID] = t
+		default: // readTargets knows no other type
 			trs = append(trs, t.TargetID)
 		}
 	}
@@ -601,19 +682,9 @@ func CurrentOnboarding(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (*MenuForA
 	if err != nil {
 		return nil, fmt.Errorf("load restaurant: %w", err)
 	}
-	all, err := q.RequestTargets(ctx, store.RequestTargetsParams{RestaurantID: rid, ReviewRequestID: req.ID})
+	targets, _, err := readTargets(ctx, q, rid, req.ID)
 	if err != nil {
-		return nil, fmt.Errorf("read review targets: %w", err)
-	}
-	targets := &menuTargets{revisions: map[uuid.UUID]uuid.UUID{}, translations: map[uuid.UUID]uuid.UUID{}}
-	for _, t := range all {
-		switch {
-		case t.Decision != "pending":
-		case t.TargetType == "item_revision":
-			targets.revisions[t.TargetID] = t.ID
-		default:
-			targets.translations[t.TargetID] = t.ID
-		}
+		return nil, err
 	}
 	read, err := readMenu(ctx, tx, rid, rest, targets)
 	if err != nil {
@@ -625,10 +696,14 @@ func CurrentOnboarding(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (*MenuForA
 
 // ApproveOnboarding approves the whole menu as by, who saw the menu with hash
 // menu and ticked the diet details of the versions dietary: the English first,
-// then the translations, the ticked details, and the end of onboarding, all or
-// none. A menu that changed since is 409 content_changed. Details that were not
-// ticked stay as they were.
-func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, menu [32]byte, dietary []Seen, now time.Time) error {
+// then the translations and the waiting photos, the ticked details, and the end
+// of onboarding, all or none. A menu that changed since is 409 content_changed.
+// Details that were not ticked stay as they were. A menu with waiting photos
+// needs the photo tick (photos; 422 photos_confirmed) from a person who may
+// approve photos and confirm their rights (D-183).
+func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, menu [32]byte, dietary []Seen, photos bool,
+	now time.Time,
+) error {
 	d, err := lockDecision(ctx, tx, rid, id)
 	if err != nil {
 		return err
@@ -641,7 +716,7 @@ func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, me
 		return err
 	}
 	shown := map[uuid.UUID]bool{}
-	var waiting []MenuDish
+	var waiting, pictured []MenuDish // with a waiting version; with a waiting photo
 	var translated []uuid.UUID
 	note := func(list []MenuTranslation) {
 		for _, t := range list {
@@ -658,6 +733,9 @@ func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, me
 			if dish.TargetID != nil {
 				waiting = append(waiting, dish)
 			}
+			if dish.Photo != nil && dish.Photo.TargetID != nil {
+				pictured = append(pictured, dish)
+			}
 		}
 	}
 	for _, l := range d.read.menu.Labels {
@@ -668,6 +746,18 @@ func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, me
 		return errDietaryCapability
 	case slices.ContainsFunc(dietary, func(s Seen) bool { return !shown[s.Revision] }):
 		return errContentChanged
+	}
+	if len(pictured) > 0 {
+		for _, c := range []authz.Capability{authz.PhotosApprove, authz.PhotosRightsConfirm} {
+			if ok, err := tenancy.ActiveMemberWith(ctx, tx, rid, by, c); err != nil {
+				return err
+			} else if !ok {
+				return errPhotoCapability
+			}
+		}
+		if !photos {
+			return fieldError("photos_confirmed", "required")
+		}
 	}
 
 	for _, dish := range waiting {
@@ -689,6 +779,9 @@ func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, me
 	if err := d.decideTranslations(ctx, tx, rid, by, translated, nil, now); err != nil {
 		return err
 	}
+	if err := approveWaitingPhotos(ctx, tx, rid, id, by, pictured, now); err != nil {
+		return err
+	}
 	for chunk := range slices.Chunk(dietary, MaxConfirmations) {
 		if _, err := ConfirmDietary(ctx, tx, rid, chunk, Confirmation{By: by, At: now, Via: ViaApp}, now); err != nil {
 			return err
@@ -702,7 +795,8 @@ func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, me
 		return fmt.Errorf("end onboarding: %w", err)
 	}
 	return recordRequestEvent(ctx, tx, rid, id, "onboarding.approved", map[string]any{"revision_count": len(waiting),
-		"translation_count": len(translated), "dietary_confirmed_count": len(dietary), "seconds_since_sent": sinceSent(d.req.SentAt, now)})
+		"translation_count": len(translated), "dietary_confirmed_count": len(dietary), "seconds_since_sent": sinceSent(d.req.SentAt, now),
+		"photo_count": len(pictured)})
 }
 
 func sinceSent(sent pgtype.Timestamptz, now time.Time) int64 {
@@ -783,10 +877,11 @@ func (d onboardingDecision) close(ctx context.Context, tx pgx.Tx, rid uuid.UUID,
 		timeOf(req.SentAt), now)
 }
 
-// RequestOnboardingChanges sends the menu back: the named dishes and
-// translations take a comment each, at least one, and the approval closes. The
-// other versions keep waiting, in no request, and the other translations are
-// checked again. It returns who wrote what was sent back, without by.
+// RequestOnboardingChanges sends the menu back: the named dishes, translations
+// and photos take a comment each, at least one, and the approval closes. The
+// other versions and photos keep waiting, in no request, and the other
+// translations are checked again. It returns who wrote or uploaded what was
+// sent back, without by.
 func RequestOnboardingChanges(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, comments []TargetComment, now time.Time) ([]uuid.UUID, error) {
 	d, err := lockDecision(ctx, tx, rid, id)
 	if err != nil {
@@ -797,8 +892,17 @@ func RequestOnboardingChanges(ctx context.Context, tx pgx.Tx, rid, id, by uuid.U
 		return nil, err
 	}
 	var users, translations []uuid.UUID
-	revisions := 0
+	revisions, photos := 0, 0
 	for i, c := range comments {
+		if p, ok := d.photos[c.TargetID]; ok {
+			photos++
+			uploader, err := sendBackPhoto(ctx, tx, rid, id, by, p, trimmed[i], now)
+			if err != nil {
+				return nil, err
+			}
+			users = append(users, uploader)
+			continue
+		}
 		t, ok := d.revisions[c.TargetID]
 		if !ok {
 			translations = append(translations, c.TargetID)
@@ -840,7 +944,7 @@ func RequestOnboardingChanges(ctx context.Context, tx pgx.Tx, rid, id, by uuid.U
 	slices.SortFunc(users, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
 	users = slices.DeleteFunc(slices.Compact(users), func(u uuid.UUID) bool { return u == by })
 	return users, recordRequestEvent(ctx, tx, rid, id, "onboarding.changes_requested", map[string]any{"revision_count": revisions,
-		"translation_count": len(translations), "seconds_since_sent": sinceSent(d.req.SentAt, now)})
+		"translation_count": len(translations), "seconds_since_sent": sinceSent(d.req.SentAt, now), "photo_count": photos})
 }
 
 // validateComments checks each comment against the pending targets and returns
@@ -856,7 +960,8 @@ func (d onboardingDecision) validateComments(comments []TargetComment) ([]string
 		field := fmt.Sprintf("comments[%d]", i)
 		_, revision := d.revisions[c.TargetID]
 		_, translated := d.translations[c.TargetID]
-		if !revision && !translated {
+		_, photo := d.photos[c.TargetID]
+		if !revision && !translated && !photo {
 			errs[field+".target_id"] = "target_unknown"
 		} else if seen[c.TargetID] {
 			errs[field+".target_id"] = "target_duplicate"

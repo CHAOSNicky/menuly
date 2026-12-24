@@ -390,7 +390,11 @@ type photoWriter struct {
 	checklist map[string]bool
 	state     string // of every new version
 	now       time.Time
+	review    *photoReview // nil: a save's approval, not the onboarding one
 }
+
+// photoReview is the target of the onboarding approval that an approval decides.
+type photoReview struct{ request, target uuid.UUID }
 
 // remove records that the dish has no photo any more.
 func (w photoWriter) remove(ctx context.Context, item uuid.UUID, had dishPhotos) error {
@@ -458,34 +462,125 @@ func (w photoWriter) add(ctx context.Context, c PhotoChange, no int32, sum [32]b
 	return w.tell(ctx, c.Item, event)
 }
 
-// approve records the approval of a version approved at once and points the
-// dish at it. It returns the approval.recorded event.
+// approve records the approval of a version, at once by a save or with its
+// target by the onboarding approval, and points the dish at it. It returns the
+// approval.recorded event.
 func (w photoWriter) approve(ctx context.Context, item, version uuid.UUID, sum [32]byte) (uuid.UUID, error) {
-	capacity := CapacityRestaurantApprover
-	var request *uuid.UUID
+	capacity, channel := CapacityRestaurantApprover, ChannelSaveAndApprove
+	var request, target *uuid.UUID
 	if w.actor.Internal {
 		capacity, request = CapacityOnRequest, w.pass.Request
+	}
+	if w.review != nil {
+		channel, target = ChannelReview, &w.review.target
 	}
 	if err := w.point(ctx, item, uuid.NullUUID{UUID: version, Valid: true}); err != nil {
 		return uuid.Nil, err
 	}
 	id := ids.New()
 	if err := w.q.InsertPhotoApproval(ctx, store.InsertPhotoApprovalParams{ID: id, RestaurantID: w.rid, TargetID: version,
-		TargetContentSha256: sum[:], ApproverUserID: w.actor.UserID, ApproverCapacity: capacity, Channel: ChannelSaveAndApprove,
-		Now: ts(w.now), ChangeRequestID: nullID(request)}); err != nil {
+		TargetContentSha256: sum[:], ApproverUserID: w.actor.UserID, ApproverCapacity: capacity, Channel: channel,
+		Now: ts(w.now), ReviewTargetID: nullID(target), ChangeRequestID: nullID(request)}); err != nil {
 		return uuid.Nil, fmt.Errorf("insert approval: %w", err)
 	}
-	var changeRequest any
-	if request != nil {
-		changeRequest = request.String()
+	var sent *sentRequest
+	if w.review != nil {
+		var err error
+		if sent, err = decidePhotoTarget(ctx, w.tx, store.DecideTargetParams{RestaurantID: w.rid, ReviewRequestID: w.review.request,
+			ID: w.review.target, Decision: DecisionApproved, ApprovalID: uuid.NullUUID{UUID: id, Valid: true}, Now: ts(w.now),
+			DecidedBy: uuid.NullUUID{UUID: w.actor.UserID, Valid: true}}, w.now); err != nil {
+			return uuid.Nil, err
+		}
 	}
-	return audit.Record(ctx, w.tx, audit.Event{Name: "approval.recorded", RestaurantID: w.rid, TargetType: "photo_version",
-		TargetID: version, Payload: map[string]any{
-			"approval_id": id.String(), "target_type": "photo_version", "target_id": version.String(),
-			"target_content_sha256": fmt.Sprintf("%x", sum), "approver_user_id": w.actor.UserID.String(), "approver_capacity": capacity,
-			"channel": ChannelSaveAndApprove, "approved_at": w.now.UTC().Format(time.RFC3339), "recorded_by_user_id": nil,
-			"evidence_asset_id": nil, "evidence_method": nil, "agreed_by_user_id": nil, "review_request_id": nil,
-			"seconds_since_sent": nil, "change_request_id": changeRequest}})
+	return recordApproval(ctx, w.tx, w.rid, approvalRecord{subject: "photo_version", targetType: "photo_version", id: id, target: version,
+		sha256: sum, approver: w.actor.UserID, capacity: capacity, channel: channel, approvedAt: w.now, changeRequest: request,
+		sent: sent}, w.now)
+}
+
+// decidePhotoTarget decides a pending photo target of the onboarding approval
+// and keeps the request's counts.
+func decidePhotoTarget(ctx context.Context, tx pgx.Tx, p store.DecideTargetParams, now time.Time) (*sentRequest, error) {
+	n, err := store.New(tx).DecideTarget(ctx, p)
+	if err != nil {
+		return nil, fmt.Errorf("decide review target: %w", err)
+	}
+	if n != 1 {
+		return nil, errTargetDecided
+	}
+	return countDecision(ctx, tx, p.RestaurantID, p.ReviewRequestID, p.Decision, now)
+}
+
+// approveWaitingPhotos approves the waiting photos of dishes, the targets of the
+// onboarding approval request, as by, who ticked that the photos may be used.
+// The approved version of each dish is superseded first (one approved version
+// per dish), then the waiting one is approved and the dish points at it. The
+// caller locked the items.
+func approveWaitingPhotos(ctx context.Context, tx pgx.Tx, rid, request, by uuid.UUID, dishes []MenuDish, now time.Time) error {
+	if len(dishes) == 0 {
+		return nil
+	}
+	q := store.New(tx)
+	items := make([]uuid.UUID, len(dishes))
+	for i, d := range dishes {
+		items[i] = d.ID
+	}
+	current, err := q.CurrentPhotosOfItems(ctx, store.CurrentPhotosOfItemsParams{RestaurantID: rid, ItemIds: items})
+	if err != nil {
+		return fmt.Errorf("read photos: %w", err)
+	}
+	var approved []uuid.UUID
+	for _, v := range current {
+		if v.State == PhotoApproved {
+			approved = append(approved, v.ID)
+		}
+	}
+	if err := q.SupersedePhotos(ctx, store.SupersedePhotosParams{RestaurantID: rid, Ids: approved}); err != nil {
+		return fmt.Errorf("supersede photos: %w", err)
+	}
+	w := photoWriter{tx: tx, q: q, rid: rid, actor: teamchange.Actor{UserID: by}, now: now}
+	for _, d := range dishes {
+		n, err := q.ApproveWaitingPhoto(ctx, store.ApproveWaitingPhotoParams{RestaurantID: rid, ID: d.Photo.ID,
+			ConfirmedBy: uuid.NullUUID{UUID: by, Valid: true}, Now: ts(now), ConfirmedVia: pgtype.Text{String: ConfirmedOnboarding, Valid: true}})
+		if err != nil {
+			return fmt.Errorf("approve photo: %w", err)
+		}
+		if n != 1 {
+			return errContentChanged
+		}
+		w.review = &photoReview{request: request, target: *d.Photo.TargetID}
+		if _, err := w.approve(ctx, d.ID, d.Photo.ID, d.Photo.SHA256); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// sendBackPhoto sends the waiting photo of target back with the comment of by,
+// and returns who uploaded it. The caller locked the items.
+func sendBackPhoto(ctx context.Context, tx pgx.Tx, rid, request, by uuid.UUID, target store.RequestTargetsRow, comment string,
+	now time.Time,
+) (uuid.UUID, error) {
+	q := store.New(tx)
+	uploader, err := q.SendBackPhoto(ctx, store.SendBackPhotoParams{RestaurantID: rid, ID: target.TargetID,
+		Comment: pgtype.Text{String: comment, Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, errContentChanged
+	}
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("send photo back: %w", err)
+	}
+	sent, err := decidePhotoTarget(ctx, tx, store.DecideTargetParams{RestaurantID: rid, ReviewRequestID: request, ID: target.ID,
+		Decision: DecisionChangesRequested, Comment: pgtype.Text{String: comment, Valid: true}, Now: ts(now),
+		DecidedBy: uuid.NullUUID{UUID: by, Valid: true}}, now)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	requestID, seconds := sent.payload(now)
+	_, err = audit.Record(ctx, tx, audit.Event{Name: "review.changes_requested", RestaurantID: rid, TargetType: "photo_version",
+		TargetID: target.TargetID, Payload: map[string]any{"review_request_id": requestID, "target_type": "photo_version",
+			"target_id": target.TargetID.String(), "seconds_since_sent": seconds, "on_behalf": false, "evidence_method": nil,
+			"agreed_by_user_id": nil}})
+	return uploader, err
 }
 
 func (w photoWriter) point(ctx context.Context, item uuid.UUID, version uuid.NullUUID) error {

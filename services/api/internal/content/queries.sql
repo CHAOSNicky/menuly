@@ -646,6 +646,21 @@ WHERE restaurant_id = @restaurant_id AND id = @id;
 
 -- name: InsertPhotoApproval :exec
 INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at,
-  channel, recorded_at, change_request_id)
+  channel, recorded_at, review_target_id, change_request_id)
 VALUES (@id, @restaurant_id, 'photo_version', @target_id, @target_content_sha256, @approver_user_id, @approver_capacity, @now,
-  @channel, @now, @change_request_id);
+  @channel, @now, @review_target_id, @change_request_id);
+
+-- name: InsertPhotoTarget :exec
+INSERT INTO review_targets (id, restaurant_id, review_request_id, target_type, target_id, target_content_sha256)
+VALUES (@id, @restaurant_id, @review_request_id, 'photo_version', @target_id, @target_content_sha256);
+
+-- name: ApproveWaitingPhoto :execrows
+-- The confirmation of a waiting version that the onboarding approval approves.
+UPDATE photo_versions SET state = 'approved', confirmed_by = @confirmed_by, confirmed_at = @now, confirmed_via = sqlc.narg(confirmed_via)
+WHERE restaurant_id = @restaurant_id AND id = @id AND state = 'waiting';
+
+-- name: SendBackPhoto :one
+-- Returns who uploaded the version, to tell them.
+UPDATE photo_versions SET state = 'changes_requested', review_comment = @comment
+WHERE restaurant_id = @restaurant_id AND id = @id AND state = 'waiting'
+RETURNING created_by;

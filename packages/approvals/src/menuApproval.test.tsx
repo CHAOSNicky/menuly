@@ -56,6 +56,7 @@ function dish(n: number, name: string, dietary: string) {
         text: { name: `ದೋಸೆ ${n}`, description: "", portion: "", ingredients: [] },
       },
     ],
+    photo: null,
   };
 }
 
