@@ -5,7 +5,7 @@
 - **Phase:** Review and close, done except the founder's trial with two phones and a laptop (Exit check).
 - **Next action:** the founder's trial; then the pull request, when the founder asks.
 - **Migrations:** 00043 to 00045. If a file on `main` has a higher number at the merge, renumber the new ones.
-- **Checks (after the review fixes):** `make check` passed; the 66 Playwright journeys passed in Chromium, desktop and 360 px, and the three ordering journeys again after the last change. `make migrate` and `make rlscheck` passed at the end of the build; no migration changed since. Firefox, WebKit, real phones and the CI run on a pull request: not run.
+- **Checks (after the review fixes):** `make check` passed; the 66 Playwright journeys passed in Chromium, desktop and 360 px, on the final code. `make migrate` and `make rlscheck` passed at the end of the build; no migration changed since. Firefox, WebKit, real phones and the CI run on a pull request: not run.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
@@ -334,3 +334,61 @@ Where the lines start:
 
 **`GET /orders/live`** with 40 open tables and 80 orders of 3 dishes, in a test with the contract check: 9 ms for everything, 2.5 ms when nothing changed; the orders query takes 0.1 ms. No index added.
 - Browser check of the live orders, take-order, tables and members screens (chromium, 1280 and 360 px): the journeys `tables` and `live-orders` pass with axe and no sideways overflow in English, Kannada, Hindi and Tamil. A waiting phone on the live page is checked by the `table-pin` journey.
+
+### Choices made while building
+
+The founder asked for the recommended choice without waiting. Each is a Recommendation **[R]**; "If wrong" says what changes.
+
+**What a user can see**
+
+| Choice | If wrong |
+| --- | --- |
+| Served can be undone, and Staff can then cancel the dish (D-182 confirms both); each step is in the audit log | A served, unpaid dish can leave a table until billing exists |
+| At most four phones wait for the main phone's answer, apart from the four PIN places | One condition |
+| Clearing the waiting phones takes a second tap, since it cancels orders (D-173) | One button |
+| Closing or removing a table turns away the phones that still wait there | A guest who had just scanned sends again |
+| Nothing of a closed table's order can be changed | A late correction needs a new rule |
+| Counter and takeaway orders are taken while ordering is off | One check |
+| An order without a table leaves the live page after 24 hours, until billing closes it | One value |
+| The live page reads everything again every 2 minutes | One value |
+| "Until cooking starts" includes a dish whose phone is not yet let in | One state |
+| Staff who take orders see a takeaway customer's name and a typed cooking request | Hide two fields |
+| Items to pack on a sent order are a number choice on each dish | Restyle |
+| A 403 or 404 on the live list says the person cannot see the orders, and the page keeps asking | One message |
+| An order with no answer is sent again unchanged, and the screen is locked until then | One extra tap |
+| "Take an order" is opened from the live page, not the navigation | One navigation entry |
+| New tables are named with a word and a number, renamed one by one | Restyle |
+| After onboarding only the Owner changes the cancel setting; the team is refused | One check |
+| The test page has no cooking requests, notes or to-pack choice | The trial cannot send a request from a phone |
+| The test page has its own words in four languages, and a dish shows name and price only | Move the words; add two fields |
+
+**Build and design**
+
+| Choice | If wrong |
+| --- | --- |
+| A turned-away phone's order is saved as cancelled; no limit yet on filling the database or on guest reads (doc 06) | Database growth or slow dashboards from a test restaurant's code |
+| The QR redirect is not in the API description, since it has no success answer | One path |
+| The order change counter is created with the table settings | None |
+| Cooking-request words are a vocabulary kind from the first task, since their seed needs it | None |
+| The QR picture test compares the code matrix; it does not decode the picture | A drawing fault only a real scanner sees |
+| Waiting phones and timeouts settle in time order, at each request | None |
+| All lines of an order are priced from one read of the menu | None |
+| Staff-only order routes answer 404 to team members | None |
+| The every-minute job only expires waiting phones; requests move a phone to a PIN, since the worker has no PIN key | None seen |
+| The test command that marks a dish as being made writes no event | No audit line for a test command |
+| The order menu for staff includes the tables, since Staff cannot read the tables list | None |
+| The settings answer says whether the tax setting is set | One field |
+| The browser test workflow has two more local host names | Revert one line |
+| The four-language and layout journeys share one helper file | None |
+
+**Known faults, left for later**
+
+- A guest can call the staff only once per wait, and "Someone is on the way" can outlast a new wait.
+- Served can be set on an order of a closed table.
+- The typed text of an "Other" request is saved but not shown on the order.
+- A Manager without the members switch cannot open the screen that holds Counter access.
+- A phone turned away on arrival records no cancel event.
+- The sound button does not come back if the browser stops audio for good.
+- The team's proof check runs just before the restaurant lock: a race of milliseconds with the onboarding approval.
+- The test command that marks a dish as being made takes its locks in another order and could block with a cancel.
+
