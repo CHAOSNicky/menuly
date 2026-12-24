@@ -66,6 +66,19 @@ export function resetState(): void {
     UPDATE vocab_labels l SET label = s.label, reviewed_by = s.reviewed_by, reviewed_at = s.reviewed_at
       FROM e2e_snap_vocab_labels s
      WHERE s.kind = l.kind AND s.code = l.code AND s.locale = l.locale;
+    DELETE FROM order_line_requests;
+    DELETE FROM order_lines;
+    DELETE FROM order_contacts;
+    DELETE FROM orders;
+    DELETE FROM waiter_calls;
+    DELETE FROM table_pin_tries;
+    DELETE FROM visit_devices;
+    DELETE FROM table_visits;
+    DELETE FROM dining_tables;
+    DELETE FROM ordering_settings;
+    DELETE FROM order_feed;
+    UPDATE restaurant_memberships SET counter_access = false, counter_access_by = NULL,
+      counter_access_at = NULL WHERE counter_access;
     UPDATE menu_items SET approved_revision_id = NULL;
     DELETE FROM menu_item_revisions;
     DELETE FROM menu_item_price_entries;
@@ -232,4 +245,10 @@ export function importedDishes(): Record<string, { paise: number; state: string 
      WHERE r.kind = 'item';
   `);
   return JSON.parse(out) as Record<string, { paise: number; state: string }>;
+}
+
+// The restaurant of this slug says its prices include tax, which ordering at tables needs
+// (D-131).
+export function taxIncluded(slug: string): void {
+  psql(`UPDATE restaurants SET tax_display = 'inclusive' WHERE slug = '${slug}'`);
 }

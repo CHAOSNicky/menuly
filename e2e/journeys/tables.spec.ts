@@ -1,0 +1,48 @@
+import { en } from "../../packages/i18n/src/en";
+import { expectAccessible } from "../lib/a11y";
+import { taxIncluded } from "../lib/db";
+import { APP_ORIGIN, USERS } from "../lib/env";
+import { inEveryLanguage } from "../lib/languages";
+import { expect, test } from "../lib/test";
+import { expectHome, fillLogin } from "../lib/ui";
+
+const text = (key: keyof typeof en, params: Record<string, string> = {}) =>
+  Object.entries(params).reduce<string>((s, [k, v]) => s.replace(`{${k}}`, v), en[key]);
+
+// The Owner adds tables, downloads a QR code, switches ordering on and gives a Staff
+// member Counter access (D-121, D-122, D-176).
+test("tables: set up, download a QR code and switch ordering on", async ({ page }) => {
+  taxIncluded("e2e-cafe");
+  await fillLogin(page, APP_ORIGIN, USERS.owner);
+  await expectHome(page, "restaurant");
+  const home = page.url();
+  await page
+    .getByRole("navigation", { name: en["shell.nav.label"] })
+    .getByRole("link", { name: en["tables.title"] })
+    .click();
+  await expect(page.getByText(en["tables.empty"])).toBeVisible();
+  await page.getByLabel(en["tables.from"]).fill("1");
+  await page.getByLabel(en["tables.to"]).fill("3");
+  await page.getByRole("button", { name: en["tables.add"] }).click();
+  await expect(page.getByRole("heading", { name: "Table 3" })).toBeVisible();
+
+  const downloading = page.waitForEvent("download");
+  await page.getByRole("link", { name: text("tables.download_png", { table: "Table 1" }) }).click();
+  expect((await downloading).suggestedFilename()).toMatch(/\.png$/);
+
+  await page.getByRole("checkbox", { name: en["tables.ordering_on"] }).check();
+  await page.getByRole("button", { name: en["tables.save_ordering"] }).click();
+  await expect(page.getByText(en["tables.saved"])).toBeVisible();
+  await expectAccessible(page);
+
+  await page.goto(`${home}/members`);
+  const counter = page.getByRole("checkbox", {
+    name: text("members.counter_access_for", { name: "Test Staff" }),
+  });
+  await counter.check();
+  await expect(counter).toBeChecked();
+  await expectAccessible(page);
+
+  await inEveryLanguage(page, USERS.owner, "tables", `${home}/tables`);
+  await inEveryLanguage(page, USERS.owner, "members", `${home}/members`);
+});

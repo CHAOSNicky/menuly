@@ -44,6 +44,27 @@ export class OwnerApi {
     if (response.status() !== 201) throw new Error(`invite failed: ${response.status()}`);
   }
 
+  async addTables(labels: string[]): Promise<void> {
+    const response = await this.ctx.post(`/api/restaurants/${this.restaurantId}/tables`, {
+      headers: { Origin: APP_ORIGIN, "X-Menuly-CSRF": this.csrf },
+      data: { labels },
+    });
+    if (response.status() !== 201) throw new Error(`adding tables failed: ${response.status()}`);
+  }
+
+  // Switches ordering at tables on, from a restaurant that never had it.
+  async startOrdering(): Promise<void> {
+    const response = await this.ctx.put(`/api/restaurants/${this.restaurantId}/ordering-settings`, {
+      headers: { Origin: APP_ORIGIN, "X-Menuly-CSRF": this.csrf },
+      data: {
+        ordering_on: true,
+        order_route: "staff_first",
+        from: { ordering_on: false, order_route: "staff_first" },
+      },
+    });
+    if (!response.ok()) throw new Error(`switching ordering on failed: ${response.status()}`);
+  }
+
   async dispose(): Promise<void> {
     await this.ctx.dispose();
   }

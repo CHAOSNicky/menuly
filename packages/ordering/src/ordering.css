@@ -169,3 +169,34 @@
   align-items: center;
   justify-content: center;
 }
+
+/* Buttons in the dashboard's own colours. */
+.ordering-take button,
+.ordering-actions button,
+.ordering-card button,
+.ordering-sound button,
+.ordering-banner button {
+  border: 1px solid var(--auth-accent);
+  border-radius: var(--auth-radius);
+  padding: 0.5rem 1rem;
+  background: var(--auth-surface);
+  color: var(--auth-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ordering-take button.ordering-primary,
+.ordering-actions button.ordering-primary,
+.ordering-card button.ordering-primary,
+.ordering-sound button.ordering-primary {
+  background: var(--auth-accent);
+  color: var(--auth-accent-ink);
+}
+
+.ordering-take button:disabled,
+.ordering-actions button:disabled,
+.ordering-card button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

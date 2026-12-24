@@ -429,6 +429,8 @@ describe("Counter access", () => {
     expect(screen.getAllByRole("checkbox")).toHaveLength(1);
     expect(box.checked).toBe(false);
     fireEvent.click(box);
+    // It shows the tap at once, before the server answers.
+    expect(box.checked).toBe(true);
     await waitFor(() => expect(seen.some((s) => s.method === "PUT")).toBe(true));
     expect(seen.find((s) => s.method === "PUT")?.body).toEqual({ is_on: true, from: false });
   });

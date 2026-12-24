@@ -1,62 +1,14 @@
 import type { Page } from "@playwright/test";
 import { en } from "../../packages/i18n/src/en";
-import { hi } from "../../packages/i18n/src/hi";
-import { kn } from "../../packages/i18n/src/kn";
-import { ta } from "../../packages/i18n/src/ta";
-import { expectAccessible } from "../lib/a11y";
 import { OwnerApi } from "../lib/api";
-import { setUILocale } from "../lib/db";
 import { ADMIN_ORIGIN, APP_ORIGIN, USERS } from "../lib/env";
+import { fits, inEveryLanguage, LOCALES, STRINGS } from "../lib/languages";
+import { setUILocale } from "../lib/db";
 import { expect, test } from "../lib/test";
 import { tokenLink, waitForMail } from "../lib/mail";
 import { expectHome, fillLogin, listEveryone, loginInternal } from "../lib/ui";
 
-const STRINGS = { en, kn, hi, ta };
-type Locale = keyof typeof STRINGS;
-const LOCALES: Locale[] = ["en", "kn", "hi", "ta"];
 const ADMIN = "admin@example.test";
-
-// What is wider than the screen, named so that a failure says where to look.
-const overflow = (page: Page) =>
-  page.evaluate(() => {
-    const root = document.documentElement;
-    if (root.scrollWidth <= root.clientWidth) return [];
-    return [...document.querySelectorAll("body *")]
-      .filter((e) => e.getBoundingClientRect().right > root.clientWidth + 0.5)
-      .map((e) => `${e.tagName.toLowerCase()}.${e.className}: ${e.textContent?.slice(0, 40)}`)
-      .slice(0, 4);
-  });
-
-// The screen as it is now, in one language: it fits the width and axe passes.
-async function fits(page: Page, locale: Locale, screen: string): Promise<void> {
-  await expect(page.locator("html")).toHaveAttribute("lang", locale);
-  await expect(page.getByRole("heading").first()).toBeVisible();
-  await page.waitForLoadState("networkidle");
-  await expect(page.getByText(STRINGS[locale]["common.loading"], { exact: true })).toHaveCount(0);
-  if (locale === "ta" && process.env["E2E_SCREENSHOTS"]) {
-    await page.screenshot({
-      path: `${process.env["E2E_SCREENSHOTS"]}/${screen}.png`,
-      fullPage: true,
-    });
-  }
-  expect.soft(await overflow(page), `${screen} in ${locale} is wider than the screen`).toEqual([]);
-  await expectAccessible(page);
-}
-
-async function inEveryLanguage(
-  page: Page,
-  email: string,
-  screen: string,
-  url: string,
-  ready?: (strings: (typeof STRINGS)[Locale]) => Promise<void>,
-): Promise<void> {
-  for (const locale of LOCALES) {
-    setUILocale(email, locale);
-    await page.goto(url);
-    await ready?.(STRINGS[locale]);
-    await fits(page, locale, screen);
-  }
-}
 
 test.use({ viewport: { width: 360, height: 740 } });
 test.describe.configure({ timeout: 240_000 });

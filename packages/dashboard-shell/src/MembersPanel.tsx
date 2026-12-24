@@ -242,6 +242,10 @@ export function MembersPanel({
                         disabled={busy}
                         onChange={(event) => {
                           const on = event.target.checked;
+                          const show = (value: boolean) =>
+                            setCounter((was) => new Map(was).set(m.id, value));
+                          // Shown at once, and put back if the server says no.
+                          show(on);
                           void act(async () => {
                             const result = outcome(
                               await client.PUT("/api/restaurants/{rid}/counter-access/{mid}", {
@@ -249,7 +253,7 @@ export function MembersPanel({
                                 body: { is_on: on, from: !on },
                               }),
                             );
-                            if (result.ok) setCounter((was) => new Map(was).set(m.id, on));
+                            if (!result.ok) show(!on);
                             return result;
                           }, null);
                         }}

@@ -2,8 +2,8 @@
 
 ## Now
 
-- **Phase:** Build. Tasks 1 to 8 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
-- **Next action:** Task 9.
+- **Phase:** Build. Tasks 1 to 9 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
+- **Next action:** Task 10.
 - **Usage limit:** the founder asked (2026-12-24) for a 30-minute pause if usage passes 90%, then carry on. The session shows only the limit's status, not a percentage.
 - **Migrations:** 00043 to 00054 (doc 06 §1.1). If a file on `main` has a higher number at the merge, renumber the new ones.
 - **Checks:** Go tests, lint and `sqlc diff` pass after Task 7, `make migrate` and `make rlscheck` included. The web checks have not run.
@@ -285,7 +285,7 @@ Where the lines start:
 **Interfaces — Produces:** `useLive(rid): { view, connection: "ok" | "lost" | "signed_out" }`, asking 3 seconds after each answer, merging by ID; `nextSound(before: LiveView | null, after: LiveView): "none" | "once" | "repeat"`.
 
 - [x] Tests, failing: `nextSound` table (first phone at a table: once; second phone waiting at the same table: none; any new order that goes to the kitchen, by phone or by hand: once; staff called, waiter call or order waiting for staff: repeat every 10 seconds until handled, also on the first load; anything else on the first load: none); `asks for one tap before sound`; `catches up after a lost connection`; `says that the login ended`; `enters a PIN and shows the tries left`; `counts minutes from the server's time, not the device's`; `cancel asks twice`; `hides Cancel where the rule refuses it`.
-- [ ] Build; first axe run at 360 px and desktop; look at it in the four languages.
+- [x] Build; first axe run at 360 px and desktop; look at it in the four languages.
 
 ### Task 9: Taking an order, tables and settings
 
@@ -293,7 +293,7 @@ Where the lines start:
 **Files:** `packages/ordering/src/{TakeOrder,Tables,OrderingSettings}.tsx`; `dashboard-shell/src/MembersPanel.tsx`; both route tables; texts.
 
 - [x] Tests, failing: `a double tap sends one order` (one `client_order_id` until it succeeds), `asks for a price on request`, `needs a name without a table`, `marks one of three to pack`, `adds tables 1 to 12 in one step`, `downloads the QR as PNG and SVG`, `says why ordering cannot be switched on`, `shows Counter access on Staff rows only`.
-- [ ] Build; first axe run; four languages.
+- [x] Build; first axe run; four languages.
 
 ### Task 10: The test page for phones
 
@@ -334,3 +334,4 @@ Nothing yet.
 - **Menu queries, 300 approved dishes with three translations each, as `app_diner` (local Postgres 16):** dishes 0.7 ms, prices 0.4 ms, translations 0.4 ms, words 0.1 ms. One restaurant's rows are the whole table here, so the plans read it in full; no index added.
 
 **`GET /orders/live`** with 40 open tables and 80 orders of 3 dishes, in a test with the contract check: 9 ms for everything, 2.5 ms when nothing changed; the orders query takes 0.1 ms. No index added.
+- Browser check of the live orders, take-order, tables and members screens (chromium, 1280 and 360 px): the journeys `tables` and `live-orders` pass with axe and no sideways overflow in English, Kannada, Hindi and Tamil. A waiting phone on the live page is checked by the `table-pin` journey.

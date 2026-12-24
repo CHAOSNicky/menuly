@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import type { components } from "@menuly/api-client";
 import { formatRupees } from "@menuly/approvals";
@@ -42,6 +42,7 @@ export function TakeOrder({ rid, back }: { rid: string; back?: ReactNode }) {
   const [unanswered, setUnanswered] = useState<Body | null>(null);
   const [busy, setBusy] = useState(false);
   const [told, setTold] = useState<Told>(null);
+  const tableField = useId();
 
   const load = useCallback(
     () =>
@@ -138,9 +139,14 @@ export function TakeOrder({ rid, back }: { rid: string; back?: ReactNode }) {
             ))}
           </fieldset>
           {source === "table" ? (
-            <label className="ordering-field">
-              {t("ordering.take.table")}
-              <select value={tableId} required onChange={(e) => setTableId(e.target.value)}>
+            <div className="ordering-field">
+              <label htmlFor={tableField}>{t("ordering.take.table")}</label>
+              <select
+                id={tableField}
+                value={tableId}
+                required
+                onChange={(e) => setTableId(e.target.value)}
+              >
                 <option value="">{t("ordering.take.choose_table")}</option>
                 {entry.tables.map((x) => (
                   <option key={x.id} value={x.id}>
@@ -148,7 +154,7 @@ export function TakeOrder({ rid, back }: { rid: string; back?: ReactNode }) {
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
           ) : (
             <label className="ordering-field">
               {t("ordering.take.name")}
