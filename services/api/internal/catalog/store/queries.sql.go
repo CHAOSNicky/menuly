@@ -114,6 +114,40 @@ func (q *Queries) DeletePriceEntry(ctx context.Context, arg DeletePriceEntryPara
 	return err
 }
 
+const dishNames = `-- name: DishNames :many
+SELECT i.id AS item_id, r.name_en
+FROM menu_items i
+JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.item_id = i.id
+WHERE i.restaurant_id = $1 AND i.archived_at IS NULL AND r.state NOT IN ('superseded','discarded')
+ORDER BY i.sort_order, i.id
+`
+
+type DishNamesRow struct {
+	ItemID uuid.UUID
+	NameEn string
+}
+
+// Every English name a dish of the menu has or is being given.
+func (q *Queries) DishNames(ctx context.Context, restaurantID uuid.UUID) ([]DishNamesRow, error) {
+	rows, err := q.db.Query(ctx, dishNames, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DishNamesRow
+	for rows.Next() {
+		var i DishNamesRow
+		if err := rows.Scan(&i.ItemID, &i.NameEn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertCategory = `-- name: InsertCategory :one
 INSERT INTO menu_categories (id, restaurant_id, menu_id, name_en, sort_order, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $6)

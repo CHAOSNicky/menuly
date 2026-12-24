@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Test of instance/bin/menuly-env, run by check.sh. It runs the script with a
-# stub `aws` that returns session-key, totp-key and mail-from, in a temporary
+# stub `aws` that returns session-key, totp-key, mail-from and sarvam-key, in a temporary
 # directory, and checks that:
-#   - api.env holds all three settings;
-#   - worker.env holds MENULY_MAIL_FROM and neither key;
-#   - migrate.env holds none of the three, and no other SSM setting;
+#   - api.env holds the first three settings and not MENULY_SARVAM_KEY;
+#   - worker.env holds MENULY_MAIL_FROM and MENULY_SARVAM_KEY, neither app key;
+#   - migrate.env holds none of them, and no other SSM setting;
 #   - all three files are mode 0600 (owner root when the test runs as root);
 #   - menuly.env (the T4 release's copy of api.env, D-75 contract) is not
 #     written, and a stale one from an earlier deploy is deleted.
@@ -28,6 +28,7 @@ printf '/menuly/test/app/session-key\tSESSIONSECRET\n'
 printf '/menuly/test/app/totp-key\tTOTPSECRET\n'
 printf '/menuly/test/app/mail-from\tMenuly <no-reply@menuly.test>\n'
 printf '/menuly/test/app/other-secret\tOTHERSECRET\n'
+printf '/menuly/test/app/sarvam-key\tSARVAMSECRET\n'
 STUB
 chmod 0755 "$work/stubs/aws"
 
@@ -50,6 +51,9 @@ has api.env '^MENULY_TOTP_KEY=TOTPSECRET$'
 has api.env '^MENULY_MAIL_FROM=Menuly <no-reply@menuly.test>$'
 has api.env '^MENULY_OTHER_SECRET=OTHERSECRET$'
 has api.env '^MENULY_HTTP_ADDR='
+lacks api.env SARVAMSECRET
+has worker.env '^MENULY_SARVAM_KEY=SARVAMSECRET$'
+lacks migrate.env SARVAMSECRET
 for f in worker.env migrate.env; do
   has "$f" '^MENULY_ENV=production$'
   has "$f" '^DATABASE_URL='

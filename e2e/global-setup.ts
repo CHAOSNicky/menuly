@@ -5,7 +5,17 @@ import { lookup } from "node:dns/promises";
 import { request as httpsRequest } from "node:https";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { API_PORT, DOMAIN, HTTPS_PORT, MAILPIT_API, SMTP_PORT } from "./lib/env";
+import {
+  API_PORT,
+  DOMAIN,
+  FAKE_SARVAM,
+  FAKE_SARVAM_PORT,
+  HTTPS_PORT,
+  MAILPIT_API,
+  SMTP_PORT,
+  STORAGE_ORIGIN,
+  STORAGE_PORT,
+} from "./lib/env";
 import { PSQL, snapshotSeed } from "./lib/db";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -27,15 +37,18 @@ async function waitFor(what: string, probe: () => Promise<boolean>, ms = 30_000)
 
 const http = (url: string) => async () => (await fetch(url)).ok;
 // Caddy's local root certificate (XDG_DATA_HOME of the Caddy started below).
-const caddyRoot = path.join(runDir, "caddy-data/caddy/pki/authorities/local/root.crt");
+const localRoot = (data: string) => path.join(runDir, data, "caddy/pki/authorities/local/root.crt");
+const caddyRoot = localRoot("caddy-data");
+// The front of the object storage is a Caddy of its own, with its own root.
+const storageRoot = localRoot("storage-front");
 
 // An HTTPS GET to Caddy that trusts only Caddy's own local root: any answer from
 // the dashboard host means the certificate is issued and verifies, and the site
 // is served. Until Caddy has written its root, the probe is not ready.
-const https = (url: string) => () =>
+const https = (url: string, root: string) => () =>
   new Promise<boolean>((resolve) => {
-    if (!existsSync(caddyRoot)) return resolve(false);
-    const ca = readFileSync(caddyRoot);
+    if (!existsSync(root)) return resolve(false);
+    const ca = readFileSync(root);
     const request = httpsRequest(url, { ca, timeout: 2000 }, (response) => {
       response.resume();
       resolve((response.statusCode ?? 500) < 500);
@@ -116,6 +129,39 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       await waitFor("Mailpit", mailUp);
     }
 
+    // Object storage: a server that is already running, else SeaweedFS as a
+    // binary, which the script downloads once and checks (no Docker needed).
+    const storage = {
+      S3_ENDPOINT: "http://127.0.0.1:8333",
+      S3_ACCESS_KEY_ID: process.env["S3_ACCESS_KEY_ID"] ?? "CHANGE_ME_LOCAL_ACCESS_KEY",
+      S3_SECRET_ACCESS_KEY: process.env["S3_SECRET_ACCESS_KEY"] ?? "CHANGE_ME_LOCAL_SECRET_KEY",
+    };
+    const seaweed = path.join(root, "scripts/seaweedfs.sh");
+    const storageEnv = { ...process.env, ...storage };
+    // Any answer, a refusal included, means a server is there.
+    const storageUp = async () => (await fetch(storage.S3_ENDPOINT)).status > 0;
+    if (!(await storageUp().catch(() => false))) {
+      start("storage", seaweed, ["run"], storageEnv);
+      // The first run downloads the binary.
+      await waitFor("object storage", storageUp, 180_000);
+    }
+    for (const args of [["ready"], ["bucket", "menuly-e2e"]]) {
+      execFileSync(seaweed, args, { env: storageEnv, stdio: ["ignore", "ignore", "inherit"] });
+    }
+
+    start(
+      "storage-front",
+      "caddy",
+      ["run", "--config", path.join(root, "e2e/storage.Caddyfile"), "--adapter", "caddyfile"],
+      {
+        ...process.env,
+        E2E_STORAGE_PORT: STORAGE_PORT,
+        XDG_DATA_HOME: path.join(runDir, "storage-front"),
+        XDG_CONFIG_HOME: path.join(runDir, "storage-front"),
+      },
+    );
+    await waitFor("the front of the object storage", https(STORAGE_ORIGIN, storageRoot));
+
     adminSql(db.admin, `CREATE DATABASE ${db.name}`);
     process.env["E2E_DATABASE_URL"] = db.e2e;
 
@@ -127,6 +173,14 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       MENULY_ORIGIN_PORT: HTTPS_PORT,
       SMTP_HOST: "127.0.0.1",
       SMTP_PORT,
+      ...storage,
+      S3_ENDPOINT: STORAGE_ORIGIN,
+      AWS_CA_BUNDLE: storageRoot,
+      MENULY_S3_BUCKET: "menuly-e2e",
+      AWS_REGION: "ap-south-1",
+      // Never the real provider, and never a real key.
+      MENULY_SARVAM_URL: FAKE_SARVAM,
+      MENULY_SARVAM_KEY: "CHANGE_ME_E2E_PROVIDER_KEY",
     };
     for (const args of [
       ["db", "roles"],
@@ -137,6 +191,11 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     }
     snapshotSeed();
 
+    start("sarvam", process.execPath, [path.join(root, "e2e/fake-sarvam.mjs")], {
+      ...process.env,
+      FAKE_SARVAM_PORT,
+    });
+    await waitFor("the provider stand-in", http(`${FAKE_SARVAM}/control`));
     start("api", binary, ["serve"], apiEnv);
     // The worker serves its own health endpoint: a port of its own.
     const workerPort = Number(API_PORT) + 1;
@@ -160,7 +219,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
         XDG_CONFIG_HOME: path.join(runDir, "caddy-config"),
       },
     );
-    await waitFor("Caddy", https(`https://app.${DOMAIN}:${HTTPS_PORT}/`));
+    await waitFor("Caddy", https(`https://app.${DOMAIN}:${HTTPS_PORT}/`, caddyRoot));
   } catch (error) {
     await stopAll();
     adminSql(db.admin, `DROP DATABASE IF EXISTS ${db.name} WITH (FORCE)`);

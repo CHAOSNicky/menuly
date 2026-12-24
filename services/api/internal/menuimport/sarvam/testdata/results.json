@@ -1,0 +1,691 @@
+{
+ "job_id": "01a2a13f-0942-78b2-b562-eebf37e0c005",
+ "type": "extract",
+ "status": "completed",
+ "usage": {
+  "pages_total": 1,
+  "pages_processed": 1,
+  "pages_succeeded": 1,
+  "pages_failed": 0,
+  "pages_discarded": 0
+ },
+ "result": {
+  "categories": [
+   {
+    "name_en": "Dosa",
+    "name_kn": "ದೋಸೆ",
+    "name_hi": null,
+    "name_ta": null,
+    "items": [
+     {
+      "name_en": "Masala Dosa",
+      "name_kn": "ಮಸಾಲೆ ದೋಸೆ",
+      "name_hi": null,
+      "name_ta": null,
+      "description_en": null,
+      "description_kn": null,
+      "description_hi": null,
+      "description_ta": null,
+      "prices": "₹80"
+     },
+     {
+      "name_en": "Set Dosa",
+      "name_kn": "ಸೆಟ್ ದೋಸೆ",
+      "name_hi": null,
+      "name_ta": null,
+      "description_en": null,
+      "description_kn": null,
+      "description_hi": null,
+      "description_ta": null,
+      "prices": "₹70"
+     }
+    ]
+   },
+   {
+    "name_en": null,
+    "name_kn": "ಚಾಯ",
+    "name_hi": "चाय",
+    "name_ta": null,
+    "items": [
+     {
+      "name_en": null,
+      "name_kn": null,
+      "name_hi": "अदरक चाय",
+      "name_ta": null,
+      "description_en": null,
+      "description_kn": null,
+      "description_hi": null,
+      "description_ta": null,
+      "prices": "20"
+     }
+    ]
+   },
+   {
+    "name_en": null,
+    "name_kn": null,
+    "name_hi": "चाय",
+    "name_ta": "சாப்பாடு",
+    "items": [
+     {
+      "name_en": null,
+      "name_kn": null,
+      "name_hi": null,
+      "name_ta": "சாம்பார் சாதம்",
+      "description_en": null,
+      "description_kn": null,
+      "description_hi": null,
+      "description_ta": null,
+      "prices": "90"
+     }
+    ]
+   },
+   {
+    "name_en": "Starters",
+    "name_kn": null,
+    "name_hi": "चाय",
+    "name_ta": "சாப்பாடு",
+    "items": [
+     {
+      "name_en": "Paneer Tikka",
+      "name_kn": null,
+      "name_hi": null,
+      "name_ta": null,
+      "description_en": "Cottage cheese grilled in the tandoor",
+      "description_kn": null,
+      "description_hi": null,
+      "description_ta": null,
+      "prices": "Half 150 / Full 260"
+     },
+     {
+      "name_en": "Fish of the day",
+      "name_kn": null,
+      "name_hi": null,
+      "name_ta": null,
+      "description_en": null,
+      "description_kn": null,
+      "description_hi": null,
+      "description_ta": null,
+      "prices": "MRP"
+     }
+    ]
+   }
+  ]
+ },
+ "annotations": {
+  "categories": [
+   {
+    "name_en": {
+     "confidence": 0.9311,
+     "sources": [
+      {
+       "page_num": 1,
+       "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+       "filename": "menu.jpg",
+       "region_norm": [
+        0.013286500000000001,
+        0.01146523076923077,
+        0.5644435,
+        0.7980578461538462
+       ]
+      }
+     ]
+    },
+    "name_kn": {
+     "confidence": 0.9311,
+     "sources": [
+      {
+       "page_num": 1,
+       "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+       "filename": "menu.jpg",
+       "region_norm": [
+        0.013286500000000001,
+        0.01146523076923077,
+        0.5644435,
+        0.7980578461538462
+       ]
+      }
+     ]
+    },
+    "name_hi": {
+     "confidence": 0.9121,
+     "sources": []
+    },
+    "name_ta": {
+     "confidence": 0.9121,
+     "sources": []
+    },
+    "items": [
+     {
+      "name_en": {
+       "confidence": 0.9121,
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      },
+      "name_kn": {
+       "confidence": 0.9121,
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      },
+      "name_hi": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "name_ta": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_en": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_kn": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_hi": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_ta": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "prices": {
+       "confidence": 0.9121,
+       "normalized_value": {
+        "amount": 80,
+        "currency": "INR"
+       },
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name_en": {
+       "confidence": 0.9121,
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      },
+      "name_kn": {
+       "confidence": 0.9121,
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      },
+      "name_hi": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "name_ta": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_en": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_kn": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_hi": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_ta": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "prices": {
+       "confidence": 0.9121,
+       "normalized_value": {
+        "amount": 70,
+        "currency": "INR"
+       },
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "name_en": {
+     "confidence": 0.9121,
+     "sources": []
+    },
+    "name_kn": {
+     "confidence": 0.9311,
+     "sources": [
+      {
+       "page_num": 1,
+       "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+       "filename": "menu.jpg"
+      }
+     ]
+    },
+    "name_hi": {
+     "confidence": 0.286,
+     "sources": [
+      {
+       "page_num": 1,
+       "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+       "filename": "menu.jpg"
+      }
+     ]
+    },
+    "name_ta": {
+     "confidence": 0.9121,
+     "sources": []
+    },
+    "items": [
+     {
+      "name_en": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "name_kn": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "name_hi": {
+       "confidence": 0.9121,
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      },
+      "name_ta": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_en": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_kn": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_hi": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_ta": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "prices": {
+       "confidence": 0.9121,
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "name_en": {
+     "confidence": 0.9121,
+     "sources": []
+    },
+    "name_kn": {
+     "confidence": 0.9121,
+     "sources": []
+    },
+    "name_hi": {
+     "confidence": 0,
+     "sources": []
+    },
+    "name_ta": {
+     "confidence": 1,
+     "sources": [
+      {
+       "page_num": 1,
+       "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+       "filename": "menu.jpg",
+       "region_norm": [
+        0.013286500000000001,
+        0.01146523076923077,
+        0.5644435,
+        0.7980578461538462
+       ]
+      }
+     ]
+    },
+    "items": [
+     {
+      "name_en": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "name_kn": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "name_hi": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "name_ta": {
+       "confidence": 0.9121,
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      },
+      "description_en": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_kn": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_hi": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_ta": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "prices": {
+       "confidence": 0.9121,
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "name_en": {
+     "confidence": 1,
+     "sources": [
+      {
+       "page_num": 1,
+       "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+       "filename": "menu.jpg",
+       "region_norm": [
+        0.013286500000000001,
+        0.01146523076923077,
+        0.5644435,
+        0.7980578461538462
+       ]
+      }
+     ]
+    },
+    "name_kn": {
+     "confidence": 0.9121,
+     "sources": []
+    },
+    "name_hi": {
+     "confidence": 0,
+     "sources": []
+    },
+    "name_ta": {
+     "confidence": 0,
+     "sources": []
+    },
+    "items": [
+     {
+      "name_en": {
+       "confidence": 0.9121,
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      },
+      "name_kn": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "name_hi": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "name_ta": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_en": {
+       "confidence": 0.9121,
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      },
+      "description_kn": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_hi": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_ta": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "prices": {
+       "confidence": 0.9121,
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "name_en": {
+       "confidence": 0.9121,
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      },
+      "name_kn": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "name_hi": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "name_ta": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_en": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_kn": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_hi": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "description_ta": {
+       "confidence": 0.9121,
+       "sources": []
+      },
+      "prices": {
+       "confidence": 0.9121,
+       "sources": [
+        {
+         "page_num": 1,
+         "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+         "filename": "menu.jpg",
+         "region_norm": [
+          0.013286500000000001,
+          0.01146523076923077,
+          0.5644435,
+          0.7980578461538462
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "source_map": {
+  "01a2a13f-0942-7a38-96ad-723851467a87:1": {
+   "document_id": "01a2a13f-0942-7a38-96ad-723851467a87",
+   "filename": "menu.jpg"
+  }
+ },
+ "version": 1,
+ "documents": [
+  {
+   "filename": "menu.jpg",
+   "page_count": 1,
+   "status": "completed",
+   "partial": false,
+   "failed_pages": [],
+   "language": "kn-IN"
+  }
+ ]
+}

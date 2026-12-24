@@ -62,7 +62,7 @@ The planning rate is **₹100/USD** with **18 % GST** (D-95). Free tiers stay ou
 | Public menu traffic | ~300 menu visits per restaurant per day; ≤ 400 KB transferred per visit (D-92 item 3); 3.6 GB per restaurant a month, 36 GB/month Expected for 10 restaurants |
 | Dashboard traffic | A few hundred API requests per restaurant per day |
 | API | Go binary; ≈ 150–250 MB resident |
-| Worker | Image validation and renditions with libvips (HEIC up to 50 MP), one job at a time, memory-capped by systemd; the largest consumer |
+| Worker | Menu pages with Go decoders and PDFium, photo renditions with libvips (photos up to 50 MP), one job at a time, memory-capped by systemd; the largest consumer. Measured peak for menu pages: 813 MB of the 900 MB, with `GOMEMLIMIT=700MiB` |
 | Database | < 2 GB data; `shared_buffers` 256 MB; ≤ 20 connections |
 | Storage | ~20–25 GB of photos for 10 restaurants (originals, masters, renditions) in S3; renditions (≈ 3 GB) also on the instance disk |
 

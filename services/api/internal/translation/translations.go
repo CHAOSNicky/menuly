@@ -34,6 +34,12 @@ import (
 // MaxBatch is the most translations one check or decision names.
 const MaxBatch = 300
 
+// Who wrote a translation: a person, or the AI menu reader (D-137).
+const (
+	originHuman = "human"
+	originDraft = "ai_draft"
+)
+
 // The capacity and channel of a team member's translation made on a request of
 // the restaurant (doc 05 §3.5); content has the same values for revisions.
 const (
@@ -282,7 +288,7 @@ func newRow(rid, by uuid.UUID, locale string, s Subject, src source, t Text, sta
 	hash := ContentHash(locale, s.Type, src.hash, t)
 	p := store.InsertTranslationParams{ID: ids.New(), RestaurantID: rid, Locale: locale, SubjectType: s.Type,
 		SourceRevisionID: nullID(src.revision), SourceSha256: src.hash[:], Name: text(t.Name), Description: text(t.Description),
-		Ingredients: list(t.Ingredients), Portion: text(t.Portion), ContentSha256: hash[:], State: state, Editors: editors,
+		Ingredients: list(t.Ingredients), Portion: text(t.Portion), Origin: originHuman, ContentSha256: hash[:], State: state, Editors: editors,
 		CreatedBy: by, Now: stamp(now)}
 	switch s.Type {
 	case SubjectItem:

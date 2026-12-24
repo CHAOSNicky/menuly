@@ -1,0 +1,14 @@
+# HTTPS in front of the object storage of the browser journeys, as in production:
+# Safari sends nothing from an HTTPS page to an http address, this machine's own
+# included. A front of its own: the one of the dashboards (dev/Caddyfile) proxies
+# to the API only. The Host header stays unchanged: it is part of the signature.
+{
+	admin off
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+https://localhost:{$E2E_STORAGE_PORT} {
+	reverse_proxy 127.0.0.1:8333
+}

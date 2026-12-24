@@ -43,6 +43,14 @@ tags:
       Restaurants for the Menuly team (create, kind, assignee, slug, contact
       details) and the restaurant dashboard's own read and contact endpoints.
       A slug is never reused (D-02).
+  - name: media
+    description: |
+      Files the Menuly team uploads: a signed upload straight into private
+      storage, then a check in the background (doc 03 §8).
+  - name: menu-import
+    description: |
+      The reading of a printed menu (D-137): its uploaded pages are read one by
+      one, at most 30 a day for a restaurant, into rows that a person checks.
   - name: internal-users
     description: |
       The Menuly team's accounts: invitations, roles, disabling and second-factor
@@ -2293,6 +2301,556 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/uploads:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminUpload
+      summary: Ask to upload a file
+      description: |
+        Returns a signed form that takes one file of at most 25 MB into quarantine for 15 minutes.
+        The browser posts `fields`, then the file as `file`, to `url`, and then completes the upload.
+        The declared type only bounds the form; the check decides from the file's first bytes.
+        Needs `restaurants.draft.edit`.
+      tags: [media]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadRequest"
+      responses:
+        "201":
+          description: The signed form.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignedUpload"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/uploads/{aid}/complete:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    post:
+      operationId: postAdminUploadComplete
+      summary: Say the file is uploaded
+      description: |
+        Enqueues the check of the file, once; a repeated call changes nothing.
+        Needs `restaurants.draft.edit`.
+      tags: [media]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "202":
+          description: The upload's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/uploads/{aid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    get:
+      operationId: getAdminUpload
+      summary: Read an upload's state
+      description: |
+        `pending` until the check has decided; then `valid` with its page count, or `rejected` with a reason.
+        Needs `restaurants.draft.edit`.
+      tags: [media]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The upload's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/menu-imports:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminMenuImports
+      summary: List the menu uploads
+      description: |
+        The restaurant's latest 50, newest first.
+        Needs `restaurants.draft.edit`.
+      tags: [menu-import]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The imports.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuImportList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: postAdminMenuImport
+      summary: Read uploaded menu files
+      description: |
+        Starts reading checked uploads of the purpose `menu_source`, in the order given.
+        English is always among the languages. Each page sent to the reader counts
+        towards the restaurant's 30 pages a day (calendar day in India).
+        Needs `restaurants.draft.edit`.
+      tags: [menu-import]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MenuImportRequest"
+      responses:
+        "201":
+          description: The import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuImportState"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`daily_page_limit`: more pages than are left today (`errors.pages_left` says how many); `upload_not_ready`: a file is still being checked."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [daily_page_limit, upload_not_ready]
+        "422":
+          description: "`validation`: a field is invalid; `upload_rejected`: a file was refused."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [validation, upload_rejected]
+  /api/admin/restaurants/{rid}/menu-imports/estimate:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminMenuImportEstimate
+      summary: What reading would use
+      description: |
+        The pages of the uploads, the characters they may hold and the pages left today.
+        Needs `restaurants.draft.edit`.
+      tags: [menu-import]
+      security:
+        - adminSession: []
+      parameters:
+        - name: asset_ids
+          in: query
+          required: true
+          style: form
+          explode: false
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 30
+            items:
+              type: string
+              format: uuid
+      responses:
+        "200":
+          description: The estimate.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuImportEstimate"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`upload_not_ready`: a file is still being checked."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [upload_not_ready]
+        "422":
+          description: "`validation`: no file or too many; `upload_rejected`: a file was refused."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [validation, upload_rejected]
+  /api/admin/restaurants/{rid}/menu-imports/{mid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/MenuImportID"
+    get:
+      operationId: getAdminMenuImport
+      summary: Read a menu upload
+      description: |
+        Its pages, with links to their pictures that work for 15 minutes, and the rows read so far.
+        Needs `restaurants.draft.edit`.
+      tags: [menu-import]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The import.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuImport"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/menu-imports/{mid}/retry:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/MenuImportID"
+    post:
+      operationId: postAdminMenuImportRetry
+      summary: Read the failed pages again
+      description: |
+        Sends only the pages that failed, within the day's limit.
+        Needs `restaurants.draft.edit`.
+      tags: [menu-import]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "200":
+          description: Being read again.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuImportState"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`daily_page_limit`: more pages than are left today (`errors.pages_left` says how many); `nothing_to_retry`: no page failed or reading is going on; `import_closed`: added or discarded."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [daily_page_limit, nothing_to_retry, import_closed]
+  /api/admin/restaurants/{rid}/menu-imports/{mid}/discard:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/MenuImportID"
+    post:
+      operationId: postAdminMenuImportDiscard
+      summary: Discard a menu upload
+      description: |
+        Nothing of it is read or added after this.
+        Needs `restaurants.draft.edit`.
+      tags: [menu-import]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "200":
+          description: Discarded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuImportState"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`import_closed`: its rows are on the menu already."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [import_closed]
+  /api/admin/restaurants/{rid}/menu-imports/{mid}/rows:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/MenuImportID"
+    post:
+      operationId: postAdminMenuImportRow
+      summary: Add a row the reader missed
+      description: |
+        The section or dish waits to be accepted like the rest, after the others of its section.
+        Needs `restaurants.draft.edit`.
+      tags: [menu-import]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MenuImportNewRow"
+      responses:
+        "201":
+          description: The row.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuImportRow"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`import_closed`: added or discarded."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [import_closed]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/menu-imports/{mid}/rows/{row}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/MenuImportID"
+      - $ref: "#/components/parameters/MenuImportRowID"
+    patch:
+      operationId: patchAdminMenuImportRow
+      summary: Correct, accept or reject a row
+      description: |
+        Absent fields stay. Any change puts the row back to `pending` unless the same request sets `review_state`.
+        Accepting applies the menu's rules (a name, its length, 1 to 6 prices or "price on request", a label on each
+        of two or more prices, an accepted section) and accepts every text of the row; 422 names the field.
+        Changing a text removes the AI drafts made from it. Needs `restaurants.draft.edit`.
+      tags: [menu-import]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MenuImportRowEdit"
+      responses:
+        "200":
+          description: The row.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuImportRow"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`version_conflict`: the row changed since it was read; `import_closed`: added or discarded."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [version_conflict, import_closed]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/menu-imports/{mid}/translation-estimate:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/MenuImportID"
+    get:
+      operationId: getAdminMenuImportTranslationEstimate
+      summary: What translating would send
+      description: |
+        The exact characters, by target language, that translating would send now.
+        Needs `restaurants.draft.edit`.
+      tags: [menu-import]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The estimate.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuImportTranslationEstimate"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/menu-imports/{mid}/translate:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/MenuImportID"
+    post:
+      operationId: postAdminMenuImportTranslate
+      summary: Translate the accepted rows
+      description: |
+        Makes drafts in the background: first the English of dishes without it, from the printed text; the other
+        ticked languages only from accepted English. A text already there is never replaced. A row that gets a draft
+        goes back to `pending`, for a person to check. While translating goes on, a second request changes nothing.
+        Needs `restaurants.draft.edit`.
+      tags: [menu-import]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "202":
+          description: What is being translated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuImportTranslationEstimate"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`import_closed`: added or discarded."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [import_closed]
+  /api/admin/restaurants/{rid}/menu-imports/{mid}/apply:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/MenuImportID"
+    post:
+      operationId: postAdminMenuImportApply
+      summary: Add the checked rows to the menu
+      description: |
+        Adds the accepted sections and dishes, once and all or nothing, and closes the import. Accepted dishes of a
+        section with the same English name join it; no dish is replaced. The translations of the ticked languages
+        come with them, and those languages are added to the ones the menu shows. Diet and allergen details stay
+        "not provided". Before onboarding ends everything added is a draft for the restaurant to approve. Afterwards
+        it needs the restaurant's recorded request, named in `X-Menuly-Change-Request`, is live at once and is told
+        to the Owner; a translation that does not cover all of its English is then left out.
+        Needs `restaurants.draft.edit`.
+      tags: [menu-import]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
+      responses:
+        "200":
+          description: What was added.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuImportApplied"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `import_closed`: added or discarded. `import_not_ready`: not read yet. `import_translating`: drafts are
+            being made. `nothing_to_add`: no accepted dish or new section. `onboarding_approval_open`,
+            `change_request_required`, `change_request_invalid`: the rule for the team's changes.
+            `version_conflict`: the menu languages changed meanwhile.
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: [import_closed, import_not_ready, import_translating, nothing_to_add,
+                          onboarding_approval_open, change_request_required, change_request_invalid, version_conflict]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/admin/restaurants/{rid}/categories:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -4519,6 +5077,30 @@ components:
       schema:
         type: string
         format: uuid
+    UploadID:
+      name: aid
+      in: path
+      required: true
+      description: The upload's asset ID.
+      schema:
+        type: string
+        format: uuid
+    MenuImportID:
+      name: mid
+      in: path
+      required: true
+      description: The menu upload's ID.
+      schema:
+        type: string
+        format: uuid
+    MenuImportRowID:
+      name: row
+      in: path
+      required: true
+      description: The row's ID.
+      schema:
+        type: string
+        format: uuid
     CategoryID:
       name: cid
       in: path
@@ -4853,6 +5435,432 @@ components:
                   code:
                     enum: [busy]
   schemas:
+    UploadRequest:
+      type: object
+      additionalProperties: false
+      required: [purpose, filename, content_type, byte_size]
+      properties:
+        purpose:
+          type: string
+          enum: [menu_source]
+        filename:
+          type: string
+          minLength: 1
+          maxLength: 255
+        content_type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp, application/pdf]
+        byte_size:
+          type: integer
+          minimum: 1
+          maximum: 26214400
+    SignedUpload:
+      type: object
+      additionalProperties: false
+      required: [asset_id, url, fields]
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        fields:
+          type: object
+          additionalProperties:
+            type: string
+    Upload:
+      type: object
+      additionalProperties: false
+      required: [asset_id, state, rejection_reason, page_count]
+      properties:
+        asset_id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum: [pending, valid, rejected]
+        rejection_reason:
+          type: [string, "null"]
+          description: |
+            Why the file was refused: `too_large`, `wrong_type`, `too_many_pixels`, `too_many_pages`,
+            `password_protected`, `unreadable` or `heic_not_supported`.
+        page_count:
+          type: [integer, "null"]
+          minimum: 1
+    MenuImportRequest:
+      type: object
+      additionalProperties: false
+      required: [asset_ids, locales]
+      properties:
+        asset_ids:
+          type: array
+          description: Checked uploads, in the order of the menu's pages.
+          minItems: 1
+          maxItems: 30
+          items:
+            type: string
+            format: uuid
+        locales:
+          type: array
+          description: The languages the menu needs. English is added if left out.
+          items:
+            type: string
+            enum: [en, kn, hi, ta]
+    MenuImportEstimate:
+      type: object
+      additionalProperties: false
+      required: [pages, characters_from, characters_to, pages_left]
+      properties:
+        pages:
+          type: integer
+        characters_from:
+          type: integer
+        characters_to:
+          type: integer
+        pages_left:
+          type: integer
+    MenuImportState:
+      type: object
+      additionalProperties: false
+      required: [id, state]
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          $ref: "#/components/schemas/MenuImportStateName"
+    MenuImportStateName:
+      type: string
+      description: |
+        `uploaded`, then `reading`; `ready` when at least one page was read, `failed` when none was.
+      enum: [uploaded, reading, ready, failed, applied, discarded]
+    MenuImportList:
+      type: object
+      additionalProperties: false
+      required: [imports]
+      properties:
+        imports:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, state, locales, created_at, pages, pages_failed]
+            properties:
+              id:
+                type: string
+                format: uuid
+              state:
+                $ref: "#/components/schemas/MenuImportStateName"
+              locales:
+                type: array
+                items:
+                  type: string
+              created_at:
+                type: string
+                format: date-time
+              pages:
+                type: integer
+              pages_failed:
+                type: integer
+    MenuImport:
+      type: object
+      additionalProperties: false
+      required: [id, state, locales, created_at, translating, translation_error, pages, rows]
+      properties:
+        translating:
+          type: boolean
+          description: Drafts are being made in the background.
+        translation_error:
+          type: [string, "null"]
+          description: |
+            Why translating stopped: `provider_rate_limited`, `provider_unavailable`, `provider_refused`,
+            `provider_not_configured` or `translate_failed`. Translating can be started again.
+            `texts_refused`: all was translated but single texts that the provider did not take.
+        id:
+          type: string
+          format: uuid
+        state:
+          $ref: "#/components/schemas/MenuImportStateName"
+        locales:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+        pages:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuImportPage"
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuImportRow"
+    MenuImportPage:
+      type: object
+      additionalProperties: false
+      required: [seq, asset_id, page_no, state, error, url, width, height]
+      properties:
+        seq:
+          type: integer
+          description: The page's place in the import.
+        asset_id:
+          type: string
+          format: uuid
+        page_no:
+          type: integer
+        state:
+          type: string
+          enum: [pending, done, failed]
+        error:
+          type: [string, "null"]
+          description: |
+            Why it failed: `daily_page_limit`, `provider_rate_limited`, `provider_unavailable`,
+            `provider_refused`, `provider_not_configured`, `page_missing` or `read_failed`.
+        url:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+    MenuImportRow:
+      type: object
+      additionalProperties: false
+      description: |
+        A section or a dish read from the menu. It is no part of the menu until a person adds it.
+        `flags` say why to look closely. Diet and allergens are never read.
+      required: [id, kind, parent_row_id, page, flags, price_mode, prices, price_printed, price_doubtful,
+        box, price_box, double_of, review_state, version, texts]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [category, item]
+        parent_row_id:
+          type: [string, "null"]
+          description: The section of a dish.
+        page:
+          type: [integer, "null"]
+          description: The `seq` of the page it was read on; null for a row a person added.
+        flags:
+          type: array
+          items:
+            type: string
+            enum: [price_missing, price_unclear, several_prices, possible_double, category_unsure, indic_text, no_english]
+        price_mode:
+          type: [string, "null"]
+          enum: [listed, on_request, null]
+        prices:
+          type: [array, "null"]
+          items:
+            type: object
+            additionalProperties: false
+            required: [amount_paise]
+            properties:
+              label_code:
+                type: string
+                description: A standard label; any other label is a text of field `price_label` at the price's position.
+              amount_paise:
+                type: integer
+        price_printed:
+          type: [string, "null"]
+          description: The price as printed.
+        price_doubtful:
+          type: boolean
+        box:
+          $ref: "#/components/schemas/MenuImportBox"
+        price_box:
+          $ref: "#/components/schemas/MenuImportBox"
+        double_of:
+          description: The dish this may repeat.
+          type: [object, "null"]
+          additionalProperties: false
+          required: [name]
+          properties:
+            name:
+              type: string
+            item_id:
+              type: string
+              format: uuid
+            row_id:
+              type: string
+              format: uuid
+        review_state:
+          type: string
+          enum: [pending, accepted, rejected]
+        version:
+          type: integer
+        texts:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, position, locale, text, origin, confidence, box, state, doubtful]
+            properties:
+              field:
+                type: string
+                enum: [name, description, price_label]
+              position:
+                type: integer
+              locale:
+                type: string
+                enum: [en, kn, hi, ta]
+              text:
+                type: string
+              origin:
+                type: string
+                enum: [printed, ai_draft, human]
+              confidence:
+                type: [number, "null"]
+              box:
+                $ref: "#/components/schemas/MenuImportBox"
+              state:
+                type: string
+                enum: [pending, accepted]
+              doubtful:
+                type: boolean
+                description: Read with low confidence, or without a place on the page, so it may not be printed there.
+    MenuImportBox:
+      type: [array, "null"]
+      description: A place on the page as left, top, right and bottom, each from 0 to 1.
+      minItems: 4
+      maxItems: 4
+      items:
+        type: number
+    MenuImportTextEdit:
+      type: object
+      additionalProperties: false
+      required: [field, locale, text]
+      properties:
+        field:
+          type: string
+          enum: [name, description, price_label]
+        position:
+          type: integer
+          description: For a price label, the price it belongs to, from 0.
+          minimum: 0
+          maximum: 5
+        locale:
+          type: string
+          enum: [en, kn, hi, ta]
+        text:
+          type: string
+          description: Empty removes the text.
+          maxLength: 1000
+    MenuImportPriceEdit:
+      type: object
+      additionalProperties: false
+      required: [amount_paise]
+      properties:
+        label_code:
+          type: string
+          enum: ["", half, full, regular, large, plate, single, double]
+        amount_paise:
+          type: integer
+          minimum: 0
+          maximum: 100000000
+    MenuImportRowEdit:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        version:
+          type: integer
+          description: The row's version as it was read.
+        texts:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/MenuImportTextEdit"
+        price_mode:
+          type: string
+          enum: [listed, on_request]
+        prices:
+          type: array
+          description: |
+            All of the dish's prices. When their number changes, send the labels that are no standard ones
+            with them as `texts`.
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/MenuImportPriceEdit"
+        category_row_id:
+          type: string
+          format: uuid
+        review_state:
+          type: string
+          enum: [pending, accepted, rejected]
+    MenuImportNewRow:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [category, item]
+        category_row_id:
+          type: string
+          format: uuid
+        texts:
+          type: array
+          maxItems: 40
+          items:
+            $ref: "#/components/schemas/MenuImportTextEdit"
+        price_mode:
+          type: string
+          enum: [listed, on_request]
+        prices:
+          type: array
+          maxItems: 6
+          items:
+            $ref: "#/components/schemas/MenuImportPriceEdit"
+    MenuImportApplied:
+      type: object
+      additionalProperties: false
+      required: [state, sections, dishes, translations, translations_not_added, not_added]
+      properties:
+        state:
+          type: string
+          enum: [applied]
+        sections:
+          type: integer
+          description: New sections.
+        dishes:
+          type: integer
+        translations:
+          type: integer
+        translations_not_added:
+          type: integer
+          description: Translations that would be live at once and do not cover all of their English.
+        not_added:
+          type: array
+          description: Rows that are not rejected and stay out of the menu.
+          items:
+            type: object
+            additionalProperties: false
+            required: [row_id, reason]
+            properties:
+              row_id:
+                type: string
+                format: uuid
+              reason:
+                type: string
+                enum: [not_checked, section_not_added, english_name_missing, english_label_missing]
+    MenuImportTranslationEstimate:
+      type: object
+      additionalProperties: false
+      required: [characters, waiting_for_english]
+      properties:
+        characters:
+          type: object
+          description: Exact characters that would be sent, by target language.
+          additionalProperties:
+            type: integer
+        waiting_for_english:
+          type: integer
+          description: Texts that are translated after their English draft is accepted.
     Problem:
       type: object
       description: |

@@ -572,7 +572,7 @@ var definitions = []Definition{
   "properties": {
     "category_id": {"type": "string", "format": "uuid"},
     "price_mode": {"enum": ["listed", "on_request"]},
-    "created_via": {"enum": ["manual"]}
+    "created_via": {"enum": ["manual", "import"]}
   }
 }`,
 	},
@@ -955,7 +955,7 @@ var definitions = []Definition{
   "properties": {
     "locale": {"enum": ["kn", "hi", "ta"]},
     "subject_type": {"enum": ["item", "category_name", "price_label_custom"]},
-    "origin": {"enum": ["human"]},
+    "origin": {"enum": ["human", "ai_draft"]},
     "from": {"type": "null"},
     "to": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]}
   }
@@ -972,7 +972,7 @@ var definitions = []Definition{
   "properties": {
     "locale": {"enum": ["kn", "hi", "ta"]},
     "subject_type": {"enum": ["item", "category_name", "price_label_custom"]},
-    "origin": {"enum": ["human"]},
+    "origin": {"enum": ["human", "ai_draft"]},
     "from": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]},
     "to": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]}
   }
@@ -989,6 +989,147 @@ var definitions = []Definition{
     "locale": {"enum": ["kn", "hi", "ta"]},
     "subject_type": {"enum": ["item", "category_name", "price_label_custom"]},
     "source_revision_id": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.7: the team asked to upload a file. The target is the upload.
+		Name: "media.upload_requested", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["purpose", "declared_bytes"],
+  "properties": {
+    "purpose": {"enum": ["menu_source"]},
+    "declared_bytes": {"type": "integer", "minimum": 1}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.7: the worker accepted an upload. The target is the upload.
+		Name: "media.upload_validated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["asset_id", "detected_type", "bytes", "width", "height", "megapixels", "sha256_prefix"],
+  "properties": {
+    "asset_id": {"type": "string", "format": "uuid"},
+    "detected_type": {"enum": ["image/jpeg", "image/png", "image/webp", "application/pdf"]},
+    "bytes": {"type": "integer", "minimum": 1},
+    "width": {"type": "integer", "minimum": 1},
+    "height": {"type": "integer", "minimum": 1},
+    "megapixels": {"type": "number", "minimum": 0},
+    "sha256_prefix": {"type": "string", "pattern": "^[0-9a-f]{12}$"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.7: class B, a refused upload.
+		Name: "media.upload_rejected", Class: ClassLog, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reason", "detected_type", "bytes", "megapixels"],
+  "properties": {
+    "restaurant_id": {"type": "string", "format": "uuid"},
+    "reason": {"enum": ["too_large", "wrong_type", "heic_not_supported", "too_many_pixels", "too_many_pages", "password_protected", "unreadable"]},
+    "detected_type": {"enum": ["", "image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"]},
+    "bytes": {"type": "integer", "minimum": 0},
+    "megapixels": {"type": "number", "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: a printed menu is to be read. The target is the import.
+		Name: "import.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["files", "pages", "locales"],
+  "properties": {
+    "files": {"type": "integer", "minimum": 1},
+    "pages": {"type": "integer", "minimum": 1, "maximum": 30},
+    "locales": {"type": "array", "items": {"enum": ["en", "kn", "hi", "ta"]}}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: reading ended with at least one page read.
+		Name: "import.extraction_completed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pages", "pages_failed", "rows"],
+  "properties": {
+    "pages": {"type": "integer", "minimum": 1},
+    "pages_failed": {"type": "integer", "minimum": 0},
+    "rows": {"type": "integer", "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: reading ended with no page read.
+		Name: "import.extraction_failed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pages", "pages_failed"],
+  "properties": {
+    "pages": {"type": "integer", "minimum": 1},
+    "pages_failed": {"type": "integer", "minimum": 1}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: a person accepted or rejected a row of an import. The
+		// target is the row; corrected says they changed what was read (ME-4).
+		Name: "import.row_reviewed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "decision", "corrected", "added"],
+  "properties": {
+    "kind": {"enum": ["category", "item"]},
+    "decision": {"enum": ["accepted", "rejected"]},
+    "corrected": {"type": "boolean"},
+    "added": {"type": "boolean"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: the checked rows of an import were added to the menu, once.
+		// The target is the import; counts only.
+		Name: "import.applied", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["categories", "items", "translations", "not_added"],
+  "properties": {
+    "categories": {"type": "integer", "minimum": 0},
+    "items": {"type": "integer", "minimum": 0},
+    "translations": {"type": "integer", "minimum": 0},
+    "not_added": {"type": "integer", "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: one call to the AI provider ended. The target is the run;
+		// never the text read.
+		Name: "ai_run.completed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["provider", "model", "prompt_version", "latency_ms"],
+  "properties": {
+    "provider": {"type": "string", "maxLength": 50},
+    "model": {"type": "string", "maxLength": 50},
+    "prompt_version": {"type": "string", "maxLength": 50},
+    "pages": {"type": "integer", "minimum": 0},
+    "latency_ms": {"type": "integer", "minimum": 0},
+    "input_tokens": {"type": "integer", "minimum": 0},
+    "output_tokens": {"type": "integer", "minimum": 0},
+    "cost_estimate_paise": {"type": "integer", "minimum": 0},
+    "error_code": {"type": "string", "maxLength": 100}
   }
 }`,
 	},

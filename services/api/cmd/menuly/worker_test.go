@@ -3,11 +3,14 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/chaosnicky/menuly/services/api/internal/notify"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/logging"
 )
 
 // One half of the worker ending early (River failing at start) must stop the
@@ -66,5 +69,16 @@ func TestMailSender(t *testing.T) {
 		t.Errorf("ses: %v", err)
 	} else if _, ok := s.(*notify.SES); !ok {
 		t.Errorf("ses sender is %T", s)
+	}
+}
+
+// Without the bucket every upload's check would fail, so the worker does not
+// start in production, as serve does not.
+func TestWorkerNeedsTheBucketInProduction(t *testing.T) {
+	err := worker(t.Context(), config.Config{Env: config.EnvProduction, DatabaseURL: "postgres://app_platform@127.0.0.1:1/menuly",
+		MailTransport: config.MailSES, MailFrom: "Menuly <noreply@menuly.localhost>", AWSRegion: "ap-south-1"},
+		logging.New(io.Discard, "production", "v1"))
+	if err == nil || !strings.Contains(err.Error(), "MENULY_S3_BUCKET") {
+		t.Fatalf("worker answered %v, want the missing bucket", err)
 	}
 }

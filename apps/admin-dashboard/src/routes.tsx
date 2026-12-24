@@ -1,5 +1,7 @@
 import type { ShellRoute } from "@menuly/dashboard-shell";
 import { AdminStart } from "./AdminStart";
+import { CheckPage } from "./import/CheckPage";
+import { UploadPage } from "./import/UploadPage";
 import {
   AdminItemRoute,
   AdminMenuRoute,
@@ -66,6 +68,18 @@ export const routes: ShellRoute[] = [
     scope: "internal",
     capability: "restaurants.access_all",
     element: <AdminSettingsRoute />,
+  },
+  {
+    path: "/restaurants/:rid/import",
+    scope: "internal",
+    capability: "restaurants.draft.edit",
+    element: <UploadPage />,
+  },
+  {
+    path: "/restaurants/:rid/import/:mid",
+    scope: "internal",
+    capability: "restaurants.draft.edit",
+    element: <CheckPage />,
   },
   {
     path: "/reviews",

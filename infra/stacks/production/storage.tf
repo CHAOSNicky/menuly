@@ -38,6 +38,17 @@ resource "aws_s3_bucket_public_access_block" "data" {
   restrict_public_buckets = true
 }
 
+# The dashboards upload straight into media/quarantine/ with a signed form and
+# read page pictures through signed links (doc 03 §8). No other origin may.
+resource "aws_s3_bucket_cors_configuration" "data" {
+  bucket = aws_s3_bucket.data.id
+  cors_rule {
+    allowed_methods = ["GET", "POST"]
+    allowed_origins = ["https://admin.${local.domain}", "https://app.${local.domain}"]
+    max_age_seconds = 3600
+  }
+}
+
 resource "aws_s3_bucket_versioning" "data" {
   bucket = aws_s3_bucket.data.id
   versioning_configuration {
