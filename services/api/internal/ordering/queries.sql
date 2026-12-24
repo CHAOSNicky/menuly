@@ -108,7 +108,10 @@ SELECT tax_display, unavailable_default, enabled_locales FROM restaurants WHERE 
 -- The dishes a guest or a waiter may see: approved content only, in a visible
 -- category. Names and descriptions come from the approved revision.
 SELECT c.id AS category_id, c.name_en AS category_name, i.id AS item_id, i.price_mode, i.availability,
-       i.unavailable_display, r.name_en, r.dietary_class, r.offer_valid_from, r.offer_valid_to
+       i.unavailable_display, r.name_en,
+       -- nothing about diet that nobody confirmed (D-117)
+       coalesce(CASE WHEN r.dietary_confirmed_by IS NOT NULL THEN r.dietary_class END, '')::text AS dietary_class,
+       r.offer_valid_from, r.offer_valid_to
 FROM menu_items i
 JOIN menu_categories c ON c.restaurant_id = i.restaurant_id AND c.id = i.category_id
 JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
@@ -223,9 +226,14 @@ SET wrong_count = EXCLUDED.wrong_count, locked_until = EXCLUDED.locked_until;
 DELETE FROM table_pin_tries WHERE restaurant_id = @restaurant_id AND table_id = @table_id AND user_id = @user_id;
 
 -- name: OrderByClientID :one
-SELECT o.id, o.taken_by, d.key_hash FROM orders o
+SELECT o.id, o.table_id, o.taken_by, d.key_hash FROM orders o
 LEFT JOIN visit_devices d ON d.restaurant_id = o.restaurant_id AND d.id = o.device_id
 WHERE o.restaurant_id = @restaurant_id AND o.client_order_id = @client_order_id;
+
+-- name: OrderTotal :one
+-- What the server priced an order at, as it was sent.
+SELECT coalesce(sum(unit_paise * quantity), 0)::bigint AS total_paise FROM order_lines
+WHERE restaurant_id = @restaurant_id AND order_id = @order_id;
 
 -- name: InsertOrder :one
 -- No row: the device sent this order before.
@@ -375,7 +383,7 @@ ORDER BY table_id, coalesce(connected_at, waiting_since), id;
 -- name: LiveOrders :many
 -- since = 0: the open orders. A table's orders are open while its visit is, or
 -- while they wait for a phone to be let in; an order without a table for a day.
--- Else: the orders that changed, open or not.
+-- Else: the orders that changed, open or closed within the last day.
 SELECT o.id, o.source, o.table_id, t.label AS table_label, c.customer_name, o.device_id, o.placed_at,
   o.confirmed_at, o.served_at, v.state AS visit_state
 FROM orders o
@@ -387,7 +395,9 @@ WHERE o.restaurant_id = @restaurant_id AND CASE WHEN @since::bigint = 0 THEN
     OR (o.visit_id IS NULL AND o.table_id IS NOT NULL AND EXISTS (SELECT 1 FROM order_lines l
         WHERE l.restaurant_id = o.restaurant_id AND l.order_id = o.id AND l.state = 'waiting_for_table'))
     OR (o.table_id IS NULL AND o.placed_at > @day_ago::timestamptz)
-  ELSE o.change_no > @since::bigint END
+  -- what changed, but never the history: an open order, or one of the last day
+  ELSE o.change_no > @since::bigint
+    AND (o.placed_at > @day_ago::timestamptz OR v.state <> 'closed' OR v.closed_at > @day_ago::timestamptz) END
 ORDER BY o.placed_at, o.id;
 
 -- name: LiveLines :many

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { strings } from "./strings";
 import TestTable from "./TestTable";
@@ -68,12 +68,15 @@ interface Sent {
 let mine: object | null;
 let sent: Sent[];
 let refuse: string | null;
+// Answers that come first, one each, before the usual ones.
+let next: Record<string, [number, unknown][]>;
 
 beforeEach(() => {
   localStorage.clear();
   mine = null;
   sent = [];
   refuse = null;
+  next = {};
   vi.stubGlobal("fetch", (path: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
     const method = init.method ?? "GET";
@@ -81,6 +84,8 @@ beforeEach(() => {
     sent.push({ method, path, key: headers.get("Authorization"), body });
     const answer = (status: number, data?: unknown) =>
       Promise.resolve(new Response(status === 204 ? null : JSON.stringify(data ?? {}), { status }));
+    const first = next[path]?.shift();
+    if (first) return answer(...first);
     if (path === "/api/public/tables/abc") return answer(200, table);
     if (path === "/api/public/table-phones/me") {
       return mine ? answer(200, mine) : answer(404, { code: "not_found" });
@@ -186,7 +191,7 @@ describe("the test page at a table", () => {
     mine = phone({ state: "turned_away", pin: undefined, orders: [] });
     localStorage.setItem("menuly.table.abc", "A".repeat(43));
     open();
-    expect(await screen.findByText("Please ask the staff.")).toBeDefined();
+    expect(await screen.findByText("Please ask the staff to take your order.")).toBeDefined();
   });
 
   it("shows Disconnected after closing", async () => {
@@ -205,6 +210,68 @@ describe("the test page at a table", () => {
     expect(
       await screen.findByText("Ordering is switched off. Please ask the staff."),
     ).toBeDefined();
+  });
+
+  it("shows Call the staff only after five minutes", async () => {
+    mine = phone({ call_staff_from: "2026-01-01T10:10:00Z" });
+    localStorage.setItem("menuly.table.abc", "A".repeat(43));
+    open();
+    await screen.findByText("4821");
+    expect(screen.queryByRole("button", { name: "Call the staff" })).toBeNull();
+    mine = phone({ call_staff_from: "2026-01-01T10:10:00Z", now: "2026-01-01T10:10:01Z" });
+    expect(await screen.findByRole("button", { name: "Call the staff" })).toBeDefined();
+  });
+
+  it("names a dish that sold out and takes it off the choice", async () => {
+    next["/api/public/orders"] = [
+      [422, { code: "item_unavailable", errors: { d1: "item_unavailable" } }],
+    ];
+    open();
+    await orderDosa();
+    expect(
+      await screen.findByText("Sold out now, taken off your choice: Masala Dosa"),
+    ).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Send order" })).toBeNull();
+    // The menu is read again, so the dish shows as it is now.
+    await waitFor(() =>
+      expect(sent.filter((s) => s.path === "/api/public/tables/abc")).toHaveLength(2),
+    );
+  });
+
+  it("shows what each ordered dish costs", async () => {
+    mine = phone();
+    localStorage.setItem("menuly.table.abc", "A".repeat(43));
+    open();
+    const orders = (await screen.findByText("Your orders")).closest("section") as HTMLElement;
+    expect(within(orders).getByText("₹80")).toBeDefined();
+  });
+
+  it("keeps the order's ID when the server says to wait", async () => {
+    next["/api/public/orders"] = [[429, { code: "throttled" }]];
+    open();
+    await orderDosa();
+    await screen.findByText("Please wait a moment and try again.");
+    click("Send order");
+    await waitFor(() => expect(posted("/api/public/orders")).toHaveLength(2));
+    const ids = posted("/api/public/orders").map(
+      (s) => (s.body as { client_order_id: string }).client_order_id,
+    );
+    expect(ids[1]).toBe(ids[0]);
+  });
+
+  it("asks again for a table it could not read", async () => {
+    next["/api/public/tables/abc"] = [[502, {}]];
+    open();
+    expect(await screen.findByRole("heading", { name: "E2E Cafe" })).toBeDefined();
+  });
+
+  it("drops the PIN of a phone the server no longer knows", async () => {
+    mine = phone();
+    localStorage.setItem("menuly.table.abc", "A".repeat(43));
+    open();
+    await screen.findByText("4821");
+    mine = null;
+    await waitFor(() => expect(screen.queryByText("4821")).toBeNull());
   });
 
   it("has every text in four languages", () => {

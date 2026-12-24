@@ -16,17 +16,28 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 const LIVE = `GET ${base}/orders/live`;
+type Mounted = { beeper: ReturnType<typeof newBeeper>; askMs: number; fullMs: number };
 type Handler = Parameters<typeof scripted>[0][string];
 
-function mount(routes: Record<string, Handler>) {
+const newBeeper = () => ({ unlock: vi.fn(), play: vi.fn() });
+
+function mount(
+  routes: Record<string, Handler>,
+  { beeper = newBeeper(), askMs, fullMs }: Partial<Mounted> = {},
+) {
   const { client, seen } = scripted({
     "GET /api/auth/session": sessionOf({ kind: "restaurant" }),
     ...routes,
   });
-  const beeper = { unlock: vi.fn(), play: vi.fn() };
   renderAt(
     <AuthGate app="restaurant" client={client}>
-      <LiveOrders rid={rid} pollMs={20} beeper={beeper} />
+      <LiveOrders
+        rid={rid}
+        pollMs={20}
+        {...(askMs ? { askMs } : {})}
+        {...(fullMs ? { fullMs } : {})}
+        beeper={beeper}
+      />
     </AuthGate>,
     "/",
   );
@@ -75,6 +86,64 @@ describe("live orders", () => {
     expect(screen.queryByText("Connection lost. Trying again.")).toBeNull();
     expect(beeper.play).toHaveBeenCalledTimes(1);
     expect(seen.some((s) => s.search === "?since=5")).toBe(true);
+  });
+
+  it("says the connection is lost when a request gets no answer", async () => {
+    let n = 0;
+    mount(
+      { [LIVE]: () => (++n === 1 ? { body: view() } : new Promise<never>(() => undefined)) },
+      { askMs: 50 },
+    );
+    expect(await screen.findByText("Connection lost. Trying again.")).toBeDefined();
+  });
+
+  // What only a full read can tell: a rename, a new right to cancel, an order that aged out.
+  it("reads everything again from time to time", async () => {
+    let full = 0;
+    mount(
+      {
+        [LIVE]: (s) =>
+          s.search === "?since=0"
+            ? { body: view({ orders: ++full === 1 ? [order()] : [] }) }
+            : { body: view() },
+      },
+      { fullMs: 60 },
+    );
+    await screen.findByRole("heading", { name: /Table 4/ });
+    expect(await screen.findByText("No orders right now.")).toBeDefined();
+  });
+
+  it("asks again after Log in again, when the login still holds", async () => {
+    let n = 0;
+    mount({
+      [LIVE]: () => (++n === 2 ? problem(401, "unauthenticated") : { body: view() }),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Log in again" }));
+    await act(() => vi.waitFor(() => expect(n).toBeGreaterThan(2)));
+    expect(screen.queryByRole("button", { name: "Log in again" })).toBeNull();
+  });
+
+  it("says when it may not show the orders, and keeps asking", async () => {
+    let n = 0;
+    mount({
+      [LIVE]: () => (++n === 1 ? problem(403, "forbidden_capability") : { body: view() }),
+    });
+    await screen.findByText("You cannot see the live orders now. Ask the owner or a manager.");
+    expect(await screen.findByText("No orders right now.")).toBeDefined();
+  });
+
+  it("keeps the sound on when the page is opened again", async () => {
+    const beeper = newBeeper();
+    mount({ [LIVE]: { body: view() } }, { beeper });
+    await screen.findByText("No orders right now.");
+    click("Turn sound on");
+    cleanup();
+
+    mount({ [LIVE]: { body: view({ change_no: 2, orders: [order()] }) } }, { beeper });
+    await screen.findByRole("heading", { name: /Table 4/ });
+    expect(screen.queryByRole("button", { name: "Turn sound on" })).toBeNull();
+    // What came while the page was closed sounds once it is back.
+    expect(beeper.play).toHaveBeenCalledTimes(1);
   });
 
   it("says that the login ended", async () => {

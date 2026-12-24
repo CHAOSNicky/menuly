@@ -30,6 +30,8 @@ type dishSpec struct {
 	onRequest   bool
 	labelCode   string
 	labelCustom string
+	diet        string // "" | veg | egg | non_veg
+	unconfirmed bool   // nobody confirmed the diet
 	amount      int64
 	offer       int64
 	from, to    *time.Time
@@ -95,8 +97,12 @@ func (e *env) dish(rest uuid.UUID, d dishSpec) seededDish {
 			VALUES ($1, $2, $3, nullif($4, ''), nullif($5, ''), $6, 0)`, out.entry, rest, out.item, d.labelCode, d.labelCustom, d.amount)
 	}
 	sum := sha256.Sum256([]byte(d.name + out.item.String()))
-	run(`INSERT INTO menu_item_revisions (id, restaurant_id, item_id, revision_no, name_en, content_sha256, created_by, offer_valid_from, offer_valid_to)
-		VALUES ($1, $2, $3, 1, $4, $5, $6, $7, $8)`, rev, rest, out.item, d.name, sum[:], user, d.from, d.to)
+	run(`INSERT INTO menu_item_revisions (id, restaurant_id, item_id, revision_no, name_en, content_sha256, created_by, offer_valid_from, offer_valid_to, dietary_class)
+		VALUES ($1, $2, $3, 1, $4, $5, $6, $7, $8, nullif($9, ''))`, rev, rest, out.item, d.name, sum[:], user, d.from, d.to, d.diet)
+	if d.diet != "" && !d.unconfirmed {
+		run(`UPDATE menu_item_revisions SET dietary_confirmed_by = $2, dietary_confirmed_at = now(), dietary_confirmed_via = 'app'
+			WHERE id = $1`, rev, user)
+	}
 	if d.offer > 0 {
 		run(`INSERT INTO menu_item_revision_offers (restaurant_id, revision_id, price_entry_id, offer_amount_paise) VALUES ($1, $2, $3, $4)`,
 			rest, rev, out.entry, d.offer)
@@ -324,6 +330,47 @@ func TestUnapprovedWordShowsEnglish(t *testing.T) {
 	if label["kn"] == nil || request["kn"] == nil {
 		t.Fatalf("an approved word: %v %v", label, request)
 	}
+}
+
+// Diet details are public only when the restaurant confirmed them (D-117).
+func TestMenuShowsOnlyConfirmedDiet(t *testing.T) {
+	e := newEnv(t)
+	_, code := e.table(restA, "Table 4")
+	e.dish(restA, dishSpec{name: "Idli", diet: "veg"})
+	e.dish(restA, dishSpec{name: "Vada", diet: "veg", unconfirmed: true})
+	dishes, _ := e.dinerMenu(code)
+	if dishes["Idli"]["dietary_class"] != "veg" || dishes["Vada"]["dietary_class"] != nil {
+		t.Fatalf("%v", dishes)
+	}
+}
+
+// The ready-made cooking requests are platform words: they come in every
+// language, whichever languages the menu is in (D-125).
+func TestCookingRequestsInEveryLanguage(t *testing.T) {
+	e := newEnv(t)
+	e.exec(`UPDATE restaurants SET enabled_locales = '{en}' WHERE id = $1`, restA)
+	e.exec(`UPDATE vocab_labels SET reviewed_at = now() WHERE code IN ('less_spicy', 'half')`)
+	_, code := e.table(restA, "Table 4")
+	e.dish(restA, dishSpec{name: "Idli", labelCode: "half"})
+	dishes, menu := e.dinerMenu(code)
+	label := dishes["Idli"]["prices"].([]any)[0].(map[string]any)["label"].(map[string]any)
+	if label["kn"] != nil {
+		t.Fatalf("a price label follows the menu's languages: %v", label)
+	}
+	for _, c := range menu["cooking_requests"].([]any) {
+		choice := c.(map[string]any)
+		if choice["code"] != "less_spicy" {
+			continue
+		}
+		names := choice["names"].(map[string]any)
+		for _, locale := range []string{"en", "kn", "hi", "ta"} {
+			if names[locale] == nil {
+				t.Fatalf("no %s: %v", locale, names)
+			}
+		}
+		return
+	}
+	t.Fatalf("no choice: %v", menu["cooking_requests"])
 }
 
 func TestNamesInFourLanguagesAreCopied(t *testing.T) {

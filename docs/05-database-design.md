@@ -198,7 +198,8 @@ CREATE TABLE restaurant_role_switches (          -- a missing row means the defa
 );
 -- RLS: tenant_isolation, member_read (an active member reads the switches of their restaurant), migrator_all, readonly_read.
 -- The view member_capabilities (security_invoker) is each membership's role capabilities without those of its
--- restaurant's turned-off switches. It is the only way to read a member's capabilities.
+-- restaurant's turned-off switches, plus those of counter_capabilities for a Staff member with Counter
+-- access (D-176). It is the only way to read a member's capabilities.
 ```
 
 Grants (`app_tenant`, the API): `SELECT, INSERT, UPDATE` on `users`, `sessions`, `auth_tokens`, `auth_failures`, `totp_factors`, `recovery_codes`; `DELETE` also on `recovery_codes`, `totp_factors`, `auth_failures`; `SELECT` on `roles`, `role_capabilities`, `platform_settings`; `SELECT, INSERT, UPDATE, DELETE` on `internal_role_assignments`. `app_platform` (worker, admin commands) has the same and `DELETE` on `sessions`, `auth_tokens` and `auth_failures` for the purge (§6). `app_readonly` has `SELECT` on every table of this section except `sessions`, `auth_tokens`, `totp_factors` and `recovery_codes`, and on `users` only through a column-level grant of every column except `password_hash` (a read of `password_hash`, or `SELECT *` on `users`, fails with permission denied). The policies on these tables' readers are in §2.
@@ -424,7 +425,8 @@ CREATE INDEX ON menu_item_price_entries (item_id, sort_order);
 
 -- Platform vocabularies (no restaurant_id; vocab_labels has the policies of §2)
 CREATE TABLE vocab_terms (
-  kind  text NOT NULL CHECK (kind IN ('dietary','allergen','price_label','taste_tag','featured_type','dietary_attribute')),
+  kind  text NOT NULL CHECK (kind IN ('dietary','allergen','price_label','taste_tag','featured_type','dietary_attribute',
+                                      'cooking_request')),
   code  text NOT NULL,
   sort_order int NOT NULL DEFAULT 0,
   active boolean NOT NULL DEFAULT true,

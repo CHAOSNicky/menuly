@@ -165,4 +165,41 @@ describe("take an order", () => {
     expect(add.disabled).toBe(true);
     expect(within(add.closest("li") as HTMLElement).getByText("Sold out")).toBeDefined();
   });
+
+  it("names the dish that sold out and takes it off the order", async () => {
+    mount({ [SEND]: problem(422, "item_unavailable", { [DOSA]: "item_unavailable" }) });
+    await addDosa();
+    change("Table", tableId);
+    click("Send order");
+    expect(await screen.findByText("Sold out now, taken off the order: Masala Dosa")).toBeDefined();
+    expect(screen.getByText("No dishes added yet.")).toBeDefined();
+  });
+
+  it("says the total when the server charged another price", async () => {
+    mount({ [SEND]: { status: 201, body: { order_id: "o1", total_paise: 12000 } } });
+    await addDosa();
+    change("Table", tableId);
+    click("Send order");
+    expect(await screen.findByText("Order sent. The total is now ₹120.")).toBeDefined();
+  });
+
+  it("lists the tables by their numbers", async () => {
+    mount({
+      [`GET ${base}/orders/menu`]: {
+        body: {
+          ...orderMenu,
+          tables: [
+            { id: "t10", label: "Table 10" },
+            { id: "t2", label: "Table 2" },
+          ],
+        },
+      },
+    });
+    const select = await screen.findByLabelText("Table");
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Choose a table", "Table 2", "Table 10"]);
+  });
 });

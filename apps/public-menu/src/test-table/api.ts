@@ -30,6 +30,8 @@ export async function ask(path: string, key: string, body?: unknown): Promise<An
   try {
     const response = await fetch(`/api/public${path}`, {
       method: body === undefined ? "GET" : "POST",
+      // A request that hangs is given up, so the page asks again.
+      signal: AbortSignal.timeout(10_000),
       headers: {
         Authorization: `Bearer ${key}`,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),

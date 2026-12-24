@@ -931,7 +931,9 @@ WHERE o.restaurant_id = $1 AND CASE WHEN $2::bigint = 0 THEN
     OR (o.visit_id IS NULL AND o.table_id IS NOT NULL AND EXISTS (SELECT 1 FROM order_lines l
         WHERE l.restaurant_id = o.restaurant_id AND l.order_id = o.id AND l.state = 'waiting_for_table'))
     OR (o.table_id IS NULL AND o.placed_at > $3::timestamptz)
-  ELSE o.change_no > $2::bigint END
+  -- what changed, but never the history: an open order, or one of the last day
+  ELSE o.change_no > $2::bigint
+    AND (o.placed_at > $3::timestamptz OR v.state <> 'closed' OR v.closed_at > $3::timestamptz) END
 ORDER BY o.placed_at, o.id
 `
 
@@ -956,7 +958,7 @@ type LiveOrdersRow struct {
 
 // since = 0: the open orders. A table's orders are open while its visit is, or
 // while they wait for a phone to be let in; an order without a table for a day.
-// Else: the orders that changed, open or not.
+// Else: the orders that changed, open or closed within the last day.
 func (q *Queries) LiveOrders(ctx context.Context, arg LiveOrdersParams) ([]LiveOrdersRow, error) {
 	rows, err := q.db.Query(ctx, liveOrders, arg.RestaurantID, arg.Since, arg.DayAgo)
 	if err != nil {
@@ -1336,7 +1338,10 @@ func (q *Queries) LockTable(ctx context.Context, arg LockTableParams) (LockTable
 
 const menuDishes = `-- name: MenuDishes :many
 SELECT c.id AS category_id, c.name_en AS category_name, i.id AS item_id, i.price_mode, i.availability,
-       i.unavailable_display, r.name_en, r.dietary_class, r.offer_valid_from, r.offer_valid_to
+       i.unavailable_display, r.name_en,
+       -- nothing about diet that nobody confirmed (D-117)
+       coalesce(CASE WHEN r.dietary_confirmed_by IS NOT NULL THEN r.dietary_class END, '')::text AS dietary_class,
+       r.offer_valid_from, r.offer_valid_to
 FROM menu_items i
 JOIN menu_categories c ON c.restaurant_id = i.restaurant_id AND c.id = i.category_id
 JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
@@ -1353,7 +1358,7 @@ type MenuDishesRow struct {
 	Availability       string
 	UnavailableDisplay pgtype.Text
 	NameEn             string
-	DietaryClass       pgtype.Text
+	DietaryClass       string
 	OfferValidFrom     pgtype.Timestamptz
 	OfferValidTo       pgtype.Timestamptz
 }
@@ -1578,7 +1583,7 @@ func (q *Queries) MoveWaitingLines(ctx context.Context, arg MoveWaitingLinesPara
 }
 
 const orderByClientID = `-- name: OrderByClientID :one
-SELECT o.id, o.taken_by, d.key_hash FROM orders o
+SELECT o.id, o.table_id, o.taken_by, d.key_hash FROM orders o
 LEFT JOIN visit_devices d ON d.restaurant_id = o.restaurant_id AND d.id = o.device_id
 WHERE o.restaurant_id = $1 AND o.client_order_id = $2
 `
@@ -1590,6 +1595,7 @@ type OrderByClientIDParams struct {
 
 type OrderByClientIDRow struct {
 	ID      uuid.UUID
+	TableID uuid.NullUUID
 	TakenBy uuid.NullUUID
 	KeyHash []byte
 }
@@ -1597,7 +1603,12 @@ type OrderByClientIDRow struct {
 func (q *Queries) OrderByClientID(ctx context.Context, arg OrderByClientIDParams) (OrderByClientIDRow, error) {
 	row := q.db.QueryRow(ctx, orderByClientID, arg.RestaurantID, arg.ClientOrderID)
 	var i OrderByClientIDRow
-	err := row.Scan(&i.ID, &i.TakenBy, &i.KeyHash)
+	err := row.Scan(
+		&i.ID,
+		&i.TableID,
+		&i.TakenBy,
+		&i.KeyHash,
+	)
 	return i, err
 }
 
@@ -1616,6 +1627,24 @@ func (q *Queries) OrderTable(ctx context.Context, arg OrderTableParams) (uuid.Nu
 	var table_id uuid.NullUUID
 	err := row.Scan(&table_id)
 	return table_id, err
+}
+
+const orderTotal = `-- name: OrderTotal :one
+SELECT coalesce(sum(unit_paise * quantity), 0)::bigint AS total_paise FROM order_lines
+WHERE restaurant_id = $1 AND order_id = $2
+`
+
+type OrderTotalParams struct {
+	RestaurantID uuid.UUID
+	OrderID      uuid.UUID
+}
+
+// What the server priced an order at, as it was sent.
+func (q *Queries) OrderTotal(ctx context.Context, arg OrderTotalParams) (int64, error) {
+	row := q.db.QueryRow(ctx, orderTotal, arg.RestaurantID, arg.OrderID)
+	var total_paise int64
+	err := row.Scan(&total_paise)
+	return total_paise, err
 }
 
 const overdueRestaurants = `-- name: OverdueRestaurants :many

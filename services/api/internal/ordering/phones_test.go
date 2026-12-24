@@ -523,6 +523,10 @@ func TestLateYes(t *testing.T) {
 	id := f.question(main)
 	f.advance(31 * time.Second)
 	f.pin(b)
+	// The main phone is still offered the question, so that a late Yes can be tapped.
+	if f.question(main) != id {
+		t.Fatalf("no question left: %v", f.me(main))
+	}
 	expect(t, "late yes", f.answer(main, id, true), http.StatusNoContent, "")
 	if f.state(b) != "connected" {
 		t.Fatalf("%v", f.me(b))
@@ -712,4 +716,35 @@ func TestStaffPermissionsAtTables(t *testing.T) {
 		expect(t, "switched off "+path, f.send(f.waiter, http.MethodPost, appPath(restA, "/table-phones/"+uuid.NewString()+path), nil),
 			http.StatusForbidden, "forbidden_capability")
 	}
+}
+
+// The queue for the main phone is as short as the queue for a PIN (D-182).
+func TestQuestionQueueIsBounded(t *testing.T) {
+	t.Run("a fifth is turned away", func(t *testing.T) {
+		f, _ := joined(t)
+		for range 4 {
+			if k := f.phone(); f.state(k) != "asking_main_phone" {
+				t.Fatalf("%v", f.me(k))
+			}
+		}
+		if k := f.phone(); f.state(k) != "turned_away" {
+			t.Fatalf("%v", f.me(k))
+		}
+	})
+	t.Run("unanswered while four wait for a PIN", func(t *testing.T) {
+		f, main := joined(t)
+		for range 4 {
+			f.phone()
+		}
+		f.advance(4*30*time.Second + time.Second)
+		f.me(main)
+		late := f.phone()
+		if f.state(late) != "asking_main_phone" {
+			t.Fatalf("%v", f.me(late))
+		}
+		f.advance(31 * time.Second)
+		if f.state(late) != "turned_away" {
+			t.Fatalf("%v", f.me(late))
+		}
+	})
 }

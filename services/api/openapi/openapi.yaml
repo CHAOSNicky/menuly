@@ -6035,11 +6035,14 @@ paths:
               schema:
                 type: "object"
                 additionalProperties: false
-                required: ["order_id"]
+                required: ["order_id", "total_paise"]
                 properties:
                   order_id:
                     type: "string"
                     format: "uuid"
+                  total_paise:
+                    type: "integer"
+                    description: "What the server priced the order at."
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":

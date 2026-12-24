@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { call, line, order, phone, table, view } from "./fixtures";
-import { nextSound } from "./sounds";
+import { createBeeper, nextSound } from "./sounds";
 
 const second = phone({ id: "00000000-0000-0000-0000-0000000000f2" });
 
@@ -53,6 +53,12 @@ describe("nextSound", () => {
       "repeat",
     ],
     [
+      "an order someone confirmed",
+      view({ orders: [order({ lines: [line({ state: "waiting_for_staff" })] })] }),
+      view({ orders: [order()] }),
+      "none",
+    ],
+    [
       "nothing on the first load",
       null,
       view({ orders: [order()], tables: [table({ phones: [phone()] })] }),
@@ -67,5 +73,35 @@ describe("nextSound", () => {
     ],
   ] as const)("%s", (_, before, after, want) => {
     expect(nextSound(before, after)).toBe(want);
+  });
+});
+
+describe("the beeper", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  // A browser suspends audio when the tablet sleeps: each sound wakes it again.
+  it("wakes the audio before it plays", () => {
+    const resume = vi.fn(() => Promise.resolve());
+    const tone = {
+      frequency: { value: 0 },
+      connect: (next: object) => next,
+      start() {},
+      stop() {},
+    };
+    vi.stubGlobal(
+      "AudioContext",
+      class {
+        currentTime = 0;
+        destination = {};
+        resume = resume;
+        createOscillator = () => tone;
+        createGain = () => ({ gain: { value: 0 }, connect: (next: object) => next });
+      },
+    );
+    const beeper = createBeeper();
+    beeper.unlock();
+    resume.mockClear();
+    beeper.play();
+    expect(resume).toHaveBeenCalled();
   });
 });

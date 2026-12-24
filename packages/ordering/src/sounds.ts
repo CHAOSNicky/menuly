@@ -16,15 +16,18 @@ const waitingTables = (view: LiveView) =>
     .filter((t) => t.phones.some((p) => p.state === "waiting_for_pin"))
     .map((t) => t.table_id);
 
-const kitchenOrders = (view: LiveView) =>
-  view.orders.filter((o) => o.lines.some((l) => IN_KITCHEN.has(l.state))).map((o) => o.id);
+const ordersWith = (view: LiveView, wanted: (state: string) => boolean) =>
+  view.orders.filter((o) => o.lines.some((l) => wanted(l.state))).map((o) => o.id);
+
+const kitchenOrders = (view: LiveView) => ordersWith(view, (s) => IN_KITCHEN.has(s));
 
 // True when something arrived that is worth one sound: the first phone waiting at a table,
 // or a new order for the kitchen. The first load brings nothing new.
 export function hasNews(before: LiveView | null, after: LiveView): boolean {
   if (!before) return false;
   const tables = new Set(waitingTables(before));
-  const orders = new Set(kitchenOrders(before));
+  // An order the staff just confirmed is not news: it sounded while it waited for them.
+  const orders = new Set(ordersWith(before, (s) => IN_KITCHEN.has(s) || s === "waiting_for_staff"));
   return (
     waitingTables(after).some((id) => !tables.has(id)) ||
     kitchenOrders(after).some((id) => !orders.has(id))
@@ -52,6 +55,8 @@ export function createBeeper(): Beeper {
     },
     play() {
       if (!context) return;
+      // A sleeping tablet suspends the audio.
+      void context.resume();
       const start = context.currentTime;
       // Two short tones, loud enough for a dining room.
       for (const [at, pitch] of [

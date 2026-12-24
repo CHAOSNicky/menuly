@@ -170,6 +170,22 @@ func TestPriceTakenAtSend(t *testing.T) {
 	expect(t, "a price from a phone", f.place(newKey(), priced), http.StatusBadRequest, "invalid_request")
 }
 
+// The waiter is told what the server charged, also when the send is repeated.
+func TestStaffOrderAnswersItsTotal(t *testing.T) {
+	f := newFloor(t)
+	line := f.line()
+	line["quantity"] = 3
+	body := f.hand("counter", map[string]any{"customer_name": "Asha"}, line)
+	for _, what := range []string{"first send", "repeat"} {
+		rec := f.send(f.waiter, http.MethodPost, ordersPath(), body)
+		expect(t, what, rec, http.StatusCreated, "")
+		saved := f.count(`SELECT sum(unit_paise * quantity) FROM order_lines`)
+		if got := decode(t, rec)["total_paise"]; saved == 0 || got != float64(saved) {
+			t.Fatalf("%s: total %v, saved %d", what, got, saved)
+		}
+	}
+}
+
 func TestHandOrderOpensTableWithoutPhone(t *testing.T) {
 	f := newFloor(t)
 	expect(t, "hand order", f.send(f.waiter, http.MethodPost, ordersPath(), f.hand("table", f.atTable())), http.StatusCreated, "")
@@ -230,7 +246,11 @@ func TestOrderLimits(t *testing.T) {
 	fifty["quantity"] = 51
 	long := f.line()
 	long["note"] = strings.Repeat("a", 201)
-	for what, lines := range map[string][]map[string]any{"51 lines": many, "51 pieces": {fifty}, "201 characters": {long}} {
+	// The limit is per dish, over all its lines (D-182).
+	thirty := f.line()
+	thirty["quantity"] = 30
+	for what, lines := range map[string][]map[string]any{"51 lines": many, "51 pieces": {fifty},
+		"one dish on two lines": {thirty, thirty}, "201 characters": {long}} {
 		expect(t, what, f.place(newKey(), lines...), http.StatusUnprocessableEntity, "validation")
 	}
 	// Fifty lines with a long request each still fit in one order.
@@ -305,4 +325,16 @@ func TestDinerWithoutAPhoneKey(t *testing.T) {
 	expect(t, "order", f.place("not-a-key"), http.StatusUnprocessableEntity, "validation")
 	expect(t, "me", f.diner("alpha", "", http.MethodGet, "/api/public/table-phones/me", nil), http.StatusNotFound, "not_found")
 	expect(t, "me", f.diner("alpha", newKey(), http.MethodGet, "/api/public/table-phones/me", nil), http.StatusNotFound, "not_found")
+}
+
+// A send repeated with another table's code tells nothing of that table.
+func TestRepeatAtAnotherTableRefused(t *testing.T) {
+	f := newFloor(t)
+	_, code5 := f.env.table(restA, "Table 5")
+	a := f.phone()
+	f.connect(a)
+	id := uuid.New()
+	expect(t, "order", f.diner("alpha", a, http.MethodPost, "/api/public/orders", f.orderBody(id, f.code)), http.StatusOK, "")
+	expect(t, "at table 5", f.diner("alpha", a, http.MethodPost, "/api/public/orders", f.orderBody(id, code5)),
+		http.StatusConflict, "order_id_used")
 }

@@ -169,7 +169,7 @@ Adding a language later needs no migration.
 | Session 1 | Session 2 |
 |---|---|
 | Existing tags `members`, `restaurants`, `internal-users`, `catalog`, `content`, `translations` | New: `menu-import` (`/menu-imports`; Session 1 takes it over for Restaurant's own menu upload), `media` (`/uploads`; Photos only adds purposes) |
-| New: `role-switches` (`/role-switches`), `change-requests` (`/change-requests`), `onboarding-approvals` (`/onboarding-approvals`), `notices` (`/notices`) | `tables` (`/tables`, `/table-phones`), `orders` (`/orders`, `/waiter-calls`), `kitchen` (`/kitchen`) |
+| New: `role-switches` (`/role-switches`), `change-requests` (`/change-requests`), `onboarding-approvals` (`/onboarding-approvals`), `notices` (`/notices`) | `tables` (`/tables`, `/table-phones`, `/ordering-settings`), `orders` (`/orders`, `/waiter-calls`, `/counter-access`), `kitchen` (`/kitchen`) |
 | `photos` (`/photos`), `branding` (`/branding`) | `bills` (`/bills`, `/bill-settings`, printing, corrections, refunds and discounts included), `public-bills` (`/api/public/bills`: see a bill by its link, make a bill from the main phone) |
 | `publishing` (`/publications`), `public-menu` (`/api/public/menu`), `qr` (`/qr`) | Existing tag `auth`, from Phone login on; new `messages` (`/messages`) |
 | `public-ordering` (`/api/public/tables`, `/api/public/orders`, `/api/public/waiter-calls`, `/api/public/table-phones`), `reports` (`/change-reports`), `delivery-orders` (`/delivery-orders`, `/delivery-uploads`), `sales` (`/sales`), `cash-counts` (`/cash-counts`), `coupons` (`/coupons`, `/coupon-settings`, `/api/public/joining`), `offers` (`/offers`, `/api/public/offers/stop`) | `home-orders` (`/home-orders`, `/refunds`, `/takeaway-settings`, `/api/public/home-orders`), `printers` (`/printers`), `plans` (`/plans`, `/features`) |
@@ -204,7 +204,7 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 
 - **Bills and payments:** replaces Close table at a restaurant that is not a test restaurant with dishes on the table (D-182), and sets `delete_after` of a takeaway customer's name from the bill.
 - **Kitchen screen:** replaces `menuly admin mark-being-made` with the real mark.
-- **Ordering on the diner's phone:** opens the guest routes beyond test restaurants, reads the published menu instead of the approved one, and removes the test page `/t/{code}`.
+- **Ordering on the diner's phone:** opens the guest routes beyond test restaurants, reads the published menu instead of the approved one, and removes the test page `/t/{code}`. Before it opens to a real restaurant it adds a per-address limit on guest reads and stops an outsider from filling the database with the orders of turned-away phones.
 - **Public menu and QR:** adds the restaurant's own code to `/q/`, which answers table codes only.
 
 ### 1.2 The UPI test page **[C]**

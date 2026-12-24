@@ -11779,6 +11779,8 @@ export interface operations {
                     "application/json": {
                         /** Format: uuid */
                         order_id: string;
+                        /** @description What the server priced the order at. */
+                        total_paise: number;
                     };
                 };
             };

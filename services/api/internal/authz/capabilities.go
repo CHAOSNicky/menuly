@@ -184,7 +184,7 @@ var registry = []CapabilityInfo{
 	{Name: MembersOwnershipTransfer, Scope: ScopeInternal, MatrixRow: "Transfer restaurant ownership, with evidence (D-41)"},
 	{Name: RestaurantsRoleSwitchesManage, Scope: ScopeInternal, MatrixRow: "Role switches of a restaurant (D-115)"},
 	{Name: RestaurantsChangeRequestsRecord, Scope: ScopeInternal, MatrixRow: "Record the restaurant's request for a change, with proof (D-144)"},
-	{Name: RestaurantsTablesManage, Scope: ScopeInternal, MatrixRow: "Set up a restaurant's tables and where its orders go; after onboarding with proof (D-121, D-122, D-144)"},
+	{Name: RestaurantsTablesManage, Scope: ScopeInternal, MatrixRow: "Set up a restaurant's tables, ordering on or off and where orders go; after onboarding with proof (D-121, D-122, D-144)"},
 	{Name: RestaurantsCancelRuleManage, Scope: ScopeInternal, MatrixRow: "A restaurant's cancel setting, at onboarding only (D-126)"},
 }
 

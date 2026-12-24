@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { ReactNode } from "react";
 import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
@@ -29,25 +29,31 @@ const waitsForStaff = (o: LiveOrder) => o.lines.some((l) => l.state === "waiting
 const waitsForTable = (o: LiveOrder) =>
   o.lines.every((l) => l.state === "waiting_for_table" || l.state === "cancelled");
 
+// One for the whole dashboard, so that the sound stays on across its pages.
+const dashboardBeeper = createBeeper();
+
 // The restaurant's orders as they arrive: phones waiting first, then calls, orders waiting
 // for staff, orders in work, the served ones folded away, and the open tables.
 export function LiveOrders({
   rid,
   pollMs,
-  beeper,
+  askMs,
+  fullMs,
+  beeper = dashboardBeeper,
   takeOrder,
 }: {
   rid: string;
   pollMs?: number;
+  askMs?: number;
+  fullMs?: number;
   beeper?: Beeper;
   takeOrder?: ReactNode;
 }) {
   const t = useT();
   const { client, refresh: readSession } = useAuth();
   const api = useMemo(() => ordersApi(client, rid), [client, rid]);
-  const [own] = useState(createBeeper);
-  const { view, connection, refresh } = useLive(rid, pollMs);
-  const sound = useSounds(view, beeper ?? own);
+  const { view, connection, refresh } = useLive(rid, pollMs, askMs, fullMs);
+  const sound = useSounds(rid, view, beeper);
   const { busy, error, act } = useAct(refresh);
 
   // Minutes are counted on the server's clock, so a wrong device clock changes nothing.
@@ -95,10 +101,15 @@ export function LiveOrders({
       {connection === "signed_out" ? (
         <div role="alert" className="ordering-banner">
           <p>{t("ordering.signed_out")}</p>
-          <button type="button" onClick={() => void readSession()}>
+          <button type="button" onClick={() => void readSession().then(refresh)}>
             {t("ordering.login_again")}
           </button>
         </div>
+      ) : null}
+      {connection === "no_access" ? (
+        <p role="alert" className="ordering-banner">
+          {t("ordering.no_access")}
+        </p>
       ) : null}
       {error ? (
         <p role="alert" className="auth-error">

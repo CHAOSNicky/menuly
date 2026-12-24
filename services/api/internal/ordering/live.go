@@ -256,7 +256,7 @@ func liveOrders(ctx context.Context, tx pgx.Tx, rid uuid.UUID, since int64, rule
 	if err != nil {
 		return fmt.Errorf("load the cooking requests: %w", err)
 	}
-	words, err := requestWords(ctx, tx, rid)
+	words, err := requestWords(ctx, tx)
 	if err != nil {
 		return err
 	}

@@ -370,12 +370,12 @@ func (h *Handlers) PlaceOrder(w http.ResponseWriter, r *http.Request) {
 		order.Lines[i] = l.input()
 		order.Lines[i].TypedPaise = l.TypedPricePaise
 	}
-	id, err := h.Service.PlaceStaff(r.Context(), c.scope, order)
+	placed, err := h.Service.PlaceStaff(r.Context(), c.scope, order)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusCreated, map[string]uuid.UUID{"order_id": id})
+	httpx.WriteJSON(w, http.StatusCreated, placed)
 }
 
 // actor is what the cancel setting needs to know about the person asking.

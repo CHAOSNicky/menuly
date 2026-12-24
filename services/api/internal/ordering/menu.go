@@ -172,17 +172,13 @@ func loadMenu(ctx context.Context, tx pgx.Tx, rid uuid.UUID, o MenuOptions) (*bo
 
 	b := &book{dishes: map[uuid.UUID]*MenuDish{}, staffOnly: map[uuid.UUID]bool{}, words: map[string]bool{},
 		view: MenuView{TaxDisplay: restaurant.TaxDisplay, Categories: []MenuViewCategory{}, CookingRequests: []Choice{}}}
-	var codes []string
 	for _, w := range words {
-		key := w.Kind + "/" + w.Code
-		if w.Kind == "cooking_request" && !b.words[w.Code] {
-			b.words[w.Code] = true
-			codes = append(codes, w.Code)
-		}
-		add("word", key, w.Locale, w.Label)
+		add("word", w.Kind+"/"+w.Code, w.Locale, w.Label)
 	}
+	codes, requests := cookingRequests(words)
 	for _, c := range codes {
-		b.view.CookingRequests = append(b.view.CookingRequests, Choice{Code: c, Names: names["word"]["cooking_request/"+c]})
+		b.words[c] = true
+		b.view.CookingRequests = append(b.view.CookingRequests, Choice{Code: c, Names: requests[c]})
 	}
 
 	byDish := map[uuid.UUID][]store.MenuPricesRow{}
@@ -203,7 +199,7 @@ func loadMenu(ctx context.Context, tx pgx.Tx, rid uuid.UUID, o MenuOptions) (*bo
 			b.staffOnly[d.ItemID] = true
 			continue
 		}
-		dish := MenuDish{ID: d.ItemID, Names: withEnglish("item", d.ItemID.String(), d.NameEn), DietaryClass: d.DietaryClass.String,
+		dish := MenuDish{ID: d.ItemID, Names: withEnglish("item", d.ItemID.String(), d.NameEn), DietaryClass: d.DietaryClass,
 			IsAvailable: available, IsOnRequest: onRequest, Prices: []MenuPrice{}}
 		offering := within(o.Now, d.OfferValidFrom, d.OfferValidTo)
 		for _, p := range byDish[d.ItemID] {
@@ -260,10 +256,15 @@ func PriceLines(ctx context.Context, tx pgx.Tx, rid uuid.UUID, lines []LineInput
 	}
 	out := make([]PricedLine, 0, len(lines))
 	unavailable := map[string]string{}
+	pieces := map[uuid.UUID]int{}
 	for _, in := range lines {
 		line, err := b.check(in)
 		if err != nil {
 			return nil, err
+		}
+		// At most fifty of one dish in an order, over all its lines (D-182).
+		if pieces[in.ItemID] += in.Quantity; pieces[in.ItemID] > MaxLines {
+			return nil, invalidLine("quantity", "quantity_invalid")
 		}
 		dish := b.dishes[in.ItemID]
 		if dish == nil || !dish.IsAvailable {
@@ -349,29 +350,32 @@ func (b *book) check(in LineInput) (PricedLine, error) {
 	return PricedLine{ItemID: in.ItemID, Quantity: in.Quantity, Takeaway: in.Takeaway, RequestCodes: in.RequestCodes, Note: note}, nil
 }
 
-// requestWords are the cooking requests' words by code, in the restaurant's
-// languages: what a screen shows next to a dish.
-func requestWords(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (map[string]Names, error) {
-	q := store.New(tx)
-	restaurant, err := q.MenuRestaurant(ctx, rid)
-	if err != nil {
-		return nil, fmt.Errorf("load the restaurant: %w", err)
+// cookingRequests are the platform's cooking requests in order, each in every
+// language that is approved: unlike the menu's own words, not held to the
+// menu's languages (D-125).
+func cookingRequests(words []store.MenuWordsRow) (codes []string, names map[string]Names) {
+	names = map[string]Names{}
+	for _, w := range words {
+		if w.Kind != "cooking_request" {
+			continue
+		}
+		if names[w.Code] == nil {
+			codes, names[w.Code] = append(codes, w.Code), Names{}
+		}
+		names[w.Code][w.Locale] = w.Label
 	}
-	words, err := q.MenuWords(ctx)
+	return codes, names
+}
+
+// requestWords are the cooking requests' words by code: what a screen shows
+// next to a dish.
+func requestWords(ctx context.Context, tx pgx.Tx) (map[string]Names, error) {
+	words, err := store.New(tx).MenuWords(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("load the words: %w", err)
 	}
-	out := map[string]Names{}
-	for _, w := range words {
-		if w.Kind != "cooking_request" || (w.Locale != "en" && !slices.Contains(restaurant.EnabledLocales, w.Locale)) {
-			continue
-		}
-		if out[w.Code] == nil {
-			out[w.Code] = Names{}
-		}
-		out[w.Code][w.Locale] = w.Label
-	}
-	return out, nil
+	_, names := cookingRequests(words)
+	return names, nil
 }
 
 // StaffMenu is what staff need to take an order: every dish, the tables, and

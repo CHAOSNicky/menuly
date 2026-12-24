@@ -529,3 +529,19 @@ func TestRemovedTableTurnsAwayItsWaitingPhones(t *testing.T) {
 		t.Fatal("the phone still waits")
 	}
 }
+
+// Asking what changed never hands out the history: an order that is over and a
+// day old stays out, whatever number is asked from.
+func TestLiveLeavesOutOldFinishedOrders(t *testing.T) {
+	f := newFloor(t)
+	f.counterOrder()
+	f.counterOrder()
+	all := f.live(f.waiter, 0)
+	if len(list(all, "orders")) != 2 || len(list(f.live(f.waiter, 1), "orders")) != 1 {
+		t.Fatalf("%v", all)
+	}
+	f.advance(25 * time.Hour)
+	if got := list(f.live(f.waiter, 1), "orders"); len(got) != 0 {
+		t.Fatalf("%v", got)
+	}
+}

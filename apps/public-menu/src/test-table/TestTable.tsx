@@ -37,7 +37,11 @@ export default function TestTable({ code, pollMs = 3000 }: { code: string; pollM
   const [chosen, setChosen] = useState<Chosen[]>([]);
   // An order that got no answer is sent again as it was, so nothing is ordered twice.
   const [unanswered, setUnanswered] = useState<object | null>(null);
-  const [problem, setProblem] = useState<Key | null>(null);
+  const [problem, setProblem] = useState<{ key: Key; values?: Record<string, string> } | null>(
+    null,
+  );
+  // Raised to read the table and its menu again.
+  const [reads, setReads] = useState(0);
   const [busy, setBusy] = useState(false);
   const askNow = useRef<() => void>(() => undefined);
 
@@ -57,15 +61,20 @@ export default function TestTable({ code, pollMs = 3000 }: { code: string; pollM
 
   useEffect(() => {
     let current = true;
-    void ask(`/tables/${code}`, key).then((answer) => {
+    let timer: number | undefined;
+    const read = async () => {
+      const answer = await ask(`/tables/${code}`, key);
       if (!current) return;
       if (answer.status === 200) setTable(answer.data as Table);
       else if (answer.status === 404) setTable("unknown");
-    });
+      else timer = window.setTimeout(() => void read(), pollMs);
+    };
+    void read();
     return () => {
       current = false;
+      window.clearTimeout(timer);
     };
-  }, [code, key]);
+  }, [code, key, pollMs, reads]);
 
   // This phone's state, asked again a little after each answer.
   useEffect(() => {
@@ -76,6 +85,7 @@ export default function TestTable({ code, pollMs = 3000 }: { code: string; pollM
       const answer = await ask("/table-phones/me", key);
       if (!current) return;
       if (answer.status === 200) setPhone(answer.data as Phone);
+      else if (answer.status === 404) setPhone(null);
       timer = window.setTimeout(() => void read(), pollMs);
     };
     askNow.current = () => void read();
@@ -92,8 +102,10 @@ export default function TestTable({ code, pollMs = 3000 }: { code: string; pollM
       setProblem(null);
       const answer = await ask(path, key, body);
       setBusy(false);
-      if (answer.status === 0 || answer.status >= 500) setProblem("no_answer");
-      else if (answer.status >= 400) setProblem(REFUSALS[answer.code] ?? "not_possible");
+      if (answer.status === 0 || answer.status >= 500) setProblem({ key: "no_answer" });
+      else if (answer.status >= 400) {
+        setProblem({ key: REFUSALS[answer.code] ?? "not_possible" });
+      }
       askNow.current();
       return answer;
     },
@@ -111,8 +123,21 @@ export default function TestTable({ code, pollMs = 3000 }: { code: string; pollM
       })),
     };
     const answer = await run("/orders", body);
-    const lost = answer.status === 0 || answer.status >= 500;
-    setUnanswered(lost ? body : null);
+    // No answer, or "wait": the same order with the same ID is sent next time.
+    const again = answer.status === 0 || answer.status === 429 || answer.status >= 500;
+    setUnanswered(again ? body : null);
+    if (answer.code === "item_unavailable") {
+      const gone = Object.keys((answer.data as { errors?: object }).errors ?? {});
+      const soldOut = chosen.filter((l) => gone.includes(l.item_id));
+      if (soldOut.length > 0) {
+        setChosen(chosen.filter((l) => !soldOut.includes(l)));
+        setProblem({
+          key: "sold_out_removed",
+          values: { dishes: soldOut.map((l) => l.name).join(", ") },
+        });
+      }
+      setReads((n) => n + 1);
+    }
     if (answer.status === 200) {
       setPhone(answer.data as Phone);
       setChosen([]);
@@ -167,7 +192,7 @@ export default function TestTable({ code, pollMs = 3000 }: { code: string; pollM
             ) : null}
             {state === "asking_main_phone" ? <p>{t("asking_main")}</p> : null}
             {state === "connected" ? <p>{t("connected")}</p> : null}
-            {out ? <p>{t("ask_staff")}</p> : null}
+            {out ? <p>{t(state === "turned_away" ? "turned_away" : "ask_staff")}</p> : null}
             {state === "ended" ? <p>{t("disconnected")}</p> : null}
             {phone?.staff_on_the_way || phone?.waiter_call?.on_the_way ? (
               <p>{t("on_the_way")}</p>
@@ -178,7 +203,8 @@ export default function TestTable({ code, pollMs = 3000 }: { code: string; pollM
             ) : null}
           </div>
           {(state === "waiting_for_pin" || state === "asking_main_phone") &&
-          !phone?.staff_called ? (
+          !phone?.staff_called &&
+          Date.parse(phone?.now ?? "") >= Date.parse(phone?.call_staff_from ?? "") ? (
             <button
               type="button"
               disabled={busy}
@@ -223,7 +249,7 @@ export default function TestTable({ code, pollMs = 3000 }: { code: string; pollM
               ))}
             </>
           ) : null}
-          {problem ? <p role="alert">{t(problem)}</p> : null}
+          {problem ? <p role="alert">{t(problem.key, problem.values)}</p> : null}
 
           {phone && phone.orders.length > 0 ? (
             <section>
@@ -235,6 +261,8 @@ export default function TestTable({ code, pollMs = 3000 }: { code: string; pollM
                       <span>
                         {line.quantity} × {inLanguage(line.names, language)?.name}
                       </span>
+                      {" — "}
+                      <span>₹{(line.unit_paise * line.quantity) / 100}</span>
                       {" — "}
                       <span>{t(`state.${line.state}`)}</span>
                     </li>

@@ -257,6 +257,17 @@ func (st *tableState) countWaiting() int {
 	return n
 }
 
+// countAsking counts the phones queued for the main phone's answer.
+func (st *tableState) countAsking() int {
+	n := 0
+	for _, p := range st.phones {
+		if p.row.State == phoneAsking {
+			n++
+		}
+	}
+	return n
+}
+
 // toPIN moves a phone from the main phone's question to waiting for a PIN, or
 // turns it away when four already wait. It waits from at.
 func (st *tableState) toPIN(ctx context.Context, p *phone, at time.Time) error {
@@ -265,7 +276,7 @@ func (st *tableState) toPIN(ctx context.Context, p *phone, at time.Time) error {
 	}
 	st.assignRound(p)
 	p.row.WaitingSince = pgtype.Timestamptz{Time: at, Valid: true}
-	p.row.AskedAt = pgtype.Timestamptz{}
+	// AskedAt stays: the main phone may still say Yes (question).
 	p.set(phoneWaiting)
 	return nil
 }

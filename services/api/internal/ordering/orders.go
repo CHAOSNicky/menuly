@@ -155,7 +155,7 @@ func (s *Service) PlaceDiner(ctx context.Context, d authz.DinerCaller, in DinerO
 			sent, err := st.q.OrderByClientID(ctx, store.OrderByClientIDParams{RestaurantID: rid, ClientOrderID: nullID(in.ClientOrderID)})
 			switch {
 			case err == nil:
-				if !bytes.Equal(sent.KeyHash, keyHash(d.Key)) {
+				if !bytes.Equal(sent.KeyHash, keyHash(d.Key)) || sent.TableID.UUID != found.ID {
 					return errOrderIDUsed
 				}
 			case errors.Is(err, pgx.ErrNoRows):
@@ -252,13 +252,15 @@ func (st *tableState) send(ctx context.Context, key []byte, in DinerOrder, now t
 }
 
 // join adds a new phone to the table: asked for on the main phone when there
-// is one, else waiting for a PIN, else turned away.
+// is one, else waiting for a PIN. Either queue holds four; after that the phone
+// is turned away (D-182).
 func (st *tableState) join(ctx context.Context, key []byte, now time.Time) (*phone, error) {
 	p := &phone{row: store.TablePhonesRow{ID: ids.New(), WaitingSince: tsOf(now)}}
+	hasMain := st.visit != nil && st.visit.MainPhoneID.Valid
 	switch {
-	case st.visit != nil && st.visit.MainPhoneID.Valid:
+	case hasMain && st.countAsking() < maxWaitingForPIN:
 		p.row.State = phoneAsking
-	case st.countWaiting() < maxWaitingForPIN:
+	case !hasMain && st.countWaiting() < maxWaitingForPIN:
 		st.assignRound(p)
 		p.row.State = phoneWaiting
 	default:
@@ -300,17 +302,23 @@ func cleanCustomer(o StaffOrder) (string, error) {
 	return name, nil
 }
 
+// PlacedOrder is what staff are told of an order they took.
+type PlacedOrder struct {
+	OrderID    uuid.UUID `json:"order_id"`
+	TotalPaise int64     `json:"total_paise"`
+}
+
 // PlaceStaff saves an order staff take by hand. It counts as confirmed, so it
 // goes to the kitchen at once on both routes; for a table it opens the table
-// without a PIN (D-126, D-170). It reports the order's ID, the same for a
-// repeated send.
-func (s *Service) PlaceStaff(ctx context.Context, scope db.Scope, in StaffOrder) (uuid.UUID, error) {
+// without a PIN (D-126, D-170). It reports the order's ID and what the server
+// priced it at, the same for a repeated send.
+func (s *Service) PlaceStaff(ctx context.Context, scope db.Scope, in StaffOrder) (PlacedOrder, error) {
 	name, err := cleanCustomer(in)
 	if err != nil {
-		return uuid.Nil, err
+		return PlacedOrder{}, err
 	}
 	if in.ClientOrderID == uuid.Nil {
-		return uuid.Nil, invalidLine("client_order_id", "client_order_id_required")
+		return PlacedOrder{}, invalidLine("client_order_id", "client_order_id_required")
 	}
 	rid, user := scope.RestaurantID, scope.UserID
 	var id uuid.UUID
@@ -364,7 +372,7 @@ func (s *Service) PlaceStaff(ctx context.Context, scope db.Scope, in StaffOrder)
 		_, err = record(ctx, tx, rid, "order.confirmed", "order", id, map[string]any{"source": in.Source})
 		return err
 	}
-	err = db.InRestaurantTx(ctx, s.Pool, scope, func(tx pgx.Tx) error {
+	place := func(tx pgx.Tx) error {
 		if in.Source != SourceTable {
 			if done, err := sent(ctx, store.New(tx)); done || err != nil {
 				return err
@@ -393,9 +401,20 @@ func (s *Service) PlaceStaff(ctx context.Context, scope db.Scope, in StaffOrder)
 			}
 			return save(ctx, tx, now, st.visit.ID, st.ch)
 		})
+	}
+	var total int64
+	err = db.InRestaurantTx(ctx, s.Pool, scope, func(tx pgx.Tx) (err error) {
+		if err := place(tx); err != nil {
+			return err
+		}
+		total, err = store.New(tx).OrderTotal(ctx, store.OrderTotalParams{RestaurantID: rid, OrderID: id})
+		if err != nil {
+			return fmt.Errorf("add up the order: %w", err)
+		}
+		return nil
 	})
 	if err != nil {
-		return uuid.Nil, err
+		return PlacedOrder{}, err
 	}
-	return id, nil
+	return PlacedOrder{OrderID: id, TotalPaise: total}, nil
 }

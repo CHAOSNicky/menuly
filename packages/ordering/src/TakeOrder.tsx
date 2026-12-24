@@ -23,7 +23,7 @@ const REFUSALS: Record<string, MessageKey> = {
   order_id_used: "ordering.take.used",
 };
 
-type Told = { sent: boolean; key: MessageKey } | null;
+type Told = { sent: boolean; key: MessageKey; values?: Record<string, string> } | null;
 
 // An order taken by hand: for a table, at the counter or on the phone. It goes to the
 // kitchen at once.
@@ -89,26 +89,51 @@ export function TakeOrder({ rid, back }: { rid: string; back?: ReactNode }) {
     setTold(null);
     let status = 0;
     let code = "";
+    let charged: number | undefined;
+    let gone: string[] = [];
     try {
-      const { response, error } = await client.POST("/api/restaurants/{rid}/orders", {
+      const { data, response, error } = await client.POST("/api/restaurants/{rid}/orders", {
         params: { path: { rid } },
         body,
       });
       status = response.status;
       code = error?.code ?? "";
+      charged = data?.total_paise;
+      gone = Object.keys(error?.errors ?? {});
     } catch {
       // No connection: no answer.
     }
     setBusy(false);
     if (status === 201) {
       startNew();
-      setTold({ sent: true, key: "ordering.take.sent" });
+      // The server prices the order: a price or an offer may have changed since the menu was read.
+      setTold(
+        charged === undefined || charged === total
+          ? { sent: true, key: "ordering.take.sent" }
+          : {
+              sent: true,
+              key: "ordering.take.sent_total",
+              values: { total: formatRupees(charged) },
+            },
+      );
+      void load();
     } else if (status >= 400 && status < 500) {
       // Refused, so nothing was saved and the order may be changed.
       setUnanswered(null);
       if (code === "order_id_used") startNew();
+      const soldOut =
+        code === "item_unavailable" ? lines.filter((l) => gone.includes(l.itemId)) : [];
       if (code === "item_unavailable") void load();
-      setTold({ sent: false, key: REFUSALS[code] ?? "ordering.take.refused" });
+      if (soldOut.length > 0) {
+        setLines(lines.filter((l) => !soldOut.includes(l)));
+        setTold({
+          sent: false,
+          key: "ordering.take.sold_out_named",
+          values: { dishes: soldOut.map((l) => l.name).join(", ") },
+        });
+      } else {
+        setTold({ sent: false, key: REFUSALS[code] ?? "ordering.take.refused" });
+      }
     } else {
       setUnanswered(body);
       setTold({ sent: false, key: "ordering.take.no_answer" });
@@ -148,7 +173,7 @@ export function TakeOrder({ rid, back }: { rid: string; back?: ReactNode }) {
                 onChange={(e) => setTableId(e.target.value)}
               >
                 <option value="">{t("ordering.take.choose_table")}</option>
-                {entry.tables.map((x) => (
+                {byLabel(entry.tables).map((x) => (
                   <option key={x.id} value={x.id}>
                     {x.label}
                   </option>
@@ -185,7 +210,7 @@ export function TakeOrder({ rid, back }: { rid: string; back?: ReactNode }) {
             role={told.sent ? "status" : "alert"}
             className={told.sent ? "shell-ok" : "auth-error"}
           >
-            {t(told.key)}
+            {t(told.key, told.values)}
           </p>
         ) : null}
         <div className="ordering-actions">
@@ -209,6 +234,10 @@ export function TakeOrder({ rid, back }: { rid: string; back?: ReactNode }) {
     </>
   );
 }
+
+// Table 2 comes before Table 10.
+const byLabel = <T extends { label: string }>(tables: T[]) =>
+  [...tables].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
 
 // The same dish at the same price is one line with a higher count.
 function add(lines: CartLine[], line: CartLine): CartLine[] {

@@ -17,6 +17,10 @@ const REFUSALS: Record<string, MessageKey> = {
   validation: "tables.error.name",
 };
 
+// Table 2 comes before Table 10.
+const byLabel = (tables: Table[]) =>
+  [...tables].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+
 type Act = (run: () => Promise<Outcome<unknown>>) => Promise<boolean>;
 
 // The restaurant's tables, each with its QR code to download. `client` and `locked` are for
@@ -90,7 +94,7 @@ export function Tables({
         <>
           {tables.length === 0 ? <p>{t("tables.empty")}</p> : null}
           <ul className="ordering-cards">
-            {tables.map((x) => (
+            {byLabel(tables).map((x) => (
               <TableCard
                 key={x.id}
                 table={x}
@@ -200,7 +204,13 @@ function AddTables({
     const first = Number(from);
     const last = Number(to === "" ? from : to);
     const count = last - first + 1;
-    if (!Number.isInteger(first) || !Number.isInteger(last) || count < 1 || count > 100) {
+    if (
+      !Number.isInteger(first) ||
+      !Number.isInteger(last) ||
+      first < 1 ||
+      count < 1 ||
+      count > 100
+    ) {
       setWrong(true);
       return;
     }

@@ -66,6 +66,20 @@ describe("tables", () => {
     expect(labels[11]).toBe("Table 12");
   });
 
+  it("adds no table without a first number", async () => {
+    const changes = mount(
+      { [`GET ${base}/tables`]: { body: { tables: [] } } },
+      <Tables rid={rid} api="restaurant" />,
+    );
+    await screen.findByText("No tables yet.");
+    change("To number", "12");
+    click("Add tables");
+    expect(await screen.findByRole("alert")).toBeDefined();
+    change("From number", "0");
+    click("Add tables");
+    expect(changes()).toHaveLength(0);
+  });
+
   it("downloads the QR as PNG and SVG", async () => {
     mount(list, <Tables rid={rid} api="restaurant" />);
     for (const format of ["png", "svg"]) {

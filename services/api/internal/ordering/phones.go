@@ -422,13 +422,11 @@ func (st *tableState) view(ctx context.Context, label string, key []byte, now ti
 	}
 	if out.IsMain {
 		for _, p := range st.phones {
-			switch {
-			case p.row.State == phoneAsking && p.row.AskedAt.Valid:
-				out.Question = &PhoneQuestion{PhoneID: p.row.ID, AskedAt: p.row.AskedAt.Time}
-			case p.row.State == phoneConnected && p.row.ID != row.ID:
+			if p.row.State == phoneConnected && p.row.ID != row.ID {
 				out.OtherPhones = append(out.OtherPhones, OtherPhone{PhoneID: p.row.ID, ConnectedAt: p.row.ConnectedAt.Time})
 			}
 		}
+		out.Question = st.question()
 	}
 	lines, err := st.q.PhoneOrderLines(ctx, store.PhoneOrderLinesParams{RestaurantID: st.rid, DeviceID: nullID(row.ID)})
 	if err != nil {
@@ -447,6 +445,26 @@ func (st *tableState) view(ctx context.Context, label string, key []byte, now ti
 		out.Orders[last].Lines = append(out.Orders[last].Lines, line)
 	}
 	return out, nil
+}
+
+// question is what the main phone is asked: the phone that waits for its
+// answer, else the latest one that was asked and still waits for a PIN, because
+// a late Yes counts until the PIN is entered (D-182).
+func (st *tableState) question() *PhoneQuestion {
+	var late *PhoneQuestion
+	for _, p := range st.phones {
+		if !p.row.AskedAt.Valid {
+			continue
+		}
+		q := &PhoneQuestion{PhoneID: p.row.ID, AskedAt: p.row.AskedAt.Time}
+		switch {
+		case p.row.State == phoneAsking:
+			return q
+		case p.row.State == phoneWaiting && (late == nil || q.AskedAt.After(late.AskedAt)):
+			late = q
+		}
+	}
+	return late
 }
 
 // dinerPhone runs a request of the phone with the diner's key at its table. A
