@@ -1,5 +1,6 @@
 import { en } from "../../packages/i18n/src/en";
 import { expectAccessible } from "../lib/a11y";
+import { setUILocale } from "../lib/db";
 import { APP_ORIGIN, NEW_PASSWORD, USERS } from "../lib/env";
 import { tokenLink, waitForMail } from "../lib/mail";
 import { expect, test } from "../lib/test";
@@ -54,4 +55,18 @@ test("password-reset", async ({ page, browser }) => {
   } finally {
     await other.close();
   }
+});
+
+// The email is in the account's language, not the browser's.
+test("password-reset: a Tamil user gets the Tamil email", async ({ page }) => {
+  setUILocale(USERS.owner, "ta");
+  await page.goto(`${APP_ORIGIN}/reset`);
+  await page.getByLabel(en["auth.email.label"]).fill(USERS.owner);
+  await page.getByRole("button", { name: en["auth.reset_request.submit"] }).click();
+  await expect(page.getByRole("status")).toHaveText(en["auth.reset_request.sent"]);
+
+  const mail = await waitForMail(USERS.owner);
+  expect(mail.subject).toBe("உங்கள் Menuly கடவுச்சொல்லை மீட்டமைக்கவும்");
+  expect(mail.text).toContain("வணக்கம்,");
+  expect(tokenLink(mail.text, "reset")).not.toContain("&lang=");
 });
