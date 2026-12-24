@@ -232,6 +232,12 @@ export function menuApi(
             }),
       );
     },
+    savePhotos: async (body: components["schemas"]["PhotoSaveRequest"]) =>
+      outcome(
+        admin
+          ? await client.POST("/api/admin/restaurants/{rid}/photos", { params: { path }, body })
+          : await client.POST("/api/restaurants/{rid}/photos", { params: { path }, body }),
+      ),
     withdrawRevision: async (rev: string) => {
       const params = { path: { rid, rev } };
       return outcome(

@@ -3,10 +3,10 @@
 ## Now
 
 - **Done:** the founder's five questions are answered and recorded (D-182 to D-184); this plan is written, checked by the spec review and approved by the founder on 2026-12-25, with the two texts of design notes 6 and 14.
-- **In progress:** Build round A is built: Task 1 (small pictures of a dish photo), Task 2 (upload paths for dish photos and screenshots) and Task 3 (screenshot of a change request). Round B is built too: Task 4 (photo versions), Task 5 (saving and reading photos) and Task 6 (photos in the onboarding approval). Round C: Task 7 (photo on the dish page, screenshot in the request).
+- **In progress:** Build round A is built: Task 1 (small pictures of a dish photo), Task 2 (upload paths for dish photos and screenshots) and Task 3 (screenshot of a change request). Round B is built too: Task 4 (photo versions), Task 5 (saving and reading photos) and Task 6 (photos in the onboarding approval). Round C: Task 7 (photo on the dish page, screenshot in the request) and Task 8 (the Photos page).
 - **Questions for the founder:** none.
 - **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email; on the restaurant routes of the admin dashboard a Photographer gets 404, not 403 (the access model hides restaurants from that role, doc 04 §6.1, D-41a).
-- **Next action:** Build round C, Task 8 (the Photos page).
+- **Next action:** Build round C, Task 9.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development. Every build task goes to an implementer subagent on Sonnet 5.6 at the effort of its **Model** line, never Haiku. Steps use checkbox (`- [ ]`) syntax.
 
@@ -238,9 +238,9 @@ Dosas
 [   ]  Ghee Roast         [Add]
 ```
 
-- [ ] Tests first: ten files upload at most three at a time; one that fails leaves the others; the same dish chosen twice is marked and Save is off; Save is off until every file has a dish and the tick is set, and says what is missing; more than 60 files are refused with a message; Change and Add open the file picker with the dish already chosen; after Save the new pictures show and the list "New" is empty; 409 `photo_changed` names the dish and keeps the files; a dish archived meanwhile is marked at its file; the team during a waiting approval sees the page locked; an empty menu says so.
-- [ ] Build at 360 px first; pictures load lazily at 320 px; leaving the page with unsaved files asks first.
-- [ ] Quick checks; look at the page in the app in the four languages at 360 px.
+- [x] Tests first: ten files upload at most three at a time; one that fails leaves the others; the same dish chosen twice is marked and Save is off; Save is off until every file has a dish and the tick is set, and says what is missing; more than 60 files are refused with a message; Change and Add open the file picker with the dish already chosen; after Save the new pictures show and the list "New" is empty; 409 `photo_changed` names the dish and keeps the files; a dish archived meanwhile is marked at its file; the team during a waiting approval sees the page locked; an empty menu says so.
+- [x] Build at 360 px first; pictures load lazily at 320 px; leaving the page with unsaved files asks first.
+- [x] Quick checks; look at the page in the app in the four languages at 360 px.
 
 ### Task 9: Photos in the approval screen
 
@@ -315,3 +315,9 @@ Dosas
 - `scripts/quiet.sh pnpm check` passes.
 - Dish page and request seen in Chromium at 360 px and 1280 px against the real server (temporary journey, not kept): upload, check, Save, saved picture, HEIC refusal, Kannada, the team's photo with a screenshot request; axe clean, no sideways scroll. Hindi and Tamil not looked at.
 - Interfaces as built: `uploadFile` also answers `pages` and takes an optional `slow()`; `<PhotoField api rid dish photo value onChange error />`, `<PhotoTerms api ended value onChange count errors />`; reusable beside them: `FileField`, `PhotoPicture`, `photoTerms()`.
+
+### Task 8
+
+- The dish page's two remarks first, tests first: three new tests failed in `photo.test.tsx`; with the change the conflict messages end with "Do not use this file" or a new Remove, and their photo stays until a Save succeeds.
+- Photos page: tests in `photos.test.tsx` written before the screen; `pnpm check` passed. Leaving asks on a reload, a closed tab and a link (`useLeaveGuard`, shared with the translation sheet); the browser's Back button is not stopped, as on that sheet.
+- Seen in Chromium on the real app with a temporary journey (not committed): the restaurant's page at 360 px in English, Kannada, Hindi and Tamil and at 1280 px, with a failed file, a same-dish mark, a conflict and a Save; the team's page after onboarding, locked, then with a recorded request and a Save. axe clean, no sideways scroll, screenshots of English, the three conflicts, desktop and the team's form looked at. Tablet width: not looked at.

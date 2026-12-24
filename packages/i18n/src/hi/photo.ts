@@ -46,4 +46,22 @@ export const photo: Record<keyof typeof english, string> = {
   "photo.error.changed_remove":
     "किसी और ने इस व्यंजन की फ़ोटो बदल दी। अब उनकी फ़ोटो दिख रही है। अगर इसे भी हटाना है, तो फ़ोटो हटाएँ फिर दबाएँ।",
   "photo.error.already_removed": "किसी और ने इस व्यंजन की फ़ोटो पहले ही हटा दी है।",
+  "photo.page.title": "फ़ोटो",
+  "photo.page.add": "कई फ़ोटो जोड़ें",
+  "photo.page.new": "नई ({count})",
+  "photo.page.dish": "इस फ़ाइल का व्यंजन: {file}",
+  "photo.page.choose": "व्यंजन चुनें",
+  "photo.page.queued": "अपलोड होने का इंतज़ार है।",
+  "photo.page.progress": "तैयार फ़ाइलें: {ready} / {total}",
+  "photo.page.duplicate": "यह व्यंजन पहले ही दूसरी फ़ाइल के लिए चुना गया है।",
+  "photo.page.need_dish": "हर फ़ाइल के लिए व्यंजन चुनें।",
+  "photo.page.item_unknown": "यह व्यंजन अब मेनू में नहीं है। कोई और चुनें।",
+  "photo.page.too_many": "एक बार में ज़्यादा से ज़्यादा 60 फ़ोटो सहेजी जा सकती हैं। कम फ़ाइलें चुनें।",
+  "photo.page.no_dishes": "पहले मेनू में व्यंजन जोड़ें, फिर उनकी फ़ोटो।",
+  "photo.page.change_for": "{dish}: फ़ोटो बदलें",
+  "photo.page.add_for": "{dish}: फ़ोटो जोड़ें",
+  "photo.page.conflict":
+    "किसी और ने इन व्यंजनों की फ़ोटो बदल दी: {dishes}. अपनी फ़ाइल के पास दिख रही जानकारी देखें। अपनी लगाने के लिए फिर सहेजें।",
+  "photo.page.removed_theirs": "किसी और ने इस व्यंजन की फ़ोटो हटा दी।",
+  "photo.page.leave": "आपकी नई फ़ोटो सहेजी नहीं गई हैं। यह पेज छोड़ें?",
 };

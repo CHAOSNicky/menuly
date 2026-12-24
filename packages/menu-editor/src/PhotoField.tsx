@@ -20,7 +20,7 @@ export interface PhotoValue {
 export const NO_PHOTO_CHANGE: PhotoValue = { remove: false, pick: null, original: null };
 
 // Files a preview cannot show.
-const NOT_A_PICTURE = new Set(["heic_not_supported", "wrong_type"]);
+export const NOT_A_PICTURE = new Set(["heic_not_supported", "wrong_type"]);
 
 // The photo of a dish's page: the picture, and adding, changing or removing it.
 export function PhotoField({

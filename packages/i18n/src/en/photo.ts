@@ -47,4 +47,22 @@ export const photo = {
   "photo.error.changed_remove":
     "Someone else changed this dish's photo. Their photo is shown now. If you still want to remove it, press Remove photo again.",
   "photo.error.already_removed": "Someone else already removed this dish's photo.",
+  "photo.page.title": "Photos",
+  "photo.page.add": "Add photos",
+  "photo.page.new": "New ({count})",
+  "photo.page.dish": "Dish for {file}",
+  "photo.page.choose": "Choose a dish",
+  "photo.page.queued": "Waiting to upload.",
+  "photo.page.progress": "Files ready: {ready} of {total}.",
+  "photo.page.duplicate": "This dish is already chosen for another file.",
+  "photo.page.need_dish": "Choose a dish for every file.",
+  "photo.page.item_unknown": "This dish is no longer on the menu. Choose another one.",
+  "photo.page.too_many": "One Save holds at most 60 photos. Pick fewer files.",
+  "photo.page.no_dishes": "Add dishes to the menu first, then their photos.",
+  "photo.page.change_for": "Change photo of {dish}",
+  "photo.page.add_for": "Add photo of {dish}",
+  "photo.page.conflict":
+    "Someone else changed the photo of {dishes}. Check what is shown at your file. Save again to use yours.",
+  "photo.page.removed_theirs": "Someone else removed this dish's photo.",
+  "photo.page.leave": "Your new photos are not saved. Leave this page?",
 };

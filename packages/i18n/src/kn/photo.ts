@@ -47,4 +47,22 @@ export const photo: Record<keyof typeof english, string> = {
   "photo.error.changed_remove":
     "ಬೇರೊಬ್ಬರು ಈ ತಿನಿಸಿನ ಫೋಟೋ ಬದಲಿಸಿದ್ದಾರೆ. ಈಗ ಅವರ ಫೋಟೋ ತೋರಿಸಲಾಗಿದೆ. ಅದನ್ನೂ ತೆಗೆಯಬೇಕಿದ್ದರೆ, ಫೋಟೋ ತೆಗೆದುಹಾಕಿ ಎಂಬುದನ್ನು ಮತ್ತೆ ಒತ್ತಿ.",
   "photo.error.already_removed": "ಬೇರೊಬ್ಬರು ಈ ತಿನಿಸಿನ ಫೋಟೋವನ್ನು ಈಗಾಗಲೇ ತೆಗೆದುಹಾಕಿದ್ದಾರೆ.",
+  "photo.page.title": "ಫೋಟೋಗಳು",
+  "photo.page.add": "ಫೋಟೋಗಳನ್ನು ಸೇರಿಸಿ",
+  "photo.page.new": "ಹೊಸವು ({count})",
+  "photo.page.dish": "ಫೈಲ್‌ನ ತಿನಿಸು: {file}",
+  "photo.page.choose": "ತಿನಿಸು ಆಯ್ಕೆಮಾಡಿ",
+  "photo.page.queued": "ಅಪ್‌ಲೋಡ್‌ಗಾಗಿ ಕಾಯುತ್ತಿದೆ.",
+  "photo.page.progress": "ಸಿದ್ಧವಾದ ಫೈಲ್‌ಗಳು: {ready} / {total}",
+  "photo.page.duplicate": "ಈ ತಿನಿಸನ್ನು ಈಗಾಗಲೇ ಬೇರೊಂದು ಫೈಲ್‌ಗೆ ಆಯ್ಕೆಮಾಡಲಾಗಿದೆ.",
+  "photo.page.need_dish": "ಪ್ರತಿ ಫೈಲ್‌ಗೂ ತಿನಿಸು ಆಯ್ಕೆಮಾಡಿ.",
+  "photo.page.item_unknown": "ಈ ತಿನಿಸು ಈಗ ಮೆನುವಿನಲ್ಲಿ ಇಲ್ಲ. ಬೇರೊಂದನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
+  "photo.page.too_many": "ಒಮ್ಮೆ ಉಳಿಸುವಾಗ ಗರಿಷ್ಠ 60 ಫೋಟೋಗಳು. ಕಡಿಮೆ ಫೈಲ್‌ಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
+  "photo.page.no_dishes": "ಮೊದಲು ಮೆನುವಿಗೆ ತಿನಿಸುಗಳನ್ನು ಸೇರಿಸಿ, ನಂತರ ಅವುಗಳ ಫೋಟೋಗಳು.",
+  "photo.page.change_for": "{dish}: ಫೋಟೋ ಬದಲಿಸಿ",
+  "photo.page.add_for": "{dish}: ಫೋಟೋ ಸೇರಿಸಿ",
+  "photo.page.conflict":
+    "ಬೇರೊಬ್ಬರು ಈ ತಿನಿಸುಗಳ ಫೋಟೋ ಬದಲಿಸಿದ್ದಾರೆ: {dishes}. ನಿಮ್ಮ ಫೈಲ್ ಬಳಿ ತೋರಿಸಿರುವುದನ್ನು ನೋಡಿ. ನಿಮ್ಮದನ್ನು ಬಳಸಲು ಮತ್ತೆ ಉಳಿಸಿ.",
+  "photo.page.removed_theirs": "ಬೇರೊಬ್ಬರು ಈ ತಿನಿಸಿನ ಫೋಟೋ ತೆಗೆದುಹಾಕಿದ್ದಾರೆ.",
+  "photo.page.leave": "ನಿಮ್ಮ ಹೊಸ ಫೋಟೋಗಳನ್ನು ಉಳಿಸಿಲ್ಲ. ಈ ಪುಟದಿಂದ ಹೊರಹೋಗಬೇಕೆ?",
 };
