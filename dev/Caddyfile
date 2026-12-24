@@ -4,7 +4,6 @@
 #   https://app.menuly.localhost:8443    restaurant dashboard
 #   https://admin.menuly.localhost:8443  admin dashboard
 #   https://test-a.menuly.localhost:8443 a sibling host for the cookie-tossing journey
-#   https://storage.menuly.localhost:8443 the local object storage (127.0.0.1:8333)
 #   https://{slug}.menuly.localhost:8443 a restaurant host: the host check of the
 #                                        API answers it, as in production
 #
@@ -76,13 +75,6 @@ admin.menuly.localhost:8443 {
 test-a.menuly.localhost:8443 {
 	root * {$MENULY_DEV_ROOT}/e2e/fixtures/tosser
 	file_server
-}
-
-# The local object storage. Safari sends nothing from an HTTPS page to an http
-# address, this machine's own included, so uploads and page pictures go through
-# here. The Host header stays unchanged: it is part of the signature.
-storage.menuly.localhost:8443 {
-	reverse_proxy 127.0.0.1:8333
 }
 
 # Every other restaurant host, as in production (infra/instance/Caddyfile):

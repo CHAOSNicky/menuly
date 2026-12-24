@@ -36,13 +36,13 @@ make check        # runs the CI checks that need no database
 
 `make e2e` builds the apps and the API, creates a throwaway database on the server of `DATABASE_URL` (a superuser, as in `.env.example`), migrates and seeds it (`menuly seed e2e`), starts the API, the worker and Caddy, and runs the Playwright journeys in Chromium, Firefox and WebKit at a desktop and a 360 px viewport. It needs:
 
-- `127.0.0.1 app.menuly.localhost admin.menuly.localhost test-a.menuly.localhost storage.menuly.localhost` in `/etc/hosts`;
+- `127.0.0.1 app.menuly.localhost admin.menuly.localhost test-a.menuly.localhost` in `/etc/hosts`;
 - `caddy` and `psql` on the PATH;
 - object storage: a server on port 8333 (`make dev-up`) is used; otherwise `scripts/seaweedfs.sh` downloads the pinned SeaweedFS binary, checks it and runs it;
 - Mailpit: `make dev-up` (the compose service), or a running instance on port 8025, or a `mailpit` binary on the PATH (`E2E_MAILPIT_BIN` names one);
 - the browsers: `pnpm --filter @menuly/e2e exec playwright install --with-deps`. `E2E_BROWSERS=chromium` runs one browser only; `PLAYWRIGHT_CHROMIUM_EXECUTABLE=<path>` makes it use an existing Chromium (for a machine that cannot install browsers).
 
-`make dev-web` serves the same HTTPS front (`https://app.menuly.localhost:8443`, `admin.`) for working by hand; run the API with `MENULY_ORIGIN_PORT=8443` and `caddy trust` once, or accept the certificate warning. To upload files in Safari, also set `S3_ENDPOINT=https://storage.menuly.localhost:8443` and `AWS_CA_BUNDLE` to the root certificate of Caddy.
+`make dev-web` serves the same HTTPS front (`https://app.menuly.localhost:8443`, `admin.`) for working by hand; run the API with `MENULY_ORIGIN_PORT=8443` and `caddy trust` once, or accept the certificate warning.
 
 ## Checks (CI and local)
 

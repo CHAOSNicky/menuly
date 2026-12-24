@@ -108,7 +108,7 @@ dev-web:
 # database on DATABASE_URL's server (a superuser, see .env.example), migrates and
 # seeds it, starts the API, the worker, Mailpit (a running one, a mailpit binary
 # on PATH, or docker compose) and Caddy, and drops the database afterwards.
-# Needs the four hosts in /etc/hosts, psql and caddy. E2E_BROWSERS=chromium
+# Needs the three hosts in /etc/hosts, psql and caddy. E2E_BROWSERS=chromium
 # narrows the browsers; `pnpm --filter @menuly/e2e exec playwright install` installs them.
 e2e:
 	pnpm install --frozen-lockfile
