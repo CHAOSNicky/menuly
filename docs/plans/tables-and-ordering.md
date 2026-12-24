@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Phase:** Build. Tasks 1 to 10 of 11 done. The founder asked to finish every task without stopping (2026-12-24).
-- **Next action:** Task 11.
+- **Phase:** Review and close. All 11 build tasks done. The founder asked to finish every task without stopping (2026-12-24).
+- **Next action:** the final review and its fixes. No pull request until the founder asks.
 - **Usage limit:** the founder asked (2026-12-24) for a 30-minute pause if usage passes 90%, then carry on. The session shows only the limit's status, not a percentage.
-- **Migrations:** 00043 to 00054 (doc 06 §1.1). If a file on `main` has a higher number at the merge, renumber the new ones.
-- **Checks:** Go tests, lint and `sqlc diff` pass after Task 7, `make migrate` and `make rlscheck` included. The web checks have not run.
+- **Migrations:** 00043 to 00045. If a file on `main` has a higher number at the merge, renumber the new ones.
+- **Checks (end of the build):** `make check`, `make migrate`, `make rlscheck` passed; the 66 Playwright journeys passed in Chromium, desktop and 360 px. Firefox and WebKit not run.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
@@ -313,7 +313,7 @@ Where the lines start:
 
 ### Build-phase end checks
 
-- [ ] `scripts/quiet.sh make check`; `make migrate` and `make rlscheck`; `scripts/quiet.sh make e2e`.
+- [x] `scripts/quiet.sh make check`; `make migrate` and `make rlscheck`; `scripts/quiet.sh make e2e`.
 
 ## Exit check
 
