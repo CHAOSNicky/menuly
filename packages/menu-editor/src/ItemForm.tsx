@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import type { components } from "@menuly/api-client";
@@ -255,10 +255,28 @@ function ItemFormBody({
   const [shownPhoto, setShownPhoto] = useState(() => item?.photo ?? null);
   const [photo, setPhoto] = useState<PhotoValue>(NO_PHOTO_CHANGE);
   // What was ticked holds for the file it was ticked for only.
-  const [ticked, setTicked] = useState<{ pick: number; value: PhotoTermsValue } | null>(null);
-  const terms = ticked && ticked.pick === photo.pick?.id ? ticked.value : EMPTY_TERMS;
+  const [ticked, setTicked] = useState<{ file: File; value: PhotoTermsValue } | null>(null);
+  const terms = ticked && ticked.file === photo.pick?.file ? ticked.value : EMPTY_TERMS;
   const [photoError, setPhotoError] = useState<MessageKey | null>(null);
+  const [originalError, setOriginalError] = useState<MessageKey | null>(null);
   const [termsErrors, setTermsErrors] = useState<PhotoTermsErrors>({});
+  const [conflict, setConflict] = useState(false);
+  // Messages about the photo's files end with those files.
+  const files = [photo.pick?.id, photo.original?.id, photo.remove].join();
+  const [messagesFor, setMessagesFor] = useState(files);
+  if (files !== messagesFor) {
+    setMessagesFor(files);
+    setPhotoError(null);
+    setOriginalError(null);
+    setTermsErrors({});
+    if (problem === "photo.error.failed_pick") setProblem(null);
+  }
+  // Raised when a Save finds the photo in error: the focus goes to the first such field.
+  const [toError, setToError] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (toError) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [toError]);
   const ended = menu.onboarding === "ended";
 
   // One object per read of the item: the price editor starts again from a new one only.
@@ -322,11 +340,13 @@ function ItemFormBody({
       setErrors(found);
       const ofPhoto = photoErrorsFrom(all);
       setPhotoError(ofPhoto.field);
+      setOriginalError(ofPhoto.original);
       setTermsErrors(ofPhoto.terms);
+      const inPhoto = ofPhoto.field || ofPhoto.original || Object.keys(ofPhoto.terms).length > 0;
+      if (inPhoto) setToError((n) => n + 1);
       const shown =
         Object.keys(found).length + Object.keys(prices).length + Object.keys(offers).length;
-      if (shown === 0 && !ofPhoto.field && Object.keys(ofPhoto.terms).length === 0)
-        setProblem("auth.error.generic");
+      if (shown === 0 && !inPhoto) setProblem("auth.error.generic");
     } else if (result.status === 422 && result.code && PROBLEM_MESSAGE[result.code]) {
       setProblem(PROBLEM_MESSAGE[result.code] as MessageKey);
     } else if (result.status === 409) {
@@ -351,11 +371,13 @@ function ItemFormBody({
     if (!pick) return undefined;
     if (pick.status === "failed" || original?.status === "failed") {
       setProblem("photo.error.failed_pick");
+      setToError((n) => n + 1);
       return null;
     }
     const said = photoTerms(api, ended, terms);
     if ("errors" in said) {
       setTermsErrors(said.errors);
+      setToError((n) => n + 1);
       return null;
     }
     return {
@@ -367,6 +389,7 @@ function ItemFormBody({
   }
 
   // Someone else changed the photo: theirs is shown, and what was typed and picked stays.
+  // A removal was of another photo, so it has to be chosen again.
   async function showTheirPhoto(iid: string) {
     const read = await calls.getMenu();
     const found = read.data ? findItem(read.data, iid) : undefined;
@@ -375,8 +398,13 @@ function ItemFormBody({
       return;
     }
     setShownPhoto(found.photo);
-    setPhoto((v) => ({ ...v, remove: v.remove && found.photo !== null }));
-    setProblem("photo.error.changed");
+    setConflict(true);
+    if (photo.remove) {
+      setPhoto((v) => ({ ...v, remove: false }));
+      setProblem(found.photo ? "photo.error.changed_remove" : "photo.error.already_removed");
+    } else {
+      setProblem(found.photo ? "photo.error.changed" : "photo.error.changed_removed");
+    }
   }
 
   async function save() {
@@ -387,6 +415,7 @@ function ItemFormBody({
     setNotice(null);
     setStale(false);
     setPhotoError(null);
+    setOriginalError(null);
     setTermsErrors({});
     onFlash(null);
     let content = currentContent;
@@ -418,7 +447,14 @@ function ItemFormBody({
     const newPhoto = photoBody();
     if (newPhoto === null) return;
     const withPhoto = newPhoto ? { photo: newPhoto } : {};
+    setConflict(false);
     setBusy(true);
+    // The dish is read again: the form stays off until the new one takes its place.
+    let rereading = false;
+    const readAgain = () => {
+      rereading = true;
+      reload();
+    };
     try {
       const result =
         creating && body
@@ -443,12 +479,12 @@ function ItemFormBody({
           onSaved?.((result.data as MenuItem).id);
         } else if ((result.data as Draft | undefined)?.state === "approved") {
           onFlash({ key: "save.not_live", ok: true });
-          reload();
+          readAgain();
         } else if (newPhoto) {
           // Read again: the text may have kept the state it had.
           const state = (result.data as Draft | undefined)?.state;
           onFlash({ key: state === "draft" ? "item.saved" : "photo.saved", ok: true });
-          reload();
+          readAgain();
         } else {
           setDraft((result.data as Draft | undefined) ?? draft);
           setNotice("item.saved");
@@ -463,7 +499,7 @@ function ItemFormBody({
     } catch {
       setProblem("auth.error.generic");
     } finally {
-      setBusy(false);
+      if (!rereading) setBusy(false);
     }
   }
 
@@ -568,6 +604,7 @@ function ItemFormBody({
       {mayEdit ? (
         <>
           <form
+            ref={form}
             className="shell-panel"
             onSubmit={(event) => {
               event.preventDefault();
@@ -629,6 +666,8 @@ function ItemFormBody({
                     value={photo}
                     onChange={setPhoto}
                     error={photoError ? t(photoError) : null}
+                    originalError={originalError ? t(originalError) : null}
+                    conflict={conflict}
                   />
                   {photo.pick ? (
                     <PhotoTerms
@@ -638,7 +677,7 @@ function ItemFormBody({
                       errors={termsErrors}
                       onChange={(value) => {
                         setTermsErrors({});
-                        setTicked({ pick: photo.pick?.id ?? 0, value });
+                        if (photo.pick) setTicked({ file: photo.pick.file, value });
                       }}
                     />
                   ) : null}

@@ -33,17 +33,23 @@ export const PROBLEM_MESSAGE: Record<string, MessageKey> = {
 // The `photo.` field errors of a dish's Save, at the photo or at its terms.
 export function photoErrorsFrom(errors: Record<string, string>): {
   field: MessageKey | null;
+  original: MessageKey | null;
   terms: PhotoTermsErrors;
 } {
   let field: MessageKey | null = null;
+  let original: MessageKey | null = null;
   const terms: PhotoTermsErrors = {};
   for (const [name, code] of Object.entries(errors)) {
     if (!name.startsWith("photo.")) continue;
     if (name === "photo.confirmed") terms.confirmed = "photo.error.tick";
     else if (name === "photo.source") terms.source = "photo.error.source";
     else if (name === "photo.checklist") terms.checklist = "photo.error.checklist";
-    else if (code === "duplicate") field = "photo.error.same_file";
-    else field = code === "not_ready" ? "photo.error.not_ready" : "photo.error.invalid";
+    else if (code === "duplicate") original = "photo.error.same_file";
+    else {
+      const key = code === "not_ready" ? "photo.error.not_ready" : "photo.error.invalid";
+      if (name === "photo.original_asset_id") original = key;
+      else field = key;
+    }
   }
-  return { field, terms };
+  return { field, original, terms };
 }

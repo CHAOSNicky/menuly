@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef } from "react";
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
 import type { MenuApiKind } from "./menuApi";
@@ -31,6 +31,8 @@ export function FileField({
   label,
   pick,
   onPick,
+  error,
+  inputRef,
 }: {
   api: MenuApiKind;
   rid: string;
@@ -38,10 +40,19 @@ export function FileField({
   label: string;
   pick: Pick | null;
   onPick: Dispatch<SetStateAction<Pick | null>>;
+  // What the form holds against this file.
+  error?: string | null;
+  inputRef?: RefObject<HTMLInputElement | null>;
 }) {
   const t = useT();
   const { client } = useAuth();
   const id = useId();
+  const own = useRef<HTMLInputElement>(null);
+  const input = inputRef ?? own;
+  const failure = pick?.status === "failed" ? t(uploadErrorKey(pick.code ?? "")) : null;
+  const describedBy = [error ? `${id}-error` : null, failure ? `${id}-failure` : null]
+    .filter(Boolean)
+    .join(" ");
   const latest = useRef(0);
   const alive = useRef(true);
   useEffect(() => {
@@ -77,39 +88,49 @@ export function FileField({
   return (
     <div className="auth-field menu-file">
       <label htmlFor={id}>{label}</label>
+      {error ? (
+        <p id={`${id}-error`} className="auth-error auth-field-error">
+          {error}
+        </p>
+      ) : null}
       <input
+        ref={input}
         id={id}
         type="file"
         accept={PICTURE_TYPES}
+        aria-describedby={describedBy || undefined}
+        aria-invalid={describedBy ? true : undefined}
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
           if (file) void start(file);
         }}
       />
-      {pick ? (
+      {pick ? <p className="auth-hint menu-file-name">{pick.file.name}</p> : null}
+      {/* Always there, so that what appears in it is announced. */}
+      <p role="status" className="auth-hint">
+        {pick?.status === "uploading" ? t("upload.uploading") : null}
+        {pick?.status === "checking"
+          ? t(pick.slow ? "upload.still_checking" : "upload.checking")
+          : null}
+        {pick?.status === "ready" ? t("upload.ready") : null}
+      </p>
+      {pick && failure ? (
         <>
-          <p className="auth-hint menu-file-name">{pick.file.name}</p>
-          <p role="status" className="auth-hint">
-            {pick.status === "uploading" ? t("upload.uploading") : null}
-            {pick.status === "checking"
-              ? t(pick.slow ? "upload.still_checking" : "upload.checking")
-              : null}
+          <p id={`${id}-failure`} role="alert" className="auth-error">
+            {failure}
           </p>
-          {pick.status === "failed" ? (
-            <>
-              <p role="alert" className="auth-error">
-                {t(uploadErrorKey(pick.code ?? ""))}
-              </p>
-              <button
-                type="button"
-                className="auth-link-button"
-                onClick={() => void start(pick.file)}
-              >
-                {t("upload.try_again")}
-              </button>
-            </>
-          ) : null}
+          <button
+            type="button"
+            className="auth-link-button"
+            onClick={() => {
+              // The button goes away; the focus stays at its file.
+              input.current?.focus();
+              void start(pick.file);
+            }}
+          >
+            {t("upload.try_again")}
+          </button>
         </>
       ) : null}
     </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
@@ -149,12 +149,26 @@ function RequestForm({
   const [screenshot, setScreenshot] = useState<Pick | null>(null);
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
+  // What the server holds against the screenshot.
+  const [refused, setRefused] = useState<MessageKey | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  // Messages about the screenshot end with that file.
+  const [messagesFor, setMessagesFor] = useState(screenshot?.id);
+  if (screenshot?.id !== messagesFor) {
+    setMessagesFor(screenshot?.id);
+    setRefused(null);
+    if (problem === "photo.error.failed_pick") setProblem(null);
+  }
+  useEffect(() => {
+    if (refused) input.current?.focus();
+  }, [refused]);
 
   async function record(event: FormEvent) {
     event.preventDefault();
     const askedAt = istToIso(when);
     if (screenshot?.status === "failed") {
       setProblem("photo.error.failed_pick");
+      input.current?.focus();
       return;
     }
     if (askedBy.trim() === "" || (note.trim() === "" && !screenshot) || askedAt === null) {
@@ -163,6 +177,7 @@ function RequestForm({
     }
     setBusy(true);
     setProblem(null);
+    setRefused(null);
     try {
       const result = outcome(
         await client.POST("/api/admin/restaurants/{rid}/change-requests", {
@@ -177,7 +192,9 @@ function RequestForm({
         }),
       );
       if (result.ok && result.data) onRecorded(result.data);
-      else {
+      else if (result.status === 422 && result.errors?.["screenshot_asset_id"]) {
+        setRefused("photo.error.not_ready");
+      } else {
         setProblem(result.status === 422 ? "change_request.error.invalid" : "auth.error.generic");
       }
     } catch {
@@ -235,9 +252,18 @@ function RequestForm({
         label={t("change_request.screenshot")}
         pick={screenshot}
         onPick={setScreenshot}
+        error={refused ? t(refused) : null}
+        inputRef={input}
       />
       {screenshot ? (
-        <button type="button" className="auth-link-button" onClick={() => setScreenshot(null)}>
+        <button
+          type="button"
+          className="auth-link-button"
+          onClick={() => {
+            input.current?.focus();
+            setScreenshot(null);
+          }}
+        >
           {t("photo.discard")}
         </button>
       ) : null}

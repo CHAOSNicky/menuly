@@ -28,13 +28,25 @@ export function PhotoTerms({
   const t = useT();
   const name = useId();
   const one = count === 1;
-  const message = (error: PhotoTermsErrors[keyof PhotoTermsErrors]) =>
-    error ? <p className="auth-error auth-field-error">{t(error)}</p> : null;
+  // Each error is tied to its controls.
+  const message = (field: keyof PhotoTermsErrors) => {
+    const error = errors[field];
+    return error ? (
+      <p id={`${name}-${field}`} className="auth-error auth-field-error">
+        {t(error)}
+      </p>
+    ) : null;
+  };
+  const tied = (field: keyof PhotoTermsErrors) =>
+    errors[field]
+      ? ({ "aria-invalid": true, "aria-describedby": `${name}-${field}` } as const)
+      : {};
   const tick = needsTick(api, ended, value) ? (
     <div className="auth-field">
       <label className="menu-choice">
         <input
           type="checkbox"
+          {...tied("confirmed")}
           checked={value.confirmed}
           onChange={(e) => onChange({ ...value, confirmed: e.target.checked })}
         />
@@ -48,7 +60,7 @@ export function PhotoTerms({
               : "photo.rights_many",
         )}
       </label>
-      {message(errors.confirmed)}
+      {message("confirmed")}
     </div>
   ) : null;
   if (api === "restaurant") return tick;
@@ -62,6 +74,7 @@ export function PhotoTerms({
             <input
               type="radio"
               name={name}
+              {...tied("source")}
               checked={value.source === source}
               // The points and the tick belong to one source.
               onChange={() => onChange({ source, checklist: {}, confirmed: false })}
@@ -69,7 +82,7 @@ export function PhotoTerms({
             {t(`photo.source.${source}`)}
           </label>
         ))}
-        {message(errors.source)}
+        {message("source")}
       </fieldset>
       {value.source !== "" ? (
         <fieldset className="menu-photo-terms">
@@ -78,6 +91,7 @@ export function PhotoTerms({
             <label key={point} className="menu-choice">
               <input
                 type="checkbox"
+                {...tied("checklist")}
                 checked={value.checklist[point] ?? false}
                 onChange={(e) =>
                   onChange({
@@ -89,7 +103,7 @@ export function PhotoTerms({
               {t(`photo.check.${point}`)}
             </label>
           ))}
-          {message(errors.checklist)}
+          {message("checklist")}
         </fieldset>
       ) : null}
       {tick}

@@ -4,6 +4,7 @@ import { AuthGate } from "@menuly/auth-ui";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
 import { en } from "@menuly/i18n/en";
+import { ItemForm } from "./ItemForm";
 import { useChangeRequest } from "./useChangeRequest";
 import { renderForm } from "./testForm";
 import type { Routes } from "./testForm";
@@ -16,6 +17,7 @@ import {
   menu,
   OWNER_CAPS,
   rid,
+  session,
   STAFF_CAPS,
 } from "./fixtures";
 
@@ -244,6 +246,13 @@ describe("photo on the dish page", () => {
     await ready();
     fireEvent.click(save());
     expect(await screen.findByText(en["photo.error.changed"])).toBeDefined();
+    const pictures = screen.getAllByRole("img", { name: "Photo of Masala Dosa" });
+    expect(pictures.map((p) => p.getAttribute("src"))).toEqual([
+      "blob:local",
+      `${base}/photo-versions/${theirs}/image?w=640`,
+    ]);
+    expect(screen.getByText(en["photo.theirs"])).toBeDefined();
+    expect(screen.getByText(en["photo.yours"])).toBeDefined();
     expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("Crisp");
     expect(
       (screen.getByRole("checkbox", { name: en["photo.tick_one"] }) as HTMLInputElement).checked,
@@ -254,6 +263,203 @@ describe("photo on the dish page", () => {
     expect(posted(seen, revisions(base))[1]).toMatchObject({
       photo: { replaces: theirs, asset_id: asset },
     });
+  });
+
+  // The dosa's photo becomes `after` while the form is open.
+  const conflicting = (after: Photo | null) => {
+    let body = withPhoto(approvedPhoto);
+    return renderForm(
+      {
+        ...uploads(base),
+        [`GET ${base}/menu`]: () => ({ body }),
+        [`POST ${revisions(base)}`]: (s) => {
+          const photo = (s.body as { photo?: { replaces: string | null } }).photo;
+          if (!photo || photo.replaces === (after?.id ?? null)) return saved();
+          body = withPhoto(after);
+          return problem(409, "photo_changed", { "photo.replaces": "changed" });
+        },
+      },
+      { itemId: item.dosa, caps: OWNER },
+    );
+  };
+  const theirPhoto = { id: id(701), state: "approved", comment: null };
+
+  it("asks for a removal again after their photo is shown", async () => {
+    const seen = conflicting(theirPhoto);
+    fireEvent.click(await screen.findByRole("button", { name: en["photo.remove"] }));
+    fireEvent.click(save());
+    expect(await screen.findByText(en["photo.error.changed_remove"])).toBeDefined();
+    expect(screen.queryByText(en["photo.removing"])).toBeNull();
+    expect(screen.getByRole("img", { name: "Photo of Masala Dosa" }).getAttribute("src")).toContain(
+      theirPhoto.id,
+    );
+    await ready();
+    fireEvent.click(save());
+    await screen.findByText(en["save.not_live"]);
+    expect(posted(seen, revisions(base))[1]).not.toHaveProperty("photo");
+  });
+
+  it("says that the photo was already removed", async () => {
+    conflicting(null);
+    fireEvent.click(await screen.findByRole("button", { name: en["photo.remove"] }));
+    fireEvent.click(save());
+    expect(await screen.findByText(en["photo.error.already_removed"])).toBeDefined();
+    expect(screen.queryByRole("img", { name: "Photo of Masala Dosa" })).toBeNull();
+  });
+
+  it("says that the photo was removed while a new one was picked", async () => {
+    conflicting(null);
+    await pick(en["photo.change"]);
+    fireEvent.click(await screen.findByRole("checkbox", { name: en["photo.tick_one"] }));
+    await ready();
+    fireEvent.click(save());
+    expect(await screen.findByText(en["photo.error.changed_removed"])).toBeDefined();
+  });
+
+  // The error a control is tied to.
+  const errorOf = (control: HTMLElement) =>
+    document.getElementById(control.getAttribute("aria-describedby") ?? "")?.textContent;
+
+  it("ties the missing tick to its box and moves there", async () => {
+    owner({});
+    await pick(en["photo.add"]);
+    await ready();
+    fireEvent.click(save());
+    const tick = screen.getByRole("checkbox", { name: en["photo.tick_one"] });
+    expect(tick.getAttribute("aria-invalid")).toBe("true");
+    expect(errorOf(tick)).toBe(en["photo.error.tick"]);
+    await waitFor(() => expect(document.activeElement).toBe(tick));
+    fireEvent.click(tick);
+    expect(tick.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("ties the server's file error to the file input and moves there", async () => {
+    owner({
+      [`POST ${revisions(base)}`]: problem(422, "validation", { "photo.asset_id": "not_ready" }),
+    });
+    await pick(en["photo.add"]);
+    fireEvent.click(await screen.findByRole("checkbox", { name: en["photo.tick_one"] }));
+    await ready();
+    fireEvent.click(save());
+    const input = screen.getByLabelText(en["photo.add"]);
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(errorOf(input)).toBe(en["photo.error.not_ready"]);
+    // The message belongs to that file.
+    fireEvent.click(screen.getByRole("button", { name: en["photo.discard"] }));
+    expect(screen.queryByText(en["photo.error.not_ready"])).toBeNull();
+  });
+
+  it("forgets a failed file's messages once it is dropped, and keeps the tick on Try again", async () => {
+    let storage = 204;
+    vi.stubGlobal("fetch", async () => new Response(null, { status: storage }));
+    owner({});
+    await screen.findByRole("button", { name: "Save" });
+    storage = 500;
+    await pick(en["photo.add"]);
+    const input = screen.getByLabelText(en["photo.add"]);
+    await screen.findByText(en["upload.error.failed"]);
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(errorOf(input)).toBe(en["upload.error.failed"]);
+    fireEvent.click(screen.getByRole("checkbox", { name: en["photo.tick_one"] }));
+    fireEvent.click(save());
+    expect(screen.getByText(en["photo.error.failed_pick"])).toBeDefined();
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    storage = 204;
+    const again = screen.getByRole("button", { name: en["upload.try_again"] });
+    again.focus();
+    fireEvent.click(again);
+    expect(document.activeElement).toBe(input);
+    expect(screen.queryByText(en["photo.error.failed_pick"])).toBeNull();
+    expect(await screen.findByText(en["upload.ready"])).toBeDefined();
+    expect(
+      (screen.getByRole("checkbox", { name: en["photo.tick_one"] }) as HTMLInputElement).checked,
+    ).toBe(true);
+  });
+
+  it("has its status in place before a file is picked, and says when it is ready", async () => {
+    owner({});
+    const input = await screen.findByLabelText(en["photo.add"]);
+    const status = input.parentElement?.querySelector('[role="status"]');
+    expect(status?.textContent).toBe("");
+    await pick(en["photo.add"]);
+    await waitFor(() => expect(status?.textContent).toBe(en["upload.ready"]));
+  });
+
+  it("does not mark the saved photo for removal on a double click", async () => {
+    owner({}, approvedPhoto);
+    await pick(en["photo.change"]);
+    const discard = screen.getByRole("button", { name: en["photo.discard"] });
+    fireEvent.click(discard);
+    fireEvent.click(discard);
+    expect(screen.queryByText(en["photo.removing"])).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: en["photo.remove"] }), { detail: 2 });
+    expect(screen.queryByText(en["photo.removing"])).toBeNull();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:local");
+  });
+
+  it("keeps Save off until the dish is read again", async () => {
+    let reads = 0;
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const { client } = scripted({
+      "GET /api/auth/session": session(OWNER),
+      [`GET ${base}/menu`]: () => (reads++, { body: withPhoto(approvedPhoto) }),
+      [`POST ${revisions(base)}`]: saved(),
+    });
+    const get = client.GET.bind(client);
+    client.GET = (async (path: string, init: never) => {
+      const answer = await get(path as never, init);
+      if (path.endsWith("/menu") && reads > 1) await held;
+      return answer;
+    }) as unknown as typeof client.GET;
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        <ItemForm rid={rid} api="restaurant" itemId={item.dosa} backTo="/menu" />
+      </AuthGate>,
+      "/",
+    );
+    fireEvent.click(await screen.findByRole("button", { name: en["photo.remove"] }));
+    fireEvent.click(save());
+    await waitFor(() => expect(reads).toBe(2));
+    expect(save().disabled).toBe(true);
+    release();
+    await ready();
+  });
+
+  const pending = (a: string): Reply => ({ body: { asset_id: a, state: "pending" } });
+
+  it("takes the second file when it is picked while the first is checked", async () => {
+    const seen = owner({
+      ...uploads(base, () => pending(asset)),
+      [`POST ${revisions(base)}`]: saved(),
+    });
+    await screen.findByRole("button", { name: "Save" });
+    await pick(en["photo.add"]);
+    await screen.findByText(en["upload.checking"]);
+    await pick(en["photo.add"], new File(["xy"], "second.jpg", { type: "image/jpeg" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: en["photo.tick_one"] }));
+    await ready();
+    fireEvent.click(save());
+    await screen.findByText(en["save.not_live"]);
+    expect(posted(seen, revisions(base))[0]).toMatchObject({ photo: { asset_id: original } });
+  });
+
+  it("stops asking when the page is left during an upload", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const seen = owner(uploads(base, () => pending(asset)));
+      await screen.findByRole("button", { name: "Save" });
+      await pick(en["photo.add"]);
+      await screen.findByText(en["upload.checking"]);
+      cleanup();
+      await vi.advanceTimersByTimeAsync(2000);
+      const before = seen.length;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(seen.length).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("puts the server's photo errors at the photo", async () => {
@@ -445,6 +651,58 @@ describe("the team's photo", () => {
     expect(screen.queryByText("raw.jpg")).toBeNull();
   });
 
+  it("says Saved and reads the dish again when the text kept its state", async () => {
+    const seen = team("open", { [`POST ${revisions(adminBase)}`]: saved("changes_requested") });
+    await pick(en["photo.add"]);
+    await ready();
+    choose(en["photo.source.ai_generated"]);
+    check(en["photo.check.matches_description"]);
+    check(en["photo.check.no_absent_ingredients"]);
+    check(en["photo.check.resembles_actual_dish"]);
+    fireEvent.click(save());
+    expect(await screen.findByText(en["photo.saved"])).toBeDefined();
+    await waitFor(() => expect(seen.filter((r) => r.path === `${adminBase}/menu`)).toHaveLength(2));
+  });
+
+  it("lets the file as sent be dropped by itself", async () => {
+    const seen = team("open");
+    await pick(en["photo.add"]);
+    await ready();
+    choose(en["photo.source.restaurant_original"]);
+    check(en["photo.check.actual_dish"]);
+    check(en["photo.check.no_added_or_removed_ingredients"]);
+    check(en["photo.check.no_portion_change"]);
+    check(en["photo.check.no_material_change"]);
+    await pick(en["photo.original"], new File(["x"], "raw.heic", { type: "image/heic" }));
+    fireEvent.click(await screen.findByRole("button", { name: en["photo.discard_original"] }));
+    expect(screen.queryByText("raw.heic")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText(en["photo.original"]));
+    fireEvent.click(save());
+    await waitFor(() => expect(posted(seen, revisions(adminBase))).toHaveLength(1));
+    expect(posted(seen, revisions(adminBase))[0]).not.toHaveProperty("photo.original_asset_id");
+  });
+
+  it("ties the source and the checklist to their controls", async () => {
+    team("open");
+    await pick(en["photo.add"]);
+    await ready();
+    fireEvent.click(save());
+    const source = screen.getByRole("radio", { name: en["photo.source.restaurant_original"] });
+    expect(source.getAttribute("aria-invalid")).toBe("true");
+    expect(
+      document.getElementById(source.getAttribute("aria-describedby") ?? "")?.textContent,
+    ).toBe(en["photo.error.source"]);
+    await waitFor(() => expect(document.activeElement).toBe(source));
+    choose(en["photo.source.restaurant_original"]);
+    fireEvent.click(save());
+    const point = screen.getByRole("checkbox", { name: en["photo.check.actual_dish"] });
+    expect(point.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(point.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+      en["photo.error.checklist"],
+    );
+    await waitFor(() => expect(document.activeElement).toBe(point));
+  });
+
   it("asks for the tick again for another file", async () => {
     team("open");
     await pick(en["photo.add"]);
@@ -534,5 +792,24 @@ describe("screenshot in the restaurant's request", () => {
     expect(posted(seen, REQUESTS)).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: en["photo.discard"] }));
     expect(record().disabled).toBe(false);
+    expect(screen.queryByText(en["photo.error.failed_pick"])).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText(en["change_request.screenshot"]));
+  });
+
+  it("says when the screenshot is ready, and puts its refusal at it", async () => {
+    show({
+      [`POST ${REQUESTS}`]: problem(422, "validation", { screenshot_asset_id: "not_ready" }),
+    });
+    await fill();
+    await pick(en["change_request.screenshot"]);
+    expect(await screen.findByText(en["upload.ready"])).toBeDefined();
+    fireEvent.click(record());
+    const input = screen.getByLabelText(en["change_request.screenshot"]);
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(document.getElementById(input.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+      en["photo.error.not_ready"],
+    );
+    expect(screen.queryByText(en["change_request.error.invalid"])).toBeNull();
   });
 });

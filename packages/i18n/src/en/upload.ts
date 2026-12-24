@@ -11,4 +11,5 @@ export const upload = {
   "upload.error.wrong_type": "Choose a JPEG, PNG or WebP picture.",
   "upload.error.too_many_pixels": "The picture is too large. Choose a smaller one.",
   "upload.error.unreadable": "The file could not be read. Choose another one.",
+  "upload.ready": "The file is ready.",
 };

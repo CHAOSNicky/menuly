@@ -34,10 +34,17 @@ export const photo = {
     "This is the same file as the photo. Choose the one the restaurant sent, or do not use this file.",
   "photo.error.failed_pick": "A file did not upload. Try again, or do not use it.",
   "photo.error.changed":
-    "Someone else changed this dish's photo. Their photo is shown now. Check it, then save again.",
+    "Someone else changed this dish's photo. Their photo is shown beside yours. Save again to replace it with yours.",
   "photo.error.original_exists":
     "This dish has a photo of the real dish, so an AI image cannot replace it.",
   "photo.error.invalid": "The photo could not be saved. Choose it again.",
   "photo.wait": "Wait until the file is uploaded and checked.",
   "photo.saved": "Saved.",
+  "photo.yours": "Your new photo",
+  "photo.theirs": "The photo saved now",
+  "photo.discard_original": "Do not use the restaurant's file",
+  "photo.error.changed_removed": "Someone else removed this dish's photo. Save again to add yours.",
+  "photo.error.changed_remove":
+    "Someone else changed this dish's photo. Their photo is shown now. If you still want to remove it, press Remove photo again.",
+  "photo.error.already_removed": "Someone else already removed this dish's photo.",
 };

@@ -12,4 +12,5 @@ export const upload: Record<keyof typeof english, string> = {
   "upload.error.wrong_type": "JPEG, PNG ಅಥವಾ WebP ಚಿತ್ರ ಆಯ್ಕೆಮಾಡಿ.",
   "upload.error.too_many_pixels": "ಚಿತ್ರ ತುಂಬಾ ದೊಡ್ಡದಾಗಿದೆ. ಚಿಕ್ಕದನ್ನು ಆಯ್ಕೆಮಾಡಿ.",
   "upload.error.unreadable": "ಫೈಲ್ ಓದಲಾಗಲಿಲ್ಲ. ಬೇರೆ ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿ.",
+  "upload.ready": "ಫೈಲ್ ಸಿದ್ಧವಾಗಿದೆ.",
 };
