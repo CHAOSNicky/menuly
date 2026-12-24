@@ -46,8 +46,9 @@ ALTER TABLE team_changes ADD CONSTRAINT team_changes_kind_check CHECK (kind IN
   ('text','price','availability','structure','visibility','settings','translation','languages','dietary','photo'));
 
 -- +goose Down
--- The narrower checks come back NOT VALID: they hold for new rows, and no
--- upload or notice made meanwhile is deleted.
+-- The narrower checks come back NOT VALID, so no upload or notice made
+-- meanwhile is deleted. Such a check also applies to updates: after a Down, a
+-- kept row of a new purpose or kind cannot be updated.
 ALTER TABLE team_changes DROP CONSTRAINT team_changes_kind_check;
 ALTER TABLE team_changes ADD CONSTRAINT team_changes_kind_check CHECK (kind IN
   ('text','price','availability','structure','visibility','settings','translation','languages','dietary')) NOT VALID;

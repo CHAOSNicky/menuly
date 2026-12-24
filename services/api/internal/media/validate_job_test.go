@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -615,15 +617,17 @@ func TestDishPhotoTwiceSameResult(t *testing.T) {
 	}
 }
 
-// lateAt stores until a key holds part, then answers only when the job's time
-// is up.
+// lateAt stores until a key holds part, then says so and answers only when the
+// job's time is up.
 type lateAt struct {
 	media.Storage
-	part string
+	part    string
+	stalled *atomic.Bool
 }
 
 func (s lateAt) Put(ctx context.Context, key, contentType string, r io.Reader) error {
 	if strings.Contains(key, s.part) {
+		s.stalled.Store(true)
 		<-ctx.Done()
 		return ctx.Err()
 	}
@@ -632,18 +636,41 @@ func (s lateAt) Put(ctx context.Context, key, contentType string, r io.Reader) e
 
 func TestFailedDishPhotoLeavesNoPicture(t *testing.T) {
 	c := newChecks(t)
-	for name, tc := range map[string]struct{ purpose, part string }{
-		"between two small pictures":   {media.PurposeDishPhoto, "/640.webp"},
-		"when the original moves":      {media.PurposeDishPhoto, "media/originals/"},
-		"a screenshot's original move": {media.PurposeChangeProof, "media/originals/"},
-	} {
-		id := c.storedAs(tc.purpose, jpegOf(t, corner(700, 500)))
-		w := &media.ValidateWorker{Pool: c.d.Pools.Platform, Storage: lateAt{c.storage, tc.part}, Logger: logging.New(&c.logs, "test", "v1")}
-		ctx, cancel := context.WithTimeout(audit.WithSource(context.Background(), "worker"), 8*time.Second)
-		err := w.Work(ctx, &river.Job[media.ValidateArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 6},
-			Args: media.ValidateArgs{RestaurantID: restA, AssetID: id}})
-		cancel()
-		if err == nil {
+	type failure struct {
+		name, purpose, part string
+		id                  uuid.UUID
+		stalled             atomic.Bool
+		err                 error
+	}
+	cases := []*failure{
+		{name: "between two small pictures", purpose: media.PurposeDishPhoto, part: "/640.webp"},
+		{name: "when the original moves", purpose: media.PurposeDishPhoto, part: "media/originals/"},
+		{name: "a screenshot's original move", purpose: media.PurposeChangeProof, part: "media/originals/"},
+	}
+	// Wide enough for every small picture and low, so the encoder is soon at the
+	// stall even with the race detector.
+	for _, tc := range cases {
+		tc.id = c.storedAs(tc.purpose, jpegOf(t, corner(700, 60)))
+	}
+	// Each check waits out its own time, so they run at the same time.
+	var wg sync.WaitGroup
+	for _, tc := range cases {
+		wg.Go(func() {
+			w := &media.ValidateWorker{Pool: c.d.Pools.Platform, Storage: lateAt{c.storage, tc.part, &tc.stalled},
+				Logger: logging.New(io.Discard, "test", "v1")}
+			ctx, cancel := context.WithTimeout(audit.WithSource(context.Background(), "worker"), 4*time.Second)
+			defer cancel()
+			tc.err = w.Work(ctx, &river.Job[media.ValidateArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 6},
+				Args: media.ValidateArgs{RestaurantID: restA, AssetID: tc.id}})
+		})
+	}
+	wg.Wait()
+	for _, tc := range cases {
+		name, id := tc.name, tc.id
+		if !tc.stalled.Load() {
+			t.Errorf("%s: the check never reached %s", name, tc.part)
+		}
+		if tc.err == nil {
 			t.Errorf("%s: no error", name)
 		}
 		if s := c.state(id); s["rejection_reason"] != "unreadable" {
