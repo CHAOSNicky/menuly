@@ -38,6 +38,14 @@ import { PhotoTerms } from "./PhotoTerms";
 import { EMPTY_TERMS, photoTerms } from "./photoTerms";
 import type { PhotoTermsErrors, PhotoTermsValue } from "./photoTerms";
 
+// What a save says after someone else changed the dish's photo.
+const PHOTO_CONFLICTS = new Set<MessageKey>([
+  "photo.error.changed",
+  "photo.error.changed_removed",
+  "photo.error.changed_remove",
+  "photo.error.already_removed",
+]);
+
 const DIETARY: DietaryClass[] = ["veg", "non_veg", "egg"];
 
 const CONTENT_ERROR: Record<string, MessageKey> = {
@@ -263,13 +271,18 @@ function ItemFormBody({
   const [conflict, setConflict] = useState(false);
   // Messages about the photo's files end with those files.
   const files = [photo.pick?.id, photo.original?.id, photo.remove].join();
-  const [messagesFor, setMessagesFor] = useState(files);
-  if (files !== messagesFor) {
-    setMessagesFor(files);
+  const [messagesFor, setMessagesFor] = useState({ files, photo });
+  if (files !== messagesFor.files) {
+    const was = messagesFor.photo;
+    setMessagesFor({ files, photo });
     setPhotoError(null);
     setOriginalError(null);
     setTermsErrors({});
+    // A conflict message ends when the file it spoke of is not used any more, or a
+    // removal is chosen again. Showing their photo also undoes a removal: that stays.
+    const changed = (was.pick && !photo.pick) || (!was.remove && photo.remove);
     if (problem === "photo.error.failed_pick") setProblem(null);
+    if (changed && problem && PHOTO_CONFLICTS.has(problem)) setProblem(null);
   }
   // Raised when a Save finds the photo in error: the focus goes to the first such field.
   const [toError, setToError] = useState(0);
@@ -447,7 +460,6 @@ function ItemFormBody({
     const newPhoto = photoBody();
     if (newPhoto === null) return;
     const withPhoto = newPhoto ? { photo: newPhoto } : {};
-    setConflict(false);
     setBusy(true);
     // The dish is read again: the form stays off until the new one takes its place.
     let rereading = false;
@@ -474,6 +486,8 @@ function ItemFormBody({
               ...withPhoto,
             });
       if (result.ok) {
+        // Until a Save succeeds, their photo stays in sight beside the picked one.
+        setConflict(false);
         if (creating) {
           setNotice(api === "restaurant" ? "save.not_live" : "item.created");
           onSaved?.((result.data as MenuItem).id);

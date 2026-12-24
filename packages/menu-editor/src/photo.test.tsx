@@ -316,6 +316,54 @@ describe("photo on the dish page", () => {
     expect(await screen.findByText(en["photo.error.changed_removed"])).toBeDefined();
   });
 
+  it("drops the conflict message once the file it spoke of is not used", async () => {
+    conflicting(theirPhoto);
+    await pick(en["photo.change"]);
+    fireEvent.click(await screen.findByRole("checkbox", { name: en["photo.tick_one"] }));
+    await ready();
+    fireEvent.click(save());
+    await screen.findByText(en["photo.error.changed"]);
+    fireEvent.click(screen.getByRole("button", { name: en["photo.discard"] }));
+    expect(screen.queryByText(en["photo.error.changed"])).toBeNull();
+  });
+
+  it("drops the conflict message once Remove is pressed again", async () => {
+    conflicting(theirPhoto);
+    fireEvent.click(await screen.findByRole("button", { name: en["photo.remove"] }));
+    fireEvent.click(save());
+    await screen.findByText(en["photo.error.changed_remove"]);
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: en["photo.remove"] }));
+    expect(screen.queryByText(en["photo.error.changed_remove"])).toBeNull();
+    expect(screen.getByText(en["photo.removing"])).toBeDefined();
+  });
+
+  it("keeps their photo in sight when the next Save fails for another reason", async () => {
+    let body = withPhoto(approvedPhoto);
+    let posts = 0;
+    renderForm(
+      {
+        ...uploads(base),
+        [`GET ${base}/menu`]: () => ({ body }),
+        [`POST ${revisions(base)}`]: () => {
+          if (posts++ > 0) return problem(500, "internal");
+          body = withPhoto(theirPhoto);
+          return problem(409, "photo_changed", { "photo.replaces": "changed" });
+        },
+      },
+      { itemId: item.dosa, caps: OWNER },
+    );
+    await pick(en["photo.change"]);
+    fireEvent.click(await screen.findByRole("checkbox", { name: en["photo.tick_one"] }));
+    await ready();
+    fireEvent.click(save());
+    await screen.findByText(en["photo.error.changed"]);
+    await ready();
+    fireEvent.click(save());
+    await screen.findByText(en["auth.error.generic"]);
+    expect(screen.getByText(en["photo.theirs"])).toBeDefined();
+  });
+
   // The error a control is tied to.
   const errorOf = (control: HTMLElement) =>
     document.getElementById(control.getAttribute("aria-describedby") ?? "")?.textContent;
