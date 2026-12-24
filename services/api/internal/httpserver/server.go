@@ -167,6 +167,7 @@ func APIRoutes(d Deps) (Routes, error) {
 		}
 		menuImports.Service.Queue = uploads.Service.Queue // the same insert-only client
 	}
+	photoUploadRoutes(routes.App, uploads)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
@@ -174,7 +175,6 @@ func APIRoutes(d Deps) (Routes, error) {
 	adminRestaurantRoutes(routes.Admin, restaurants)
 	adminCatalogRoutes(routes.Admin, menu)
 	adminUploadRoutes(routes.Admin, uploads)
-	photoUploadRoutes(routes.App, uploads)
 	adminMenuImportRoutes(routes.Admin, menuImports)
 	adminContentRoutes(routes.Admin, revisions)
 	reviewQueueRoutes(routes.Admin, revisions)

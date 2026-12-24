@@ -132,9 +132,7 @@ func TestPhotoUploadRefusesPDFAndHEIC(t *testing.T) {
 			"application/pdf": "unsupported", "image/heic": "heic_not_supported", "image/heif": "heic_not_supported",
 		} {
 			name := content + " as " + r.name
-			// The contract of the request lists these types, so the refusal is
-			// checked without it.
-			rec := e.do(r.c, http.MethodPost, r.path(restA), upload(r.purpose, content))
+			rec := e.send(r.c, http.MethodPost, r.path(restA), upload(r.purpose, content))
 			expect(t, name, rec, http.StatusUnprocessableEntity, "validation")
 			if errs, _ := decode(t, rec)["errors"].(map[string]any); errs["content_type"] != code {
 				t.Errorf("%s: errors %v, want content_type %s", name, errs, code)
@@ -173,7 +171,8 @@ func TestPhotoUploadPermissions(t *testing.T) {
 	id := e.uploaded(uploadRoute{"owner", "dish_photo", appPhotoPath, owner}, restA)
 	e.refusedUpload("staff", e.restaurantUser(restA, "staff"), appPhotoPath, "dish_photo", id, http.StatusForbidden)
 	// Support sees every restaurant but uploads no photos. A Photographer sees
-	// no restaurant through these routes (D-08), so for one it does not exist.
+	// no restaurant through these routes (doc 04 §6.1, D-41a), so for one it
+	// does not exist.
 	e.refusedUpload("support", e.internalUser("support"), adminPhotoPath, "dish_photo", id, http.StatusForbidden)
 	e.refusedUpload("photographer", e.internalUser("photographer"), adminPhotoPath, "dish_photo", id, http.StatusNotFound)
 	if n := e.count(`SELECT count(*) FROM media_assets`); n != 1 {
