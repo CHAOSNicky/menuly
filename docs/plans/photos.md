@@ -4,9 +4,9 @@
 
 - **Done:** the founder's five questions are answered and recorded (D-182 to D-184); the plan was approved on 2026-12-25, with the two texts of design notes 6 and 14; the build (Tasks 1 to 10) and its end checks are finished.
 - **In progress:** the Build phase is finished. Review and close has not started.
-- **Questions for the founder:** none.
+- **Questions for the founder:** during onboarding, "Remove photo" by the team also takes away a photo the Owner has approved (design note 3). Keep it, or take away only the team's own waiting photo when there is one (recommended)?
 - **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email; on the restaurant routes of the admin dashboard a Photographer gets 404, not 403 (the access model hides restaurants from that role, doc 04 §6.1, D-41a).
-- **Next action:** Review and close: session on Opus 5.6, high effort.
+- **Next action:** Review and close: session on Opus 5.6, high effort. Start with "For Review and close" at the end of this file.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development. Every build task goes to an implementer subagent on Sonnet 5.6 at the effort of its **Model** line, never Haiku. Steps use checkbox (`- [ ]`) syntax.
 
@@ -343,3 +343,23 @@ Dosas
 - `make migrate` and `make rlscheck` on a fresh database: passed.
 - Journeys `photos`, `onboarding-approval`, `menu-import`, `menu-entry`, `one-save`, `languages-layout`: 18 of 18 passed, Chromium, desktop and 360 px. Firefox and WebKit: not run here.
 - A real iPhone and the real server: not tried.
+
+### For Review and close
+
+Each build task had its own review, and the findings are fixed. The review of the whole branch has not been done.
+
+Choices made during the build, to confirm or change:
+
+- A photo with unchanged text: the team's Save leaves a waiting or sent-back text alone; a restaurant's Save approves the text shown.
+- Approving waiting photos also needs `photos.approve` and `photos.rights.confirm` (D-183).
+- The paths `…/photo-versions/{pid}/image` and `…/change-requests/{id}/screenshot/image` differ from the first plan, because the contract linter refuses the shorter ones.
+- In a dish's Save the photo's field errors start with `photo.`.
+
+Open points:
+
+- No screen opens the stored screenshot of a change request; only the API does.
+- Signed uploads have no limit per restaurant or per hour (25 MB each).
+- The Photos page has no single "Try all again" for many failed files, and the browser's Back button does not ask before unsaved files are lost.
+- The error "object storage is not configured" is written in three places; the change request accepts `"note": null`, which the contract does not name.
+- `packages/auth-ui` `auth.test.tsx` ("keeps the language and says so when it cannot be saved") failed once under load and passed alone; it is outside this task.
+- Not tried: a real iPhone, a low-end Android phone with many photos, Firefox and WebKit, the arm64 server. The Kannada, Hindi and Tamil texts wait for the native speaker.
