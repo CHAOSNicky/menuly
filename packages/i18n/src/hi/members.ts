@@ -53,5 +53,6 @@ export const members: Record<keyof typeof english, string> = {
   "members.transfer.error.no_active_owner": "रेस्तराँ में ऐसा कोई चालू मालिक नहीं है जिससे हक़ सौंपा जाए।",
   "members.table_label": "सदस्यों की तालिका",
   "members.counter_access": "काउंटर अनुमति",
+  "members.counter_load_failed": "काउंटर अनुमति लोड नहीं हो सकी।",
   "members.counter_access_for": "काउंटर अनुमति: {name}",
 };

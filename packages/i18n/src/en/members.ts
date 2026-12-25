@@ -53,5 +53,6 @@ export const members = {
   "members.transfer.error.no_active_owner": "The restaurant has no active Owner to hand over from.",
   "members.table_label": "Members table",
   "members.counter_access": "Counter access",
+  "members.counter_load_failed": "Counter access could not be loaded.",
   "members.counter_access_for": "Counter access for {name}",
 };

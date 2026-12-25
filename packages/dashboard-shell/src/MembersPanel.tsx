@@ -106,16 +106,21 @@ export function MembersPanel({
       (m) => m.restaurant_id === rid && m.capabilities.includes("members.counter_access.manage"),
     );
   // Who has it, by membership; only Staff are listed.
-  const [counter, setCounter] = useState<Map<string, boolean>>(new Map());
+  const [counter, setCounter] = useState<Map<string, boolean> | null>(null);
+  const [counterFailed, setCounterFailed] = useState(false);
 
   useEffect(() => {
     if (!canCounter) return;
     let current = true;
     client.GET("/api/restaurants/{rid}/counter-access", { params: { path: { rid } } }).then(
       ({ data }) => {
-        if (current && data) setCounter(new Map(data.members.map((m) => [m.id, m.is_on])));
+        if (!current) return;
+        if (data) setCounter(new Map(data.members.map((m) => [m.id, m.is_on])));
+        setCounterFailed(!data);
       },
-      () => undefined,
+      () => {
+        if (current) setCounterFailed(true);
+      },
     );
     return () => {
       current = false;
@@ -195,111 +200,133 @@ export function MembersPanel({
     body = <p>{t("members.empty")}</p>;
   } else {
     body = (
-      <TableRegion label={t("members.table_label")}>
-        <table className="shell-table">
-          <thead>
-            <tr>
-              <th scope="col">{t("members.col.name")}</th>
-              <th scope="col">{t("members.col.email")}</th>
-              <th scope="col">{t("members.col.role")}</th>
-              <th scope="col">{t("members.col.status")}</th>
-              {canCounter ? <th scope="col">{t("members.counter_access")}</th> : null}
-              <th scope="col">{t("members.col.actions")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {load.members.map((m) => (
-              <tr key={m.id}>
-                <td>{m.full_name}</td>
-                <td>{m.email}</td>
-                <td>
-                  {m.is_owner ? (
-                    roleLabel(t, "owner")
-                  ) : (
-                    <RoleSelect
-                      label={t("members.role.change_for", { name: m.full_name })}
-                      value={m.role}
-                      disabled={busy}
-                      onChange={(role) =>
-                        void act(
-                          () => changeRole(client, api, rid, m.id, { role, version: m.version }),
-                          null,
-                        )
-                      }
-                    />
-                  )}
-                </td>
-                <td>
-                  {t(m.status === "invited" ? "members.status.invited" : "members.status.active")}
-                </td>
-                {canCounter ? (
-                  <td>
-                    {m.role === "staff" && counter.has(m.id) ? (
-                      <input
-                        type="checkbox"
-                        aria-label={t("members.counter_access_for", { name: m.full_name })}
-                        checked={counter.get(m.id) === true}
-                        disabled={busy}
-                        onChange={(event) => {
-                          const on = event.target.checked;
-                          const show = (value: boolean) =>
-                            setCounter((was) => new Map(was).set(m.id, value));
-                          // Shown at once, and put back if the server says no.
-                          show(on);
-                          void act(async () => {
-                            const result = outcome(
-                              await client.PUT("/api/restaurants/{rid}/counter-access/{mid}", {
-                                params: { path: { rid, mid: m.id } },
-                                body: { is_on: on, from: !on },
-                              }),
-                            );
-                            if (!result.ok) show(!on);
-                            return result;
-                          }, null);
-                        }}
-                      />
-                    ) : null}
-                  </td>
-                ) : null}
-                <td>
-                  {!removable(m, api) ? null : removing === m.id ? (
-                    <div className="shell-confirm">
-                      <span>{t("members.remove.confirm", { name: m.full_name })}</span>
-                      <button
-                        type="button"
-                        className="auth-link-button"
-                        disabled={busy}
-                        onClick={() => {
-                          setRemoving(null);
-                          void act(() => removeMember(client, api, rid, m.id), null);
-                        }}
-                      >
-                        {t("members.remove.yes")}
-                      </button>
-                      <button
-                        type="button"
-                        className="auth-link-button"
-                        onClick={() => setRemoving(null)}
-                      >
-                        {t("members.remove.cancel")}
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      className="auth-link-button"
-                      disabled={busy}
-                      onClick={() => setRemoving(m.id)}
-                    >
-                      {t("members.remove")}
-                    </button>
-                  )}
-                </td>
+      <>
+        {canCounter && counterFailed ? (
+          <>
+            <p role="alert" className="auth-error">
+              {t("members.counter_load_failed")}
+            </p>
+            <button
+              type="button"
+              className="auth-link-button"
+              onClick={() => {
+                setCounterFailed(false);
+                reload();
+              }}
+            >
+              {t("common.retry")}
+            </button>
+          </>
+        ) : null}
+        <TableRegion label={t("members.table_label")}>
+          <table className="shell-table">
+            <thead>
+              <tr>
+                <th scope="col">{t("members.col.name")}</th>
+                <th scope="col">{t("members.col.email")}</th>
+                <th scope="col">{t("members.col.role")}</th>
+                <th scope="col">{t("members.col.status")}</th>
+                {canCounter ? <th scope="col">{t("members.counter_access")}</th> : null}
+                <th scope="col">{t("members.col.actions")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableRegion>
+            </thead>
+            <tbody>
+              {load.members.map((m) => (
+                <tr key={m.id}>
+                  <td>{m.full_name}</td>
+                  <td>{m.email}</td>
+                  <td>
+                    {m.is_owner ? (
+                      roleLabel(t, "owner")
+                    ) : (
+                      <RoleSelect
+                        label={t("members.role.change_for", { name: m.full_name })}
+                        value={m.role}
+                        disabled={busy}
+                        onChange={(role) =>
+                          void act(
+                            () => changeRole(client, api, rid, m.id, { role, version: m.version }),
+                            null,
+                          )
+                        }
+                      />
+                    )}
+                  </td>
+                  <td>
+                    {t(m.status === "invited" ? "members.status.invited" : "members.status.active")}
+                  </td>
+                  {canCounter ? (
+                    <td>
+                      {m.role === "staff" && m.status === "active" && !counter && !counterFailed
+                        ? t("common.loading")
+                        : null}
+                      {m.role === "staff" && counter?.has(m.id) ? (
+                        <input
+                          type="checkbox"
+                          aria-label={t("members.counter_access_for", { name: m.full_name })}
+                          checked={counter.get(m.id) === true}
+                          disabled={busy}
+                          onChange={(event) => {
+                            const on = event.target.checked;
+                            const show = (value: boolean) =>
+                              setCounter((was) => new Map(was ?? []).set(m.id, value));
+                            // Shown at once, and put back if the server says no.
+                            show(on);
+                            void act(async () => {
+                              const result = outcome(
+                                await client.PUT("/api/restaurants/{rid}/counter-access/{mid}", {
+                                  params: { path: { rid, mid: m.id } },
+                                  body: { is_on: on, from: !on },
+                                }),
+                              );
+                              if (!result.ok) show(!on);
+                              return result;
+                            }, null);
+                          }}
+                        />
+                      ) : null}
+                    </td>
+                  ) : null}
+                  <td>
+                    {!removable(m, api) ? null : removing === m.id ? (
+                      <div className="shell-confirm">
+                        <span>{t("members.remove.confirm", { name: m.full_name })}</span>
+                        <button
+                          type="button"
+                          className="auth-link-button"
+                          disabled={busy}
+                          onClick={() => {
+                            setRemoving(null);
+                            void act(() => removeMember(client, api, rid, m.id), null);
+                          }}
+                        >
+                          {t("members.remove.yes")}
+                        </button>
+                        <button
+                          type="button"
+                          className="auth-link-button"
+                          onClick={() => setRemoving(null)}
+                        >
+                          {t("members.remove.cancel")}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="auth-link-button"
+                        disabled={busy}
+                        onClick={() => setRemoving(m.id)}
+                      >
+                        {t("members.remove")}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableRegion>
+      </>
     );
   }
 

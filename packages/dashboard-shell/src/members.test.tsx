@@ -434,4 +434,37 @@ describe("Counter access", () => {
     await waitFor(() => expect(seen.some((s) => s.method === "PUT")).toBe(true));
     expect(seen.find((s) => s.method === "PUT")?.body).toEqual({ is_on: true, from: false });
   });
+
+  it("says so when Counter access cannot be loaded, and tries again", async () => {
+    const session = sessionOf({
+      kind: "restaurant",
+      memberships: [
+        membership(restA, "Test Cafe", ["members.manage", "members.counter_access.manage"]),
+      ],
+    });
+    let asked = 0;
+    const { client } = scripted({
+      "GET /api/auth/session": session,
+      [listPath]: { body: { members: [...members, staff] } },
+      [`GET ${counterPath}`]: () =>
+        ++asked === 1
+          ? problem(500, "internal")
+          : { body: { members: [{ id: staff.id, is_on: true }] } },
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        <MembersPanel rid={restA} api="restaurant" />
+      </AuthGate>,
+      "/",
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("Counter access could not be loaded.");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    const box = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: "Counter access for Sam Staff",
+    });
+    expect(box.checked).toBe(true);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });

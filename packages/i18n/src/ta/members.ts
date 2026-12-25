@@ -54,5 +54,6 @@ export const members: Record<keyof typeof english, string> = {
     "உரிமையை ஒப்படைக்க உணவகத்துக்குச் செயலில் உள்ள உரிமையாளர் இல்லை.",
   "members.table_label": "உறுப்பினர் அட்டவணை",
   "members.counter_access": "கவுண்டர் அனுமதி",
+  "members.counter_load_failed": "கவுண்டர் அனுமதியை ஏற்ற முடியவில்லை.",
   "members.counter_access_for": "கவுண்டர் அனுமதி: {name}",
 };
