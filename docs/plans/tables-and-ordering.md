@@ -6,6 +6,7 @@
 - **Next action:** the founder's trial, by the steps in [`dev/trial/README.md`](../../dev/trial/README.md); then the pull request, when the founder asks.
 - **Migrations:** 00043 to 00045. If a file on `main` has a higher number at the merge, renumber the new ones.
 - **Checks (after the review fixes):** `make check` passed; the 66 Playwright journeys passed in Chromium, desktop and 360 px, on the final code. `make migrate` and `make rlscheck` passed at the end of the build; no migration changed since. Firefox, WebKit, real phones and the CI run on a pull request: not run.
+- **Trial setup:** its steps passed here with a laptop and two phone-sized browser windows. Docker Desktop, real phones and the sslip.io name lookup: not run.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
