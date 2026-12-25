@@ -85,9 +85,6 @@ erDiagram
   ITEM ||--o{ ITEM_REVISION : versions
   ITEM ||--o| ITEM_REVISION : approved_revision
   RESTAURANT ||--o{ BRANDING_REVISION : versions
-  RESTAURANT ||--o{ PHOTOGRAPHY_JOB : has
-  PHOTOGRAPHY_JOB ||--o{ PHOTO_TASK : contains
-  PHOTO_TASK }o--|| ITEM : for
   ITEM ||--o{ PHOTO_VERSION : photo
   PHOTO_VERSION }o--|| MEDIA_ASSET : source
   PHOTO_VERSION }o--o| MEDIA_ASSET : edited_master
@@ -174,8 +171,8 @@ Same states and rules as 5.1, without the dietary confirmation.
 - **Change request (D-144):** recorded once and never edited: who asked, how, when, and a screenshot or call note. One request can cover several changes **[C]**. The changes made under it are told to the Owner after the save.
 - **Hide and pause** by the team need no change request (D-144) and are told to the Owner **[C]**.
 
-### 5.4 Photography job **[C]** D-66, D-99
-`requested → scheduled (on_site) → in_progress → in_review → completed`; non-completed → `cancelled`. Intake `restaurant_supplied`, `on_site` or `ai_generated` (the team creates AI images with an outside tool for items without an original photo).
+### 5.4 Photography job (next phase, D-182)
+Not built. Menuly takes no photos in this phase: there are no photography jobs or photo tasks, and a dish photo is only the photo version of §5.5.
 
 ### 5.5 Photo version (governed content) **[C]** D-66, D-99, D-116, D-183
 `waiting → approved | changes_requested`; each of these three `→ superseded`. An Owner's or Manager's photo is `approved` at once, and so is the team's after onboarding, on the restaurant's change request. The team's photo during onboarding is `waiting` for the onboarding approval. A dish has at most one open version (`waiting` or `changes_requested`) and one approved version, and shows the open one, else the approved one.
@@ -294,10 +291,10 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Pause and reactivate a menu (D-04, D-101) | ✓ | ✓ | ✗ | ✗ |
 | Transfer restaurant ownership, with evidence (D-41) | ✓ | ✓ | ✗ | ✗ |
 | Trial dates, service, payment and rights records (D-22, D-39) | ✓ | ✓ | ✗ | read |
-| Record a founder-approved D-22 exception | ✓ (founder approval evidence required) | records only, with founder approval evidence | ✗ | ✗ |
+| Record a founder-approved D-22 exception (next phase, D-182) | ✓ (founder approval evidence required) | records only, with founder approval evidence | ✗ | ✗ |
 | View audit log | ✓ | ✓ | ✗ | ✓ |
 
-**[C]** (code mapping). The Platform Owner holds every capability of this table; the Menuly Admin holds every row except the Platform Owner's three (internal users and 2FA resets, platform settings, role switches). Internal work on a restaurant has its own capabilities (named `restaurants.*`), and the team holds no restaurant-role capability, so it approves nothing for a restaurant and confirms no dietary or allergen detail in its own name; it only records an Owner's or Manager's confirmation (D-117, D-143, D-144). Hiding an item and pausing a menu need no request (D-144). Ownership transfer is held by the Platform Owner and Menuly Admin (D-101). A row has one capability, except these rows, which have one capability per action because the actions differ in who holds them or in read versus write: internal users and 2FA resets, publish and roll back, content and translation review, price and availability, the three fast updates (unavailable rule, visibility, tax display), photo upload and rights confirmation, billing records view and manage, photography job and version upload, and pause and reactivate. Member management is its own capability; the Owner changes only through ownership transfer. The Menuly Admin's pause and reactivation are built in T11. The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
+**[C]** (code mapping). The Platform Owner holds every capability of this table; the Menuly Admin holds every row except the Platform Owner's three (internal users and 2FA resets, platform settings, role switches). Internal work on a restaurant has its own capabilities (named `restaurants.*`), and the team holds no restaurant-role capability, so it approves nothing for a restaurant and confirms no dietary or allergen detail in its own name; it only records an Owner's or Manager's confirmation (D-117, D-143, D-144). Hiding an item and pausing a menu need no request (D-144). Ownership transfer is held by the Platform Owner and Menuly Admin (D-101). A row has one capability, except these rows, which have one capability per action because the actions differ in who holds them or in read versus write: internal users and 2FA resets, publish and roll back, content and translation review, price and availability, the three fast updates (unavailable rule, visibility, tax display), photo upload and rights confirmation, billing records view and manage, photography job and version upload (next phase, D-182), and pause and reactivate. Member management is its own capability; the Owner changes only through ownership transfer. The Menuly Admin's pause and reactivation are built in T11. The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
 
 ### 6.2 Restaurant roles
 
@@ -382,7 +379,7 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 5. Hidden and archived categories, hidden and archived items, and `hide`-when-unavailable items are absent from the public snapshot.
 6. `allergen_state = not_provided` is never rendered as "none"; codes exist only with `contains`.
 7. Every approved version records how it was allowed to go live, with person, time and hash: an Owner's or Manager's Save or Publish (D-116), their onboarding approval (D-143), or a team member's save with a change request that has who asked, how, when, and a screenshot or note (D-144). Dietary and allergen values are public only with an Owner's or Manager's confirmation of that exact version; one recorded by the team names who confirmed, how and when (D-117). AI never creates a confirmation (D-137).
-8. Published images are only renditions of photo versions referenced by some baseline.
+8. Published images are only renditions of photo versions referenced by some baseline. The small pictures made when a file is checked stay private until then.
 9. `first_published_at` is set once and never changes; trial end = `first_published_at + plan.trial_days`.
 10. One QR code per restaurant with `revoked_at IS NULL`; codes are never reassigned.
 11. Audit rows are never updated or deleted by the application.

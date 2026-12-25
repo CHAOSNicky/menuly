@@ -154,7 +154,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 
 A translation's approval is recorded with `approval.recorded` too, with `target_type` `item_translation` or `text_translation`; a photo's with `photo_version`, when an Owner or Manager saves it, the team saves it on the restaurant's request, or the onboarding approval approves it.
 
-Old rows only: `menuly_language_approver`; an approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. The screenshot (`evidence_asset_id`) is null until T9, and the note is never in the event.
+Old rows only: `menuly_language_approver`; an approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. `evidence_asset_id` is null: a screenshot belongs to a change request and is reached through `change_request_id`. The note is never in the event.
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
@@ -192,7 +192,7 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 | `subscription.recorded` | A | `state` (`active`, `grace`, `lapsed`, `cancelled`), `period_start`, `period_end`, `recorded_by` (manual record, D-39) | D-04, D-39 |
 | `subscription.grace_started` / `subscription.grace_ended` | A (system) | `grace_ends_at`; `grace_ended` is followed by `menu.paused` | D-04 |
 | `offer.window_changed` | A (system) | `item_id`, `change` (`started`, `expired`), `publication_id`; followed by `public_snapshot.rendered` (trigger `offer_window`) | D-20 |
-| `publication.photo_blocked` | A | `photo_version_id`, `missing` (`payment`, `usage_rights`) | D-22 publish gate |
+| `publication.photo_blocked` (next phase, D-182) | A | `photo_version_id`, `missing` (`payment`, `usage_rights`) | D-22 publish gate |
 | `trial.started` | A | `first_published_at`, `trial_days`, `trial_ends_at` | D-05 |
 | `probe.propagation_measured` | B + `ops_probe_runs` | `changed_at`, `visible_at`, `latency_ms`, `outcome` | PB-6 |
 | `reconciliation.completed` | B + `ops_reconciliation_runs` | `restaurants_checked`, `checks_run`, `mismatch_count`. Checks: `snapshot_matches_baseline_and_live_fields`, `fast_update_matches_baseline`, `governed_fields_approved`, `no_unpublished_content_public`, `published_images_match_baselines` (S3 `media/published/` and the instance disk copy), `photo_assets_retained`, `offer_entry_valid` (every offer in the live snapshot refers to an existing price entry with a higher price; **[R]**) | PB-1, PB-3, PB-9, PB-10, RV-1, PH-1, PH-2 |
@@ -215,13 +215,13 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 
 Team test scans inflate QR counts. Every planned team scan is logged in the field-test sheet with its time, and the weekly report shows those scans separately.
 
-### 4.9 Photography and media (must-have, D-66) and later-stage events
+### 4.9 Photos and media (must-have, D-66) and later-stage events
 
-Photography is in the thin release. Must-have events:
+Dish photos are in the thin release. Must-have events (those marked next phase belong to the photography package, D-182):
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
-| `photography_job.created` / `photography_job.state_changed` | A | `intake` (`restaurant_supplied`, `on_site`, `ai_generated`), `from`, `to`, `scheduled_start`, `assigned_to` | PH-7, PH-9 |
+| `photography_job.created` / `photography_job.state_changed` (next phase, D-182) | A | `intake` (`restaurant_supplied`, `on_site`, `ai_generated`), `from`, `to`, `scheduled_start`, `assigned_to` | PH-7, PH-9 |
 | `media.upload_requested` | A | `purpose` (`menu_source`, `dish_photo`, `change_request_proof`), `declared_bytes` | PH-4 |
 | `media.upload_validated` | A | `asset_id`, `detected_type`, `bytes`, `width`, `height`, `megapixels`, `sha256_prefix` | PH-1 |
 | `media.upload_rejected` | B | `restaurant_id`, `reason`, `detected_type`, `bytes`, `megapixels` | PH-4 |
@@ -230,13 +230,13 @@ Photography is in the thin release. Must-have events:
 | `import.row_reviewed` | A | `kind`, `decision` (`accepted`, `rejected`), `corrected`, `added`; never the text | ME-4 |
 | `import.applied` | A | `categories`, `items`, `translations`, `not_added` (counts) | D-137 |
 | `ai_run.completed` | A | `provider`, `model`, `prompt_version`, `pages`, `latency_ms`, `error_code` when it failed; `input_tokens`, `output_tokens` and `cost_estimate_paise` only when the provider reports them | D-137 |
-| `photo_task.state_changed` | A | `item_id`, `from`, `to` | PH-7 |
+| `photo_task.state_changed` (next phase, D-182) | A | `item_id`, `from`, `to` | PH-7 |
 | `photo_version.created` | A | `version_no`, `source` (`restaurant_original`, `ai_generated`), `source_asset_id`, `edited_asset_id` (null when not edited) | PH-5, PH-6 |
 | `photo_version.integrity_checklist_completed` | A | `checklist` (all booleans) | PH-3 |
 | `photo_version.removed` | A | `item_id`; the target is the version the dish showed | PH-6 |
 | `media.renditions_generated` | A | `asset_id`, `formats[]`, `widths[]`, `ms` (to make them, storage left out) | performance |
-| `service_record.updated` | A | `kind`, `payment_state`, `usage_rights_status`, `agreement_signed` (bool) | D-22 |
-| `founder_exception.recorded` | A | `exception_id`, `rule` (`photo_payment`, `photo_usage_rights`), `approved_by`, `recorded_by` | D-22 |
+| `service_record.updated` (next phase, D-182) | A | `kind`, `payment_state`, `usage_rights_status`, `agreement_signed` (bool) | D-22 |
+| `founder_exception.recorded` (next phase, D-182) | A | `exception_id`, `rule` (`photo_payment`, `photo_usage_rights`), `approved_by`, `recorded_by` | D-22 |
 | `restaurant.languages_changed` | A | `from`, `to` (language codes) | D-120 |
 | `translation.created` / `translation.state_changed` | A | `locale`, `subject_type`, `origin` (`human` or `ai_draft`), `from` (null for a created one), `to`; never the text | D-17, D-51, D-64 |
 | `vocabulary.label_approved` | A (platform) | `kind`, `code`, `locale`, `text_changed`; never the label | D-114 |

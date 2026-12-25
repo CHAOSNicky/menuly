@@ -52,7 +52,7 @@ All boxes labelled Caddy are one Caddy process on the same EC2 instance (D-95).
 | `services/api` mode `worker` | Go, same binary | systemd service `menuly-worker` on the same instance, separate Unix user, memory-capped, low CPU priority (D-95; V3 benchmark not completed) | Background jobs on a Postgres-backed queue |
 | `apps/public-menu` | React + TS, Vite | Files on the instance, served by Caddy | Strict size budget; SPA with pre-rendered fallback page (**[C]** D-32) |
 | `apps/restaurant-dashboard` | React + TS, Vite | Files on the instance, served by Caddy | Mobile-first for price/availability and approvals; UI in English, Kannada, Hindi and Tamil (**[C]** D-139) |
-| `apps/admin-dashboard` | React + TS, Vite | Files on the instance, served by Caddy | Work queues, publishing, photography; UI in English, Kannada, Hindi and Tamil (**[C]** D-139) |
+| `apps/admin-dashboard` | React + TS, Vite | Files on the instance, served by Caddy | Work queues, publishing, dish photos; UI in English, Kannada, Hindi and Tamil (**[C]** D-139) |
 | Main website | Static placeholder page | Files on the instance, served by Caddy | **[C]** D-54 |
 | Static error pages (`static/error-pages/`) | Self-contained HTML, no scripts; each page says its message in English, Kannada, Hindi and Tamil (D-139) | Served by Caddy when the API does not answer (502/503/504) | **[C]** D-85 (English wording confirmed; a native speaker checks the other languages before launch) |
 
@@ -105,7 +105,7 @@ services/api/
 │   ├── teamchange/            # may the team save now (the gate), change requests, the changes told to the Owner (D-143, D-144)
 │   ├── branding/              # branding revisions, templates, font catalog
 │   ├── media/                 # assets, upload validation, derivatives, storage
-│   ├── photography/           # jobs, photo tasks, photo versions
+│   ├── photos/                # the Photos page's Save and the private picture links (versions live in content/)
 │   ├── publishing/            # baselines, public snapshots, fast update, rollback, preview
 │   ├── publicmenu/            # host resolution, public snapshot read
 │   ├── qr/                    # codes, redirect, PNG/SVG rendering
@@ -149,7 +149,7 @@ request
 ```
 
 ### 6.1 Capability-based authorization **[C]** D-07, D-08
-- Capabilities are constants in a code registry (`catalog.price.update`, `catalog.availability.update`, `content.draft.edit`, `content.approve`, `translation.languages.select`, `branding.draft.edit`, `photography.version.upload`, `publishing.publish`, `publishing.rollback`, `members.manage`, …).
+- Capabilities are constants in a code registry (`catalog.price.update`, `catalog.availability.update`, `content.draft.edit`, `content.approve`, `translation.languages.select`, `branding.draft.edit`, `restaurants.photos.upload`, `publishing.publish`, `publishing.rollback`, `members.manage`, …).
 - Roles are rows in `roles` with `role_capabilities`; the predefined Owner/Manager/Staff and internal roles are seeded data. Handlers check capabilities, never role names. Custom roles later = new rows, no code change. A restaurant's role switches (D-115) take capabilities away from its Managers or Staff; a member's capabilities are read only through the view `member_capabilities`, which applies them, so a turned-off switch holds from the next request.
 - Internal access policy is a platform setting (`all_restaurants` now). The `assigned_restaurants` mode uses `internal_restaurant_assignments`, enforced in the same middleware for every endpoint.
 - Capability sets per role: **[C]** D-41 (Owner and Manager hold the same full restaurant access, except that only the Owner sets the role switches; Staff update availability and prices), D-115 (the seven switches, which can take a capability from Managers or Staff) and D-41a (four internal roles: Platform Owner, Menuly Admin, Photographer, Support); see `04-domain-model.md` §6.
@@ -222,18 +222,18 @@ flowchart LR
   U -->|4. confirm| API
   API -->|5. enqueue validate| W[Worker]
   W -->|6. sniff, decode, pixel limit, hash| Q
-  W -->|7. valid → originals/ or masters/| P1[(S3 private)]
+  W -->|7. valid → originals/| P1[(S3 private)]
   W -->|8. dish photo, when checked: small pictures → private renditions/| P1
   W -->|9. on publication: copy renditions of published versions| PUBIMG[(S3 media/published/ + instance disk copy)]
 ```
 
-- Private bucket: `quarantine/` (1-day lifecycle), `originals/`, `masters/` (edited), `renditions/` (small pictures of checked dish photos), `menu-pages/` (pictures of printed menus), `evidence/` (screenshots of change requests and external-approval evidence). Versioning on.
+- Private bucket: `quarantine/` (1-day lifecycle), `originals/` (every checked file, edited photos included), `renditions/` (small pictures of checked dish photos), `menu-pages/` (pictures of printed menus), `evidence/` (screenshots of change requests and external-approval evidence). Versioning on.
 - Published renditions (D-95): only renditions of photo versions referenced by a published baseline are copied to `media/published/` in the same private bucket and to `/var/lib/menuly/media/` on the instance, where Caddy serves them at `/media/*`. Keys are content-addressed and immutable. S3 is the source of truth; after a rebuild the disk copy is restored from it. The private-bucket prefixes above are under `media/` in the single bucket (doc 10 §0).
 - On rollback, renditions needed by the restored baseline are copied (idempotent). Unpublished renditions are never copied, so approved-but-unpublished photos cannot be fetched.
 - Accepted input: JPEG, PNG, WebP, and PDF for a printed menu; no SVG, no HEIC/HEIF (**[C]** D-181; the free HEIC decoder is AGPL or needs a paid licence). Limits **[R]**: 25 MB/file, 50 megapixels. WebP + JPEG renditions at 320/640/1280 px (**[C]** D-30); AVIF only by a later founder decision.
 - Menu pages (built, D-137): `media.validate` tells the type from the first bytes, counts the pixels from the header before decoding (50 megapixels) and a PDF's pages before drawing (30). A photo becomes one page, a PDF one page each, drawn at 200 dpi: upright, at most 3,000 px on the longer side, JPEG without metadata, at `media/menu-pages/{restaurant}/{upload}/{n}.jpg`; the original moves to `media/originals/`. A refused file is recorded with `too_large`, `wrong_type`, `too_many_pixels`, `too_many_pages`, `password_protected`, `unreadable` or `heic_not_supported`. A refused file is deleted at once. A JPEG whose markers show more than 100 scans (`unreadable`) or more than 750 MB to decode (`too_many_pixels`; progressive CMYK from about 31 megapixels) is refused before decoding, because a decode cannot be stopped. A check that runs out of its 5 minutes, breaks on the file, or fails six times over about 15 minutes, refuses the file as `unreadable`. PDFs are drawn by PDFium compiled to WebAssembly, with no access to files or the network.
 - Dish photos and screenshots (built): the same checks in `media.validate`, without PDF (`wrong_type`). A dish photo gets its small pictures when it is checked, before any approval, because the dashboards and the approval show them (FR-7.6): WebP (quality 80) and JPEG (quality 82) at widths 320, 640 and 1280 px where narrower than the upright picture, plus the picture's own width when that is at most 1280; never enlarged, without metadata, at `media/renditions/{restaurant}/{upload}/{width}.{webp,jpg}`, one row each in `media_renditions`. A screenshot becomes one clean picture like a menu page, at `media/evidence/{restaurant}/{upload}.jpg`. Both originals move to `media/originals/`.
-- Integrity checklist stored on each photo version; publishing a version without a completed checklist is blocked.
+- A photo version is saved only with its integrity checklist complete, and keeps it (doc 04 §7).
 - AI-generated images (D-99) are created outside Menuly and uploaded through the same pipeline with the source `ai_generated`. Every photo version carries its source; it is stored and not shown in the dashboards for now (D-119); the published snapshot and renditions never carry it, so the public menu shows no AI label. In-app generation is phase 2.
 
 ## 9. Background jobs

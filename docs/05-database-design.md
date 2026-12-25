@@ -736,7 +736,7 @@ CREATE TABLE team_changes (                      -- what the Owner is told: ever
 
 **Built tables (T8).** `review_requests`, `review_targets` and `approvals`, as above, with RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`); `review_requests` also has `internal_read` (§2), the other two none. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on `review_requests` and `review_targets` (and `DELETE` on `review_targets`, which a trigger refuses unless the request is a draft), and `SELECT` and `INSERT` on `approvals`. A second trigger keeps a target as evidence: its request, type and target never change; while the request is a draft only its hash changes (the send freezes it); once the request is sent a pending target is decided once, and a decided target, or any target of a closed or cancelled request, never changes; `app_readonly` has `SELECT` on all three; `app_public` has nothing. `evidence_asset_id` (the optional screenshot of D-108) arrives with T9. The trigger `translations_reopen_on_cancel` returns the waiting translations of a cancelled request of one language to `checked`, whoever cancels it.
 
-### 3.6 Media and photography (in the thin release, D-66)
+### 3.6 Media and photos (in the thin release, D-66)
 
 ```sql
 CREATE TABLE media_assets (
@@ -788,8 +788,8 @@ CREATE TABLE media_renditions (                  -- small pictures of a dish pho
   UNIQUE (asset_id, format, width)
 );
 
--- photography_jobs and photo_tasks: the photography package of the next phase (D-182), not built.
-CREATE TABLE photography_jobs (
+-- photography_jobs and photo_tasks belong to the photography package.
+CREATE TABLE photography_jobs (                -- next phase, D-182: not built
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
   intake           text NOT NULL CHECK (intake IN ('restaurant_supplied','on_site','ai_generated')),  -- D-66, D-99 [C]
@@ -804,7 +804,7 @@ CREATE TABLE photography_jobs (
   UNIQUE (restaurant_id, id)
 );
 
-CREATE TABLE photo_tasks (
+CREATE TABLE photo_tasks (                     -- next phase, D-182: not built
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL,
   job_id           uuid NOT NULL,
@@ -982,7 +982,7 @@ CREATE TABLE publication_items (                 -- which approved content each 
   publication_id   uuid NOT NULL,
   item_id          uuid NOT NULL,
   revision_id      uuid NOT NULL,                -- must be an approved revision
-  photo_version_id uuid,                         -- approved photo version whose D-22 payment/rights gate is met
+  photo_version_id uuid,                         -- approved photo version, confirmed (D-183)
   PRIMARY KEY (publication_id, item_id),
   FOREIGN KEY (restaurant_id, publication_id) REFERENCES publications (restaurant_id, id),
   FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id),
@@ -1087,8 +1087,8 @@ CREATE TABLE subscriptions (
 CREATE UNIQUE INDEX one_live_subscription ON subscriptions (restaurant_id)
   WHERE state NOT IN ('cancelled');
 
--- Service records needed in the thin release for photography payment and usage-rights status (D-22, recorded separately)
-CREATE TABLE service_records (
+-- Payment and usage-rights status of a service (D-22), with the photography package
+CREATE TABLE service_records (                 -- next phase, D-182: not built
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
   kind          text NOT NULL CHECK (kind IN ('setup','photography')),
@@ -1111,7 +1111,7 @@ CREATE TABLE service_records (
 ALTER TABLE photography_jobs ADD FOREIGN KEY (service_record_id) REFERENCES service_records(id);
 
 -- Founder-approved exceptions to the D-22 publication gate (audited)
-CREATE TABLE founder_exceptions (
+CREATE TABLE founder_exceptions (              -- next phase, D-182: not built
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
   subject_type     text NOT NULL CHECK (subject_type IN ('service_record','photo_version')),
@@ -1124,10 +1124,11 @@ CREATE TABLE founder_exceptions (
   created_at       timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE service_records ADD FOREIGN KEY (exception_id) REFERENCES founder_exceptions(id);
--- Publish rule (D-22): a photo version is included in a baseline only if its service record has
+-- Publish rule for photos in this phase (D-182, D-183): only an approved photo version, which records who
+-- confirmed it, when and how, is included in a baseline. There is no payment rule.
+-- Next phase, D-182: a photo taken by Menuly is included only if its service record has
 -- payment_state IN ('paid','not_applicable') AND usage_rights_status IN ('granted','not_applicable'), or a
--- founder_exceptions row covers it. Restaurant-supplied photos (D-22 [C]): usage_rights_status = 'granted' needs the
--- restaurant's recorded confirmation with evidence; payment_state = 'not_applicable' unless editing is a paid service.
+-- founder_exceptions row covers it (D-22).
 
 -- Later Phase 1: photography_packages, payment_records (manual), gateway integration after pricing (D-39)
 ```
@@ -1550,7 +1551,7 @@ CREATE TABLE restaurant_features (               -- one restaurant's exception t
 - Every tenant table: leading `restaurant_id` in its main access index.
 - Partial indexes exclude archived rows for the hot dashboard lists.
 - `publications (restaurant_id, version_no DESC)` and `public_snapshots (restaurant_id, snapshot_no DESC)` for history.
-- Work queues: `photo_tasks (state, assigned_editor)`, `review_targets (decision)` for menus waiting for the onboarding approval — platform-scoped queries via `app_platform` in the worker and the `menuly admin` commands; the API reads them through `internal_read`-style RLS policies keyed on `app.user_id`, which each queue adds.
+- Work queues: `review_targets (decision)` for menus waiting for the onboarding approval — platform-scoped queries via `app_platform` in the worker and the `menuly admin` commands; the API reads them through `internal_read`-style RLS policies keyed on `app.user_id`, which each queue adds.
 
 ## 5. Size and growth estimate (pilot)
 
