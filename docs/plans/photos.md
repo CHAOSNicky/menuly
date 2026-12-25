@@ -335,6 +335,7 @@ Dosas
 - Journeys: new `photos.spec.ts` (the Owner's dish page and Photos page with a sideways picture, 401 signed out; the team on a recorded request); `onboarding-approval` with two photos, one sent back, the tick, and a later change on a request with a screenshot; `languages-layout` with the Photos page at 360 px. `resetState()` clears the photo rows. The menu reader part of `languages-layout` now resets the provider stand-in: run without the rest of the suite it failed at 360 px.
 - The team's two changes of `onboarding-approval` share one email: the journey sends it early, and a second change in the same ten minutes queues no new job. In production the job runs only after those ten minutes.
 - Measured on the local database with a throwaway Go test (not committed): the onboarding approval of 300 dishes with 300 waiting photos and 300 diet ticks took 1.6 s; reading it took 0.05 s.
+- After the review: the focus returns to "Add photos" after a Save (test first, it ended on the page body). `make check` passed again on the final code, and the `photos` journey 4 of 4.
 
 ### End of the build
 

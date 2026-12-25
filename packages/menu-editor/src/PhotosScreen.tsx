@@ -46,6 +46,9 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
   const [newKey, setNewKey] = useState<number | null>(null);
   // Raised by a refused Save: the focus goes to the first field in question.
   const [toError, setToError] = useState(0);
+  // Raised by a Save that went through: the focus goes back to "Add photos", once the
+  // button is on again.
+  const [saved, setSaved] = useState(0);
   const root = useRef<HTMLDivElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const many = useRef<HTMLInputElement>(null);
@@ -58,6 +61,9 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
         ?.focus();
     }
   }, [toError]);
+  useEffect(() => {
+    if (saved) addButton.current?.focus();
+  }, [saved]);
   useEffect(() => {
     if (newKey === null) return;
     const select = root.current?.querySelector<HTMLSelectElement>(`[data-key="${newKey}"] select`);
@@ -143,7 +149,7 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
         setOutdated(current);
         setTicked(null);
         setNotice(api === "restaurant" ? "save.not_live" : "photo.saved");
-        addButton.current?.focus();
+        setSaved((n) => n + 1);
         reload();
         return;
       }

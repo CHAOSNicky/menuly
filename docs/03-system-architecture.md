@@ -34,7 +34,7 @@ flowchart LR
 
   API[Go API<br/>EC2, D-95] --> PG[(PostgreSQL<br/>same instance, D-95)]
   WORKER[Go worker<br/>same binary] --> PG
-  API -->|presigned uploads| S3V[(S3: private<br/>originals, masters, evidence)]
+  API -->|presigned uploads| S3V[(S3: private<br/>originals, renditions, evidence)]
   WORKER --> S3V
   WORKER -->|write at publish| MED
   WORKER -->|copy at publish| S3V

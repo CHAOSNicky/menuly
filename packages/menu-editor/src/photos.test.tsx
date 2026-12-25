@@ -499,6 +499,22 @@ describe("the Photos page", () => {
     expect(buttons().every((b) => !b.disabled)).toBe(true);
   });
 
+  it("moves the focus to Add photos after a Save", async () => {
+    show({ [`POST ${base}/photos`]: { body: {} } });
+    await add("a.jpg");
+    await allReady(1);
+    choose("a.jpg", item.dosa);
+    tick();
+    save().focus();
+    fireEvent.click(save());
+    await screen.findByText(en["save.not_live"]);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: en["photo.page.add"] }),
+      ),
+    );
+  });
+
   it("shows the file itself when no small preview can be made", async () => {
     vi.stubGlobal("createImageBitmap", async () => {
       throw new Error("no");
