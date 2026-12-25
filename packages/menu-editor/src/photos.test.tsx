@@ -466,6 +466,39 @@ describe("the Photos page", () => {
     expect(within(row("a.jpg")).getByRole("img", { name: "Photo of a.jpg" })).toBeDefined();
   });
 
+  it("draws no preview wider than 320 pixels, also where resizeWidth is ignored", async () => {
+    const bitmap = { width: 4000, height: 3000, close: vi.fn() };
+    vi.stubGlobal("createImageBitmap", async () => bitmap);
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage } as never);
+    show();
+    await add("a.jpg");
+    await waitFor(() => expect(bitmap.close).toHaveBeenCalled());
+    const canvas = within(row("a.jpg")).getByRole("img") as HTMLCanvasElement;
+    expect([canvas.width, canvas.height]).toEqual([320, 240]);
+    expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0, 320, 240);
+  });
+
+  it("takes no more files while a Save is in flight", async () => {
+    show({ [`POST ${base}/photos`]: { body: {} } });
+    await add("a.jpg");
+    await allReady(1);
+    choose("a.jpg", item.dosa);
+    tick();
+    const buttons = () => [
+      screen.getByRole("button", { name: en["photo.page.add"] }) as HTMLButtonElement,
+      ...(screen.getAllByRole("button", {
+        name: /^(Add|Change) photo of /,
+      }) as HTMLButtonElement[]),
+    ];
+    expect(buttons().length).toBeGreaterThan(1);
+    expect(buttons().every((b) => !b.disabled)).toBe(true);
+    fireEvent.click(save());
+    expect(buttons().every((b) => b.disabled)).toBe(true);
+    await screen.findByText(en["save.not_live"]);
+    expect(buttons().every((b) => !b.disabled)).toBe(true);
+  });
+
   it("shows the file itself when no small preview can be made", async () => {
     vi.stubGlobal("createImageBitmap", async () => {
       throw new Error("no");

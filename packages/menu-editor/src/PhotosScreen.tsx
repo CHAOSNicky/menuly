@@ -228,6 +228,8 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
                   ref={addButton}
                   type="button"
                   className="auth-primary"
+                  // A file added during a Save could be for a dish it is saving.
+                  disabled={busy}
                   onClick={() => many.current?.click()}
                 >
                   {t("photo.page.add")}
@@ -359,6 +361,7 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
                             <button
                               type="button"
                               className="auth-link-button"
+                              disabled={busy}
                               aria-label={t(
                                 item.photo ? "photo.page.change_for" : "photo.page.add_for",
                                 { dish: nameOf(item) },

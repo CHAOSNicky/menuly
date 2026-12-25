@@ -126,6 +126,29 @@ describe("photo on the dish page", () => {
     expect(screen.queryByText(en["photo.wait"])).toBeNull();
   });
 
+  it("takes a file picked the moment the field appears", async () => {
+    owner({});
+    // Outside act, as in a browser: the field is there before React has run its effects.
+    const global = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean | undefined };
+    const before = global.IS_REACT_ACT_ENVIRONMENT;
+    global.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      const input = await new Promise<HTMLInputElement>((resolve) => {
+        new MutationObserver((_, observer) => {
+          const found = screen.queryByLabelText(en["photo.add"]);
+          if (!found) return;
+          observer.disconnect();
+          resolve(found as HTMLInputElement);
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+      Object.defineProperty(input, "files", { value: [jpeg()] });
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    } finally {
+      global.IS_REACT_ACT_ENVIRONMENT = before;
+    }
+    expect(await screen.findByText(en["upload.ready"])).toBeDefined();
+  });
+
   it("asks for the tick before anything is sent, then sends it with replaces", async () => {
     const seen = owner({ [`POST ${revisions(base)}`]: saved() }, approvedPhoto);
     const picture = await screen.findByRole("img", { name: "Photo of Masala Dosa" });

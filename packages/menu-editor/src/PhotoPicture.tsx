@@ -41,9 +41,11 @@ export function FileThumbnail({ file, dish }: { file: File; dish: string }) {
           try {
             const context = wanted ? canvas.getContext("2d") : null;
             if (context) {
-              canvas.width = bitmap.width;
-              canvas.height = bitmap.height;
-              context.drawImage(bitmap, 0, 0);
+              // A browser that ignores resizeWidth answers the whole picture.
+              const scale = Math.min(1, PREVIEW_WIDTH / bitmap.width);
+              canvas.width = Math.round(bitmap.width * scale);
+              canvas.height = Math.round(bitmap.height * scale);
+              context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
             } else if (wanted) setWhole(true);
           } finally {
             bitmap.close();

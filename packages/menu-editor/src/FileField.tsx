@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef } from "react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useAuth } from "@menuly/auth-ui";
 import { useT } from "@menuly/i18n";
@@ -62,8 +62,9 @@ export function FileField({
     };
   }, []);
 
-  // A dropped file is not asked about any more.
-  useEffect(() => {
+  // A dropped file is not asked about any more. A layout effect: it has run before the
+  // next file can be picked, so it never ends that file's upload.
+  useLayoutEffect(() => {
     if (pick === null) latest.current = 0;
   }, [pick]);
 
