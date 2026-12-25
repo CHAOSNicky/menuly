@@ -664,7 +664,8 @@ var definitions = []Definition{
 		// D-108 to D-110). The evidence note is never recorded here; the
 		// approvals row holds it. review_request_id and seconds_since_sent are
 		// null outside a review request; evidence_method and agreed_by_user_id
-		// are null without evidence; evidence_asset_id is null until T9.
+		// are null without evidence; evidence_asset_id is null, as a screenshot is
+		// reached through change_request_id.
 		Name: "approval.recorded", Class: ClassAudit, Version: 2,
 		Schema: `{
   "type": "object",

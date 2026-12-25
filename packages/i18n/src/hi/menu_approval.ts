@@ -2,7 +2,7 @@ import type { menu_approval as english } from "../en/menu_approval";
 
 export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.title": "मेनू को मंज़ूरी दें",
-  "menu_approval.intro": "हर व्यंजन, दाम और अनुवाद जाँचें। मंज़ूरी पूरे मेनू पर लागू होती है।",
+  "menu_approval.intro": "हर व्यंजन, दाम, फ़ोटो और अनुवाद जाँचें। मंज़ूरी पूरे मेनू पर लागू होती है।",
   "menu_approval.none": "आपकी मंज़ूरी के लिए कोई मेनू नहीं है।",
   "menu_approval.load_failed": "मेनू लोड नहीं हो सका।",
   "menu_approval.details": "आहार और एलर्जी का विवरण",
@@ -13,7 +13,7 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.changes": "बदलाव माँगें",
   "menu_approval.comment": "टिप्पणी: {name}",
   "menu_approval.add_comment": "टिप्पणी जोड़ें: {name}",
-  "menu_approval.comment_needed": "कम से कम एक व्यंजन या अनुवाद पर टिप्पणी लिखें।",
+  "menu_approval.comment_needed": "कम से कम एक व्यंजन, फ़ोटो या अनुवाद पर टिप्पणी लिखें।",
   "menu_approval.correct": "खुद सुधारें: {name}",
   "menu_approval.approved": "मेनू मंज़ूर हो गया। यह अभी लाइव नहीं है।",
   "menu_approval.sent_back": "आपकी टिप्पणियाँ भेज दी गईं। Menuly मेनू सुधारकर फिर भेजेगा।",

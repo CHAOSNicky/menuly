@@ -202,6 +202,8 @@ function Menu({
   };
 
   function askForChanges() {
+    // The tick is only for Approve.
+    setTickMissing(0);
     const list = Object.entries(comments)
       .map(([target_id, comment]) => ({ target_id, comment: comment.trim() }))
       .filter((c) => c.comment !== "");

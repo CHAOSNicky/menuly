@@ -319,6 +319,15 @@ div.translation-actions {
   min-width: 0;
 }
 
+/* A box held while the picture loads, so the menu does not jump. The picture keeps its
+   shape inside it. */
+.approval-photo .menu-photo {
+  width: min(100%, 20rem);
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-position: left;
+}
+
 .approval-photo .auth-field {
   justify-self: stretch;
 }

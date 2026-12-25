@@ -123,6 +123,7 @@ describe("approving the whole menu", () => {
   it("the whole menu is shown by category with prices and translations", async () => {
     mount({});
     expect(await screen.findByRole("heading", { name: "Breakfast" })).toBeDefined();
+    expect(screen.getByText(/^Check every dish, price, photo and translation\./)).toBeDefined();
     expect(screen.getByRole("heading", { name: "Masala Dosa" })).toBeDefined();
     expect(screen.getAllByText("Half ₹60")).toHaveLength(2);
     expect(screen.getByText("ದೋಸೆ 1")).toBeDefined();
@@ -171,7 +172,9 @@ describe("approving the whole menu", () => {
   it("a comment on one dish sends the menu back", async () => {
     const seen = mount({ [BACK]: { status: 204 } });
     fireEvent.click(await screen.findByRole("button", { name: "Ask for changes" }));
-    expect(screen.getByText(/Write a comment on at least one/)).toBeDefined();
+    expect(
+      screen.getByText("Write a comment on at least one dish, photo or translation."),
+    ).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Add a comment on Idli" }));
     fireEvent.change(screen.getByLabelText("Comment on Idli"), {
       target: { value: "Two pieces, not three" },
@@ -289,6 +292,37 @@ describe("photos in the approval of the menu", () => {
     await screen.findByRole("img", { name: "Photo of Masala Dosa" });
     expect(screen.queryByRole("checkbox", { name: TICK })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
-    expect(await screen.findByRole("alert")).toBeDefined();
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "You do not have permission to change this item.",
+    );
+  });
+
+  it("asking for changes takes away the message at the tick", async () => {
+    mount({ [CURRENT]: withPhotos() });
+    const tick = await screen.findByRole("checkbox", { name: TICK });
+    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    expect(await screen.findByText("Tick this to approve the menu.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Ask for changes" }));
+    expect(screen.queryByText("Tick this to approve the menu.")).toBeNull();
+    expect(tick.getAttribute("aria-invalid")).toBeNull();
+    expect(tick.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("the tick is given again after the menu changed", async () => {
+    let reads = 0;
+    mount({
+      [CURRENT]: () => {
+        reads += 1;
+        return withPhotos();
+      },
+      [APPROVE]: problem(409, "content_changed"),
+    });
+    fireEvent.click(await screen.findByRole("checkbox", { name: TICK }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    expect(await screen.findByText(/The menu changed while you were looking/)).toBeDefined();
+    await waitFor(() => expect(reads).toBe(2));
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLInputElement>("checkbox", { name: TICK }).checked).toBe(false),
+    );
   });
 });
