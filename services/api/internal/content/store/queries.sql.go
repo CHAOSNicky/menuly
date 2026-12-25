@@ -3115,6 +3115,38 @@ func (q *Queries) SupersedeApproved(ctx context.Context, arg SupersedeApprovedPa
 	return items, nil
 }
 
+const supersedeOpenPhotos = `-- name: SupersedeOpenPhotos :many
+UPDATE photo_versions SET state = 'superseded'
+WHERE restaurant_id = $1 AND state IN ('waiting', 'changes_requested')
+RETURNING id, item_id
+`
+
+type SupersedeOpenPhotosRow struct {
+	ID     uuid.UUID
+	ItemID uuid.UUID
+}
+
+// Every version of the restaurant that still waits or was sent back.
+func (q *Queries) SupersedeOpenPhotos(ctx context.Context, restaurantID uuid.UUID) ([]SupersedeOpenPhotosRow, error) {
+	rows, err := q.db.Query(ctx, supersedeOpenPhotos, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SupersedeOpenPhotosRow
+	for rows.Next() {
+		var i SupersedeOpenPhotosRow
+		if err := rows.Scan(&i.ID, &i.ItemID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const supersedePhotos = `-- name: SupersedePhotos :exec
 UPDATE photo_versions SET state = 'superseded' WHERE restaurant_id = $1 AND id = ANY ($2::uuid[])
 `

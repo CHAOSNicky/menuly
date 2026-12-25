@@ -629,6 +629,12 @@ LIMIT 1;
 -- name: SupersedePhotos :exec
 UPDATE photo_versions SET state = 'superseded' WHERE restaurant_id = @restaurant_id AND id = ANY (@ids::uuid[]);
 
+-- name: SupersedeOpenPhotos :many
+-- Every version of the restaurant that still waits or was sent back.
+UPDATE photo_versions SET state = 'superseded'
+WHERE restaurant_id = @restaurant_id AND state IN ('waiting', 'changes_requested')
+RETURNING id, item_id;
+
 -- name: SetAsidePhotoTargets :many
 -- Sets aside the pending targets of sent requests on photos that a save
 -- replaces or removes (decision replaced), and returns the request of each.

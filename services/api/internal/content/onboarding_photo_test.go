@@ -148,7 +148,9 @@ func TestSendIncludesWaitingPhotos(t *testing.T) {
 }
 
 // A dish the menu does not show (no open and no approved text) takes its photo
-// with it: no target the Owner cannot see, no block and no tick.
+// with it: no target the Owner cannot see, no block and no tick. The approval
+// ends onboarding, and with it the only way to approve such a photo, so the
+// photo is taken off the dish instead of waiting for good.
 func TestPhotoOfAnUnshownDishIsLeftOut(t *testing.T) {
 	o := newOb(t)
 	o.dish(o.admin, obContent("Idli"))
@@ -163,9 +165,21 @@ func TestPhotoOfAnUnshownDishIsLeftOut(t *testing.T) {
 	if got := o.photoTargets(sent["id"].(string)); len(got) != 0 || sent["target_count"] != float64(1) {
 		t.Errorf("photo targets %v of %v", got, sent["target_count"])
 	}
-	o.approveNow(o.owner)
+	left := []uuid.UUID{o.lastPhoto(waiting).ID, o.lastPhoto(commented).ID}
 	if !slices.Equal(o.states(waiting), []string{"waiting"}) || !slices.Equal(o.states(commented), []string{"changes_requested"}) {
-		t.Errorf("states %v, %v", o.states(waiting), o.states(commented))
+		t.Errorf("states before the approval %v, %v", o.states(waiting), o.states(commented))
+	}
+	o.approveNow(o.owner)
+	for i, item := range []uuid.UUID{waiting, commented} {
+		if got := o.states(item); !slices.Equal(got, []string{"superseded"}) {
+			t.Errorf("states %v, want superseded", got)
+		}
+		if p := o.shown(item); p != nil {
+			t.Errorf("the dish still shows %v", p)
+		}
+		if e := o.events("photo_version.removed", left[i]); len(e) != 1 || e[0]["item_id"] != item.String() {
+			t.Errorf("photo_version.removed %v", e)
+		}
 	}
 }
 
@@ -458,7 +472,8 @@ func TestPhotoWaitingOutsideTheRequest(t *testing.T) {
 		t.Errorf("photo %v, want none", p)
 	}
 	hxExpect(t, "approve", o.approveAs(o.owner, cur), http.StatusNoContent, "")
-	if got := o.states(had); !slices.Equal(got, []string{"approved", "waiting"}) {
+	// Nothing can approve it after onboarding, so it does not stay open.
+	if got := o.states(had); !slices.Equal(got, []string{"approved", "superseded"}) {
 		t.Errorf("states %v", got)
 	}
 }

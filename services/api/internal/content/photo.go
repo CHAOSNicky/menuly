@@ -407,12 +407,17 @@ func (w photoWriter) remove(ctx context.Context, item uuid.UUID, had dishPhotos)
 			return err
 		}
 	}
-	event, err := audit.Record(ctx, w.tx, audit.Event{Name: "photo_version.removed", RestaurantID: w.rid, TargetType: "photo_version",
-		TargetID: shown.ID, Payload: map[string]any{"item_id": item.String()}})
+	event, err := recordPhotoRemoved(ctx, w.tx, w.rid, shown.ID, item)
 	if err != nil {
 		return err
 	}
 	return w.tell(ctx, item, event)
+}
+
+// recordPhotoRemoved records that a dish lost the version it showed.
+func recordPhotoRemoved(ctx context.Context, tx pgx.Tx, rid, version, item uuid.UUID) (uuid.UUID, error) {
+	return audit.Record(ctx, tx, audit.Event{Name: "photo_version.removed", RestaurantID: rid, TargetType: "photo_version",
+		TargetID: version, Payload: map[string]any{"item_id": item.String()}})
 }
 
 // add writes the new version of a dish's photo, number no; sum is the hash of
@@ -549,6 +554,23 @@ func approveWaitingPhotos(ctx context.Context, tx pgx.Tx, rid, request, by uuid.
 		}
 		w.review = &photoReview{request: request, target: *d.Photo.TargetID}
 		if _, err := w.approve(ctx, d.ID, d.Photo.ID, d.Photo.SHA256); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// removeLeftPhotos takes off the photos that the onboarding approval did not
+// hold: those of dishes the menu does not show, as they have no text. Only that
+// approval approves a waiting photo, so after it they would wait for good. The
+// caller holds the restaurant row, which every save of a photo locks first.
+func removeLeftPhotos(ctx context.Context, tx pgx.Tx, rid uuid.UUID) error {
+	left, err := store.New(tx).SupersedeOpenPhotos(ctx, rid)
+	if err != nil {
+		return fmt.Errorf("supersede photos left out: %w", err)
+	}
+	for _, v := range left {
+		if _, err := recordPhotoRemoved(ctx, tx, rid, v.ID, v.ItemID); err != nil {
 			return err
 		}
 	}

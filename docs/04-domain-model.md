@@ -175,7 +175,7 @@ Same states and rules as 5.1, without the dietary confirmation.
 Not built. Menuly takes no photos in this phase: there are no photography jobs or photo tasks, and a dish photo is only the photo version of §5.5.
 
 ### 5.5 Photo version (governed content) **[C]** D-66, D-99, D-116, D-183
-`waiting → approved | changes_requested`; each of these three `→ superseded`. An Owner's or Manager's photo is `approved` at once, and so is the team's after onboarding, on the restaurant's change request. The team's photo during onboarding is `waiting` for the onboarding approval. A dish has at most one open version (`waiting` or `changes_requested`) and one approved version, and shows the open one, else the approved one.
+`waiting → approved | changes_requested`; each of these three `→ superseded`. An Owner's or Manager's photo is `approved` at once, and so is the team's after onboarding, on the restaurant's change request. The team's photo during onboarding is `waiting` for the onboarding approval; that approval supersedes a photo that is still open on a dish the menu does not show, because nothing could approve it afterwards. A dish has at most one open version (`waiting` or `changes_requested`) and one approved version, and shows the open one, else the approved one.
 
 A photo approved at once supersedes both; a waiting one supersedes only the open one. Removing the photo supersedes both, and the files are kept; the team needs a change request for it after onboarding (D-144). A save names the version it replaces, so it undoes nothing it did not show. A save of up to 60 photos is all or none. An AI image is only for a dish that shows no original photo (D-99). Each approved version records who confirmed it, when and how: in the app, by the onboarding approval, or on a change request (D-183).
 
@@ -316,7 +316,7 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Approve branding | ✓ | ✓ | ✗ |
 | Upload restaurant-supplied photos | ✓ | ✓ | ✗ |
 | Approve photos, including AI-generated images (D-99) | ✓ | ✓ | ✗ |
-| Confirm usage rights for restaurant-supplied photos, with evidence (D-22) | ✓ | ✓ | ✗ |
+| Confirm that the restaurant may use its photos, with one tick (D-22, D-183) | ✓ | ✓ | ✗ |
 | Confirm dietary and allergen details, "Jain-friendly" and "Vegan" included (D-16, D-117) | ✓ | ✓ | ✗ |
 | Choose dashboard UI language (English / Kannada / Hindi / Tamil, D-139): a per-user setting of every signed-in user, internal users included, not a capability (D-101) | ✓ | ✓ | ✓ |
 | Download QR | ✓ | ✓ | ✓ |

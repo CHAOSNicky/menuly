@@ -35,7 +35,7 @@ CREATE POLICY migrator_all ON media_renditions TO app_migrator USING (true) WITH
 CREATE POLICY readonly_read ON media_renditions FOR SELECT TO app_readonly USING (true);
 
 GRANT SELECT ON media_renditions TO app_tenant, app_readonly;
-GRANT SELECT, INSERT, UPDATE ON media_renditions TO app_platform;
+GRANT SELECT, INSERT ON media_renditions TO app_platform;
 
 ALTER TABLE change_requests ADD CONSTRAINT change_requests_screenshot_fk
   FOREIGN KEY (restaurant_id, screenshot_asset_id) REFERENCES media_assets (restaurant_id, id);

@@ -20,7 +20,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Photos** (Session 1): the build is finished; Review and close comes next.
+**Photos** (Session 1): Review and close is under way. The reviews are done and their findings are fixed; the questions below are open.
 
 **Next:** Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
 
@@ -145,7 +145,10 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 
 ## Open questions
 
-None. New questions found while building are added here and brought to the founder.
+New questions found while building are added here and brought to the founder.
+
+- **Photos, removing during onboarding:** when the team presses "Remove photo", a photo the Owner has approved goes too. Keep that, or take away only the team's own waiting photo when there is one (recommended)?
+- **Photos, upload limit:** nothing limits how many files one restaurant can upload. One restaurant can fill the storage and delay the photo checks of all others. Which limit per restaurant, or accept it for now?
 
 ## Task names
 

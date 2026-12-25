@@ -787,6 +787,9 @@ func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, me
 	if err := approveWaitingPhotos(ctx, tx, rid, id, by, pictured, now); err != nil {
 		return err
 	}
+	if err := removeLeftPhotos(ctx, tx, rid); err != nil {
+		return err
+	}
 	for chunk := range slices.Chunk(dietary, MaxConfirmations) {
 		if _, err := ConfirmDietary(ctx, tx, rid, chunk, Confirmation{By: by, At: now, Via: ViaApp}, now); err != nil {
 			return err

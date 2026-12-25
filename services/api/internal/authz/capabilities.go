@@ -128,7 +128,7 @@ var registry = []CapabilityInfo{
 	{Name: BrandingApprove, Scope: ScopeRestaurant, MatrixRow: "Approve branding"},
 	{Name: PhotosSuppliedUpload, Scope: ScopeRestaurant, MatrixRow: "Upload restaurant-supplied photos"},
 	{Name: PhotosApprove, Scope: ScopeRestaurant, MatrixRow: "Approve photos, including AI-generated images (D-99)"},
-	{Name: PhotosRightsConfirm, Scope: ScopeRestaurant, MatrixRow: "Confirm usage rights for restaurant-supplied photos, with evidence (D-22)"},
+	{Name: PhotosRightsConfirm, Scope: ScopeRestaurant, MatrixRow: "Confirm that the restaurant may use its photos, with one tick (D-22, D-183)"},
 	{Name: ContentDietaryAttributesSet, Scope: ScopeRestaurant, MatrixRow: `Confirm dietary and allergen details, "Jain-friendly" and "Vegan" included (D-16, D-117)`},
 	{Name: QRDownload, Scope: ScopeRestaurant, MatrixRow: "Download QR"},
 	{Name: MembersManage, Scope: ScopeRestaurant, MatrixRow: "Manage members (invite, change roles, remove; never the Owner, D-41)"},

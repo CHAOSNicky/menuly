@@ -54,7 +54,7 @@ Dates and progress: [`STATUS.md`](STATUS.md), "Founder still has to do".
 | P13 | Slug rules (D-02) | Confirmed | Restaurants and teams |
 | P14 | Catalog rules (D-15, D-43, D-44, D-16, D-20) | Confirmed | Menu editing |
 | P19 | Report of changes to the Owner (D-118) | Confirmed | Owner report |
-| P16 | Templates (D-37: two before the pilot, from the founder's screenshots), placeholder (D-52), previews (D-21), images (D-30), assignment (D-40) | Confirmed; the screenshots are an input from the founder | Photos, Branding and menu designs |
+| P16 | Templates (D-37: two before the pilot, from the founder's screenshots), placeholder (D-52), previews (D-21, D-184), images (D-30), assignment (D-40) | Confirmed; the screenshots are an input from the founder | Photos, Branding and menu designs |
 | P15 | Who puts a menu live (D-116, D-143, D-144); publish scope (D-42); emergency corrections (D-46) | Confirmed | Publishing |
 | P17 | Photo rights (D-22, D-182, D-183): photos only from the restaurant or AI images made by the team; how the restaurant confirms them; no payment rule in this phase | Confirmed | Publishing any pilot photo |
 | P23 | Trial and subscription (D-04, D-05, D-31, D-39) | Confirmed | Publishing |

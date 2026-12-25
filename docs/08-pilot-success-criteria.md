@@ -34,7 +34,7 @@
 | Which menu types benefit most? | Per-restaurant scorecards |
 | Do customers browse item details? Which languages are used? | Interviews only (D-23) |
 | Is one primary image per dish enough? | Owner interviews; support feedback |
-| How much team time does onboarding take? | Team time log (ON-4 covers menu entry; photography and translation separately, D-73) |
+| How much team time does onboarding take? | Team time log (ON-4 covers menu entry; photos and translation separately, D-73) |
 | How many editing revisions are typical? | Photo version counts |
 | Do restaurants keep prices and availability current themselves? | Fast-update events by actor |
 | Would restaurants pay for a photography package (next phase, D-182)? | Owner interviews |
@@ -179,17 +179,17 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | OP-4 | I | Engineer interventions (anything needing code, scripts or DB access) | ≤ 1 per restaurant over the pilot; each produces an issue | Issue tracker label `engineer-intervention` | Each one is a missing admin capability or a bug |
 | OP-5 | I | Share of team time by activity category | Report only | Team time log | Shows which step to automate first (extraction, review chasing, data collection) |
 
-### 4.7a Photography (D-65; photography in the pilot, D-66, D-99)
+### 4.7a Photos (D-65; photos in the pilot, D-66, D-99; none taken by Menuly, D-182)
 
 | ID | Type | Metric | Target | How to measure | Why it matters |
 |---|---|---|---|---|---|
-| PH-1 | M | Originals and edited masters retained for every published photo | 100%: each published photo version has a valid source asset (original or AI-generated file) and, for an edited original, its edited asset in private storage with matching checksum | Reconciliation check `photo_assets_retained` | Confirmed requirement (D-66); restaurant ownership after payment |
+| PH-1 | M | Originals and edited masters retained for every published photo | 100%: each published photo version has a valid source asset (original or AI-generated file) and, for an edited original, its edited asset in private storage with matching checksum | Reconciliation check `photo_assets_retained` | Confirmed requirement (D-66) |
 | PH-2 | M | Only approved, published photo versions are publicly reachable | 0 public URLs for originals, masters, or unpublished renditions | Test suite + reconciliation `published_images_match_baselines` | Approved-but-unpublished content never public (D-62) |
 | PH-3 | M | Image-integrity checklist completed for every published photo | 100% | `photo_versions.integrity_checklist` | Original photos show the actual dish; AI-generated images match the dish description (D-66, D-99) |
 | PH-4 | M | Upload validation | Oversize, wrong type, polyglot, decompression-bomb and HEIC test files all handled correctly | Upload test corpus before launch | Security requirement |
 | PH-5 | I | Team editing time per photo | Median ≤ 20 min | Time log `photo_editing` ÷ photos edited | Input to photography package pricing |
 | PH-6 | I | Revision rounds per approved photo | Median ≤ 1 change request | Photo versions per dish | Shows editing quality and owner expectations |
-| PH-7 | I | **[C]** Source received → photo approved or live | Median ≤ 5 working days | Upload and approval times of photo versions | Photography is likely the longest onboarding step |
+| PH-7 | I | **[C]** Source received → photo approved or live | Median ≤ 5 working days | Upload and approval times of photo versions | Collecting the photos is likely the longest onboarding step |
 | PH-8 | I | Items live with an original photo, an AI-generated image or the placeholder at first publication | Report per restaurant; no target | Baseline contents and `photo_versions.source` | Tells us how many items still lack an original photo (D-52, D-99) |
 | PH-9 | I | On-site shoot time per item photographed (next phase, D-182) | Report only | Not measured in this phase | Input to on-site pricing and travel decisions |
 | PH-10 | I | Owner rating of photos | Median ≥ 4 on a 1–5 scale | Exit interview | Whether the photos help the restaurant |
@@ -276,6 +276,6 @@ Exit interview (5 minutes): ease rating (1–5) for updating prices, editing con
 
 ## 8. Decisions and prerequisites
 
-The targets, the final review timing (every restaurant live at least 4 weeks), the must-pass and improvement split, photography in the pilot, support hours and roles, the issue tracker (GitHub Issues) and the time log (Google Sheets, Pilot Operations Owner) are confirmed (D-65, D-66, D-67, D-68, D-69). The four Phase 1 languages are in the pilot (D-53), and the time-log category `translation` reports translation effort separately. Out-of-hours contact is the founder by phone (D-47); ON-4 covers menu entry only, excluding photography and translation (D-73).
+The targets, the final review timing (every restaurant live at least 4 weeks), the must-pass and improvement split, photos in the pilot (none taken by Menuly, D-182), support hours and roles, the issue tracker (GitHub Issues) and the time log (Google Sheets, Pilot Operations Owner) are confirmed (D-65, D-66, D-67, D-68, D-69). The four Phase 1 languages are in the pilot (D-53), and the time-log category `translation` reports translation effort separately. Out-of-hours contact is the founder by phone (D-47); ON-4 covers menu entry only, excluding photography and translation (D-73).
 
 No founder decision in this document remains open. The exit rule in §5 is still labelled "proposed" as written in the accepted document; it applies at the exit review and is not a launch gate.

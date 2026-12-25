@@ -101,7 +101,7 @@ CREATE CONSTRAINT TRIGGER approved_photo_rule_version
   AFTER UPDATE OF state ON photo_versions
   DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION approved_photo_rule();
 
--- Row-level security and grants as menu_item_revisions.
+-- Row-level security as menu_item_revisions.
 ALTER TABLE photo_versions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE photo_versions FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON photo_versions TO app_tenant
@@ -110,7 +110,8 @@ CREATE POLICY tenant_isolation ON photo_versions TO app_tenant
 CREATE POLICY migrator_all ON photo_versions TO app_migrator USING (true) WITH CHECK (true);
 CREATE POLICY readonly_read ON photo_versions FOR SELECT TO app_readonly USING (true);
 
-GRANT SELECT, INSERT, UPDATE ON photo_versions TO app_tenant, app_platform;
+-- The API alone writes versions; the worker (app_platform) has no part in them.
+GRANT SELECT, INSERT, UPDATE ON photo_versions TO app_tenant;
 GRANT SELECT ON photo_versions TO app_readonly;
 
 -- +goose Down

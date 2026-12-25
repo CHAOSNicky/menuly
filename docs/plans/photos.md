@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Done:** the founder's five questions are answered and recorded (D-182 to D-184); the plan was approved on 2026-12-25, with the two texts of design notes 6 and 14; the build (Tasks 1 to 10) and its end checks are finished.
-- **In progress:** the Build phase is finished. Review and close has not started.
-- **Questions for the founder:** during onboarding, "Remove photo" by the team also takes away a photo the Owner has approved (design note 3). Keep it, or take away only the team's own waiting photo when there is one (recommended)?
+- **Done:** the founder's five questions are answered and recorded (D-182 to D-184); the plan was approved on 2026-12-25, with the two texts of design notes 6 and 14; the build (Tasks 1 to 10) and its end checks are finished; the three reviews of the whole branch are done and their findings fixed (Evidence, "Review and close").
+- **In progress:** Review and close: waits for the founder's answers.
+- **Questions for the founder,** one at a time: (1) during onboarding, "Remove photo" by the team also takes away a photo the Owner has approved (design note 3). Keep it, or take away only the team's own waiting photo when there is one (recommended)? With the present rule the team can also remove the Owner's original and then add an AI image, which D-99 refuses while the original is there. (2) A limit on uploads per restaurant (open points below). (3) The claude-security scan of the changes (doc 13 §2.2), whose time and cost the founder confirms first. (4) The pull request.
 - **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email; on the restaurant routes of the admin dashboard a Photographer gets 404, not 403 (the access model hides restaurants from that role, doc 04 §6.1, D-41a).
-- **Next action:** Review and close: session on Opus 5.6, high effort. Start with "For Review and close" at the end of this file.
+- **Next action:** build the answer to question 1, test first (`supersedePhotos` in `internal/content/photo.go`, `TestRemoveAndReplaceWithTwoVersions`, doc 04 §5.5); then ask question 2.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development. Every build task goes to an implementer subagent on Sonnet 5.6 at the effort of its **Model** line, never Haiku. Steps use checkbox (`- [ ]`) syntax.
 
@@ -363,3 +363,23 @@ Open points:
 - The error "object storage is not configured" is written in three places; the change request accepts `"note": null`, which the contract does not name.
 - `packages/auth-ui` `auth.test.tsx` ("keeps the language and says so when it cannot be saved") failed once under load and passed alone; it is outside this task.
 - Not tried: a real iPhone, a low-end Android phone with many photos, Firefox and WebKit, the arm64 server. The Kannada, Hindi and Tamil texts wait for the native speaker.
+
+### Review and close
+
+Reviews of the whole branch: `/code-review high`, `security-reviewer`, `spec-reviewer`. No Critical or High finding.
+
+Fixed, test first where behaviour changes:
+
+- **Signed links in the web server's log.** The redirect to a picture or screenshot left its whole `Location`, signature included, in Caddy's access log. The log now keeps the path only. `infra/scripts/check.sh` runs a real caddy with the instance's log filters and sends it such a redirect: it failed before the change and passes after it.
+- **A photo that waits for good.** An open photo on a dish without text was left out of the onboarding approval, and nothing could approve it afterwards. The approval now supersedes it, with the event `photo_version.removed` (`TestPhotoOfAnUnshownDishIsLeftOut`, `TestPhotoWaitingOutsideTheRequest`: both expected the photo to stay open, and failed first with the new expectation).
+- **Rights nothing uses.** `app_platform` has no rights on `photo_versions` and no `UPDATE` on `media_renditions` (`TestPhotoTablesGrants` failed first). 00027 and 00028 were changed in place, as they are on no other branch: a local database that already has them must be made anew.
+- **The commit-time rule under concurrency:** `TestApprovedPhotoRuleUnderConcurrentSupersede`; it fails when `FOR SHARE` is taken out of the trigger.
+- **Documents:** 02 FR-7.11, 03 (module exceptions, `evidence/`), 04 (§5.5, the rights row, with its code text), 05 (§3.3, §3.5, §3.6), 06, 08, 09, 10, 12 and the README, where they were out of date or still offered photography.
+
+Answered, no change:
+
+- `confirmed_by` of a photo saved on request is the team member who recorded it; the approval names the request with the person who asked (doc 05 §3.6).
+- The hostile test files (polyglot, bomb, too many pixels) run on the menu purpose. The check is the same code for every purpose; the PDF and HEIC refusals, which differ, are tested for dish photos.
+- The browser may keep the redirect for 10 minutes, also after signing out: design note 10.
+
+Checks of these fixes: `go test -race ./...` in `services/api` with database and object storage; `make go-lint`, `make sqlc-check`, `make secrets-scan`, `make infra-check`; `make migrate` and `make rlscheck` on a fresh database; `pnpm build`, `format:check`, `openapi:lint`, `knip`; the journeys `photos`, `onboarding-approval` and `languages-layout` (12 of 12, Chromium, desktop and 360 px): passed. Not run yet: the one full `make check` of this phase (after the founder's answers), the claude-security scan, CI, Firefox and WebKit, a real iPhone.

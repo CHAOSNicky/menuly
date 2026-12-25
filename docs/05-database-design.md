@@ -536,7 +536,7 @@ CREATE TABLE featured_section_items (
 );
 ```
 
-**Built tables (T7).** `menus`, `menu_categories`, `menu_items`, `menu_item_price_entries`, `menu_item_revisions`, `vocab_terms` and `vocab_labels`, seeded with the `dietary`, `allergen`, `price_label` and `dietary_attribute` (`jain_friendly`, `vegan`; the columns of an item that carry those words) terms, their English labels and Claude's draft Kannada, Hindi and Tamil labels (D-114). `menu_items.approved_photo_version_id` arrives with T9. The five tenant tables have RLS enabled and forced with `tenant_isolation`, `migrator_all` and `readonly_read`, and no `internal_read` (§2). `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on them and `DELETE` on `menu_item_price_entries` only; `app_readonly` has `SELECT`; `app_public` has nothing until the public read path (T11). `app_tenant`, `app_platform` and `app_readonly` have `SELECT` on the vocabularies; `app_tenant` also has `UPDATE` of `label`, `reviewed_by` and `reviewed_at` under the policy of §2; only `app_migrator` adds or removes terms and labels. Further indexes: `menu_categories (restaurant_id, menu_id, sort_order) WHERE archived_at IS NULL`.
+**Built tables (T7).** `menus`, `menu_categories`, `menu_items`, `menu_item_price_entries`, `menu_item_revisions`, `vocab_terms` and `vocab_labels`, seeded with the `dietary`, `allergen`, `price_label` and `dietary_attribute` (`jain_friendly`, `vegan`; the columns of an item that carry those words) terms, their English labels and Claude's draft Kannada, Hindi and Tamil labels (D-114). `menu_items.approved_photo_version_id` is in §3.6. The five tenant tables have RLS enabled and forced with `tenant_isolation`, `migrator_all` and `readonly_read`, and no `internal_read` (§2). `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on them and `DELETE` on `menu_item_price_entries` only; `app_readonly` has `SELECT`; `app_public` has nothing until the public read path (T11). `app_tenant`, `app_platform` and `app_readonly` have `SELECT` on the vocabularies; `app_tenant` also has `UPDATE` of `label`, `reviewed_by` and `reviewed_at` under the policy of §2; only `app_migrator` adds or removes terms and labels. Further indexes: `menu_categories (restaurant_id, menu_id, sort_order) WHERE archived_at IS NULL`.
 
 **Built tables (T8).** `menu_item_revision_offers` and `menu_item_revisions.review_comment`, with the trigger `revision_offer_immutable`, the index `one_approved_revision_per_item` and the deferred constraint trigger `approved_revision_rule` described above. The offer table has RLS enabled and forced with `tenant_isolation`, `migrator_all` and `readonly_read`, and no `internal_read`. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `DELETE` on it; `app_readonly` has `SELECT`. The validity dates of an offer are the two columns `offer_valid_from` and `offer_valid_to` of the revision. The rest of the workflow tables are in §3.5.
 
@@ -734,7 +734,7 @@ CREATE TABLE team_changes (                      -- what the Owner is told: ever
 -- a request recorded by that person in the last 24 hours, in the same transaction; hiding needs none.
 ```
 
-**Built tables (T8).** `review_requests`, `review_targets` and `approvals`, as above, with RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`); `review_requests` also has `internal_read` (§2), the other two none. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on `review_requests` and `review_targets` (and `DELETE` on `review_targets`, which a trigger refuses unless the request is a draft), and `SELECT` and `INSERT` on `approvals`. A second trigger keeps a target as evidence: its request, type and target never change; while the request is a draft only its hash changes (the send freezes it); once the request is sent a pending target is decided once, and a decided target, or any target of a closed or cancelled request, never changes; `app_readonly` has `SELECT` on all three; `app_public` has nothing. `evidence_asset_id` (the optional screenshot of D-108) arrives with T9. The trigger `translations_reopen_on_cancel` returns the waiting translations of a cancelled request of one language to `checked`, whoever cancels it.
+**Built tables (T8).** `review_requests`, `review_targets` and `approvals`, as above, with RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`); `review_requests` also has `internal_read` (§2), the other two none. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on `review_requests` and `review_targets` (and `DELETE` on `review_targets`, which a trigger refuses unless the request is a draft), and `SELECT` and `INSERT` on `approvals`. A second trigger keeps a target as evidence: its request, type and target never change; while the request is a draft only its hash changes (the send freezes it); once the request is sent a pending target is decided once, and a decided target, or any target of a closed or cancelled request, never changes; `app_readonly` has `SELECT` on all three; `app_public` has nothing. There is no `evidence_asset_id`: a screenshot belongs to the change request and is reached through `change_request_id` (§3.13). The trigger `translations_reopen_on_cancel` returns the waiting translations of a cancelled request of one language to `checked`, whoever cancels it.
 
 ### 3.6 Media and photos (in the thin release, D-66)
 
@@ -836,7 +836,8 @@ CREATE TABLE photo_versions (                    -- the photo of a dish, governe
                                                  -- no_absent_ingredients, resembles_actual_dish
   state            text NOT NULL CHECK (state IN ('waiting','changes_requested','approved','superseded')),
   review_comment   text CHECK (char_length(review_comment) <= 1000),
-  confirmed_by     uuid REFERENCES users(id),    -- D-183 [C]: who, when and how, set together; always on an approved version
+  confirmed_by     uuid REFERENCES users(id),    -- D-183 [C]: who, when and how, set together; always on an approved version.
+                                                 -- change_request: the team member who recorded it; the approval names the request
   confirmed_at     timestamptz,
   confirmed_via    text CHECK (confirmed_via IN ('in_app','onboarding_approval','change_request')),
   created_by       uuid NOT NULL REFERENCES users(id),
@@ -856,7 +857,7 @@ ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_photo_version_id
 -- approved version of the same item.
 ```
 
-`photo_versions` has RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`) and no `internal_read`; `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE`, `app_readonly` `SELECT`.
+`photo_versions` has RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`) and no `internal_read`; `app_tenant` has `SELECT`, `INSERT` and `UPDATE`, `app_readonly` `SELECT`, `app_platform` nothing. On `media_renditions`, `app_platform` has `SELECT` and `INSERT`, `app_tenant` and `app_readonly` `SELECT`.
 
 ### 3.7 Menu import (AI menu reader, D-137)
 

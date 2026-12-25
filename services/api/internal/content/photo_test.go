@@ -1129,3 +1129,96 @@ func TestPhotoVersionFrozen(t *testing.T) {
 		t.Error("a version was deleted")
 	}
 }
+
+// TestApprovedPhotoRuleUnderConcurrentSupersede: one transaction points a dish
+// at an approved photo while another supersedes that photo, as
+// TestApprovedRevisionRuleUnderConcurrentSupersede for texts. The deferred
+// rule's FOR SHARE locks let at most one of them commit.
+func TestApprovedPhotoRuleUnderConcurrentSupersede(t *testing.T) {
+	f := newApFx(t)
+	item, _ := f.listed()
+	if err := f.byOwner(adds(item, nil, f.photoAsset())); err != nil {
+		t.Fatal(err)
+	}
+	version := f.photos(item)[0].ID
+	f.exec(`UPDATE menu_items SET approved_photo_version_id = NULL WHERE id = $1`, item)
+
+	pointed, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	closeRelease := func() { releaseOnce.Do(func() { close(release) }) }
+	defer closeRelease() // a failed test must not leave the transaction open
+	pointDone := make(chan error, 1)
+	go func() {
+		pointDone <- f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `UPDATE menu_items SET approved_photo_version_id = $1 WHERE id = $2`, version, item); err != nil {
+				return err
+			}
+			close(pointed)
+			<-release
+			return nil
+		})
+	}()
+	select {
+	case <-pointed:
+	case err := <-pointDone:
+		t.Fatalf("the pointer update failed: %v", err)
+	}
+
+	supersedeDone := make(chan error, 1)
+	go func() {
+		supersedeDone <- f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE photo_versions SET state = 'superseded' WHERE id = $1`, version)
+			return err
+		})
+	}()
+	f.waitBlocked("commit", supersedeDone)
+
+	closeRelease()
+	errs := []error{<-pointDone, <-supersedeDone}
+	if errs[0] != nil && errs[1] != nil {
+		t.Logf("both transactions failed: %v; %v", errs[0], errs[1])
+	}
+	var ok bool
+	if err := f.d.Admin.QueryRow(context.Background(), `SELECT i.approved_photo_version_id IS NULL OR r.state = 'approved'
+		FROM menu_items i JOIN photo_versions r ON r.item_id = i.id AND r.id = $2 WHERE i.id = $1`, item, version).Scan(&ok); err != nil {
+		t.Fatal(err)
+	}
+	if !ok {
+		t.Errorf("the item points at a photo that is no longer approved (errors: %v; %v)", errs[0], errs[1])
+	}
+	if errs[0] == nil && errs[1] == nil {
+		t.Error("both transactions committed")
+	}
+	refused := false
+	for _, err := range errs {
+		if err != nil && (wfState(err) == "40P01" || strings.Contains(err.Error(), "approved_photo_rule")) {
+			refused = true
+		}
+	}
+	if !refused {
+		t.Errorf("neither error is a deadlock (40P01) or approved_photo_rule: %v; %v", errs[0], errs[1])
+	}
+}
+
+// TestPhotoTablesGrants: the API writes the photo versions and only reads the
+// small pictures; the worker writes the small pictures and has no part in the
+// versions.
+func TestPhotoTablesGrants(t *testing.T) {
+	f := newApFx(t)
+	for table, roles := range map[string]map[string]string{ // role -> privileges held, and no others
+		"photo_versions":   {"app_tenant": "SELECT INSERT UPDATE", "app_platform": "", "app_readonly": "SELECT", "app_public": ""},
+		"media_renditions": {"app_tenant": "SELECT", "app_platform": "SELECT INSERT", "app_readonly": "SELECT", "app_public": ""},
+	} {
+		for role, held := range roles {
+			for _, priv := range []string{"SELECT", "INSERT", "UPDATE", "DELETE"} {
+				var ok bool
+				if err := f.d.Admin.QueryRow(context.Background(), `SELECT has_table_privilege($1, $2, $3)`, role, table, priv).Scan(&ok); err != nil {
+					t.Fatal(err)
+				}
+				if want := strings.Contains(held, priv); ok != want {
+					t.Errorf("%s %s on %s: held %v, want %v", role, priv, table, ok, want)
+				}
+			}
+		}
+	}
+}
