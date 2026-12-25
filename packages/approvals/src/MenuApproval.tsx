@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { components } from "@menuly/api-client";
 import { useAuth } from "@menuly/auth-ui";
 import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
-import { outcome } from "@menuly/dashboard-shell";
+import { outcome, PhotoPicture } from "@menuly/dashboard-shell";
 import { formatIst, formatRupees } from "./format";
 
 type Approval = components["schemas"]["OnboardingApproval"];
@@ -126,21 +126,33 @@ function Menu({
 }) {
   const t = useT();
   const { client, state } = useAuth();
-  const mayConfirm =
-    state.status === "signed_in" &&
-    (state.session.memberships
-      .find((m) => m.restaurant_id === rid)
-      ?.capabilities.includes("content.dietary_attributes.set") ??
-      false);
+  const capabilities =
+    state.status === "signed_in"
+      ? (state.session.memberships.find((m) => m.restaurant_id === rid)?.capabilities ?? [])
+      : [];
+  const mayConfirm = capabilities.includes("content.dietary_attributes.set");
+  const mayConfirmPhotos =
+    capabilities.includes("photos.approve") && capabilities.includes("photos.rights.confirm");
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const [comments, setComments] = useState<Record<string, string>>({});
   const [problem, setProblem] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
+  const [photosTicked, setPhotosTicked] = useState(false);
+  // How often Approve was pressed without the tick on the photos; 0 when it is not missing.
+  const [tickMissing, setTickMissing] = useState(0);
+  const photosTick = useRef<HTMLInputElement>(null);
+  const tickErrorId = useId();
+
+  useEffect(() => {
+    if (tickMissing > 0) photosTick.current?.focus();
+  }, [tickMissing]);
 
   const dishes = approval.categories.flatMap((c) => c.dishes);
   const waiting = dishes.filter((d) => d.revision.dietary_state === "needed");
   const unconfirmed = waiting.filter((d) => !ticked[d.revision.revision_id]).length;
   const path = { rid, id: approval.id };
+  // The tick is asked for a photo that waits in this request.
+  const photosWait = mayConfirmPhotos && dishes.some((d) => d.photo?.target_id);
 
   async function send(
     call: () => Promise<{ ok: boolean; status: number; code: string | undefined }>,
@@ -162,8 +174,13 @@ function Menu({
     }
   }
 
-  const approve = () =>
-    send(
+  const approve = () => {
+    if (photosWait && !photosTicked) {
+      setProblem(null);
+      setTickMissing((n) => n + 1);
+      return;
+    }
+    void send(
       async () =>
         outcome(
           await client.POST("/api/restaurants/{rid}/onboarding-approvals/{id}/approve", {
@@ -176,11 +193,13 @@ function Menu({
                   revision_id: d.revision.revision_id,
                   content_sha256: d.revision.content_sha256,
                 })),
+              ...(photosWait ? { photos_confirmed: true } : {}),
             },
           }),
         ),
       "menu_approval.approved",
     );
+  };
 
   function askForChanges() {
     const list = Object.entries(comments)
@@ -206,10 +225,11 @@ function Menu({
     );
   }
 
-  const comment = (target: string | null, name: string) =>
+  const comment = (target: string | null, name: string, photo = false) =>
     target === null ? null : (
       <CommentBox
         name={name}
+        photo={photo}
         value={comments[target]}
         onChange={(value) => setComments((c) => ({ ...c, [target]: value }))}
       />
@@ -258,6 +278,20 @@ function Menu({
                 }
                 comment={comment(dish.revision.target_id, dish.revision.content.name_en)}
                 translations={translations(dish.translations, dish.revision.content.name_en)}
+                photo={
+                  dish.photo ? (
+                    <div className="approval-photo">
+                      <PhotoPicture
+                        api="restaurant"
+                        rid={rid}
+                        versionId={dish.photo.id}
+                        dish={dish.revision.content.name_en}
+                        lazy
+                      />
+                      {comment(dish.photo.target_id, dish.revision.content.name_en, true)}
+                    </div>
+                  ) : null
+                }
               />
             ))}
           </ul>
@@ -275,13 +309,31 @@ function Menu({
         </p>
       ) : null}
       {unconfirmed > 0 ? <p>{t("menu_approval.unconfirmed", { n: String(unconfirmed) })}</p> : null}
+      {photosWait ? (
+        <div className="approval-photo-tick">
+          <label className="menu-choice">
+            <input
+              ref={photosTick}
+              type="checkbox"
+              aria-invalid={tickMissing > 0 ? true : undefined}
+              aria-describedby={tickMissing > 0 ? tickErrorId : undefined}
+              checked={photosTicked}
+              onChange={(e) => {
+                setPhotosTicked(e.target.checked);
+                setTickMissing(0);
+              }}
+            />
+            {t("menu_approval.photos_tick")}
+          </label>
+          {tickMissing > 0 ? (
+            <p id={tickErrorId} className="auth-error auth-field-error">
+              {t("menu_approval.photos_tick_needed")}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       <div className="menu-actions">
-        <button
-          type="button"
-          className="auth-primary"
-          disabled={busy}
-          onClick={() => void approve()}
-        >
+        <button type="button" className="auth-primary" disabled={busy} onClick={approve}>
           {t("menu_approval.approve")}
         </button>
         <button type="button" className="auth-link-button" disabled={busy} onClick={askForChanges}>
@@ -308,6 +360,7 @@ function DishRow({
   onTick,
   comment,
   translations,
+  photo,
 }: {
   dish: Dish;
   itemPath: (iid: string) => string;
@@ -315,6 +368,7 @@ function DishRow({
   onTick: ((on: boolean) => void) | undefined;
   comment: React.ReactNode;
   translations: React.ReactNode;
+  photo: React.ReactNode;
 }) {
   const t = useT();
   const { locale } = useLocale();
@@ -344,6 +398,7 @@ function DishRow({
           {t("menu_approval.sold_out", { rule: t(`notices.value.${dish.unavailable_display}`) })}
         </p>
       ) : null}
+      {photo}
       {c.description_en ? <p>{c.description_en}</p> : null}
       {c.portion_en ? <p>{c.portion_en}</p> : null}
       {c.ingredients_en.length > 0 ? (
@@ -391,10 +446,13 @@ function DishRow({
 // A comment is opened only where one is wanted: a long menu stays short on a phone.
 function CommentBox({
   name,
+  photo,
   value,
   onChange,
 }: {
   name: string;
+  // The comment is on the dish's photo.
+  photo: boolean;
   value: string | undefined;
   onChange: (value: string) => void;
 }) {
@@ -403,13 +461,13 @@ function CommentBox({
   if (!open) {
     return (
       <button type="button" className="auth-link-button" onClick={() => setOpen(true)}>
-        {t("menu_approval.add_comment", { name })}
+        {t(photo ? "menu_approval.add_photo_comment" : "menu_approval.add_comment", { name })}
       </button>
     );
   }
   return (
-    <label className="auth-field">
-      {t("menu_approval.comment", { name })}
+    <label className="auth-field approval-comment">
+      {t(photo ? "menu_approval.photo_comment" : "menu_approval.comment", { name })}
       <textarea rows={2} value={value ?? ""} onChange={(e) => onChange(e.target.value)} />
     </label>
   );

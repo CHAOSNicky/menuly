@@ -27,4 +27,9 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.offer": "சலுகை: {price}",
   "menu_approval.offer_from": "சலுகை தொடக்கம்: {date}",
   "menu_approval.offer_until": "சலுகை முடிவு: {date}",
+  "menu_approval.add_photo_comment": "படத்துக்குக் கருத்தைச் சேர்: {name}",
+  "menu_approval.photo_comment": "படம் குறித்த கருத்து: {name}",
+  "menu_approval.photos_tick":
+    "படங்கள் எங்கள் உணவுகளுடன் பொருந்துகின்றன, நாங்கள் அனுப்பிய படங்களைப் பயன்படுத்தலாம்.",
+  "menu_approval.photos_tick_needed": "மெனுவை ஒப்புக்கொள்ள இதில் குறியிடவும்.",
 };

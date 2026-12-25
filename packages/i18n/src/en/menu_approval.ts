@@ -25,4 +25,8 @@ export const menu_approval = {
   "menu_approval.offer": "Offer: {price}",
   "menu_approval.offer_from": "Offer from {date}",
   "menu_approval.offer_until": "Offer until {date}",
+  "menu_approval.add_photo_comment": "Add a comment on the photo of {name}",
+  "menu_approval.photo_comment": "Comment on the photo of {name}",
+  "menu_approval.photos_tick": "The photos match our dishes, and we may use the photos we sent.",
+  "menu_approval.photos_tick_needed": "Tick this to approve the menu.",
 };

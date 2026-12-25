@@ -25,4 +25,8 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.offer": "ಆಫರ್: {price}",
   "menu_approval.offer_from": "ಆಫರ್ ಆರಂಭ: {date}",
   "menu_approval.offer_until": "ಆಫರ್ ಅಂತ್ಯ: {date}",
+  "menu_approval.add_photo_comment": "ಫೋಟೋ ಬಗ್ಗೆ ಅಭಿಪ್ರಾಯ ಸೇರಿಸಿ: {name}",
+  "menu_approval.photo_comment": "ಫೋಟೋ ಬಗ್ಗೆ ಅಭಿಪ್ರಾಯ: {name}",
+  "menu_approval.photos_tick": "ಫೋಟೋಗಳು ನಮ್ಮ ತಿನಿಸುಗಳಿಗೆ ಹೊಂದುತ್ತವೆ, ಮತ್ತು ನಾವು ಕಳುಹಿಸಿದ ಫೋಟೋಗಳನ್ನು ಬಳಸಬಹುದು.",
+  "menu_approval.photos_tick_needed": "ಮೆನು ಅನುಮೋದಿಸಲು ಇದನ್ನು ಟಿಕ್ ಮಾಡಿ.",
 };

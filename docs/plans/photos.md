@@ -3,10 +3,10 @@
 ## Now
 
 - **Done:** the founder's five questions are answered and recorded (D-182 to D-184); this plan is written, checked by the spec review and approved by the founder on 2026-12-25, with the two texts of design notes 6 and 14.
-- **In progress:** Build round A is built: Task 1 (small pictures of a dish photo), Task 2 (upload paths for dish photos and screenshots) and Task 3 (screenshot of a change request). Round B is built too: Task 4 (photo versions), Task 5 (saving and reading photos) and Task 6 (photos in the onboarding approval). Round C: Task 7 (photo on the dish page, screenshot in the request) and Task 8 (the Photos page).
+- **In progress:** Build round A is built: Task 1 (small pictures of a dish photo), Task 2 (upload paths for dish photos and screenshots) and Task 3 (screenshot of a change request). Round B is built too: Task 4 (photo versions), Task 5 (saving and reading photos) and Task 6 (photos in the onboarding approval). Round C: Task 7 (photo on the dish page, screenshot in the request), Task 8 (the Photos page) and Task 9 (photos in the approval of the menu).
 - **Questions for the founder:** none.
 - **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email; on the restaurant routes of the admin dashboard a Photographer gets 404, not 403 (the access model hides restaurants from that role, doc 04 §6.1, D-41a).
-- **Next action:** Build round C, Task 9.
+- **Next action:** Build round D, Task 10 and the end checks.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development. Every build task goes to an implementer subagent on Sonnet 5.6 at the effort of its **Model** line, never Haiku. Steps use checkbox (`- [ ]`) syntax.
 
@@ -247,8 +247,8 @@ Dosas
 **Model:** Sonnet 5.6, `medium`.
 **Files:** `packages/approvals/src/{MenuApproval.tsx,menuApproval.test.tsx}`, `apps/restaurant-dashboard/src/NoticesRoute.tsx`, `packages/i18n/src/{en,kn,hi,ta}/menu_approval.ts`.
 
-- [ ] Tests first: each dish shows its photo, or nothing where it has none; a waiting photo has its own comment box; the tick of design note 6 shows only when a photo waits; Approve without it puts the message at the tick and sends nothing; the notice shows "photo changed" with the dish and the request, and no picture.
-- [ ] Build; quick checks.
+- [x] Tests first: each dish shows its photo, or nothing where it has none; a waiting photo has its own comment box; the tick of design note 6 shows only when a photo waits; Approve without it puts the message at the tick and sends nothing; the notice shows "photo changed" with the dish and the request, and no picture.
+- [x] Build; quick checks.
 
 ### Task 10: Journeys, documents, end checks
 
@@ -322,3 +322,9 @@ Dosas
 - Photos page: tests in `photos.test.tsx` written before the screen; `pnpm check` passed. Leaving asks on a reload, a closed tab and a link (`useLeaveGuard`, shared with the translation sheet); the browser's Back button is not stopped, as on that sheet.
 - Seen in Chromium on the real app with a temporary journey (not committed): the restaurant's page at 360 px in English, Kannada, Hindi and Tamil and at 1280 px, with a failed file, a same-dish mark, a conflict and a Save; the team's page after onboarding, locked, then with a recorded request and a Save. axe clean, no sideways scroll, screenshots of English, the three conflicts, desktop and the team's form looked at. Tablet width: not looked at.
 - Review findings fixed, tests first. Sixty 12 megapixel pictures picked at once in Chromium at 360 px (renderer and GPU processes, about 313 MB before the pick): peak 888 MB with the files shown as they are, 461 to 464 MB with small previews. Not measured on a phone.
+
+### Task 9
+
+- Tests first: the five new tests in `menuApproval.test.tsx` failed; with the change they pass. The test of the "photo changed" notice passed at once: the notice needed no change. `scripts/quiet.sh pnpm check` passed (one menu-editor photo test timed out in one run and passed alone and on the next run).
+- The saved-photo picture moved to `@menuly/dashboard-shell`, used by the menu editor and the approval.
+- Seen in Chromium on the real app with a temporary journey (not committed), with a waiting photo, an approved one and a dish without: 360 px in English, Kannada, Hindi and Tamil, and 768 and 1280 px; axe clean, no sideways scroll; the approval with the tick succeeds. The `onboarding-approval` journey passes (Chromium, both sizes).
