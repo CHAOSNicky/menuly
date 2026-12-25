@@ -1,0 +1,18 @@
+# Only what the trial image builds from, so that no local secret or build output goes in.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!.npmrc
+!tsconfig.base.json
+!apps
+!packages
+!e2e/package.json
+!services/api
+!dev/trial
+**/node_modules
+**/dist
+**/bin
+**/.env*
+**/*.pem
+**/*.key

@@ -1,0 +1,33 @@
+# The trial at home (README.md). Nothing is kept: each start is a fresh test restaurant.
+name: menuly-trial
+
+services:
+  postgres:
+    image: postgres:17.12-alpine3.25@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
+    environment:
+      POSTGRES_USER: menuly
+      # A placeholder: the database is reachable only from the other container.
+      POSTGRES_PASSWORD: CHANGE_ME_TRIAL_PASSWORD
+      POSTGRES_DB: menuly
+    tmpfs: ["/var/lib/postgresql/data"]
+    attach: false
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U menuly -d menuly"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  menuly:
+    build:
+      context: ../..
+      dockerfile: dev/trial/Dockerfile
+    environment:
+      # Empty is refused by start.sh, so that "down" needs no address.
+      TRIAL_IP: ${TRIAL_IP:-}
+      DATABASE_URL: postgres://menuly:CHANGE_ME_TRIAL_PASSWORD@postgres:5432/menuly?sslmode=disable
+    ports:
+      - "8443:8443"
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy

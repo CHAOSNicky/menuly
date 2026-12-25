@@ -3,7 +3,7 @@
 ## Now
 
 - **Phase:** Review and close, done except the founder's trial with two phones and a laptop (Exit check).
-- **Next action:** the founder's trial; then the pull request, when the founder asks.
+- **Next action:** the founder's trial, by the steps in [`dev/trial/README.md`](../../dev/trial/README.md); then the pull request, when the founder asks.
 - **Migrations:** 00043 to 00045. If a file on `main` has a higher number at the merge, renumber the new ones.
 - **Checks (after the review fixes):** `make check` passed; the 66 Playwright journeys passed in Chromium, desktop and 360 px, on the final code. `make migrate` and `make rlscheck` passed at the end of the build; no migration changed since. Firefox, WebKit, real phones and the CI run on a pull request: not run.
 
@@ -391,4 +391,6 @@ The founder asked for the recommended choice without waiting. Each is a Recommen
 - The sound button does not come back if the browser stops audio for good.
 - The team's proof check runs just before the restaurant lock: a race of milliseconds with the onboarding approval.
 - The test command that marks a dish as being made takes its locks in another order and could block with a cancel.
+- The box for renaming a table keeps the name the screen first read, so saving it can undo another person's rename.
+- No test sends several wrong PINs at once; the table lock is what makes the count safe.
 
