@@ -20,7 +20,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Photos** (Session 1): the plan is approved; the build has not started.
+**Photos** (Session 1): the build is finished; Review and close comes next.
 
 **Next:** Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
 

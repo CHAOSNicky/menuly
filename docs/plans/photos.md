@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Done:** the founder's five questions are answered and recorded (D-182 to D-184); this plan is written, checked by the spec review and approved by the founder on 2026-12-25, with the two texts of design notes 6 and 14.
-- **In progress:** Build round A is built: Task 1 (small pictures of a dish photo), Task 2 (upload paths for dish photos and screenshots) and Task 3 (screenshot of a change request). Round B is built too: Task 4 (photo versions), Task 5 (saving and reading photos) and Task 6 (photos in the onboarding approval). Round C: Task 7 (photo on the dish page, screenshot in the request), Task 8 (the Photos page) and Task 9 (photos in the approval of the menu).
+- **Done:** the founder's five questions are answered and recorded (D-182 to D-184); the plan was approved on 2026-12-25, with the two texts of design notes 6 and 14; the build (Tasks 1 to 10) and its end checks are finished.
+- **In progress:** the Build phase is finished. Review and close has not started.
 - **Questions for the founder:** none.
 - **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email; on the restaurant routes of the admin dashboard a Photographer gets 404, not 403 (the access model hides restaurants from that role, doc 04 §6.1, D-41a).
-- **Next action:** Build round D, Task 10 and the end checks.
+- **Next action:** Review and close: session on Opus 5.6, high effort.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development. Every build task goes to an implementer subagent on Sonnet 5.6 at the effort of its **Model** line, never Haiku. Steps use checkbox (`- [ ]`) syntax.
 
@@ -255,10 +255,10 @@ Dosas
 **Model:** Sonnet 5.6, `medium`.
 **Files:** `e2e/journeys/{photos,onboarding-approval,languages-layout}.spec.ts`, `docs/06-implementation-plan.md` (limits), docs 02 to 05, 09, 10 where a task above left a sentence out of date.
 
-- [ ] `photos.spec.ts`, each screen with axe: the Owner adds a photo on a dish; the Owner adds three on the Photos page, one of them sideways; the picture is on the page after a reload; its image address, opened signed out, answers 401.
-- [ ] `onboarding-approval.spec.ts`: the team adds two photos, an original and an AI image; the Owner sends one back; the team replaces it; the Owner ticks and approves; after that the team changes a photo on a request with a screenshot, and the Owner's email says so.
-- [ ] Documents: 03 line of the `photography/` module; 04 §1 context table and §3 diagram, §5.4 and §5.5 (jobs and tasks leave, the states of design note 3 come in), invariants 8, 15, 23, 24, and the D-22 exception row of §6.1 with its code text (next phase); 05 the photo rule of the publish section, §3.6 and §3.10 (`photography_jobs`, `photo_tasks`, `service_records`, `founder_exceptions` marked "next phase, D-182"); 09 §4.7 and §4.9 the same; the limits above in 06.
-- [ ] `make check`, `make migrate`, `make rlscheck` and the touched journeys, once; results under Evidence.
+- [x] `photos.spec.ts`, each screen with axe: the Owner adds a photo on a dish; the Owner adds three on the Photos page, one of them sideways; the picture is on the page after a reload; its image address, opened signed out, answers 401.
+- [x] `onboarding-approval.spec.ts`: the team adds two photos, an original and an AI image; the Owner sends one back; the team replaces it; the Owner ticks and approves; after that the team changes a photo on a request with a screenshot, and the Owner's email says so.
+- [x] Documents: 03 line of the `photography/` module; 04 §1 context table and §3 diagram, §5.4 and §5.5 (jobs and tasks leave, the states of design note 3 come in), invariants 8, 15, 23, 24, and the D-22 exception row of §6.1 with its code text (next phase); 05 the photo rule of the publish section, §3.6 and §3.10 (`photography_jobs`, `photo_tasks`, `service_records`, `founder_exceptions` marked "next phase, D-182"); 09 §4.7 and §4.9 the same; the limits above in 06.
+- [x] `make check`, `make migrate`, `make rlscheck` and the touched journeys, once; results under Evidence.
 
 **Review and close** (session on Opus 5.6, high effort): `security-reviewer` on the diff (uploads, signed links, isolation, permissions), `spec-reviewer` on the diff, `/code-review`; fixes; `make check`; then ask the founder about the pull request.
 
@@ -328,3 +328,17 @@ Dosas
 - Tests first: the five new tests in `menuApproval.test.tsx` failed; with the change they pass. The test of the "photo changed" notice passed at once: the notice needed no change. `scripts/quiet.sh pnpm check` passed (one menu-editor photo test timed out in one run and passed alone and on the next run).
 - The saved-photo picture moved to `@menuly/dashboard-shell`, used by the menu editor and the approval.
 - Seen in Chromium on the real app with a temporary journey (not committed), with a waiting photo, an approved one and a dish without: 360 px in English, Kannada, Hindi and Tamil, and 768 and 1280 px; axe clean, no sideways scroll; the approval with the tick succeeds. The `onboarding-approval` journey passes (Chromium, both sizes).
+
+### Task 10
+
+- Before the journeys, tests first, on the Photos page: "Add photos", "Add" and "Change" are off while a Save is in flight; a preview is at most 320 px wide also where a browser ignores `resizeWidth`. The photo test that timed out now and then had a real cause: a file picked before the field's effects had run was taken as stopped and showed "The upload failed". A test that picks at that moment failed three runs of three; the reset is now a layout effect.
+- Journeys: new `photos.spec.ts` (the Owner's dish page and Photos page with a sideways picture, 401 signed out; the team on a recorded request); `onboarding-approval` with two photos, one sent back, the tick, and a later change on a request with a screenshot; `languages-layout` with the Photos page at 360 px. `resetState()` clears the photo rows. The menu reader part of `languages-layout` now resets the provider stand-in: run without the rest of the suite it failed at 360 px.
+- The team's two changes of `onboarding-approval` share one email: the journey sends it early, and a second change in the same ten minutes queues no new job. In production the job runs only after those ten minutes.
+- Measured on the local database with a throwaway Go test (not committed): the onboarding approval of 300 dishes with 300 waiting photos and 300 diet ticks took 1.6 s; reading it took 0.05 s.
+
+### End of the build
+
+- `make check`: passed (with the local database and object storage). The first run failed in two tests of `internal/authz`, which read the capability rows of doc 04; a row name changed by this task was put back.
+- `make migrate` and `make rlscheck` on a fresh database: passed.
+- Journeys `photos`, `onboarding-approval`, `menu-import`, `menu-entry`, `one-save`, `languages-layout`: 18 of 18 passed, Chromium, desktop and 360 px. Firefox and WebKit: not run here.
+- A real iPhone and the real server: not tried.
