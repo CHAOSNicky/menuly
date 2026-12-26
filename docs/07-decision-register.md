@@ -231,6 +231,7 @@
 | D-182 | **No photography by Menuly in this phase** (founder, 2026-12-25) | Dish photos come only from the restaurant, or are AI-generated images made by the team under D-99. Menuly takes no photos: no photo shoots, photography jobs, payment records for photos or payment exceptions. The photography package is added in the next phase | Confirmed |
 | D-183 | **How a photo is confirmed** (founder, 2026-12-25) | It details D-22 and D-66. **(a)** An Owner or Manager who adds photos gives one tick: the photo shows the real dish, unchanged, and the restaurant may use it. The tick is saved with every photo it covers. **(b)** For photos the restaurant sends to the team, the confirmation comes from the Owner's or a Manager's onboarding approval, which needs a tick for the photos. After onboarding, the recorded request with its proof covers it, and the team ticks that the restaurant confirmed its rights. **(c)** The team ticks the full integrity checklist for the photos it uploads | Confirmed |
 | D-184 | **Photo previews only after login** (founder, 2026-12-25) | A photo that is not live is seen only in the two dashboards, after login. There is no link that opens it without login | Confirmed |
+| D-185 | **"Remove photo" by the team during onboarding** (founder, 2026-12-26) | When a dish has a photo the restaurant approved and a photo of the team that is not approved, the team's "Remove photo" takes away only the team's photo, and the dish shows the restaurant's photo again | Confirmed |
 
 ## 2. Gates, checks and open items
 

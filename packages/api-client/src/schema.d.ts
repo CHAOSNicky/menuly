@@ -4772,7 +4772,7 @@ export interface components {
             replaces?: string | null;
             /**
              * Format: uuid
-             * @description A checked upload of purpose `dish_photo`; null removes the photo.
+             * @description A checked upload of purpose `dish_photo`; null removes the photo. During onboarding the team's removal takes only its own open photo when there is one, and the dish shows the restaurant's approved photo again.
              */
             asset_id: string | null;
             /**

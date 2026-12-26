@@ -174,10 +174,10 @@ Same states and rules as 5.1, without the dietary confirmation.
 ### 5.4 Photography job (next phase, D-182)
 Not built. Menuly takes no photos in this phase: there are no photography jobs or photo tasks, and a dish photo is only the photo version of §5.5.
 
-### 5.5 Photo version (governed content) **[C]** D-66, D-99, D-116, D-183
+### 5.5 Photo version (governed content) **[C]** D-66, D-99, D-116, D-183, D-185
 `waiting → approved | changes_requested`; each of these three `→ superseded`. An Owner's or Manager's photo is `approved` at once, and so is the team's after onboarding, on the restaurant's change request. The team's photo during onboarding is `waiting` for the onboarding approval; that approval supersedes a photo that is still open on a dish the menu does not show, because nothing could approve it afterwards. A dish has at most one open version (`waiting` or `changes_requested`) and one approved version, and shows the open one, else the approved one.
 
-A photo approved at once supersedes both; a waiting one supersedes only the open one. Removing the photo supersedes both, and the files are kept; the team needs a change request for it after onboarding (D-144). A save names the version it replaces, so it undoes nothing it did not show. A save of up to 60 photos is all or none. An AI image is only for a dish that shows no original photo (D-99). Each approved version records who confirmed it, when and how: in the app, by the onboarding approval, or on a change request (D-183).
+A photo approved at once supersedes both; a waiting one supersedes only the open one. Removing the photo supersedes both, and the files are kept; during onboarding the team's removal supersedes only the open one when there is one, so the dish shows the restaurant's approved photo again (D-185); the team needs a change request for it after onboarding (D-144). A save names the version it replaces, so it undoes nothing it did not show. A save of up to 60 photos is all or none. An AI image is only for a dish that shows no original photo (D-99). Each approved version records who confirmed it, when and how: in the app, by the onboarding approval, or on a change request (D-183).
 
 ### 5.6 Publication (baseline) and public snapshot
 - A baseline comes from the first publication, from a published menu upload, or from a Save on a live menu (the current baseline plus that change **[C]**).

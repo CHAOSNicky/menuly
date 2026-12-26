@@ -538,6 +538,44 @@ func TestRemoveAndReplaceWithTwoVersions(t *testing.T) {
 			t.Error("the dish still has a photo")
 		}
 	})
+	t.Run("the team's remove during onboarding leaves the approved one", func(t *testing.T) {
+		for _, open := range []string{"waiting", "changes_requested"} {
+			f := newApFx(t)
+			item, approved, theirs := f.twoVersions()
+			f.exec(`UPDATE photo_versions SET state = $2 WHERE id = $1`, theirs.ID, open)
+			if err := f.byTeam(content.PhotoTerms{}, nil, removes(item, &theirs.ID)); err != nil {
+				t.Fatal(err)
+			}
+			if got := f.states(item); !slices.Equal(got, []string{"approved", "superseded"}) {
+				t.Errorf("%s: states %v", open, got)
+			}
+			if p := f.photoPointer(item); p == nil || *p != approved.ID {
+				t.Errorf("%s: pointer %v, want the approved photo", open, p)
+			}
+			if shown := f.shown(item); shown == nil || shown.ID != approved.ID {
+				t.Errorf("%s: shown %+v, want the approved photo", open, shown)
+			}
+			if e := f.events("photo_version.removed", theirs.ID); len(e) != 1 {
+				t.Errorf("%s: photo_version.removed %v", open, e)
+			}
+			// The original is back, so the dish takes no AI image (D-99).
+			wantPhotoConflict(t, "an AI image over the original", f.byTeam(aiTerms(), nil, adds(item, &approved.ID, f.photoAsset())),
+				"photo_original_exists", "photos[0].item_id")
+		}
+	})
+	t.Run("the team's remove without a photo of its own takes the approved one", func(t *testing.T) {
+		f := newApFx(t)
+		item, _ := f.listed()
+		if err := f.byOwner(adds(item, nil, f.photoAsset())); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.byTeam(content.PhotoTerms{}, nil, removes(item, &f.photos(item)[0].ID)); err != nil {
+			t.Fatal(err)
+		}
+		if f.photoPointer(item) != nil || f.shown(item) != nil {
+			t.Error("the dish still has a photo")
+		}
+	})
 	t.Run("an Owner's new photo leaves only itself", func(t *testing.T) {
 		f := newApFx(t)
 		item, _, waiting := f.twoVersions()

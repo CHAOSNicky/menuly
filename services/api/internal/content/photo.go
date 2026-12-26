@@ -97,6 +97,14 @@ func (d dishPhotos) shown() *currentPhoto {
 	return d.approved
 }
 
+// losesApproved says whether a change takes the approved version off the dish:
+// a photo approved at once and every removal do, but during onboarding (state
+// waiting) the team's removal takes only its own open version when there is one,
+// and the dish shows the restaurant's approved photo again.
+func (d dishPhotos) losesApproved(state string, removal bool) bool {
+	return d.approved != nil && (state == PhotoApproved || (removal && d.open == nil))
+}
+
 // SetPhotos saves the photos of changes, all or none, as a, in the caller's
 // transaction: p is what teamchange.Gate found and locked are the requests of
 // the dishes (LockRequestsOfItems). An Owner's or Manager's photo is approved at
@@ -345,9 +353,9 @@ func checkAgainstShown(source string, changes []PhotoChange, current map[uuid.UU
 }
 
 // supersedePhotos supersedes what the changes replace, before the new versions
-// are written (one open and one approved version per dish): a removal and a
-// photo approved at once replace both versions, a waiting one only the open
-// one. A replaced waiting version leaves the sent approval that holds it.
+// are written (one open and one approved version per dish): always the open
+// version, and the approved one by losesApproved. A replaced waiting version
+// leaves the sent approval that holds it.
 func supersedePhotos(ctx context.Context, tx pgx.Tx, rid uuid.UUID, state string, changes []PhotoChange,
 	current map[uuid.UUID]dishPhotos, locked []uuid.UUID, now time.Time,
 ) error {
@@ -357,7 +365,7 @@ func supersedePhotos(ctx context.Context, tx pgx.Tx, rid uuid.UUID, state string
 		if d.open != nil {
 			all, open = append(all, d.open.ID), append(open, d.open.ID)
 		}
-		if d.approved != nil && (c.Asset == nil || state == PhotoApproved) {
+		if d.losesApproved(state, c.Asset == nil) {
 			all = append(all, d.approved.ID)
 		}
 	}
@@ -396,13 +404,13 @@ type photoWriter struct {
 // photoReview is the target of the onboarding approval that an approval decides.
 type photoReview struct{ request, target uuid.UUID }
 
-// remove records that the dish has no photo any more.
+// remove records that the dish lost the photo it showed.
 func (w photoWriter) remove(ctx context.Context, item uuid.UUID, had dishPhotos) error {
 	shown := had.shown()
 	if shown == nil {
 		return nil
 	}
-	if had.approved != nil {
+	if had.losesApproved(w.state, true) {
 		if err := w.point(ctx, item, uuid.NullUUID{}); err != nil {
 			return err
 		}

@@ -147,7 +147,6 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 
 New questions found while building are added here and brought to the founder.
 
-- **Photos, removing during onboarding:** when the team presses "Remove photo", a photo the Owner has approved goes too. Keep that, or take away only the team's own waiting photo when there is one (recommended)?
 - **Photos, upload limit:** nothing limits how many files one restaurant can upload. One restaurant can fill the storage and delay the photo checks of all others. Which limit per restaurant, or accept it for now?
 
 ## Task names
