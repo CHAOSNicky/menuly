@@ -20,9 +20,9 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Photos** (Session 1): Review and close is under way. The reviews, the security scan and the full check are done; the pull request comes next.
+**Photos** (Session 1): built and reviewed; the pull request is open and waits for the founder's merge.
 
-**Next:** Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
+**Next:** Branding and menu designs (Session 1), which needs the screenshots of the first design; Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
 
 ## Phase 2 task list
 
