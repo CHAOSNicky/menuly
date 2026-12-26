@@ -5277,6 +5277,21 @@ export interface components {
                 };
             };
         };
+        /**
+         * @description `photo_limit`: the restaurant asked for 400 dish photos in the last 24 hours, its own and the team's (D-186).
+         *     On the per-IP request limit: `throttled`.
+         */
+        PhotoLimit: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "photo_limit" | "throttled";
+                };
+            };
+        };
         /** @description `throttled`: too many requests or failed attempts from this account or client. */
         Throttled: {
             headers: {
@@ -7664,6 +7679,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["PhotoLimit"];
         };
     };
     postPhotoUploadComplete: {
@@ -7758,6 +7774,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["PhotoLimit"];
         };
     };
     postAdminPhotoUploadComplete: {

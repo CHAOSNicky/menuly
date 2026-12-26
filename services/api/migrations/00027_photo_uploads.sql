@@ -8,6 +8,8 @@
 ALTER TABLE media_assets DROP CONSTRAINT media_assets_purpose_check;
 ALTER TABLE media_assets ADD CONSTRAINT media_assets_purpose_check
   CHECK (purpose IN ('menu_source', 'dish_photo', 'change_request_proof'));
+-- The count of a restaurant's dish photos in 24 hours (D-186).
+CREATE INDEX media_assets_day_idx ON media_assets (restaurant_id, purpose, created_at);
 
 -- The small pictures of a dish photo (D-30), made by the worker when it checks
 -- the file. Publishing adds its own columns.
@@ -54,5 +56,6 @@ ALTER TABLE team_changes ADD CONSTRAINT team_changes_kind_check CHECK (kind IN
   ('text','price','availability','structure','visibility','settings','translation','languages','dietary')) NOT VALID;
 ALTER TABLE change_requests DROP CONSTRAINT change_requests_screenshot_fk;
 DROP TABLE media_renditions;
+DROP INDEX media_assets_day_idx;
 ALTER TABLE media_assets DROP CONSTRAINT media_assets_purpose_check;
 ALTER TABLE media_assets ADD CONSTRAINT media_assets_purpose_check CHECK (purpose IN ('menu_source')) NOT VALID;

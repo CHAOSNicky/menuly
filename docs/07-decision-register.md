@@ -232,6 +232,7 @@
 | D-183 | **How a photo is confirmed** (founder, 2026-12-25) | It details D-22 and D-66. **(a)** An Owner or Manager who adds photos gives one tick: the photo shows the real dish, unchanged, and the restaurant may use it. The tick is saved with every photo it covers. **(b)** For photos the restaurant sends to the team, the confirmation comes from the Owner's or a Manager's onboarding approval, which needs a tick for the photos. After onboarding, the recorded request with its proof covers it, and the team ticks that the restaurant confirmed its rights. **(c)** The team ticks the full integrity checklist for the photos it uploads | Confirmed |
 | D-184 | **Photo previews only after login** (founder, 2026-12-25) | A photo that is not live is seen only in the two dashboards, after login. There is no link that opens it without login | Confirmed |
 | D-185 | **"Remove photo" by the team during onboarding** (founder, 2026-12-26) | When a dish has a photo the restaurant approved and a photo of the team that is not approved, the team's "Remove photo" takes away only the team's photo, and the dish shows the restaurant's photo again | Confirmed |
+| D-186 | **Limit on photo uploads** (founder, 2026-12-26) | One restaurant uploads at most 400 dish photos in 24 hours, those the team uploads for it included | Confirmed |
 
 ## 2. Gates, checks and open items
 

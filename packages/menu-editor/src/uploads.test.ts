@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { problem, scripted } from "@menuly/auth-ui/testing";
-import { uploadFile } from "./uploads";
+import { uploadErrorKey, uploadFile } from "./uploads";
 import { adminBase, base, id, rid } from "./fixtures";
 
 // Values are placeholders; the storage POST is the stubbed global fetch.
@@ -73,6 +73,13 @@ describe("uploadFile", () => {
   ])("names what the server refused: %o", async (errors, code) => {
     const { result } = await go({ [`POST ${PHOTOS}`]: problem(422, "validation", errors) });
     expect(result).toEqual({ ok: false, code });
+  });
+
+  it("says that the restaurant reached its limit of photos", async () => {
+    const { seen, result } = await go({ [`POST ${PHOTOS}`]: problem(429, "photo_limit") });
+    expect(result).toEqual({ ok: false, code: "photo_limit" });
+    expect(uploadErrorKey("photo_limit")).toBe("upload.error.photo_limit");
+    expect(seen).toHaveLength(1);
   });
 
   it("fails when the storage does not take the file", async () => {

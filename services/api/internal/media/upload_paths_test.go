@@ -6,6 +6,7 @@ package media_test
 import (
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -245,5 +246,61 @@ func TestPhotoUploadOfOtherRestaurantNotFound(t *testing.T) {
 	}
 	if n := e.validateJobs(); n != 0 {
 		t.Errorf("%d jobs enqueued", n)
+	}
+}
+
+// earlier stores n uploads of the purpose for rid, asked for age ago.
+func (e *env) earlier(rid uuid.UUID, purpose string, n int, age string) {
+	e.t.Helper()
+	e.exec(`INSERT INTO media_assets (id, restaurant_id, purpose, bucket, storage_key, uploaded_by, created_at)
+		SELECT gen_random_uuid(), $1, $2, 'menuly-test', 'media/quarantine/' || gen_random_uuid(), (SELECT id FROM users LIMIT 1),
+			now() - $4::interval
+		FROM generate_series(1, $3)`, rid, purpose, n, age)
+}
+
+// TestPhotoUploadLimit (D-186): one restaurant asks for at most 400 dish photos
+// in 24 hours, the restaurant and the team together.
+func TestPhotoUploadLimit(t *testing.T) {
+	e := newEnv(t)
+	owner, ownerB, admin := e.restaurantUser(restA, "owner"), e.restaurantUser(restB, "owner"), e.internalUser("menuly_admin")
+	photo := upload("dish_photo", "image/jpeg")
+	e.earlier(restA, "dish_photo", 399, "23 hours 59 minutes")
+	e.earlier(restA, "dish_photo", 50, "24 hours 1 minute") // no longer counted
+	e.earlier(restA, "menu_source", 50, "1 hour")           // not dish photos
+	expect(t, "photo 400", e.send(owner, http.MethodPost, appPhotoPath(restA), photo), http.StatusCreated, "")
+	before := e.count(`SELECT count(*) FROM media_assets`)
+	expect(t, "photo 401", e.send(owner, http.MethodPost, appPhotoPath(restA), photo), http.StatusTooManyRequests, "photo_limit")
+	expect(t, "photo 401 by the team", e.send(admin, http.MethodPost, adminPhotoPath(restA), photo), http.StatusTooManyRequests, "photo_limit")
+	if n := e.count(`SELECT count(*) FROM media_assets`); n != before {
+		t.Errorf("%d uploads stored by refused requests", n-before)
+	}
+	// The other uploads and the other restaurants go on.
+	expect(t, "a menu page", e.send(admin, http.MethodPost, uploadsPath(restA), upload("menu_source", "image/jpeg")), http.StatusCreated, "")
+	expect(t, "a screenshot", e.send(admin, http.MethodPost, proofPath(restA), upload("change_request_proof", "image/jpeg")), http.StatusCreated, "")
+	expect(t, "restaurant B", e.send(ownerB, http.MethodPost, appPhotoPath(restB), photo), http.StatusCreated, "")
+}
+
+// TestPhotoUploadLimitAtOnce: the requests of one restaurant are counted one
+// after the other, so several at once do not pass the limit together.
+func TestPhotoUploadLimitAtOnce(t *testing.T) {
+	e := newEnv(t)
+	owner := e.restaurantUser(restA, "owner")
+	e.earlier(restA, "dish_photo", 398, "1 hour")
+	codes := make([]int, 8)
+	var wg sync.WaitGroup
+	for i := range codes {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			codes[i] = e.send(owner, http.MethodPost, appPhotoPath(restA), upload("dish_photo", "image/jpeg")).Code
+		}()
+	}
+	wg.Wait()
+	got := map[int]int{}
+	for _, c := range codes {
+		got[c]++
+	}
+	if got[http.StatusCreated] != 2 || got[http.StatusTooManyRequests] != 6 {
+		t.Errorf("answers %v, want 2 created and 6 refused", got)
 	}
 }

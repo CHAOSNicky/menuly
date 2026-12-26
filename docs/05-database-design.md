@@ -761,6 +761,7 @@ CREATE TABLE media_assets (
   UNIQUE (restaurant_id, id)
 );
 CREATE INDEX ON media_assets (restaurant_id, sha256);
+CREATE INDEX ON media_assets (restaurant_id, purpose, created_at);  -- the count of the photo limit (D-186)
 -- app_tenant may insert and set completed_at only; the worker writes the result of the check.
 
 CREATE TABLE media_pages (                       -- clean page pictures of a menu source (D-137)

@@ -20,7 +20,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Photos** (Session 1): Review and close is under way. The reviews are done and their findings are fixed; the questions below are open.
+**Photos** (Session 1): Review and close is under way. The reviews are done and their findings are fixed; the security scan, the full check and the pull request come next.
 
 **Next:** Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
 
@@ -145,9 +145,7 @@ A working version to try by **20 January 2027**. The first restaurant opens on *
 
 ## Open questions
 
-New questions found while building are added here and brought to the founder.
-
-- **Photos, upload limit:** nothing limits how many files one restaurant can upload. One restaurant can fill the storage and delay the photo checks of all others. Which limit per restaurant, or accept it for now?
+None. New questions found while building are added here and brought to the founder.
 
 ## Task names
 

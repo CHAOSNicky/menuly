@@ -2688,6 +2688,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/PhotoLimit"
   /api/restaurants/{rid}/photos/uploads/{aid}/complete:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -2780,6 +2782,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/PhotoLimit"
   /api/admin/restaurants/{rid}/photos/uploads/{aid}/complete:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -5955,6 +5959,18 @@ components:
               - properties:
                   code:
                     enum: [not_found]
+    PhotoLimit:
+      description: |
+        `photo_limit`: the restaurant asked for 400 dish photos in the last 24 hours, its own and the team's (D-186).
+        On the per-IP request limit: `throttled`.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [photo_limit, throttled]
     Throttled:
       description: "`throttled`: too many requests or failed attempts from this account or client."
       headers:

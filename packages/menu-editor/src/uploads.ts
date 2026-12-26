@@ -146,6 +146,7 @@ async function send(
       }),
     );
     if (!asked.ok || !asked.data) {
+      if (asked.code === "photo_limit") return fail(asked.code);
       const code = asked.errors?.["content_type"] ?? asked.errors?.["byte_size"];
       if (code === "heic_not_supported" || code === "too_large") return fail(code);
       return fail(code === "unsupported" ? "wrong_type" : "upload_failed");
@@ -187,6 +188,7 @@ const PICTURE_ERRORS: Record<string, MessageKey> = {
   wrong_type: "upload.error.wrong_type",
   too_many_pixels: "upload.error.too_many_pixels",
   unreadable: "upload.error.unreadable",
+  photo_limit: "upload.error.photo_limit",
 };
 
 // The message for a dish photo or screenshot that did not upload.

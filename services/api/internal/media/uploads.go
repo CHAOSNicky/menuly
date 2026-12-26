@@ -63,7 +63,18 @@ var uploadTypes = []string{typeJPEG, typePNG, typeWebP, typePDF}
 
 const maxFilename = 255
 
+// A restaurant asks for at most photoLimit dish photos in photoWindow, the
+// restaurant and the team together (D-186): one restaurant neither fills the
+// storage nor holds up the checks of the others. The text
+// upload.error.photo_limit of the dashboards names both figures.
+const (
+	photoLimit  = 400
+	photoWindow = 24 * time.Hour
+)
+
 var errUploadNotFound = apperr.New(apperr.NotFound, "not_found", "No such upload.")
+
+var errPhotoLimit = apperr.New(apperr.TooMany, "photo_limit", "This restaurant reached its limit of 400 photos in 24 hours.")
 
 // NewUpload is what the uploader says about the file.
 type NewUpload struct {
@@ -136,7 +147,8 @@ func quarantineKey(rid, id uuid.UUID) string {
 	return "media/quarantine/" + rid.String() + "/" + id.String()
 }
 
-// Request signs an upload into quarantine and records it.
+// Request signs an upload into quarantine and records it. A dish photo over the
+// restaurant's limit is 429 photo_limit.
 func (s *Service) Request(ctx context.Context, rid, user uuid.UUID, in NewUpload) (uuid.UUID, Upload, error) {
 	in, err := in.check()
 	if err != nil {
@@ -152,11 +164,17 @@ func (s *Service) Request(ctx context.Context, rid, user uuid.UUID, in NewUpload
 		return uuid.Nil, Upload{}, err
 	}
 	err = db.InRestaurantTx(ctx, s.Pool, db.Scope{RestaurantID: rid, UserID: user}, func(tx pgx.Tx) error {
-		if err := store.New(tx).InsertAsset(ctx, store.InsertAssetParams{
+		q, now := store.New(tx), s.now()
+		if in.Purpose == PurposeDishPhoto {
+			if err := checkPhotoLimit(ctx, q, rid, now.Time); err != nil {
+				return err
+			}
+		}
+		if err := q.InsertAsset(ctx, store.InsertAssetParams{
 			ID: id, RestaurantID: rid, Purpose: in.Purpose, Bucket: s.Storage.Bucket(), StorageKey: key,
 			OriginalFilename: pgtype.Text{String: in.Filename, Valid: true},
 			ByteSize:         pgtype.Int8{Int64: in.ByteSize, Valid: true},
-			UploadedBy:       user, CreatedAt: s.now(),
+			UploadedBy:       user, CreatedAt: now,
 		}); err != nil {
 			return fmt.Errorf("record the upload: %w", err)
 		}
@@ -169,6 +187,24 @@ func (s *Service) Request(ctx context.Context, rid, user uuid.UUID, in NewUpload
 		return uuid.Nil, Upload{}, err
 	}
 	return id, up, nil
+}
+
+// checkPhotoLimit refuses a dish photo over the restaurant's limit. Its lock is
+// held to the end of the transaction that records the upload, so requests at
+// the same time do not pass the limit together.
+func checkPhotoLimit(ctx context.Context, q *store.Queries, rid uuid.UUID, now time.Time) error {
+	if err := q.LockUploadCount(ctx, rid); err != nil {
+		return fmt.Errorf("lock the count of uploads: %w", err)
+	}
+	n, err := q.UploadsSince(ctx, store.UploadsSinceParams{RestaurantID: rid, Purpose: PurposeDishPhoto,
+		Since: pgtype.Timestamptz{Time: now.Add(-photoWindow), Valid: true}})
+	if err != nil {
+		return fmt.Errorf("count the uploads: %w", err)
+	}
+	if n >= photoLimit {
+		return errPhotoLimit
+	}
+	return nil
 }
 
 // Complete enqueues the check of an upload of the purpose, once. A second call

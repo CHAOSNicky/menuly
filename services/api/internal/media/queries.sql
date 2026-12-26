@@ -4,6 +4,15 @@
 INSERT INTO media_assets (id, restaurant_id, purpose, bucket, storage_key, original_filename, byte_size, uploaded_by, created_at)
 VALUES (@id, @restaurant_id, @purpose, @bucket, @storage_key, @original_filename, @byte_size, @uploaded_by, @created_at);
 
+-- name: LockUploadCount :exec
+-- One request of a restaurant at a time counts its uploads and adds to them.
+SELECT pg_advisory_xact_lock(hashtextextended('media.uploads:' || (@restaurant_id::uuid)::text, 0));
+
+-- name: UploadsSince :one
+-- Every upload asked for, whatever became of it.
+SELECT count(*) FROM media_assets
+WHERE restaurant_id = @restaurant_id AND purpose = @purpose AND created_at > @since;
+
 -- name: Asset :one
 SELECT id, validation_state, rejection_reason, page_count
 FROM media_assets

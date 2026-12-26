@@ -222,6 +222,16 @@ func (q *Queries) InsertRendition(ctx context.Context, arg InsertRenditionParams
 	return err
 }
 
+const lockUploadCount = `-- name: LockUploadCount :exec
+SELECT pg_advisory_xact_lock(hashtextextended('media.uploads:' || ($1::uuid)::text, 0))
+`
+
+// One request of a restaurant at a time counts its uploads and adds to them.
+func (q *Queries) LockUploadCount(ctx context.Context, restaurantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockUploadCount, restaurantID)
+	return err
+}
+
 const pagesOfAssets = `-- name: PagesOfAssets :many
 SELECT asset_id, page_no, storage_key, width, height FROM media_pages
 WHERE restaurant_id = $1 AND asset_id = ANY($2::uuid[])
@@ -331,6 +341,25 @@ func (q *Queries) SetAssetValid(ctx context.Context, arg SetAssetValidParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const uploadsSince = `-- name: UploadsSince :one
+SELECT count(*) FROM media_assets
+WHERE restaurant_id = $1 AND purpose = $2 AND created_at > $3
+`
+
+type UploadsSinceParams struct {
+	RestaurantID uuid.UUID
+	Purpose      string
+	Since        pgtype.Timestamptz
+}
+
+// Every upload asked for, whatever became of it.
+func (q *Queries) UploadsSince(ctx context.Context, arg UploadsSinceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, uploadsSince, arg.RestaurantID, arg.Purpose, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const validAssets = `-- name: ValidAssets :many
