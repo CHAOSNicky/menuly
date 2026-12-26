@@ -17,8 +17,10 @@ export const change_request: Record<keyof typeof english, string> = {
   "change_request.via.in_person": "आमने-सामने",
   "change_request.when": "कब कहा (भारतीय समय)",
   "change_request.note": "कॉल का नोट",
+  "change_request.screenshot": "स्क्रीनशॉट",
+  "change_request.proof_hint": "कॉल का नोट लिखें, स्क्रीनशॉट जोड़ें, या दोनों करें।",
   "change_request.record": "अनुरोध दर्ज करें",
   "change_request.load_failed": "अनुरोध लोड नहीं हो सके।",
-  "change_request.error.incomplete": "किसने कहा, कब और कॉल का नोट भरें।",
+  "change_request.error.incomplete": "किसने और कब कहा भरें, और कॉल का नोट लिखें या स्क्रीनशॉट जोड़ें।",
   "change_request.error.invalid": "विवरण जाँचें। समय भविष्य का नहीं हो सकता।",
 };

@@ -341,8 +341,9 @@ not update it: check the Caddy releases monthly and bump it in a pull request.
   immutable.
 - Menu snapshot responses: `Cache-Control: public, max-age=30` with an `ETag`
   (no CDN, no purge; doc 10 §2).
-- If the worker uses libvips through cgo (T9), the release must carry or the
-  user data must install the matching library for Amazon Linux 2023 arm64.
+- The release needs no image library on the instance: the WebP encoder is
+  translated to Go, and `build-release.sh` builds with the tag `nodynamic`, so
+  the binary is statically linked.
 
 ## Limits of the local checks
 

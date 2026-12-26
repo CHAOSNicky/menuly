@@ -2,7 +2,7 @@ import type { menu_approval as english } from "../en/menu_approval";
 
 export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.title": "ಮೆನು ಅನುಮೋದಿಸಿ",
-  "menu_approval.intro": "ಪ್ರತಿ ತಿನಿಸು, ಬೆಲೆ ಮತ್ತು ಅನುವಾದ ಪರಿಶೀಲಿಸಿ. ಅನುಮೋದನೆ ಇಡೀ ಮೆನುವಿಗೆ ಅನ್ವಯಿಸುತ್ತದೆ.",
+  "menu_approval.intro": "ಪ್ರತಿ ತಿನಿಸು, ಬೆಲೆ, ಫೋಟೋ ಮತ್ತು ಅನುವಾದ ಪರಿಶೀಲಿಸಿ. ಅನುಮೋದನೆ ಇಡೀ ಮೆನುವಿಗೆ ಅನ್ವಯಿಸುತ್ತದೆ.",
   "menu_approval.none": "ನಿಮ್ಮ ಅನುಮೋದನೆಗಾಗಿ ಯಾವುದೇ ಮೆನು ಕಾಯುತ್ತಿಲ್ಲ.",
   "menu_approval.load_failed": "ಮೆನು ಲೋಡ್ ಆಗಲಿಲ್ಲ.",
   "menu_approval.details": "ಆಹಾರ ಮತ್ತು ಅಲರ್ಜಿ ವಿವರಗಳು",
@@ -13,7 +13,7 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.changes": "ಬದಲಾವಣೆ ಕೇಳಿ",
   "menu_approval.comment": "ಅಭಿಪ್ರಾಯ: {name}",
   "menu_approval.add_comment": "ಅಭಿಪ್ರಾಯ ಸೇರಿಸಿ: {name}",
-  "menu_approval.comment_needed": "ಕನಿಷ್ಠ ಒಂದು ತಿನಿಸು ಅಥವಾ ಅನುವಾದದ ಬಗ್ಗೆ ಅಭಿಪ್ರಾಯ ಬರೆಯಿರಿ.",
+  "menu_approval.comment_needed": "ಕನಿಷ್ಠ ಒಂದು ತಿನಿಸು, ಫೋಟೋ ಅಥವಾ ಅನುವಾದದ ಬಗ್ಗೆ ಅಭಿಪ್ರಾಯ ಬರೆಯಿರಿ.",
   "menu_approval.correct": "ನೀವೇ ಸರಿಪಡಿಸಿ: {name}",
   "menu_approval.approved": "ಮೆನು ಅನುಮೋದಿಸಲಾಗಿದೆ. ಇದು ಇನ್ನೂ ಸಾರ್ವಜನಿಕವಾಗಿ ಕಾಣುವುದಿಲ್ಲ.",
   "menu_approval.sent_back": "ನಿಮ್ಮ ಅಭಿಪ್ರಾಯ ಕಳುಹಿಸಲಾಗಿದೆ. Menuly ಮೆನು ಸರಿಪಡಿಸಿ ಮತ್ತೆ ಕಳುಹಿಸುತ್ತದೆ.",
@@ -25,4 +25,8 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.offer": "ಆಫರ್: {price}",
   "menu_approval.offer_from": "ಆಫರ್ ಆರಂಭ: {date}",
   "menu_approval.offer_until": "ಆಫರ್ ಅಂತ್ಯ: {date}",
+  "menu_approval.add_photo_comment": "ಫೋಟೋ ಬಗ್ಗೆ ಅಭಿಪ್ರಾಯ ಸೇರಿಸಿ: {name}",
+  "menu_approval.photo_comment": "ಫೋಟೋ ಬಗ್ಗೆ ಅಭಿಪ್ರಾಯ: {name}",
+  "menu_approval.photos_tick": "ಫೋಟೋಗಳು ನಮ್ಮ ತಿನಿಸುಗಳಿಗೆ ಹೊಂದುತ್ತವೆ, ಮತ್ತು ನಾವು ಕಳುಹಿಸಿದ ಫೋಟೋಗಳನ್ನು ಬಳಸಬಹುದು.",
+  "menu_approval.photos_tick_needed": "ಮೆನು ಅನುಮೋದಿಸಲು ಇದನ್ನು ಟಿಕ್ ಮಾಡಿ.",
 };

@@ -137,7 +137,7 @@ func TestOfferFollowsEntryAfterReorder(t *testing.T) {
 		t.Errorf("open draft after the reorder %+v", open)
 	}
 	// The menu read carries the same offers.
-	m, err := e.service().Menu(context.Background(), restA, catalog.Actor{UserID: owner.user}, true)
+	m, err := e.service().Menu(context.Background(), restA, catalog.Actor{UserID: owner.user}, true, false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -502,7 +502,11 @@ export interface paths {
         /**
          * Record the restaurant's request for a change
          * @description `asked_by` is 1 to 100 characters and `note` 1 to 2,000, both plain
-         *     single-line text; `asked_at` is not in the future. The request allows
+         *     single-line text; `asked_at` is not in the future. The proof is a note,
+         *     a screenshot or both: without `screenshot_asset_id` the note is needed
+         *     (422 `note` `required`). The screenshot is an upload of
+         *     `…/change-requests/uploads` of this restaurant that has passed its
+         *     check, else 422 `screenshot_asset_id` `not_ready`. The request allows
          *     its recorder's changes for 24 hours. Needs
          *     `restaurants.change_requests.record` (Platform Owner, Menuly Admin,
          *     Support) and a restaurant the user's access mode shows (D-08).
@@ -530,6 +534,34 @@ export interface paths {
          *     first, at most 20. Needs `restaurants.change_requests.record`.
          */
         get: operations["getAdminRestaurantCurrentChangeRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/change-requests/{id}/screenshot/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The change request ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Open the screenshot of a request
+         * @description Redirects to a link to the picture that works for 15 minutes. 404 for a
+         *     request of another restaurant or without a screenshot. Needs
+         *     `restaurants.change_requests.record`; the person who recorded the
+         *     request does not have to be the one who opens it.
+         */
+        get: operations["getAdminChangeRequestScreenshot"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1323,6 +1355,356 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save the photos of many dishes
+         * @description Saves the photos of 1 to 60 dishes, all or none. Every photo names its dish, the file (a checked upload of
+         *     purpose `dish_photo`) and, in `replaces`, the photo the dish showed (null or absent for none); a photo is removed
+         *     only in the dish's own Save. The photos are approved at once
+         *     (`confirmed_via` `in_app`): `confirmed` says that they show the real dishes, unchanged, and may be used;
+         *     `source` and `checklist` are not sent.
+         *     Needs `photos.supplied.upload`, `photos.approve` and `photos.rights.confirm` (Owner, Manager).
+         *     A 422 names `photos` (`required`, `too_many`), `photos[i].item_id` (`duplicate`, `item_unknown`),
+         *     `photos[i].asset_id` (`required`, `not_ready`), `source`, `confirmed` and `checklist`. 409 `photo_changed` names
+         *     `photos[i].replaces`; 409 `photo_original_exists` names `photos[i].item_id` (an AI image is only for a dish
+         *     without an original photo).
+         */
+        post: operations["postPhotos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save the photos of many dishes
+         * @description Saves the photos of 1 to 60 dishes, all or none. Every photo names its dish, the file (a checked upload of
+         *     purpose `dish_photo`) and, in `replaces`, the photo the dish showed (null or absent for none); a photo is removed
+         *     only in the dish's own Save. The team sends the `source` and, in
+         *     `checklist`, every point of it. During onboarding the photos wait for the restaurant's approval. After it they are
+         *     approved on the restaurant's recorded request (`X-Menuly-Change-Request`), the Owner is told, and `confirmed` says
+         *     for photos of the restaurant that it confirmed its rights.
+         *     Needs `restaurants.photos.upload` and `restaurants.photos.rights_record`.
+         *     A 422 names `photos` (`required`, `too_many`), `photos[i].item_id` (`duplicate`, `item_unknown`),
+         *     `photos[i].asset_id` (`required`, `not_ready`), `source`, `confirmed` and `checklist`. 409 `photo_changed` names
+         *     `photos[i].replaces`; 409 `photo_original_exists` names `photos[i].item_id` (an AI image is only for a dish
+         *     without an original photo).
+         */
+        post: operations["postAdminPhotos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/photo-versions/{pid}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The photo version ID, the `photo.id` of a dish. */
+                pid: components["parameters"]["PhotoVersionID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Open the picture of a dish photo
+         * @description Redirects to a link to a small WebP picture that works for 15 minutes: the narrowest of at least `w` pixels,
+         *     else the widest. It shows the edited file, else the received one. The redirect may be reused for 10 minutes; a
+         *     page left open asks this path again. 404 for a photo of another restaurant. Needs `content.draft.edit`.
+         */
+        get: operations["getPhotoImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/photo-versions/{pid}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The photo version ID, the `photo.id` of a dish. */
+                pid: components["parameters"]["PhotoVersionID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Open the picture of a dish photo
+         * @description Redirects to a link to a small WebP picture that works for 15 minutes: the narrowest of at least `w` pixels,
+         *     else the widest. It shows the edited file, else the received one. The redirect may be reused for 10 minutes; a
+         *     page left open asks this path again. 404 for a photo of another restaurant. Needs `restaurants.access_all`.
+         */
+        get: operations["getAdminPhotoImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/photos/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to upload a dish photo
+         * @description As `POST …/uploads`, for the photo of a dish: the body's `purpose` is `dish_photo`,
+         *     and the file is a JPEG, PNG or WebP picture (no PDF, no HEIC, D-181).
+         *     Needs `photos.supplied.upload`.
+         */
+        post: operations["postPhotoUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/photos/uploads/{aid}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say a dish photo is uploaded
+         * @description Enqueues the check of the file, once; a repeated call changes nothing. An upload of
+         *     another purpose is not found. Needs `photos.supplied.upload`.
+         */
+        post: operations["postPhotoUploadComplete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/photos/uploads/{aid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the state of the upload of a dish photo
+         * @description `pending` until the check has decided; then `valid` with no page count, or `rejected` with a
+         *     reason. An upload of another purpose is not found. Needs `photos.supplied.upload`.
+         */
+        get: operations["getPhotoUpload"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/photos/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to upload a dish photo
+         * @description As `POST …/uploads`, for the photo of a dish: the body's `purpose` is `dish_photo`,
+         *     and the file is a JPEG, PNG or WebP picture (no PDF, no HEIC, D-181).
+         *     Needs `restaurants.photos.upload`.
+         */
+        post: operations["postAdminPhotoUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/photos/uploads/{aid}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say a dish photo is uploaded
+         * @description Enqueues the check of the file, once; a repeated call changes nothing. An upload of
+         *     another purpose is not found. Needs `restaurants.photos.upload`.
+         */
+        post: operations["postAdminPhotoUploadComplete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/photos/uploads/{aid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the state of the upload of a dish photo
+         * @description `pending` until the check has decided; then `valid` with no page count, or `rejected` with a
+         *     reason. An upload of another purpose is not found. Needs `restaurants.photos.upload`.
+         */
+        get: operations["getAdminPhotoUpload"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/change-requests/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to upload a screenshot
+         * @description As `POST …/uploads`, for the screenshot of a restaurant's request (D-144): the body's `purpose` is `change_request_proof`,
+         *     and the file is a JPEG, PNG or WebP picture (no PDF, no HEIC, D-181).
+         *     Needs `restaurants.change_requests.record`.
+         */
+        post: operations["postAdminChangeRequestUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/change-requests/uploads/{aid}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say a screenshot is uploaded
+         * @description Enqueues the check of the file, once; a repeated call changes nothing. An upload of
+         *     another purpose is not found. Needs `restaurants.change_requests.record`.
+         */
+        post: operations["postAdminChangeRequestUploadComplete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/change-requests/uploads/{aid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the state of the upload of a screenshot
+         * @description `pending` until the check has decided; then `valid` with one page, or `rejected` with a
+         *     reason. An upload of another purpose is not found. Needs `restaurants.change_requests.record`.
+         */
+        get: operations["getAdminChangeRequestUpload"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/restaurants/{rid}/menu-imports": {
         parameters: {
             query?: never;
@@ -1772,7 +2154,7 @@ export interface paths {
          * Add an item
          * @description Adds an item at the end of a category with its price entries and its first version, in one step. Structure and
          *     prices need no approval (D-44); the content is saved as the one Save of the revisions route and is approved at
-         *     once, with `dietary_confirmed` as there.
+         *     once, with `dietary_confirmed` and `photo` as there.
          *     Needs `catalog.item.create`, `content.draft.edit` and `content.approve` (Owner, Manager).
          */
         post: operations["postItem"];
@@ -1885,7 +2267,8 @@ export interface paths {
          *     `version_conflict` and nothing is written. A version that waits for
          *     approval, or has changes requested, is replaced: it is discarded, its pending targets of sent review requests are
          *     set aside (decision `replaced`), and the saved content is approved. Content that is already the approved one
-         *     writes no new version. Content that sets or changes `jain_friendly` or `vegan` also needs
+         *     writes no new version. A `photo` is saved with the content, both or neither, and approved at once.
+         *     Content that sets or changes `jain_friendly` or `vegan` also needs
          *     `content.dietary_attributes.set` (403 `forbidden_capability`).
          *     `dietary_confirmed` says that the diet and allergen details are right. Without it they are confirmed only when
          *     each one was set in this save or was confirmed before; unconfirmed details are never shown to the public (D-117).
@@ -1954,7 +2337,7 @@ export interface paths {
          * Add an item
          * @description Adds an item at the end of a category with its price entries and its first version, in one step. Structure and
          *     prices need no approval (D-44). The content is saved as the one Save of the revisions route: a draft during
-         *     onboarding, approved on the restaurant's request after it.
+         *     onboarding, approved on the restaurant's request after it; so is its `photo`.
          *     Needs `restaurants.draft.edit`.
          */
         post: operations["postAdminItem"];
@@ -2067,6 +2450,9 @@ export interface paths {
          *     `draft_id` and `version`; with none it carries `approved_id`, the approved version it was opened on (null for
          *     none); anything else is 409 `version_conflict`. A version that
          *     waits for approval and is in a sent review request is 409 `revision_locked`; in no sent request it is replaced.
+         *     A `photo` is saved with the content, both or neither: it waits for the onboarding approval, and after onboarding
+         *     it is approved on the same request. With unchanged content a `photo` leaves a version that waits or was sent
+         *     back as it is.
          *     The team never confirms diet details: `dietary_confirmed` true is 422 `confirmation_not_allowed`. A confirmation
          *     is kept only when nothing but the offers changed (D-117).
          *     A 422 names the fields of the content and of the offers, in the order the client sent them:
@@ -2906,8 +3292,9 @@ export interface paths {
         /**
          * Read the menu that waits for approval
          * @description The menu that waits for the restaurant's approval: categories in order, every dish with its prices, the version the
-         *     approval covers and its translations, the custom price labels, and `menu_sha256`, which an approval names. A version or
-         *     translation with a `target_id` waits for this approval; one without is approved already. 404 when no approval waits.
+         *     approval covers, its translations and its photo, the custom price labels, and `menu_sha256`, which an approval names. A
+         *     version, translation or photo with a `target_id` waits for this approval; one without is approved already. 404 when no
+         *     approval waits.
          *     The first read sets `first_viewed_at`.
          *     Needs `content.approve`.
          */
@@ -2936,8 +3323,10 @@ export interface paths {
         put?: never;
         /**
          * Approve the whole menu
-         * @description Approves every waiting version, the English first and then the translations, confirms the diet details of the versions
-         *     in `dietary`, and ends onboarding, all or none. Details that are not listed stay as they were.
+         * @description Approves every waiting version, the English first and then the translations and the waiting photos, confirms the diet
+         *     details of the versions in `dietary`, and ends onboarding, all or none. Details that are not listed stay as they were.
+         *     A menu with a waiting photo needs `photos_confirmed` (422 `validation`, `photos_confirmed` `required`), and
+         *     `photos.approve` and `photos.rights.confirm` (403 `forbidden_capability`).
          *     409 `content_changed` when the menu is not the one of `menu_sha256`; 409 `review_closed` when the approval is no longer
          *     open; 409 `onboarding_ended`. Ticking details needs `content.dietary_attributes.set`.
          *     Needs `content.approve`.
@@ -2965,9 +3354,9 @@ export interface paths {
         put?: never;
         /**
          * Send the menu back with comments
-         * @description At least one comment, each on the `target_id` of a waiting version or translation (422 `validation` otherwise). Those
-         *     move to changes requested, the other versions keep waiting, the other translations are checked again, and the approval
-         *     closes. Nothing is approved. The team members who wrote what was sent back are emailed.
+         * @description At least one comment, each on the `target_id` of a waiting version, translation or photo (422 `validation` otherwise).
+         *     Those move to changes requested, the other versions and photos keep waiting, the other translations are checked again,
+         *     and the approval closes. Nothing is approved. The team members who wrote or uploaded what was sent back are emailed.
          *     409 `review_closed` when the approval is no longer open.
          *     Needs `content.approve`.
          */
@@ -2992,10 +3381,11 @@ export interface paths {
         put?: never;
         /**
          * Send the whole menu for approval
-         * @description Closes the requests still open, takes the open version of every dish and every checked translation in a picked
-         *     language, and emails the Owner and every active Manager. `assigned_to` absent or `null` is the restaurant's assignee.
+         * @description Closes the requests still open, takes the open version of every dish, every checked translation in a picked language
+         *     and every waiting photo, and emails the Owner and every active Manager. `assigned_to` absent or `null` is the
+         *     restaurant's assignee.
          *     While it waits the team cannot change the menu (409 `onboarding_approval_open` elsewhere).
-         *     409 `changes_open` when a dish still has a comment, `onboarding_ended`, `menu_empty`.
+         *     409 `changes_open` when a dish or its photo still has a comment, `onboarding_ended`, `menu_empty`.
          *     Needs `review.request.send`.
          */
         post: operations["postAdminOnboardingApproval"];
@@ -3018,8 +3408,9 @@ export interface paths {
         /**
          * Read the menu that waits for approval
          * @description The menu that waits for the restaurant's approval: categories in order, every dish with its prices, the version the
-         *     approval covers and its translations, the custom price labels, and `menu_sha256`, which an approval names. A version or
-         *     translation with a `target_id` waits for this approval; one without is approved already. 404 when no approval waits.
+         *     approval covers, its translations and its photo, the custom price labels, and `menu_sha256`, which an approval names. A
+         *     version, translation or photo with a `target_id` waits for this approval; one without is approved already. 404 when no
+         *     approval waits.
          *     Needs `restaurants.access_all`.
          */
         get: operations["getAdminOnboardingApproval"];
@@ -3090,10 +3481,16 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         UploadRequest: {
-            /** @enum {string} */
-            purpose: "menu_source";
+            /**
+             * @description The purpose of the path the file is uploaded on.
+             * @enum {string}
+             */
+            purpose: "menu_source" | "dish_photo" | "change_request_proof";
             filename: string;
-            /** @enum {string} */
+            /**
+             * @description Only the pages of a printed menu may be a PDF.
+             * @enum {string}
+             */
             content_type: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
             byte_size: number;
         };
@@ -3593,7 +3990,10 @@ export interface components {
             asked_via: "phone" | "whatsapp" | "email" | "in_person";
             /** Format: date-time */
             asked_at: string;
+            /** @description Empty when the screenshot alone is the proof. */
             note: string;
+            /** @description A picture is attached, opened at `…/change-requests/{id}/screenshot/image`. */
+            has_screenshot: boolean;
             /** Format: date-time */
             recorded_at: string;
             /** Format: date-time */
@@ -3773,6 +4173,26 @@ export interface components {
             draft: components["schemas"]["Draft"] | null;
             /** @description The item's approved revision, or `null` without one or for a role that does not edit drafts. */
             approved: components["schemas"]["ApprovedRevision"] | null;
+            /** @description The photo the dish shows, or `null` without one or for a role that may not open pictures (Staff). */
+            photo: components["schemas"]["MenuPhoto"] | null;
+        };
+        /**
+         * @description The photo a dish shows: its open version, else its approved one. No source and no link; the picture is at
+         *     `…/photo-versions/{id}/image`.
+         */
+        MenuPhoto: {
+            /**
+             * Format: uuid
+             * @description The photo version; a Save names it in `replaces`.
+             */
+            id: string;
+            /**
+             * @description It waits for the restaurant's approval; it was sent back; or it is approved.
+             * @enum {string}
+             */
+            state: "waiting" | "changes_requested" | "approved";
+            /** @description What was asked when it was sent back. */
+            comment: string | null;
         };
         MenuCategory: {
             /** Format: uuid */
@@ -4098,6 +4518,16 @@ export interface components {
                 dietary_state: components["schemas"]["DietaryState"];
             };
             translations: components["schemas"]["OnboardingTranslations"];
+            /** @description The dish's photo, `null` without one; the picture is read at `…/photo-versions/{id}/image`. */
+            photo: {
+                /** Format: uuid */
+                id: string;
+                /**
+                 * Format: uuid
+                 * @description What a comment names; `null` for a photo that is approved already.
+                 */
+                target_id: string | null;
+            } | null;
         };
         OnboardingLabel: {
             label: string;
@@ -4106,6 +4536,8 @@ export interface components {
         OnboardingApproveRequest: {
             menu_sha256: string;
             dietary: components["schemas"]["SeenVersion"][];
+            /** @description The tick on the photos, needed when a photo of the menu waits. */
+            photos_confirmed?: boolean;
         };
         OnboardingChangesRequest: {
             comments: {
@@ -4302,6 +4734,7 @@ export interface components {
             prices?: components["schemas"]["PriceEntryRequest"][];
             content: components["schemas"]["ItemContentRequest"];
             dietary_confirmed?: boolean;
+            photo?: components["schemas"]["DishPhotoRequest"] | null;
         };
         ItemMoveRequest: {
             /** Format: uuid */
@@ -4320,6 +4753,68 @@ export interface components {
             content: components["schemas"]["ItemContentRequest"];
             /** @description The restaurant says the diet and allergen details are right; never from the team. */
             dietary_confirmed?: boolean;
+            /** @description The dish's photo, saved with the content; absent or null leaves it as it is. */
+            photo?: components["schemas"]["DishPhotoRequest"] | null;
+        };
+        /**
+         * @description The photo of a dish's one Save: a new photo, or with `asset_id` null its removal. Sending it needs the photo
+         *     capabilities beside those of the content: `photos.supplied.upload`, `photos.approve` and `photos.rights.confirm`
+         *     for a restaurant, `restaurants.photos.upload` and `restaurants.photos.rights_record` for the team. A 422 names
+         *     `photo.asset_id` (`not_ready`), `photo.original_asset_id` (`not_ready`, `not_allowed`, `duplicate`: the same
+         *     file as `asset_id`), `photo.source`, `photo.confirmed` and `photo.checklist`; 409 `photo_changed` names
+         *     `photo.replaces`, and 409 `photo_original_exists` names `photo.item_id`.
+         */
+        DishPhotoRequest: {
+            /**
+             * Format: uuid
+             * @description The photo the dish showed when the form was opened; null or absent for none.
+             */
+            replaces?: string | null;
+            /**
+             * Format: uuid
+             * @description A checked upload of purpose `dish_photo`; null removes the photo. During onboarding the team's removal takes only its own open photo when there is one, and the dish shows the restaurant's approved photo again.
+             */
+            asset_id: string | null;
+            /**
+             * Format: uuid
+             * @description Only the team, when it edited the photo; the photo as the restaurant sent it (D-66).
+             */
+            original_asset_id?: string | null;
+            source?: components["schemas"]["PhotoSource"];
+            confirmed?: components["schemas"]["PhotoConfirmed"];
+            checklist?: components["schemas"]["PhotoChecklist"];
+        };
+        PhotoSaveRequest: {
+            /** @description 1 to 60 photos, one per dish; else 422 `photos`. */
+            photos: {
+                /** Format: uuid */
+                item_id: string;
+                /** Format: uuid */
+                replaces?: string | null;
+                /** Format: uuid */
+                asset_id: string;
+            }[];
+            source?: components["schemas"]["PhotoSource"];
+            confirmed?: components["schemas"]["PhotoConfirmed"];
+            checklist?: components["schemas"]["PhotoChecklist"];
+        };
+        /**
+         * @description Only the team says it, for a new photo (D-99); a restaurant's photo is always its own original.
+         * @enum {string}
+         */
+        PhotoSource: "restaurant_original" | "ai_generated";
+        /**
+         * @description The restaurant's tick that the photos show its real dishes, unchanged, and may be used. From the team after
+         *     onboarding, that the restaurant confirmed its rights to its photos (D-183).
+         */
+        PhotoConfirmed: boolean;
+        /**
+         * @description Only the team: every point of the source, each true. An original: `actual_dish`,
+         *     `no_added_or_removed_ingredients`, `no_portion_change`, `no_material_change`. An AI image:
+         *     `matches_description`, `no_absent_ingredients`, `resembles_actual_dish`.
+         */
+        PhotoChecklist: {
+            [key: string]: boolean;
         };
         PriceUpdateEntry: {
             /** Format: uuid */
@@ -4375,7 +4870,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "text" | "price" | "availability" | "structure" | "visibility" | "settings" | "translation" | "languages" | "dietary";
+            kind: "text" | "price" | "availability" | "structure" | "visibility" | "settings" | "translation" | "languages" | "dietary" | "photo";
             /** @enum {string} */
             subject_type: "item" | "category" | "menu" | "restaurant" | "translation";
             /** Format: uuid */
@@ -4521,7 +5016,7 @@ export interface components {
          *     `translation_ids` (`translations_required`, `too_many_translations`),
          *     `translation_ids[i]` (`translation_duplicate`,
          *     `translation_not_checked`); the `translations[i]` of a recorded approval as
-         *     `decisions[i]`; evidence and approver errors as in
+         *     `decisions[i]`; `photos_confirmed` (`required`); evidence and approver errors as in
          *     `RevisionValidationFailed`.
          */
         ReviewValidationFailed: {
@@ -4735,6 +5230,9 @@ export interface components {
          *     onboarding, the change needs the restaurant's recorded request;
          *     `change_request_invalid`: the named request is not the caller's own for
          *     this restaurant from the last 24 hours, or the header is not an ID.
+         *     Where photos are saved: `photo_changed`: the dish shows another photo
+         *     than `replaces` names; `photo_original_exists`: the dish has an original
+         *     photo, so it takes no AI image. Both name the field in `errors`.
          */
         CatalogConflict: {
             headers: {
@@ -4743,7 +5241,7 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
-                    code?: "version_conflict" | "order_stale" | "category_not_empty" | "revision_locked" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review" | "onboarding_approval_open" | "change_request_required" | "change_request_invalid";
+                    code?: "version_conflict" | "order_stale" | "category_not_empty" | "revision_locked" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review" | "onboarding_approval_open" | "change_request_required" | "change_request_invalid" | "photo_changed" | "photo_original_exists";
                 };
             };
         };
@@ -4776,6 +5274,21 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
                     code?: "not_found";
+                };
+            };
+        };
+        /**
+         * @description `photo_limit`: the restaurant asked for 400 dish photos in the last 24 hours, its own and the team's (D-186).
+         *     On the per-IP request limit: `throttled`.
+         */
+        PhotoLimit: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "photo_limit" | "throttled";
                 };
             };
         };
@@ -4837,6 +5350,8 @@ export interface components {
         PreSessionCSRF: "1";
         /** @description The session's `csrf_token`; the exact `Origin` is also required. */
         SessionCSRF: string;
+        /** @description The photo version ID, the `photo.id` of a dish. */
+        PhotoVersionID: string;
         /**
          * @description The restaurant's recorded request that the change is made on
          *     (`POST …/change-requests`, D-144). After onboarding every change of the
@@ -5620,7 +6135,9 @@ export interface operations {
                     asked_via: string;
                     /** Format: date-time */
                     asked_at: string;
-                    note: string;
+                    note?: string;
+                    /** Format: uuid */
+                    screenshot_asset_id?: string | null;
                 };
             };
         };
@@ -5667,6 +6184,43 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminChangeRequestScreenshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The change request ID. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed link. */
+            302: {
+                headers: {
+                    Location: string;
+                    "Cache-Control": "private, no-store";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Any other failure, as a problem. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     getRestaurantMembers: {
@@ -6933,6 +7487,449 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    postPhotos: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postAdminPhotos: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getPhotoImage: {
+        parameters: {
+            query: {
+                /** @description The width wanted, in pixels; else 422 `w`. */
+                w: 320 | 640 | 1280;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The photo version ID, the `photo.id` of a dish. */
+                pid: components["parameters"]["PhotoVersionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed link. */
+            302: {
+                headers: {
+                    Location: string;
+                    "Cache-Control": "private, max-age=600";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            /** @description Any other failure, as a problem. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAdminPhotoImage: {
+        parameters: {
+            query: {
+                /** @description The width wanted, in pixels; else 422 `w`. */
+                w: 320 | 640 | 1280;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The photo version ID, the `photo.id` of a dish. */
+                pid: components["parameters"]["PhotoVersionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed link. */
+            302: {
+                headers: {
+                    Location: string;
+                    "Cache-Control": "private, max-age=600";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            /** @description Any other failure, as a problem. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    postPhotoUpload: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description The signed form. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedUpload"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["PhotoLimit"];
+        };
+    };
+    postPhotoUploadComplete: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The upload's state. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getPhotoUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The upload's state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postAdminPhotoUpload: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description The signed form. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedUpload"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["PhotoLimit"];
+        };
+    };
+    postAdminPhotoUploadComplete: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The upload's state. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminPhotoUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The upload's state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postAdminChangeRequestUpload: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description The signed form. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedUpload"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postAdminChangeRequestUploadComplete: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The upload's state. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminChangeRequestUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The upload's state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getAdminMenuImports: {
         parameters: {
             query?: never;
@@ -7730,6 +8727,7 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["CatalogConflict"];
             422: components["responses"]["ValidationFailed"];
         };
     };

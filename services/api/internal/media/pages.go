@@ -1,10 +1,11 @@
 package media
 
-// The page pictures of checked uploads, for the modules that read them. Every
+// The pictures of checked uploads, for the modules that read them. Every
 // function works in the caller's transaction and names the restaurant.
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -62,4 +63,35 @@ func Pages(ctx context.Context, tx pgx.Tx, rid uuid.UUID, assets []uuid.UUID) (m
 		out[p.AssetID] = append(out[p.AssetID], Page{No: int(p.PageNo), Key: p.StorageKey, Width: int(p.Width), Height: int(p.Height)})
 	}
 	return out, nil
+}
+
+// CheckedAssets returns the SHA-256 of each of the assets that is a checked,
+// valid upload of the purpose; the others are missing from the map.
+func CheckedAssets(ctx context.Context, tx pgx.Tx, rid uuid.UUID, assets []uuid.UUID, purpose string) (map[uuid.UUID][32]byte, error) {
+	rows, err := store.New(tx).ValidAssets(ctx, store.ValidAssetsParams{RestaurantID: rid, Ids: assets, Purpose: purpose})
+	if err != nil {
+		return nil, fmt.Errorf("read the uploads: %w", err)
+	}
+	out := make(map[uuid.UUID][32]byte, len(rows))
+	for _, r := range rows {
+		out[r.ID] = [32]byte(r.Sha256) // the check always records it
+	}
+	return out, nil
+}
+
+// RenditionKey returns the key of the WebP picture of a dish photo that is at
+// least width wide, else of the widest. It gives ErrNoObject when the upload
+// has no small pictures.
+func RenditionKey(ctx context.Context, tx pgx.Tx, rid, asset uuid.UUID, width int) (string, error) {
+	key, err := store.New(tx).WebPRendition(ctx, store.WebPRenditionParams{
+		RestaurantID: rid, AssetID: asset,
+		Width: int32(min(width, maxSide)), //nolint:gosec // G115: at most maxSide, which is wider than any rendition.
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNoObject
+	}
+	if err != nil {
+		return "", fmt.Errorf("read the small picture: %w", err)
+	}
+	return key, nil
 }

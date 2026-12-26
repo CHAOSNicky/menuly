@@ -15,12 +15,13 @@ import (
 const asset = `-- name: Asset :one
 SELECT id, validation_state, rejection_reason, page_count
 FROM media_assets
-WHERE restaurant_id = $1 AND id = $2 AND deleted_at IS NULL
+WHERE restaurant_id = $1 AND id = $2 AND purpose = $3 AND deleted_at IS NULL
 `
 
 type AssetParams struct {
 	RestaurantID uuid.UUID
 	ID           uuid.UUID
+	Purpose      string
 }
 
 type AssetRow struct {
@@ -31,7 +32,7 @@ type AssetRow struct {
 }
 
 func (q *Queries) Asset(ctx context.Context, arg AssetParams) (AssetRow, error) {
-	row := q.db.QueryRow(ctx, asset, arg.RestaurantID, arg.ID)
+	row := q.db.QueryRow(ctx, asset, arg.RestaurantID, arg.ID, arg.Purpose)
 	var i AssetRow
 	err := row.Scan(
 		&i.ID,
@@ -79,7 +80,7 @@ func (q *Queries) AssetStates(ctx context.Context, arg AssetStatesParams) ([]Ass
 }
 
 const assetToCheck = `-- name: AssetToCheck :one
-SELECT storage_key, validation_state
+SELECT storage_key, validation_state, purpose
 FROM media_assets
 WHERE restaurant_id = $1 AND id = $2 AND deleted_at IS NULL
 `
@@ -92,6 +93,7 @@ type AssetToCheckParams struct {
 type AssetToCheckRow struct {
 	StorageKey      string
 	ValidationState string
+	Purpose         string
 }
 
 // The worker (app_platform) bypasses row security, so every statement below
@@ -99,13 +101,13 @@ type AssetToCheckRow struct {
 func (q *Queries) AssetToCheck(ctx context.Context, arg AssetToCheckParams) (AssetToCheckRow, error) {
 	row := q.db.QueryRow(ctx, assetToCheck, arg.RestaurantID, arg.ID)
 	var i AssetToCheckRow
-	err := row.Scan(&i.StorageKey, &i.ValidationState)
+	err := row.Scan(&i.StorageKey, &i.ValidationState, &i.Purpose)
 	return i, err
 }
 
 const completeAsset = `-- name: CompleteAsset :execrows
 UPDATE media_assets SET completed_at = $1::timestamptz
-WHERE restaurant_id = $2 AND id = $3 AND deleted_at IS NULL
+WHERE restaurant_id = $2 AND id = $3 AND purpose = $4 AND deleted_at IS NULL
   AND completed_at IS NULL AND validation_state = 'pending'
 `
 
@@ -113,11 +115,17 @@ type CompleteAssetParams struct {
 	CompletedAt  pgtype.Timestamptz
 	RestaurantID uuid.UUID
 	ID           uuid.UUID
+	Purpose      string
 }
 
 // One row only the first time, and only before the check has decided.
 func (q *Queries) CompleteAsset(ctx context.Context, arg CompleteAssetParams) (int64, error) {
-	result, err := q.db.Exec(ctx, completeAsset, arg.CompletedAt, arg.RestaurantID, arg.ID)
+	result, err := q.db.Exec(ctx, completeAsset,
+		arg.CompletedAt,
+		arg.RestaurantID,
+		arg.ID,
+		arg.Purpose,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -181,6 +189,46 @@ func (q *Queries) InsertPage(ctx context.Context, arg InsertPageParams) error {
 		arg.Width,
 		arg.Height,
 	)
+	return err
+}
+
+const insertRendition = `-- name: InsertRendition :exec
+INSERT INTO media_renditions (id, restaurant_id, asset_id, format, width, height, byte_size, storage_key)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+`
+
+type InsertRenditionParams struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	AssetID      uuid.UUID
+	Format       string
+	Width        int32
+	Height       int32
+	ByteSize     int64
+	StorageKey   string
+}
+
+func (q *Queries) InsertRendition(ctx context.Context, arg InsertRenditionParams) error {
+	_, err := q.db.Exec(ctx, insertRendition,
+		arg.ID,
+		arg.RestaurantID,
+		arg.AssetID,
+		arg.Format,
+		arg.Width,
+		arg.Height,
+		arg.ByteSize,
+		arg.StorageKey,
+	)
+	return err
+}
+
+const lockUploadCount = `-- name: LockUploadCount :exec
+SELECT pg_advisory_xact_lock(hashtextextended('media.uploads:' || ($1::uuid)::text, 0))
+`
+
+// One request of a restaurant at a time counts its uploads and adds to them.
+func (q *Queries) LockUploadCount(ctx context.Context, restaurantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockUploadCount, restaurantID)
 	return err
 }
 
@@ -293,4 +341,81 @@ func (q *Queries) SetAssetValid(ctx context.Context, arg SetAssetValidParams) (i
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const uploadsSince = `-- name: UploadsSince :one
+SELECT count(*) FROM media_assets
+WHERE restaurant_id = $1 AND purpose = $2 AND created_at > $3
+`
+
+type UploadsSinceParams struct {
+	RestaurantID uuid.UUID
+	Purpose      string
+	Since        pgtype.Timestamptz
+}
+
+// Every upload asked for, whatever became of it.
+func (q *Queries) UploadsSince(ctx context.Context, arg UploadsSinceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, uploadsSince, arg.RestaurantID, arg.Purpose, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const validAssets = `-- name: ValidAssets :many
+SELECT id, sha256 FROM media_assets
+WHERE restaurant_id = $1 AND id = ANY($2::uuid[]) AND purpose = $3
+  AND validation_state = 'valid' AND sha256 IS NOT NULL AND deleted_at IS NULL
+`
+
+type ValidAssetsParams struct {
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+	Purpose      string
+}
+
+type ValidAssetsRow struct {
+	ID     uuid.UUID
+	Sha256 []byte
+}
+
+func (q *Queries) ValidAssets(ctx context.Context, arg ValidAssetsParams) ([]ValidAssetsRow, error) {
+	rows, err := q.db.Query(ctx, validAssets, arg.RestaurantID, arg.Ids, arg.Purpose)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ValidAssetsRow
+	for rows.Next() {
+		var i ValidAssetsRow
+		if err := rows.Scan(&i.ID, &i.Sha256); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const webPRendition = `-- name: WebPRendition :one
+SELECT storage_key FROM media_renditions
+WHERE restaurant_id = $1 AND asset_id = $2 AND format = 'webp'
+ORDER BY width < $3::int, CASE WHEN width < $3::int THEN -width ELSE width END
+LIMIT 1
+`
+
+type WebPRenditionParams struct {
+	RestaurantID uuid.UUID
+	AssetID      uuid.UUID
+	Width        int32
+}
+
+// The narrowest of at least the width, else the widest there is.
+func (q *Queries) WebPRendition(ctx context.Context, arg WebPRenditionParams) (string, error) {
+	row := q.db.QueryRow(ctx, webPRendition, arg.RestaurantID, arg.AssetID, arg.Width)
+	var storage_key string
+	err := row.Scan(&storage_key)
+	return storage_key, err
 }

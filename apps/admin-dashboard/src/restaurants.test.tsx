@@ -533,6 +533,25 @@ describe("menu routes", () => {
     );
   });
 
+  it("admin restaurant page links to the photos beside the menu", async () => {
+    const caps = [
+      ...ADMIN_MENU_CAPS,
+      "restaurants.photos.upload",
+      "restaurants.photos.rights_record",
+    ];
+    mount(caps, withMenu(), `/restaurants/${RID}`);
+    expect((await screen.findByRole("link", { name: "Photos" })).getAttribute("href")).toBe(
+      `/restaurants/${RID}/photos`,
+    );
+    cleanup();
+    mount(caps, withMenu(), `/restaurants/${RID}/photos`);
+    expect(await screen.findByRole("button", { name: "Add photos" })).toBeDefined();
+    cleanup();
+    mount(ADMIN_MENU_CAPS, withMenu(), `/restaurants/${RID}`);
+    await screen.findByRole("heading", { level: 1, name: "Cafe Detail" });
+    expect(screen.queryByRole("link", { name: "Photos" })).toBeNull();
+  });
+
   it("admin routes open the menu, item, quick and settings screens", async () => {
     mount(ADMIN_MENU_CAPS, withMenu(), `/restaurants/${RID}/menu`);
     expect((await screen.findByRole("link", { name: "Masala Dosa" })).getAttribute("href")).toBe(

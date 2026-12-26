@@ -319,3 +319,110 @@
   padding: 0;
   min-width: 0;
 }
+
+/* Photos of dishes and the screenshot of a request. */
+.menu-photo-field,
+.menu-photo-terms {
+  display: grid;
+  gap: 0.5rem;
+  border: 1px solid var(--auth-line);
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  min-width: 0;
+}
+
+/* Two pictures side by side where they fit, else one under the other. */
+.menu-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.menu-photos figure {
+  flex: 1 1 8rem;
+  max-width: 20rem;
+  min-width: 0;
+  margin: 0;
+}
+
+.menu-photos figcaption {
+  overflow-wrap: anywhere;
+}
+
+.menu-photos:empty {
+  display: none;
+}
+
+.menu-file input[type="file"] {
+  max-width: 100%;
+  min-height: 2.75rem;
+}
+
+.menu-file-name {
+  overflow-wrap: anywhere;
+}
+
+/* The Photos page: a small picture beside what goes with it. */
+.photos-new {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.photos-list {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.photos-row {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  border-top: 1px solid var(--auth-line);
+  padding-top: 0.75rem;
+}
+
+.photos-thumb {
+  box-sizing: border-box;
+  width: 5rem;
+  height: 5rem;
+  overflow: hidden;
+  border: 1px solid var(--auth-line);
+  border-radius: 0.5rem;
+}
+
+.photos-thumb .menu-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photos-about {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+  overflow-wrap: anywhere;
+}
+
+.photos-about p {
+  margin: 0;
+}
+
+.photos-about .auth-field {
+  justify-self: stretch;
+  min-width: 0;
+}
+
+.photos-theirs {
+  max-width: 10rem;
+  margin: 0;
+}
+
+/* An empty live region stays for screen readers and takes no room. */
+.photos-page [role="status"]:empty {
+  position: absolute;
+  margin: 0;
+}

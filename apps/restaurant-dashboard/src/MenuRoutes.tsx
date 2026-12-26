@@ -1,5 +1,5 @@
 import { useNavigate, useParams, useSearchParams } from "react-router";
-import { ItemForm, MenuScreen, MenuSettings, QuickScreen } from "@menuly/menu-editor";
+import { ItemForm, MenuScreen, MenuSettings, PhotosScreen, QuickScreen } from "@menuly/menu-editor";
 import { useRestaurant } from "./RestaurantRoute";
 
 // The menu screens of the restaurant dashboard (T7). Each route's capability is in the
@@ -33,6 +33,10 @@ export function ItemRoute() {
       {...(category !== undefined ? { categoryId: category } : {})}
     />
   );
+}
+
+export function PhotosRoute() {
+  return <PhotosScreen rid={useRestaurant().id} api="restaurant" />;
 }
 
 export function QuickRoute() {

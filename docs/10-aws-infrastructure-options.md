@@ -62,7 +62,7 @@ The planning rate is **₹100/USD** with **18 % GST** (D-95). Free tiers stay ou
 | Public menu traffic | ~300 menu visits per restaurant per day; ≤ 400 KB transferred per visit (D-92 item 3); 3.6 GB per restaurant a month, 36 GB/month Expected for 10 restaurants |
 | Dashboard traffic | A few hundred API requests per restaurant per day |
 | API | Go binary; ≈ 150–250 MB resident |
-| Worker | Menu pages with Go decoders and PDFium, photo renditions with libvips (photos up to 50 MP), one job at a time, memory-capped by systemd; the largest consumer. Measured peak for menu pages: 813 MB of the 900 MB, with `GOMEMLIMIT=700MiB` |
+| Worker | Menu pages with Go decoders and PDFium, the small pictures of dish photos with Go decoders and libwebp translated to Go (photos up to 50 MP), one job at a time, memory-capped by systemd; the largest consumer. Measured peak for menu pages: 813 MB of the 900 MB, with `GOMEMLIMIT=700MiB`. A batch of 60 dish photos (40 of 12, 15 of 24 and 5 of 48 megapixels, storage left out) took 2 min 41 s and at most 498 MB on one CPU of a development machine, not the server |
 | Database | < 2 GB data; `shared_buffers` 256 MB; ≤ 20 connections |
 | Storage | ~20–25 GB of photos for 10 restaurants (originals, masters, renditions) in S3; renditions (≈ 3 GB) also on the instance disk |
 
@@ -137,7 +137,7 @@ EventBridge Scheduler ─► Lambda uptime check (every 5 min) ─► metric ─
 
 ### 4.4 Logs, alerts and audit
 
-- Application logs are structured JSON to journald; Caddy writes JSON access logs without client IP addresses, ports, `X-Forwarded-For` or query strings (a `format filter`). Both are kept 14 days on the instance and uploaded daily, compressed, to `logs/` (180-day lifecycle) for D-49. Searching: `journalctl` and `jq` on the instance through Session Manager; for older days, download from S3. No CloudWatch Logs, no Logs Insights (phase 2).
+- Application logs are structured JSON to journald; Caddy writes JSON access logs without client IP addresses, ports, `X-Forwarded-For` or query strings, those of a redirect's address included (a `format filter`). Both are kept 14 days on the instance and uploaded daily, compressed, to `logs/` (180-day lifecycle) for D-49. Searching: `journalctl` and `jq` on the instance through Session Manager; for older days, download from S3. No CloudWatch Logs, no Logs Insights (phase 2).
 - **Alerts (5):** uptime alarm; instance status alarm (reboot); system status alarm (recover); the on-instance check (`menuly-watch`, every 15 min: disk > 80 %, available memory < 10 % for 15 min, a failed systemd unit, newest dump older than 2 h, a certificate expiring within 14 days, API 5xx above 1 % in 15 min, and application log lines carrying an `alert` field such as `menu-consistency` or `job-backlog`; each problem emailed at most once every 6 h; doc 09 §7.2); AWS Budgets. All go to the dedicated alert address with high-priority push (D-47).
 - **Audit:** CloudTrail event history (90 days, management events) plus one trail to S3 for management events and `GetObject` on `logs/` (D-89: the archives contain the IP addresses of dashboard users from the authentication logs); trail files kept 1 year under `cloudtrail/`. Application audit trails stay in PostgreSQL (`audit_logs`).
 

@@ -56,6 +56,7 @@ function dish(n: number, name: string, dietary: string) {
         text: { name: `ದೋಸೆ ${n}`, description: "", portion: "", ingredients: [] },
       },
     ],
+    photo: null as { id: string; target_id: string | null } | null,
   };
 }
 
@@ -93,12 +94,19 @@ const approval = (sha = "f") => ({
   },
 });
 
-function mount(routes: Record<string, Reply | ((s: { body: unknown }) => Reply)>) {
+const CAPS = [
+  "content.approve",
+  "content.dietary_attributes.set",
+  "photos.approve",
+  "photos.rights.confirm",
+];
+
+function mount(
+  routes: Record<string, Reply | ((s: { body: unknown }) => Reply)>,
+  caps: string[] = CAPS,
+) {
   const { client, seen } = scripted({
-    "GET /api/auth/session": session("restaurant", "en", [
-      "content.approve",
-      "content.dietary_attributes.set",
-    ]),
+    "GET /api/auth/session": session("restaurant", "en", caps),
     [CURRENT]: approval(),
     ...routes,
   });
@@ -115,6 +123,7 @@ describe("approving the whole menu", () => {
   it("the whole menu is shown by category with prices and translations", async () => {
     mount({});
     expect(await screen.findByRole("heading", { name: "Breakfast" })).toBeDefined();
+    expect(screen.getByText(/^Check every dish, price, photo and translation\./)).toBeDefined();
     expect(screen.getByRole("heading", { name: "Masala Dosa" })).toBeDefined();
     expect(screen.getAllByText("Half ₹60")).toHaveLength(2);
     expect(screen.getByText("ದೋಸೆ 1")).toBeDefined();
@@ -163,7 +172,9 @@ describe("approving the whole menu", () => {
   it("a comment on one dish sends the menu back", async () => {
     const seen = mount({ [BACK]: { status: 204 } });
     fireEvent.click(await screen.findByRole("button", { name: "Ask for changes" }));
-    expect(screen.getByText(/Write a comment on at least one/)).toBeDefined();
+    expect(
+      screen.getByText("Write a comment on at least one dish, photo or translation."),
+    ).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Add a comment on Idli" }));
     fireEvent.change(screen.getByLabelText("Comment on Idli"), {
       target: { value: "Two pieces, not three" },
@@ -199,5 +210,119 @@ describe("approving the whole menu", () => {
     mount({ [CURRENT]: problem(404, "not_found") });
     expect(await screen.findByText("No menu is waiting for your approval.")).toBeDefined();
     expect(within(document.body).queryByRole("button", { name: "Approve the menu" })).toBeNull();
+  });
+});
+
+const TICK = "The photos match our dishes, and we may use the photos we sent.";
+
+// Masala Dosa has a photo that waits, Idli an approved one, Vada none.
+function withPhotos(waiting = true) {
+  const menu = approval();
+  const dishes = menu.body.categories[0]?.dishes;
+  const [first, second] = dishes ?? [];
+  if (!dishes || !first || !second) throw new Error("fixture");
+  first.photo = { id: id(81), target_id: waiting ? id(91) : null };
+  second.photo = { id: id(82), target_id: null };
+  dishes.push(dish(3, "Vada", "none"));
+  return menu;
+}
+
+describe("photos in the approval of the menu", () => {
+  it("each dish shows its photo, and nothing where it has none", async () => {
+    mount({ [CURRENT]: withPhotos() });
+    const first = await screen.findByRole("img", { name: "Photo of Masala Dosa" });
+    expect(first.getAttribute("src")).toBe(`${base}/photo-versions/${id(81)}/image?w=640`);
+    expect(first.getAttribute("srcset")).toContain(`${id(81)}/image?w=1280 1280w`);
+    expect(first.getAttribute("loading")).toBe("lazy");
+    expect(screen.getByRole("img", { name: "Photo of Idli" })).toBeDefined();
+    expect(screen.getAllByRole("img")).toHaveLength(2);
+  });
+
+  it("only a waiting photo has its own comment box, and its comment sends the menu back", async () => {
+    const seen = mount({ [CURRENT]: withPhotos(), [BACK]: { status: 204 } });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Add a comment on the photo of Masala Dosa" }),
+    );
+    expect(screen.queryByRole("button", { name: /comment on the photo of Idli/ })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Comment on the photo of Masala Dosa"), {
+      target: { value: "This is another dish" },
+    });
+    // Sending back needs no tick.
+    fireEvent.click(screen.getByRole("button", { name: "Ask for changes" }));
+    expect(await screen.findByText(/Your comments were sent/)).toBeDefined();
+    expect(seen.find((s) => s.method === "POST")?.body).toEqual({
+      comments: [{ target_id: id(91), comment: "This is another dish" }],
+    });
+  });
+
+  it("Approve without the tick puts the message at the tick and sends nothing", async () => {
+    const seen = mount({ [CURRENT]: withPhotos(), [APPROVE]: { status: 204 } });
+    const tick = await screen.findByRole("checkbox", { name: TICK });
+    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    const message = await screen.findByText("Tick this to approve the menu.");
+    expect(tick.getAttribute("aria-invalid")).toBe("true");
+    expect(tick.getAttribute("aria-describedby")).toBe(message.id);
+    expect(document.activeElement).toBe(tick);
+    expect(seen.filter((s) => s.method === "POST")).toHaveLength(0);
+
+    fireEvent.click(tick);
+    expect(screen.queryByText("Tick this to approve the menu.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    expect(await screen.findByText("The menu is approved. It is not live yet.")).toBeDefined();
+    expect(seen.find((s) => s.method === "POST")?.body).toEqual({
+      menu_sha256: "f".repeat(64),
+      dietary: [],
+      photos_confirmed: true,
+    });
+  });
+
+  it("with no photo waiting there is no tick, and none is sent", async () => {
+    const seen = mount({ [CURRENT]: withPhotos(false), [APPROVE]: { status: 204 } });
+    await screen.findByRole("img", { name: "Photo of Masala Dosa" });
+    expect(screen.queryByRole("checkbox", { name: TICK })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    expect(await screen.findByText("The menu is approved. It is not live yet.")).toBeDefined();
+    expect(seen.find((s) => s.method === "POST")?.body).not.toHaveProperty("photos_confirmed");
+  });
+
+  it("a person who may not confirm photos sees no tick and is told so", async () => {
+    mount({ [CURRENT]: withPhotos(), [APPROVE]: problem(403, "forbidden_capability") }, [
+      "content.approve",
+    ]);
+    await screen.findByRole("img", { name: "Photo of Masala Dosa" });
+    expect(screen.queryByRole("checkbox", { name: TICK })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "You do not have permission to change this item.",
+    );
+  });
+
+  it("asking for changes takes away the message at the tick", async () => {
+    mount({ [CURRENT]: withPhotos() });
+    const tick = await screen.findByRole("checkbox", { name: TICK });
+    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    expect(await screen.findByText("Tick this to approve the menu.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Ask for changes" }));
+    expect(screen.queryByText("Tick this to approve the menu.")).toBeNull();
+    expect(tick.getAttribute("aria-invalid")).toBeNull();
+    expect(tick.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("the tick is given again after the menu changed", async () => {
+    let reads = 0;
+    mount({
+      [CURRENT]: () => {
+        reads += 1;
+        return withPhotos();
+      },
+      [APPROVE]: problem(409, "content_changed"),
+    });
+    fireEvent.click(await screen.findByRole("checkbox", { name: TICK }));
+    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    expect(await screen.findByText(/The menu changed while you were looking/)).toBeDefined();
+    await waitFor(() => expect(reads).toBe(2));
+    await waitFor(() =>
+      expect(screen.getByRole<HTMLInputElement>("checkbox", { name: TICK }).checked).toBe(false),
+    );
   });
 });

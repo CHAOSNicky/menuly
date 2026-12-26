@@ -301,3 +301,55 @@ div.translation-actions {
 .approval-details {
   min-width: 0;
 }
+
+/* A photo of a dish, here and in the menu editor. */
+.menu-photo {
+  display: block;
+  max-width: 100%;
+  max-height: 20rem;
+  object-fit: contain;
+  border-radius: 0.5rem;
+}
+
+.approval-photo {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+/* A box held while the picture loads, so the menu does not jump. The picture keeps its
+   shape inside it. */
+.approval-photo .menu-photo {
+  width: min(100%, 20rem);
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-position: left;
+}
+
+.approval-photo .auth-field {
+  justify-self: stretch;
+}
+
+/* A comment: its words above a box as wide as the dish. */
+.approval-comment {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.approval-comment textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+}
+
+.approval-photo-tick {
+  margin-block-end: 1rem;
+}
+
+.approval-photo-tick input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}

@@ -8,7 +8,8 @@
 #      parameter references in braces.
 #   4. The Caddyfile, if a caddy binary is on PATH (CI builds one): valid,
 #      app. and admin. get their certificates at startup, every access log
-#      drops client IPs and query strings, the proxy keeps Caddy's default
+#      drops client IPs, query strings and signed links (tried with a running
+#      caddy), the proxy keeps Caddy's default
 #      X-Forwarded-For (the client address only), and no site proxies
 #      /internal/* (the instance and the dev Caddyfile).
 # TOFU may name another compatible binary for local runs.
@@ -125,9 +126,34 @@ if command -v caddy >/dev/null; then
         and (.value.encoder.fields["request>headers>X-Menuly-Csrf"].filter // "") == "delete"
         and (.value.encoder.fields["request>headers>Referer"].filter // "") == "delete"
         and (.value.encoder.fields["request>uri"].filter // "") == "regexp"
-        and ((.value.encoder.fields["request>uri"].regexp // "") | startswith("\\?"))))' \
+        and ((.value.encoder.fields["request>uri"].regexp // "") | startswith("\\?"))
+        and (.value.encoder.fields["resp_headers>Location"].filter // "") == "regexp"
+        and ((.value.encoder.fields["resp_headers>Location"].regexp // "") | startswith("\\?"))))' \
     "$work/caddy.json" >/dev/null ||
-    { echo "Caddyfile: every access log must filter out client IPs, X-Forwarded-For, the CSRF header, Referer and query strings" >&2; exit 1; }
+    { echo "Caddyfile: every access log must filter out client IPs, X-Forwarded-For, the CSRF header, Referer and query strings, of redirects too" >&2; exit 1; }
+  # The same filters in a running caddy: a redirect to a signed link (a photo
+  # or a screenshot, doc 03 §8) leaves its path in the log, never its signature.
+  echo "== access log of a redirect to a signed link"
+  port=${CHECK_CADDY_PORT:-18099}
+  jq --arg listen "127.0.0.1:$port" '{
+      admin: {disabled: true},
+      logging: {logs: {default: {writer: {output: "stderr"}, encoder: .logging.logs.log0.encoder}}},
+      apps: {http: {servers: {check: {listen: [$listen], automatic_https: {disable: true}, logs: {}, routes: [{handle: [{
+        handler: "static_response", status_code: 302,
+        headers: {Location: ["https://bucket.example/media/picture.webp?X-Amz-Signature=SIGNATURE"]}}]}]}}}}}' \
+    "$work/caddy.json" >"$work/caddy-log.json"
+  caddy run --config "$work/caddy-log.json" >"$work/caddy.log" 2>&1 &
+  caddy_pid=$!
+  answer=$(curl -s --noproxy '*' --retry 20 --retry-delay 1 --retry-connrefused -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/image?w=320" || true)
+  kill "$caddy_pid" 2>/dev/null || true
+  wait "$caddy_pid" || true
+  if [ "$answer" != 302 ] || ! grep -q '/media/picture.webp' "$work/caddy.log"; then
+    echo "Caddyfile: the test redirect was not answered or not logged (status $answer)" >&2
+    cat "$work/caddy.log" >&2
+    exit 1
+  fi
+  ! grep -q -e SIGNATURE -e 'w=320' "$work/caddy.log" ||
+    { echo "Caddyfile: the access log holds the query string of a signed link" >&2; exit 1; }
   # Caddy replaces X-Forwarded-For with the client address unless trusted
   # proxies are configured; the API reads that single value from loopback.
   ! jq -e '[.. | objects | select(.handler? == "reverse_proxy")] | any(.headers.request.add? // {} | has("X-Forwarded-For"))' "$work/caddy.json" >/dev/null ||

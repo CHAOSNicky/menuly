@@ -150,9 +150,12 @@ func (q *Queries) ApprovalCategories(ctx context.Context, restaurantID uuid.UUID
 }
 
 const approvalItems = `-- name: ApprovalItems :many
-SELECT id, category_id, price_mode, availability, unavailable_display, visibility FROM menu_items
-WHERE restaurant_id = $1 AND archived_at IS NULL
-ORDER BY sort_order, id
+SELECT i.id, i.category_id, i.price_mode, i.availability, i.unavailable_display, i.visibility,
+       p.id AS photo_id, p.content_sha256 AS photo_sha256
+FROM menu_items i
+LEFT JOIN photo_versions p ON p.restaurant_id = i.restaurant_id AND p.id = i.approved_photo_version_id
+WHERE i.restaurant_id = $1 AND i.archived_at IS NULL
+ORDER BY i.sort_order, i.id
 `
 
 type ApprovalItemsRow struct {
@@ -162,8 +165,12 @@ type ApprovalItemsRow struct {
 	Availability       string
 	UnavailableDisplay pgtype.Text
 	Visibility         string
+	PhotoID            uuid.NullUUID
+	PhotoSha256        []byte
 }
 
+// With the approved photo of each dish, which the approval shows when a waiting
+// one is not in its request.
 func (q *Queries) ApprovalItems(ctx context.Context, restaurantID uuid.UUID) ([]ApprovalItemsRow, error) {
 	rows, err := q.db.Query(ctx, approvalItems, restaurantID)
 	if err != nil {
@@ -180,6 +187,8 @@ func (q *Queries) ApprovalItems(ctx context.Context, restaurantID uuid.UUID) ([]
 			&i.Availability,
 			&i.UnavailableDisplay,
 			&i.Visibility,
+			&i.PhotoID,
+			&i.PhotoSha256,
 		); err != nil {
 			return nil, err
 		}
@@ -231,6 +240,34 @@ func (q *Queries) ApprovalPrices(ctx context.Context, restaurantID uuid.UUID) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const approveWaitingPhoto = `-- name: ApproveWaitingPhoto :execrows
+UPDATE photo_versions SET state = 'approved', confirmed_by = $1, confirmed_at = $2, confirmed_via = $3
+WHERE restaurant_id = $4 AND id = $5 AND state = 'waiting'
+`
+
+type ApproveWaitingPhotoParams struct {
+	ConfirmedBy  uuid.NullUUID
+	Now          pgtype.Timestamptz
+	ConfirmedVia pgtype.Text
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+// The confirmation of a waiting version that the onboarding approval approves.
+func (q *Queries) ApproveWaitingPhoto(ctx context.Context, arg ApproveWaitingPhotoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, approveWaitingPhoto,
+		arg.ConfirmedBy,
+		arg.Now,
+		arg.ConfirmedVia,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const approvedRevisionsOf = `-- name: ApprovedRevisionsOf :many
@@ -398,6 +435,50 @@ func (q *Queries) CloseOnboardingReview(ctx context.Context, arg CloseOnboarding
 		&i.Kind,
 	)
 	return i, err
+}
+
+const currentPhotosOfItems = `-- name: CurrentPhotosOfItems :many
+SELECT id, item_id, state, source FROM photo_versions
+WHERE restaurant_id = $1 AND item_id = ANY ($2::uuid[])
+  AND state IN ('waiting', 'changes_requested', 'approved')
+`
+
+type CurrentPhotosOfItemsParams struct {
+	RestaurantID uuid.UUID
+	ItemIds      []uuid.UUID
+}
+
+type CurrentPhotosOfItemsRow struct {
+	ID     uuid.UUID
+	ItemID uuid.UUID
+	State  string
+	Source string
+}
+
+// The open and the approved version of each item's photo.
+func (q *Queries) CurrentPhotosOfItems(ctx context.Context, arg CurrentPhotosOfItemsParams) ([]CurrentPhotosOfItemsRow, error) {
+	rows, err := q.db.Query(ctx, currentPhotosOfItems, arg.RestaurantID, arg.ItemIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CurrentPhotosOfItemsRow
+	for rows.Next() {
+		var i CurrentPhotosOfItemsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemID,
+			&i.State,
+			&i.Source,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const decidePendingTargets = `-- name: DecidePendingTargets :many
@@ -738,6 +819,112 @@ func (q *Queries) InsertOnboardingReview(ctx context.Context, arg InsertOnboardi
 	return err
 }
 
+const insertPhotoApproval = `-- name: InsertPhotoApproval :exec
+INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity, approved_at,
+  channel, recorded_at, review_target_id, change_request_id)
+VALUES ($1, $2, 'photo_version', $3, $4, $5, $6, $7,
+  $8, $7, $9, $10)
+`
+
+type InsertPhotoApprovalParams struct {
+	ID                  uuid.UUID
+	RestaurantID        uuid.UUID
+	TargetID            uuid.UUID
+	TargetContentSha256 []byte
+	ApproverUserID      uuid.UUID
+	ApproverCapacity    string
+	Now                 pgtype.Timestamptz
+	Channel             string
+	ReviewTargetID      uuid.NullUUID
+	ChangeRequestID     uuid.NullUUID
+}
+
+func (q *Queries) InsertPhotoApproval(ctx context.Context, arg InsertPhotoApprovalParams) error {
+	_, err := q.db.Exec(ctx, insertPhotoApproval,
+		arg.ID,
+		arg.RestaurantID,
+		arg.TargetID,
+		arg.TargetContentSha256,
+		arg.ApproverUserID,
+		arg.ApproverCapacity,
+		arg.Now,
+		arg.Channel,
+		arg.ReviewTargetID,
+		arg.ChangeRequestID,
+	)
+	return err
+}
+
+const insertPhotoTarget = `-- name: InsertPhotoTarget :exec
+INSERT INTO review_targets (id, restaurant_id, review_request_id, target_type, target_id, target_content_sha256)
+VALUES ($1, $2, $3, 'photo_version', $4, $5)
+`
+
+type InsertPhotoTargetParams struct {
+	ID                  uuid.UUID
+	RestaurantID        uuid.UUID
+	ReviewRequestID     uuid.UUID
+	TargetID            uuid.UUID
+	TargetContentSha256 []byte
+}
+
+func (q *Queries) InsertPhotoTarget(ctx context.Context, arg InsertPhotoTargetParams) error {
+	_, err := q.db.Exec(ctx, insertPhotoTarget,
+		arg.ID,
+		arg.RestaurantID,
+		arg.ReviewRequestID,
+		arg.TargetID,
+		arg.TargetContentSha256,
+	)
+	return err
+}
+
+const insertPhotoVersion = `-- name: InsertPhotoVersion :exec
+INSERT INTO photo_versions (id, restaurant_id, item_id, version_no, source, source_asset_id, edited_asset_id, content_sha256,
+  integrity_checklist, state, confirmed_by, confirmed_at, confirmed_via, created_by, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+  $9, $10, $11, $12, $13, $14, $15)
+`
+
+type InsertPhotoVersionParams struct {
+	ID                 uuid.UUID
+	RestaurantID       uuid.UUID
+	ItemID             uuid.UUID
+	VersionNo          int32
+	Source             string
+	SourceAssetID      uuid.UUID
+	EditedAssetID      uuid.NullUUID
+	ContentSha256      []byte
+	IntegrityChecklist []byte
+	State              string
+	ConfirmedBy        uuid.NullUUID
+	ConfirmedAt        pgtype.Timestamptz
+	ConfirmedVia       pgtype.Text
+	CreatedBy          uuid.UUID
+	Now                pgtype.Timestamptz
+}
+
+func (q *Queries) InsertPhotoVersion(ctx context.Context, arg InsertPhotoVersionParams) error {
+	_, err := q.db.Exec(ctx, insertPhotoVersion,
+		arg.ID,
+		arg.RestaurantID,
+		arg.ItemID,
+		arg.VersionNo,
+		arg.Source,
+		arg.SourceAssetID,
+		arg.EditedAssetID,
+		arg.ContentSha256,
+		arg.IntegrityChecklist,
+		arg.State,
+		arg.ConfirmedBy,
+		arg.ConfirmedAt,
+		arg.ConfirmedVia,
+		arg.CreatedBy,
+		arg.Now,
+	)
+	return err
+}
+
 const insertReview = `-- name: InsertReview :exec
 
 INSERT INTO review_requests (id, restaurant_id, title, created_by, assigned_to, target_count, pending_count, locale)
@@ -904,6 +1091,42 @@ func (q *Queries) ItemsOfTargets(ctx context.Context, arg ItemsOfTargetsParams) 
 			return nil, err
 		}
 		items = append(items, item_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lastPhotoNumbers = `-- name: LastPhotoNumbers :many
+SELECT item_id, max(version_no)::int AS last_no FROM photo_versions
+WHERE restaurant_id = $1 AND item_id = ANY ($2::uuid[])
+GROUP BY item_id
+`
+
+type LastPhotoNumbersParams struct {
+	RestaurantID uuid.UUID
+	ItemIds      []uuid.UUID
+}
+
+type LastPhotoNumbersRow struct {
+	ItemID uuid.UUID
+	LastNo int32
+}
+
+func (q *Queries) LastPhotoNumbers(ctx context.Context, arg LastPhotoNumbersParams) ([]LastPhotoNumbersRow, error) {
+	rows, err := q.db.Query(ctx, lastPhotoNumbers, arg.RestaurantID, arg.ItemIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LastPhotoNumbersRow
+	for rows.Next() {
+		var i LastPhotoNumbersRow
+		if err := rows.Scan(&i.ItemID, &i.LastNo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -1483,6 +1706,41 @@ func (q *Queries) LockOpenRequestsOf(ctx context.Context, arg LockOpenRequestsOf
 	return items, nil
 }
 
+const lockPhotoItems = `-- name: LockPhotoItems :many
+
+SELECT id FROM menu_items
+WHERE restaurant_id = $1 AND id = ANY ($2::uuid[]) AND archived_at IS NULL
+ORDER BY id
+FOR UPDATE
+`
+
+type LockPhotoItemsParams struct {
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+// Photos of dishes (Photos plan). The item's row lock guards its versions.
+// The unarchived items of a save of photos, locked in ascending ID order.
+func (q *Queries) LockPhotoItems(ctx context.Context, arg LockPhotoItemsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockPhotoItems, arg.RestaurantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockRequestsOfDecision = `-- name: LockRequestsOfDecision :many
 SELECT r.id
 FROM review_requests r
@@ -1525,29 +1783,30 @@ func (q *Queries) LockRequestsOfDecision(ctx context.Context, arg LockRequestsOf
 	return items, nil
 }
 
-const lockRequestsOfItem = `-- name: LockRequestsOfItem :many
+const lockRequestsOfItems = `-- name: LockRequestsOfItems :many
 SELECT r.id
 FROM review_requests r
 WHERE r.restaurant_id = $1 AND r.state = 'sent_to_owner'
   AND EXISTS (SELECT 1 FROM review_targets t
               LEFT JOIN menu_item_revisions v ON t.target_type = 'item_revision' AND v.restaurant_id = t.restaurant_id AND v.id = t.target_id
               LEFT JOIN translations tr ON t.target_type IN ('item_translation','text_translation') AND tr.restaurant_id = t.restaurant_id AND tr.id = t.target_id
+              LEFT JOIN photo_versions p ON t.target_type = 'photo_version' AND p.restaurant_id = t.restaurant_id AND p.id = t.target_id
               WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id AND t.decision = 'pending'
-                AND (v.item_id = $2::uuid OR tr.item_id = $2::uuid))
+                AND (v.item_id = ANY ($2::uuid[]) OR tr.item_id = ANY ($2::uuid[]) OR p.item_id = ANY ($2::uuid[])))
 ORDER BY r.id
 FOR UPDATE OF r
 `
 
-type LockRequestsOfItemParams struct {
+type LockRequestsOfItemsParams struct {
 	RestaurantID uuid.UUID
-	ItemID       uuid.UUID
+	ItemIds      []uuid.UUID
 }
 
-// The sent review requests that hold a pending target on a revision or a
-// translation of the item, locked in ID order: the first locks of an archive
-// (lock order, T8 plan).
-func (q *Queries) LockRequestsOfItem(ctx context.Context, arg LockRequestsOfItemParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, lockRequestsOfItem, arg.RestaurantID, arg.ItemID)
+// The sent review requests that hold a pending target on a revision, a
+// translation or a photo of any of the items, locked in ID order: the first
+// locks of an archive or a save of photos (lock order, T8 plan).
+func (q *Queries) LockRequestsOfItems(ctx context.Context, arg LockRequestsOfItemsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockRequestsOfItems, arg.RestaurantID, arg.ItemIds)
 	if err != nil {
 		return nil, err
 	}
@@ -2013,6 +2272,29 @@ func (q *Queries) PointItemAt(ctx context.Context, arg PointItemAtParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const pointItemAtPhoto = `-- name: PointItemAtPhoto :exec
+UPDATE menu_items SET approved_photo_version_id = $1, updated_at = $2
+WHERE restaurant_id = $3 AND id = $4
+`
+
+type PointItemAtPhotoParams struct {
+	VersionID    uuid.NullUUID
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+// version_id null: the dish has no approved photo.
+func (q *Queries) PointItemAtPhoto(ctx context.Context, arg PointItemAtPhotoParams) error {
+	_, err := q.db.Exec(ctx, pointItemAtPhoto,
+		arg.VersionID,
+		arg.Now,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
 const priceEntriesOf = `-- name: PriceEntriesOf :many
 SELECT id, item_id, label_code, label_custom, amount_paise
 FROM menu_item_price_entries
@@ -2474,6 +2756,26 @@ func (q *Queries) SaveDraft(ctx context.Context, arg SaveDraftParams) (int64, er
 	return result.RowsAffected(), nil
 }
 
+const sendBackPhoto = `-- name: SendBackPhoto :one
+UPDATE photo_versions SET state = 'changes_requested', review_comment = $1
+WHERE restaurant_id = $2 AND id = $3 AND state = 'waiting'
+RETURNING created_by
+`
+
+type SendBackPhotoParams struct {
+	Comment      pgtype.Text
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+// Returns who uploaded the version, to tell them.
+func (q *Queries) SendBackPhoto(ctx context.Context, arg SendBackPhotoParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, sendBackPhoto, arg.Comment, arg.RestaurantID, arg.ID)
+	var created_by uuid.UUID
+	err := row.Scan(&created_by)
+	return created_by, err
+}
+
 const sendReviewRow = `-- name: SendReviewRow :one
 UPDATE review_requests SET state = 'sent_to_owner', sent_at = $1, version = version + 1
 WHERE restaurant_id = $2 AND id = $3
@@ -2510,6 +2812,43 @@ func (q *Queries) SendReviewRow(ctx context.Context, arg SendReviewRowParams) (R
 		&i.Kind,
 	)
 	return i, err
+}
+
+const setAsidePhotoTargets = `-- name: SetAsidePhotoTargets :many
+UPDATE review_targets t
+SET decision = 'replaced', decided_at = $1
+FROM review_requests q
+WHERE t.restaurant_id = $2 AND t.decision = 'pending' AND t.target_type = 'photo_version' AND t.target_id = ANY ($3::uuid[])
+  AND q.restaurant_id = t.restaurant_id AND q.id = t.review_request_id AND q.state = 'sent_to_owner'
+RETURNING t.review_request_id
+`
+
+type SetAsidePhotoTargetsParams struct {
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+// Sets aside the pending targets of sent requests on photos that a save
+// replaces or removes (decision replaced), and returns the request of each.
+func (q *Queries) SetAsidePhotoTargets(ctx context.Context, arg SetAsidePhotoTargetsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, setAsidePhotoTargets, arg.Now, arg.RestaurantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var review_request_id uuid.UUID
+		if err := rows.Scan(&review_request_id); err != nil {
+			return nil, err
+		}
+		items = append(items, review_request_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setAsideRevisionTargets = `-- name: SetAsideRevisionTargets :many
@@ -2558,7 +2897,9 @@ WHERE t.restaurant_id = $2 AND t.decision = 'pending'
   AND ((t.target_type = 'item_revision' AND t.target_id IN (
           SELECT v.id FROM menu_item_revisions v WHERE v.restaurant_id = $2 AND v.item_id = $3::uuid))
     OR (t.target_type IN ('item_translation','text_translation') AND t.target_id IN (
-          SELECT tr.id FROM translations tr WHERE tr.restaurant_id = $2 AND tr.item_id = $3::uuid)))
+          SELECT tr.id FROM translations tr WHERE tr.restaurant_id = $2 AND tr.item_id = $3::uuid))
+    OR (t.target_type = 'photo_version' AND t.target_id IN (
+          SELECT p.id FROM photo_versions p WHERE p.restaurant_id = $2 AND p.item_id = $3::uuid)))
 RETURNING t.review_request_id
 `
 
@@ -2568,8 +2909,8 @@ type SetAsideTargetsOfItemParams struct {
 	ItemID       uuid.UUID
 }
 
-// Sets aside the pending targets of sent requests on revisions and translations
-// of the item (decision item_archived) and returns the request of each.
+// Sets aside the pending targets of sent requests on revisions, translations and
+// photos of the item (decision item_archived) and returns the request of each.
 func (q *Queries) SetAsideTargetsOfItem(ctx context.Context, arg SetAsideTargetsOfItemParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, setAsideTargetsOfItem, arg.Now, arg.RestaurantID, arg.ItemID)
 	if err != nil {
@@ -2663,6 +3004,84 @@ func (q *Queries) SetDietaryConfirmation(ctx context.Context, arg SetDietaryConf
 	return err
 }
 
+const shownPhotoOfItem = `-- name: ShownPhotoOfItem :one
+SELECT id, item_id, state, review_comment, content_sha256 FROM photo_versions
+WHERE restaurant_id = $1 AND item_id = $2 AND state IN ('waiting', 'changes_requested', 'approved')
+ORDER BY (state = 'approved')
+LIMIT 1
+`
+
+type ShownPhotoOfItemParams struct {
+	RestaurantID uuid.UUID
+	ItemID       uuid.UUID
+}
+
+type ShownPhotoOfItemRow struct {
+	ID            uuid.UUID
+	ItemID        uuid.UUID
+	State         string
+	ReviewComment pgtype.Text
+	ContentSha256 []byte
+}
+
+// ShownPhotos for one dish. The caller guarantees that the dish is not
+// archived: this query does not check it.
+func (q *Queries) ShownPhotoOfItem(ctx context.Context, arg ShownPhotoOfItemParams) (ShownPhotoOfItemRow, error) {
+	row := q.db.QueryRow(ctx, shownPhotoOfItem, arg.RestaurantID, arg.ItemID)
+	var i ShownPhotoOfItemRow
+	err := row.Scan(
+		&i.ID,
+		&i.ItemID,
+		&i.State,
+		&i.ReviewComment,
+		&i.ContentSha256,
+	)
+	return i, err
+}
+
+const shownPhotos = `-- name: ShownPhotos :many
+SELECT DISTINCT ON (p.item_id) p.id, p.item_id, p.state, p.review_comment, p.content_sha256
+FROM photo_versions p
+JOIN menu_items i ON i.restaurant_id = p.restaurant_id AND i.id = p.item_id
+WHERE p.restaurant_id = $1 AND i.archived_at IS NULL AND p.state IN ('waiting', 'changes_requested', 'approved')
+ORDER BY p.item_id, (p.state = 'approved')
+`
+
+type ShownPhotosRow struct {
+	ID            uuid.UUID
+	ItemID        uuid.UUID
+	State         string
+	ReviewComment pgtype.Text
+	ContentSha256 []byte
+}
+
+// The photo each unarchived dish shows: its open version, else its approved one.
+func (q *Queries) ShownPhotos(ctx context.Context, restaurantID uuid.UUID) ([]ShownPhotosRow, error) {
+	rows, err := q.db.Query(ctx, shownPhotos, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ShownPhotosRow
+	for rows.Next() {
+		var i ShownPhotosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemID,
+			&i.State,
+			&i.ReviewComment,
+			&i.ContentSha256,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const supersedeApproved = `-- name: SupersedeApproved :many
 UPDATE menu_item_revisions SET state = 'superseded'
 WHERE restaurant_id = $1 AND item_id = $2 AND state = 'approved'
@@ -2694,6 +3113,52 @@ func (q *Queries) SupersedeApproved(ctx context.Context, arg SupersedeApprovedPa
 		return nil, err
 	}
 	return items, nil
+}
+
+const supersedeOpenPhotos = `-- name: SupersedeOpenPhotos :many
+UPDATE photo_versions SET state = 'superseded'
+WHERE restaurant_id = $1 AND state IN ('waiting', 'changes_requested')
+RETURNING id, item_id
+`
+
+type SupersedeOpenPhotosRow struct {
+	ID     uuid.UUID
+	ItemID uuid.UUID
+}
+
+// Every version of the restaurant that still waits or was sent back.
+func (q *Queries) SupersedeOpenPhotos(ctx context.Context, restaurantID uuid.UUID) ([]SupersedeOpenPhotosRow, error) {
+	rows, err := q.db.Query(ctx, supersedeOpenPhotos, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SupersedeOpenPhotosRow
+	for rows.Next() {
+		var i SupersedeOpenPhotosRow
+		if err := rows.Scan(&i.ID, &i.ItemID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const supersedePhotos = `-- name: SupersedePhotos :exec
+UPDATE photo_versions SET state = 'superseded' WHERE restaurant_id = $1 AND id = ANY ($2::uuid[])
+`
+
+type SupersedePhotosParams struct {
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+func (q *Queries) SupersedePhotos(ctx context.Context, arg SupersedePhotosParams) error {
+	_, err := q.db.Exec(ctx, supersedePhotos, arg.RestaurantID, arg.Ids)
+	return err
 }
 
 const translationRequestsOf = `-- name: TranslationRequestsOf :many

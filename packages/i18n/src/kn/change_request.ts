@@ -17,8 +17,11 @@ export const change_request: Record<keyof typeof english, string> = {
   "change_request.via.in_person": "ನೇರವಾಗಿ",
   "change_request.when": "ಕೇಳಿದ ಸಮಯ (ಭಾರತೀಯ ಸಮಯ)",
   "change_request.note": "ಕರೆಯ ಟಿಪ್ಪಣಿ",
+  "change_request.screenshot": "ಸ್ಕ್ರೀನ್‌ಶಾಟ್",
+  "change_request.proof_hint": "ಕರೆಯ ಟಿಪ್ಪಣಿ ಬರೆಯಿರಿ, ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಸೇರಿಸಿ, ಅಥವಾ ಎರಡೂ.",
   "change_request.record": "ವಿನಂತಿ ದಾಖಲಿಸಿ",
   "change_request.load_failed": "ವಿನಂತಿಗಳು ಲೋಡ್ ಆಗಲಿಲ್ಲ.",
-  "change_request.error.incomplete": "ಯಾರು, ಯಾವಾಗ ಮತ್ತು ಕರೆಯ ಟಿಪ್ಪಣಿ ತುಂಬಿ.",
+  "change_request.error.incomplete":
+    "ಯಾರು, ಯಾವಾಗ ಕೇಳಿದರು ಎಂದು ತುಂಬಿ, ಕರೆಯ ಟಿಪ್ಪಣಿ ಬರೆಯಿರಿ ಅಥವಾ ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಸೇರಿಸಿ.",
   "change_request.error.invalid": "ವಿವರಗಳನ್ನು ಪರಿಶೀಲಿಸಿ. ಸಮಯ ಭವಿಷ್ಯದಲ್ಲಿರಬಾರದು.",
 };

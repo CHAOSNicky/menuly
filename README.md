@@ -1,6 +1,6 @@
 # Menuly
 
-Branded, browse-only, multilingual digital menus for restaurants in Bengaluru, delivered as SaaS plus a managed photography and content service.
+Branded, mobile-friendly digital menus in English, Kannada, Hindi and Tamil for restaurants in Bengaluru, with ordering from the table, a kitchen view and bills. It is software plus an optional managed content service; a photography service comes in the next phase (D-182).
 
 **Status:** [`docs/STATUS.md`](docs/STATUS.md). The design documents in [`docs/`](docs/README.md) are the source of truth; the [decision register](docs/07-decision-register.md) is authoritative for decision status.
 

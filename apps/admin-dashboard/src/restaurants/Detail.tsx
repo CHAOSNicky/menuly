@@ -59,6 +59,12 @@ function OpenRestaurant({ rid }: { rid: string }) {
               <Link to={`/restaurants/${restaurant.id}/menu`}>{t("menu.link.edit")}</Link>
             </li>
           ) : null}
+          {caps.includes("restaurants.photos.upload") &&
+          caps.includes("restaurants.photos.rights_record") ? (
+            <li>
+              <Link to={`/restaurants/${restaurant.id}/photos`}>{t("photo.page.title")}</Link>
+            </li>
+          ) : null}
           {caps.includes("restaurants.draft.edit") ? (
             <li>
               <Link to={`/restaurants/${restaurant.id}/import`}>{t("menuImport.link")}</Link>
