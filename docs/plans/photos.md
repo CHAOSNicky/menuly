@@ -3,12 +3,12 @@
 ## Now
 
 - **Done:** the founder's five questions are answered and recorded (D-182 to D-184); the plan was approved on 2026-12-25, with the two texts of design notes 6 and 14; the build (Tasks 1 to 10) and its end checks are finished; the three reviews of the whole branch are done and their findings fixed (Evidence, "Review and close").
-- **In progress:** Review and close: waits for the founder's answers.
+- **In progress:** Review and close: the security scan, the full `make check` and all journeys are done; waits for the founder's answer on the pull request.
 - **Answered:** during onboarding, "Remove photo" by the team takes away only its own open photo when there is one (D-185); built.
 - **Answered:** one restaurant uploads at most 400 dish photos in 24 hours, the team's included (D-186); built.
-- **Questions for the founder,** one at a time: (1) the claude-security scan of the changes (doc 13 §2.2), whose time and cost the founder confirms first; (2) the pull request.
+- **Question for the founder:** open the pull request?
 - **Traps:** `.github/workflows/ci.yml` runs `go test` without `make`, so the build tag of Task 1 goes there too; the restaurant row is locked first (`teamchange.Gate`), then review requests, the menu, categories, items, translations; a team handler sets `Actor.Notify`, or the Owner gets no email; on the restaurant routes of the admin dashboard a Photographer gets 404, not 403 (the access model hides restaurants from that role, doc 04 §6.1, D-41a).
-- **Next action:** after the answer to question 1, run the scan ("Scan changes") and fix what it finds; then the journeys and one full `make check`, the close of the documents (doc 13 §4), and question 2.
+- **Next action:** when the founder asks for the pull request: close the documents (doc 13 §4: `docs/STATUS.md`, then delete this file), open it, and get CI green.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development. Every build task goes to an implementer subagent on Sonnet 5.6 at the effort of its **Model** line, never Haiku. Steps use checkbox (`- [ ]`) syntax.
 
@@ -384,8 +384,12 @@ Answered, no change:
 - The hostile test files (polyglot, bomb, too many pixels) run on the menu purpose. The check is the same code for every purpose; the PDF and HEIC refusals, which differ, are tested for dish photos.
 - The browser may keep the redirect for 10 minutes, also after signing out: design note 10.
 
-Checks of these fixes: `go test -race ./...` in `services/api` with database and object storage; `make go-lint`, `make sqlc-check`, `make secrets-scan`, `make infra-check`; `make migrate` and `make rlscheck` on a fresh database; `pnpm build`, `format:check`, `openapi:lint`, `knip`; the journeys `photos`, `onboarding-approval` and `languages-layout` (12 of 12, Chromium, desktop and 360 px): passed. Not run yet: the one full `make check` of this phase (after the founder's answers), the claude-security scan, CI, Firefox and WebKit, a real iPhone.
+Checks of these fixes: `go test -race ./...` in `services/api` with database and object storage; `make go-lint`, `make sqlc-check`, `make secrets-scan`, `make infra-check`; `make migrate` and `make rlscheck` on a fresh database; `pnpm build`, `format:check`, `openapi:lint`, `knip`; the journeys `photos`, `onboarding-approval` and `languages-layout` (12 of 12, Chromium, desktop and 360 px): passed.
 
 "Remove photo" by the team during onboarding (D-185): the new case of `TestRemoveAndReplaceWithTwoVersions` failed first (both versions superseded) and passes; an AI image is then refused, because the original is back. Without a photo of its own on the dish, the team's Remove still takes the approved photo, and the Owner is not told before onboarding ends. The photo, onboarding and catalog tests, `make go-lint`, `api-client:check`, `openapi:lint`, `typecheck` and `format:check`: passed.
 
-Upload limit (D-186): `TestPhotoUploadLimit`, `TestPhotoUploadLimitAtOnce` and a case of `uploads.test.ts` failed first and pass. With the lock taken out, four of eight requests at once passed where two may. Every upload asked for counts, a refused or unfinished one too. Passed: `go test -race` of `media`, `photos`, `httpserver`, `audit` and `authz`; `make go-lint`, `make sqlc-check`, `make secrets-scan`; `pnpm typecheck`, `lint`, `test`, `api-client:check`, `openapi:lint`, `format:check`, `knip`; migrations on a fresh database, 00027 and 00028 down and up again, `make rlscheck`. Not run since this change: the journeys and the full `make check`.
+Upload limit (D-186): `TestPhotoUploadLimit`, `TestPhotoUploadLimitAtOnce` and a case of `uploads.test.ts` failed first and pass. With the lock taken out, four of eight requests at once passed where two may. Every upload asked for counts, a refused or unfinished one too. Passed: `go test -race` of `media`, `photos`, `httpserver`, `audit` and `authz`; `make go-lint`, `make sqlc-check`, `make secrets-scan`; `pnpm typecheck`, `lint`, `test`, `api-client:check`, `openapi:lint`, `format:check`, `knip`; migrations on a fresh database, 00027 and 00028 down and up again, `make rlscheck`.
+
+Security scan (claude-security, "Scan changes", medium effort, the branch against `main`): no findings; all eight researchers returned, so there was nothing for the verification panel to judge. It reads the code and does not run it.
+
+End of the phase, on the scanned code: the full `make check` with database and object storage passed; all journeys passed (64 of 64, Chromium, desktop and 360 px). Not run: CI, Firefox and WebKit, a real iPhone.

@@ -20,7 +20,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Photos** (Session 1): Review and close is under way. The reviews are done and their findings are fixed; the security scan, the full check and the pull request come next.
+**Photos** (Session 1): Review and close is under way. The reviews, the security scan and the full check are done; the pull request comes next.
 
 **Next:** Tables and ordering (Session 2), which starts with the table PIN (D-170). Each task needs the founder's go-ahead.
 
