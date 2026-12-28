@@ -19,6 +19,7 @@ export const notices: Record<keyof typeof english, string> = {
   "notices.kind.translation": "மொழிபெயர்ப்பு மாற்றப்பட்டது",
   "notices.kind.languages": "மெனு மொழிகள் மாற்றப்பட்டன",
   "notices.kind.dietary": "உணவு விவரங்கள் உறுதி செய்யப்பட்டன",
+  "notices.kind.photo": "புகைப்படம் மாற்றப்பட்டது",
   "notices.value.available": "உள்ளது",
   "notices.value.unavailable": "கிடைக்கவில்லை",
   "notices.value.visible": "காட்டப்படுகிறது",

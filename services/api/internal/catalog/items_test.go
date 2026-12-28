@@ -650,7 +650,7 @@ type queryCounter struct {
 }
 
 func (q *queryCounter) TraceQueryStart(ctx context.Context, _ *pgx.Conn, d pgx.TraceQueryStartData) context.Context {
-	if strings.Contains(d.SQL, "FROM menu_") || strings.Contains(d.SQL, "FROM restaurants") {
+	if strings.Contains(d.SQL, "FROM menu_") || strings.Contains(d.SQL, "FROM restaurants") || strings.Contains(d.SQL, "FROM photo_versions") {
 		q.mu.Lock()
 		q.data = append(q.data, d.SQL)
 		q.mu.Unlock()
@@ -702,7 +702,7 @@ func TestMenuReadQueryCount(t *testing.T) {
 	}
 	defer pool.Close()
 	svc := &catalog.Service{Pool: pool}
-	m, err := svc.Menu(ctx, restA, catalog.Actor{UserID: owner.user}, true)
+	m, err := svc.Menu(ctx, restA, catalog.Actor{UserID: owner.user}, true, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -718,8 +718,8 @@ func TestMenuReadQueryCount(t *testing.T) {
 	if items != 300 {
 		t.Fatalf("%d items read, want 300", items)
 	}
-	if len(counter.data) != 7 {
-		t.Errorf("%d queries for a 300-item menu, want 7 (settings, onboarding state, categories, items, price entries, drafts, approved revisions):\n%s",
+	if len(counter.data) != 8 {
+		t.Errorf("%d queries for a 300-item menu, want 8 (settings, onboarding state, categories, items, price entries, drafts, approved revisions, photos):\n%s",
 			len(counter.data), strings.Join(counter.data, "\n"))
 	}
 }

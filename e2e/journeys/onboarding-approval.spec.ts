@@ -4,6 +4,7 @@ import { expectAccessible } from "../lib/a11y";
 import { inOnboarding, teamChangeEmailDue } from "../lib/db";
 import { ADMIN_ORIGIN, APP_ORIGIN, SEED_PASSWORD, USERS } from "../lib/env";
 import { clearMail, mailCount, subjectsFor, waitForMail } from "../lib/mail";
+import { drawnJpeg, jpegFile } from "../lib/pictures";
 import { expect, test } from "../lib/test";
 import { expectHome, listEveryone, loginInternal, sendMenu } from "../lib/ui";
 
@@ -27,6 +28,41 @@ async function teamDish(page: Page, name: string): Promise<void> {
   await expect(page.getByRole("heading", { name: en["item.title_edit"] })).toBeVisible();
 }
 
+const CHECKS = {
+  restaurant_original: [
+    "actual_dish",
+    "no_added_or_removed_ingredients",
+    "no_portion_change",
+    "no_material_change",
+  ],
+  ai_generated: ["matches_description", "no_absent_ingredients", "resembles_actual_dish"],
+} as const;
+
+// The team puts a photo on the open dish page: the file, where it is from and the checklist.
+async function pickPhoto(
+  page: Page,
+  label: string,
+  source: keyof typeof CHECKS,
+  heading: string,
+): Promise<void> {
+  await page
+    .getByLabel(label, { exact: true })
+    .setInputFiles(jpegFile(`${heading}.jpg`, await drawnJpeg(page, heading)));
+  await page.getByRole("radio", { name: en[`photo.source.${source}`] }).check();
+  for (const point of CHECKS[source]) {
+    await page.getByRole("checkbox", { name: en[`photo.check.${point}`] }).check();
+  }
+  await expect(page.getByText(en["upload.ready"])).toBeVisible();
+}
+
+// Saves the dish page, whose photo is shown again once the dish is read back.
+async function saveDish(page: Page, dish: string): Promise<void> {
+  await page.getByRole("button", { name: en["item.save"], exact: true }).click();
+  await expect(page.getByLabel(en["photo.change"], { exact: true })).toBeEnabled();
+  await expect(page.getByRole("img", { name: `Photo of ${dish}` })).toBeVisible();
+  await expect(page.getByRole("button", { name: en["photo.discard"] })).toHaveCount(0);
+}
+
 // The team prepares a new restaurant's menu, the Owner approves it once, and after that the team
 // changes it only on the restaurant's recorded request, which the Owner is told (D-143, D-144).
 test("onboarding-approval", async ({ page }) => {
@@ -34,6 +70,18 @@ test("onboarding-approval", async ({ page }) => {
   inOnboarding("e2e-cafe", []);
 
   await loginInternal(page, ADMIN);
+  // Two photos wait for the restaurant: one it sent, and an AI image.
+  await page.goto(`${ADMIN_ORIGIN}/restaurants`);
+  await teamDish(page, "Masala Dosa");
+  await pickPhoto(page, en["photo.add"], "restaurant_original", "Dosa");
+  await expectAccessible(page);
+  await saveDish(page, "Masala Dosa");
+  await page.goto(`${ADMIN_ORIGIN}/restaurants`);
+  await teamDish(page, "Filter Coffee");
+  await pickPhoto(page, en["photo.add"], "ai_generated", "Coffee");
+  await saveDish(page, "Filter Coffee");
+  await expect(page.getByText(en["photo.waiting"])).toBeVisible();
+  await expectAccessible(page);
   await page.goto(`${ADMIN_ORIGIN}/restaurants`);
   await sendMenu(page);
   await expectAccessible(page);
@@ -72,6 +120,15 @@ test("onboarding-approval", async ({ page }) => {
   await page
     .getByLabel(fill(en["menu_approval.comment"], { name: "Masala Dosa" }))
     .fill("Please say that it is served with chutney.");
+  // The photo of one dish goes back.
+  await page
+    .getByRole("button", {
+      name: fill(en["menu_approval.add_photo_comment"], { name: "Filter Coffee" }),
+    })
+    .click();
+  await page
+    .getByLabel(fill(en["menu_approval.photo_comment"], { name: "Filter Coffee" }))
+    .fill("Our cup is made of steel.");
   await expectAccessible(page);
   await clearMail();
   await page.getByRole("button", { name: en["menu_approval.changes"] }).click();
@@ -87,6 +144,11 @@ test("onboarding-approval", async ({ page }) => {
   // Until the restaurant approves, what the team saves is a draft.
   await expect(page.getByText(en["item.saved"])).toBeVisible();
   await page.goto(`${ADMIN_ORIGIN}/restaurants`);
+  await teamDish(page, "Filter Coffee");
+  await expect(page.getByText("Our cup is made of steel.")).toBeVisible();
+  await pickPhoto(page, en["photo.change"], "ai_generated", "Steel cup");
+  await saveDish(page, "Filter Coffee");
+  await page.goto(`${ADMIN_ORIGIN}/restaurants`);
   await sendMenu(page);
 
   // The Owner confirms the diet and allergen details and approves the whole menu.
@@ -95,6 +157,10 @@ test("onboarding-approval", async ({ page }) => {
   for (const name of ["Masala Dosa", "Filter Coffee"]) {
     await page.getByLabel(fill(en["menu_approval.tick"], { name })).check();
   }
+  for (const dish of ["Masala Dosa", "Filter Coffee"]) {
+    await expect(page.getByRole("img", { name: `Photo of ${dish}` })).toBeVisible();
+  }
+  await page.getByRole("checkbox", { name: en["menu_approval.photos_tick"] }).check();
   await expectAccessible(page);
   await page.getByRole("button", { name: en["menu_approval.approve"] }).click();
   await expect(page.getByText(en["menu_approval.approved"])).toBeVisible();
@@ -120,15 +186,39 @@ test("onboarding-approval", async ({ page }) => {
   await expect(page.getByText(en["prices.saved"])).toBeVisible();
   await expectAccessible(page);
 
-  // The Owner is told by email and in the dashboard.
+  // A later photo goes on a request of its own, whose proof is a screenshot.
+  await page.goto(`${ADMIN_ORIGIN}/restaurants`);
+  await teamDish(page, "Masala Dosa");
+  const record = page.getByRole("button", { name: en["change_request.record"] });
+  const another = page.getByRole("button", { name: en["change_request.new"] });
+  await expect(record.or(another)).toBeVisible();
+  if (await another.isVisible()) await another.click();
+  await page.getByLabel(en["change_request.asked_by"]).fill("Test Owner");
+  await page.getByLabel(en["change_request.when"]).fill(istNow());
+  await page
+    .getByLabel(en["change_request.screenshot"])
+    .setInputFiles(jpegFile("chat.jpg", await drawnJpeg(page, "Please use this photo")));
+  await expect(page.getByText(en["upload.ready"])).toBeVisible();
+  await record.click();
+  await expect(another).toBeVisible();
+  await pickPhoto(page, en["photo.change"], "restaurant_original", "New dosa");
+  await page.getByRole("checkbox", { name: en["photo.rights_one"] }).check();
+  await expectAccessible(page);
+  await saveDish(page, "Masala Dosa");
+
+  // The Owner is told of both by one email, and in the dashboard.
   teamChangeEmailDue();
   const told = await waitForMail(USERS.owner);
   expect(told.text).toContain("Filter Coffee: price changed");
+  expect(told.text).toContain("Masala Dosa: photo changed");
   expect(await mailCount()).toBe(1);
   await page.goto(`${APP_ORIGIN}/`);
   await expectHome(page, "restaurant");
   const notice = page.getByRole("listitem").filter({ hasText: en["notices.kind.price"] });
   await expect(notice).toContainText(fill(en["notices.from_to"], { from: "₹30", to: "₹35" }));
   await expect(notice).toContainText("Test Owner");
+  await expect(
+    page.getByRole("listitem").filter({ hasText: en["notices.kind.photo"] }),
+  ).toContainText("Test Owner");
   await expectAccessible(page);
 });

@@ -24,12 +24,18 @@ const ACTIONS = {
 
 export type Action = keyof typeof ACTIONS;
 
+// Adding, changing or removing a dish's photo needs all of them (D-182).
+const PHOTO = [
+  ["photos.supplied.upload", "photos.approve", "photos.rights.confirm"],
+  ["restaurants.photos.upload", "restaurants.photos.rights_record"],
+] as const;
+
 // Editing an item's content needs the draft right and, in the restaurant, approval;
 // creating one needs the item right too.
 export function useCan(
   api: MenuApiKind,
   rid: string,
-): (action: Action | "edit_content" | "create_item") => boolean {
+): (action: Action | "edit_content" | "create_item" | "photo") => boolean {
   const { state } = useAuth();
   if (state.status !== "signed_in") return () => false;
   const { session } = state;
@@ -43,6 +49,7 @@ export function useCan(
   const can = (action: Action) => held(ACTIONS[action][api === "admin" ? 1 : 0]);
   const editContent = () => can("draft") && (api === "admin" || can("approve"));
   return (action) => {
+    if (action === "photo") return PHOTO[api === "admin" ? 1 : 0].every(held);
     if (action === "edit_content") return editContent();
     if (action !== "create_item") return can(action);
     return editContent() && (api === "admin" || held("catalog.item.create"));

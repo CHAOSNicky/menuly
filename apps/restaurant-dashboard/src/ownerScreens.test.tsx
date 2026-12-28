@@ -160,6 +160,18 @@ describe("home and notices", () => {
     expect(screen.getByText("Asked by Test Owner on 23 Dec 2026, 10:00")).toBeDefined();
   });
 
+  it("a changed photo is named with its dish and request, without a picture", async () => {
+    mount(OWNER, `${home}/notices`, {
+      [`GET ${R}/notices`]: {
+        body: { notices: [{ ...notice, kind: "photo", detail: {} }], next_cursor: null },
+      },
+    });
+    expect(await screen.findByText("Photo changed")).toBeDefined();
+    expect(screen.getByText("Masala Dosa")).toBeDefined();
+    expect(screen.getByText("Asked by Test Owner on 23 Dec 2026, 10:00")).toBeDefined();
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+
   it.each([
     ["structure", "archived", "Removed from the menu"],
     ["structure", "item_order", "Dishes put in a new order"],

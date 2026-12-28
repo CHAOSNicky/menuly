@@ -660,11 +660,12 @@ var definitions = []Definition{
 }`,
 	},
 	{
-		// doc 09 §4.6: an approval of an item revision or a translation (D-11, D-12, D-101,
+		// doc 09 §4.6: an approval of an item revision, a photo or a translation (D-11, D-12, D-101,
 		// D-108 to D-110). The evidence note is never recorded here; the
 		// approvals row holds it. review_request_id and seconds_since_sent are
 		// null outside a review request; evidence_method and agreed_by_user_id
-		// are null without evidence; evidence_asset_id is null until T9.
+		// are null without evidence; evidence_asset_id is null, as a screenshot is
+		// reached through change_request_id.
 		Name: "approval.recorded", Class: ClassAudit, Version: 2,
 		Schema: `{
   "type": "object",
@@ -674,7 +675,7 @@ var definitions = []Definition{
                "change_request_id"],
   "properties": {
     "approval_id": {"type": "string", "format": "uuid"},
-    "target_type": {"enum": ["item_revision", "item_translation", "text_translation"]},
+    "target_type": {"enum": ["item_revision", "photo_version", "item_translation", "text_translation"]},
     "target_id": {"type": "string", "format": "uuid"},
     "target_content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "approver_user_id": {"type": "string", "format": "uuid"},
@@ -709,7 +710,7 @@ var definitions = []Definition{
 }`,
 	},
 	{
-		// doc 09 §4.6: changes were requested on an item revision or a translation. Outside a
+		// doc 09 §4.6: changes were requested on an item revision, a photo or a translation. Outside a
 		// review request review_request_id and seconds_since_sent are null. A
 		// decision on the restaurant's behalf (on_behalf) names how the
 		// restaurant asked (evidence_method) and who (agreed_by_user_id); the
@@ -721,7 +722,7 @@ var definitions = []Definition{
   "required": ["review_request_id", "target_type", "target_id", "seconds_since_sent", "on_behalf", "evidence_method", "agreed_by_user_id"],
   "properties": {
     "review_request_id": {"type": ["string", "null"], "format": "uuid"},
-    "target_type": {"enum": ["item_revision", "item_translation", "text_translation"]},
+    "target_type": {"enum": ["item_revision", "photo_version", "item_translation", "text_translation"]},
     "target_id": {"type": "string", "format": "uuid"},
     "seconds_since_sent": {"type": ["integer", "null"], "minimum": 0},
     "on_behalf": {"type": "boolean"},
@@ -733,46 +734,49 @@ var definitions = []Definition{
 	{
 		// doc 09 §4.6: the team sent the whole menu for the restaurant's approval
 		// (D-143); counts only.
-		Name: "onboarding.sent", Class: ClassAudit, Version: 1,
+		Name: "onboarding.sent", Class: ClassAudit, Version: 2,
 		Schema: `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["revision_count", "translation_count", "unchecked_translation_count"],
+  "required": ["revision_count", "translation_count", "unchecked_translation_count", "photo_count"],
   "properties": {
     "revision_count": {"type": "integer", "minimum": 0},
     "translation_count": {"type": "integer", "minimum": 0},
-    "unchecked_translation_count": {"type": "integer", "minimum": 0}
+    "unchecked_translation_count": {"type": "integer", "minimum": 0},
+    "photo_count": {"type": "integer", "minimum": 0}
   }
 }`,
 	},
 	{
 		// doc 09 §4.6: an Owner or a Manager approved the whole menu, which ends
 		// onboarding.
-		Name: "onboarding.approved", Class: ClassAudit, Version: 1,
+		Name: "onboarding.approved", Class: ClassAudit, Version: 2,
 		Schema: `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["revision_count", "translation_count", "dietary_confirmed_count", "seconds_since_sent"],
+  "required": ["revision_count", "translation_count", "dietary_confirmed_count", "seconds_since_sent", "photo_count"],
   "properties": {
     "revision_count": {"type": "integer", "minimum": 0},
     "translation_count": {"type": "integer", "minimum": 0},
     "dietary_confirmed_count": {"type": "integer", "minimum": 0},
-    "seconds_since_sent": {"type": "integer", "minimum": 0}
+    "seconds_since_sent": {"type": "integer", "minimum": 0},
+    "photo_count": {"type": "integer", "minimum": 0}
   }
 }`,
 	},
 	{
 		// doc 09 §4.6: an Owner or a Manager sent the menu back; never the
 		// comments.
-		Name: "onboarding.changes_requested", Class: ClassAudit, Version: 1,
+		Name: "onboarding.changes_requested", Class: ClassAudit, Version: 2,
 		Schema: `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["revision_count", "translation_count", "seconds_since_sent"],
+  "required": ["revision_count", "translation_count", "seconds_since_sent", "photo_count"],
   "properties": {
     "revision_count": {"type": "integer", "minimum": 0},
     "translation_count": {"type": "integer", "minimum": 0},
-    "seconds_since_sent": {"type": "integer", "minimum": 0}
+    "seconds_since_sent": {"type": "integer", "minimum": 0},
+    "photo_count": {"type": "integer", "minimum": 0}
   }
 }`,
 	},
@@ -1000,7 +1004,7 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["purpose", "declared_bytes"],
   "properties": {
-    "purpose": {"enum": ["menu_source"]},
+    "purpose": {"enum": ["menu_source", "dish_photo", "change_request_proof"]},
     "declared_bytes": {"type": "integer", "minimum": 1}
   }
 }`,
@@ -1036,6 +1040,63 @@ var definitions = []Definition{
     "detected_type": {"enum": ["", "image/jpeg", "image/png", "image/webp", "image/heic", "application/pdf"]},
     "bytes": {"type": "integer", "minimum": 0},
     "megapixels": {"type": "number", "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: the small pictures of a dish photo were made. The target
+		// is the upload.
+		Name: "media.renditions_generated", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["asset_id", "formats", "widths", "ms"],
+  "properties": {
+    "asset_id": {"type": "string", "format": "uuid"},
+    "formats": {"type": "array", "minItems": 1, "items": {"enum": ["webp", "jpeg"]}},
+    "widths": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}},
+    "ms": {"type": "integer", "minimum": 0}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: a new version of a dish's photo. The target is the version.
+		Name: "photo_version.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version_no", "source", "source_asset_id", "edited_asset_id"],
+  "properties": {
+    "version_no": {"type": "integer", "minimum": 1},
+    "source": {"enum": ["restaurant_original", "ai_generated"]},
+    "source_asset_id": {"type": "string", "format": "uuid"},
+    "edited_asset_id": {"type": ["string", "null"], "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: the integrity check of a version, point by point. The
+		// target is the version.
+		Name: "photo_version.integrity_checklist_completed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["checklist"],
+  "properties": {
+    "checklist": {"type": "object", "minProperties": 1, "additionalProperties": {"type": "boolean"}}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.9: a dish's photo was removed; its files are kept. The
+		// target is the version the dish showed.
+		Name: "photo_version.removed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["item_id"],
+  "properties": {
+    "item_id": {"type": "string", "format": "uuid"}
   }
 }`,
 	},

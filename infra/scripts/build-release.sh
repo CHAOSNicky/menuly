@@ -21,7 +21,9 @@ trap 'rm -rf "$stage"' EXIT
 mkdir -p "$out" "$stage/bin" "$stage/web" "$stage/static"
 
 echo "$sha" >"$stage/VERSION"
-(cd services/api && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath \
+# nodynamic: the WebP encoder does not look for the machine's libwebp, and the
+# binary stays statically linked.
+(cd services/api && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags nodynamic -trimpath \
   -ldflags "-s -w -X github.com/chaosnicky/menuly/services/api/internal/platform/buildinfo.Version=$sha" \
   -o "$stage/bin/menuly" ./cmd/menuly)
 # Read the module cache before the GOPATH override below, which would

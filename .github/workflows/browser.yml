@@ -3,6 +3,9 @@
 # viewport. `make e2e` builds the apps and the API, creates a throwaway
 # database on the PostgreSQL service, starts the API, the worker and Caddy (the
 # local HTTPS front, dev/Caddyfile), and uses the Mailpit service for email.
+# One job per browser, at the same time: the journeys share one database, so
+# within a job they run one after another. "Browser tests", the check that
+# branch protection requires, passes only when all three jobs passed.
 #
 # Security posture is that of ci.yml: read-only GITHUB_TOKEN, no secrets, no
 # AWS, every action pinned to a full commit SHA, checkout without credentials.
@@ -23,10 +26,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  browser:
-    name: Browser tests
+  journeys:
+    name: Journeys (${{ matrix.browser }})
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false # a failure in one browser does not hide the others
+      matrix:
+        browser: [chromium, firefox, webkit]
     services:
       postgres:
         image: postgres:17.12-alpine3.25@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
@@ -55,6 +62,7 @@ jobs:
       # The superuser of the throwaway server; global setup creates and drops its own database.
       DATABASE_URL: postgres://postgres@localhost:5432/postgres?sslmode=disable
       CI: "true"
+      E2E_BROWSERS: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -75,27 +83,42 @@ jobs:
         run: go install "github.com/caddyserver/caddy/v2/cmd/caddy@$(sed -n 's/^CADDY_VERSION=//p' infra/scripts/build-release.sh)"
       - name: Resolve the test hosts to this machine
         run: echo "127.0.0.1 app.menuly.localhost admin.menuly.localhost test-a.menuly.localhost e2e-bistro.menuly.localhost e2e-bistro-old.menuly.localhost e2e-bistro-two.menuly.localhost" | sudo tee -a /etc/hosts
-      - name: Cache the Playwright browsers
+      - name: Cache the Playwright browser
         id: browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package.json') }}
-      - name: Install the Playwright browsers
+          key: playwright-${{ runner.os }}-${{ matrix.browser }}-${{ hashFiles('e2e/package.json') }}
+      - name: Install the Playwright browser
         if: steps.browsers.outputs.cache-hit != 'true'
-        run: pnpm --filter @menuly/e2e exec playwright install --with-deps chromium firefox webkit
-      - name: Install the browsers' system libraries
+        run: pnpm --filter @menuly/e2e exec playwright install --with-deps "$E2E_BROWSERS"
+      - name: Install the browser's system libraries
         if: steps.browsers.outputs.cache-hit == 'true'
-        run: pnpm --filter @menuly/e2e exec playwright install-deps chromium firefox webkit
-      - name: Journeys (Chromium, Firefox, WebKit; desktop and mobile)
+        run: pnpm --filter @menuly/e2e exec playwright install-deps "$E2E_BROWSERS"
+      - name: Journeys (desktop and mobile)
         run: PATH="$(go env GOPATH)/bin:$PATH" make e2e
       # The report and the service logs only; never e2e/.run/caddy-data (the local CA key).
       - name: Upload the report and logs
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: browser-report
+          name: browser-report-${{ matrix.browser }}
           path: |
             e2e/playwright-report/
             e2e/.run/*.log
           retention-days: 7
+
+  browser:
+    name: Browser tests
+    needs: journeys
+    # Always: a skipped required check would count as passed.
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every browser passed
+        env:
+          RESULT: ${{ needs.journeys.result }}
+        run: |
+          echo "journeys: $RESULT"
+          test "$RESULT" = success

@@ -34,9 +34,11 @@ func requestBody(over map[string]any) map[string]any {
 }
 
 type requestJSON struct {
-	ID       uuid.UUID `json:"id"`
-	AskedBy  string    `json:"asked_by"`
-	AskedVia string    `json:"asked_via"`
+	ID            uuid.UUID `json:"id"`
+	AskedBy       string    `json:"asked_by"`
+	AskedVia      string    `json:"asked_via"`
+	Note          string    `json:"note"`
+	HasScreenshot bool      `json:"has_screenshot"`
 }
 
 func TestChangeRequestRecordedAndListed(t *testing.T) {
@@ -112,6 +114,17 @@ func TestRequestEventHasNoPersonalData(t *testing.T) {
 	}
 	if payload != `{"asked_via": "whatsapp", "has_screenshot": false}` {
 		t.Errorf("payload = %s", payload)
+	}
+	// With a screenshot the event says only that there is one: no upload ID,
+	// no link.
+	shot := e.upload(restA, "change_request_proof", "valid")
+	id := e.record(admin, requestBody(map[string]any{"screenshot_asset_id": shot})).ID
+	if err := e.d.Admin.QueryRow(t.Context(), `SELECT payload::text FROM audit_logs
+WHERE event_name = 'change_request.recorded' AND target_id = $1`, id).Scan(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload != `{"asked_via": "whatsapp", "has_screenshot": true}` {
+		t.Errorf("payload with a screenshot = %s", payload)
 	}
 }
 

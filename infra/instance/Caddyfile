@@ -23,6 +23,7 @@
 				request>headers>X-Menuly-Csrf delete
 				request>headers>Referer delete
 				request>uri regexp \?.* ""
+				resp_headers>Location regexp \?.* ""
 			}
 		}
 	}
@@ -30,7 +31,8 @@
 
 # Access log format (T4 security review): JSON without client IPs, ports,
 # X-Forwarded-For, the CSRF header or Referer, and with the path only (no
-# query string, so a token in a URL can never reach the log).
+# query string, so a token in a URL can never reach the log), also of the
+# address a redirect names (a signed link to a photo or a screenshot).
 (access_format) {
 	format filter {
 		wrap json
@@ -42,6 +44,7 @@
 			request>headers>X-Menuly-Csrf delete
 			request>headers>Referer delete
 			request>uri regexp \?.* ""
+			resp_headers>Location regexp \?.* ""
 		}
 	}
 }

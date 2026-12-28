@@ -14,7 +14,7 @@
 | **Translations: English and the picked languages of Kannada, Hindi and Tamil, with AI drafts that a person checks; English fallback** (D-53, D-120, D-137, D-18) | |
 | Fast updates of price and availability by Owner, Manager and Staff (D-41) | Customer-side analytics beyond QR opens and visits |
 | Governed content and branding with one Save that goes live at once, the onboarding approval, and changes by the team on request (D-116, D-143, D-144); dietary and allergen details confirmed by an Owner or Manager (D-117); role switches and the Owner's report of changes (D-115, D-118) | Restaurant analytics dashboard |
-| **Photography: restaurant-supplied and team-captured photos, AI-generated images for items without an original photo (D-99), editing, previews** | Payment gateway and recurring billing (D-39) |
+| **Photos: restaurant-supplied photos, AI-generated images for items without an original photo (D-99), editing, previews in the dashboards (D-182 to D-184)** | Payment gateway and recurring billing (D-39) |
 | **First publication by an Owner's or Manager's Publish or approval**; immutable snapshots; rollback | Templates 3–5, search, filters, other featured sections |
 | **Two** public templates with a manual language selector, on `{slug}.menuly.co.in` (D-37); offers section (D-20) | Printable QR poster |
 | **Coupons, saved spend and offers on WhatsApp** (D-177 to D-179) | |
@@ -34,10 +34,10 @@
 | Which menu types benefit most? | Per-restaurant scorecards |
 | Do customers browse item details? Which languages are used? | Interviews only (D-23) |
 | Is one primary image per dish enough? | Owner interviews; support feedback |
-| How much team time does onboarding take? | Team time log (ON-4 covers menu entry; photography and translation separately, D-73) |
+| How much team time does onboarding take? | Team time log (ON-4 covers menu entry; photos and translation separately, D-73) |
 | How many editing revisions are typical? | Photo version counts |
 | Do restaurants keep prices and availability current themselves? | Fast-update events by actor |
-| Which photography package works? | Time logs and owner interviews |
+| Would restaurants pay for a photography package (next phase, D-182)? | Owner interviews |
 | Do diners order by phone, and does it help the staff? | Orders by phone against orders taken by hand; staff and owner interviews |
 | Does the Pay with UPI button work on real phones? | The UPI test page, then staff feedback |
 
@@ -45,7 +45,7 @@
 
 - **Must-pass launch criteria (M):** hard gates. Each must be met **before the first pilot restaurant's QR is placed in public**, and must keep holding during the pilot. A breach of an M criterion during the pilot triggers the stop rules in §6.
 - **Improvement metrics (I):** measured during the pilot to learn and to decide what to build next. Missing an I target does not stop the pilot; it produces a finding with a cause.
-- **Onboarding vs recurring effort:** initial onboarding effort (ON-4, ON-5, and onboarding-phase photography time PH-5, PH-9) is always reported separately from recurring operational effort after go-live (OP-2, OP-3).
+- **Onboarding vs recurring effort:** initial onboarding effort (ON-4, ON-5, and onboarding-phase photo editing time PH-5) is always reported separately from recurring operational effort after go-live (OP-2, OP-3).
 - **Small-sample rule:** with 5–10 restaurants (D-29), report per-restaurant values and medians, not percentages with false precision. Use counts like "4 of 5 owners". One outlier restaurant should not drive a decision; investigate it instead.
 
 ## 3. Measurement setup (no new product features)
@@ -67,7 +67,7 @@ Full event names, fields, sources and retention are specified in [`09-pilot-obse
 | Support log (spreadsheet: channel, restaurant, category, time to resolve) | Process | support load |
 | Observed usability sessions (script in §7) and short interviews with the Owner or Manager | Process | review/approval and update experience |
 
-Team time log activity categories: `account_setup`, `data_collection`, `data_entry`, `content_writing`, `photo_shoot`, `photo_editing`, `photo_travel`, `translation`, `review_chasing`, `external_approval_recording`, `publishing`, `qr_print_install`, `support`, `bug_workaround`, `other`. Each entry is also tagged `phase = onboarding` (before first publication) or `phase = recurring` (after), so the two kinds of effort are reported separately.
+Team time log activity categories: `account_setup`, `data_collection`, `data_entry`, `content_writing`, `photo_editing`, `translation`, `review_chasing`, `external_approval_recording`, `publishing`, `qr_print_install`, `support`, `bug_workaround`, `other`. Each entry is also tagged `phase = onboarding` (before first publication) or `phase = recurring` (after), so the two kinds of effort are reported separately.
 
 ## 4. Criteria by area
 
@@ -78,7 +78,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | ON-1 | M | **[C]** Account setup completes end to end (create restaurant, invite owner, owner signs in with a code) without engineer help or direct DB edits | 100% of pilot restaurants | Audit log + team time log `account_setup`; any engineer involvement logged as an issue | Proves the foundation works without hand-holding; any DB edit is an unsupported workflow |
 | ON-2 | M | **[C]** Login codes delivered on WhatsApp and by email; team invitation and password-reset emails delivered | 100% delivered within 5 min in launch testing (WhatsApp on Android and iPhone; Gmail, Outlook, one Indian ISP mailbox) | Scripted test before launch; delivery status during the pilot | Nobody can work if the code never arrives |
 | ON-3 | I | Elapsed time from `restaurant.created` to first publication | Median ≤ 5 working days; no restaurant > 10 working days | Audit log timestamps | Shows how fast restaurants see value; the 30-day trial starts at first publication (D-05) |
-| ON-4 | I | Team active time to first publication | Median ≤ 4 h for a menu of ≤ 60 items; report minutes per item for larger menus | Team time log until first publication. **D-73 (confirmed):** the four-hour target covers menu entry only; photography (`photo_shoot`, `photo_editing`, `photo_travel`, reported under PH-5/PH-9) and translation (`translation`) are excluded and reported separately; total onboarding effort is also reported | Main input for the setup fee and team capacity planning |
+| ON-4 | I | Team active time to first publication | Median ≤ 4 h for a menu of ≤ 60 items; report minutes per item for larger menus | Team time log until first publication. **D-73 (confirmed):** the four-hour target covers menu entry only; photo work (`photo_editing`, reported under PH-5) and translation (`translation`) are excluded and reported separately; total onboarding effort is also reported | Main input for the setup fee and team capacity planning |
 | ON-5 | I | Owner active time to first publication | Median ≤ 60 min | Owner self-report at exit interview + observed sessions | High owner effort predicts drop-out during onboarding |
 | ON-6 | I | Waiting time attributable to the restaurant (missing info, slow replies) | Recorded for every restaurant; no target | Team notes per blocker with dates | Separates product delays from restaurant delays when reading ON-3 |
 
@@ -179,20 +179,20 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | OP-4 | I | Engineer interventions (anything needing code, scripts or DB access) | ≤ 1 per restaurant over the pilot; each produces an issue | Issue tracker label `engineer-intervention` | Each one is a missing admin capability or a bug |
 | OP-5 | I | Share of team time by activity category | Report only | Team time log | Shows which step to automate first (extraction, review chasing, data collection) |
 
-### 4.7a Photography (D-65; photography in the pilot, D-66, D-99)
+### 4.7a Photos (D-65; photos in the pilot, D-66, D-99; none taken by Menuly, D-182)
 
 | ID | Type | Metric | Target | How to measure | Why it matters |
 |---|---|---|---|---|---|
-| PH-1 | M | Originals and edited masters retained for every published photo | 100%: each published photo version has a valid source asset (original or AI-generated file) and, for an edited original, its edited asset in private storage with matching checksum | Reconciliation check `photo_assets_retained` | Confirmed requirement (D-66); restaurant ownership after payment |
+| PH-1 | M | Originals and edited masters retained for every published photo | 100%: each published photo version has a valid source asset (original or AI-generated file) and, for an edited original, its edited asset in private storage with matching checksum | Reconciliation check `photo_assets_retained` | Confirmed requirement (D-66) |
 | PH-2 | M | Only approved, published photo versions are publicly reachable | 0 public URLs for originals, masters, or unpublished renditions | Test suite + reconciliation `published_images_match_baselines` | Approved-but-unpublished content never public (D-62) |
 | PH-3 | M | Image-integrity checklist completed for every published photo | 100% | `photo_versions.integrity_checklist` | Original photos show the actual dish; AI-generated images match the dish description (D-66, D-99) |
 | PH-4 | M | Upload validation | Oversize, wrong type, polyglot, decompression-bomb and HEIC test files all handled correctly | Upload test corpus before launch | Security requirement |
 | PH-5 | I | Team editing time per photo | Median ≤ 20 min | Time log `photo_editing` ÷ photos edited | Input to photography package pricing |
-| PH-6 | I | Revision rounds per approved photo | Median ≤ 1 change request | Photo versions per task | Shows editing quality and owner expectations |
-| PH-7 | I | **[C]** Source received → photo approved or live | Median ≤ 5 working days | Photo task timestamps | Photography is likely the longest onboarding step |
+| PH-6 | I | Revision rounds per approved photo | Median ≤ 1 change request | Photo versions per dish | Shows editing quality and owner expectations |
+| PH-7 | I | **[C]** Source received → photo approved or live | Median ≤ 5 working days | Upload and approval times of photo versions | Collecting the photos is likely the longest onboarding step |
 | PH-8 | I | Items live with an original photo, an AI-generated image or the placeholder at first publication | Report per restaurant; no target | Baseline contents and `photo_versions.source` | Tells us how many items still lack an original photo (D-52, D-99) |
-| PH-9 | I | On-site shoot time per item photographed | Report only | Time log `photo_shoot` ÷ items | Input to on-site pricing and travel decisions |
-| PH-10 | I | Owner rating of photos | Median ≥ 4 on a 1–5 scale | Exit interview | Value of the photography service |
+| PH-9 | I | On-site shoot time per item photographed (next phase, D-182) | Report only | Not measured in this phase | Input to on-site pricing and travel decisions |
+| PH-10 | I | Owner rating of photos | Median ≥ 4 on a 1–5 scale | Exit interview | Whether the photos help the restaurant |
 
 ### 4.8 Critical bugs, failure scenarios and support
 
@@ -276,6 +276,6 @@ Exit interview (5 minutes): ease rating (1–5) for updating prices, editing con
 
 ## 8. Decisions and prerequisites
 
-The targets, the final review timing (every restaurant live at least 4 weeks), the must-pass and improvement split, photography in the pilot, support hours and roles, the issue tracker (GitHub Issues) and the time log (Google Sheets, Pilot Operations Owner) are confirmed (D-65, D-66, D-67, D-68, D-69). The four Phase 1 languages are in the pilot (D-53), and the time-log category `translation` reports translation effort separately. Out-of-hours contact is the founder by phone (D-47); ON-4 covers menu entry only, excluding photography and translation (D-73).
+The targets, the final review timing (every restaurant live at least 4 weeks), the must-pass and improvement split, photos in the pilot (none taken by Menuly, D-182), support hours and roles, the issue tracker (GitHub Issues) and the time log (Google Sheets, Pilot Operations Owner) are confirmed (D-65, D-66, D-67, D-68, D-69). The four Phase 1 languages are in the pilot (D-53), and the time-log category `translation` reports translation effort separately. Out-of-hours contact is the founder by phone (D-47); ON-4 covers menu entry only, excluding photography and translation (D-73).
 
 No founder decision in this document remains open. The exit rule in §5 is still labelled "proposed" as written in the accepted document; it applies at the exit review and is not a launch gate.

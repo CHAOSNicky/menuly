@@ -152,21 +152,21 @@ Offline onboarding milestones (first contact, menu source received, missing info
 
 ### 4.6 Owner or Manager review and approval
 
-A translation's approval is recorded with `approval.recorded` too, with `target_type` `item_translation` or `text_translation`.
+A translation's approval is recorded with `approval.recorded` too, with `target_type` `item_translation` or `text_translation`; a photo's with `photo_version`, when an Owner or Manager saves it, the team saves it on the restaurant's request, or the onboarding approval approves it.
 
-Old rows only: `menuly_language_approver`; an approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. The screenshot (`evidence_asset_id`) is null until T9, and the note is never in the event.
+Old rows only: `menuly_language_approver`; an approval given by the Platform Owner or Menuly Admin on the restaurant's behalf (D-101) is recorded with `approval.recorded`: the internal approver is `approver_user_id` and the evidence (method, who agreed, when, note) is mandatory (D-108); a Platform Owner's own edit (D-109) is recorded with `approver_capacity` `platform_owner_own_edit` and carries evidence only for dietary or allergen data. `evidence_asset_id` is null: a screenshot belongs to a change request and is reached through `change_request_id`. The note is never in the event.
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
-| `change_request.recorded` | A | `asked_via` (`phone`, `whatsapp`, `email`, `in_person`), `has_screenshot`; never who asked or the note | changes on request |
-| `onboarding.sent` | A | `revision_count`, `translation_count`, `unchecked_translation_count` (open translations in a picked language that were left out) | RV-3 start |
-| `onboarding.approved` | A | `revision_count`, `translation_count`, `dietary_confirmed_count`, `seconds_since_sent` | RV-1, RV-3 |
-| `onboarding.changes_requested` | A | `revision_count`, `translation_count` (those sent back), `seconds_since_sent`; never the comments | RV-3, ME-4 |
+| `change_request.recorded` | A | `asked_via` (`phone`, `whatsapp`, `email`, `in_person`), `has_screenshot`; never who asked, the note, the screenshot's ID or a link to it | changes on request |
+| `onboarding.sent` | A | `revision_count`, `translation_count`, `unchecked_translation_count` (open translations in a picked language that were left out), `photo_count` | RV-3 start |
+| `onboarding.approved` | A | `revision_count`, `translation_count`, `dietary_confirmed_count`, `seconds_since_sent`, `photo_count` | RV-1, RV-3 |
+| `onboarding.changes_requested` | A | `revision_count`, `translation_count`, `photo_count` (those sent back), `seconds_since_sent`; never the comments | RV-3, ME-4 |
 | `review_request.created` (old rows only) | A | `target_count`, `target_types{}` | RV-3 |
 | `review_request.sent` (old rows only) | A | `target_count`, `notify_channel` (`email`) | RV-3 start |
 | `review_request.viewed` | A | `first_view` (bool; recorded on the first open by a restaurant user only, so always true), `seconds_since_sent` | RV-3 breakdown (sent → seen → decided) |
 | `review_request.assignee_changed` | A | `from`, `to` (user IDs, null for none) | D-40 |
-| `review.changes_requested` | A | `review_request_id`, `target_type` (`item_revision`, `item_translation`, `text_translation`), `target_id`, `seconds_since_sent` (`review_request_id` and `seconds_since_sent` are null outside a review request; a batch decision of a request records one per target), `on_behalf`, `evidence_method` and `agreed_by_user_id` (null unless decided on the restaurant's behalf) | RV-3, ME-4, PH-6 |
+| `review.changes_requested` | A | `review_request_id`, `target_type` (`item_revision`, `photo_version`, `item_translation`, `text_translation`), `target_id`, `seconds_since_sent` (`review_request_id` and `seconds_since_sent` are null outside a review request; a batch decision of a request records one per target), `on_behalf`, `evidence_method` and `agreed_by_user_id` (null unless decided on the restaurant's behalf) | RV-3, ME-4, PH-6 |
 | `approval.recorded` | A | `target_type`, `target_id`, `target_content_sha256`, `approver_user_id`, `approver_capacity`, `channel` (`in_app_save_and_approve`, `in_app_review`; old rows only: `external_recorded`, `internal_on_behalf`), `approved_at`, `recorded_by_user_id`, `evidence_asset_id`, `approval_id`, `evidence_method`, `agreed_by_user_id` (null without evidence), `review_request_id`, `seconds_since_sent` (null outside a review request), `change_request_id` (the restaurant's recorded request of a `menuly_on_request` approval, otherwise null) | RV-1, RV-3, RV-5, RV-8 |
 | `item.dietary_confirmed` | A | `revision_id`, `via` (`app`, `phone`, `whatsapp`), `confirmed_by`, `recorded_by` (the team member who wrote it down, null in the app); never the details | RV-1, ME-4 |
 | `review_request.closed` | A | `state` (`completed`, `partially_completed`, or `cancelled` when the team cancels a draft or sent request), `approved_count`, `changes_requested_count`, `pending_count`, `archived_count` (targets set aside: the subject was archived, or its English changed), `duration_s` (from the send; null for a request cancelled before it was sent) | RV-3, RV-4 |
@@ -192,7 +192,7 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 | `subscription.recorded` | A | `state` (`active`, `grace`, `lapsed`, `cancelled`), `period_start`, `period_end`, `recorded_by` (manual record, D-39) | D-04, D-39 |
 | `subscription.grace_started` / `subscription.grace_ended` | A (system) | `grace_ends_at`; `grace_ended` is followed by `menu.paused` | D-04 |
 | `offer.window_changed` | A (system) | `item_id`, `change` (`started`, `expired`), `publication_id`; followed by `public_snapshot.rendered` (trigger `offer_window`) | D-20 |
-| `publication.photo_blocked` | A | `photo_version_id`, `missing` (`payment`, `usage_rights`) | D-22 publish gate |
+| `publication.photo_blocked` (next phase, D-182) | A | `photo_version_id`, `missing` (`payment`, `usage_rights`) | D-22 publish gate |
 | `trial.started` | A | `first_published_at`, `trial_days`, `trial_ends_at` | D-05 |
 | `probe.propagation_measured` | B + `ops_probe_runs` | `changed_at`, `visible_at`, `latency_ms`, `outcome` | PB-6 |
 | `reconciliation.completed` | B + `ops_reconciliation_runs` | `restaurants_checked`, `checks_run`, `mismatch_count`. Checks: `snapshot_matches_baseline_and_live_fields`, `fast_update_matches_baseline`, `governed_fields_approved`, `no_unpublished_content_public`, `published_images_match_baselines` (S3 `media/published/` and the instance disk copy), `photo_assets_retained`, `offer_entry_valid` (every offer in the live snapshot refers to an existing price entry with a higher price; **[R]**) | PB-1, PB-3, PB-9, PB-10, RV-1, PH-1, PH-2 |
@@ -215,14 +215,14 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 
 Team test scans inflate QR counts. Every planned team scan is logged in the field-test sheet with its time, and the weekly report shows those scans separately.
 
-### 4.9 Photography and media (must-have, D-66) and later-stage events
+### 4.9 Photos and media (must-have, D-66) and later-stage events
 
-Photography is in the thin release. Must-have events:
+Dish photos are in the thin release. Must-have events (those marked next phase belong to the photography package, D-182):
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
-| `photography_job.created` / `photography_job.state_changed` | A | `intake` (`restaurant_supplied`, `on_site`, `ai_generated`), `from`, `to`, `scheduled_start`, `assigned_to` | PH-7, PH-9 |
-| `media.upload_requested` | A | `purpose`, `declared_bytes` | PH-4 |
+| `photography_job.created` / `photography_job.state_changed` (next phase, D-182) | A | `intake` (`restaurant_supplied`, `on_site`, `ai_generated`), `from`, `to`, `scheduled_start`, `assigned_to` | PH-7, PH-9 |
+| `media.upload_requested` | A | `purpose` (`menu_source`, `dish_photo`, `change_request_proof`), `declared_bytes` | PH-4 |
 | `media.upload_validated` | A | `asset_id`, `detected_type`, `bytes`, `width`, `height`, `megapixels`, `sha256_prefix` | PH-1 |
 | `media.upload_rejected` | B | `restaurant_id`, `reason`, `detected_type`, `bytes`, `megapixels` | PH-4 |
 | `import.created` | A | `files`, `pages`, `locales` | D-137 |
@@ -230,18 +230,19 @@ Photography is in the thin release. Must-have events:
 | `import.row_reviewed` | A | `kind`, `decision` (`accepted`, `rejected`), `corrected`, `added`; never the text | ME-4 |
 | `import.applied` | A | `categories`, `items`, `translations`, `not_added` (counts) | D-137 |
 | `ai_run.completed` | A | `provider`, `model`, `prompt_version`, `pages`, `latency_ms`, `error_code` when it failed; `input_tokens`, `output_tokens` and `cost_estimate_paise` only when the provider reports them | D-137 |
-| `photo_task.state_changed` | A | `item_id`, `from`, `to` | PH-7 |
-| `photo_version.created` | A | `version_no`, `source_asset_id`, `edited_asset_id` | PH-5, PH-6 |
+| `photo_task.state_changed` (next phase, D-182) | A | `item_id`, `from`, `to` | PH-7 |
+| `photo_version.created` | A | `version_no`, `source` (`restaurant_original`, `ai_generated`), `source_asset_id`, `edited_asset_id` (null when not edited) | PH-5, PH-6 |
 | `photo_version.integrity_checklist_completed` | A | `checklist` (all booleans) | PH-3 |
-| `media.renditions_generated` | A | `asset_id`, `formats[]`, `widths[]`, `ms` | performance |
-| `service_record.updated` | A | `kind`, `payment_state`, `usage_rights_status`, `agreement_signed` (bool) | D-22 |
-| `founder_exception.recorded` | A | `exception_id`, `rule` (`photo_payment`, `photo_usage_rights`), `approved_by`, `recorded_by` | D-22 |
+| `photo_version.removed` | A | `item_id`; the target is the version the dish showed. Also recorded for an open photo that the onboarding approval leaves out (doc 04 §5.5) | PH-6 |
+| `media.renditions_generated` | A | `asset_id`, `formats[]`, `widths[]`, `ms` (to make them, storage left out) | performance |
+| `service_record.updated` (next phase, D-182) | A | `kind`, `payment_state`, `usage_rights_status`, `agreement_signed` (bool) | D-22 |
+| `founder_exception.recorded` (next phase, D-182) | A | `exception_id`, `rule` (`photo_payment`, `photo_usage_rights`), `approved_by`, `recorded_by` | D-22 |
 | `restaurant.languages_changed` | A | `from`, `to` (language codes) | D-120 |
 | `translation.created` / `translation.state_changed` | A | `locale`, `subject_type`, `origin` (`human` or `ai_draft`), `from` (null for a created one), `to`; never the text | D-17, D-51, D-64 |
 | `vocabulary.label_approved` | A (platform) | `kind`, `code`, `locale`, `text_changed`; never the label | D-114 |
 | `translation.marked_outdated` | A | `locale`, `subject_type`, `source_revision_id` (null for a category name); the actor is whoever changed the English | D-17, D-111 |
 
-Approvals of photo versions use `approval.recorded` (§4.6); public release uses `media.renditions_released` (§4.7). Team editing and shoot time come from the time log (`photo_editing`, `photo_shoot`, `photo_travel`).
+Approvals of photo versions use `approval.recorded` (§4.6); public release uses `media.renditions_released` (§4.7). Team editing time comes from the time log (`photo_editing`).
 
 ### 4.10 Operations and releases
 
@@ -270,7 +271,7 @@ Approvals of photo versions use `approval.recorded` (§4.6); public release uses
 
 - Go `slog` JSON to stdout of the systemd services `menuly-api` and `menuly-worker`, collected by journald on the instance; Caddy writes JSON access logs to the same journal; PostgreSQL logs there too. No CloudWatch Logs, no agent (D-95).
 - Every line: `ts`, `level`, `msg`, `request_id`, `restaurant_id`, `user_id`, `route`, `status`, `duration_ms`, `app_version`, `env`. A line that needs a human gets an `alert` field with a lowercase key (for example `menu-consistency`, `job-backlog`); `menuly-watch` emails it (§7.2).
-- Never logged: passwords, session tokens, cookies, reset/invite links, request bodies, full user agents. IP addresses are logged only by the API on authentication endpoints (security purpose); the Caddy access log holds no client IP address.
+- Never logged: passwords, session tokens, cookies, reset/invite links, request bodies, full user agents. IP addresses are logged only by the API on authentication endpoints (security purpose); the Caddy access log holds no client IP address and no query string, neither of a request nor of the address a redirect names (a signed picture link).
 - Retention: **180 days in `ap-south-1`** (see §9.3 for why), kept in two places (D-49, D-95): **14 days in journald** on the instance (at most 2 GB), read with `journalctl` and `jq` through Session Manager; and a **daily archive** (`menuly-logship`, 02:00 IST) of the previous IST day's journal, zstd-compressed JSON, in `s3://menuly-<account>-production/logs/journal/{yyyy}/{mm}/{dd}/`, with a **180-day lifecycle**. A failed upload emails through SNS; a missed day is re-uploaded while it is still in the journal.
 - There are no custom CloudWatch metrics from the application. Request counts, latency and errors are computed from the logs (§5.4, §6.1).
 

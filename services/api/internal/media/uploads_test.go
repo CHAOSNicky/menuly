@@ -74,14 +74,17 @@ func TestUploadRefusesBadInput(t *testing.T) {
 		field string
 		value any
 	}{
-		"another purpose":  {"purpose", "logo"},
-		"an HTML file":     {"content_type", "text/html"},
-		"an SVG picture":   {"content_type", "image/svg+xml"},
-		"no size":          {"byte_size", 0},
-		"over 25 MB":       {"byte_size", media.MaxUploadBytes + 1},
-		"no file name":     {"filename", "  "},
-		"a long file name": {"filename", strings.Repeat("a", 256)},
-		"a line break":     {"filename", "menu\n.jpg"},
+		"another purpose": {"purpose", "logo"},
+		// Their own paths need their own capabilities.
+		"a dish photo here": {"purpose", "dish_photo"},
+		"a screenshot here": {"purpose", "change_request_proof"},
+		"an HTML file":      {"content_type", "text/html"},
+		"an SVG picture":    {"content_type", "image/svg+xml"},
+		"no size":           {"byte_size", 0},
+		"over 25 MB":        {"byte_size", media.MaxUploadBytes + 1},
+		"no file name":      {"filename", "  "},
+		"a long file name":  {"filename", strings.Repeat("a", 256)},
+		"a line break":      {"filename", "menu\n.jpg"},
 	} {
 		body := menuPage()
 		body[change.field] = change.value

@@ -89,7 +89,7 @@ The repository is public (D-97). CodeQL, secret scanning with push protection, D
 
 ### 3.10 CI workflows
 
-`ci.yml` (fast checks), `security.yml` (also weekly) and `browser.yml` run on every pull request and on `main`, not on other branches. No path filters: a skipped required check blocks the merge. Tools have pinned versions.
+`ci.yml` (fast checks), `security.yml` (also weekly) and `browser.yml` run on every pull request and on `main`, not on other branches. `browser.yml` has one job per browser; its required check, "Browser tests", passes only when all three passed. No path filters: a skipped required check blocks the merge. Tools have pinned versions.
 
 ## 4. Phases of a task
 

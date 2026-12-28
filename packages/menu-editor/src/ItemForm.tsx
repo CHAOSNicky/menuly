@@ -1,6 +1,7 @@
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import type { components } from "@menuly/api-client";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { Field, useAuth } from "@menuly/auth-ui";
@@ -29,7 +30,21 @@ import { attributesChanged } from "./dietary";
 import { WithdrawRevision } from "./WithdrawRevision";
 import { StateBadge } from "./StateBadge";
 import { useChangeRequest } from "./useChangeRequest";
-import { CONFLICT_MESSAGE, PROBLEM_MESSAGE, RELOADING } from "./revisionErrors";
+import { CONFLICT_MESSAGE, PROBLEM_MESSAGE, RELOADING, photoErrorsFrom } from "./revisionErrors";
+import { uploading } from "./FileField";
+import { NO_PHOTO_CHANGE, PhotoField } from "./PhotoField";
+import type { PhotoValue } from "./PhotoField";
+import { PhotoTerms } from "./PhotoTerms";
+import { EMPTY_TERMS, photoTerms } from "./photoTerms";
+import type { PhotoTermsErrors, PhotoTermsValue } from "./photoTerms";
+
+// What a save says after someone else changed the dish's photo.
+const PHOTO_CONFLICTS = new Set<MessageKey>([
+  "photo.error.changed",
+  "photo.error.changed_removed",
+  "photo.error.changed_remove",
+  "photo.error.already_removed",
+]);
 
 const DIETARY: DietaryClass[] = ["veg", "non_veg", "egg"];
 
@@ -244,6 +259,38 @@ function ItemFormBody({
   const [confirmed, setConfirmed] = useState(false);
   // The draft this form edits: its ID and version change with each save.
   const [draft, setDraft] = useState(() => item?.draft ?? null);
+  // The photo the dish shows, which a Save says it replaces.
+  const [shownPhoto, setShownPhoto] = useState(() => item?.photo ?? null);
+  const [photo, setPhoto] = useState<PhotoValue>(NO_PHOTO_CHANGE);
+  // What was ticked holds for the file it was ticked for only.
+  const [ticked, setTicked] = useState<{ file: File; value: PhotoTermsValue } | null>(null);
+  const terms = ticked && ticked.file === photo.pick?.file ? ticked.value : EMPTY_TERMS;
+  const [photoError, setPhotoError] = useState<MessageKey | null>(null);
+  const [originalError, setOriginalError] = useState<MessageKey | null>(null);
+  const [termsErrors, setTermsErrors] = useState<PhotoTermsErrors>({});
+  const [conflict, setConflict] = useState(false);
+  // Messages about the photo's files end with those files.
+  const files = [photo.pick?.id, photo.original?.id, photo.remove].join();
+  const [messagesFor, setMessagesFor] = useState({ files, photo });
+  if (files !== messagesFor.files) {
+    const was = messagesFor.photo;
+    setMessagesFor({ files, photo });
+    setPhotoError(null);
+    setOriginalError(null);
+    setTermsErrors({});
+    // A conflict message ends when the file it spoke of is not used any more, or a
+    // removal is chosen again. Showing their photo also undoes a removal: that stays.
+    const changed = (was.pick && !photo.pick) || (!was.remove && photo.remove);
+    if (problem === "photo.error.failed_pick") setProblem(null);
+    if (changed && problem && PHOTO_CONFLICTS.has(problem)) setProblem(null);
+  }
+  // Raised when a Save finds the photo in error: the focus goes to the first such field.
+  const [toError, setToError] = useState(0);
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (toError) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [toError]);
+  const ended = menu.onboarding === "ended";
 
   // One object per read of the item: the price editor starts again from a new one only.
   const priceValue = useMemo(
@@ -258,6 +305,8 @@ function ItemFormBody({
     version: number;
   } | null>(null);
   const creating = item === undefined;
+  const mayPhoto = can("photo");
+  const fileBusy = uploading(photo.pick) || uploading(photo.original);
   const state = draft?.state;
   const mayEdit = can(creating ? "create_item" : "edit_content");
   const set = (patch: Partial<Values>) => setValues((v) => ({ ...v, ...patch }));
@@ -295,11 +344,22 @@ function ItemFormBody({
       const offers = offerErrorsFrom(all, ids);
       setOfferErrors(offers);
       const found = contentErrors(
-        Object.fromEntries(Object.entries(all).filter(([f]) => !(f in prices) && !isOfferField(f))),
+        Object.fromEntries(
+          Object.entries(all).filter(
+            ([f]) => !(f in prices) && !isOfferField(f) && !f.startsWith("photo."),
+          ),
+        ),
       );
       setErrors(found);
-      if (Object.keys(found).length + Object.keys(prices).length + Object.keys(offers).length === 0)
-        setProblem("auth.error.generic");
+      const ofPhoto = photoErrorsFrom(all);
+      setPhotoError(ofPhoto.field);
+      setOriginalError(ofPhoto.original);
+      setTermsErrors(ofPhoto.terms);
+      const inPhoto = ofPhoto.field || ofPhoto.original || Object.keys(ofPhoto.terms).length > 0;
+      if (inPhoto) setToError((n) => n + 1);
+      const shown =
+        Object.keys(found).length + Object.keys(prices).length + Object.keys(offers).length;
+      if (shown === 0 && !inPhoto) setProblem("auth.error.generic");
     } else if (result.status === 422 && result.code && PROBLEM_MESSAGE[result.code]) {
       setProblem(PROBLEM_MESSAGE[result.code] as MessageKey);
     } else if (result.status === 409) {
@@ -314,6 +374,52 @@ function ItemFormBody({
     }
   }
 
+  // The `photo` of the request: undefined leaves it as it is, null says that something
+  // about it is still missing.
+  function photoBody(): components["schemas"]["DishPhotoRequest"] | undefined | null {
+    const { pick, original, remove } = photo;
+    const replaces = shownPhoto?.id ?? null;
+    if (!mayPhoto) return undefined;
+    if (remove) return { replaces, asset_id: null };
+    if (!pick) return undefined;
+    if (pick.status === "failed" || original?.status === "failed") {
+      setProblem("photo.error.failed_pick");
+      setToError((n) => n + 1);
+      return null;
+    }
+    const said = photoTerms(api, ended, terms);
+    if ("errors" in said) {
+      setTermsErrors(said.errors);
+      setToError((n) => n + 1);
+      return null;
+    }
+    return {
+      replaces,
+      asset_id: pick.asset as string,
+      ...(original?.asset ? { original_asset_id: original.asset } : {}),
+      ...said.body,
+    };
+  }
+
+  // Someone else changed the photo: theirs is shown, and what was typed and picked stays.
+  // A removal was of another photo, so it has to be chosen again.
+  async function showTheirPhoto(iid: string) {
+    const read = await calls.getMenu();
+    const found = read.data ? findItem(read.data, iid) : undefined;
+    if (!read.ok || !found) {
+      setProblem("auth.error.generic");
+      return;
+    }
+    setShownPhoto(found.photo);
+    setConflict(true);
+    if (photo.remove) {
+      setPhoto((v) => ({ ...v, remove: false }));
+      setProblem(found.photo ? "photo.error.changed_remove" : "photo.error.already_removed");
+    } else {
+      setProblem(found.photo ? "photo.error.changed" : "photo.error.changed_removed");
+    }
+  }
+
   async function save() {
     setErrors({});
     setPriceErrors({});
@@ -321,6 +427,9 @@ function ItemFormBody({
     setProblem(null);
     setNotice(null);
     setStale(false);
+    setPhotoError(null);
+    setOriginalError(null);
+    setTermsErrors({});
     onFlash(null);
     let content = currentContent;
     let body;
@@ -348,7 +457,16 @@ function ItemFormBody({
         offer_valid_to: built.to,
       };
     }
+    const newPhoto = photoBody();
+    if (newPhoto === null) return;
+    const withPhoto = newPhoto ? { photo: newPhoto } : {};
     setBusy(true);
+    // The dish is read again: the form stays off until the new one takes its place.
+    let rereading = false;
+    const readAgain = () => {
+      rereading = true;
+      reload();
+    };
     try {
       const result =
         creating && body
@@ -357,6 +475,7 @@ function ItemFormBody({
               price_mode: body.price_mode,
               prices: body.prices,
               content,
+              ...withPhoto,
             })
           : await calls.save((item as MenuItem).id, {
               draft_id: draft?.revision_id ?? null,
@@ -364,27 +483,37 @@ function ItemFormBody({
               approved_id: draft ? null : (item?.approved?.revision_id ?? null),
               content,
               ...(unconfirmed && mayConfirm && confirmed ? { dietary_confirmed: true } : {}),
+              ...withPhoto,
             });
       if (result.ok) {
+        // Until a Save succeeds, their photo stays in sight beside the picked one.
+        setConflict(false);
         if (creating) {
           setNotice(api === "restaurant" ? "save.not_live" : "item.created");
           onSaved?.((result.data as MenuItem).id);
         } else if ((result.data as Draft | undefined)?.state === "approved") {
           onFlash({ key: "save.not_live", ok: true });
-          reload();
+          readAgain();
+        } else if (newPhoto) {
+          // Read again: the text may have kept the state it had.
+          const state = (result.data as Draft | undefined)?.state;
+          onFlash({ key: state === "draft" ? "item.saved" : "photo.saved", ok: true });
+          readAgain();
         } else {
           setDraft((result.data as Draft | undefined) ?? draft);
           setNotice("item.saved");
         }
       } else if (!creating && result.status === 409 && result.code === "version_conflict") {
         setStale(true);
+      } else if (!creating && result.status === 409 && result.code === "photo_changed") {
+        await showTheirPhoto((item as MenuItem).id);
       } else {
         refused(result, ids);
       }
     } catch {
       setProblem("auth.error.generic");
     } finally {
-      setBusy(false);
+      if (!rereading) setBusy(false);
     }
   }
 
@@ -489,6 +618,7 @@ function ItemFormBody({
       {mayEdit ? (
         <>
           <form
+            ref={form}
             className="shell-panel"
             onSubmit={(event) => {
               event.preventDefault();
@@ -540,6 +670,33 @@ function ItemFormBody({
                   onChange={(offers) => set({ offers })}
                 />
               ) : null}
+              {mayPhoto ? (
+                <>
+                  <PhotoField
+                    api={api}
+                    rid={rid}
+                    dish={values.name.trim() || t("item.title_new")}
+                    photo={shownPhoto}
+                    value={photo}
+                    onChange={setPhoto}
+                    error={photoError ? t(photoError) : null}
+                    originalError={originalError ? t(originalError) : null}
+                    conflict={conflict}
+                  />
+                  {photo.pick ? (
+                    <PhotoTerms
+                      api={api}
+                      ended={ended}
+                      value={terms}
+                      errors={termsErrors}
+                      onChange={(value) => {
+                        setTermsErrors({});
+                        if (photo.pick) setTicked({ file: photo.pick.file, value });
+                      }}
+                    />
+                  ) : null}
+                </>
+              ) : null}
               {unconfirmed ? (
                 <div className="auth-field">
                   <p className="auth-hint">{t("dietary.unconfirmed")}</p>
@@ -556,10 +713,15 @@ function ItemFormBody({
                 </div>
               ) : null}
               <div className="menu-actions">
-                <button type="submit" className="auth-primary" disabled={busy || needsAttributes}>
+                <button
+                  type="submit"
+                  className="auth-primary"
+                  disabled={busy || needsAttributes || fileBusy}
+                >
                   {t(creating ? "item.create" : "item.save")}
                 </button>
               </div>
+              {fileBusy ? <p className="auth-hint">{t("photo.wait")}</p> : null}
               {needsAttributes ? <p className="auth-hint">{t("item.needs_dietary")}</p> : null}
             </fieldset>
           </form>

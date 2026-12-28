@@ -536,7 +536,7 @@ CREATE TABLE featured_section_items (
 );
 ```
 
-**Built tables (T7).** `menus`, `menu_categories`, `menu_items`, `menu_item_price_entries`, `menu_item_revisions`, `vocab_terms` and `vocab_labels`, seeded with the `dietary`, `allergen`, `price_label` and `dietary_attribute` (`jain_friendly`, `vegan`; the columns of an item that carry those words) terms, their English labels and Claude's draft Kannada, Hindi and Tamil labels (D-114). `menu_items.approved_photo_version_id` arrives with T9. The five tenant tables have RLS enabled and forced with `tenant_isolation`, `migrator_all` and `readonly_read`, and no `internal_read` (§2). `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on them and `DELETE` on `menu_item_price_entries` only; `app_readonly` has `SELECT`; `app_public` has nothing until the public read path (T11). `app_tenant`, `app_platform` and `app_readonly` have `SELECT` on the vocabularies; `app_tenant` also has `UPDATE` of `label`, `reviewed_by` and `reviewed_at` under the policy of §2; only `app_migrator` adds or removes terms and labels. Further indexes: `menu_categories (restaurant_id, menu_id, sort_order) WHERE archived_at IS NULL`.
+**Built tables (T7).** `menus`, `menu_categories`, `menu_items`, `menu_item_price_entries`, `menu_item_revisions`, `vocab_terms` and `vocab_labels`, seeded with the `dietary`, `allergen`, `price_label` and `dietary_attribute` (`jain_friendly`, `vegan`; the columns of an item that carry those words) terms, their English labels and Claude's draft Kannada, Hindi and Tamil labels (D-114). `menu_items.approved_photo_version_id` is in §3.6. The five tenant tables have RLS enabled and forced with `tenant_isolation`, `migrator_all` and `readonly_read`, and no `internal_read` (§2). `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on them and `DELETE` on `menu_item_price_entries` only; `app_readonly` has `SELECT`; `app_public` has nothing until the public read path (T11). `app_tenant`, `app_platform` and `app_readonly` have `SELECT` on the vocabularies; `app_tenant` also has `UPDATE` of `label`, `reviewed_by` and `reviewed_at` under the policy of §2; only `app_migrator` adds or removes terms and labels. Further indexes: `menu_categories (restaurant_id, menu_id, sort_order) WHERE archived_at IS NULL`.
 
 **Built tables (T8).** `menu_item_revision_offers` and `menu_item_revisions.review_comment`, with the trigger `revision_offer_immutable`, the index `one_approved_revision_per_item` and the deferred constraint trigger `approved_revision_rule` described above. The offer table has RLS enabled and forced with `tenant_isolation`, `migrator_all` and `readonly_read`, and no `internal_read`. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `DELETE` on it; `app_readonly` has `SELECT`. The validity dates of an offer are the two columns `offer_valid_from` and `offer_valid_to` of the revision. The rest of the workflow tables are in §3.5.
 
@@ -707,7 +707,7 @@ CREATE TABLE change_requests (                   -- D-144: proof that the restau
   asked_via     text NOT NULL CHECK (asked_via IN ('phone','whatsapp','email','in_person')),
   asked_at      timestamptz NOT NULL,
   note          text CHECK (char_length(note) BETWEEN 1 AND 2000),               -- never in a log or an event
-  screenshot_asset_id uuid,                      -- private; its foreign key and upload come with Photos
+  screenshot_asset_id uuid,                      -- private; FOREIGN KEY (restaurant_id, screenshot_asset_id) to media_assets
   recorded_by   uuid NOT NULL REFERENCES users(id),
   recorded_at   timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id),
@@ -719,7 +719,7 @@ CREATE TABLE team_changes (                      -- what the Owner is told: ever
   change_request_id uuid,                        -- NULL for a change that needs none (a hide)
   event_id          uuid NOT NULL,               -- the audit event of the change
   kind              text NOT NULL CHECK (kind IN
-                    ('text','price','availability','structure','visibility','settings','translation','languages','dietary')),
+                    ('text','price','availability','structure','visibility','settings','translation','languages','dietary','photo')),
   subject_type      text NOT NULL,
   subject_id        uuid NOT NULL,
   detail            jsonb NOT NULL DEFAULT '{}', -- old and new value where short: a price in paise
@@ -734,16 +734,16 @@ CREATE TABLE team_changes (                      -- what the Owner is told: ever
 -- a request recorded by that person in the last 24 hours, in the same transaction; hiding needs none.
 ```
 
-**Built tables (T8).** `review_requests`, `review_targets` and `approvals`, as above, with RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`); `review_requests` also has `internal_read` (§2), the other two none. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on `review_requests` and `review_targets` (and `DELETE` on `review_targets`, which a trigger refuses unless the request is a draft), and `SELECT` and `INSERT` on `approvals`. A second trigger keeps a target as evidence: its request, type and target never change; while the request is a draft only its hash changes (the send freezes it); once the request is sent a pending target is decided once, and a decided target, or any target of a closed or cancelled request, never changes; `app_readonly` has `SELECT` on all three; `app_public` has nothing. `evidence_asset_id` (the optional screenshot of D-108) arrives with T9. The trigger `translations_reopen_on_cancel` returns the waiting translations of a cancelled request of one language to `checked`, whoever cancels it.
+**Built tables (T8).** `review_requests`, `review_targets` and `approvals`, as above, with RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`); `review_requests` also has `internal_read` (§2), the other two none. `app_tenant` and `app_platform` have `SELECT`, `INSERT` and `UPDATE` on `review_requests` and `review_targets` (and `DELETE` on `review_targets`, which a trigger refuses unless the request is a draft), and `SELECT` and `INSERT` on `approvals`. A second trigger keeps a target as evidence: its request, type and target never change; while the request is a draft only its hash changes (the send freezes it); once the request is sent a pending target is decided once, and a decided target, or any target of a closed or cancelled request, never changes; `app_readonly` has `SELECT` on all three; `app_public` has nothing. There is no `evidence_asset_id`: a screenshot belongs to the change request and is reached through `change_request_id` (§3.13). The trigger `translations_reopen_on_cancel` returns the waiting translations of a cancelled request of one language to `checked`, whoever cancels it.
 
-### 3.6 Media and photography (in the thin release, D-66)
+### 3.6 Media and photos (in the thin release, D-66)
 
 ```sql
 CREATE TABLE media_assets (
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
   purpose          text NOT NULL CHECK (purpose IN
-                   ('photo_source','photo_edited','logo','cover','approval_evidence','menu_source')),
+                   ('dish_photo','change_request_proof','logo','cover','approval_evidence','menu_source')),
                                                  -- the migrations allow a purpose from the task that builds its upload
   bucket           text NOT NULL,                -- always the private bucket
   storage_key      text NOT NULL UNIQUE,
@@ -761,6 +761,7 @@ CREATE TABLE media_assets (
   UNIQUE (restaurant_id, id)
 );
 CREATE INDEX ON media_assets (restaurant_id, sha256);
+CREATE INDEX ON media_assets (restaurant_id, purpose, created_at);  -- the count of the photo limit (D-186)
 -- app_tenant may insert and set completed_at only; the worker writes the result of the check.
 
 CREATE TABLE media_pages (                       -- clean page pictures of a menu source (D-137)
@@ -773,22 +774,23 @@ CREATE TABLE media_pages (                       -- clean page pictures of a men
   FOREIGN KEY (restaurant_id, asset_id) REFERENCES media_assets (restaurant_id, id)
 );
 
-CREATE TABLE media_renditions (                  -- generated at approval into private storage
+CREATE TABLE media_renditions (                  -- small pictures of a dish photo, made when the file is checked
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL,
   asset_id      uuid NOT NULL,
   format        text NOT NULL CHECK (format IN ('webp','jpeg')),   -- D-30 [C]; AVIF only by a later founder decision (new migration)
   width         int NOT NULL, height int NOT NULL,
   byte_size     bigint NOT NULL,
-  private_key   text NOT NULL UNIQUE,
-  published_key text UNIQUE,                     -- set when copied to the published-images bucket at publish
-  published_at  timestamptz,
+  storage_key   text NOT NULL UNIQUE,            -- private
   created_at    timestamptz NOT NULL DEFAULT now(),
+  -- Publishing adds published_key and published_at, set when a picture is copied for the public menu.
+  -- app_tenant reads; only the worker (app_platform) writes.
   FOREIGN KEY (restaurant_id, asset_id) REFERENCES media_assets (restaurant_id, id),
   UNIQUE (asset_id, format, width)
 );
 
-CREATE TABLE photography_jobs (
+-- photography_jobs and photo_tasks belong to the photography package.
+CREATE TABLE photography_jobs (                -- next phase, D-182: not built
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
   intake           text NOT NULL CHECK (intake IN ('restaurant_supplied','on_site','ai_generated')),  -- D-66, D-99 [C]
@@ -803,7 +805,7 @@ CREATE TABLE photography_jobs (
   UNIQUE (restaurant_id, id)
 );
 
-CREATE TABLE photo_tasks (
+CREATE TABLE photo_tasks (                     -- next phase, D-182: not built
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL,
   job_id           uuid NOT NULL,
@@ -820,35 +822,43 @@ CREATE TABLE photo_tasks (
   FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id)
 );
 
-CREATE TABLE photo_versions (
+CREATE TABLE photo_versions (                    -- the photo of a dish, governed content (doc 04 §5.5)
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL,
-  task_id          uuid NOT NULL,
-  version_no       int NOT NULL,
-  source           text NOT NULL CHECK (source IN ('restaurant_original','menuly_original','ai_generated')),
-                                                 -- D-99, D-119 [C]: stored, not shown in the dashboards for now; never in the public snapshot
-  source_asset_id  uuid NOT NULL,                -- original or AI-generated file retained (D-66)
-  edited_asset_id  uuid,                         -- edited master retained (D-66)
-  edit_notes       text,
-  integrity_checklist jsonb,                     -- originals: actual_dish, no_added_or_removed_ingredients, no_portion_change,
+  item_id          uuid NOT NULL,
+  version_no       int NOT NULL CHECK (version_no >= 1),
+  source           text NOT NULL CHECK (source IN ('restaurant_original','ai_generated')),
+                                                 -- D-99, D-119 [C]: stored, not shown in the dashboards; never in the public snapshot
+  source_asset_id  uuid NOT NULL,                -- the photo as received, or the AI image (D-66)
+  edited_asset_id  uuid,                         -- the edited photo, when the team changed it (D-66)
+  content_sha256   bytea NOT NULL,               -- hash of the shown file (edited, else as received); approvals reference it
+  integrity_checklist jsonb NOT NULL,            -- originals: actual_dish, no_added_or_removed_ingredients, no_portion_change,
                                                  -- no_material_change; ai_generated: matches_description,
-                                                 -- no_absent_ingredients, resembles_actual_dish; all true required to submit
-  content_sha256   bytea,                        -- hash of edited master; approvals reference it
-  state            text NOT NULL DEFAULT 'editing' CHECK (state IN
-                   ('editing','preview_ready','client_review','changes_requested','approved','superseded')),
+                                                 -- no_absent_ingredients, resembles_actual_dish
+  state            text NOT NULL CHECK (state IN ('waiting','changes_requested','approved','superseded')),
+  review_comment   text CHECK (char_length(review_comment) <= 1000),
+  confirmed_by     uuid REFERENCES users(id),    -- D-183 [C]: who, when and how, set together; always on an approved version.
+                                                 -- change_request: the team member who recorded it; the approval names the request
+  confirmed_at     timestamptz,
+  confirmed_via    text CHECK (confirmed_via IN ('in_app','onboarding_approval','change_request')),
   created_by       uuid NOT NULL REFERENCES users(id),
   created_at       timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id),
-  UNIQUE (task_id, version_no),
-  FOREIGN KEY (restaurant_id, task_id) REFERENCES photo_tasks (restaurant_id, id),
+  UNIQUE (item_id, version_no),
+  FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id),
   FOREIGN KEY (restaurant_id, source_asset_id) REFERENCES media_assets (restaurant_id, id),
   FOREIGN KEY (restaurant_id, edited_asset_id) REFERENCES media_assets (restaurant_id, id)
 );
+-- At most one open (waiting, changes_requested) and one approved version per item (partial unique indexes).
+-- Trigger photo_version_frozen: only state and review_comment change, and confirmed_* are set once.
 
 ALTER TABLE menu_items ADD FOREIGN KEY (restaurant_id, approved_photo_version_id)
   REFERENCES photo_versions (restaurant_id, id);
-
+-- Deferred constraint trigger approved_photo_rule, as approved_revision_rule: at commit the pointer names an
+-- approved version of the same item.
 ```
+
+`photo_versions` has RLS enabled and forced (`tenant_isolation`, `migrator_all`, `readonly_read`) and no `internal_read`; `app_tenant` has `SELECT`, `INSERT` and `UPDATE`, `app_readonly` `SELECT`, `app_platform` nothing. On `media_renditions`, `app_platform` has `SELECT` and `INSERT`, `app_tenant` and `app_readonly` `SELECT`.
 
 ### 3.7 Menu import (AI menu reader, D-137)
 
@@ -974,7 +984,7 @@ CREATE TABLE publication_items (                 -- which approved content each 
   publication_id   uuid NOT NULL,
   item_id          uuid NOT NULL,
   revision_id      uuid NOT NULL,                -- must be an approved revision
-  photo_version_id uuid,                         -- approved photo version whose D-22 payment/rights gate is met
+  photo_version_id uuid,                         -- approved photo version, confirmed (D-183)
   PRIMARY KEY (publication_id, item_id),
   FOREIGN KEY (restaurant_id, publication_id) REFERENCES publications (restaurant_id, id),
   FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id),
@@ -1079,8 +1089,8 @@ CREATE TABLE subscriptions (
 CREATE UNIQUE INDEX one_live_subscription ON subscriptions (restaurant_id)
   WHERE state NOT IN ('cancelled');
 
--- Service records needed in the thin release for photography payment and usage-rights status (D-22, recorded separately)
-CREATE TABLE service_records (
+-- Payment and usage-rights status of a service (D-22), with the photography package
+CREATE TABLE service_records (                 -- next phase, D-182: not built
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
   kind          text NOT NULL CHECK (kind IN ('setup','photography')),
@@ -1103,7 +1113,7 @@ CREATE TABLE service_records (
 ALTER TABLE photography_jobs ADD FOREIGN KEY (service_record_id) REFERENCES service_records(id);
 
 -- Founder-approved exceptions to the D-22 publication gate (audited)
-CREATE TABLE founder_exceptions (
+CREATE TABLE founder_exceptions (              -- next phase, D-182: not built
   id               uuid PRIMARY KEY,
   restaurant_id    uuid NOT NULL REFERENCES restaurants(id),
   subject_type     text NOT NULL CHECK (subject_type IN ('service_record','photo_version')),
@@ -1116,10 +1126,11 @@ CREATE TABLE founder_exceptions (
   created_at       timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE service_records ADD FOREIGN KEY (exception_id) REFERENCES founder_exceptions(id);
--- Publish rule (D-22): a photo version is included in a baseline only if its service record has
+-- Publish rule for photos in this phase (D-182, D-183): only an approved photo version, which records who
+-- confirmed it, when and how, is included in a baseline. There is no payment rule.
+-- Next phase, D-182: a photo taken by Menuly is included only if its service record has
 -- payment_state IN ('paid','not_applicable') AND usage_rights_status IN ('granted','not_applicable'), or a
--- founder_exceptions row covers it. Restaurant-supplied photos (D-22 [C]): usage_rights_status = 'granted' needs the
--- restaurant's recorded confirmation with evidence; payment_state = 'not_applicable' unless editing is a paid service.
+-- founder_exceptions row covers it (D-22).
 
 -- Later Phase 1: photography_packages, payment_records (manual), gateway integration after pricing (D-39)
 ```
@@ -1212,7 +1223,10 @@ A starting point for each task's plan, not final DDL. Every table below has `res
 |---|---|---|
 | `users` | `email` becomes optional for `kind = 'restaurant'`; `login_phone` unique, `+91` and ten digits, with `login_phone_verified_at`; at least one of the two is set | Phone login |
 | `auth_tokens` | An invitation can name a phone number instead of an email | Phone login |
-| `media_assets` | New purposes `change_request_proof` and `delivery_file`; a delivery file keeps no `original_filename` | Photos; Delivery orders |
+| `media_assets` | New purpose `delivery_file`; it keeps no `original_filename` | Delivery orders |
+| `change_requests` | `screenshot_asset_id` takes only a checked upload of purpose `change_request_proof` of the same restaurant; a request holds a note, a screenshot or both, and an empty note is stored as none | Photos |
+| `approvals`, `review_targets` | `target_type` `photo_version` is used; the pending target of a waiting photo that is replaced or removed is decided `replaced`, of an archived dish `item_archived` | Photos |
+| `team_changes` | `kind` accepts `photo`: one for each dish whose photo the team changed after onboarding | Photos |
 | `audit_logs` | `actor_kind` accepts `customer`, without any detail of the person | Tables and ordering |
 | `memberships` | `counter_access boolean NOT NULL DEFAULT false`, with who set it and when; only for Staff (D-176) | Tables and ordering |
 | `plans`, `subscriptions` | Several plans; the price at subscription stays in `price_paise_snapshot` | Subscription plans |
@@ -1539,7 +1553,7 @@ CREATE TABLE restaurant_features (               -- one restaurant's exception t
 - Every tenant table: leading `restaurant_id` in its main access index.
 - Partial indexes exclude archived rows for the hot dashboard lists.
 - `publications (restaurant_id, version_no DESC)` and `public_snapshots (restaurant_id, snapshot_no DESC)` for history.
-- Work queues: `photo_tasks (state, assigned_editor)`, `review_targets (decision)` for menus waiting for the onboarding approval — platform-scoped queries via `app_platform` in the worker and the `menuly admin` commands; the API reads them through `internal_read`-style RLS policies keyed on `app.user_id`, which each queue adds.
+- Work queues: `review_targets (decision)` for menus waiting for the onboarding approval — platform-scoped queries via `app_platform` in the worker and the `menuly admin` commands; the API reads them through `internal_read`-style RLS policies keyed on `app.user_id`, which each queue adds.
 
 ## 5. Size and growth estimate (pilot)
 

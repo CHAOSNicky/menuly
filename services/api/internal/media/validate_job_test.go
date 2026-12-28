@@ -3,25 +3,32 @@ package media_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"io"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/media"
 	"github.com/chaosnicky/menuly/services/api/internal/media/mediatest"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/apperr"
+	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/dbtest"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/logging"
 )
@@ -82,7 +89,15 @@ func (c *checks) check(data []byte) (uuid.UUID, map[string]any) {
 
 func (c *checks) state(id uuid.UUID) map[string]any {
 	c.t.Helper()
-	rec := c.send(c.admin, http.MethodGet, uploadsPath(restA)+"/"+id.String(), nil)
+	var purpose string
+	if err := c.d.Admin.QueryRow(context.Background(), `SELECT purpose FROM media_assets WHERE id = $1`, id).Scan(&purpose); err != nil {
+		c.t.Fatal(err)
+	}
+	// An upload is read only on the path of its purpose.
+	path := map[string]func(uuid.UUID, ...string) string{
+		media.PurposeMenuSource: uploadsPath, media.PurposeDishPhoto: adminPhotoPath, media.PurposeChangeProof: proofPath,
+	}[purpose]
+	rec := c.send(c.admin, http.MethodGet, path(restA, "/", id.String()), nil)
 	expect(c.t, "state", rec, http.StatusOK, "")
 	return decode(c.t, rec)
 }
@@ -415,5 +430,380 @@ func TestValidateLogsNoFileName(t *testing.T) {
 	c.check([]byte("not a picture"))
 	if bytes.Contains(c.logs.Bytes(), []byte("menu page 1.jpg")) {
 		t.Errorf("a file name was logged: %s", c.logs.String())
+	}
+}
+
+// storedAs records a confirmed upload of restaurant A with the purpose, whose
+// endpoint is not this package's, and puts data in quarantine.
+func (c *checks) storedAs(purpose string, data []byte) uuid.UUID {
+	c.t.Helper()
+	queue, err := media.NewQueue(c.d.Pools.Tenant)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	s := &media.Service{Pool: c.d.Pools.Tenant, Storage: c.storage, Queue: queue}
+	id, _, err := s.Request(c.t.Context(), restA, c.admin.user,
+		media.NewUpload{Purpose: purpose, Filename: "dish 1.jpg", ContentType: "image/jpeg", ByteSize: 1000})
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	if _, err := s.Complete(c.t.Context(), restA, c.admin.user, id, purpose); err != nil {
+		c.t.Fatal(err)
+	}
+	if err := c.storage.Put(context.Background(), quarantineKey(restA, id), "application/octet-stream", bytes.NewReader(data)); err != nil {
+		c.t.Fatal(err)
+	}
+	return id
+}
+
+func (c *checks) checkAs(purpose string, data []byte) (uuid.UUID, map[string]any) {
+	c.t.Helper()
+	id := c.storedAs(purpose, data)
+	c.run(restA, id)
+	return id, c.state(id)
+}
+
+func renditionKey(id uuid.UUID, name string) string {
+	return "media/renditions/" + restA.String() + "/" + id.String() + "/" + name
+}
+
+func evidenceKey(id uuid.UUID) string {
+	return "media/evidence/" + restA.String() + "/" + id.String() + ".jpg"
+}
+
+// renditions reads the small pictures of a dish photo and their rows.
+func (c *checks) renditions(id uuid.UUID, widths ...int) map[string][]byte {
+	c.t.Helper()
+	out := map[string][]byte{}
+	for _, w := range widths {
+		for ext, format := range map[string]string{"webp": "webp", "jpg": "jpeg"} {
+			name := strconv.Itoa(w) + "." + ext
+			data := c.object(renditionKey(id, name))
+			img := decodeRendition(c.t, format, data)
+			if img.Bounds().Dx() != w {
+				c.t.Errorf("%s is %d wide", name, img.Bounds().Dx())
+			}
+			if n := c.count(`SELECT count(*) FROM media_renditions WHERE restaurant_id = $1 AND asset_id = $2 AND format = $3
+				AND width = $4 AND height = $5 AND byte_size = $6 AND storage_key = $7`,
+				restA, id, format, w, img.Bounds().Dy(), len(data), renditionKey(id, name)); n != 1 {
+				c.t.Errorf("%s: %d matching rows, want 1", name, n)
+			}
+			out[name] = data
+		}
+	}
+	if n := c.count(`SELECT count(*) FROM media_renditions WHERE asset_id = $1`, id); n != 2*len(widths) {
+		c.t.Errorf("%d rendition rows, want %d", n, 2*len(widths))
+	}
+	return out
+}
+
+func TestDishPhotoGetsRenditions(t *testing.T) {
+	c := newChecks(t)
+	data := jpegOf(t, corner(3000, 2000))
+	id, got := c.checkAs(media.PurposeDishPhoto, data)
+	if got["state"] != "valid" || got["page_count"] != nil {
+		t.Fatalf("upload is %v", got)
+	}
+	for name, small := range c.renditions(id, 320, 640, 1280) {
+		format := "jpeg"
+		if strings.HasSuffix(name, ".webp") {
+			format = "webp"
+		}
+		corners(t, name, decodeRendition(t, format, small))
+	}
+	if n := c.count(`SELECT count(*) FROM media_pages`); n != 0 {
+		t.Errorf("%d pages of a dish photo", n)
+	}
+	if !bytes.Equal(c.object("media/originals/"+restA.String()+"/"+id.String()), data) {
+		t.Error("the original is not the uploaded file")
+	}
+	if _, err := c.storage.Open(t.Context(), quarantineKey(restA, id)); !errors.Is(err, media.ErrNoObject) {
+		t.Errorf("the file is still in quarantine: %v", err)
+	}
+	if n := c.count(`SELECT count(*) FROM media_assets WHERE id = $1 AND purpose = 'dish_photo' AND width = 3000
+		AND height = 2000 AND page_count IS NULL`, id); n != 1 {
+		t.Error("the upload's row does not describe the photo")
+	}
+	if n := c.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'media.renditions_generated' AND event_version = 1
+		AND restaurant_id = $1 AND target_id = $2 AND payload->>'asset_id' = $2::text
+		AND payload->'formats' = '["webp","jpeg"]' AND payload->'widths' = '[320,640,1280]'
+		AND (payload->>'ms')::int >= 0`, restA, id); n != 1 {
+		t.Errorf("%d media.renditions_generated events, want 1", n)
+	}
+}
+
+func TestSidewaysDishPhotoIsUpright(t *testing.T) {
+	c := newChecks(t)
+	id, got := c.checkAs(media.PurposeDishPhoto, withExif(jpegOf(t, corner(800, 400)), 6))
+	if got["state"] != "valid" {
+		t.Fatalf("upload is %v", got)
+	}
+	img := decodeRendition(t, "jpeg", c.renditions(id, 320, 400)["400.jpg"])
+	size(t, img, 400, 800)
+	// Turned a quarter clockwise, the top-left quarter is the top-right one.
+	if !isRed(img.At(300, 200)) || isRed(img.At(100, 200)) || isRed(img.At(300, 600)) {
+		t.Error("the picture was turned the wrong way")
+	}
+}
+
+func TestClearPNGBecomesWhite(t *testing.T) {
+	c := newChecks(t)
+	id, got := c.checkAs(media.PurposeDishPhoto, pngOf(t, image.NewRGBA(image.Rect(0, 0, 400, 300))))
+	if got["state"] != "valid" {
+		t.Fatalf("upload is %v", got)
+	}
+	small := c.renditions(id, 320, 400)
+	for name, format := range map[string]string{"320.webp": "webp", "320.jpg": "jpeg", "400.webp": "webp", "400.jpg": "jpeg"} {
+		if img := decodeRendition(t, format, small[name]); !isWhite(img.At(100, 100)) {
+			t.Errorf("%s: a clear background is %v, want white", name, img.At(100, 100))
+		}
+	}
+}
+
+func TestDishPhotoRefusesPDF(t *testing.T) {
+	for _, purpose := range []string{media.PurposeDishPhoto, media.PurposeChangeProof} {
+		t.Run(purpose, func(t *testing.T) {
+			c := newChecks(t)
+			id, got := c.checkAs(purpose, pdfOf(1, 612, 792))
+			if got["state"] != "rejected" || got["rejection_reason"] != "wrong_type" {
+				t.Fatalf("upload is %v, want rejected for wrong_type", got)
+			}
+			if n := c.count(`SELECT (SELECT count(*) FROM media_pages WHERE asset_id = $1)
+				+ (SELECT count(*) FROM media_renditions WHERE asset_id = $1)`, id); n != 0 {
+				t.Errorf("%d pictures of a refused PDF", n)
+			}
+		})
+	}
+}
+
+func TestProofBecomesOnePicture(t *testing.T) {
+	c := newChecks(t)
+	data := withExif(jpegOf(t, corner(4000, 1000)), 1)
+	id, got := c.checkAs(media.PurposeChangeProof, data)
+	if got["state"] != "valid" || got["page_count"] != float64(1) {
+		t.Fatalf("upload is %v", got)
+	}
+	picture := c.object(evidenceKey(id))
+	img := decodeRendition(t, "jpeg", picture)
+	size(t, img, 3000, 750)
+	if bytes.Contains(picture, []byte("Exif")) || bytes.Contains(picture, []byte("SecretCamera")) {
+		t.Error("the picture holds the screenshot's metadata")
+	}
+	if n := c.count(`SELECT count(*) FROM media_pages WHERE restaurant_id = $1 AND asset_id = $2 AND page_no = 1
+		AND storage_key = $3 AND width = 3000 AND height = 750`, restA, id, evidenceKey(id)); n != 1 ||
+		c.count(`SELECT count(*) FROM media_pages WHERE asset_id = $1`, id) != 1 {
+		t.Errorf("%d matching page rows, want the one page", n)
+	}
+	if n := c.count(`SELECT count(*) FROM media_renditions`); n != 0 {
+		t.Errorf("%d renditions of a screenshot", n)
+	}
+	if n := c.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'media.renditions_generated'`); n != 0 {
+		t.Errorf("%d media.renditions_generated events for a screenshot", n)
+	}
+	if !bytes.Equal(c.object("media/originals/"+restA.String()+"/"+id.String()), data) {
+		t.Error("the original is not the uploaded file")
+	}
+}
+
+func TestDishPhotoTwiceSameResult(t *testing.T) {
+	c := newChecks(t)
+	id, _ := c.checkAs(media.PurposeDishPhoto, jpegOf(t, corner(700, 500)))
+	first := c.renditions(id, 320, 640, 700)
+	c.run(restA, id)
+	for name, again := range c.renditions(id, 320, 640, 700) {
+		if !bytes.Equal(first[name], again) {
+			t.Errorf("%s changed", name)
+		}
+	}
+	if got := c.state(id); got["state"] != "valid" {
+		t.Errorf("upload is %v", got)
+	}
+	for _, event := range []string{"media.upload_validated", "media.renditions_generated"} {
+		if n := c.count(`SELECT count(*) FROM audit_logs WHERE event_name = $1 AND target_id = $2`, event, id); n != 1 {
+			t.Errorf("%d %s events, want 1", n, event)
+		}
+	}
+}
+
+// lateAt stores until a key holds part, then says so and answers only when the
+// job's time is up.
+type lateAt struct {
+	media.Storage
+	part    string
+	stalled *atomic.Bool
+}
+
+func (s lateAt) Put(ctx context.Context, key, contentType string, r io.Reader) error {
+	if strings.Contains(key, s.part) {
+		s.stalled.Store(true)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return s.Storage.Put(ctx, key, contentType, r)
+}
+
+func TestFailedDishPhotoLeavesNoPicture(t *testing.T) {
+	c := newChecks(t)
+	type failure struct {
+		name, purpose, part string
+		id                  uuid.UUID
+		stalled             atomic.Bool
+		err                 error
+	}
+	cases := []*failure{
+		{name: "between two small pictures", purpose: media.PurposeDishPhoto, part: "/640.webp"},
+		{name: "when the original moves", purpose: media.PurposeDishPhoto, part: "media/originals/"},
+		{name: "a screenshot's original move", purpose: media.PurposeChangeProof, part: "media/originals/"},
+	}
+	// Wide enough for every small picture and low, so the encoder is soon at the
+	// stall even with the race detector.
+	for _, tc := range cases {
+		tc.id = c.storedAs(tc.purpose, jpegOf(t, corner(700, 60)))
+	}
+	// Each check waits out its own time, so they run at the same time.
+	var wg sync.WaitGroup
+	for _, tc := range cases {
+		wg.Go(func() {
+			w := &media.ValidateWorker{Pool: c.d.Pools.Platform, Storage: lateAt{c.storage, tc.part, &tc.stalled},
+				Logger: logging.New(io.Discard, "test", "v1")}
+			ctx, cancel := context.WithTimeout(audit.WithSource(context.Background(), "worker"), 4*time.Second)
+			defer cancel()
+			tc.err = w.Work(ctx, &river.Job[media.ValidateArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 6},
+				Args: media.ValidateArgs{RestaurantID: restA, AssetID: tc.id}})
+		})
+	}
+	wg.Wait()
+	for _, tc := range cases {
+		name, id := tc.name, tc.id
+		if !tc.stalled.Load() {
+			t.Errorf("%s: the check never reached %s", name, tc.part)
+		}
+		if tc.err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		if s := c.state(id); s["rejection_reason"] != "unreadable" {
+			t.Errorf("%s: %v", name, s)
+		}
+		keys := []string{quarantineKey(restA, id), evidenceKey(id)}
+		for _, w := range []string{"320", "640", "700"} {
+			keys = append(keys, renditionKey(id, w+".webp"), renditionKey(id, w+".jpg"))
+		}
+		for _, key := range keys {
+			if _, err := c.storage.Open(t.Context(), key); !errors.Is(err, media.ErrNoObject) {
+				t.Errorf("%s: %s is still stored: %v", name, key, err)
+			}
+		}
+		if n := c.count(`SELECT (SELECT count(*) FROM media_pages WHERE asset_id = $1)
+			+ (SELECT count(*) FROM media_renditions WHERE asset_id = $1)`, id); n != 0 {
+			t.Errorf("%s: %d rows of pictures", name, n)
+		}
+	}
+}
+
+func TestRenditionsHoldNoMetadata(t *testing.T) {
+	c := newChecks(t)
+	id, _ := c.checkAs(media.PurposeDishPhoto, withExif(jpegOf(t, corner(800, 600)), 1))
+	for name, data := range c.renditions(id, 320, 640, 800) {
+		for _, mark := range []string{"Exif", "EXIF", "XMP ", "ICCP", "SecretCamera"} {
+			if bytes.Contains(data, []byte(mark)) {
+				t.Errorf("%s holds %q", name, mark)
+			}
+		}
+	}
+}
+
+// The worker runs one job at a time: a batch of photos must not hold back a
+// login code.
+func TestChecksWaitBehindEmails(t *testing.T) {
+	c := newChecks(t)
+	c.storedAs(media.PurposeDishPhoto, jpegOf(t, corner(40, 40)))
+	if n := c.count(`SELECT count(*) FROM river.river_job WHERE kind = 'media.validate' AND priority = 2`); n != 1 {
+		t.Errorf("%d checks of priority 2, want 1", n)
+	}
+}
+
+func TestCheckedAssets(t *testing.T) {
+	c := newChecks(t)
+	data := jpegOf(t, corner(40, 40))
+	photo, _ := c.checkAs(media.PurposeDishPhoto, data)
+	proof, _ := c.checkAs(media.PurposeChangeProof, data)
+	refused, _ := c.checkAs(media.PurposeDishPhoto, []byte("not a picture"))
+	pending := c.storedAs(media.PurposeDishPhoto, data)
+	all := []uuid.UUID{photo, proof, refused, pending, uuid.New()}
+	for name, tc := range map[string]struct {
+		rid     uuid.UUID
+		purpose string
+		want    []uuid.UUID
+	}{
+		"dish photos":        {restA, media.PurposeDishPhoto, []uuid.UUID{photo}},
+		"screenshots":        {restA, media.PurposeChangeProof, []uuid.UUID{proof}},
+		"menu pages":         {restA, media.PurposeMenuSource, nil},
+		"another restaurant": {restB, media.PurposeDishPhoto, nil},
+	} {
+		var got map[uuid.UUID][32]byte
+		err := db.InRestaurantTx(t.Context(), c.d.Pools.Tenant, db.Scope{RestaurantID: tc.rid}, func(tx pgx.Tx) (err error) {
+			got, err = media.CheckedAssets(t.Context(), tx, tc.rid, all, tc.purpose)
+			return err
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		want := map[uuid.UUID][32]byte{}
+		for _, id := range tc.want {
+			want[id] = sha256.Sum256(data)
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("%s: %x, want %x", name, got, want)
+		}
+	}
+}
+
+func TestRenditionKey(t *testing.T) {
+	c := newChecks(t)
+	photo, _ := c.checkAs(media.PurposeDishPhoto, jpegOf(t, corner(700, 500)))
+	proof, _ := c.checkAs(media.PurposeChangeProof, jpegOf(t, corner(40, 40)))
+	for name, tc := range map[string]struct {
+		rid, asset uuid.UUID
+		width      int
+		want       string // "": no object
+	}{
+		"just that wide":       {restA, photo, 640, renditionKey(photo, "640.webp")},
+		"the next wider one":   {restA, photo, 321, renditionKey(photo, "640.webp")},
+		"the narrowest":        {restA, photo, 1, renditionKey(photo, "320.webp")},
+		"wider than them all":  {restA, photo, 1280, renditionKey(photo, "700.webp")},
+		"no small pictures":    {restA, proof, 320, ""},
+		"another restaurant's": {restB, photo, 320, ""},
+		"an unknown upload":    {restA, uuid.New(), 320, ""},
+	} {
+		var got string
+		err := db.InRestaurantTx(t.Context(), c.d.Pools.Tenant, db.Scope{RestaurantID: tc.rid}, func(tx pgx.Tx) (err error) {
+			got, err = media.RenditionKey(t.Context(), tx, tc.rid, tc.asset, tc.width)
+			return err
+		})
+		switch {
+		case tc.want == "" && !errors.Is(err, media.ErrNoObject):
+			t.Errorf("%s: %q, %v, want ErrNoObject", name, got, err)
+		case tc.want != "" && (err != nil || got != tc.want):
+			t.Errorf("%s: %q, %v, want %q", name, got, err, tc.want)
+		}
+	}
+}
+
+// A dish photo and a screenshot are pictures only.
+func TestDeclaredPDFIsForMenusOnly(t *testing.T) {
+	c := newChecks(t)
+	s := &media.Service{Pool: c.d.Pools.Tenant, Storage: c.storage}
+	for _, purpose := range []string{media.PurposeDishPhoto, media.PurposeChangeProof} {
+		for content, code := range map[string]string{"application/pdf": "unsupported", "image/heic": "heic_not_supported"} {
+			_, _, err := s.Request(t.Context(), restA, c.admin.user,
+				media.NewUpload{Purpose: purpose, Filename: "dish.pdf", ContentType: content, ByteSize: 1000})
+			var refused *apperr.Error
+			if !errors.As(err, &refused) || refused.Fields["content_type"] != code {
+				t.Errorf("%s as %s: %v, want content_type %s", content, purpose, err, code)
+			}
+		}
+	}
+	if n := c.count(`SELECT count(*) FROM media_assets`); n != 0 {
+		t.Errorf("%d uploads stored", n)
 	}
 }
