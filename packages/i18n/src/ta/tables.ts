@@ -30,6 +30,7 @@ export const tables = {
   "tables.route.kitchen": "நேராகச் சமையலறைக்கு",
   "tables.save_ordering": "ஆர்டர் அமைப்பைச் சேமி",
   "tables.saved": "சேமிக்கப்பட்டது.",
+  "tables.not_saved": "இன்னும் சேமிக்கப்படவில்லை",
   "tables.rule": "உணவை ரத்து செய்தல்",
   "tables.rule_who": "ஆர்டர் செய்த உணவை யார் ரத்து செய்யலாம்",
   "tables.rule.staff": "எந்த ஊழியரும்",

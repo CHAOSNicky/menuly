@@ -243,7 +243,7 @@ describe("live orders", () => {
     );
   });
 
-  it("marks one of three to pack", async () => {
+  it("marks one of three as takeaway", async () => {
     const o = order({ lines: [line({ quantity: 3 })] });
     const path = `/orders/${o.id}/lines/${o.lines[0]?.id}/takeaway`;
     const { seen } = mount({
@@ -251,7 +251,7 @@ describe("live orders", () => {
       [`PUT ${base}${path}`]: { status: 204 },
     });
     await screen.findByText(/Masala Dosa/);
-    fireEvent.change(screen.getByLabelText("To pack: Masala Dosa"), { target: { value: "1" } });
+    fireEvent.change(screen.getByLabelText("Takeaway: Masala Dosa"), { target: { value: "1" } });
     await vi.waitFor(() =>
       expect(posted(seen, path)[0]?.body).toEqual({ from_quantity: 3, quantity: 1 }),
     );

@@ -141,12 +141,12 @@ describe("take an order", () => {
     expect(sent()[0]?.body).not.toHaveProperty("table_id");
   });
 
-  it("marks one of three to pack", async () => {
+  it("marks one of three as takeaway", async () => {
     const sent = mount({ [SEND]: { status: 201, body: { order_id: "o" } } });
     await addDosa();
     await addDosa();
     await addDosa();
-    change("To pack: Masala Dosa", "1");
+    change("Takeaway: Masala Dosa", "1");
     fireEvent.click(screen.getByRole("checkbox", { name: "Less spicy" }));
     change("Note for Masala Dosa", "no coriander");
     change("Table", tableId);

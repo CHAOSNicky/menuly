@@ -29,6 +29,7 @@ export const tables = {
   "tables.route.kitchen": "सीधे रसोई में",
   "tables.save_ordering": "ऑर्डर सेटिंग सहेजें",
   "tables.saved": "सहेजा गया।",
+  "tables.not_saved": "अभी सहेजा नहीं गया",
   "tables.rule": "व्यंजन रद्द करना",
   "tables.rule_who": "ऑर्डर किया व्यंजन कौन रद्द कर सकता है",
   "tables.rule.staff": "कोई भी स्टाफ़",

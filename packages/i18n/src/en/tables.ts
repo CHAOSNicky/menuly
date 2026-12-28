@@ -30,6 +30,7 @@ export const tables = {
   "tables.route.kitchen": "Straight to the kitchen",
   "tables.save_ordering": "Save ordering",
   "tables.saved": "Saved.",
+  "tables.not_saved": "Not saved yet",
   "tables.rule": "Cancelling a dish",
   "tables.rule_who": "Who may cancel an ordered dish",
   "tables.rule.staff": "Any Staff member",

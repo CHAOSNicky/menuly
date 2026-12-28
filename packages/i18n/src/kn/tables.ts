@@ -29,6 +29,7 @@ export const tables = {
   "tables.route.kitchen": "ನೇರವಾಗಿ ಅಡುಗೆಮನೆಗೆ",
   "tables.save_ordering": "ಆರ್ಡರ್ ಸೆಟ್ಟಿಂಗ್ ಉಳಿಸಿ",
   "tables.saved": "ಉಳಿಸಲಾಗಿದೆ.",
+  "tables.not_saved": "ಇನ್ನೂ ಉಳಿಸಿಲ್ಲ",
   "tables.rule": "ಖಾದ್ಯ ರದ್ದುಮಾಡುವುದು",
   "tables.rule_who": "ಆರ್ಡರ್ ಮಾಡಿದ ಖಾದ್ಯವನ್ನು ಯಾರು ರದ್ದುಮಾಡಬಹುದು",
   "tables.rule.staff": "ಯಾವುದೇ ಸಿಬ್ಬಂದಿ",

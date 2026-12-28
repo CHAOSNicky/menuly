@@ -46,6 +46,17 @@ test("tables: set up, download a QR code and switch ordering on", async ({ page,
   await expect(page.getByText(en["tables.saved"])).toBeVisible();
   await expectAccessible(page);
 
+  // A change that is not saved says so, and outlasts the other Save button.
+  const toKitchen = page.getByRole("radio", { name: en["tables.route.kitchen"] });
+  await toKitchen.check();
+  await expect(page.getByText(en["tables.not_saved"])).toBeVisible();
+  await page.getByRole("radio", { name: en["tables.rule.managers"] }).check();
+  await page.getByRole("button", { name: en["tables.save_rule"] }).click();
+  await expect(page.getByText(en["tables.saved"])).toBeVisible();
+  await expect(toKitchen).toBeChecked();
+  await expect(page.getByText(en["tables.not_saved"])).toBeVisible();
+  await expectAccessible(page);
+
   await page.goto(`${home}/members`);
   const counter = page.getByRole("checkbox", {
     name: text("members.counter_access_for", { name: "Test Staff" }),
@@ -54,6 +65,10 @@ test("tables: set up, download a QR code and switch ordering on", async ({ page,
   await expect(counter).toBeChecked();
   await expectAccessible(page);
 
-  await inEveryLanguage(page, USERS.owner, "tables", `${home}/tables`);
+  await inEveryLanguage(page, USERS.owner, "tables", `${home}/tables`, async (strings) => {
+    // With a change not yet saved, so that its note is seen to fit too.
+    await page.getByRole("radio", { name: strings["tables.route.kitchen"] }).check();
+    await expect(page.getByText(strings["tables.not_saved"])).toBeVisible();
+  });
   await inEveryLanguage(page, USERS.owner, "members", `${home}/members`);
 });

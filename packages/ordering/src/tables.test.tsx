@@ -174,4 +174,73 @@ describe("ordering settings", () => {
     await screen.findByText("Any Staff member");
     expect(screen.queryByRole("button", { name: "Save cancel setting" })).toBeNull();
   });
+
+  const takeOrders = () =>
+    screen.getByRole<HTMLInputElement>("checkbox", { name: "Take orders from tables" });
+  const toKitchen = () =>
+    screen.getByRole<HTMLInputElement>("radio", { name: "Straight to the kitchen" });
+
+  it("says Not saved yet beside Save ordering until the change is saved or put back", async () => {
+    mount(
+      {
+        [SETTINGS]: { body: settings },
+        [`PUT ${base}/ordering-settings`]: { body: { ...settings, ordering_on: true } },
+      },
+      <OrderingSettings rid={rid} api="restaurant" canSetCancelRule />,
+    );
+    await screen.findByRole("checkbox", { name: "Take orders from tables" });
+    expect(screen.queryByText("Not saved yet")).toBeNull();
+    fireEvent.click(takeOrders());
+    const note = screen.getByText("Not saved yet");
+    const save = screen.getByRole("button", { name: "Save ordering" });
+    expect(note.parentElement).toBe(save.parentElement);
+    fireEvent.click(takeOrders());
+    expect(screen.queryByText("Not saved yet")).toBeNull();
+    fireEvent.click(toKitchen());
+    expect(screen.getByText("Not saved yet")).toBeDefined();
+    fireEvent.click(screen.getByRole("radio", { name: "Staff confirm first" }));
+    fireEvent.click(takeOrders());
+    click("Save ordering");
+    await screen.findByText("Saved.");
+    expect(screen.queryByText("Not saved yet")).toBeNull();
+  });
+
+  it("keeps an unsaved ordering change when the cancel setting is saved", async () => {
+    mount(
+      {
+        [SETTINGS]: { body: settings },
+        [`PUT ${base}/ordering-settings/cancel-rule`]: {
+          body: { ...settings, cancel_rule: "managers" },
+        },
+      },
+      <OrderingSettings rid={rid} api="restaurant" canSetCancelRule />,
+    );
+    await screen.findByRole("checkbox", { name: "Take orders from tables" });
+    fireEvent.click(takeOrders());
+    fireEvent.click(toKitchen());
+    fireEvent.click(screen.getByRole("radio", { name: "Only Owner and Managers" }));
+    click("Save cancel setting");
+    await screen.findByText("Saved.");
+    expect(takeOrders().checked).toBe(true);
+    expect(toKitchen().checked).toBe(true);
+    expect(screen.getByText("Not saved yet")).toBeDefined();
+  });
+
+  it("keeps an unsaved cancel setting when ordering is saved", async () => {
+    mount(
+      {
+        [SETTINGS]: { body: settings },
+        [`PUT ${base}/ordering-settings`]: { body: { ...settings, ordering_on: true } },
+      },
+      <OrderingSettings rid={rid} api="restaurant" canSetCancelRule />,
+    );
+    await screen.findByRole("checkbox", { name: "Take orders from tables" });
+    const managers = () =>
+      screen.getByRole<HTMLInputElement>("radio", { name: "Only Owner and Managers" });
+    fireEvent.click(managers());
+    fireEvent.click(takeOrders());
+    click("Save ordering");
+    await screen.findByText("Saved.");
+    expect(managers().checked).toBe(true);
+  });
 });

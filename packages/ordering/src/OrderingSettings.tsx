@@ -34,7 +34,7 @@ export function OrderingSettings({
   const t = useT();
   const auth = useAuth();
   const [settings, setSettings] = useState<Settings | "failed" | null>(null);
-  // What the person chose, until it is saved.
+  // What the person chose, until it is saved. Each Save button clears only its own choices.
   const [on, setOn] = useState<boolean | null>(null);
   const [route, setRoute] = useState<Settings["order_route"] | null>(null);
   const [rule, setRule] = useState<Settings["cancel_rule"] | null>(null);
@@ -68,7 +68,17 @@ export function OrderingSettings({
     );
   }
 
-  const save = async (event: FormEvent, run: () => Promise<Outcome<Settings>>) => {
+  const forgetOrdering = () => {
+    setOn(null);
+    setRoute(null);
+  };
+  const forgetRule = () => setRule(null);
+
+  const save = async (
+    event: FormEvent,
+    run: () => Promise<Outcome<Settings>>,
+    forget: () => void,
+  ) => {
     event.preventDefault();
     setBusy(true);
     setTold(null);
@@ -89,9 +99,7 @@ export function OrderingSettings({
                 : "auth.error.generic",
         });
       }
-      setOn(null);
-      setRoute(null);
-      setRule(null);
+      forget();
     } catch {
       setTold({ saved: false, key: "auth.error.generic" });
     }
@@ -102,6 +110,7 @@ export function OrderingSettings({
   const chosenRoute = route ?? settings.order_route;
   const chosenRule = rule ?? settings.cancel_rule;
   const needsTax = !settings.tax_display_set && !settings.ordering_on;
+  const unsaved = isOn !== settings.ordering_on || chosenRoute !== settings.order_route;
 
   return (
     <section>
@@ -116,11 +125,14 @@ export function OrderingSettings({
       ) : null}
       <form
         onSubmit={(e) =>
-          void save(e, () =>
-            calls.setOrdering(
-              { ordering_on: isOn, order_route: chosenRoute },
-              { ordering_on: settings.ordering_on, order_route: settings.order_route },
-            ),
+          void save(
+            e,
+            () =>
+              calls.setOrdering(
+                { ordering_on: isOn, order_route: chosenRoute },
+                { ordering_on: settings.ordering_on, order_route: settings.order_route },
+              ),
+            forgetOrdering,
           )
         }
       >
@@ -153,16 +165,22 @@ export function OrderingSettings({
               </label>
             ))}
           </fieldset>
-          <button type="submit" className="ordering-primary">
-            {t("tables.save_ordering")}
-          </button>
+          <div className="ordering-actions">
+            <button type="submit" className="ordering-primary">
+              {t("tables.save_ordering")}
+            </button>
+            {/* Always there, so that a screen reader hears it appear. */}
+            <span className="auth-hint" aria-live="polite">
+              {unsaved ? t("tables.not_saved") : null}
+            </span>
+          </div>
         </fieldset>
       </form>
       <h3>{t("tables.rule")}</h3>
       {canSetCancelRule ? (
         <form
           onSubmit={(e) =>
-            void save(e, () => calls.setCancelRule(chosenRule, settings.cancel_rule))
+            void save(e, () => calls.setCancelRule(chosenRule, settings.cancel_rule), forgetRule)
           }
         >
           <fieldset className="ordering-take" disabled={busy || locked}>
