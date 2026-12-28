@@ -1,0 +1,228 @@
+/* Shared by both designs; their own looks are in their own files. */
+.mr-menu {
+  background: var(--mr-bg);
+  color: var(--mr-text);
+  overflow-wrap: anywhere;
+}
+
+.mr-menu *,
+.mr-menu *::before,
+.mr-menu *::after {
+  box-sizing: border-box;
+}
+
+/* Read by screen readers, not seen. */
+.mr-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mr-menu button,
+.mr-menu input {
+  min-height: 44px;
+  font: inherit;
+  color: inherit;
+}
+
+.mr-menu :focus-visible {
+  outline: 3px solid var(--mr-main-text);
+  outline-offset: 2px;
+}
+
+.mr-menu picture,
+.mr-menu img {
+  display: block;
+  max-width: 100%;
+}
+
+.mr-menu img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mr-placeholder {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--mr-line);
+  stroke-width: 2;
+}
+
+.mr-price {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem;
+  position: relative;
+}
+
+.mr-price-label,
+.mr-usual {
+  color: var(--mr-muted);
+}
+
+.mr-usual {
+  margin-inline-start: 0.35rem;
+}
+
+.mr-amount {
+  font-weight: 700;
+}
+
+/* Veg: a dot. Non-veg: a triangle. Egg: a ring. Each in a square. */
+.mr-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  position: relative;
+  border: 2px solid var(--mr-mark);
+  border-radius: 3px;
+}
+
+.mr-mark-veg {
+  --mr-mark: var(--mr-veg);
+}
+
+.mr-mark-non_veg {
+  --mr-mark: var(--mr-non-veg);
+}
+
+.mr-mark-egg {
+  --mr-mark: var(--mr-egg);
+}
+
+.mr-mark i {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--mr-mark);
+}
+
+.mr-mark-non_veg i {
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.mr-mark-egg i {
+  background: none;
+  border: 2px solid var(--mr-mark);
+}
+
+.mr-spice {
+  position: relative;
+  white-space: nowrap;
+}
+
+.mr-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--mr-muted);
+}
+
+.mr-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.mr-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.mr-slide-controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.mr-slide-controls button {
+  min-width: 44px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.mr-dot::before {
+  content: "";
+  display: block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: auto;
+  border-radius: 999px;
+  background: var(--mr-muted);
+}
+
+.mr-dot[aria-current="true"]::before {
+  width: 1.25rem;
+  background: var(--mr-main);
+}
+
+.mr-search {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.mr-search input {
+  flex: 1 1 12rem;
+  min-width: 0;
+  padding: 0 1rem;
+  border: 1px solid var(--mr-line);
+  border-radius: 999px;
+  background: var(--mr-card);
+}
+
+.mr-search input::placeholder {
+  color: var(--mr-muted);
+}
+
+.mr-veg-only,
+.mr-languages button {
+  padding: 0 1rem;
+  border: 1px solid var(--mr-line);
+  border-radius: 999px;
+  background: var(--mr-card);
+  cursor: pointer;
+}
+
+.mr-veg-only[aria-pressed="true"] {
+  border-color: var(--mr-veg);
+  box-shadow: inset 0 0 0 1px var(--mr-veg);
+  font-weight: 700;
+}
+
+.mr-languages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.mr-languages button[aria-pressed="true"] {
+  background: var(--mr-button);
+  color: var(--mr-on-button);
+  border-color: var(--mr-button);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mr-menu *,
+  .mr-menu *::before,
+  .mr-menu *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
