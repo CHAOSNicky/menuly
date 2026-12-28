@@ -1302,7 +1302,7 @@ CREATE TABLE orders (                            -- one table for every source (
   device_id    uuid,                             -- a diner's phone; NULL when staff or a file brought the order
   taken_by     uuid REFERENCES users(id),        -- the staff member who took or saved it
   packing_mode text, packing_rate_paise bigint CHECK (packing_rate_paise >= 0),   -- the rate is fixed when the order is sent; the
-                                                 -- charge is worked out from lines still takeaway and not cancelled (D-153)
+                                                 -- charge is once per bill, when it has takeaway lines not cancelled (D-153, D-189)
   record_total_paise bigint CHECK (record_total_paise >= 0),   -- sales records only (D-134); 0 only if cancelled
   record_state text CHECK (record_state IN ('done','cancelled','other')),   -- sales records only; only 'done' is a sale [C]
   UNIQUE (restaurant_id, client_order_id),
@@ -1344,7 +1344,7 @@ CREATE TABLE takeaway_settings (                 -- D-148 to D-150, D-153
   advance_pct    int NOT NULL DEFAULT 30 CHECK (advance_pct BETWEEN 1 AND 100),
   lead_minutes   int,                            -- minutes before pickup that a later order goes to the kitchen; home_on needs it,
                                                  -- opening hours and bill_settings.upi_id
-  packing_mode   text NOT NULL DEFAULT 'none' CHECK (packing_mode IN ('none','per_dish','per_order')),
+  packing_mode   text NOT NULL DEFAULT 'none' CHECK (packing_mode IN ('none','automatic','manual')),  -- D-189
   packing_paise  bigint NOT NULL DEFAULT 0 CHECK (packing_paise >= 0)
 );
 CREATE TABLE opening_hours (                     -- a day may have several rows; closing may be after midnight
