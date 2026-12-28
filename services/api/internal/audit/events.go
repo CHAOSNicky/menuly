@@ -1237,12 +1237,17 @@ func ordered(name, properties string) Definition {
 	if err := json.Unmarshal([]byte(properties), &fields); err != nil {
 		panic("audit: " + name + ": " + err.Error())
 	}
-	required, err := json.Marshal(slices.Sorted(maps.Keys(fields)))
+	// Built by the encoder, never by joining text (CodeQL: unsafe quoting).
+	schema, err := json.Marshal(map[string]any{
+		"type":                 "object",
+		"additionalProperties": false,
+		"required":             slices.Sorted(maps.Keys(fields)),
+		"properties":           fields,
+	})
 	if err != nil {
 		panic("audit: " + name + ": " + err.Error())
 	}
-	return Definition{Name: name, Class: ClassAudit, Version: 1, Schema: `{"type": "object", "additionalProperties": false, "required": ` +
-		string(required) + `, "properties": ` + properties + `}`}
+	return Definition{Name: name, Class: ClassAudit, Version: 1, Schema: string(schema)}
 }
 
 // jobEventSchema is the payload of job.failed and job.discarded. The job's
