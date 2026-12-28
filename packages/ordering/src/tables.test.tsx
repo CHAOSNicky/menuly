@@ -243,4 +243,25 @@ describe("ordering settings", () => {
     await screen.findByText("Saved.");
     expect(managers().checked).toBe(true);
   });
+
+  it("follows the server again once a choice is put back", async () => {
+    mount(
+      {
+        [SETTINGS]: { body: settings },
+        // Meanwhile a colleague switched ordering on.
+        [`PUT ${base}/ordering-settings/cancel-rule`]: {
+          body: { ...settings, ordering_on: true, cancel_rule: "managers" },
+        },
+      },
+      <OrderingSettings rid={rid} api="restaurant" canSetCancelRule />,
+    );
+    await screen.findByRole("checkbox", { name: "Take orders from tables" });
+    fireEvent.click(takeOrders());
+    fireEvent.click(takeOrders());
+    fireEvent.click(screen.getByRole("radio", { name: "Only Owner and Managers" }));
+    click("Save cancel setting");
+    await screen.findByText("Saved.");
+    expect(takeOrders().checked).toBe(true);
+    expect(screen.queryByText("Not saved yet")).toBeNull();
+  });
 });

@@ -142,7 +142,10 @@ export function OrderingSettings({
               type="checkbox"
               checked={isOn}
               disabled={needsTax}
-              onChange={(e) => setOn(e.target.checked)}
+              // Put back to what is saved, it is no choice of the person's any more.
+              onChange={(e) =>
+                setOn(e.target.checked === settings.ordering_on ? null : e.target.checked)
+              }
             />
             {t("tables.ordering_on")}
           </label>
@@ -159,7 +162,7 @@ export function OrderingSettings({
                   type="radio"
                   name="route"
                   checked={chosenRoute === r}
-                  onChange={() => setRoute(r)}
+                  onChange={() => setRoute(r === settings.order_route ? null : r)}
                 />
                 {t(`tables.route.${r}`)}
               </label>
