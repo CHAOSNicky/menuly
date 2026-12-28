@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { en } from "../../packages/i18n/src/en";
 import { hi } from "../../packages/i18n/src/hi";
 import { kn } from "../../packages/i18n/src/kn";
@@ -21,6 +21,22 @@ export async function fillLogin(
   await page.getByRole("button", { name: en["auth.login.submit"] }).click();
 }
 
+// The sidebar. Below 900 px it is behind the Menu button, which this opens first: a link
+// that is not offered must be looked for in the open sidebar, never in the closed one.
+export async function sidebar(
+  page: Page,
+  locale: "en" | "kn" | "hi" | "ta" = "en",
+): Promise<Locator> {
+  const strings = { en, kn, hi, ta }[locale];
+  const nav = page.getByRole("navigation", { name: strings["shell.nav.label"] });
+  const button = page.getByRole("button", { name: strings["shell.menu"], exact: true });
+  await expect(nav.or(button).first()).toBeVisible();
+  if ((await button.isVisible()) && (await button.getAttribute("aria-expanded")) === "false")
+    await button.click();
+  await expect(nav).toBeVisible();
+  return nav;
+}
+
 // The start page after login. The restaurant dashboard opens the user's only restaurant
 // (its name is the heading) or the picker; the admin dashboard opens the restaurant list.
 // Either way the shell is there: the main navigation and the account link.
@@ -30,8 +46,10 @@ export async function expectHome(
   options: { restaurant?: string; picker?: true; locale?: "en" | "kn" | "hi" | "ta" } = {},
 ): Promise<void> {
   const strings = { en, kn, hi, ta }[options.locale ?? "en"];
-  await expect(page.getByRole("navigation", { name: strings["shell.nav.label"] })).toBeVisible();
+  await sidebar(page, options.locale);
   await expect(page.getByRole("link", { name: strings["shell.account.link"] })).toBeVisible();
+  const menu = page.getByRole("button", { name: strings["shell.menu"], exact: true });
+  if (await menu.isVisible()) await menu.click();
   const heading =
     app === "admin"
       ? strings["admin.restaurants.title"]
@@ -42,6 +60,7 @@ export async function expectHome(
 }
 
 export async function logout(page: Page): Promise<void> {
+  await sidebar(page);
   await page.getByRole("button", { name: en["auth.logout"] }).click();
   await expect(page.getByRole("heading", { name: en["auth.login.title"] })).toBeVisible();
 }

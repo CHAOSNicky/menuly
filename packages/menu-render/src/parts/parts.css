@@ -258,3 +258,13 @@
     transition: none !important;
   }
 }
+
+.mr-menu .mr-mark {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-inline-end: 0.375rem;
+  vertical-align: middle;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

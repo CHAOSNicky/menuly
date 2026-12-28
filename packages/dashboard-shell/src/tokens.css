@@ -1,0 +1,34 @@
+/* The dashboards' tokens, from Menuly's brand pack. No other file names a colour.
+   Leaf means "live" or "selected", Saffron an action, Butter a highlight; text on all three
+   is Forest. Green and orange are never text on a light page: their darker shades are. */
+:root {
+  --ui-ink: #0b2e1f;
+  --ui-sidebar: #0b2e1f;
+  --ui-sidebar-raised: #1b3d2e;
+  --ui-button-dark: #0b2e1f;
+  --ui-live: #12b76a;
+  --ui-nav-selected: #12b76a;
+  --ui-action: #ff7a1a;
+  --ui-highlight: #ffc24b;
+  --ui-page: #fbfaf6;
+  --ui-surface: #ffffff;
+  --ui-paper: #fff8ec;
+  --ui-muted: #50625a;
+  --ui-line: #e7e3d8;
+  --ui-field-line: #74827b;
+  --ui-link: #9a4300;
+  --ui-danger: #a31621;
+  --ui-on-dark: #ffffff;
+  --ui-on-dark-muted: #b7cfc3;
+
+  --ui-radius-card: 20px;
+  --ui-radius-field: 12px;
+  --ui-radius-pill: 999px;
+
+  --ui-font:
+    "Plus Jakarta Sans", "Noto Sans Kannada", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui,
+    sans-serif;
+  --ui-font-head:
+    "Bricolage Grotesque", "Noto Sans Kannada", "Noto Sans Devanagari", "Noto Sans Tamil",
+    system-ui, sans-serif;
+}

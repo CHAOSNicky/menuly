@@ -1,4 +1,4 @@
-/* Menu editor. Tokens are the auth screens' placeholders until the T10 design system. */
+/* Menu editor. */
 .menu-screen,
 .menu-item-form {
   display: grid;
@@ -7,10 +7,10 @@
 }
 
 .menu-category {
-  border: 1px solid var(--auth-line);
-  border-radius: 0.5rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-card);
   padding: 0.75rem 1rem;
-  background: var(--auth-surface);
+  background: var(--ui-surface);
 }
 
 .menu-category-head {
@@ -57,9 +57,9 @@
 .menu-badge {
   display: inline-block;
   padding: 0 0.5rem;
-  border: 1px solid var(--auth-line);
-  border-radius: 999px;
-  color: var(--auth-muted);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-pill);
+  color: var(--ui-muted);
   font-size: 0.875rem;
 }
 
@@ -74,8 +74,8 @@
 .menu-allergen-codes {
   display: grid;
   gap: 0.5rem;
-  border: 1px solid var(--auth-line);
-  border-radius: 0.5rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-field);
   padding: 0.75rem 1rem;
   min-width: 0;
 }
@@ -146,11 +146,11 @@
   box-sizing: border-box;
   min-height: 2.75rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--auth-muted);
-  border-radius: var(--auth-radius);
+  border: 1px solid var(--ui-field-line);
+  border-radius: var(--ui-radius-field);
   font: inherit;
   color: inherit;
-  background: var(--auth-surface);
+  background: var(--ui-surface);
 }
 
 .menu-item-form .auth-field select {
@@ -161,10 +161,10 @@
   flex: 1 1 8rem;
   box-sizing: border-box;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--auth-muted);
-  border-radius: var(--auth-radius);
+  border: 1px solid var(--ui-field-line);
+  border-radius: var(--ui-radius-field);
   font: inherit;
-  background: var(--auth-surface);
+  background: var(--ui-surface);
 }
 
 .menu-item-form fieldset legend {
@@ -177,7 +177,7 @@
   display: grid;
   gap: 0.5rem;
   padding: 0.5rem 0;
-  border-top: 1px solid var(--auth-line);
+  border-top: 1px solid var(--ui-line);
   overflow-wrap: anywhere;
 }
 
@@ -232,11 +232,11 @@
   min-height: 2.75rem;
   max-width: 100%;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--auth-muted);
-  border-radius: var(--auth-radius);
+  border: 1px solid var(--ui-field-line);
+  border-radius: var(--ui-radius-field);
   font: inherit;
   color: inherit;
-  background: var(--auth-surface);
+  background: var(--ui-surface);
 }
 
 .quick-controls .auth-link-button {
@@ -290,13 +290,13 @@
 
 .menu-review-comment {
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--auth-line);
+  border: 1px solid var(--ui-line);
   border-left-width: 4px;
-  border-radius: 0.5rem;
+  border-radius: var(--ui-radius-field);
 }
 
 .menu-content-view dt {
-  color: var(--auth-muted);
+  color: var(--ui-muted);
   font-size: 0.875rem;
 }
 
@@ -325,8 +325,8 @@
 .menu-photo-terms {
   display: grid;
   gap: 0.5rem;
-  border: 1px solid var(--auth-line);
-  border-radius: 0.5rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-field);
   padding: 0.75rem 1rem;
   min-width: 0;
 }
@@ -381,7 +381,7 @@
   grid-template-columns: 5rem minmax(0, 1fr);
   gap: 0.75rem;
   align-items: start;
-  border-top: 1px solid var(--auth-line);
+  border-top: 1px solid var(--ui-line);
   padding-top: 0.75rem;
 }
 
@@ -390,8 +390,8 @@
   width: 5rem;
   height: 5rem;
   overflow: hidden;
-  border: 1px solid var(--auth-line);
-  border-radius: 0.5rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-field);
 }
 
 .photos-thumb .menu-photo {

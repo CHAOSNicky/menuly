@@ -6,7 +6,7 @@ import { APP_ORIGIN, USERS } from "../lib/env";
 import { waitForMail } from "../lib/mail";
 import { drawnJpeg, jpegFile } from "../lib/pictures";
 import { expect, test } from "../lib/test";
-import { expectHome, fillLogin, listEveryone, loginInternal, sendMenu } from "../lib/ui";
+import { expectHome, fillLogin, listEveryone, loginInternal, sendMenu, sidebar } from "../lib/ui";
 
 const preview = (page: Page) =>
   page.getByRole("region", { name: en["branding.preview.title"], exact: true });
@@ -39,7 +39,11 @@ test("owner brands the menu and previews it", async ({ page }) => {
   menuLanguages("e2e-cafe", ["kn"]);
   await fillLogin(page, APP_ORIGIN, USERS.owner);
   await expectHome(page, "restaurant");
-  await page.getByRole("link", { name: en["branding.title"], exact: true }).click();
+  await (
+    await sidebar(page)
+  )
+    .getByRole("link", { name: en["branding.title"], exact: true })
+    .click();
   await expect(page.getByRole("heading", { level: 2, name: en["branding.title"] })).toBeVisible();
 
   await page.getByRole("radio", { name: /Blossom/ }).check();
@@ -67,7 +71,11 @@ test("owner brands the menu and previews it", async ({ page }) => {
   await loaded(preview(page).locator(".mr-logo"));
 
   // The saved menu on its own page, in Kannada, and filling the screen.
-  await page.getByRole("link", { name: en["branding.nav_preview"], exact: true }).click();
+  await (
+    await sidebar(page)
+  )
+    .getByRole("link", { name: en["branding.nav_preview"], exact: true })
+    .click();
   await expect(preview(page).getByText("Hot from the kitchen")).toBeVisible();
   await preview(page).getByRole("button", { name: "ಕನ್ನಡ" }).click();
   await expect(preview(page).locator(".mr-menu")).toHaveAttribute("lang", "kn");
@@ -108,6 +116,10 @@ test("team prepares branding and the owner approves it", async ({ page }) => {
   await page.getByRole("button", { name: en["menu_approval.approve"] }).click();
   await expect(page.getByText(en["menu_approval.approved"])).toBeVisible();
 
-  await page.getByRole("link", { name: en["branding.nav_preview"], exact: true }).click();
+  await (
+    await sidebar(page)
+  )
+    .getByRole("link", { name: en["branding.nav_preview"], exact: true })
+    .click();
   await expect(preview(page).getByText("Made fresh every morning")).toBeVisible();
 });

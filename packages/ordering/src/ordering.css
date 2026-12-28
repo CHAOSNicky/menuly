@@ -10,15 +10,15 @@
 }
 
 .ordering-card {
-  border: 1px solid var(--auth-line);
-  border-radius: 0.5rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-card);
   padding: 0.75rem 1rem;
-  background: var(--auth-surface);
+  background: var(--ui-surface);
   overflow-wrap: anywhere;
 }
 
 .ordering-waiting {
-  border: 2px solid var(--auth-accent);
+  border: 2px solid var(--ui-ink);
 }
 
 .ordering-card h3 {
@@ -59,7 +59,7 @@
 .ordering-cancel fieldset {
   display: grid;
   gap: 0.25rem;
-  border: 1px solid var(--auth-line);
+  border: 1px solid var(--ui-line);
 }
 
 .ordering-cancel label,
@@ -90,8 +90,8 @@
 }
 
 .ordering-banner {
-  border: 2px solid var(--auth-ink);
-  border-radius: 0.5rem;
+  border: 2px solid var(--ui-ink);
+  border-radius: var(--ui-radius-field);
   padding: 0.5rem 1rem;
   font-weight: 700;
 }
@@ -109,7 +109,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
-  border: 1px solid var(--auth-line);
+  border: 1px solid var(--ui-line);
   min-width: 0;
 }
 
@@ -144,7 +144,7 @@
 }
 
 .ordering-picker li {
-  border-bottom: 1px solid var(--auth-line);
+  border-bottom: 1px solid var(--ui-line);
   padding: 0.25rem 0;
   overflow-wrap: anywhere;
 }
@@ -176,11 +176,11 @@
 .ordering-card button,
 .ordering-sound button,
 .ordering-banner button {
-  border: 1px solid var(--auth-accent);
-  border-radius: var(--auth-radius);
+  border: 1px solid var(--ui-ink);
+  border-radius: var(--ui-radius-field);
   padding: 0.5rem 1rem;
-  background: var(--auth-surface);
-  color: var(--auth-accent);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
@@ -190,8 +190,9 @@
 .ordering-actions button.ordering-primary,
 .ordering-card button.ordering-primary,
 .ordering-sound button.ordering-primary {
-  background: var(--auth-accent);
-  color: var(--auth-accent-ink);
+  background: var(--ui-action);
+  border-color: var(--ui-action);
+  color: var(--ui-ink);
 }
 
 .ordering-take button:disabled,

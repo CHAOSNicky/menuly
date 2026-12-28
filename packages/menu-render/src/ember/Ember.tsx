@@ -1,7 +1,7 @@
 import { useId, useRef } from "react";
 import { DietMark } from "../parts/DietMark";
 import { Facts } from "../parts/Facts";
-import { Flame, Left, Right, Star } from "../parts/icons";
+import { Flame, Left, Right, Star, MenulyMark } from "../parts/icons";
 import { LanguagePicker } from "../parts/LanguagePicker";
 import { Picture } from "../parts/Picture";
 import { Placeholder } from "../parts/Placeholder";
@@ -182,7 +182,10 @@ export default function Ember({ view, locale, onLocale, slots }: MenuProps) {
           )}
           <p>{t(locale, "allergenNote")}</p>
           {slots?.footer}
-          <p className="mr-powered">{t(locale, "poweredBy")}</p>
+          <p className="mr-powered">
+            <MenulyMark />
+            {t(locale, "poweredBy")}
+          </p>
         </footer>
         {slots?.bar}
       </div>

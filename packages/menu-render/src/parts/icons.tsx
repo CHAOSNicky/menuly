@@ -16,3 +16,18 @@ export const Left = icon("M15 5 8 12l7 7 1.5-1.5L11 12l5.5-5.5Z");
 export const Right = icon("m9 5 7 7-7 7-1.5-1.5L13 12 7.5 6.500Z");
 export const Pause = icon("M7 5h3.500v14H7Zm6.500 0H17v14h-3.500Z");
 export const Play = icon("M8 5v14l11-7Z");
+
+// Menuly's mark: the M in the text's colour, the corners and dot in the brand's.
+export function MenulyMark() {
+  return (
+    <svg className="mr-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <path
+        d="M6 20V10a4 4 0 0 1 4-4h10M44 6h10a4 4 0 0 1 4 4v10M58 44v10a4 4 0 0 1-4 4H44M20 58H10a4 4 0 0 1-4-4V44"
+        stroke="#12b76a"
+        strokeWidth="4.5"
+      />
+      <path d="M17 46V20l15 13 15-13v26" stroke="currentColor" strokeWidth="7" />
+      <circle cx="47" cy="46" r="4.6" fill="#ff7a1a" />
+    </svg>
+  );
+}

@@ -2,7 +2,7 @@ import { en } from "../../packages/i18n/src/en";
 import { expectAccessible } from "../lib/a11y";
 import { APP_ORIGIN, USERS } from "../lib/env";
 import { expect, test } from "../lib/test";
-import { expectHome, fillLogin } from "../lib/ui";
+import { expectHome, fillLogin, sidebar } from "../lib/ui";
 
 // Staff of E2E Cafe change what Staff may change, from their phone (FR-4.11): Masala Dosa goes
 // unavailable and is hidden while it is, Filter Coffee costs ₹35. The screen offers no menu
@@ -45,9 +45,7 @@ test("quick-update", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Show / })).toHaveCount(0);
   await expect(page.getByRole("link", { name: en["menu.item.add"] })).toHaveCount(0);
   await expect(
-    page
-      .getByRole("navigation", { name: en["shell.nav.label"] })
-      .getByRole("link", { name: en["menu.title"], exact: true }),
+    (await sidebar(page)).getByRole("link", { name: en["menu.title"], exact: true }),
   ).toHaveCount(0);
 
   // What was saved is still there after a reload.

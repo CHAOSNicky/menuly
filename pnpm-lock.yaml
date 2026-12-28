@@ -258,6 +258,21 @@ importers:
 
   packages/dashboard-shell:
     dependencies:
+      '@fontsource/bricolage-grotesque':
+        specifier: ^6.0.1
+        version: 6.0.1
+      '@fontsource/noto-sans-devanagari':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/noto-sans-kannada':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/noto-sans-tamil':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/plus-jakarta-sans':
+        specifier: ^6.0.1
+        version: 6.0.1
       '@menuly/api-client':
         specifier: workspace:*
         version: link:../api-client
@@ -531,6 +546,9 @@ packages:
       '@noble/hashes':
         optional: true
 
+  '@fontsource/bricolage-grotesque@6.0.1':
+    resolution: {integrity: sha512-1TgYdnajtn9+3VNqgBfjPYEidg1ZZ0UK+uw1dO3ZqXp8OjJgv6v9s/qRafZItevbvZb+pt6025lAjUdBAho4Lg==}
+
   '@fontsource/caveat@6.0.1':
     resolution: {integrity: sha512-0PrZRH4CLrUEo4xCzqQK8xIRxY+zl7ZrJiN4y117TvqEDR2ft2VmHoFgqaw0BoFvw/P8K0MeXi3gCcx9i2ubeA==}
 
@@ -557,6 +575,9 @@ packages:
 
   '@fontsource/outfit@6.0.0':
     resolution: {integrity: sha512-GubOcuAWgNWAnaJ9fscQBNNB/kL0kPS0xm9sqX9RI9WpP0vqfVOd+186KztcRuWKmOMmBBzOrC8RQTGUyv5xbg==}
+
+  '@fontsource/plus-jakarta-sans@6.0.1':
+    resolution: {integrity: sha512-5WpvXffgxOGpCABCNPmfnyklT2OKEL2B96RSKI1KolorXLmHeWwh8xHvciPBLwvNY8LEjdHf1jq8sbGam3zCpQ==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2221,6 +2242,8 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
+  '@fontsource/bricolage-grotesque@6.0.1': {}
+
   '@fontsource/caveat@6.0.1': {}
 
   '@fontsource/great-vibes@6.0.1': {}
@@ -2238,6 +2261,8 @@ snapshots:
   '@fontsource/oswald@6.0.1': {}
 
   '@fontsource/outfit@6.0.0': {}
+
+  '@fontsource/plus-jakarta-sans@6.0.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

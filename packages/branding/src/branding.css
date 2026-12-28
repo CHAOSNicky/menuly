@@ -33,8 +33,8 @@
   width: 100%;
   padding: 0.5rem 0.75rem;
   font: inherit;
-  border: 1px solid var(--auth-muted);
-  border-radius: 0.5rem;
+  border: 1px solid var(--ui-field-line);
+  border-radius: var(--ui-radius-field);
 }
 
 .branding-designs {
@@ -98,8 +98,8 @@
   justify-content: space-between;
   padding: 0 0.75rem;
   border-radius: 1rem 1rem 0 0;
-  background: #1f2328;
-  color: #fff;
+  background: var(--ui-button-dark);
+  color: var(--ui-on-dark);
 }
 
 .branding-preview-bar p {
@@ -118,7 +118,7 @@
   height: 46rem;
   max-height: 80vh;
   overflow: hidden auto;
-  border: 1px solid var(--auth-muted);
+  border: 1px solid var(--ui-field-line);
   border-radius: 0 0 1rem 1rem;
 }
 
@@ -130,7 +130,7 @@
   display: flex;
   flex-direction: column;
   padding: 0.5rem;
-  background: #fff;
+  background: var(--ui-surface);
 }
 
 .branding-preview[data-full] .branding-phone {

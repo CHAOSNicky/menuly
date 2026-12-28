@@ -1,6 +1,7 @@
-import { cleanup, configure, screen } from "@testing-library/react";
+import { cleanup, configure, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
+import { en } from "@menuly/i18n/en";
 import { DashboardApp } from "./DashboardApp";
 import { Home } from "./Home";
 import type { ShellRoute } from "./routes";
@@ -221,5 +222,86 @@ describe("account", () => {
     });
     renderAt(<DashboardApp app="restaurant" routes={withHome} client={client} />, "/");
     expect(await screen.findByRole("link", { name: "Set up two-step verification" })).toBeDefined();
+  });
+});
+
+const owner = ["members.manage", "dashboard.view"];
+const grouped: ShellRoute[] = [
+  { path: "/", element: page("start page") },
+  { path: "/r/:rid", element: page("home page"), navKey: "shell.account.name", icon: "home" },
+  {
+    path: "/r/:rid/members",
+    element: page("members page"),
+    navKey: "members.title",
+    navGroup: "more",
+    capability: "members.manage",
+  },
+];
+
+function frame(memberships: ReturnType<typeof membership>[], path = `/r/${restA}`) {
+  const { client } = scripted({
+    "GET /api/auth/session": sessionOf({ kind: "restaurant", memberships }),
+  });
+  renderAt(<DashboardApp app="restaurant" routes={grouped} client={client} />, path);
+}
+
+const menuButton = () => screen.findByRole("button", { name: en["shell.menu"] });
+const open = (button: HTMLElement) => button.getAttribute("aria-expanded");
+
+describe("the frame", () => {
+  it("shows the logo, the main entries and the rest under More", async () => {
+    frame([membership(restA, "Cafe A", owner)]);
+    const nav = await screen.findByRole("navigation", { name: en["shell.nav.label"] });
+    const more = within(nav).getByRole("list", { name: en["shell.more"] });
+    expect(within(more).getByRole("link", { name: en["members.title"] })).toBeDefined();
+    expect(within(more).queryByRole("link", { name: en["shell.account.name"] })).toBeNull();
+    const home = within(nav).getByRole("link", { name: en["shell.account.name"] });
+    expect(home.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: "Menuly" })).toBeDefined();
+  });
+
+  it("opens from the Menu button and closes on Escape, returning the focus", async () => {
+    frame([membership(restA, "Cafe A", owner)]);
+    const button = await menuButton();
+    expect(open(button)).toBe("false");
+    fireEvent.click(button);
+    expect(open(button)).toBe("true");
+    fireEvent.keyDown(screen.getByRole("link", { name: en["members.title"] }), { key: "Escape" });
+    expect(open(button)).toBe("false");
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("closes after a choice", async () => {
+    frame([membership(restA, "Cafe A", owner)]);
+    const button = await menuButton();
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("link", { name: en["members.title"] }));
+    expect(await screen.findByText("members page")).toBeDefined();
+    expect(open(button)).toBe("false");
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("leaves the switcher off the start page, which already lists the restaurants", async () => {
+    frame([membership(restA, "Cafe A", owner), membership(restB, "Cafe B", owner)], "/");
+    await screen.findByText("start page");
+    expect(screen.queryByRole("list", { name: en["shell.restaurants"] })).toBeNull();
+    expect(screen.getByRole("link", { name: "Menuly" })).toBeDefined();
+    expect(screen.queryByRole("img", { name: "Menuly" })).toBeNull();
+  });
+
+  it("switches between restaurants only for someone with several", async () => {
+    frame([membership(restA, "Cafe A", owner)]);
+    await menuButton();
+    expect(screen.queryByRole("list", { name: en["shell.restaurants"] })).toBeNull();
+    cleanup();
+
+    frame([membership(restA, "Cafe A", owner), membership(restB, "Cafe B", owner)]);
+    const list = await screen.findByRole("list", { name: en["shell.restaurants"] });
+    expect(within(list).getByRole("link", { name: "Cafe A" }).getAttribute("aria-current")).toBe(
+      "true",
+    );
+    expect(within(list).getByRole("link", { name: "Cafe B" }).getAttribute("href")).toBe(
+      `/r/${restB}`,
+    );
   });
 });

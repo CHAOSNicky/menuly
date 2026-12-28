@@ -4,7 +4,7 @@ import { taxIncluded } from "../lib/db";
 import { APP_ORIGIN, USERS } from "../lib/env";
 import { inEveryLanguage } from "../lib/languages";
 import { expect, test } from "../lib/test";
-import { expectHome, fillLogin } from "../lib/ui";
+import { expectHome, fillLogin, sidebar } from "../lib/ui";
 
 const text = (key: keyof typeof en, params: Record<string, string> = {}) =>
   Object.entries(params).reduce<string>((s, [k, v]) => s.replace(`{${k}}`, v), en[key]);
@@ -16,10 +16,7 @@ test("tables: set up, download a QR code and switch ordering on", async ({ page,
   await fillLogin(page, APP_ORIGIN, USERS.owner);
   await expectHome(page, "restaurant");
   const home = page.url();
-  await page
-    .getByRole("navigation", { name: en["shell.nav.label"] })
-    .getByRole("link", { name: en["tables.title"] })
-    .click();
+  await (await sidebar(page)).getByRole("link", { name: en["tables.title"] }).click();
   await expect(page.getByText(en["tables.empty"])).toBeVisible();
   await page.getByLabel(en["tables.from"]).fill("1");
   await page.getByLabel(en["tables.to"]).fill("3");

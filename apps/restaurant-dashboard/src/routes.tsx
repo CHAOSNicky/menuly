@@ -20,8 +20,19 @@ import { Start } from "./Start";
 export const routes: ShellRoute[] = [
   { path: "/", element: <Start /> },
   {
+    path: "/r/:rid",
+    navKey: "restaurant.nav.home",
+    icon: "home",
+    element: (
+      <RestaurantRoute>
+        <RestaurantHome />
+      </RestaurantRoute>
+    ),
+  },
+  {
     path: "/r/:rid/orders",
     navKey: "ordering.title",
+    icon: "orders",
     capability: "orders.handle",
     element: (
       <RestaurantRoute>
@@ -39,17 +50,9 @@ export const routes: ShellRoute[] = [
     ),
   },
   {
-    path: "/r/:rid",
-    navKey: "restaurant.nav.home",
-    element: (
-      <RestaurantRoute>
-        <RestaurantHome />
-      </RestaurantRoute>
-    ),
-  },
-  {
     path: "/r/:rid/quick",
     navKey: "quick.title",
+    navGroup: "more",
     element: (
       <RestaurantRoute>
         <QuickRoute />
@@ -59,6 +62,7 @@ export const routes: ShellRoute[] = [
   {
     path: "/r/:rid/menu",
     navKey: "menu.title",
+    icon: "menu",
     capability: "content.draft.edit",
     element: (
       <RestaurantRoute>
@@ -69,6 +73,7 @@ export const routes: ShellRoute[] = [
   {
     path: "/r/:rid/photos",
     navKey: "photo.page.title",
+    navGroup: "more",
     capability: "photos.approve",
     element: (
       <RestaurantRoute>
@@ -79,6 +84,7 @@ export const routes: ShellRoute[] = [
   {
     path: "/r/:rid/branding",
     navKey: "branding.title",
+    navGroup: "more",
     // A restaurant's Save is live at once, so the page needs the approving right (D-116).
     capability: "branding.approve",
     element: (
@@ -90,6 +96,7 @@ export const routes: ShellRoute[] = [
   {
     path: "/r/:rid/preview",
     navKey: "branding.nav_preview",
+    navGroup: "more",
     capability: "dashboard.view",
     element: (
       <RestaurantRoute>
@@ -137,6 +144,7 @@ export const routes: ShellRoute[] = [
   {
     path: "/r/:rid/reviews",
     navKey: "reviews.title",
+    navGroup: "more",
     capability: "content.approve",
     element: (
       <RestaurantRoute>
@@ -156,6 +164,7 @@ export const routes: ShellRoute[] = [
   {
     path: "/r/:rid/languages",
     navKey: "languages.title",
+    navGroup: "more",
     capability: "translation.languages.select",
     element: (
       <RestaurantRoute>
@@ -166,6 +175,7 @@ export const routes: ShellRoute[] = [
   {
     path: "/r/:rid/notices",
     navKey: "notices.title",
+    navGroup: "more",
     capability: "audit.restaurant.view",
     element: (
       <RestaurantRoute>
@@ -185,6 +195,7 @@ export const routes: ShellRoute[] = [
   {
     path: "/r/:rid/role-switches",
     navKey: "role_switches.link",
+    navGroup: "more",
     capability: "role_switches.manage",
     element: (
       <RestaurantRoute>
@@ -195,6 +206,7 @@ export const routes: ShellRoute[] = [
   {
     path: "/r/:rid/tables",
     navKey: "tables.title",
+    icon: "tables",
     capability: "tables.manage",
     element: (
       <RestaurantRoute>
@@ -205,6 +217,7 @@ export const routes: ShellRoute[] = [
   {
     path: "/r/:rid/members",
     navKey: "members.title",
+    navGroup: "more",
     capability: "members.manage",
     element: (
       <RestaurantRoute>
@@ -215,6 +228,7 @@ export const routes: ShellRoute[] = [
   {
     path: "/r/:rid/contacts",
     navKey: "contacts.title",
+    navGroup: "more",
     element: (
       <RestaurantRoute>
         <ContactsRoute />

@@ -84,7 +84,7 @@ __DOMAIN__ {
 	handle_errors 502 503 504 {
 		root * /opt/menuly/current/static/error-pages
 		rewrite * /service-unavailable.html
-		header Content-Security-Policy "default-src 'none'; style-src 'sha256-OpHD5eBthrykuPp6s5UcIuPOrj11BhemerabP3ta6F4='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		header Content-Security-Policy "default-src 'none'; style-src 'sha256-oqbXg9AqbNrvoUBW2VB4xmP9srlh6HQNxB7+JVJimms='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		header Cache-Control "no-store"
 		file_server
 	}
@@ -105,7 +105,7 @@ app.__DOMAIN__ {
 	handle_errors 502 503 504 {
 		root * /opt/menuly/current/static/error-pages
 		rewrite * /service-unavailable.html
-		header Content-Security-Policy "default-src 'none'; style-src 'sha256-OpHD5eBthrykuPp6s5UcIuPOrj11BhemerabP3ta6F4='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		header Content-Security-Policy "default-src 'none'; style-src 'sha256-oqbXg9AqbNrvoUBW2VB4xmP9srlh6HQNxB7+JVJimms='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		header Cache-Control "no-store"
 		file_server
 	}
@@ -126,7 +126,7 @@ admin.__DOMAIN__ {
 	handle_errors 502 503 504 {
 		root * /opt/menuly/current/static/error-pages
 		rewrite * /service-unavailable.html
-		header Content-Security-Policy "default-src 'none'; style-src 'sha256-OpHD5eBthrykuPp6s5UcIuPOrj11BhemerabP3ta6F4='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		header Content-Security-Policy "default-src 'none'; style-src 'sha256-oqbXg9AqbNrvoUBW2VB4xmP9srlh6HQNxB7+JVJimms='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		header Cache-Control "no-store"
 		file_server
 	}
@@ -159,7 +159,7 @@ admin.__DOMAIN__ {
 	handle_errors 502 503 504 {
 		root * /opt/menuly/current/static/error-pages
 		rewrite * /menu-unavailable.html
-		header Content-Security-Policy "default-src 'none'; style-src 'sha256-OpHD5eBthrykuPp6s5UcIuPOrj11BhemerabP3ta6F4='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		header Content-Security-Policy "default-src 'none'; style-src 'sha256-oqbXg9AqbNrvoUBW2VB4xmP9srlh6HQNxB7+JVJimms='; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		header Cache-Control "no-store"
 		file_server
 	}

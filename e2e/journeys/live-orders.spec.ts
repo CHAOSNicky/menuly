@@ -5,7 +5,7 @@ import { approveEnglish, taxIncluded } from "../lib/db";
 import { APP_ORIGIN, USERS } from "../lib/env";
 import { inEveryLanguage } from "../lib/languages";
 import { expect, test } from "../lib/test";
-import { expectHome, fillLogin } from "../lib/ui";
+import { expectHome, fillLogin, sidebar } from "../lib/ui";
 
 const text = (key: keyof typeof en, params: Record<string, string> = {}) =>
   Object.entries(params).reduce<string>((s, [k, v]) => s.replace(`{${k}}`, v), en[key]);
@@ -26,10 +26,7 @@ test("live-orders: an order by hand reaches the live page", async ({ page }) => 
   await fillLogin(page, APP_ORIGIN, USERS.staff);
   await expectHome(page, "restaurant");
   const home = page.url();
-  await page
-    .getByRole("navigation", { name: en["shell.nav.label"] })
-    .getByRole("link", { name: en["ordering.title"] })
-    .click();
+  await (await sidebar(page)).getByRole("link", { name: en["ordering.title"] }).click();
   await expect(page.getByText(en["ordering.empty"])).toBeVisible();
   await page.getByRole("button", { name: en["ordering.sound_on"] }).click();
   await expectAccessible(page);

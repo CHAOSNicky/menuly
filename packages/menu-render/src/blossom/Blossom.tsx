@@ -4,7 +4,7 @@ import type { CardProps } from "../parts/dish";
 import { DietMark } from "../parts/DietMark";
 import { DishPage } from "../parts/DishPage";
 import { Facts } from "../parts/Facts";
-import { Star } from "../parts/icons";
+import { Star, MenulyMark } from "../parts/icons";
 import { LanguagePicker } from "../parts/LanguagePicker";
 import { Picture } from "../parts/Picture";
 import { Placeholder } from "../parts/Placeholder";
@@ -209,7 +209,10 @@ export default function Blossom({ view, locale, onLocale, slots }: MenuProps) {
           )}
           <p>{t(locale, "allergenNote")}</p>
           {slots?.footer}
-          <p className="mr-powered">{t(locale, "poweredBy")}</p>
+          <p className="mr-powered">
+            <MenulyMark />
+            {t(locale, "poweredBy")}
+          </p>
         </footer>
         {slots?.bar}
       </div>

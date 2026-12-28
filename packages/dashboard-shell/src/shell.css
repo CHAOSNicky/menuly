@@ -1,11 +1,25 @@
-/* Dashboard shell. Tokens are the auth screens' placeholders until the T10 design system. */
+/* The frame of both dashboards: the sidebar in Forest, the page warm, cards white. The
+   colours, radius and fonts are tokens.css. */
 .shell-page {
   min-height: 100vh;
-  background: var(--auth-page);
-  color: var(--auth-ink);
-  font-family:
-    system-ui, "Noto Sans Kannada", "Noto Sans Devanagari", "Noto Sans Tamil", sans-serif;
+  background: var(--ui-page);
+  color: var(--ui-ink);
+  font-family: var(--ui-font);
   line-height: 1.5;
+}
+
+.shell-page button,
+.shell-page input,
+.shell-page select,
+.shell-page textarea {
+  font-family: inherit;
+}
+
+.shell-page h1,
+.shell-page h2 {
+  font-family: var(--ui-font-head);
+  font-weight: 800;
+  line-height: 1.3;
 }
 
 .shell-skip {
@@ -17,74 +31,209 @@
   position: static;
   display: block;
   padding: 0.5rem 1rem;
-  background: var(--auth-surface);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
 }
 
-.shell-header {
+.shell-side {
+  background: var(--ui-sidebar);
+  color: var(--ui-on-dark);
+}
+
+.shell-bar {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.5rem;
+  gap: 1rem;
   align-items: center;
+  justify-content: space-between;
   padding: 0.5rem 1rem;
-  background: var(--auth-surface);
-  border-bottom: 1px solid var(--auth-line);
 }
 
 .shell-brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+.shell-menu {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--ui-on-dark-muted);
+  border-radius: var(--ui-radius-pill);
+  background: none;
+  color: inherit;
   font-weight: 700;
-  letter-spacing: 0.02em;
-  color: var(--auth-ink);
-  text-decoration: none;
+  cursor: pointer;
+}
+
+.shell-drawer {
+  display: none;
+  padding: 0 1rem 1rem;
+}
+
+.shell-side[data-open] .shell-drawer {
+  display: block;
 }
 
 .shell-restaurant {
-  color: var(--auth-muted);
+  margin: 0.25rem 0 0.75rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.shell-switch,
+.shell-account {
+  padding: 0.5rem;
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-sidebar-raised);
+}
+
+.shell-switch {
+  margin-bottom: 0.75rem;
+}
+
+.shell-switch > p,
+.shell-group {
+  margin: 0.25rem 0.75rem;
+  color: var(--ui-on-dark-muted);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.shell-group {
+  margin-top: 1rem;
 }
 
 .shell-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
+  display: grid;
+  gap: 0.25rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.shell-header a,
-.shell-main a {
-  display: inline-flex;
+.shell-side a {
+  display: flex;
+  gap: 0.75rem;
   align-items: center;
   min-height: 2.75rem;
-  color: var(--auth-accent);
+  padding: 0 0.75rem;
+  border-radius: var(--ui-radius-field);
+  color: var(--ui-on-dark);
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
-.shell-header a[aria-current="page"] {
-  color: var(--auth-ink);
-  font-weight: 700;
+.shell-side .shell-brand {
+  padding: 0;
+}
+
+.shell-side a:hover {
+  background: var(--ui-sidebar-raised);
+}
+
+.shell-side a[aria-current] {
+  background: var(--ui-nav-selected);
+  color: var(--ui-ink);
+}
+
+.shell-icon {
+  flex: none;
 }
 
 .shell-account {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1rem;
-  align-items: center;
-  margin-inline-start: auto;
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 1rem;
+}
+
+/* The language choice and the log out button, which are made for a light page. */
+.shell-account .auth-language {
+  justify-content: flex-start;
+  padding: 0 0.75rem;
+}
+
+.shell-account .auth-language select {
+  color: var(--ui-ink);
+}
+
+.shell-account .auth-link-button {
+  justify-self: start;
+  padding: 0 0.75rem;
+  color: var(--ui-on-dark);
+}
+
+.shell-account .auth-error {
+  color: var(--ui-highlight);
 }
 
 .shell-main {
-  max-width: 64rem;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 72rem;
   margin: 0 auto;
   padding: 1rem;
 }
 
+.shell-main a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: var(--ui-link);
+}
+
 .shell-main h1 {
-  font-size: 1.5rem;
-  line-height: 1.3;
+  font-size: 1.75rem;
+}
+
+@media (min-width: 56.25rem) {
+  .shell-page {
+    display: grid;
+    grid-template-columns: 16rem minmax(0, 1fr);
+  }
+
+  .shell-skip:focus {
+    grid-column: 1 / -1;
+  }
+
+  .shell-side {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow-y: auto;
+  }
+
+  .shell-menu {
+    display: none;
+  }
+
+  .shell-drawer {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .shell-account {
+    margin-top: auto;
+  }
+
+  .shell-main {
+    padding: 1.5rem 2rem;
+  }
 }
 
 .shell-page :focus-visible {
-  outline: 3px solid var(--auth-ink);
+  outline: 3px solid var(--ui-ink);
   outline-offset: 2px;
+}
+
+.shell-page .shell-side :focus-visible {
+  outline-color: var(--ui-on-dark);
 }
 
 .shell-notice {
@@ -124,13 +273,13 @@
 .shell-table {
   width: 100%;
   border-collapse: collapse;
-  background: var(--auth-surface);
+  background: var(--ui-surface);
 }
 
 .shell-table th,
 .shell-table td {
   padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--auth-line);
+  border-bottom: 1px solid var(--ui-line);
   text-align: start;
   vertical-align: middle;
 }
@@ -146,11 +295,11 @@
   width: 100%;
   min-height: 2.75rem;
   padding: 0.5rem 0.75rem;
-  border: 1px solid var(--auth-muted);
-  border-radius: var(--auth-radius);
+  border: 1px solid var(--ui-field-line);
+  border-radius: var(--ui-radius-field);
   font: inherit;
   color: inherit;
-  background: var(--auth-surface);
+  background: var(--ui-surface);
 }
 
 .shell-table .shell-select {
@@ -166,7 +315,7 @@
 
 .shell-ok {
   margin: 0 0 1rem;
-  color: var(--auth-ink);
+  color: var(--ui-ink);
   font-weight: 600;
 }
 
@@ -308,7 +457,7 @@ div.translation-actions {
   max-width: 100%;
   max-height: 20rem;
   object-fit: contain;
-  border-radius: 0.5rem;
+  border-radius: var(--ui-radius-field);
 }
 
 /* A restaurant's logo in the approval. */
