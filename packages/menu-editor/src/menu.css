@@ -690,3 +690,8 @@
     transition: none;
   }
 }
+
+/* A long state wraps over two lines: rounded corners, not an oval. */
+.menu-card-badges .menu-badge {
+  border-radius: var(--ui-radius-field);
+}

@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Phase:** Build. Tasks 1 to 9 are done.
+- **Phase:** Review and close. The build (Tasks 1 to 10) is done.
 - **Decided by the founder on 2026-12-28:** both designs in this task; all the extra dish details; star ratings only from real diners; paid add-ons before the first restaurant opens, as a task of their own; two colours and an effects switch; search and "Veg only" now; the dashboards use Menuly's brand pack, for the logo and for the look of the dashboards.
 - **Waiting for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). No task here waits for the answer; Task 1 records it if it is there. Also: whether to allow `impeccable.style` in the cloud environment, which Impeccable's design review needs (doc 13 §6); the network settings refuse it.
 - **Input for the build:** the logo files are in `docs/brand/`. The five dashboard pictures of the brand pack and the two design archives (HTML, pictures, video) are not in the repository, because it is public and they hold two real restaurants' names and food photos. A build session that does not have them asks the founder to attach them again: the archives before Task 5, the brand pack before Task 9.
-- **Next action:** Task 10, on Sonnet 5.6 at effort `high`.
+- **Next action:** Review and close, on Opus 5.6 at effort `medium`: `spec-reviewer`, `security-reviewer`, `/code-review`, fixes, `make check`, documents and `docs/STATUS.md`. The pull request's text tells Session 2 that `packages/ordering` changed its look.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -329,15 +329,15 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 
 **Model:** Sonnet 5.6, high. **Files:** modify `packages/menu-editor/src/{MenuScreen,menu.css}` and the item row it uses, `packages/ordering/src/{Tables,OrderCard,LiveOrders}.tsx`, `ordering.css`, their tests, texts in four languages.
 
-- [ ] **Step 1: Failing tests.** Menu: a row of categories with "All" filters the dishes; each dish is a card with photo or placeholder, category, diet mark, name, description, price and a switch for available or sold out that calls today's availability action and shows its word beside it; every action of today's row is still there; the order of dishes can still be changed. Tables: a grid of tables; choosing one shows its QR and today's actions below. Live orders: order cards in the new look with the same actions in the same order.
-- [ ] **Step 2:** `pnpm --filter @menuly/menu-editor --filter @menuly/ordering test`, expected: the new tests fail and the old ones pass.
-- [ ] **Step 3:** Build it. The phone beside the Menu page is the preview of Task 8, shown from 1200 px, loaded only then.
-- [ ] **Step 4:** Compare with the five pictures at 1352 px width. Tell Session 2 in the pull request text that `packages/ordering` changed its look.
-- [ ] **Step 5:** `pnpm check` and the journeys menu-entry, quick-update, photos, tables, live-orders; expected: pass. Commit `feat(dashboards): menu, tables and live orders in the brand's layout`, push.
+- [x] **Step 1: Failing tests.** Menu: a row of categories with "All" filters the dishes; each dish is a card with photo or placeholder, category, diet mark, name, description, price and a switch for available or sold out that calls today's availability action and shows its word beside it; every action of today's row is still there; the order of dishes can still be changed. Tables: a grid of tables; choosing one shows its QR and today's actions below. Live orders: order cards in the new look with the same actions in the same order.
+- [x] **Step 2:** `pnpm --filter @menuly/menu-editor --filter @menuly/ordering test`, expected: the new tests fail and the old ones pass.
+- [x] **Step 3:** Build it. The phone beside the Menu page is the preview of Task 8, shown from 1200 px, loaded only then.
+- [x] **Step 4:** Compare with the five pictures at 1352 px width. Tell Session 2 in the pull request text that `packages/ordering` changed its look.
+- [x] **Step 5:** `pnpm check` and the journeys menu-entry, quick-update, photos, tables, live-orders; expected: pass. Commit `feat(dashboards): menu, tables and live orders in the brand's layout`, push.
 
 ### End of the build, then Review and close
 
-- [ ] `scripts/quiet.sh make check`; `make migrate` and `make rlscheck` on a fresh database; the journeys branding, menu-designs, onboarding-approval, one-save, translations, photos, menu-entry, quick-update, tables, live-orders and languages-layout.
+- [x] `scripts/quiet.sh make check`; `make migrate` and `make rlscheck` on a fresh database; the journeys branding, menu-designs, onboarding-approval, one-save, translations, photos, menu-entry, quick-update, tables, live-orders and languages-layout.
 - [ ] `spec-reviewer`, `security-reviewer` (uploads, tenant isolation, picture links) and `/code-review`; fix; `make check`; update documents and `docs/STATUS.md`; the pull request when the founder asks.
 - [ ] Founder's test: set logo and colours for the test restaurant on a phone, switch between both designs, look at the preview in Kannada.
 
@@ -352,6 +352,8 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 - **Task 7:** the Blossom design, with the same browser checks for both designs (32 passed in Chromium), a check that the lit and unlit spice marks differ, and pictures compared by eye with the archive's. Weight in a production build of the development page, gzipped: the menu's code with one design about 12 KB and its styles about 6 KB (React, which the app loads anyway, apart); fonts for English 83 KB (both designs), so about 101 KB of the 300 KB. Fonts for Kannada 109 to 135 KB, Hindi 132 to 178 KB, Tamil 96 to 110 KB, in all.
 - **Task 8:** `packages/branding` (15 component tests), the two dashboards' routes and links, and `e2e/journeys/branding.spec.ts`: 4 passed in Chromium at 360 px and desktop with axe. The page was looked at in the four languages at 360 and 768 px; no sideways scroll, and the only console error is the signed-out session check. Two defects the browser found and the fixes: the page scrolled 48 px sideways with the dark design (a grid column as wide as its content), and switching designs in the preview broke the light design's header because neither design's style sheet was confined to it (a test now checks every selector). `pnpm check` passed. Firefox and WebKit not run.
 - **Task 9:** tokens, the sidebar frame with its Menu button, the logo, the favicons, the error pages and the mark on the menu. Every browser journey in Chromium: 102 passed, 4 failed (the first design's locked pictures: the new mark had reused the class of the veg symbol), 32 skipped. After the rename the design checks passed (32). After the last style fixes the layout, language and branding journeys passed with screenshots at 360, 768 and 1352 px in four languages (22 passed), and `pnpm check` passed. The other journeys were not run again after those style fixes. Fonts: about 110 KB for English (about 140 KB with the rupee sign); Kannada, Hindi or Tamil add 27 to 97 KB. Firefox and WebKit not run.
+- **Task 10:** the Menu page (category buttons, dish cards, available switch, Up and Down per dish, the phone preview from 1200 px), the grid of tables and the order cards. `pnpm check` passed. Every browser journey in Chromium: 106 passed, 32 skipped, none failed. The three screens were looked at at 360, 768 and 1352 px. Against the brand pictures at 1352 px: no count of live dishes, no order or scan figures and no table state (design note 21).
+- **End of the build:** `make check` passed (PostgreSQL 17); `make migrate` and `make rlscheck` passed on a fresh database; `pnpm audit` found nothing. Firefox and WebKit not run.
 
 ### Calls made while building
 
@@ -381,4 +383,8 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 - The restaurant switcher is left off the "choose a restaurant" page, which already lists them.
 - The journeys open the Menu button before using a sidebar link, so a check that a link is absent still looks at the open sidebar.
 - Fields and field groups get one rounded look from the frame's own style sheet, without weight, so a screen's own rule wins.
+- The plan says the order of dishes "can still be changed", but no screen had a control for it: each card has Up and Down, on the endpoint that was already there.
+- The switch reads "Available" or "Unavailable", as the other screens do, not "Live" or "Sold out" as in the picture.
+- The phone preview stands beside the Menu page of both dashboards and is read again after each change there.
+- The first table is chosen until another is tapped.
 - The schedule puts Paid add-ons in Session 2 after the working version and Diner ratings in Session 1: the working version moves to about 23 January and six spare days remain.
