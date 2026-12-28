@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Phase:** Build. Task 1 is done.
+- **Phase:** Build. Tasks 1 and 2 are done.
 - **Decided by the founder on 2026-12-28:** both designs in this task; all the extra dish details; star ratings only from real diners; paid add-ons before the first restaurant opens, as a task of their own; two colours and an effects switch; search and "Veg only" now; the dashboards use Menuly's brand pack, for the logo and for the look of the dashboards.
 - **Waiting for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). No task here waits for the answer; Task 1 records it if it is there.
 - **Input for the build:** the logo files are in `docs/brand/`. The five dashboard pictures of the brand pack and the two design archives (HTML, pictures, video) are not in the repository, because it is public and they hold two real restaurants' names and food photos. A build session that does not have them asks the founder to attach them again: the archives before Task 5, the brand pack before Task 9.
-- **Next action:** Task 2, on Sonnet 5.6 at effort `high`.
+- **Next action:** Task 3, on Sonnet 5.6 at effort `high`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -209,7 +209,7 @@ The API gives and takes `null` for an absent value. Spice words: 1 Mild, 2 Mediu
 
 **Model:** Sonnet 5.6, high. **Files:** create `services/api/migrations/00048_restaurant_translations.sql`; modify `internal/translation/{text,translations,decisions,languages,menu,publishable}.go`, `queries.sql`, `internal/content/{onboarding,onboarding_handlers}.go`, `internal/branding/branding.go`, `internal/audit/events.go`, `openapi.yaml`, `apps/admin-dashboard/src/translations/Sheet.tsx`, `packages/approvals/src/MenuApproval.tsx`, `apps/restaurant-dashboard/src/Notices.tsx`, texts.
 
-**Interfaces — consumes** `branding.Shown`, `ApproveWaiting`, `SendBack`. **Produces** `translation.SubjectRestaurant = "restaurant"`; `MenuForApproval.Branding *branding.Revision` with `BrandingTarget *uuid.UUID` and `BrandingTranslations []MenuTranslation`; `func MenuPreview(ctx, tx, rid) (Preview, error)` and the handler of `GET …/branding/preview` in `content`, which imports `branding` and never the other way round; the body `MenuPreview` holds (branding, languages, categories, dishes, details, prices, offers, photo ids, translations, address locality and city, tax display, custom price labels, and the approved words for diet, allergens and standard price labels).
+**Interfaces — consumes** `branding.Shown`; **adds** `branding.ReviewTarget`, `ApproveWaiting` and `SendBack` (moved here from Task 2: they need review targets), and makes a Save that ends a waiting version drop its review target. **Produces** `translation.SubjectRestaurant = "restaurant"`; `MenuForApproval.Branding *branding.Revision` with `BrandingTarget *uuid.UUID` and `BrandingTranslations []MenuTranslation`; `func MenuPreview(ctx, tx, rid) (Preview, error)` and the handler of `GET …/branding/preview` in `content`, which imports `branding` and never the other way round; the body `MenuPreview` holds (branding, languages, categories, dishes, details, prices, offers, photo ids, translations, address locality and city, tax display, custom price labels, and the approved words for diet, allergens and standard price labels).
 
 - [ ] **Step 1: Failing tests.**
   - Translation: limits name 180, description 900, slogan 90; a changed slogan makes its translations outdated, a changed colour does not; a team draft during onboarding returns checked translations to draft, as for a dish; approving, sending back and proposing a `restaurant` translation never takes the price-label branch; `subject_key` of the subject is the restaurant's id, so a second open translation in one language is refused.
@@ -218,7 +218,7 @@ The API gives and takes `null` for an absent value. Spice words: 1 Mild, 2 Mediu
   - Preview: `dietary_class` is `null` and `allergen_state` `not_provided` without a confirmation (D-117); archived and hidden dishes, hidden categories and sold-out dishes set to `hide` are missing; an offer that has ended or not started is missing; a word whose translation is not approved comes in English; isolation tests; Staff and Support 200, Photographer 403; no photo source in the body (D-119).
 - [ ] **Step 2:** `make go-test`, expected: fail.
 - [ ] **Step 3:** Migration: subject type added to the checks, `translations_name_length` with 180 for `restaurant`, description check 750, or 900 for `restaurant`; `subject_key` by `ALTER COLUMN … SET EXPRESSION AS (coalesce(item_id::text, category_id::text, label_text, CASE WHEN subject_type = 'restaurant' THEN restaurant_id::text END))`. Then the code: branding's `Save` and `ApproveWaiting` call `translation.MarkOutdated`, and every `switch` on the subject type gets its own `restaurant` case. `readTargets` learns `branding_revision`; the onboarding events get an optional `branding_count`.
-- [ ] **Step 4:** Screens: the translation sheet shows "Restaurant" first with Name, Description and Slogan; the approval shows logo, cover, colours, texts and design; the Owner's notice for kind `branding`. Texts in four languages, with tests per screen.
+- [ ] **Step 4:** Screens: the translation sheet shows "Restaurant" first with Name, Description and Slogan; the approval shows logo, cover, colours, texts and design (the Owner's notice and email for kind `branding` are done). Texts in four languages, with tests per screen.
 - [ ] **Step 5:** `make go-test`, `make migrate`, `make rlscheck`, `pnpm test`; expected: pass. Commit `feat(branding): translations, onboarding approval and preview data`, push.
 
 ### Task 5: `menu-render`: data rules, colours and shared parts
@@ -344,7 +344,12 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 ## Evidence
 
 - **Task 1:** the documents record D-190 to D-195; `pnpm format:check` and `make secrets-scan` passed.
+- **Task 2:** branding versions, the colour rule, both dashboards' endpoints, logo and cover uploads, the Owner's notice and email. `make go-test`, `make go-lint`, `make sqlc-check`, `make migrate` and `make rlscheck` on PostgreSQL 17, `pnpm check` and `make secrets-scan` passed. The migration rolls back and applies again with data in place (a test). The save rules were written before their tests; removing the routes and breaking six rules one at a time each made a test fail.
 
 ### Calls made while building
+
+- A team change of the branding is told with the restaurant as its subject, so the notices need no new subject kind; the screen calls it "Your restaurant".
+- A Photographer gets 404, not 403, on the branding routes: a team member without `restaurants.access_all` reaches no restaurant (as for photos).
+- The rule that the live name is the approved version's binds the API's database role only, so a migration can still backfill names. The two tests that expected "no grant" now expect that rule.
 
 - The schedule puts Paid add-ons in Session 2 after the working version and Diner ratings in Session 1: the working version moves to about 23 January and six spare days remain.
