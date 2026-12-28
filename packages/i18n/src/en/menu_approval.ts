@@ -32,4 +32,19 @@ export const menu_approval = {
   "menu_approval.photos_tick_needed": "Tick this to approve the menu.",
   "menu_approval.error.draft_save_again":
     "A dish has to be saved again before this can be approved. Ask the Menuly team to send the menu again.",
+  "menu_approval.branding": "Name, logo and look",
+  "menu_approval.slogan": "Slogan: {text}",
+  "menu_approval.design": "Design: {name}",
+  "menu_approval.main_colour": "Main colour: {colour}",
+  "menu_approval.accent_colour": "Second colour: {colour}",
+  "menu_approval.default_colour": "the design's own",
+  "menu_approval.effects_on": "Moving effects are on",
+  "menu_approval.effects_off": "Moving effects are off",
+  "menu_approval.google": "Google rating {rating} ({count} reviews)",
+  "menu_approval.logo_alt": "Logo of {name}",
+  "menu_approval.cover_alt": "Cover picture of {name}",
+  "menu_approval.pictures_tick":
+    "These pictures are ours to use. The cover shows our own food or place.",
+  "menu_approval.photos_and_pictures_tick":
+    "The photos match our dishes, the logo and cover are ours to use, and the cover shows our own food or place.",
 };

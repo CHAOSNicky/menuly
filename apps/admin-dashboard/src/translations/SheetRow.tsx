@@ -22,6 +22,7 @@ const SUBJECT_LABEL: Record<SheetRowData["subject_type"], MessageKey> = {
   item: "translation.subject.item",
   category_name: "translation.subject.category_name",
   price_label_custom: "translation.subject.price_label_custom",
+  restaurant: "translation.subject.restaurant",
 };
 
 // One subject: the English beside its translation fields, its state and what can be done now.
@@ -152,7 +153,13 @@ export function SheetRow({
       {source.portion !== ""
         ? input(
             "portion",
-            t("translation.field.portion", { language }),
+            // A restaurant has no portion: that field holds its slogan.
+            t(
+              row.subject_type === "restaurant"
+                ? "translation.field.slogan"
+                : "translation.field.portion",
+              { language },
+            ),
             source.portion,
             value.portion,
             (portion) => onChange({ ...value, portion }),

@@ -311,6 +311,13 @@ div.translation-actions {
   border-radius: 0.5rem;
 }
 
+/* A restaurant's logo in the approval. */
+.approval-logo {
+  display: block;
+  max-width: min(100%, 10rem);
+  height: auto;
+}
+
 .approval-photo {
   display: grid;
   gap: 0.5rem;

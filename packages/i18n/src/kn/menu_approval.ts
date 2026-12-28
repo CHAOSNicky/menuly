@@ -31,4 +31,18 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.photos_tick_needed": "ಮೆನು ಅನುಮೋದಿಸಲು ಇದನ್ನು ಟಿಕ್ ಮಾಡಿ.",
   "menu_approval.error.draft_save_again":
     "ಅನುಮೋದಿಸುವ ಮೊದಲು ಒಂದು ತಿನಿಸನ್ನು ಮತ್ತೆ ಸೇವ್ ಮಾಡಬೇಕು. ಮೆನುವನ್ನು ಮತ್ತೆ ಕಳುಹಿಸಲು Menuly ತಂಡವನ್ನು ಕೇಳಿ.",
+  "menu_approval.branding": "ಹೆಸರು, ಲೋಗೋ ಮತ್ತು ನೋಟ",
+  "menu_approval.slogan": "ಘೋಷವಾಕ್ಯ: {text}",
+  "menu_approval.design": "ವಿನ್ಯಾಸ: {name}",
+  "menu_approval.main_colour": "ಮುಖ್ಯ ಬಣ್ಣ: {colour}",
+  "menu_approval.accent_colour": "ಎರಡನೇ ಬಣ್ಣ: {colour}",
+  "menu_approval.default_colour": "ವಿನ್ಯಾಸದ ಸ್ವಂತ ಬಣ್ಣ",
+  "menu_approval.effects_on": "ಚಲಿಸುವ ಪರಿಣಾಮಗಳು ಆನ್ ಆಗಿವೆ",
+  "menu_approval.effects_off": "ಚಲಿಸುವ ಪರಿಣಾಮಗಳು ಆಫ್ ಆಗಿವೆ",
+  "menu_approval.google": "Google ರೇಟಿಂಗ್: {rating}, ಅಭಿಪ್ರಾಯಗಳು: {count}",
+  "menu_approval.logo_alt": "ಲೋಗೋ: {name}",
+  "menu_approval.cover_alt": "ಕವರ್ ಚಿತ್ರ: {name}",
+  "menu_approval.pictures_tick": "ಈ ಚಿತ್ರಗಳನ್ನು ಬಳಸಲು ನಮಗೆ ಹಕ್ಕಿದೆ. ಕವರ್ ನಮ್ಮದೇ ಆಹಾರ ಅಥವಾ ಸ್ಥಳವನ್ನು ತೋರಿಸುತ್ತದೆ.",
+  "menu_approval.photos_and_pictures_tick":
+    "ಫೋಟೋಗಳು ನಮ್ಮ ಪದಾರ್ಥಗಳಿಗೆ ಹೊಂದುತ್ತವೆ, ಲೋಗೋ ಮತ್ತು ಕವರ್ ಬಳಸಲು ನಮಗೆ ಹಕ್ಕಿದೆ, ಕವರ್ ನಮ್ಮದೇ ಆಹಾರ ಅಥವಾ ಸ್ಥಳವನ್ನು ತೋರಿಸುತ್ತದೆ.",
 };

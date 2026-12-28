@@ -5,6 +5,7 @@ import { useAuth } from "@menuly/auth-ui";
 import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { outcome, PhotoPicture } from "@menuly/dashboard-shell";
+import { BrandingSection } from "./BrandingSection";
 import { formatIst, formatRupees } from "./format";
 import { DETAIL_ROWS, detailValue } from "./dishDetails";
 
@@ -155,6 +156,16 @@ function Menu({
   const path = { rid, id: approval.id };
   // The tick is asked for a photo that waits in this request.
   const photosWait = mayConfirmPhotos && dishes.some((d) => d.photo?.target_id);
+  // The same tick covers a logo or cover that waits in it.
+  const look = approval.branding;
+  const picturesWait = mayConfirmPhotos && !!look?.target_id && !!(look.logo ?? look.cover);
+  const tickAsked = photosWait || picturesWait;
+  const tickLabel: MessageKey =
+    photosWait && picturesWait
+      ? "menu_approval.photos_and_pictures_tick"
+      : picturesWait
+        ? "menu_approval.pictures_tick"
+        : "menu_approval.photos_tick";
 
   async function send(
     call: () => Promise<{ ok: boolean; status: number; code: string | undefined }>,
@@ -179,7 +190,7 @@ function Menu({
   }
 
   const approve = () => {
-    if (photosWait && !photosTicked) {
+    if (tickAsked && !photosTicked) {
       setProblem(null);
       setTickMissing((n) => n + 1);
       return;
@@ -197,7 +208,7 @@ function Menu({
                   revision_id: d.revision.revision_id,
                   content_sha256: d.revision.content_sha256,
                 })),
-              ...(photosWait ? { photos_confirmed: true } : {}),
+              ...(tickAsked ? { photos_confirmed: true } : {}),
             },
           }),
         ),
@@ -265,6 +276,14 @@ function Menu({
           rule: t(`notices.value.${approval.unavailable_default}`),
         })}
       </p>
+      {look ? (
+        <BrandingSection
+          rid={rid}
+          branding={look}
+          translations={translations(look.translations, look.display_name)}
+          comment={comment(look.target_id, look.display_name)}
+        />
+      ) : null}
       {approval.categories.map((category) => (
         <section key={category.id} className="menu-category">
           <h2>{category.name}</h2>
@@ -316,7 +335,7 @@ function Menu({
         </p>
       ) : null}
       {unconfirmed > 0 ? <p>{t("menu_approval.unconfirmed", { n: String(unconfirmed) })}</p> : null}
-      {photosWait ? (
+      {tickAsked ? (
         <div className="approval-photo-tick">
           <label className="menu-choice">
             <input
@@ -330,7 +349,7 @@ function Menu({
                 setTickMissing(0);
               }}
             />
-            {t("menu_approval.photos_tick")}
+            {t(tickLabel)}
           </label>
           {tickMissing > 0 ? (
             <p id={tickErrorId} className="auth-error auth-field-error">

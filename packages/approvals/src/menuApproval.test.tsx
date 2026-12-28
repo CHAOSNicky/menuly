@@ -98,8 +98,43 @@ const approval = (sha = "f") => ({
       },
     ],
     labels: [],
+    branding: null as Record<string, unknown> | null,
   },
 });
+
+// A waiting version of the branding with a new logo and cover.
+const branding = () => ({
+  revision_id: id(80),
+  target_id: id(81),
+  state: "waiting",
+  content_sha256: "b".repeat(64),
+  display_name: "Idli House",
+  slogan: "Hot and fresh",
+  description: "Food from our kitchen",
+  template: "blossom",
+  main_colour: "#2f5d3a",
+  accent_colour: "",
+  effects: true,
+  logo: id(82),
+  cover: id(83),
+  google_rating: "4.5",
+  google_reviews: 120,
+  translations: [
+    {
+      id: id(84),
+      target_id: id(85),
+      locale: "kn",
+      content_sha256: "c".repeat(64),
+      text: { name: "ಇಟುಇ ಮನೆ", description: "", portion: "ತಾಜಾ", ingredients: [] },
+    },
+  ],
+});
+
+function withBranding(over: Record<string, unknown> = {}) {
+  const waiting = approval();
+  waiting.body.branding = { ...branding(), ...over };
+  return waiting;
+}
 
 const CAPS = [
   "content.approve",
@@ -355,5 +390,73 @@ describe("photos in the approval of the menu", () => {
     await waitFor(() =>
       expect(screen.getByRole<HTMLInputElement>("checkbox", { name: TICK }).checked).toBe(false),
     );
+  });
+});
+
+describe("the branding in the approval", () => {
+  it("shows the name, the words, the look and the pictures", async () => {
+    mount({ [CURRENT]: withBranding() });
+    const section = (
+      await screen.findByRole("heading", { level: 2, name: "Name, logo and look" })
+    ).closest("section") as HTMLElement;
+    for (const text of [
+      "Idli House",
+      "Slogan: Hot and fresh",
+      "Food from our kitchen",
+      "Design: Blossom",
+      "Main colour: #2f5d3a",
+      "Second colour: the design's own",
+      "Moving effects are on",
+      "Google rating 4.5 (120 reviews)",
+      "ಇಟುಇ ಮನೆ",
+      "ತಾಜಾ",
+    ]) {
+      expect(within(section).getByText(text)).toBeDefined();
+    }
+    expect(within(section).getByRole("img", { name: "Logo of Idli House" })).toHaveProperty(
+      "src",
+      expect.stringContaining(`${base}/branding/pictures/${id(82)}/image?width=384`),
+    );
+    expect(within(section).getByRole("img", { name: "Cover picture of Idli House" })).toBeDefined();
+  });
+
+  it("no section without branding", async () => {
+    mount({});
+    await screen.findByRole("heading", { name: "Breakfast" });
+    expect(screen.queryByRole("heading", { name: "Name, logo and look" })).toBeNull();
+  });
+
+  it("new pictures need the tick", async () => {
+    const seen = mount({ [CURRENT]: withBranding(), [APPROVE]: { status: 204 } });
+    const tick = await screen.findByRole("checkbox", {
+      name: "These pictures are ours to use. The cover shows our own food or place.",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    expect(screen.getByText("Tick this to approve the menu.")).toBeDefined();
+    expect(seen.filter((s) => s.method === "POST")).toHaveLength(0);
+    fireEvent.click(tick);
+    fireEvent.click(screen.getByRole("button", { name: "Approve the menu" }));
+    expect(await screen.findByText("The menu is approved. It is not live yet.")).toBeDefined();
+    expect(seen.find((s) => s.method === "POST")?.body).toMatchObject({ photos_confirmed: true });
+  });
+
+  it("approved branding asks for no tick", async () => {
+    mount({ [CURRENT]: withBranding({ target_id: null, state: "approved" }) });
+    await screen.findByRole("heading", { level: 2, name: "Name, logo and look" });
+    expect(screen.queryByRole("checkbox", { name: /pictures are ours/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add a comment on Idli House" })).toBeNull();
+  });
+
+  it("a comment on the branding sends the menu back", async () => {
+    const seen = mount({ [CURRENT]: withBranding(), [BACK]: { status: 204 } });
+    fireEvent.click(await screen.findByRole("button", { name: "Add a comment on Idli House" }));
+    fireEvent.change(screen.getByLabelText("Comment on Idli House"), {
+      target: { value: "Old logo" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask for changes" }));
+    expect(await screen.findByText(/Your comments were sent/)).toBeDefined();
+    expect(seen.find((s) => s.method === "POST")?.body).toEqual({
+      comments: [{ target_id: id(81), comment: "Old logo" }],
+    });
   });
 });
