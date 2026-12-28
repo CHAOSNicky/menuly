@@ -178,12 +178,14 @@ type MenuItem struct {
 	Name               *string           // the name in the open revision, else in the approved revision, else nil; the same for every role
 	Draft              *content.Draft    // the open draft of the governed content, nil without one or for a role that does not edit drafts
 	Approved           *content.Approved // the approved revision, nil without one or for a role that does not edit drafts
+	Photo              *content.Photo    // the photo the dish shows, nil without one or for a role that may not open it
 }
 
-// Menu reads the menu of restaurant rid in six queries (settings,
-// categories, items, price entries, open drafts, approved revisions): no query per category or item. A
-// restaurant that has no menu yet reads as an empty one; nothing is written.
-func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts bool) (Menu, error) {
+// Menu reads the menu of restaurant rid in a fixed number of queries
+// (settings, categories, items, price entries, open drafts, approved revisions
+// and, withPhotos, photos): no query per category or item. A restaurant that
+// has no menu yet reads as an empty one; nothing is written.
+func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts, withPhotos bool) (Menu, error) {
 	var m Menu
 	err := db.InRestaurantTx(ctx, s.Pool, scope(rid, a), func(tx pgx.Tx) error {
 		var err error
@@ -215,6 +217,12 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts b
 		approved, err := content.ApprovedRevisions(ctx, tx, rid)
 		if err != nil {
 			return err
+		}
+		var photos map[uuid.UUID]content.Photo
+		if withPhotos {
+			if photos, err = content.ShownPhotos(ctx, tx, rid); err != nil {
+				return err
+			}
 		}
 		prices := map[uuid.UUID][]PriceEntry{}
 		for _, e := range entries {
@@ -254,6 +262,9 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts b
 				if withDrafts {
 					it.Draft = &d
 				}
+			}
+			if photo, ok := photos[i.ID]; ok {
+				it.Photo = &photo
 			}
 			byCategory[i.CategoryID] = append(byCategory[i.CategoryID], it)
 		}

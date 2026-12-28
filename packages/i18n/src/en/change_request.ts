@@ -15,8 +15,11 @@ export const change_request = {
   "change_request.via.in_person": "In person",
   "change_request.when": "When they asked (India time)",
   "change_request.note": "Call note",
+  "change_request.screenshot": "Screenshot",
+  "change_request.proof_hint": "Write a call note, add a screenshot, or both.",
   "change_request.record": "Record the request",
   "change_request.load_failed": "The requests could not be loaded.",
-  "change_request.error.incomplete": "Fill in who asked, when and the call note.",
+  "change_request.error.incomplete":
+    "Fill in who asked and when, and write a call note or add a screenshot.",
   "change_request.error.invalid": "Check the fields. The time cannot be in the future.",
 };

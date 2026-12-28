@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import type { TranslationLocale } from "@menuly/approvals";
 import { useChangeRequest } from "@menuly/menu-editor";
 import { useAuth } from "@menuly/auth-ui";
+import { useLeaveGuard } from "@menuly/dashboard-shell";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { LoadError } from "../LoadError";
@@ -32,27 +33,6 @@ type Failure = {
 };
 type Notice = { kind: "ok" | "error"; message: MessageKey } | null;
 type FieldErrors = Record<string, Record<string, string>>;
-
-// A click on a link of this app is stopped, after asking, while something typed is unsaved.
-function useLeaveGuard(dirty: boolean, question: string) {
-  useEffect(() => {
-    if (!dirty) return;
-    const unload = (event: BeforeUnloadEvent) => event.preventDefault();
-    const click = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0) return;
-      const link = (event.target as Element).closest("a[href]");
-      if (!link || window.confirm(question)) return;
-      event.preventDefault();
-      event.stopPropagation();
-    };
-    window.addEventListener("beforeunload", unload);
-    document.addEventListener("click", click, true);
-    return () => {
-      window.removeEventListener("beforeunload", unload);
-      document.removeEventListener("click", click, true);
-    };
-  }, [dirty, question]);
-}
 
 // The translation sheet of one restaurant in one language: the English beside what is typed,
 // with its check (D-64, D-112, D-113).

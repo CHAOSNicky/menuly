@@ -38,6 +38,8 @@ import { save } from "./kn/save";
 import { menuImport } from "./kn/menuImport";
 import { ordering } from "./kn/ordering";
 import { tables } from "./kn/tables";
+import { photo } from "./kn/photo";
+import { upload } from "./kn/upload";
 
 export const kn: Record<keyof typeof en, string> = {
   ...language,
@@ -76,4 +78,6 @@ export const kn: Record<keyof typeof en, string> = {
   ...menuImport,
   ...ordering,
   ...tables,
+  ...photo,
+  ...upload,
 };

@@ -718,7 +718,7 @@ func TestStaffPermissionsAtTables(t *testing.T) {
 	}
 }
 
-// The queue for the main phone is as short as the queue for a PIN (D-182).
+// The queue for the main phone is as short as the queue for a PIN (D-187).
 func TestQuestionQueueIsBounded(t *testing.T) {
 	t.Run("a fifth is turned away", func(t *testing.T) {
 		f, _ := joined(t)

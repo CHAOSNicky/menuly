@@ -17,6 +17,7 @@ export const notices = {
   "notices.kind.translation": "Translation changed",
   "notices.kind.languages": "Menu languages changed",
   "notices.kind.dietary": "Diet details confirmed",
+  "notices.kind.photo": "Photo changed",
   "notices.value.available": "Available",
   "notices.value.unavailable": "Unavailable",
   "notices.value.visible": "Shown",

@@ -262,7 +262,7 @@ func PriceLines(ctx context.Context, tx pgx.Tx, rid uuid.UUID, lines []LineInput
 		if err != nil {
 			return nil, err
 		}
-		// At most fifty of one dish in an order, over all its lines (D-182).
+		// At most fifty of one dish in an order, over all its lines (D-187).
 		if pieces[in.ItemID] += in.Quantity; pieces[in.ItemID] > MaxLines {
 			return nil, invalidLine("quantity", "quantity_invalid")
 		}

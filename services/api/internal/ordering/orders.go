@@ -253,7 +253,7 @@ func (st *tableState) send(ctx context.Context, key []byte, in DinerOrder, now t
 
 // join adds a new phone to the table: asked for on the main phone when there
 // is one, else waiting for a PIN. Either queue holds four; after that the phone
-// is turned away (D-182).
+// is turned away (D-187).
 func (st *tableState) join(ctx context.Context, key []byte, now time.Time) (*phone, error) {
 	p := &phone{row: store.TablePhonesRow{ID: ids.New(), WaitingSince: tsOf(now)}}
 	hasMain := st.visit != nil && st.visit.MainPhoneID.Valid

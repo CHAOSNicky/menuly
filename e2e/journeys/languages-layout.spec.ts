@@ -1,11 +1,12 @@
 import type { Page } from "@playwright/test";
 import { en } from "../../packages/i18n/src/en";
 import { OwnerApi } from "../lib/api";
-import { ADMIN_ORIGIN, APP_ORIGIN, USERS } from "../lib/env";
-import { fits, inEveryLanguage, LOCALES, STRINGS } from "../lib/languages";
 import { setUILocale } from "../lib/db";
+import { ADMIN_ORIGIN, APP_ORIGIN, FAKE_SARVAM, USERS } from "../lib/env";
+import { fits, inEveryLanguage, LOCALES, STRINGS } from "../lib/languages";
 import { expect, test } from "../lib/test";
 import { tokenLink, waitForMail } from "../lib/mail";
+import { drawnJpeg, jpegFile } from "../lib/pictures";
 import { expectHome, fillLogin, listEveryone, loginInternal } from "../lib/ui";
 
 const ADMIN = "admin@example.test";
@@ -57,6 +58,20 @@ test("languages-layout: the restaurant dashboard", async ({ page }) => {
   ] as const) {
     await inEveryLanguage(page, USERS.owner, screen, url);
   }
+
+  // The Photos page with two picked files, so that their rows and the tick are on it.
+  setUILocale(USERS.owner, "en");
+  const files = [
+    jpegFile("IMG_20260101_123456789_masala_dosa.jpg", await drawnJpeg(page, "Dosa")),
+    jpegFile("coffee.jpg", await drawnJpeg(page, "Coffee")),
+  ];
+  await inEveryLanguage(page, USERS.owner, "photos", `${home}/photos`, async (strings) => {
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: strings["photo.page.add"] }).click();
+    await (await chooser).setFiles(files);
+    const progress = strings["photo.page.progress"].replace("{ready}", "2").replace("{total}", "2");
+    await expect(page.getByText(progress)).toBeVisible();
+  });
 });
 
 // A made-up printed page.
@@ -71,6 +86,8 @@ async function photo(page: Page, heading: string): Promise<Buffer> {
 }
 
 test("languages-layout: the admin dashboard and the menu reader", async ({ page }) => {
+  // The provider stand-in starts from its first page, whatever ran before.
+  await fetch(`${FAKE_SARVAM}/control`);
   await loginInternal(page, ADMIN);
   await listEveryone(page);
   await page.getByRole("link", { name: "E2E Cafe" }).click();

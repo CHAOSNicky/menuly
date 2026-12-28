@@ -449,7 +449,7 @@ func (st *tableState) view(ctx context.Context, label string, key []byte, now ti
 
 // question is what the main phone is asked: the phone that waits for its
 // answer, else the latest one that was asked and still waits for a PIN, because
-// a late Yes counts until the PIN is entered (D-182).
+// a late Yes counts until the PIN is entered (D-187).
 func (st *tableState) question() *PhoneQuestion {
 	var late *PhoneQuestion
 	for _, p := range st.phones {

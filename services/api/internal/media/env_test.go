@@ -115,22 +115,43 @@ func (e *env) count(sql string, args ...any) int {
 
 type client struct {
 	user uuid.UUID
+	app  identity.App
 	raw  string
 	csrf string
+}
+
+func (e *env) user(kind string) uuid.UUID {
+	e.t.Helper()
+	e.n++
+	u := uuid.New()
+	e.exec(`INSERT INTO users (id, email, full_name, kind, status) VALUES ($1, $2, 'Test User', $3, 'active')`,
+		u, fmt.Sprintf("user%d@example.test", e.n), kind)
+	return u
 }
 
 // internalUser adds an internal user holding role, with a complete session.
 func (e *env) internalUser(role string) *client {
 	e.t.Helper()
-	e.n++
-	u := uuid.New()
-	e.exec(`INSERT INTO users (id, email, full_name, kind, status) VALUES ($1, $2, 'Test User', 'internal', 'active')`,
-		u, fmt.Sprintf("user%d@example.test", e.n))
+	u := e.user("internal")
 	e.exec(`INSERT INTO internal_role_assignments (user_id, role_id) VALUES ($1, $2)`, u, e.roles[role])
+	return e.session(u, identity.AppAdmin)
+}
+
+// restaurantUser adds a restaurant user holding role at rest, with a session.
+func (e *env) restaurantUser(rest uuid.UUID, role string) *client {
+	e.t.Helper()
+	u := e.user("restaurant")
+	e.exec(`INSERT INTO restaurant_memberships (id, restaurant_id, user_id, role_id, is_owner, status) VALUES ($1, $2, $3, $4, $5, 'active')`,
+		uuid.New(), rest, u, e.roles[role], role == "owner")
+	return e.session(u, identity.AppRestaurant)
+}
+
+func (e *env) session(u uuid.UUID, app identity.App) *client {
+	e.t.Helper()
 	var raw string
 	var s identity.Session
 	err := db.InTx(context.Background(), e.d.Pools.Tenant, func(tx pgx.Tx) (err error) {
-		raw, s, err = e.sessions.Create(context.Background(), tx, u, identity.AppAdmin, "desktop")
+		raw, s, err = e.sessions.Create(context.Background(), tx, u, app, "desktop")
 		if err != nil {
 			return err
 		}
@@ -140,10 +161,10 @@ func (e *env) internalUser(role string) *client {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	return &client{user: u, raw: raw, csrf: identity.CSRFToken(e.keys, s.ID)}
+	return &client{user: u, app: app, raw: raw, csrf: identity.CSRFToken(e.keys, s.ID)}
 }
 
-// send calls the admin API as c and checks the response against the contract.
+// send calls the API of c's dashboard as c and checks the response against the contract.
 func (e *env) send(c *client, method, path string, body any) *httptest.ResponseRecorder {
 	e.t.Helper()
 	req, rec := e.call(c, method, path, body)
@@ -167,12 +188,16 @@ func (e *env) call(c *client, method, path string, body any) (*http.Request, *ht
 		}
 	}
 	req := httptest.NewRequestWithContext(e.t.Context(), method, path, &buf)
-	req.Host = "admin." + testDomain
+	host := "app." + testDomain
+	if c.app == identity.AppAdmin {
+		host = "admin." + testDomain
+	}
+	req.Host = host
 	req.RemoteAddr = "192.0.2.10:40000"
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Cookie", identity.CookieName(identity.AppAdmin)+"="+c.raw)
+	req.Header.Set("Cookie", identity.CookieName(c.app)+"="+c.raw)
 	if method != http.MethodGet {
-		req.Header.Set("Origin", "https://admin."+testDomain)
+		req.Header.Set("Origin", "https://"+host)
 		req.Header.Set("X-Menuly-CSRF", c.csrf)
 	}
 	rec := httptest.NewRecorder()

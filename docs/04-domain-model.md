@@ -14,10 +14,10 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 | authz | Capability (code registry), Role, RoleCapability, RestaurantRoleSwitch (D-115), InternalAccessPolicy, InternalRestaurantAssignment |
 | tenancy | Restaurant, RestaurantProfile, Membership, InternalRoleAssignment, SlugHistory (old slugs redirect, never reused) |
 | catalog | Menu, Category, Item (structure + fast-update fields), ItemPriceEntry, FeaturedSection (later) |
-| content | ItemRevision, ReviewRequest, ReviewTarget and Approval (from Roles and one Save on only for the onboarding approval, D-143), ChangeRequest (proof of a change on request, D-144), TeamChange (a change the Owner is told about), DietaryConfirmation |
+| content | ItemRevision, ReviewRequest, ReviewTarget and Approval (from Roles and one Save on only for the onboarding approval, D-143), ChangeRequest (proof of a change on request, D-144), TeamChange (a change the Owner is told about), DietaryConfirmation, PhotoVersion (the photo of a dish) |
 | branding | BrandingRevision, MenuTemplate |
 | media | MediaAsset, MediaRendition |
-| photography | PhotographyJob, PhotoTask, PhotoVersion, PhotoServiceRecord |
+| photography | PhotographyJob, PhotoTask, PhotoServiceRecord (next phase, D-182) |
 | publishing | Publication (baseline), PublicationItem, PublicSnapshot |
 | qr | QrCode |
 | billing | Plan, PlanFeature, RestaurantFeature, TrialRecord/Subscription |
@@ -85,10 +85,7 @@ erDiagram
   ITEM ||--o{ ITEM_REVISION : versions
   ITEM ||--o| ITEM_REVISION : approved_revision
   RESTAURANT ||--o{ BRANDING_REVISION : versions
-  RESTAURANT ||--o{ PHOTOGRAPHY_JOB : has
-  PHOTOGRAPHY_JOB ||--o{ PHOTO_TASK : contains
-  PHOTO_TASK }o--|| ITEM : for
-  PHOTO_TASK ||--o{ PHOTO_VERSION : iterations
+  ITEM ||--o{ PHOTO_VERSION : photo
   PHOTO_VERSION }o--|| MEDIA_ASSET : source
   PHOTO_VERSION }o--o| MEDIA_ASSET : edited_master
   MEDIA_ASSET ||--o{ MEDIA_RENDITION : renditions
@@ -170,14 +167,17 @@ Same states and rules as 5.1, without the dietary confirmation.
 
 ### 5.3 Onboarding approval and changes on request
 - **Onboarding approval (D-143):** `draft → sent → approved | changes_requested → sent` for the whole menu. The approval by an Owner or Manager is the first publication, in one step; until Publishing is built it ends onboarding and makes the versions approved. No other approval is asked from the restaurant. A sent request of single versions or translations stays open and can still be decided.
+- **Photos in the onboarding approval:** each waiting photo of a dish the menu shows is sent with it and approved with it, after one tick on the photos, by a person who may approve photos and confirm their rights (D-183). An Owner or Manager can send a photo back with a comment; the menu cannot be sent again until that photo is replaced or removed. A cancelled approval leaves its photos waiting.
 - **Change request (D-144):** recorded once and never edited: who asked, how, when, and a screenshot or call note. One request can cover several changes **[C]**. The changes made under it are told to the Owner after the save.
 - **Hide and pause** by the team need no change request (D-144) and are told to the Owner **[C]**.
 
-### 5.4 Photography job **[C]** D-66, D-99
-`requested → scheduled (on_site) → in_progress → in_review → completed`; non-completed → `cancelled`. Intake `restaurant_supplied`, `on_site` or `ai_generated` (the team creates AI images with an outside tool for items without an original photo).
+### 5.4 Photography job (next phase, D-182)
+Not built. Menuly takes no photos in this phase: there are no photography jobs or photo tasks, and a dish photo is only the photo version of §5.5.
 
-### 5.5 Photo task
-`awaiting_source → received → editing → preview_ready → approved | changes_requested (→ editing)`; who approves follows §5.1 (D-116, D-143, D-144); `approved → editing` for a replacement; `awaiting_source | received → cancelled`.
+### 5.5 Photo version (governed content) **[C]** D-66, D-99, D-116, D-183, D-185
+`waiting → approved | changes_requested`; each of these three `→ superseded`. An Owner's or Manager's photo is `approved` at once, and so is the team's after onboarding, on the restaurant's change request. The team's photo during onboarding is `waiting` for the onboarding approval; that approval supersedes a photo that is still open on a dish the menu does not show, because nothing could approve it afterwards. A dish has at most one open version (`waiting` or `changes_requested`) and one approved version, and shows the open one, else the approved one.
+
+A photo approved at once supersedes both; a waiting one supersedes only the open one. Removing the photo supersedes both, and the files are kept; during onboarding the team's removal supersedes only the open one when there is one, so the dish shows the restaurant's approved photo again (D-185); the team needs a change request for it after onboarding (D-144). A save names the version it replaces, so it undoes nothing it did not show. A save of up to 60 photos is all or none. An AI image is only for a dish that shows no original photo (D-99). Each approved version records who confirmed it, when and how: in the app, by the onboarding approval, or on a change request (D-183).
 
 ### 5.6 Publication (baseline) and public snapshot
 - A baseline comes from the first publication, from a published menu upload, or from a Save on a live menu (the current baseline plus that change **[C]**).
@@ -199,15 +199,15 @@ Same states and rules as 5.1, without the dietary confirmation.
 Adding an import to the menu is one step, in one transaction, and closes it (`applied`): every accepted section and dish with an English name is added, or nothing is. A dish stays out when it, or its section, is not accepted or has no English name, or one of its own price labels has no English; the screen names each. A section with the same English name as one in the menu is that section. No dish or translation already there is replaced. The ticked languages are added to the menu's languages, with the same capability as adding the dishes (`restaurants.draft.edit`), and none is removed. After onboarding the added translations go live at once with the dishes, under the restaurant's recorded request (D-144), and one that is not complete is left out. With no dish and no new section, nothing happens and the import stays open.
 
 ### 5.11 Table visit and its phones **[C]** implementing D-121, D-122, D-170 to D-172
-**Visit:** `open → bill_made → closed`: when the last bill is paid, the visit closes in the same step, so the table is free; `open → closed` when nothing was ordered or everything was cancelled. It starts when a PIN is entered or staff enter an order by hand, and never by itself; staff close it, at once when nothing on it is left to pay (D-182). `bill_made → open` when the bill is cancelled without a corrected one **[R]**. A corrected bill keeps the visit's state. Undo paid changes only the bill: a closed visit stays closed, so the next visit at the table is not touched (§5.14). At most one visit per table is not closed. New orders are refused from `bill_made` on; with the split, for the phone whose part is made. Closing a visit disconnects all its phones.
+**Visit:** `open → bill_made → closed`: when the last bill is paid, the visit closes in the same step, so the table is free; `open → closed` when nothing was ordered or everything was cancelled. It starts when a PIN is entered or staff enter an order by hand, and never by itself; staff close it, at once when nothing on it is left to pay (D-187). `bill_made → open` when the bill is cancelled without a corrected one **[R]**. A corrected bill keeps the visit's state. Undo paid changes only the bill: a closed visit stays closed, so the next visit at the table is not touched (§5.14). At most one visit per table is not closed. New orders are refused from `bill_made` on; with the split, for the phone whose part is made. Closing a visit disconnects all its phones.
 
 **Phone:** `browsing → waiting_for_pin` with its first order, when the table has no main phone, or `browsing → asking_main_phone` when it has one.
 - `waiting_for_pin → connected` when staff enter its PIN for that table. When the table has no main phone, it becomes the main phone.
 - `waiting_for_pin → asking_main_phone` when another phone becomes the main phone first; its PIN stops working.
 - `asking_main_phone → connected` on Yes; `→ refused` on No, and the order is dropped; `→ waiting_for_pin` with a new PIN after 30 seconds without an answer. A late Yes still counts until the PIN is entered **[R]**.
 - `waiting_for_pin → expired` after 15 minutes; the "Call the staff" button shows after 5.
-- `→ turned_away` when 4 phones already wait at the table for a PIN; it is told to ask the staff. **[C]** D-182. At most 4 also queue for the main phone's answer **[R]**.
-- `connected → removed` by staff; `connected → ended` when the visit closes. A refused phone may start again after 1 minute **[C]** D-182; an expired or removed one with a new order **[R]**.
+- `→ turned_away` when 4 phones already wait at the table for a PIN; it is told to ask the staff. **[C]** D-187. At most 4 also queue for the main phone's answer **[R]**.
+- `connected → removed` by staff; `connected → ended` when the visit closes. A refused phone may start again after 1 minute **[C]** D-187; an expired or removed one with a new order **[R]**.
 
 **Main phone:** exactly one while any phone is connected through a PIN or a Yes. Staff choose another at any time, or it hands over itself; when it is removed and nobody is chosen, the phone that joined next follows. When no phone is connected, the next one needs a PIN.
 
@@ -216,14 +216,14 @@ Adding an import to the menu is one step, in one transaction, and closes it (`ap
 ### 5.12 Order line
 - A phone's first order starts at `waiting_for_table` while the phone waits for its PIN or the main phone. The PIN moves it to `in_kitchen`, whatever the route setting. A Yes moves it to `in_kitchen`, or with staff first to `waiting_for_staff`. A No or 15 minutes `→ cancelled`; it was never in the kitchen (D-170, D-171).
 - Every later order: staff first: `waiting_for_staff → confirmed → in_kitchen → being_made → ready`; one confirmation covers the order and sends it on to the kitchen in the same step. Straight to the kitchen: starts at `in_kitchen`.
-- Served is a mark on the whole order, not a state of its lines: one optional tap, which can be undone (D-182).
-- Any state before the bill `→ cancelled`, with the name and a reason (sold out, ordered by mistake, customer changed their mind, or other with a text; D-182), by whom the restaurant's cancel setting allows (D-126): (a) Staff, Manager, Owner; (b) Manager, Owner; (c) Staff until `being_made`, then Manager and Owner. Counter access counts as a Manager in all three (D-176). A dish of a served order counts as cooked **[C]** D-182. A restaurant with printed tickets only has no screen to tap, so its line becomes `being_made` when the printer fetches the ticket **[C]**.
+- Served is a mark on the whole order, not a state of its lines: one optional tap, which can be undone (D-187).
+- Any state before the bill `→ cancelled`, with the name and a reason (sold out, ordered by mistake, customer changed their mind, or other with a text; D-187), by whom the restaurant's cancel setting allows (D-126): (a) Staff, Manager, Owner; (b) Manager, Owner; (c) Staff until `being_made`, then Manager and Owner. Counter access counts as a Manager in all three (D-176). A dish of a served order counts as cooked **[C]** D-187. A restaurant with printed tickets only has no screen to tap, so its line becomes `being_made` when the printer fetches the ticket **[C]**.
 - Each line is eat-in or takeaway; splitting a quantity makes two lines (D-147). Staff can change the mark until `being_made` **[C]**.
-- A home order's lines start at `waiting_for_staff` and follow §5.17; the order is on no screen and sounds no alert before the reference number is sent. When a home order ends without cooking, its lines become `cancelled` with that reason; they become `in_kitchen` only from `accepted`. An order staff enter by hand, for a table, the counter or a phone call, counts as confirmed and goes to the kitchen at once on both routes **[C]** D-182. A counter or phone-call order is taken also while ordering is off, and leaves the live page a day after it was placed until Bills and payments closes it **[R]**.
+- A home order's lines start at `waiting_for_staff` and follow §5.17; the order is on no screen and sounds no alert before the reference number is sent. When a home order ends without cooking, its lines become `cancelled` with that reason; they become `in_kitchen` only from `accepted`. An order staff enter by hand, for a table, the counter or a phone call, counts as confirmed and goes to the kitchen at once on both routes **[C]** D-187. A counter or phone-call order is taken also while ordering is off, and leaves the live page a day after it was placed until Bills and payments closes it **[R]**.
 - On the device only, never on the server: `not_sent → sending → sent`; `not_sent` sends by itself for 5 minutes, then asks (D-127).
 
 ### 5.13 Waiter call (D-124)
-Only from a connected phone (D-171), one call at a time per table (D-182). The "Call the staff" button of a phone that waits for its PIN is separate: it marks that waiting phone on the live orders page **[R]**, and its sound repeats until someone taps "On my way", enters the PIN or clears the phone **[C]** D-182. `calling → on_my_way` (someone tapped) ; it also ends when the visit closes. The alert repeats while `calling`.
+Only from a connected phone (D-171), one call at a time per table (D-187). The "Call the staff" button of a phone that waits for its PIN is separate: it marks that waiting phone on the live orders page **[R]**, and its sound repeats until someone taps "On my way", enters the PIN or clears the phone **[C]** D-187. `calling → on_my_way` (someone tapped) ; it also ends when the visit closes. The alert repeats while `calling`.
 
 ### 5.14 Bill (D-129 to D-131, D-172 to D-174)
 - Made by the main phone, by each phone for its own part of a split, or by staff.
@@ -285,8 +285,8 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Record an Owner's or Manager's dietary or allergen confirmation given by phone or WhatsApp (D-117) | ✓ | ✓ | ✗ | ✗ |
 | Set the menu languages: at onboarding, later with proof (D-101 (c), D-144) | ✓ | ✓ | ✗ | ✗ |
 | Role switches of a restaurant (D-115) | ✓ | ✗ | ✗ | ✗ |
-| Upload restaurant-supplied photos and record usage-rights evidence on a restaurant's behalf (D-22, D-101) | ✓ | ✓ | ✗ | ✗ |
-| Photography jobs; upload sources, edited versions and AI-generated images (D-99); integrity checklist | ✓ | ✓ | ✓ (assigned jobs) | ✗ |
+| Upload restaurant-supplied photos and AI-generated images, and record the restaurant's rights confirmation (D-22, D-99, D-101, D-183) | ✓ | ✓ | ✗ | ✗ |
+| Photography jobs (next phase, D-182) | ✓ | ✓ | ✓ (assigned jobs) | ✗ |
 | Review content and translations (D-41) | ✓ | ✓ | ✗ | ✗ |
 | Send the prepared menu for the Owner's or a Manager's approval (D-143) | ✓ | ✓ | ✗ | ✗ |
 | **Publish / roll back** — only approved content; the team rolls back with proof (D-13, D-41, D-144) | ✓ | ✓ | ✗ | ✗ |
@@ -298,7 +298,7 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Set up a restaurant's tables, ordering on or off and where orders go; after onboarding with proof (D-121, D-122, D-144) | ✓ | ✓ | ✗ | ✗ |
 | A restaurant's cancel setting, at onboarding only (D-126) | ✓ | ✓ | ✗ | ✗ |
 
-**[C]** (code mapping). The Platform Owner holds every capability of this table; the Menuly Admin holds every row except the Platform Owner's three (internal users and 2FA resets, platform settings, role switches). Internal work on a restaurant has its own capabilities (named `restaurants.*`), and the team holds no restaurant-role capability, so it approves nothing for a restaurant and confirms no dietary or allergen detail in its own name; it only records an Owner's or Manager's confirmation (D-117, D-143, D-144). Hiding an item and pausing a menu need no request (D-144). Ownership transfer is held by the Platform Owner and Menuly Admin (D-101). A row has one capability, except these rows, which have one capability per action because the actions differ in who holds them or in read versus write: internal users and 2FA resets, publish and roll back, content and translation review, price and availability, the three fast updates (unavailable rule, visibility, tax display), photo upload and rights evidence, billing records view and manage, photography job and version upload, and pause and reactivate. Member management is its own capability; the Owner changes only through ownership transfer. The Menuly Admin's pause and reactivation are built in T11. The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
+**[C]** (code mapping). The Platform Owner holds every capability of this table; the Menuly Admin holds every row except the Platform Owner's three (internal users and 2FA resets, platform settings, role switches). Internal work on a restaurant has its own capabilities (named `restaurants.*`), and the team holds no restaurant-role capability, so it approves nothing for a restaurant and confirms no dietary or allergen detail in its own name; it only records an Owner's or Manager's confirmation (D-117, D-143, D-144). Hiding an item and pausing a menu need no request (D-144). Ownership transfer is held by the Platform Owner and Menuly Admin (D-101). A row has one capability, except these rows, which have one capability per action because the actions differ in who holds them or in read versus write: internal users and 2FA resets, publish and roll back, content and translation review, price and availability, the three fast updates (unavailable rule, visibility, tax display), photo upload and rights confirmation, billing records view and manage, photography job and version upload (next phase, D-182), and pause and reactivate. The D-22 exception is about photos taken by Menuly (next phase, D-182). Member management is its own capability; the Owner changes only through ownership transfer. The Menuly Admin's pause and reactivation are built in T11. The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
 
 ### 6.2 Restaurant roles
 
@@ -320,7 +320,7 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Approve branding | ✓ | ✓ | ✗ |
 | Upload restaurant-supplied photos | ✓ | ✓ | ✗ |
 | Approve photos, including AI-generated images (D-99) | ✓ | ✓ | ✗ |
-| Confirm usage rights for restaurant-supplied photos, with evidence (D-22) | ✓ | ✓ | ✗ |
+| Confirm that the restaurant may use its photos, with one tick (D-22, D-183) | ✓ | ✓ | ✗ |
 | Confirm dietary and allergen details, "Jain-friendly" and "Vegan" included (D-16, D-117) | ✓ | ✓ | ✗ |
 | Choose dashboard UI language (English / Kannada / Hindi / Tamil, D-139): a per-user setting of every signed-in user, internal users included, not a capability (D-101) | ✓ | ✓ | ✓ |
 | Download QR | ✓ | ✓ | ✓ |
@@ -384,14 +384,14 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 5. Hidden and archived categories, hidden and archived items, and `hide`-when-unavailable items are absent from the public snapshot.
 6. `allergen_state = not_provided` is never rendered as "none"; codes exist only with `contains`.
 7. Every approved version records how it was allowed to go live, with person, time and hash: an Owner's or Manager's Save or Publish (D-116), their onboarding approval (D-143), or a team member's save with a change request that has who asked, how, when, and a screenshot or note (D-144). Dietary and allergen values are public only with an Owner's or Manager's confirmation of that exact version; one recorded by the team names who confirmed, how and when (D-117). AI never creates a confirmation (D-137).
-8. Published images are only renditions of photo versions referenced by some baseline.
+8. Published images are only renditions of photo versions referenced by some baseline. The small pictures made when a file is checked stay private until then.
 9. `first_published_at` is set once and never changes; trial end = `first_published_at + plan.trial_days`.
 10. One QR code per restaurant with `revoked_at IS NULL`; codes are never reassigned.
 11. Audit rows are never updated or deleted by the application.
 12. No capability check is written as a role-name comparison (lint rule).
 13. A slug is unique across current and retired slugs; a retired slug is never assigned again (D-02).
 14. An item has at most six price entries; `price_mode = on_request` has none (D-43).
-15. A photo version is published only if its payment and usage-rights requirements are met, or a founder-approved exception is recorded (D-22).
+15. An approved photo version records who confirmed it, when and how (in the app, by the onboarding approval, or on a change request), with its integrity checklist (D-22, D-183). Payment and usage-rights records for photos taken by Menuly arrive with the photography package (D-182).
 16. A public snapshot never contains a translation that is not approved or is outdated (D-17, D-18).
 17. Staff never hold a capability to edit governed content, manage members or change settings, whatever the switches say, except the coupon settings with Counter access (D-176); Photographer and Support hold no publish, approval or governed-content capability (D-41a, D-115). A Manager never changes the Owner, a role switch or the cancel setting.
 18. Before the first publication nothing is public without an Owner's or Manager's Publish or approval (D-116, D-143). After it, every change by the team has a change request and a notice to the Owner; only hiding an item and pausing a menu need no request (D-144).
@@ -399,8 +399,8 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 20. A paused restaurant's public snapshot is the paused page and carries `noindex`; menus are never paused manually by restaurant roles (D-04, D-34).
 21. No restaurant user holds a dashboard session for a restaurant whose recovery period has ended or that is `churned` (D-04, D-31).
 22. A restaurant user with a second step (PIN, or enrolled TOTP) has no session with access to restaurant endpoints before it is verified (D-135).
-23. Every photo version has a source (`restaurant_original`, `menuly_original` or `ai_generated`); the public snapshot never carries it, so no AI label appears on the public menu (D-99).
-24. An `ai_generated` photo version is submitted only with its AI integrity checklist complete: matches the dish description, no ingredient the dish does not contain, closely resembles the actual dish (D-99).
+23. Every photo version has a source (`restaurant_original` or `ai_generated`; `menuly_original` comes with the photography package, D-182). No API of a dashboard returns it (D-119) and the public snapshot never carries it, so no AI label appears on the public menu (D-99).
+24. A photo version is saved only with its integrity checklist complete. An original: the actual dish, no added or removed ingredients, no portion change, no material change (D-66). An AI image: matches the dish description, no ingredient the dish does not contain, closely resembles the actual dish (D-99); it is refused for a dish that shows an original photo.
 25. An Owner invitation never makes a second Owner: it is refused when an active Owner exists, when it is sent and again when it is accepted (the accept takes the restaurant's member lock; the unique index is the last guard, never the one that fires). At most one Owner invitation is pending per restaurant.
 
 26. A diner's phone reads and changes only the visit it is connected to or its own home order, and nothing after it was removed or the visit closed; IDs from the request never reach another table or restaurant (D-121).

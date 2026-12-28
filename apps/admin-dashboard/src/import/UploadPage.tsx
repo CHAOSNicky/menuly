@@ -3,20 +3,16 @@ import { Link, useNavigate, useParams } from "react-router";
 import { languagesApi } from "@menuly/approvals";
 import { useAuth } from "@menuly/auth-ui";
 import { useLocale, useT } from "@menuly/i18n";
+import { uploadFile } from "@menuly/menu-editor";
 import type { MessageKey, Vars } from "@menuly/i18n";
 import { LoadError } from "../LoadError";
 import { useLoad } from "../useLoad";
 import { rejectionKey } from "./codes";
-import { importApi, MENU_LOCALES, sendFile } from "./importApi";
+import { importApi, MENU_LOCALES } from "./importApi";
 import type { MenuLocale } from "./importApi";
 import "./import.css";
 
 const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
-const CHECK_MS = 1500;
-// After this many the page says that it takes longer.
-const CHECKS = 40;
-// Half an hour: longer than every attempt of the server.
-const MAX_CHECKS = 1200;
 const MAX_FILES = 30;
 
 type FileRow = {
@@ -88,55 +84,30 @@ function Upload({ rid }: { rid: string }) {
 
   // Uploads one file and waits for its check.
   async function take(file: File, key: number) {
-    const api = importApi(client, rid);
-    const fail = (message: MessageKey) => update(key, { status: "failed", message });
-    if (/\.hei[cf]$/i.test(file.name) || /^image\/hei[cf]/.test(file.type)) {
-      return fail("menuImport.error.heic_not_supported");
+    const result = await uploadFile(client, "menu", "admin", rid, file, {
+      checking: () => update(key, { status: "checking" }),
+      slow: () => update(key, { message: "menuImport.still_checking" }),
+      stopped: () => !alive.current || removed.current.has(key),
+    });
+    if (result.ok) {
+      update(key, {
+        status: "ready",
+        asset: result.asset,
+        message: "menuImport.file_ready",
+        vars: { pages: String(result.pages ?? 1) },
+      });
+    } else if (result.code !== "stopped") {
+      const message =
+        result.code === "upload_failed" ? "menuImport.upload_failed" : rejectionKey(result.code);
+      update(key, { status: "failed", message });
     }
-    const asked = await api.requestUpload(file);
-    if (!asked.ok || !asked.data) {
-      const code = asked.errors?.["content_type"] ?? asked.errors?.["byte_size"];
-      if (code === "heic_not_supported") return fail(rejectionKey(code));
-      if (code === "unsupported") return fail(rejectionKey("wrong_type"));
-      if (code === "too_large") return fail(rejectionKey("too_large"));
-      return fail("menuImport.upload_failed");
-    }
-    const { asset_id: asset, url, fields } = asked.data;
-    if (!(await sendFile(url, fields, file))) return fail("menuImport.upload_failed");
-    if (!(await api.completeUpload(asset)).ok) return fail("menuImport.upload_failed");
-    update(key, { status: "checking" });
-    // The server gives every upload a result; it may wait for other files first.
-    for (let i = 0; i < MAX_CHECKS; i++) {
-      if (!alive.current || removed.current.has(key)) return;
-      // A lost answer is asked for again; a refused one is not.
-      const answer = await api.upload(asset).catch(() => null);
-      if (answer && !answer.ok && answer.status < 500 && answer.status !== 429) {
-        return fail("menuImport.upload_failed");
-      }
-      if (answer?.data?.state === "valid") {
-        return update(key, {
-          status: "ready",
-          asset,
-          message: "menuImport.file_ready",
-          vars: { pages: String(answer.data.page_count ?? 1) },
-        });
-      }
-      if (answer?.data?.state === "rejected") {
-        return fail(rejectionKey(answer.data.rejection_reason ?? ""));
-      }
-      if (i === CHECKS) update(key, { message: "menuImport.still_checking" });
-      await new Promise((resolve) => setTimeout(resolve, CHECK_MS));
-    }
-    fail("menuImport.upload_failed");
   }
 
   function add(list: FileList | null) {
     for (const file of Array.from(list ?? [])) {
       const key = ++nextKey.current;
       setFiles((old) => [...old, { key, name: file.name, status: "uploading" }]);
-      take(file, key).catch(() =>
-        update(key, { status: "failed", message: "menuImport.upload_failed" }),
-      );
+      void take(file, key);
     }
   }
 

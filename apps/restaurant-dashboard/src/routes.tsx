@@ -6,7 +6,7 @@ import { OrdersRoute, TablesRoute, TakeOrderRoute } from "./OrdersRoute";
 import { RoleSwitchesRoute } from "./RoleSwitchesRoute";
 import { ContactsRoute } from "./ContactsRoute";
 import { LanguagesRoute } from "./LanguagesRoute";
-import { ItemRoute, MenuRoute, QuickRoute, SettingsRoute } from "./MenuRoutes";
+import { ItemRoute, MenuRoute, PhotosRoute, QuickRoute, SettingsRoute } from "./MenuRoutes";
 import { MembersRoute } from "./MembersRoute";
 import { RestaurantHome } from "./RestaurantHome";
 import { RestaurantRoute } from "./RestaurantRoute";
@@ -62,6 +62,16 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <MenuRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/photos",
+    navKey: "photo.page.title",
+    capability: "photos.approve",
+    element: (
+      <RestaurantRoute>
+        <PhotosRoute />
       </RestaurantRoute>
     ),
   },

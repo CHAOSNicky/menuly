@@ -38,6 +38,8 @@ import { save } from "./en/save";
 import { menuImport } from "./en/menuImport";
 import { ordering } from "./en/ordering";
 import { tables } from "./en/tables";
+import { photo } from "./en/photo";
+import { upload } from "./en/upload";
 
 export const en = {
   ...language,
@@ -76,4 +78,6 @@ export const en = {
   ...menuImport,
   ...ordering,
   ...tables,
+  ...photo,
+  ...upload,
 };

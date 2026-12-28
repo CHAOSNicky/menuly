@@ -22,7 +22,8 @@ const (
 var EvidenceMethods = []string{"whatsapp", "phone", "in_person", "email"}
 
 // Evidence records an approval given outside the app, or on the restaurant's
-// behalf: who agreed, how, when and a note (D-108). T9 adds a screenshot.
+// behalf: who agreed, how, when and a note (D-108). A screenshot belongs to the
+// change request, which the approval names by change_request_id.
 type Evidence struct {
 	Method   string    // one of EvidenceMethods
 	AgreedBy uuid.UUID // an active Owner or Manager; the database check is the caller's

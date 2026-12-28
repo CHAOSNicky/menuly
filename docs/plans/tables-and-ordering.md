@@ -344,7 +344,7 @@ The founder asked for the recommended choice without waiting. Each is a Recommen
 
 | Choice | If wrong |
 | --- | --- |
-| Served can be undone, and Staff can then cancel the dish (D-182 confirms both); each step is in the audit log | A served, unpaid dish can leave a table until billing exists |
+| Served can be undone, and Staff can then cancel the dish (D-187 confirms both); each step is in the audit log | A served, unpaid dish can leave a table until billing exists |
 | At most four phones wait for the main phone's answer, apart from the four PIN places | One condition |
 | Clearing the waiting phones takes a second tap, since it cancels orders (D-173) | One button |
 | Closing or removing a table turns away the phones that still wait there | A guest who had just scanned sends again |

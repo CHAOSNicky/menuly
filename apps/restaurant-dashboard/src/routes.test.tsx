@@ -432,6 +432,29 @@ describe("menu routes", () => {
     expect(within(staffNav).queryByRole("link", { name: "Menu" })).toBeNull();
   });
 
+  it("the Photos page is for those who may approve photos", async () => {
+    const caps = [
+      ...MENU_OWNER_CAPS,
+      "photos.supplied.upload",
+      "photos.approve",
+      "photos.rights.confirm",
+    ];
+    mountMenu(caps, `/r/${restA}/photos`);
+    expect(await screen.findByRole("button", { name: "Add photos" })).toBeDefined();
+    const nav = screen.getByRole("navigation", { name: "Main navigation" });
+    expect(within(nav).getByRole("link", { name: "Photos" }).getAttribute("href")).toBe(
+      `/r/${restA}/photos`,
+    );
+    cleanup();
+
+    mountMenu(MENU_STAFF_CAPS, `/r/${restA}/photos`);
+    expect(
+      await screen.findByRole("heading", { name: "You are not allowed to open this page" }),
+    ).toBeDefined();
+    const staffNav = screen.getByRole("navigation", { name: "Main navigation" });
+    expect(within(staffNav).queryByRole("link", { name: "Photos" })).toBeNull();
+  });
+
   it("Staff home leads to the quick screen", async () => {
     mountMenu(MENU_STAFF_CAPS, `/r/${restA}`);
     const quick = await screen.findByRole("link", { name: "Update availability and prices" });

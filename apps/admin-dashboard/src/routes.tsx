@@ -5,6 +5,7 @@ import { UploadPage } from "./import/UploadPage";
 import {
   AdminItemRoute,
   AdminMenuRoute,
+  AdminPhotosRoute,
   AdminQuickRoute,
   AdminSettingsRoute,
 } from "./menu/MenuRoutes";
@@ -50,6 +51,12 @@ export const routes: ShellRoute[] = [
     scope: "internal",
     capability: "restaurants.draft.edit",
     element: <AdminMenuRoute />,
+  },
+  {
+    path: "/restaurants/:rid/photos",
+    scope: "internal",
+    capability: "restaurants.photos.upload",
+    element: <AdminPhotosRoute />,
   },
   {
     path: "/restaurants/:rid/menu/items/new",

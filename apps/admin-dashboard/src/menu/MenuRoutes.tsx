@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useT } from "@menuly/i18n";
-import { ItemForm, MenuScreen, MenuSettings, QuickScreen } from "@menuly/menu-editor";
+import { ItemForm, MenuScreen, MenuSettings, PhotosScreen, QuickScreen } from "@menuly/menu-editor";
 
 // The menu screens of the Menuly team (T7), under /restaurants/:rid. Each route's capability
 // is in the route table; the screens show only the controls the person's capabilities allow.
@@ -46,6 +46,16 @@ export function AdminItemRoute() {
         {...(iid !== undefined ? { itemId: iid } : {})}
         {...(category !== undefined ? { categoryId: category } : {})}
       />
+    </>
+  );
+}
+
+export function AdminPhotosRoute() {
+  const { rid = "" } = useParams();
+  return (
+    <>
+      <Back rid={rid} />
+      <PhotosScreen key={rid} rid={rid} api="admin" />
     </>
   );
 }

@@ -246,7 +246,7 @@ func TestOrderLimits(t *testing.T) {
 	fifty["quantity"] = 51
 	long := f.line()
 	long["note"] = strings.Repeat("a", 201)
-	// The limit is per dish, over all its lines (D-182).
+	// The limit is per dish, over all its lines (D-187).
 	thirty := f.line()
 	thirty["quantity"] = 30
 	for what, lines := range map[string][]map[string]any{"51 lines": many, "51 pieces": {fifty},
