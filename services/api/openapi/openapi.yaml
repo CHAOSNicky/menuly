@@ -7262,6 +7262,81 @@ paths:
           $ref: "#/components/responses/BrandingConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/branding/preview:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getBrandingPreview
+      summary: Read the menu as its design draws it
+      description: |
+        The menu a send or a Save would show: each dish's open version, else its approved one, with the branding and the
+        translations of them. Hidden and archived dishes, hidden categories and sold-out dishes set to hide are left out;
+        an offer is given only while it runs; diet and allergen details only once the restaurant confirmed them; a word of
+        another language only once it is approved. Needs `dashboard.view`.
+      tags: [branding]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: The menu.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuPreview"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/branding/preview/photos/{pid}/image:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/PhotoVersionID"
+    get:
+      operationId: getBrandingPreviewPhoto
+      summary: Open the picture of a dish in the preview
+      description: |
+        As the picture of a photo version, for whoever may see the preview. Needs `dashboard.view`.
+      tags: [branding]
+      security:
+        - appSession: []
+      parameters:
+        - name: w
+          in: query
+          required: true
+          description: The width wanted, in pixels; else 422 `w`.
+          schema:
+            type: integer
+            enum: [320, 640, 1280]
+      responses:
+        "302":
+          description: The signed link.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+                format: uri
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum: ["private, max-age=600"]
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        default:
+          description: Any other failure, as a problem.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /api/restaurants/{rid}/branding/uploads:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -7474,6 +7549,81 @@ paths:
           $ref: "#/components/responses/BrandingConflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/branding/preview:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminBrandingPreview
+      summary: Read the menu as its design draws it
+      description: |
+        The menu a send or a Save would show: each dish's open version, else its approved one, with the branding and the
+        translations of them. Hidden and archived dishes, hidden categories and sold-out dishes set to hide are left out;
+        an offer is given only while it runs; diet and allergen details only once the restaurant confirmed them; a word of
+        another language only once it is approved. Needs `restaurants.access_all`.
+      tags: [branding]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The menu.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MenuPreview"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/branding/preview/photos/{pid}/image:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/PhotoVersionID"
+    get:
+      operationId: getAdminBrandingPreviewPhoto
+      summary: Open the picture of a dish in the preview
+      description: |
+        As the picture of a photo version, for whoever may see the preview. Needs `restaurants.access_all`.
+      tags: [branding]
+      security:
+        - adminSession: []
+      parameters:
+        - name: w
+          in: query
+          required: true
+          description: The width wanted, in pixels; else 422 `w`.
+          schema:
+            type: integer
+            enum: [320, 640, 1280]
+      responses:
+        "302":
+          description: The signed link.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+                format: uri
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum: ["private, max-age=600"]
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        default:
+          description: Any other failure, as a problem.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
   /api/admin/restaurants/{rid}/branding/uploads:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -8767,6 +8917,104 @@ components:
           oneOf:
             - $ref: "#/components/schemas/BrandingVersion"
             - type: "null"
+    MenuWords:
+      type: object
+      description: A text by language. English is always there; another language only with a translation of it.
+      required: [en]
+      additionalProperties: false
+      properties:
+        en: {type: string}
+        kn: {type: string}
+        hi: {type: string}
+        ta: {type: string}
+    MenuWordsOrNull:
+      oneOf:
+        - $ref: "#/components/schemas/MenuWords"
+        - type: "null"
+    MenuPreview:
+      type: object
+      additionalProperties: false
+      required: [template, main_colour, accent_colour, effects, logo, cover, google_rating, google_reviews, name, slogan, description, languages, locality, city, tax_display, categories, words]
+      properties:
+        template: {type: string}
+        main_colour: {type: string, description: "`#rrggbb`, or empty for the design's own."}
+        accent_colour: {type: string}
+        effects: {type: boolean}
+        logo: {type: [string, "null"], format: uuid, description: "Read at `…/branding/pictures/{id}/image`."}
+        cover: {type: [string, "null"], format: uuid}
+        google_rating: {type: string, description: 'Empty without one; a diner sees it with the word "Google".'}
+        google_reviews: {type: integer, minimum: 0}
+        name: {$ref: "#/components/schemas/MenuWords"}
+        slogan: {$ref: "#/components/schemas/MenuWordsOrNull"}
+        description: {$ref: "#/components/schemas/MenuWordsOrNull"}
+        languages:
+          type: array
+          items: {type: string, enum: [en, kn, hi, ta]}
+        locality: {type: [string, "null"]}
+        city: {type: [string, "null"]}
+        tax_display: {type: string}
+        categories:
+          type: array
+          items: {$ref: "#/components/schemas/PreviewCategory"}
+        words:
+          type: object
+          description: The approved words of the diet, allergen and price label codes, by kind and code.
+          additionalProperties:
+            type: object
+            additionalProperties: {$ref: "#/components/schemas/MenuWords"}
+    PreviewCategory:
+      type: object
+      additionalProperties: false
+      required: [id, names, dishes]
+      properties:
+        id: {type: string, format: uuid}
+        names: {$ref: "#/components/schemas/MenuWords"}
+        dishes:
+          type: array
+          items: {$ref: "#/components/schemas/PreviewDish"}
+    PreviewDish:
+      type: object
+      additionalProperties: false
+      required: [id, names, descriptions, portions, ingredients, photo, available, dietary_class, jain_friendly, vegan, allergen_state, allergen_codes, prices, cook_minutes, spice_level, serves_min, serves_max, calories_kcal, highlight, pairs_with]
+      properties:
+        id: {type: string, format: uuid}
+        names: {$ref: "#/components/schemas/MenuWords"}
+        descriptions: {$ref: "#/components/schemas/MenuWordsOrNull"}
+        portions: {$ref: "#/components/schemas/MenuWordsOrNull"}
+        ingredients:
+          type: array
+          items: {$ref: "#/components/schemas/MenuWords"}
+        photo: {type: [string, "null"], format: uuid, description: "Read at `…/branding/preview/photos/{id}/image`."}
+        available: {type: boolean}
+        dietary_class: {type: [string, "null"], enum: [veg, non_veg, egg, null]}
+        jain_friendly: {type: boolean}
+        vegan: {type: boolean}
+        allergen_state: {type: string, enum: [contains, none_confirmed, not_provided]}
+        allergen_codes:
+          type: array
+          items: {type: string}
+        prices:
+          type: array
+          description: Empty for a price on request.
+          items: {$ref: "#/components/schemas/PreviewPrice"}
+        cook_minutes: {type: [integer, "null"]}
+        spice_level: {type: [integer, "null"], minimum: 1, maximum: 5}
+        serves_min: {type: [integer, "null"]}
+        serves_max: {type: [integer, "null"]}
+        calories_kcal: {type: [integer, "null"]}
+        highlight: {type: [string, "null"], enum: [bestseller, top_pick, null]}
+        pairs_with:
+          type: array
+          items: {type: string, format: uuid}
+    PreviewPrice:
+      type: object
+      additionalProperties: false
+      required: [id, label, amount_paise, offer_paise]
+      properties:
+        id: {type: string, format: uuid}
+        label: {$ref: "#/components/schemas/MenuWordsOrNull"}
+        amount_paise: {type: integer}
+        offer_paise: {type: [integer, "null"]}
     MenuImportRequest:
       type: object
       additionalProperties: false

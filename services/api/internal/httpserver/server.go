@@ -410,6 +410,9 @@ func photoRoutes(rs *authz.Routes, h *photos.Handlers) {
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/photos", rule(authz.PhotosApprove), http.HandlerFunc(h.Save))
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/photo-versions/{pid}/image", rule(authz.ContentDraftEdit),
 		http.HandlerFunc(h.Image))
+	// The pictures of the preview, which Staff see too (doc 04 §6).
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/branding/preview/photos/{pid}/image", rule(authz.DashboardView),
+		http.HandlerFunc(h.Image))
 }
 
 // adminPhotoRoutes declares the same for the Menuly team.
@@ -419,6 +422,8 @@ func adminPhotoRoutes(rs *authz.Routes, h *photos.Handlers) {
 	}
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/photos", rule(authz.RestaurantsPhotosUpload), http.HandlerFunc(h.Save))
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/photo-versions/{pid}/image", rule(authz.RestaurantsAccessAll),
+		http.HandlerFunc(h.Image))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/branding/preview/photos/{pid}/image", rule(authz.RestaurantsAccessAll),
 		http.HandlerFunc(h.Image))
 }
 
@@ -552,6 +557,7 @@ func contentRoutes(rs *authz.Routes, h *content.Handlers) {
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/withdraw", rule(authz.ContentDraftEdit), http.HandlerFunc(h.Withdraw))
 	// The onboarding approval: the Owner and Managers read the whole menu and
 	// approve it or send it back.
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/branding/preview", rule(authz.DashboardView), http.HandlerFunc(h.Preview))
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/onboarding-approvals/current", rule(authz.ContentApprove), http.HandlerFunc(h.CurrentOnboarding))
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/onboarding-approvals/{id}/approve", rule(authz.ContentApprove), http.HandlerFunc(h.ApproveOnboarding))
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/onboarding-approvals/{id}/request-changes", rule(authz.ContentApprove),
@@ -578,6 +584,7 @@ func adminContentRoutes(rs *authz.Routes, h *content.Handlers) {
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/onboarding-approvals", send, http.HandlerFunc(h.SendOnboarding))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/onboarding-approvals/{id}/cancel", send, http.HandlerFunc(h.CancelOnboarding))
 	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/onboarding-approvals/{id}/assignee", send, http.HandlerFunc(h.AssignOnboarding))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/branding/preview", read, http.HandlerFunc(h.Preview))
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/onboarding-approvals/current", read, http.HandlerFunc(h.CurrentOnboarding))
 	// Review requests of the previous release: read and cancelled only.
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/review-requests", read, http.HandlerFunc(h.ListReviews))

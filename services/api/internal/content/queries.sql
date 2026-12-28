@@ -586,6 +586,22 @@ FROM restaurants WHERE id = @id;
 SELECT status, onboarding_approved_at, unavailable_default, tax_display, enabled_locales, assigned_to
 FROM restaurants WHERE id = @id FOR NO KEY UPDATE;
 
+-- name: PreviewWords :many
+-- The words of the diet and allergen details and of the standard price labels.
+-- A word of another language than English counts only once a Platform Owner
+-- approved it (D-114).
+SELECT t.kind, t.code, l.locale, l.label
+FROM vocab_terms t JOIN vocab_labels l ON l.kind = t.kind AND l.code = t.code
+WHERE t.kind IN ('dietary', 'dietary_attribute', 'allergen', 'price_label') AND t.active
+  AND (l.locale = 'en' OR l.reviewed_at IS NOT NULL)
+ORDER BY t.kind, t.sort_order, t.code, l.locale;
+
+-- name: PreviewPlace :many
+SELECT locality, city FROM restaurant_profiles WHERE restaurant_id = @restaurant_id;
+
+-- name: PreviewName :one
+SELECT display_name FROM restaurants WHERE id = @id;
+
 -- name: LockAllOpenRequests :many
 SELECT * FROM review_requests
 WHERE restaurant_id = @restaurant_id AND state IN ('draft','sent_to_owner')

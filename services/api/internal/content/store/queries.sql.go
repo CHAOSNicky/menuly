@@ -2448,6 +2448,89 @@ func (q *Queries) PointItemAtPhoto(ctx context.Context, arg PointItemAtPhotoPara
 	return err
 }
 
+const previewName = `-- name: PreviewName :one
+SELECT display_name FROM restaurants WHERE id = $1
+`
+
+func (q *Queries) PreviewName(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, previewName, id)
+	var display_name string
+	err := row.Scan(&display_name)
+	return display_name, err
+}
+
+const previewPlace = `-- name: PreviewPlace :many
+SELECT locality, city FROM restaurant_profiles WHERE restaurant_id = $1
+`
+
+type PreviewPlaceRow struct {
+	Locality pgtype.Text
+	City     string
+}
+
+func (q *Queries) PreviewPlace(ctx context.Context, restaurantID uuid.UUID) ([]PreviewPlaceRow, error) {
+	rows, err := q.db.Query(ctx, previewPlace, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PreviewPlaceRow
+	for rows.Next() {
+		var i PreviewPlaceRow
+		if err := rows.Scan(&i.Locality, &i.City); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const previewWords = `-- name: PreviewWords :many
+SELECT t.kind, t.code, l.locale, l.label
+FROM vocab_terms t JOIN vocab_labels l ON l.kind = t.kind AND l.code = t.code
+WHERE t.kind IN ('dietary', 'dietary_attribute', 'allergen', 'price_label') AND t.active
+  AND (l.locale = 'en' OR l.reviewed_at IS NOT NULL)
+ORDER BY t.kind, t.sort_order, t.code, l.locale
+`
+
+type PreviewWordsRow struct {
+	Kind   string
+	Code   string
+	Locale string
+	Label  string
+}
+
+// The words of the diet and allergen details and of the standard price labels.
+// A word of another language than English counts only once a Platform Owner
+// approved it (D-114).
+func (q *Queries) PreviewWords(ctx context.Context) ([]PreviewWordsRow, error) {
+	rows, err := q.db.Query(ctx, previewWords)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PreviewWordsRow
+	for rows.Next() {
+		var i PreviewWordsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.Code,
+			&i.Locale,
+			&i.Label,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const priceEntriesOf = `-- name: PriceEntriesOf :many
 SELECT id, item_id, label_code, label_custom, amount_paise
 FROM menu_item_price_entries
