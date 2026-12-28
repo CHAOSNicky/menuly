@@ -1,0 +1,27 @@
+{
+  "name": "@menuly/branding",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The Branding page and the menu preview, shared by the two dashboards.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3"
+  },
+  "dependencies": {
+    "@menuly/api-client": "workspace:*",
+    "@menuly/auth-ui": "workspace:*",
+    "@menuly/dashboard-shell": "workspace:*",
+    "@menuly/i18n": "workspace:*",
+    "@menuly/menu-editor": "workspace:*",
+    "@menuly/menu-render": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

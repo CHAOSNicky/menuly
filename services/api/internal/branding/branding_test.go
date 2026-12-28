@@ -1,7 +1,9 @@
 package branding_test
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -157,4 +159,30 @@ func FuzzValidate(f *testing.F) {
 			t.Fatalf("not stable: %v (%q %q %q %d)", err, got.DisplayName, got.MainColour, got.GoogleRating, got.GoogleReviews)
 		}
 	})
+}
+
+// The Branding page refuses a colour before saving by the same limit: its test
+// reads the same cases.
+func TestContrastCases(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("../../../../packages/menu-render/src/contrast-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Template, Colour string
+		Reads            bool
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) == 0 {
+		t.Fatal("no cases")
+	}
+	for _, c := range cases {
+		_, err := branding.Validate(branding.Content{DisplayName: "E2E Cafe", Template: c.Template, MainColour: c.Colour})
+		if got := err == nil; got != c.Reads {
+			t.Errorf("%s takes %s: %v, want %v", c.Template, c.Colour, got, c.Reads)
+		}
+	}
 }

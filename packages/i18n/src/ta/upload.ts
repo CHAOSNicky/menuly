@@ -15,4 +15,6 @@ export const upload: Record<keyof typeof english, string> = {
   "upload.error.photo_limit":
     "இந்த உணவகம் 24 மணி நேரத்தில் 400 படங்கள் என்ற வரம்பை எட்டிவிட்டது. பின்னர் மீண்டும் முயலவும்.",
   "upload.ready": "கோப்பு தயார்.",
+  "upload.error.branding_upload_limit":
+    "இந்த உணவகம் கடந்த 24 மணி நேரத்தில் 40 லோகோ மற்றும் முகப்புப் படங்களைப் பதிவேற்றியுள்ளது. பிறகு முயலவும்.",
 };

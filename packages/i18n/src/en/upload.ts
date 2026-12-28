@@ -14,4 +14,6 @@ export const upload = {
   "upload.error.photo_limit":
     "This restaurant has reached the limit of 400 photos in 24 hours. Try again later.",
   "upload.ready": "The file is ready.",
+  "upload.error.branding_upload_limit":
+    "This restaurant has uploaded 40 logos and cover pictures in the last 24 hours. Try again later.",
 };

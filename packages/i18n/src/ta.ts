@@ -23,6 +23,7 @@ import { rule } from "./ta/rule";
 import { settings } from "./ta/settings";
 import { offers } from "./ta/offers";
 import { view } from "./ta/view";
+import { branding } from "./ta/branding";
 import { actions } from "./ta/actions";
 import { evidence } from "./ta/evidence";
 import { reviews } from "./ta/reviews";
@@ -63,6 +64,7 @@ export const ta: Record<keyof typeof en, string> = {
   ...settings,
   ...offers,
   ...view,
+  ...branding,
   ...actions,
   ...evidence,
   ...reviews,

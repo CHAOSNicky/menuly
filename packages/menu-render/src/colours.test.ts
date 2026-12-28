@@ -1,5 +1,6 @@
+import cases from "./contrast-cases.json";
 import { describe, expect, it } from "vitest";
-import { contrast, palette } from "./colours";
+import { contrast, palette, mainColourReads } from "./colours";
 
 const designs = ["ember", "blossom"] as const;
 const backgrounds = { ember: "#0d0a08", blossom: "#fbf6ec" };
@@ -34,6 +35,13 @@ function accepted(design: (typeof designs)[number]) {
   }
   return list;
 }
+
+// The same cases as the API's test: the page refuses what the server refuses.
+describe("mainColourReads", () => {
+  it.each(cases)("$template takes $colour: $reads", ({ template, colour, reads }) => {
+    expect(mainColourReads(template as "ember" | "blossom", colour)).toBe(reads);
+  });
+});
 
 describe("contrast", () => {
   it("is the WCAG ratio", () => {

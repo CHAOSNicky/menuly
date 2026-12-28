@@ -1,5 +1,6 @@
 import type { ShellRoute } from "@menuly/dashboard-shell";
 import { AdminStart } from "./AdminStart";
+import { AdminBrandingRoute, AdminPreviewRoute } from "./branding/BrandingRoutes";
 import { CheckPage } from "./import/CheckPage";
 import { UploadPage } from "./import/UploadPage";
 import {
@@ -57,6 +58,18 @@ export const routes: ShellRoute[] = [
     scope: "internal",
     capability: "restaurants.photos.upload",
     element: <AdminPhotosRoute />,
+  },
+  {
+    path: "/restaurants/:rid/branding",
+    scope: "internal",
+    capability: "restaurants.branding.prepare",
+    element: <AdminBrandingRoute />,
+  },
+  {
+    path: "/restaurants/:rid/preview",
+    scope: "internal",
+    capability: "restaurants.access_all",
+    element: <AdminPreviewRoute />,
   },
   {
     path: "/restaurants/:rid/menu/items/new",

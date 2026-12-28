@@ -1,5 +1,6 @@
 import type { ShellRoute } from "@menuly/dashboard-shell";
 import { ApprovalRoute } from "./ApprovalRoute";
+import { BrandingRoute, PreviewRoute } from "./BrandingRoutes";
 import { DietaryRoute } from "./DietaryRoute";
 import { NoticesRoute } from "./NoticesRoute";
 import { OrdersRoute, TablesRoute, TakeOrderRoute } from "./OrdersRoute";
@@ -72,6 +73,27 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <PhotosRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/branding",
+    navKey: "branding.title",
+    // A restaurant's Save is live at once, so the page needs the approving right (D-116).
+    capability: "branding.approve",
+    element: (
+      <RestaurantRoute>
+        <BrandingRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/preview",
+    navKey: "branding.nav_preview",
+    capability: "dashboard.view",
+    element: (
+      <RestaurantRoute>
+        <PreviewRoute />
       </RestaurantRoute>
     ),
   },

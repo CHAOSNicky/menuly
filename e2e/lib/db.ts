@@ -20,7 +20,7 @@ export function snapshotSeed(): void {
     CREATE TABLE e2e_seed AS SELECT id, password_hash FROM users;
     CREATE TABLE e2e_seed_restaurants AS
       SELECT id, slug, kind, assigned_to, tax_display, unavailable_default, version, status,
-             enabled_locales, onboarding_approved_at, onboarding_approved_by FROM restaurants;
+             enabled_locales, onboarding_approved_at, onboarding_approved_by, display_name FROM restaurants;
     CREATE TABLE e2e_seed_slug_history AS SELECT restaurant_id, slug FROM restaurant_slug_history;
     CREATE TABLE e2e_seed_memberships AS SELECT id FROM restaurant_memberships;
     CREATE TABLE e2e_seed_profiles AS SELECT * FROM restaurant_profiles;
@@ -102,6 +102,8 @@ export function resetState(): void {
     DELETE FROM users WHERE id NOT IN (SELECT id FROM e2e_seed);
     ALTER TABLE restaurants DISABLE TRIGGER USER;
     ALTER TABLE restaurant_slug_history DISABLE TRIGGER USER;
+    UPDATE restaurants SET approved_branding_revision_id = NULL;
+    DELETE FROM branding_revisions;
     DELETE FROM internal_role_assignments a
       WHERE NOT EXISTS (SELECT 1 FROM e2e_seed_internal_roles s
                         WHERE s.user_id = a.user_id AND s.role_id = a.role_id);
@@ -120,7 +122,7 @@ export function resetState(): void {
         tax_display = s.tax_display, unavailable_default = s.unavailable_default, version = s.version,
         status = s.status, enabled_locales = s.enabled_locales,
         onboarding_approved_at = s.onboarding_approved_at,
-        onboarding_approved_by = s.onboarding_approved_by
+        onboarding_approved_by = s.onboarding_approved_by, display_name = s.display_name
       FROM e2e_seed_restaurants s WHERE s.id = r.id;
     DELETE FROM restaurants WHERE id NOT IN (SELECT id FROM e2e_seed_restaurants);
     ALTER TABLE restaurants ENABLE TRIGGER USER;
@@ -150,6 +152,12 @@ export function inOnboarding(slug: string, locales: ("kn" | "hi" | "ta")[]): voi
     UPDATE restaurants SET status = 'onboarding', enabled_locales = '{${list}}'
      WHERE slug = '${slug}';
   `);
+}
+
+// The menu of this restaurant shows these languages besides English.
+export function menuLanguages(slug: string, locales: ("kn" | "hi" | "ta")[]): void {
+  const list = ["en", ...locales].join(",");
+  psql(`UPDATE restaurants SET enabled_locales = '{${list}}' WHERE slug = '${slug}';`);
 }
 
 // `count` more approved items in the category of the seeded "Chef's Special" (price on

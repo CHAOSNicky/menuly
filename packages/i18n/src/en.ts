@@ -25,6 +25,7 @@ import { rule } from "./en/rule";
 import { settings } from "./en/settings";
 import { offers } from "./en/offers";
 import { view } from "./en/view";
+import { branding } from "./en/branding";
 import { actions } from "./en/actions";
 import { evidence } from "./en/evidence";
 import { reviews } from "./en/reviews";
@@ -65,6 +66,7 @@ export const en = {
   ...settings,
   ...offers,
   ...view,
+  ...branding,
   ...actions,
   ...evidence,
   ...reviews,

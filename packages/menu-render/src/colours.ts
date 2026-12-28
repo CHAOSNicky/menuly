@@ -96,6 +96,13 @@ function button(main: string, dark: string): { fill: string; text: string } {
   return { fill: darker(main, points), text: "#ffffff" };
 }
 
+// What a main colour needs against its design's background, as the API asks it.
+const MIN_MAIN = 3;
+
+/** Whether a main colour (#rrggbb) stands out enough on a design's background (QR-5). */
+export const mainColourReads = (template: MenuView["template"], colour: string): boolean =>
+  contrast(colour, DESIGNS[template].bg) >= MIN_MAIN;
+
 const chosen = (value: string | undefined, own: string) =>
   value && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : own;
 

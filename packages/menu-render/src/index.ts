@@ -1,5 +1,5 @@
 export { Menu } from "./Menu";
-export { palette, contrast } from "./colours";
+export { palette, contrast, mainColourReads } from "./colours";
 export { fixture } from "./fixture";
 export type {
   CategoryView,

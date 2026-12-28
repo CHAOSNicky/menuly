@@ -4,6 +4,7 @@ import { DashboardApp } from "@menuly/dashboard-shell";
 import { membership, restA, restB, sessionOf } from "@menuly/dashboard-shell/testing";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
+import { en } from "@menuly/i18n/en";
 import { routes } from "./routes";
 
 configure({ asyncUtilTimeout: 4000 });
@@ -667,5 +668,36 @@ describe("languages route", () => {
       await screen.findByRole("heading", { name: "You are not allowed to open this page" }),
     ).toBeDefined();
     expect(screen.queryByRole("link", { name: "Languages" })).toBeNull();
+  });
+});
+
+describe("branding and menu preview", () => {
+  const caps = (list: string[]) =>
+    sessionOf({ kind: "restaurant", memberships: [membership(restA, "Cafe A", list)] });
+  const restaurant = {
+    [`GET /api/restaurants/${restA}`]: { body: restaurantBody(restA, "Cafe A") },
+  };
+
+  it("an Owner or Manager finds both pages in the navigation", async () => {
+    mount(caps([...OWNER_CAPS, "branding.approve"]), restaurant, `/r/${restA}`);
+    expect((await screen.findByRole("link", { name: "Branding" })).getAttribute("href")).toBe(
+      `/r/${restA}/branding`,
+    );
+    expect(screen.getByRole("link", { name: "Menu preview" }).getAttribute("href")).toBe(
+      `/r/${restA}/preview`,
+    );
+  });
+
+  it("Staff find the preview and not the Branding page", async () => {
+    mount(caps(STAFF_CAPS), restaurant, `/r/${restA}`);
+    expect(await screen.findByRole("link", { name: "Menu preview" })).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Branding" })).toBeNull();
+  });
+
+  it("Staff cannot open the Branding page by its address", async () => {
+    mount(caps(STAFF_CAPS), restaurant, `/r/${restA}/branding`);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: en["shell.forbidden.title"] }),
+    ).toBeDefined();
   });
 });
