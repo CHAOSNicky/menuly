@@ -681,7 +681,7 @@ var definitions = []Definition{
                "change_request_id"],
   "properties": {
     "approval_id": {"type": "string", "format": "uuid"},
-    "target_type": {"enum": ["item_revision", "photo_version", "item_translation", "text_translation"]},
+    "target_type": {"enum": ["item_revision", "photo_version", "branding_revision", "item_translation", "text_translation"]},
     "target_id": {"type": "string", "format": "uuid"},
     "target_content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "approver_user_id": {"type": "string", "format": "uuid"},
@@ -728,7 +728,7 @@ var definitions = []Definition{
   "required": ["review_request_id", "target_type", "target_id", "seconds_since_sent", "on_behalf", "evidence_method", "agreed_by_user_id"],
   "properties": {
     "review_request_id": {"type": ["string", "null"], "format": "uuid"},
-    "target_type": {"enum": ["item_revision", "photo_version", "item_translation", "text_translation"]},
+    "target_type": {"enum": ["item_revision", "photo_version", "branding_revision", "item_translation", "text_translation"]},
     "target_id": {"type": "string", "format": "uuid"},
     "seconds_since_sent": {"type": ["integer", "null"], "minimum": 0},
     "on_behalf": {"type": "boolean"},
@@ -1010,7 +1010,7 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["purpose", "declared_bytes"],
   "properties": {
-    "purpose": {"enum": ["menu_source", "dish_photo", "change_request_proof"]},
+    "purpose": {"enum": ["menu_source", "dish_photo", "change_request_proof", "logo", "cover"]},
     "declared_bytes": {"type": "integer", "minimum": 1}
   }
 }`,
@@ -1103,6 +1103,33 @@ var definitions = []Definition{
   "required": ["item_id"],
   "properties": {
     "item_id": {"type": "string", "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.3: a version of the branding was saved. The target is the
+		// version; fields_changed names what differs from the one shown before,
+		// with no text of it.
+		Name: "branding_revision.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision_no", "fields_changed"],
+  "properties": {
+    "revision_no": {"type": "integer", "minimum": 1},
+    "fields_changed": {"type": "array", "uniqueItems": true, "items": {"enum": ["display_name", "slogan", "description", "template", "main_colour", "accent_colour", "effects", "logo", "cover", "google_rating", "google_reviews"]}}
+  }
+}`,
+	},
+	{
+		Name: "branding_revision.state_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"enum": ["waiting", "changes_requested", "approved"]},
+    "to": {"enum": ["changes_requested", "approved", "superseded"]}
   }
 }`,
 	},

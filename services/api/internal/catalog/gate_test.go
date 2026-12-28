@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -232,6 +233,23 @@ func gatedRoutes(menu uuid.UUID) map[string]gatedRoute {
 			return at("/menu-settings/unavailable-default"),
 				map[string]any{"unavailable_default": "show_as_unavailable", "version": e.restaurantVersion(restA)}
 		}},
+		"PUT " + rid + "/branding": {"branding", http.StatusOK, func(e *env) (string, any) {
+			// A slogan that differs from the last one, so there is something to save.
+			var replaces any
+			var id uuid.UUID
+			n := e.count(`SELECT count(*) FROM branding_revisions WHERE restaurant_id = $1`, restA)
+			if n > 0 {
+				if err := e.d.Admin.QueryRow(context.Background(),
+					`SELECT id FROM branding_revisions WHERE restaurant_id = $1 AND state IN ('waiting', 'approved')
+					ORDER BY state = 'approved' LIMIT 1`, restA).Scan(&id); err != nil {
+					e.t.Fatal(err)
+				}
+				replaces = id
+			}
+			return at("/branding"), map[string]any{"display_name": "Test Cafe", "slogan": strconv.Itoa(n), "description": "",
+				"template": "ember", "main_colour": "", "accent_colour": "", "effects": true, "logo": nil, "cover": nil,
+				"google_rating": "", "google_reviews": 0, "replaces": replaces, "confirmed": false}
+		}},
 	}
 }
 
@@ -303,6 +321,8 @@ var ungatedRoutes = map[string]string{
 	"POST /api/admin/restaurants/{rid}/photos/uploads/{aid}/complete":          "an uploaded file is not the menu",
 	"POST /api/admin/restaurants/{rid}/change-requests/uploads":                "the screenshot is part of the request",
 	"POST /api/admin/restaurants/{rid}/change-requests/uploads/{aid}/complete": "the screenshot is part of the request",
+	"POST /api/admin/restaurants/{rid}/branding/uploads":                       "an uploaded file is not the branding",
+	"POST /api/admin/restaurants/{rid}/branding/uploads/{aid}/complete":        "an uploaded file is not the branding",
 	"POST /api/admin/restaurants/{rid}/menu-imports":                           "reads a file into a draft; changes no menu",
 	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/retry":               "reads a failed page again; changes no menu",
 	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/discard":             "drops the draft; changes no menu",
@@ -343,6 +363,7 @@ func (e *env) menuState() string {
   (SELECT to_jsonb(t)::text FROM restaurants t WHERE id = $1),
   (SELECT string_agg(to_jsonb(t)::text, ',' ORDER BY t.id) FROM translations t WHERE restaurant_id = $1),
   (SELECT string_agg(to_jsonb(t)::text, ',' ORDER BY t.id) FROM photo_versions t WHERE restaurant_id = $1),
+  (SELECT string_agg(to_jsonb(t)::text, ',' ORDER BY t.id) FROM branding_revisions t WHERE restaurant_id = $1),
   (SELECT count(*)::text FROM team_changes WHERE restaurant_id = $1))`, restA).Scan(&out)
 	if err != nil {
 		e.t.Fatal(err)

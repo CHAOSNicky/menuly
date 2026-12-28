@@ -128,7 +128,9 @@ export function Notices({ rid, limit }: { rid: string; limit?: number }) {
       <ul className="review-list">
         {load.notices.slice(0, limit).map((n) => (
           <li key={n.id} className="review-list-item">
-            <strong>{n.name ?? t("notices.whole_menu")}</strong>
+            <strong>
+              {n.name ?? t(n.kind === "branding" ? "notices.restaurant" : "notices.whole_menu")}
+            </strong>
             <span>{whatChanged(n)}</span>
             {n.detail.from !== undefined && n.detail.to !== undefined ? (
               <span>

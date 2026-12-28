@@ -15,13 +15,13 @@ import (
 const asset = `-- name: Asset :one
 SELECT id, validation_state, rejection_reason, page_count
 FROM media_assets
-WHERE restaurant_id = $1 AND id = $2 AND purpose = $3 AND deleted_at IS NULL
+WHERE restaurant_id = $1 AND id = $2 AND purpose = ANY($3::text[]) AND deleted_at IS NULL
 `
 
 type AssetParams struct {
 	RestaurantID uuid.UUID
 	ID           uuid.UUID
-	Purpose      string
+	Purposes     []string
 }
 
 type AssetRow struct {
@@ -32,7 +32,7 @@ type AssetRow struct {
 }
 
 func (q *Queries) Asset(ctx context.Context, arg AssetParams) (AssetRow, error) {
-	row := q.db.QueryRow(ctx, asset, arg.RestaurantID, arg.ID, arg.Purpose)
+	row := q.db.QueryRow(ctx, asset, arg.RestaurantID, arg.ID, arg.Purposes)
 	var i AssetRow
 	err := row.Scan(
 		&i.ID,
@@ -107,7 +107,7 @@ func (q *Queries) AssetToCheck(ctx context.Context, arg AssetToCheckParams) (Ass
 
 const completeAsset = `-- name: CompleteAsset :execrows
 UPDATE media_assets SET completed_at = $1::timestamptz
-WHERE restaurant_id = $2 AND id = $3 AND purpose = $4 AND deleted_at IS NULL
+WHERE restaurant_id = $2 AND id = $3 AND purpose = ANY($4::text[]) AND deleted_at IS NULL
   AND completed_at IS NULL AND validation_state = 'pending'
 `
 
@@ -115,7 +115,7 @@ type CompleteAssetParams struct {
 	CompletedAt  pgtype.Timestamptz
 	RestaurantID uuid.UUID
 	ID           uuid.UUID
-	Purpose      string
+	Purposes     []string
 }
 
 // One row only the first time, and only before the check has decided.
@@ -124,7 +124,7 @@ func (q *Queries) CompleteAsset(ctx context.Context, arg CompleteAssetParams) (i
 		arg.CompletedAt,
 		arg.RestaurantID,
 		arg.ID,
-		arg.Purpose,
+		arg.Purposes,
 	)
 	if err != nil {
 		return 0, err
@@ -345,18 +345,18 @@ func (q *Queries) SetAssetValid(ctx context.Context, arg SetAssetValidParams) (i
 
 const uploadsSince = `-- name: UploadsSince :one
 SELECT count(*) FROM media_assets
-WHERE restaurant_id = $1 AND purpose = $2 AND created_at > $3
+WHERE restaurant_id = $1 AND purpose = ANY($2::text[]) AND created_at > $3
 `
 
 type UploadsSinceParams struct {
 	RestaurantID uuid.UUID
-	Purpose      string
+	Purposes     []string
 	Since        pgtype.Timestamptz
 }
 
 // Every upload asked for, whatever became of it.
 func (q *Queries) UploadsSince(ctx context.Context, arg UploadsSinceParams) (int64, error) {
-	row := q.db.QueryRow(ctx, uploadsSince, arg.RestaurantID, arg.Purpose, arg.Since)
+	row := q.db.QueryRow(ctx, uploadsSince, arg.RestaurantID, arg.Purposes, arg.Since)
 	var count int64
 	err := row.Scan(&count)
 	return count, err

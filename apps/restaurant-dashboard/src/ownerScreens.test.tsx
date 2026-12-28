@@ -172,6 +172,28 @@ describe("home and notices", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
+  it("a change of the branding is named as the restaurant's, not the menu's", async () => {
+    mount(OWNER, `${home}/notices`, {
+      [`GET ${R}/notices`]: {
+        body: {
+          notices: [
+            {
+              ...notice,
+              kind: "branding",
+              subject_type: "restaurant",
+              name: null,
+              detail: { fields: ["display_name", "main_colour"] },
+            },
+          ],
+          next_cursor: null,
+        },
+      },
+    });
+    expect(await screen.findByText("Name, logo, design or colours changed")).toBeDefined();
+    expect(screen.getByText("Your restaurant")).toBeDefined();
+    expect(screen.queryByText("The menu")).toBeNull();
+  });
+
   it.each([
     ["structure", "archived", "Removed from the menu"],
     ["structure", "item_order", "Dishes put in a new order"],

@@ -329,7 +329,9 @@ CREATE TABLE menu_templates (                    -- platform data, no RLS; `embe
 );
 
 -- Branding is governed content: it goes live by the menu rules (D-116, D-143, D-144). The states and the
--- frozen content follow photo_versions. restaurants.display_name equals the approved version's display_name.
+-- frozen content follow photo_versions. The API (app_tenant) changes restaurants.display_name or
+-- approved_branding_revision_id only to the name of an approved version (a deferred trigger). RLS:
+-- tenant_isolation, migrator_all, readonly_read; app_tenant has SELECT, INSERT and UPDATE.
 CREATE TABLE branding_revisions (
   id              uuid PRIMARY KEY,
   restaurant_id   uuid NOT NULL REFERENCES restaurants(id),
@@ -734,7 +736,7 @@ CREATE TABLE team_changes (                      -- what the Owner is told: ever
   change_request_id uuid,                        -- NULL for a change that needs none (a hide)
   event_id          uuid NOT NULL,               -- the audit event of the change
   kind              text NOT NULL CHECK (kind IN
-                    ('text','price','availability','structure','visibility','settings','translation','languages','dietary','photo')),
+                    ('text','price','availability','structure','visibility','settings','translation','languages','dietary','photo','branding')),
   subject_type      text NOT NULL,
   subject_id        uuid NOT NULL,
   detail            jsonb NOT NULL DEFAULT '{}', -- old and new value where short: a price in paise
@@ -1242,6 +1244,7 @@ A starting point for each task's plan, not final DDL. Every table below has `res
 | `change_requests` | `screenshot_asset_id` takes only a checked upload of purpose `change_request_proof` of the same restaurant; a request holds a note, a screenshot or both, and an empty note is stored as none | Photos |
 | `approvals`, `review_targets` | `target_type` `photo_version` is used; the pending target of a waiting photo that is replaced or removed is decided `replaced`, of an archived dish `item_archived` | Photos |
 | `team_changes` | `kind` accepts `photo`: one for each dish whose photo the team changed after onboarding | Photos |
+| `team_changes` | `kind` accepts `branding` (subject: the restaurant): one for each save of the branding by the team after onboarding | Branding and menu designs |
 | `audit_logs` | `actor_kind` accepts `customer`, without any detail of the person | Tables and ordering |
 | `restaurant_memberships` | `counter_access boolean NOT NULL DEFAULT false`, with who set it and when; only for Staff (D-176); a change of role or status takes it away (built) | Tables and ordering |
 | `plans`, `subscriptions` | Several plans; the price at subscription stays in `price_paise_snapshot` | Subscription plans |

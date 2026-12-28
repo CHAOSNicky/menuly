@@ -87,6 +87,31 @@ type AuthToken struct {
 	ExpiredAt     pgtype.Timestamptz
 }
 
+type BrandingRevision struct {
+	ID            uuid.UUID
+	RestaurantID  uuid.UUID
+	RevisionNo    int32
+	TemplateKey   string
+	DisplayName   string
+	SloganEn      pgtype.Text
+	DescriptionEn pgtype.Text
+	MainColour    pgtype.Text
+	AccentColour  pgtype.Text
+	Effects       bool
+	LogoAssetID   uuid.NullUUID
+	CoverAssetID  uuid.NullUUID
+	GoogleRating  pgtype.Numeric
+	GoogleReviews pgtype.Int4
+	ContentSha256 []byte
+	State         string
+	ReviewComment pgtype.Text
+	ConfirmedBy   uuid.NullUUID
+	ConfirmedAt   pgtype.Timestamptz
+	ConfirmedVia  pgtype.Text
+	CreatedBy     uuid.UUID
+	CreatedAt     pgtype.Timestamptz
+}
+
 type ChangeRequest struct {
 	ID                uuid.UUID
 	RestaurantID      uuid.UUID
@@ -327,6 +352,14 @@ type MenuItemRevisionOffer struct {
 	OfferAmountPaise int64
 }
 
+type MenuTemplate struct {
+	ID        uuid.UUID
+	Key       string
+	Name      string
+	Status    string
+	SortOrder int32
+}
+
 type Order struct {
 	ID             uuid.UUID
 	RestaurantID   uuid.UUID
@@ -438,25 +471,26 @@ type ReservedSlug struct {
 }
 
 type Restaurant struct {
-	ID                    uuid.UUID
-	Slug                  string
-	DisplayName           string
-	Kind                  string
-	Status                string
-	CreatedAt             pgtype.Timestamptz
-	UpdatedAt             pgtype.Timestamptz
-	Version               int32
-	DashboardAccess       string
-	DashboardAccessReason pgtype.Text
-	ChurnedAt             pgtype.Timestamptz
-	ChurnReason           pgtype.Text
-	AssignedTo            uuid.NullUUID
-	CreatedBy             uuid.NullUUID
-	UnavailableDefault    string
-	TaxDisplay            string
-	OnboardingApprovedAt  pgtype.Timestamptz
-	OnboardingApprovedBy  uuid.NullUUID
-	EnabledLocales        []string
+	ID                         uuid.UUID
+	Slug                       string
+	DisplayName                string
+	Kind                       string
+	Status                     string
+	CreatedAt                  pgtype.Timestamptz
+	UpdatedAt                  pgtype.Timestamptz
+	Version                    int32
+	DashboardAccess            string
+	DashboardAccessReason      pgtype.Text
+	ChurnedAt                  pgtype.Timestamptz
+	ChurnReason                pgtype.Text
+	AssignedTo                 uuid.NullUUID
+	CreatedBy                  uuid.NullUUID
+	UnavailableDefault         string
+	TaxDisplay                 string
+	OnboardingApprovedAt       pgtype.Timestamptz
+	OnboardingApprovedBy       uuid.NullUUID
+	EnabledLocales             []string
+	ApprovedBrandingRevisionID uuid.NullUUID
 }
 
 type RestaurantLanguageApprover struct {

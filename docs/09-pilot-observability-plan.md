@@ -222,7 +222,7 @@ Dish photos are in the thin release. Must-have events (those marked next phase b
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
 | `photography_job.created` / `photography_job.state_changed` (next phase, D-182) | A | `intake` (`restaurant_supplied`, `on_site`, `ai_generated`), `from`, `to`, `scheduled_start`, `assigned_to` | PH-7, PH-9 |
-| `media.upload_requested` | A | `purpose` (`menu_source`, `dish_photo`, `change_request_proof`), `declared_bytes` | PH-4 |
+| `media.upload_requested` | A | `purpose` (`menu_source`, `dish_photo`, `change_request_proof`, `logo`, `cover`), `declared_bytes` | PH-4 |
 | `media.upload_validated` | A | `asset_id`, `detected_type`, `bytes`, `width`, `height`, `megapixels`, `sha256_prefix` | PH-1 |
 | `media.upload_rejected` | B | `restaurant_id`, `reason`, `detected_type`, `bytes`, `megapixels` | PH-4 |
 | `import.created` | A | `files`, `pages`, `locales` | D-137 |

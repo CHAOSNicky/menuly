@@ -43,6 +43,7 @@ const (
 	KindLanguages    Kind = "languages"
 	KindDietary      Kind = "dietary"
 	KindPhoto        Kind = "photo"
+	KindBranding     Kind = "branding"
 )
 
 // Actor is who makes a change of the menu.

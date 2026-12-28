@@ -49,8 +49,14 @@ tags:
       check in the background (doc 03 §8). Each purpose has its own paths,
       because each needs another capability: `…/uploads` for the pages of a
       printed menu, `…/photos/uploads` for dish photos and
-      `…/change-requests/uploads` for the screenshot of a restaurant's request.
-      A path reads only the uploads of its own purpose.
+      `…/change-requests/uploads` for the screenshot of a restaurant's request
+      and `…/branding/uploads` for a logo or a cover. A path reads only the
+      uploads of its own purposes.
+  - name: branding
+    description: |
+      The restaurant's name, texts, pictures, menu design and colours, saved as
+      versions (D-116, D-143, D-190, D-192, D-194). No answer holds a picture
+      link but the redirect of a picture path.
   - name: photos
     description: |
       The photos of dishes (D-99, D-183, D-184): one Save of many, the private
@@ -7180,6 +7186,428 @@ paths:
                   - properties:
                       code:
                         enum: ["throttled"]
+  /api/restaurants/{rid}/branding:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getBranding
+      summary: Read the branding
+      description: |
+        The menu designs, the restaurant's name and the version it shows: the waiting one if there is one, else the
+        approved one, else null. Needs `dashboard.view`.
+      tags: [branding]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: The branding.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Branding"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: putBranding
+      summary: Save the branding
+      description: |
+        Saves a whole new version, which is live at once (`approved`). A new logo or cover needs `confirmed`: it may
+        be used by the restaurant. Needs `branding.draft.edit` and `branding.approve`.
+        `replaces` is the `id` of the version shown when the page was read, null for none; else 409 `branding_changed`.
+        A save that changes nothing answers the version shown.
+        A 422 names `display_name` (`name_required`, `too_long`, `control_character`), `slogan` and `description`
+        (`too_long`, `control_character`), `template` (`unknown`), `main_colour` (`colour_invalid`,
+        `colour_too_close`), `accent_colour` (`colour_invalid`), `google_rating` (`invalid`, `required`),
+        `google_reviews` (`invalid`, `required`), `logo` and `cover` (`not_ready`) and `confirmed` (`required`).
+      tags: [branding]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BrandingSaveRequest"
+      responses:
+        "200":
+          description: The version now shown.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrandingVersion"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/BrandingConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/branding/uploads:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postBrandingUpload
+      summary: Ask to upload a logo or a cover
+      description: |
+        As `POST …/uploads`: the body's `purpose` is `logo` or `cover`, and the file is a JPEG, PNG or WebP picture.
+        A logo keeps what is clear in it. Needs `branding.draft.edit`.
+      tags: [media]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadRequest"
+      responses:
+        "201":
+          description: The signed form.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignedUpload"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/BrandingUploadLimit"
+  /api/restaurants/{rid}/branding/uploads/{aid}/complete:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    post:
+      operationId: postBrandingUploadComplete
+      summary: Say a logo or a cover is uploaded
+      description: |
+        Enqueues the check of the file, once; a repeated call changes nothing. An upload of
+        another purpose is not found. Needs `branding.draft.edit`.
+      tags: [media]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "202":
+          description: The upload's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/branding/uploads/{aid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    get:
+      operationId: getBrandingUpload
+      summary: Read the state of the upload of a logo or a cover
+      description: |
+        `pending` until the check has decided; then `valid` with no page count, or `rejected` with a
+        reason. An upload of another purpose is not found. Needs `branding.draft.edit`.
+      tags: [media]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: The upload's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/branding/pictures/{aid}/image:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    get:
+      operationId: getBrandingPicture
+      summary: Open a logo or a cover
+      description: |
+        Redirects to a link to a small WebP picture that works for 15 minutes: the narrowest of at least `width`
+        pixels, else the widest. The redirect may be reused for 10 minutes. 404 for a picture of another restaurant
+        or one that is not a checked logo or cover. Needs `dashboard.view`.
+      tags: [branding]
+      security:
+        - appSession: []
+      parameters:
+        - name: width
+          in: query
+          required: true
+          description: The width wanted, in pixels; else 422 `width`.
+          schema:
+            type: integer
+            enum: [96, 192, 384, 640, 1280]
+      responses:
+        "302":
+          description: The signed link.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+                format: uri
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum: ["private, max-age=600"]
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        default:
+          description: Any other failure, as a problem.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /api/admin/restaurants/{rid}/branding:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminBranding
+      summary: Read the branding
+      description: |
+        The menu designs, the restaurant's name and the version it shows: the waiting one if there is one, else the
+        approved one, else null. Needs `restaurants.access_all`.
+      tags: [branding]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The branding.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Branding"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: putAdminBranding
+      summary: Save the branding
+      description: |
+        Saves a whole new version. A new logo or cover needs `confirmed`. During onboarding the version waits for
+        the restaurant's approval (`waiting`). After it, it is live at once on the restaurant's recorded request
+        (`X-Menuly-Change-Request`), and the Owner is told. Needs `restaurants.branding.prepare`.
+        `replaces` is the `id` of the version shown when the page was read, null for none; else 409 `branding_changed`.
+        A save that changes nothing answers the version shown.
+        A 422 names `display_name` (`name_required`, `too_long`, `control_character`), `slogan` and `description`
+        (`too_long`, `control_character`), `template` (`unknown`), `main_colour` (`colour_invalid`,
+        `colour_too_close`), `accent_colour` (`colour_invalid`), `google_rating` (`invalid`, `required`),
+        `google_reviews` (`invalid`, `required`), `logo` and `cover` (`not_ready`) and `confirmed` (`required`).
+      tags: [branding]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BrandingSaveRequest"
+      responses:
+        "200":
+          description: The version now shown.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BrandingVersion"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/BrandingConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/branding/uploads:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminBrandingUpload
+      summary: Ask to upload a logo or a cover
+      description: |
+        As `POST …/uploads`: the body's `purpose` is `logo` or `cover`, and the file is a JPEG, PNG or WebP picture.
+        A logo keeps what is clear in it. Needs `restaurants.branding.prepare`.
+      tags: [media]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UploadRequest"
+      responses:
+        "201":
+          description: The signed form.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignedUpload"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/BrandingUploadLimit"
+  /api/admin/restaurants/{rid}/branding/uploads/{aid}/complete:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    post:
+      operationId: postAdminBrandingUploadComplete
+      summary: Say a logo or a cover is uploaded
+      description: |
+        Enqueues the check of the file, once; a repeated call changes nothing. An upload of
+        another purpose is not found. Needs `restaurants.branding.prepare`.
+      tags: [media]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "202":
+          description: The upload's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/branding/uploads/{aid}:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    get:
+      operationId: getAdminBrandingUpload
+      summary: Read the state of the upload of a logo or a cover
+      description: |
+        `pending` until the check has decided; then `valid` with no page count, or `rejected` with a
+        reason. An upload of another purpose is not found. Needs `restaurants.branding.prepare`.
+      tags: [media]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: The upload's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upload"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/branding/pictures/{aid}/image:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/UploadID"
+    get:
+      operationId: getAdminBrandingPicture
+      summary: Open a logo or a cover
+      description: |
+        Redirects to a link to a small WebP picture that works for 15 minutes: the narrowest of at least `width`
+        pixels, else the widest. The redirect may be reused for 10 minutes. 404 for a picture of another restaurant
+        or one that is not a checked logo or cover. Needs `restaurants.access_all`.
+      tags: [branding]
+      security:
+        - adminSession: []
+      parameters:
+        - name: width
+          in: query
+          required: true
+          description: The width wanted, in pixels; else 422 `width`.
+          schema:
+            type: integer
+            enum: [96, 192, 384, 640, 1280]
+      responses:
+        "302":
+          description: The signed link.
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+                format: uri
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                enum: ["private, max-age=600"]
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        default:
+          description: Any other failure, as a problem.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 components:
   securitySchemes:
     phoneKey:
@@ -7570,6 +7998,33 @@ components:
               - properties:
                   code:
                     enum: [photo_limit, throttled]
+    BrandingUploadLimit:
+      description: |
+        `branding_upload_limit`: the restaurant asked for 40 logo and cover uploads in the last 24 hours, its own and
+        the team's. On the per-IP request limit: `throttled`.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [branding_upload_limit, throttled]
+    BrandingConflict:
+      description: |
+        `branding_changed`: the branding changed since it was read. On the admin routes also:
+        `onboarding_approval_open`: a review waits for the restaurant's approval, which the team cancels first;
+        `change_request_required`: after onboarding, the change needs the restaurant's recorded request;
+        `change_request_invalid`: the named request is not the caller's own for this restaurant from the last 24
+        hours, or the header is not an ID.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [branding_changed, onboarding_approval_open, change_request_required, change_request_invalid]
     Throttled:
       description: "`throttled`: too many requests or failed attempts from this account or client."
       headers:
@@ -8152,7 +8607,7 @@ components:
         purpose:
           type: string
           description: The purpose of the path the file is uploaded on.
-          enum: [menu_source, dish_photo, change_request_proof]
+          enum: [menu_source, dish_photo, change_request_proof, logo, cover]
         filename:
           type: string
           minLength: 1
@@ -8199,6 +8654,107 @@ components:
         page_count:
           type: [integer, "null"]
           minimum: 1
+    BrandingContent:
+      type: object
+      description: What one version of the branding holds. An empty string means none.
+      required: [display_name, slogan, description, template, main_colour, accent_colour, effects, logo, cover, google_rating, google_reviews]
+      properties:
+        display_name:
+          type: string
+          description: The restaurant's name, 1 to 120 characters.
+        slogan:
+          type: string
+          description: At most 60 characters.
+        description:
+          type: string
+          description: At most 600 characters.
+        template:
+          type: string
+          description: The key of the menu design.
+        main_colour:
+          type: string
+          description: "`#rrggbb` with a contrast of at least 3:1 to the design's background, or empty for the design's own."
+        accent_colour:
+          type: string
+          description: "`#rrggbb`, or empty for the design's own."
+        effects:
+          type: boolean
+          description: Whether the menu's design moves.
+        logo:
+          type: [string, "null"]
+          format: uuid
+          description: A checked upload of purpose `logo`.
+        cover:
+          type: [string, "null"]
+          format: uuid
+          description: A checked upload of purpose `cover`.
+        google_rating:
+          type: string
+          description: The rating the restaurant has on Google, `1.0` to `5.0`, or empty.
+        google_reviews:
+          type: integer
+          description: How many reviews the Google rating counts; 0 without one.
+    BrandingSaveRequest:
+      allOf:
+        - $ref: "#/components/schemas/BrandingContent"
+        - type: object
+          properties:
+            replaces:
+              type: [string, "null"]
+              format: uuid
+              description: The `id` of the version that was shown; null for none.
+            confirmed:
+              type: boolean
+              description: A new logo or cover may be used by the restaurant.
+      unevaluatedProperties: false
+    BrandingVersion:
+      allOf:
+        - $ref: "#/components/schemas/BrandingContent"
+        - type: object
+          required: [id, revision_no, state, comment]
+          properties:
+            id:
+              type: string
+              format: uuid
+            revision_no:
+              type: integer
+              minimum: 1
+            state:
+              type: string
+              enum: [waiting, changes_requested, approved]
+            comment:
+              type: [string, "null"]
+              description: What the restaurant asked to change.
+      unevaluatedProperties: false
+    MenuTemplate:
+      type: object
+      additionalProperties: false
+      required: [key, name]
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+    Branding:
+      type: object
+      additionalProperties: false
+      required: [templates, display_name, onboarding, version]
+      properties:
+        templates:
+          type: array
+          items:
+            $ref: "#/components/schemas/MenuTemplate"
+        display_name:
+          type: string
+          description: The restaurant's name as it is live.
+        onboarding:
+          type: string
+          enum: [open, waiting, ended]
+          description: Whether the restaurant is being set up, a review waits for its approval, or it has approved.
+        version:
+          oneOf:
+            - $ref: "#/components/schemas/BrandingVersion"
+            - type: "null"
     MenuImportRequest:
       type: object
       additionalProperties: false
@@ -10646,7 +11202,7 @@ components:
         id: {type: string, format: uuid}
         kind:
           type: string
-          enum: [text, price, availability, structure, visibility, settings, translation, languages, dietary, photo]
+          enum: [text, price, availability, structure, visibility, settings, translation, languages, dietary, photo, branding]
         subject_type:
           type: string
           enum: [item, category, menu, restaurant, translation]
