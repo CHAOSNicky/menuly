@@ -32,3 +32,8 @@
     "Bricolage Grotesque", "Noto Sans Kannada", "Noto Sans Devanagari", "Noto Sans Tamil",
     system-ui, sans-serif;
 }
+
+/* The browser's own margin would frame the sidebar and the page in white. */
+body {
+  margin: 0;
+}
