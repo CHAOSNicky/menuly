@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Phase:** Build. Tasks 1 to 8 are done.
+- **Phase:** Build. Tasks 1 to 9 are done.
 - **Decided by the founder on 2026-12-28:** both designs in this task; all the extra dish details; star ratings only from real diners; paid add-ons before the first restaurant opens, as a task of their own; two colours and an effects switch; search and "Veg only" now; the dashboards use Menuly's brand pack, for the logo and for the look of the dashboards.
-- **Waiting for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). No task here waits for the answer; Task 1 records it if it is there.
+- **Waiting for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). No task here waits for the answer; Task 1 records it if it is there. Also: whether to allow `impeccable.style` in the cloud environment, which Impeccable's design review needs (doc 13 §6); the network settings refuse it.
 - **Input for the build:** the logo files are in `docs/brand/`. The five dashboard pictures of the brand pack and the two design archives (HTML, pictures, video) are not in the repository, because it is public and they hold two real restaurants' names and food photos. A build session that does not have them asks the founder to attach them again: the archives before Task 5, the brand pack before Task 9.
-- **Next action:** Task 9, on Sonnet 5.6 at effort `high`.
+- **Next action:** Task 10, on Sonnet 5.6 at effort `high`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -319,11 +319,11 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 | Radius | card 20 px, field 12 px, button full |
 | Fonts | headings Bricolage Grotesque 700 and 800; text Plus Jakarta Sans 400 to 800; the three Noto Sans fonts for Indian scripts; all self-hosted from `@fontsource` (OFL-1.1) |
 
-- [ ] **Step 1: Failing tests.** `tokens.test.ts`: every text and background pair in the table and the muted and danger texts is at least 4.5:1; no `--auth-` name and no colour value outside `tokens.css`. Shell: the navigation keeps every entry the user may see today; below 900 px it opens from a Menu button, closes on Escape and after a choice, and returns the focus; the selected entry has `aria-current`; a user with several restaurants can switch in the sidebar, with one there is no switcher.
-- [ ] **Step 2:** `pnpm --filter @menuly/dashboard-shell test`, expected: fail.
-- [ ] **Step 3:** Build it. Sidebar: logo, restaurant, main entries (Home, Live orders, Menu, Tables), then the others under "More"; account, language and log out at its foot. The logo's wordmark is drawn as outlines, because the brand files hold live text that needs the font. Favicon from `docs/brand/`.
-- [ ] **Step 4:** Give login, account, error and all other screens the tokens; no function changes. Look at login, home, menu, dish form, live orders and restaurants at 360 px and desktop in four languages for overflow.
-- [ ] **Step 5:** `pnpm check` and the languages-layout journey; expected: pass. Commit `feat(dashboards): Menuly brand and new frame`, push.
+- [x] **Step 1: Failing tests.** `tokens.test.ts`: every text and background pair in the table and the muted and danger texts is at least 4.5:1; no `--auth-` name and no colour value outside `tokens.css`. Shell: the navigation keeps every entry the user may see today; below 900 px it opens from a Menu button, closes on Escape and after a choice, and returns the focus; the selected entry has `aria-current`; a user with several restaurants can switch in the sidebar, with one there is no switcher.
+- [x] **Step 2:** `pnpm --filter @menuly/dashboard-shell test`, expected: fail.
+- [x] **Step 3:** Build it. Sidebar: logo, restaurant, main entries (Home, Live orders, Menu, Tables), then the others under "More"; account, language and log out at its foot. The logo's wordmark is drawn as outlines, because the brand files hold live text that needs the font. Favicon from `docs/brand/`.
+- [x] **Step 4:** Give login, account, error and all other screens the tokens; no function changes. Look at login, home, menu, dish form, live orders and restaurants at 360 px and desktop in four languages for overflow.
+- [x] **Step 5:** `pnpm check` and the languages-layout journey; expected: pass. Commit `feat(dashboards): Menuly brand and new frame`, push.
 
 ### Task 10: Menu, Tables and Live orders in the brand's layout
 
@@ -351,6 +351,7 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 - **Task 6:** the Ember design with the dish page, a development page that draws the sample menu, and browser checks. In Chromium at 390 and 360 px in English, Kannada, Hindi and Tamil: no serious or critical axe finding, no sideways scroll, controls at least 44 px, a 100-character name covers nothing, and twelve locked pictures. `pnpm check` passed. Compared by eye with the archive's menu and dish pictures. Not run in Firefox or WebKit, and not yet with the whole journey setup.
 - **Task 7:** the Blossom design, with the same browser checks for both designs (32 passed in Chromium), a check that the lit and unlit spice marks differ, and pictures compared by eye with the archive's. Weight in a production build of the development page, gzipped: the menu's code with one design about 12 KB and its styles about 6 KB (React, which the app loads anyway, apart); fonts for English 83 KB (both designs), so about 101 KB of the 300 KB. Fonts for Kannada 109 to 135 KB, Hindi 132 to 178 KB, Tamil 96 to 110 KB, in all.
 - **Task 8:** `packages/branding` (15 component tests), the two dashboards' routes and links, and `e2e/journeys/branding.spec.ts`: 4 passed in Chromium at 360 px and desktop with axe. The page was looked at in the four languages at 360 and 768 px; no sideways scroll, and the only console error is the signed-out session check. Two defects the browser found and the fixes: the page scrolled 48 px sideways with the dark design (a grid column as wide as its content), and switching designs in the preview broke the light design's header because neither design's style sheet was confined to it (a test now checks every selector). `pnpm check` passed. Firefox and WebKit not run.
+- **Task 9:** tokens, the sidebar frame with its Menu button, the logo, the favicons, the error pages and the mark on the menu. Every browser journey in Chromium: 102 passed, 4 failed (the first design's locked pictures: the new mark had reused the class of the veg symbol), 32 skipped. After the rename the design checks passed (32). After the last style fixes the layout, language and branding journeys passed with screenshots at 360, 768 and 1352 px in four languages (22 passed), and `pnpm check` passed. The other journeys were not run again after those style fixes. Fonts: about 110 KB for English (about 140 KB with the rupee sign); Kannada, Hindi or Tamil add 27 to 97 KB. Firefox and WebKit not run.
 
 ### Calls made while building
 
@@ -375,4 +376,9 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 - The units of cooking time and calories stand in the labels, because the language rules allow no word after a filled-in number.
 - The comparison screen of a review request names only the paired dishes it has; others read "Another dish of the menu". The onboarding approval names all of them.
 
+- The logo component lives in `auth-ui`, which draws the login screens, and `dashboard-shell` passes it on.
+- The brand pack gives no muted, line, field-edge, link or danger colour: those in `tokens.css` were picked here, and a test checks their contrast. The link colour is a darker shade of Saffron.
+- The restaurant switcher is left off the "choose a restaurant" page, which already lists them.
+- The journeys open the Menu button before using a sidebar link, so a check that a link is absent still looks at the open sidebar.
+- Fields and field groups get one rounded look from the frame's own style sheet, without weight, so a screen's own rule wins.
 - The schedule puts Paid add-ons in Session 2 after the working version and Diner ratings in Session 1: the working version moves to about 23 January and six spare days remain.
