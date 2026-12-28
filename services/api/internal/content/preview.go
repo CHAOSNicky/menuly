@@ -98,7 +98,7 @@ func MenuPreview(ctx context.Context, tx pgx.Tx, rid uuid.UUID, now time.Time) (
 	if err != nil {
 		return Preview{}, fmt.Errorf("load restaurant: %w", err)
 	}
-	read, err := readMenu(ctx, tx, rid, store.OnboardingRestaurantRow(rest), nil)
+	read, err := readMenu(ctx, tx, rid, rest, nil)
 	if err != nil {
 		return Preview{}, err
 	}
