@@ -36,6 +36,8 @@ import { menu_approval } from "./en/menu_approval";
 import { change_request } from "./en/change_request";
 import { save } from "./en/save";
 import { menuImport } from "./en/menuImport";
+import { ordering } from "./en/ordering";
+import { tables } from "./en/tables";
 import { photo } from "./en/photo";
 import { upload } from "./en/upload";
 
@@ -74,6 +76,8 @@ export const en = {
   ...change_request,
   ...save,
   ...menuImport,
+  ...ordering,
+  ...tables,
   ...photo,
   ...upload,
 };

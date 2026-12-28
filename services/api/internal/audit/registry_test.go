@@ -114,6 +114,30 @@ func TestRegisteredEvents(t *testing.T) {
 		"ai_run.completed":            ClassAudit,
 		"import.row_reviewed":         ClassAudit,
 		"import.applied":              ClassAudit,
+		// Tables and ordering (doc 09 §4)
+		"table.created":               ClassAudit,
+		"table.renamed":               ClassAudit,
+		"table.removed":               ClassAudit,
+		"ordering_settings.changed":   ClassAudit,
+		"cancel_rule.changed":         ClassAudit,
+		"table_phone.expired":         ClassAudit,
+		"table_phone.main_changed":    ClassAudit,
+		"order_line.cancelled":        ClassAudit,
+		"table_phone.connected":       ClassAudit,
+		"table_phone.refused":         ClassAudit,
+		"table_phone.removed":         ClassAudit,
+		"table_phone.waiting_cleared": ClassAudit,
+		"table_pin.locked":            ClassAudit,
+		"table_visit.opened":          ClassAudit,
+		"table_visit.closed":          ClassAudit,
+		"order.placed":                ClassAudit,
+		"order.confirmed":             ClassAudit,
+		"order.served_changed":        ClassAudit,
+		"order_line.takeaway_changed": ClassAudit,
+		"waiter_call.made":            ClassAudit,
+		"waiter_call.answered":        ClassAudit,
+		// Counter access (D-176)
+		"member.counter_access_changed": ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

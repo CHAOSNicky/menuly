@@ -192,3 +192,53 @@ func memberID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	}
 	return id, true
 }
+
+type counterAccessJSON struct {
+	ID   uuid.UUID `json:"id"`
+	IsOn bool      `json:"is_on"`
+}
+
+// CounterAccess is GET …/counter-access.
+func (h *MemberHandlers) CounterAccess(w http.ResponseWriter, r *http.Request) {
+	p, ok := principal(w, r)
+	if !ok {
+		return
+	}
+	list, err := h.Members.CounterAccessList(r.Context(), p.RestaurantID, p.UserID)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	out := make([]counterAccessJSON, 0, len(list))
+	for _, c := range list {
+		out = append(out, counterAccessJSON(c))
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"members": out})
+}
+
+// SetCounterAccess is PUT …/counter-access/{mid}.
+func (h *MemberHandlers) SetCounterAccess(w http.ResponseWriter, r *http.Request) {
+	p, ok := principal(w, r)
+	if !ok {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "mid"))
+	if err != nil {
+		httpx.WriteStatus(w, r, http.StatusNotFound, "not_found")
+		return
+	}
+	var in struct {
+		IsOn *bool `json:"is_on"`
+		From *bool `json:"from"`
+	}
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.IsOn == nil || in.From == nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	state, err := h.Members.SetCounterAccess(r.Context(), p.RestaurantID, p.UserID, id, *in.From, *in.IsOn)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, counterAccessJSON(state))
+}

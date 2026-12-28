@@ -59,6 +59,7 @@ export function namingRequest(client: ApiClient, id: string): ApiClient {
     POST: add(client.POST),
     PUT: add(client.PUT),
     PATCH: add(client.PATCH),
+    DELETE: add(client.DELETE),
   } as unknown as ApiClient;
 }
 

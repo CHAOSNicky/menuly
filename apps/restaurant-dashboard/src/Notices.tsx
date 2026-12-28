@@ -19,10 +19,24 @@ const VALUES = new Set([
   "inclusive",
   "exclusive",
   "not_specified",
+  "on",
+  "off",
+  "staff_first",
+  "kitchen",
 ]);
 
 // The changes named by what was done, more exactly than their kind says.
-const FIELDS = new Set(["created", "archived", "category", "category_order", "item_order", "name"]);
+const FIELDS = new Set([
+  "created",
+  "archived",
+  "category",
+  "category_order",
+  "item_order",
+  "name",
+  "ordering",
+  "order_route",
+  "tables",
+]);
 
 type Load =
   | { status: "loading" }

@@ -61,6 +61,8 @@ func TestStaffWriteCapabilities(t *testing.T) {
 		authz.CatalogPriceUpdate, authz.CatalogAvailabilityUpdate, authz.CatalogUnavailableRuleUpdate,
 		// Read-only and personal settings in the Staff column of doc 04 §6.2.
 		authz.DashboardView, authz.QRDownload,
+		// Ordering, limited by the switch staff.orders (D-115).
+		authz.OrdersHandle,
 	})
 	if got := names(role(t, "staff").Capabilities); !slices.Equal(got, want) {
 		t.Fatalf("staff = %v, want %v", got, want)
@@ -161,7 +163,8 @@ func TestSystemRolesDoNotShareCapabilitySlices(t *testing.T) {
 	}
 }
 
-// D-41, D-115: a Manager has everything an Owner has except the role switches.
+// D-41, D-115, D-126: a Manager has everything an Owner has except the role
+// switches and the cancel setting.
 func TestManagerIsOwnerWithoutRoleSwitches(t *testing.T) {
 	owner, manager := role(t, "owner").Capabilities, role(t, "manager").Capabilities
 	if len(manager) == 0 {
@@ -170,9 +173,12 @@ func TestManagerIsOwnerWithoutRoleSwitches(t *testing.T) {
 	if slices.Contains(manager, authz.RoleSwitchesManage) {
 		t.Error("a Manager holds the role switches")
 	}
-	got, want := names(owner), names(append(slices.Clone(manager), authz.RoleSwitchesManage))
+	if slices.Contains(manager, authz.CancelRuleManage) {
+		t.Error("a Manager sets who may cancel")
+	}
+	got, want := names(owner), names(append(slices.Clone(manager), authz.RoleSwitchesManage, authz.CancelRuleManage))
 	if !slices.Equal(got, want) {
-		t.Fatalf("owner %v, want the Manager's set and %s", got, authz.RoleSwitchesManage)
+		t.Fatalf("owner %v, want the Manager's set, %s and %s", got, authz.RoleSwitchesManage, authz.CancelRuleManage)
 	}
 }
 

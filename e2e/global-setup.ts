@@ -81,16 +81,16 @@ function databaseUrls(): { admin: string; e2e: string; name: string } {
 }
 
 export default async function globalSetup(): Promise<() => Promise<void>> {
-  for (const host of ["app", "admin", "test-a"]) {
+  for (const host of ["app", "admin", "test-a", "e2e-cafe"]) {
     await lookup(`${host}.${DOMAIN}`).catch(() =>
       fail(
-        `${host}.${DOMAIN} does not resolve: add "127.0.0.1 app.${DOMAIN} admin.${DOMAIN} test-a.${DOMAIN}" to /etc/hosts`,
+        `${host}.${DOMAIN} does not resolve: add "127.0.0.1 ${DOMAIN} app.${DOMAIN} admin.${DOMAIN} test-a.${DOMAIN} e2e-cafe.${DOMAIN}" to /etc/hosts`,
       ),
     );
   }
   const binary = process.env["E2E_MENULY_BIN"] ?? path.join(root, "services/api/bin/menuly");
   if (!existsSync(binary)) fail(`${binary} is missing: run make e2e (it builds the API)`);
-  for (const app of ["restaurant-dashboard", "admin-dashboard"]) {
+  for (const app of ["public-menu", "restaurant-dashboard", "admin-dashboard"]) {
     if (!existsSync(path.join(root, "apps", app, "dist/index.html"))) {
       fail(`apps/${app}/dist is missing: run make e2e (it builds the apps)`);
     }

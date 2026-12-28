@@ -15,12 +15,14 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/notify"
+	"github.com/chaosnicky/menuly/services/api/internal/ordering"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 )
 
 const adminUsage = "usage: menuly admin invite-platform-owner --email <email> --name <full name> [--force-local]\n" +
-	"       menuly admin break-glass totp-reset --email <email> --issue <number> --reason <text> [--force-local]"
+	"       menuly admin break-glass totp-reset --email <email> --issue <number> --reason <text> [--force-local]\n" +
+	"       menuly admin mark-being-made --line <id> [--force-local]"
 
 // platformOwnerRole is the role the recovery commands invite into; the
 // command is named for it (D-50). The access checks never use the key.
@@ -45,6 +47,8 @@ func admin(ctx context.Context, cfg config.Config, args []string, out io.Writer)
 		return invitePlatformOwner(ctx, cfg, args[1:], out)
 	case len(args) >= 2 && args[0] == "break-glass" && args[1] == "totp-reset":
 		return breakGlassTOTPReset(ctx, cfg, args[2:], out)
+	case len(args) >= 1 && args[0] == "mark-being-made":
+		return markBeingMade(ctx, cfg, args[1:], out)
 	}
 	return usageError(adminUsage)
 }
@@ -169,5 +173,38 @@ func breakGlassTOTPReset(ctx context.Context, cfg config.Config, args []string, 
 		return err
 	}
 	_, err = fmt.Fprintf(out, "auth.totp_reset %s %s\n", userID, operator)
+	return err
+}
+
+// markBeingMade marks a dish of a test restaurant as being made, which the
+// Kitchen screen task will do from the screen. It prints "order_line.being_made
+// <line_id>".
+func markBeingMade(ctx context.Context, cfg config.Config, args []string, out io.Writer) error {
+	var line string
+	_, force, err := adminFlags("mark-being-made", args, func(fs *flag.FlagSet) {
+		fs.StringVar(&line, "line", "", "the ID of the order line")
+	})
+	if err != nil {
+		return err
+	}
+	id, err := uuid.Parse(line)
+	if err != nil {
+		return usageError(adminUsage)
+	}
+	if err := guardLocal(cfg, *force); err != nil {
+		return err
+	}
+	pools, err := db.Open(ctx, cfg, db.Sizes{Platform: 2})
+	if err != nil {
+		return err
+	}
+	defer pools.Close()
+	err = db.InTx(ctx, pools.Platform, func(tx pgx.Tx) error {
+		return ordering.MarkBeingMade(ctx, tx, id)
+	})
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "order_line.being_made %s\n", id)
 	return err
 }

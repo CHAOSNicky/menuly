@@ -23,4 +23,5 @@ export const vocabulary: Record<keyof typeof english, string> = {
   "vocabulary.kind.price_label": "விலைக் குறிச்சொற்கள்",
   "vocabulary.kind.taste_tag": "சுவைக் குறிச்சொற்கள்",
   "vocabulary.kind.featured_type": "சிறப்பு வகைகள்",
+  "vocabulary.kind.cooking_request": "சமையல் கோரிக்கைகள்",
 };

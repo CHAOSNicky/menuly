@@ -2,6 +2,7 @@ import type { ShellRoute } from "@menuly/dashboard-shell";
 import { ApprovalRoute } from "./ApprovalRoute";
 import { DietaryRoute } from "./DietaryRoute";
 import { NoticesRoute } from "./NoticesRoute";
+import { OrdersRoute, TablesRoute, TakeOrderRoute } from "./OrdersRoute";
 import { RoleSwitchesRoute } from "./RoleSwitchesRoute";
 import { ContactsRoute } from "./ContactsRoute";
 import { LanguagesRoute } from "./LanguagesRoute";
@@ -17,6 +18,25 @@ import { Start } from "./Start";
 // menu editor only with `content.draft.edit`. The quick screen is for every role.
 export const routes: ShellRoute[] = [
   { path: "/", element: <Start /> },
+  {
+    path: "/r/:rid/orders",
+    navKey: "ordering.title",
+    capability: "orders.handle",
+    element: (
+      <RestaurantRoute>
+        <OrdersRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/orders/new",
+    capability: "orders.handle",
+    element: (
+      <RestaurantRoute>
+        <TakeOrderRoute />
+      </RestaurantRoute>
+    ),
+  },
   {
     path: "/r/:rid",
     navKey: "restaurant.nav.home",
@@ -147,6 +167,16 @@ export const routes: ShellRoute[] = [
     element: (
       <RestaurantRoute>
         <RoleSwitchesRoute />
+      </RestaurantRoute>
+    ),
+  },
+  {
+    path: "/r/:rid/tables",
+    navKey: "tables.title",
+    capability: "tables.manage",
+    element: (
+      <RestaurantRoute>
+        <TablesRoute />
       </RestaurantRoute>
     ),
   },

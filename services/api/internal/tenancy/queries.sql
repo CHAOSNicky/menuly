@@ -319,3 +319,23 @@ INSERT INTO restaurant_role_switches (restaurant_id, switch_key, is_on, changed_
 VALUES (@restaurant_id, @switch_key, @is_on, @changed_by, @changed_at)
 ON CONFLICT (restaurant_id, switch_key)
 DO UPDATE SET is_on = EXCLUDED.is_on, changed_by = EXCLUDED.changed_by, changed_at = EXCLUDED.changed_at;
+
+-- name: StaffForCounterAccess :many
+-- The Staff members who can be given Counter access (D-176).
+SELECT m.id, m.counter_access FROM restaurant_memberships m
+JOIN roles ro ON ro.id = m.role_id AND ro.scope = 'restaurant' AND ro.key = @role_key::text
+WHERE m.restaurant_id = @restaurant_id AND m.status <> 'removed'
+ORDER BY m.id;
+
+-- name: CounterAccessForUpdate :one
+SELECT m.counter_access, ro.key AS role_key FROM restaurant_memberships m
+JOIN roles ro ON ro.id = m.role_id AND ro.scope = 'restaurant'
+WHERE m.restaurant_id = @restaurant_id AND m.id = @id AND m.status <> 'removed'
+FOR UPDATE OF m;
+
+-- name: SetCounterAccess :exec
+UPDATE restaurant_memberships
+SET counter_access = @is_on,
+    counter_access_by = CASE WHEN @is_on THEN @actor::uuid END,
+    counter_access_at = CASE WHEN @is_on THEN @at::timestamptz END
+WHERE restaurant_id = @restaurant_id AND id = @id;

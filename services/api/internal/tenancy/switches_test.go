@@ -120,7 +120,7 @@ func TestSwitchDefaultsWithoutRow(t *testing.T) {
 		{"manager.details", "manager", true, true},
 		{"staff.prices", "staff", true, true},
 		{"staff.availability", "staff", true, true},
-		{"staff.orders", "staff", true, false},
+		{"staff.orders", "staff", true, true},
 		{"staff.bills", "staff", true, false},
 		{"staff.sales", "staff", false, false},
 	}

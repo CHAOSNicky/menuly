@@ -526,8 +526,8 @@ func TestVocabUpdatePolicy(t *testing.T) {
 		"an internal transaction":  {UserID: f.staff, InternalAccess: db.InternalAccessAll},
 	} {
 		n, seen, err := run(scope, false, update, f.staff, "kn")
-		if err != nil || n != 0 || seen != 84 {
-			t.Errorf("%s: %d rows changed, %d seen, %v; want 0 changed of 84", name, n, seen, err)
+		if err != nil || n != 0 || seen != 116 {
+			t.Errorf("%s: %d rows changed, %d seen, %v; want 0 changed of 116", name, n, seen, err)
 		}
 	}
 	scope := db.Scope{UserID: f.staff}
@@ -572,6 +572,14 @@ var drafts = map[string][3]string{
 	"price_label plate":               {"ಪ್ಲೇಟ್", "प्लेट", "பிளேட்"},
 	"price_label single":              {"ಸಿಂಗಲ್", "सिंगल", "சிங்கிள்"},
 	"price_label double":              {"ಡಬಲ್", "डबल", "டபுள்"},
+	"cooking_request less_spicy":      {"ಖಾರ ಕಡಿಮೆ", "तीखा कम", "காரம் குறைவாக"},
+	"cooking_request extra_spicy":     {"ಖಾರ ಹೆಚ್ಚು", "ज़्यादा तीखा", "காரம் அதிகமாக"},
+	"cooking_request no_onion":        {"ಈರುಳ್ಳಿ ಬೇಡ", "प्याज़ के बिना", "வெங்காயம் வேண்டாம்"},
+	"cooking_request no_garlic":       {"ಬೆಳ್ಳುಳ್ಳಿ ಬೇಡ", "लहसुन के बिना", "பூண்டு வேண்டாம்"},
+	"cooking_request less_oil":        {"ಎಣ್ಣೆ ಕಡಿಮೆ", "तेल कम", "எண்ணெய் குறைவாக"},
+	"cooking_request less_salt":       {"ಉಪ್ಪು ಕಡಿಮೆ", "नमक कम", "உப்பு குறைவாக"},
+	"cooking_request no_sugar":        {"ಸಕ್ಕರೆ ಬೇಡ", "चीनी के बिना", "சர்க்கரை வேண்டாம்"},
+	"cooking_request no_ice":          {"ಐಸ್ ಬೇಡ", "बर्फ़ के बिना", "ஐஸ் வேண்டாம்"},
 }
 
 func TestVocabDraftsSeeded(t *testing.T) {
@@ -600,8 +608,8 @@ func TestVocabDraftsSeeded(t *testing.T) {
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
 	}
-	if n != 63 || len(drafts) != 21 {
-		t.Errorf("%d labels of %d terms, want 63 of 21", n, len(drafts))
+	if n != 87 || len(drafts) != 29 {
+		t.Errorf("%d labels of %d terms, want 87 of 29", n, len(drafts))
 	}
 }
 

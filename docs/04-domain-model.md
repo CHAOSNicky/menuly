@@ -199,14 +199,15 @@ A photo approved at once supersedes both; a waiting one supersedes only the open
 Adding an import to the menu is one step, in one transaction, and closes it (`applied`): every accepted section and dish with an English name is added, or nothing is. A dish stays out when it, or its section, is not accepted or has no English name, or one of its own price labels has no English; the screen names each. A section with the same English name as one in the menu is that section. No dish or translation already there is replaced. The ticked languages are added to the menu's languages, with the same capability as adding the dishes (`restaurants.draft.edit`), and none is removed. After onboarding the added translations go live at once with the dishes, under the restaurant's recorded request (D-144), and one that is not complete is left out. With no dish and no new section, nothing happens and the import stays open.
 
 ### 5.11 Table visit and its phones **[C]** implementing D-121, D-122, D-170 to D-172
-**Visit:** `open → bill_made → closed`: when the last bill is paid, the visit closes in the same step, so the table is free; `open → closed` when nothing was ordered or everything was cancelled. It starts when a PIN is entered or staff enter an order by hand. `bill_made → open` when the bill is cancelled without a corrected one **[R]**. A corrected bill keeps the visit's state. Undo paid changes only the bill: a closed visit stays closed, so the next visit at the table is not touched (§5.14). At most one visit per table is not closed. New orders are refused from `bill_made` on; with the split, for the phone whose part is made. Closing a visit disconnects all its phones.
+**Visit:** `open → bill_made → closed`: when the last bill is paid, the visit closes in the same step, so the table is free; `open → closed` when nothing was ordered or everything was cancelled. It starts when a PIN is entered or staff enter an order by hand, and never by itself; staff close it, at once when nothing on it is left to pay (D-187). `bill_made → open` when the bill is cancelled without a corrected one **[R]**. A corrected bill keeps the visit's state. Undo paid changes only the bill: a closed visit stays closed, so the next visit at the table is not touched (§5.14). At most one visit per table is not closed. New orders are refused from `bill_made` on; with the split, for the phone whose part is made. Closing a visit disconnects all its phones.
 
 **Phone:** `browsing → waiting_for_pin` with its first order, when the table has no main phone, or `browsing → asking_main_phone` when it has one.
 - `waiting_for_pin → connected` when staff enter its PIN for that table. When the table has no main phone, it becomes the main phone.
 - `waiting_for_pin → asking_main_phone` when another phone becomes the main phone first; its PIN stops working.
 - `asking_main_phone → connected` on Yes; `→ refused` on No, and the order is dropped; `→ waiting_for_pin` with a new PIN after 30 seconds without an answer. A late Yes still counts until the PIN is entered **[R]**.
 - `waiting_for_pin → expired` after 15 minutes; the "Call the staff" button shows after 5.
-- `connected → removed` by staff; `connected → ended` when the visit closes. A refused, expired or removed phone may start again with a new order **[R]**.
+- `→ turned_away` when 4 phones already wait at the table for a PIN; it is told to ask the staff. **[C]** D-187. At most 4 also queue for the main phone's answer **[R]**.
+- `connected → removed` by staff; `connected → ended` when the visit closes. A refused phone may start again after 1 minute **[C]** D-187; an expired or removed one with a new order **[R]**.
 
 **Main phone:** exactly one while any phone is connected through a PIN or a Yes. Staff choose another at any time, or it hands over itself; when it is removed and nobody is chosen, the phone that joined next follows. When no phone is connected, the next one needs a PIN.
 
@@ -214,14 +215,15 @@ Adding an import to the menu is one step, in one transaction, and closes it (`ap
 
 ### 5.12 Order line
 - A phone's first order starts at `waiting_for_table` while the phone waits for its PIN or the main phone. The PIN moves it to `in_kitchen`, whatever the route setting. A Yes moves it to `in_kitchen`, or with staff first to `waiting_for_staff`. A No or 15 minutes `→ cancelled`; it was never in the kitchen (D-170, D-171).
-- Every later order: staff first: `waiting_for_staff → confirmed → in_kitchen → being_made → ready → served`. Straight to the kitchen: starts at `in_kitchen`.
-- Any state before the bill `→ cancelled`, with the name and a reason, by whom the restaurant's cancel setting allows (D-126): (a) Staff, Manager, Owner; (b) Manager, Owner; (c) Staff until `being_made`, then Manager and Owner. Counter access counts as a Manager in all three (D-176). A restaurant with printed tickets only has no screen to tap, so its line becomes `being_made` when the printer fetches the ticket **[C]**.
+- Every later order: staff first: `waiting_for_staff → confirmed → in_kitchen → being_made → ready`; one confirmation covers the order and sends it on to the kitchen in the same step. Straight to the kitchen: starts at `in_kitchen`.
+- Served is a mark on the whole order, not a state of its lines: one optional tap, which can be undone (D-187).
+- Any state before the bill `→ cancelled`, with the name and a reason (sold out, ordered by mistake, customer changed their mind, or other with a text; D-187), by whom the restaurant's cancel setting allows (D-126): (a) Staff, Manager, Owner; (b) Manager, Owner; (c) Staff until `being_made`, then Manager and Owner. Counter access counts as a Manager in all three (D-176). A dish of a served order counts as cooked **[C]** D-187. A restaurant with printed tickets only has no screen to tap, so its line becomes `being_made` when the printer fetches the ticket **[C]**.
 - Each line is eat-in or takeaway; splitting a quantity makes two lines (D-147). Staff can change the mark until `being_made` **[C]**.
-- A home order's lines start at `waiting_for_staff` and follow §5.17; the order is on no screen and sounds no alert before the reference number is sent. When a home order ends without cooking, its lines become `cancelled` with that reason; they become `in_kitchen` only from `accepted`. A counter or phone-call order entered by staff starts at `confirmed` with staff first, otherwise at `in_kitchen` **[C]**.
+- A home order's lines start at `waiting_for_staff` and follow §5.17; the order is on no screen and sounds no alert before the reference number is sent. When a home order ends without cooking, its lines become `cancelled` with that reason; they become `in_kitchen` only from `accepted`. An order staff enter by hand, for a table, the counter or a phone call, counts as confirmed and goes to the kitchen at once on both routes **[C]** D-187. A counter or phone-call order is taken also while ordering is off, and leaves the live page a day after it was placed until Bills and payments closes it **[R]**.
 - On the device only, never on the server: `not_sent → sending → sent`; `not_sent` sends by itself for 5 minutes, then asks (D-127).
 
 ### 5.13 Waiter call (D-124)
-Only from a connected phone (D-171). The "Call the staff" button of a phone that waits for its PIN is separate: it marks that waiting phone on the live orders page **[R]**. `calling → on_my_way` (someone tapped) ; it also ends when the visit closes. The alert repeats while `calling`.
+Only from a connected phone (D-171), one call at a time per table (D-187). The "Call the staff" button of a phone that waits for its PIN is separate: it marks that waiting phone on the live orders page **[R]**, and its sound repeats until someone taps "On my way", enters the PIN or clears the phone **[C]** D-187. `calling → on_my_way` (someone tapped) ; it also ends when the visit closes. The alert repeats while `calling`.
 
 ### 5.14 Bill (D-129 to D-131, D-172 to D-174)
 - Made by the main phone, by each phone for its own part of a split, or by staff.
@@ -293,6 +295,8 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Trial dates, service, payment and rights records (D-22, D-39) | ✓ | ✓ | ✗ | read |
 | Record a founder-approved D-22 exception | ✓ (founder approval evidence required) | records only, with founder approval evidence | ✗ | ✗ |
 | View audit log | ✓ | ✓ | ✗ | ✓ |
+| Set up a restaurant's tables, ordering on or off and where orders go; after onboarding with proof (D-121, D-122, D-144) | ✓ | ✓ | ✗ | ✗ |
+| A restaurant's cancel setting, at onboarding only (D-126) | ✓ | ✓ | ✗ | ✗ |
 
 **[C]** (code mapping). The Platform Owner holds every capability of this table; the Menuly Admin holds every row except the Platform Owner's three (internal users and 2FA resets, platform settings, role switches). Internal work on a restaurant has its own capabilities (named `restaurants.*`), and the team holds no restaurant-role capability, so it approves nothing for a restaurant and confirms no dietary or allergen detail in its own name; it only records an Owner's or Manager's confirmation (D-117, D-143, D-144). Hiding an item and pausing a menu need no request (D-144). Ownership transfer is held by the Platform Owner and Menuly Admin (D-101). A row has one capability, except these rows, which have one capability per action because the actions differ in who holds them or in read versus write: internal users and 2FA resets, publish and roll back, content and translation review, price and availability, the three fast updates (unavailable rule, visibility, tax display), photo upload and rights confirmation, billing records view and manage, photography job and version upload (next phase, D-182), and pause and reactivate. The D-22 exception is about photos taken by Menuly (next phase, D-182). Member management is its own capability; the Owner changes only through ownership transfer. The Menuly Admin's pause and reactivation are built in T11. The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
 
@@ -325,6 +329,11 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Edit contact details, address and maps link (basic fields, D-44) | ✓ | ✓ (switch) | ✗ |
 | View trial/subscription status | ✓ | ✓ | ✗ |
 | View restaurant audit history | ✓ | ✓ | ✗ |
+| Tables and their QR codes, ordering on or off, where orders go (D-121, D-122) | ✓ | ✓ | ✗ |
+| Enter a table PIN, choose or remove phones; take and confirm orders, takeaway included; answer calls (D-170, D-171) | ✓ | ✓ | ✓ (switch) |
+| Cancel an ordered item (D-126) | ✓ | ✓ | by the cancel setting, or Counter access |
+| The cancel setting (D-126) | ✓ | ✗ | ✗ |
+| Give or take Counter access (D-176) | ✓ | ✓ | ✗ |
 
 **The seven switches (D-115).** Managers: invite and remove members; change restaurant and bill details. Staff: change prices; mark dishes sold out; take and confirm orders; make bills and mark them paid; see the day's sales. All are on at the start, except the day's sales for Staff. A switch only turns its cells on or off; it never gives a role something outside this list **[C]**. The kitchen screen is used with a Staff account **[C]**.
 
@@ -341,19 +350,16 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 | What | Owner | Manager | Staff |
 |---|:-:|:-:|:-:|
 | Upload a menu and publish it (D-116) | ✓ | ✓ | ✗ |
-| Tables, where orders go, kitchen; takeaway from home on or off, opening hours, minutes before pickup **[C]** | ✓ | ✓ | ✗ |
+| Kitchen settings; takeaway from home on or off, opening hours, minutes before pickup **[C]** | ✓ | ✓ | ✗ |
 | Advance percentage and packing charge **[C]** | ✓ | ✓ (switch) | ✗ |
 | Restaurant, bill and tax details | ✓ | ✓ (switch) | ✗ |
-| Enter a table PIN, choose or remove phones, move and join tables **[R]**; take, confirm and accept orders, takeaway included; answer calls; pause takeaway from home **[C]** | ✓ | ✓ | ✓ (switches) |
+| Move and join tables **[R]**; accept takeaway from home orders, pause takeaway from home **[C]** | ✓ | ✓ | ✓ (switches) |
 | Make bills, print them (D-159) and mark them paid; upload or type in delivery orders (D-154) **[C]** | ✓ | ✓ | ✓ (switches) |
 | The day's sales | ✓ | ✓ | by switch |
-| Cancel an ordered item (D-126) | ✓ | ✓ | by the cancel setting, or Counter access |
 | Cancel or correct a bill, undo paid, refund (takeaway refunds included), discount (D-173, D-174, D-176) | ✓ | ✓ | only with Counter access |
 | Coupons and their settings; send offers **[R]** (D-177, D-179) | ✓ | ✓ | only with Counter access |
 | Cash count **[R]** (D-175) | ✓ | ✓ | only with Counter access |
-| Give or take Counter access (D-176) | ✓ | ✓ | ✗ |
 | Switch coupons and offers on or off **[R]** (D-179) | ✓ | ✓ | ✗ |
-| The cancel setting (D-126) | ✓ | ✗ | ✗ |
 | How often the report of changes comes (D-118) | ✓ | ✗ | ✗ |
 
 **Counter access** is not one of the seven switches of §6.2: it belongs to one person, is off at the start **[R]**, and works also where the Staff switch for orders or bills is off **[R]** (D-176).
@@ -362,8 +368,7 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 
 | What | Platform Owner | Menuly Admin | Photographer | Support |
 |---|:-:|:-:|:-:|:-:|
-| The cancel setting: at onboarding only (D-126) | ✓ | ✓ | ✗ | ✗ |
-| Restaurant setup, where orders go (D-122), takeaway and packing settings at onboarding (D-148, D-153) **[C]**, AI menu reader (D-137) | ✓ | ✓ | ✗ | ✗ |
+| Restaurant setup: takeaway and packing settings at onboarding (D-148, D-153) **[C]**, AI menu reader (D-137) | ✓ | ✓ | ✗ | ✗ |
 | Reset a forgotten PIN or give a one-time code after calling back (D-135) **[C]** | ✓ | ✓ | ✗ | ✗ |
 | Plans, features per restaurant (D-138) **[C]** | ✓ | ✗ | ✗ | ✗ |
 | A restaurant's subscription price (D-138) | ✓ | ✗ | ✗ | ✗ |

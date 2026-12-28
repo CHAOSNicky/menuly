@@ -27,6 +27,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/media"
 	"github.com/chaosnicky/menuly/services/api/internal/menuimport"
 	"github.com/chaosnicky/menuly/services/api/internal/notify"
+	"github.com/chaosnicky/menuly/services/api/internal/ordering"
 	"github.com/chaosnicky/menuly/services/api/internal/photos"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
@@ -73,8 +74,16 @@ type Routes struct {
 	// App and Admin are the /api route tables of app.<domain> and
 	// admin.<domain>, each with its access rules (doc 03 §4 item 3d).
 	App, Admin *authz.Routes
+	// Apex is the table of the bare domain: the QR links of tables.
+	Apex *authz.Routes
+	// Restaurant is the table of restaurant hosts (<slug>.<domain>): what a
+	// guest at a table does.
+	Restaurant *authz.Routes
 	// AuthLimit is the per-IP request limit on /api/auth/*; nil: none.
 	AuthLimit func(http.Handler) http.Handler
+	// PublicLimit is the per-IP limit on what guests send to /api/public/*;
+	// nil: none. All guests on a restaurant's Wi-Fi share one address.
+	PublicLimit func(http.Handler) http.Handler
 }
 
 // Deps are what the API's routes need.
@@ -87,6 +96,9 @@ type Deps struct {
 	// AuthBucket limits /api/auth/* per client IP; nil: AuthRequestRate
 	// with a burst of AuthRequestBurst.
 	AuthBucket *identity.Bucket
+	// PublicBucket limits what guests send to /api/public/* per client IP;
+	// nil: PublicRequestRate with a burst of PublicRequestBurst.
+	PublicBucket *identity.Bucket
 	// ReviewNotifier enqueues the emails of sent review requests and of changes
 	// requested; nil: the enqueuing queue on the tenant pool, or none without
 	// a database.
@@ -129,7 +141,11 @@ func APIRoutes(d Deps) (Routes, error) {
 	if bucket == nil {
 		bucket = identity.NewBucket(identity.AuthRequestRate, identity.AuthRequestBurst)
 	}
-	routes := Routes{Domain: d.Config.Domain, AuthLimit: bucket.Middleware("/api/auth/")}
+	public := d.PublicBucket
+	if public == nil {
+		public = identity.NewBucket(identity.PublicRequestRate, identity.PublicRequestBurst)
+	}
+	routes := Routes{Domain: d.Config.Domain, AuthLimit: bucket.Middleware("/api/auth/"), PublicLimit: public.Middleware("/api/public/")}
 	var enqueue identity.EnqueueAuthEmail
 	if d.Pools != nil && d.Pools.Tenant != nil {
 		var err error
@@ -186,6 +202,22 @@ func APIRoutes(d Deps) (Routes, error) {
 	vocabularyRoutes(routes.Admin, translations)
 	adminMemberRoutes(routes.Admin, members)
 	changeRequestRoutes(routes.Admin, &teamchange.Handlers{Requests: &teamchange.Requests{Pool: cfg.Pool, Storage: d.Storage}})
+	orders := &ordering.Handlers{Service: &ordering.Service{Pool: cfg.Pool, Keys: d.Keys, Domain: d.Config.Domain,
+		OriginPort: d.Config.OriginPort, Now: d.Now, Logger: d.Logger, Notifier: notifier}}
+	orderingRoutes(routes.App, routes.Admin, orders)
+	routes.Apex = authz.NewRoutes(nil)
+	redirect := &ordering.Redirect{Service: orders.Service}
+	if d.Pools != nil {
+		redirect.Public = d.Pools.Public
+	}
+	routes.Apex.Handle(http.MethodGet, "/q/{code}", authz.Rule{Access: authz.Public,
+		Reason: "a table's printed QR code; it redirects to the restaurant's host"}, redirect)
+	diners := authz.DinerConfig{Tenant: cfg.Pool, Domain: d.Config.Domain, OriginPort: d.Config.OriginPort}
+	if d.Pools != nil {
+		diners.Public = d.Pools.Public
+	}
+	routes.Restaurant = authz.NewDinerRoutes(diners)
+	dinerRoutes(routes.Restaurant, &ordering.DinerHandlers{Service: orders.Service})
 	switchRoutes(routes.App, routes.Admin, &tenancy.SwitchHandlers{Switches: &tenancy.Switches{Pool: cfg.Pool}})
 	internalRoutes(routes.Admin, &identity.InternalHandlers{Users: &identity.InternalUsers{
 		Pool: cfg.Pool, Sessions: cfg.Sessions, EnqueueAuthEmail: enqueue, Capability: string(authz.InternalUsersManage)}})
@@ -194,6 +226,76 @@ func APIRoutes(d Deps) (Routes, error) {
 		routes.HostCheck = tenancy.NewHostCheck(d.Config.Domain, tenancystore.New(d.Pools.Public), d.Logger)
 	}
 	return routes, nil
+}
+
+// orderingRoutes declares the tables and the ordering settings (D-121, D-122,
+// D-126) of both dashboards.
+func orderingRoutes(app, admin *authz.Routes, h *ordering.Handlers) {
+	restaurant := func(c authz.Capability) authz.Rule { return authz.Rule{Access: authz.Restaurant, Capability: c} }
+	internal := func(c authz.Capability) authz.Rule {
+		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
+	}
+	type route struct {
+		method, path string
+		app, admin   authz.Capability
+		h            http.HandlerFunc
+	}
+	for _, r := range []route{
+		{http.MethodGet, "/tables", authz.TablesManage, authz.RestaurantsTablesManage, h.Tables},
+		{http.MethodPost, "/tables", authz.TablesManage, authz.RestaurantsTablesManage, h.CreateTables},
+		{http.MethodPatch, "/tables/{tid}", authz.TablesManage, authz.RestaurantsTablesManage, h.RenameTable},
+		{http.MethodDelete, "/tables/{tid}", authz.TablesManage, authz.RestaurantsTablesManage, h.RemoveTable},
+		{http.MethodGet, "/tables/{tid}/qr", authz.QRDownload, authz.RestaurantsTablesManage, h.TableQR},
+		{http.MethodGet, "/ordering-settings", authz.TablesManage, authz.RestaurantsTablesManage, h.Settings},
+		{http.MethodPut, "/ordering-settings", authz.TablesManage, authz.RestaurantsTablesManage, h.SetOrdering},
+		{http.MethodPut, "/ordering-settings/cancel-rule", authz.CancelRuleManage, authz.RestaurantsCancelRuleManage, h.SetCancelRule},
+	} {
+		app.Handle(r.method, "/api/restaurants/{rid}"+r.path, restaurant(r.app), r.h)
+		admin.Handle(r.method, "/api/admin/restaurants/{rid}"+r.path, internal(r.admin), r.h)
+	}
+	// Serving guests: the restaurant's own people, in its dashboard only.
+	handle := restaurant(authz.OrdersHandle)
+	for path, fn := range map[string]http.HandlerFunc{
+		"/orders":                       h.PlaceOrder,
+		"/tables/{tid}/pin":             h.EnterPIN,
+		"/tables/{tid}/clear-waiting":   h.ClearWaiting(),
+		"/tables/{tid}/on-my-way":       h.OnMyWay(),
+		"/tables/{tid}/close":           h.CloseTable(),
+		"/tables/{tid}/remove-phones":   h.RemoveAllPhones(),
+		"/table-phones/{pid}/make-main": h.MakeMain(),
+		"/table-phones/{pid}/remove":    h.RemovePhone(),
+	} {
+		app.Handle(http.MethodPost, "/api/restaurants/{rid}"+path, handle, fn)
+	}
+	for _, r := range []struct {
+		method, path string
+		h            http.HandlerFunc
+	}{
+		{http.MethodGet, "/orders/live", h.Live},
+		{http.MethodGet, "/orders/menu", h.OrderMenu},
+		{http.MethodPost, "/orders/{oid}/confirm", h.Confirm()},
+		{http.MethodPut, "/orders/{oid}/served", h.SetServed},
+		{http.MethodPut, "/orders/{oid}/lines/{lid}/takeaway", h.SetTakeaway},
+		{http.MethodPost, "/orders/{oid}/lines/{lid}/cancel", h.CancelLine},
+		{http.MethodPost, "/waiter-calls/{cid}/on-my-way", h.AnswerCall()},
+	} {
+		app.Handle(r.method, "/api/restaurants/{rid}"+r.path, handle, r.h)
+	}
+}
+
+// dinerRoutes declares what a guest at a table does on the restaurant's host
+// (D-124, D-126).
+func dinerRoutes(rs *authz.Routes, h *ordering.DinerHandlers) {
+	guest := func(method, path, reason string, fn http.HandlerFunc) {
+		rs.Handle(method, "/api/public"+path, authz.Rule{Access: authz.Diner, Reason: reason}, fn)
+	}
+	guest(http.MethodGet, "/tables/{code}", "a guest reads the table whose QR code they scanned", h.Table)
+	guest(http.MethodPost, "/orders", "a guest orders at a table; a new phone waits for a PIN or a Yes", h.Order)
+	guest(http.MethodPost, "/waiter-calls", "a connected phone calls the waiter, by its key", h.CallWaiter)
+	guest(http.MethodGet, "/table-phones/me", "a guest's phone reads its own state, by its key", h.Me)
+	guest(http.MethodPost, "/table-phones/me/call-staff", "a waiting phone calls the staff", h.CallStaff)
+	guest(http.MethodPost, "/table-phones/{pid}/answer", "the main phone lets another in or not, by its key", h.Answer)
+	guest(http.MethodPost, "/table-phones/{pid}/make-main", "the main phone hands over, by its key", h.HandOver)
 }
 
 // switchRoutes declares the role switches (D-115): the Owner's in the
@@ -230,6 +332,9 @@ func memberRoutes(rs *authz.Routes, h *tenancy.MemberHandlers) {
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/members", manage, http.HandlerFunc(h.Invite))
 	rs.Handle(http.MethodPatch, "/api/restaurants/{rid}/members/{mid}", manage, http.HandlerFunc(h.ChangeRole))
 	rs.Handle(http.MethodDelete, "/api/restaurants/{rid}/members/{mid}", manage, http.HandlerFunc(h.Remove))
+	counter := authz.Rule{Access: authz.Restaurant, Capability: authz.CounterAccessManage}
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/counter-access", counter, http.HandlerFunc(h.CounterAccess))
+	rs.Handle(http.MethodPut, "/api/restaurants/{rid}/counter-access/{mid}", counter, http.HandlerFunc(h.SetCounterAccess))
 }
 
 // restaurantRoutes declares the restaurant endpoints of the restaurant
@@ -562,6 +667,9 @@ func Router(logger *slog.Logger, h *health.Health, routes Routes) chi.Router {
 	if routes.AuthLimit != nil {
 		r.Use(routes.AuthLimit)
 	}
+	if routes.PublicLimit != nil {
+		r.Use(routes.PublicLimit)
+	}
 	ops := authz.NewRoutes(nil).WithDomain(routes.Domain)
 	ops.Handle(http.MethodGet, "/health/live", authz.Rule{Access: authz.Public,
 		Reason: "liveness probe; outside /api, so Caddy never proxies it"}, http.HandlerFunc(h.Live))
@@ -579,6 +687,9 @@ func Router(logger *slog.Logger, h *health.Health, routes Routes) chi.Router {
 	authz.MountGroups(r, routes.Domain, map[httpx.Group]*authz.Routes{
 		httpx.GroupApp:   routes.App,
 		httpx.GroupAdmin: routes.Admin,
+		httpx.GroupApex:  routes.Apex,
+
+		httpx.GroupRestaurantHost: routes.Restaurant,
 	})
 	return r
 }

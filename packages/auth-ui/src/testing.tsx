@@ -15,7 +15,8 @@ interface Seen {
   body: unknown;
 }
 export type Reply = { status?: number; body?: unknown };
-type Handler = Reply | ((seen: Seen) => Reply);
+// A promise that never settles stands for a request that hangs: only an abort ends it.
+type Handler = Reply | ((seen: Seen) => Reply | Promise<Reply>);
 
 export function scripted(routes: Record<string, Handler>) {
   const seen: Seen[] = [];
@@ -33,7 +34,12 @@ export function scripted(routes: Record<string, Handler>) {
     seen.push(entry);
     const route = routes[`${input.method} ${url.pathname}`];
     if (route === undefined) throw new Error(`unscripted request ${input.method} ${url.pathname}`);
-    const reply = typeof route === "function" ? route(entry) : route;
+    const reply = await Promise.race([
+      typeof route === "function" ? route(entry) : route,
+      new Promise<never>((_, reject) =>
+        input.signal.addEventListener("abort", () => reject(new Error("aborted"))),
+      ),
+    ]);
     const status = reply.status ?? 200;
     if (status === 204 || status === 202) return new Response(null, { status });
     return new Response(JSON.stringify(reply.body ?? {}), {

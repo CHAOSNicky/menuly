@@ -164,7 +164,7 @@ Team time log activity categories: `account_setup`, `data_collection`, `data_ent
 | OR-11 | M | Delivery app sales counted twice, or an order saved twice | 0 | Automated tests; daily check | The day's sales must be right (D-154) |
 | OR-12 | I | Refunds due and not marked done after one day | Report per restaurant | Refund list | Customers waiting for their money (D-151) |
 | OR-13 | I | Takeaway from home: accepted, rejected, "Payment not found", "Not collected" | Report only | Home orders | Shows whether the advance works |
-| OR-15 **[R]** | I | Time from a phone's first order to its PIN entered, and first orders cancelled after 15 minutes | Report only until measured | Phone and order timestamps | Shows whether the PIN slows the service (D-170) |
+| OR-15 **[R]** | I | Time from a phone's first order to its PIN entered, and first orders cancelled after 15 minutes | Report only until measured | Phone events (`table_phone.connected` and `table_phone.expired`) and order timestamps | Shows whether the PIN slows the service (D-170) |
 | OR-16 **[R]** | I | Undone payments, refunds, discounts and corrected bills, per person | Report per restaurant, in the Owner's report | Audit log | Mistakes or misuse (D-176) |
 | OR-17 **[R]** | M | A coupon used twice, or a coupon or offer sent to a number that did not join or has stopped | 0 | Automated tests; daily check | Money and trust (D-177, D-178) |
 | OR-18 **[R]** | I | Customers who joined, skipped, stopped; coupons earned and used | Report per restaurant, as numbers only | Joined customers, coupons | Do coupons bring customers back? |

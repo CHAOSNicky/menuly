@@ -18,6 +18,8 @@ type Keys struct {
 	CSRF   []byte // HMAC key of the CSRF token (info "menuly csrf v1")
 	Lookup []byte // HMAC key of email_hash and IP hashes (info "menuly lookup v1")
 	TOTP   []byte // AES-256 key of the stored TOTP secrets (info "menuly totp v1")
+	// TablePIN works out the PIN a waiting phone shows (info "menuly table pin v1").
+	TablePIN []byte
 }
 
 // DeriveKeys derives the CSRF and lookup keys from sessionKey and the TOTP
@@ -27,6 +29,8 @@ func DeriveKeys(sessionKey, totpKey string) Keys {
 		CSRF:   derive(sessionKey, "menuly csrf v1"),
 		Lookup: derive(sessionKey, "menuly lookup v1"),
 		TOTP:   derive(totpKey, "menuly totp v1"),
+
+		TablePIN: derive(sessionKey, "menuly table pin v1"),
 	}
 }
 

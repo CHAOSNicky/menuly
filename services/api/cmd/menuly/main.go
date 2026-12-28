@@ -53,6 +53,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/menuimport"
 	"github.com/chaosnicky/menuly/services/api/internal/menuimport/sarvam"
 	"github.com/chaosnicky/menuly/services/api/internal/notify"
+	"github.com/chaosnicky/menuly/services/api/internal/ordering"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/buildinfo"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
@@ -279,12 +280,14 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Extractor: provider, Provider: "sarvam", Model: sarvam.ExtractModel})
 	river.AddWorker(workers, &menuimport.TranslateWorker{Pool: pools.Platform, Queue: queue, Logger: logger,
 		Translator: provider, Provider: "sarvam", Model: sarvam.TranslateModel})
-	// The identity jobs run daily at 02:30 and 03:00 IST (doc 03 §9).
+	// The identity jobs run daily at 02:30 and 03:00 IST (doc 03 §9), the
+	// ordering jobs every minute and daily at 03:30.
 	identity.RegisterJobs(workers, pools.Platform, logger)
+	ordering.RegisterJobs(workers, pools.Platform, logger)
 	err = runTogether(ctx,
 		func(ctx context.Context) error { return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger) },
 		func(ctx context.Context) error {
-			return jobs.Run(audit.WithSource(ctx, "worker"), pools.Platform, workers, logger, workerSoftStop, identity.PeriodicJobs()...)
+			return jobs.Run(audit.WithSource(ctx, "worker"), pools.Platform, workers, logger, workerSoftStop, append(identity.PeriodicJobs(), ordering.PeriodicJobs()...)...)
 		},
 	)
 	logger.Info("stopped")
