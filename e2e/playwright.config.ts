@@ -18,6 +18,13 @@ const viewports = [
 export default defineConfig({
   testDir: "./journeys",
   globalSetup: "./global-setup.ts",
+  // The development page of the menu designs (menu-designs.spec.ts); it is in no build.
+  webServer: {
+    command: "pnpm --filter @menuly/public-menu exec vite --port 5199 --strictPort",
+    url: "http://127.0.0.1:5199/designs.html",
+    cwd: "..",
+    reuseExistingServer: false,
+  },
   // The journeys share one database and reset it before each journey.
   workers: 1,
   fullyParallel: false,

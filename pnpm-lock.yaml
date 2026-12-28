@@ -286,7 +286,13 @@ importers:
       '@fontsource/caveat':
         specifier: ^6.0.1
         version: 6.0.1
+      '@fontsource/great-vibes':
+        specifier: ^6.0.1
+        version: 6.0.1
       '@fontsource/manrope':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/marcellus':
         specifier: ^6.0.0
         version: 6.0.0
       '@fontsource/noto-sans-devanagari':
@@ -301,6 +307,9 @@ importers:
       '@fontsource/oswald':
         specifier: ^6.0.1
         version: 6.0.1
+      '@fontsource/outfit':
+        specifier: ^6.0.0
+        version: 6.0.0
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -488,8 +497,14 @@ packages:
   '@fontsource/caveat@6.0.1':
     resolution: {integrity: sha512-0PrZRH4CLrUEo4xCzqQK8xIRxY+zl7ZrJiN4y117TvqEDR2ft2VmHoFgqaw0BoFvw/P8K0MeXi3gCcx9i2ubeA==}
 
+  '@fontsource/great-vibes@6.0.1':
+    resolution: {integrity: sha512-+iWfmVp+HPy7t1WJPEXFfQvwJ2GDkqW8jsFeYTsGS6FQ1aN5z0As92zrgpYgFrbwAwJJcr+prE4aXH4329Uzmw==}
+
   '@fontsource/manrope@6.0.0':
     resolution: {integrity: sha512-pTldgFprcYAlytmANfVkeJ/BUg3I+kWhTH39o0iP1G1kayVJ/Wd9PWwAhRsZ+zD3pmn9jBLF1sG094Ge+Z+d0Q==}
+
+  '@fontsource/marcellus@6.0.0':
+    resolution: {integrity: sha512-bD76D0llykSStWPGRt4guoIjEb8bzRhC0mSigDq0JqCtlhTANtqRURLT9+TZrLfnFcYvFkF+aa+H69bftXT1aw==}
 
   '@fontsource/noto-sans-devanagari@6.0.0':
     resolution: {integrity: sha512-gDOWkfmsrB/ohAcqm3tH8VHktFpp6mm/ykY3E563Qs4ytUBWx6kZHqZPlyUUo0PVzsQgjW8HOJOjyMxBF3o2Bg==}
@@ -502,6 +517,9 @@ packages:
 
   '@fontsource/oswald@6.0.1':
     resolution: {integrity: sha512-vt44zLwqbgalsA6uAcAaH6EwWaj4acHJ7A7r7NmhBXC2lUQtmSzZSp7NdDRwx1EhIkQEYDK9CdgEpEca1G2c7Q==}
+
+  '@fontsource/outfit@6.0.0':
+    resolution: {integrity: sha512-GubOcuAWgNWAnaJ9fscQBNNB/kL0kPS0xm9sqX9RI9WpP0vqfVOd+186KztcRuWKmOMmBBzOrC8RQTGUyv5xbg==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2168,7 +2186,11 @@ snapshots:
 
   '@fontsource/caveat@6.0.1': {}
 
+  '@fontsource/great-vibes@6.0.1': {}
+
   '@fontsource/manrope@6.0.0': {}
+
+  '@fontsource/marcellus@6.0.0': {}
 
   '@fontsource/noto-sans-devanagari@6.0.0': {}
 
@@ -2177,6 +2199,8 @@ snapshots:
   '@fontsource/noto-sans-tamil@6.0.0': {}
 
   '@fontsource/oswald@6.0.1': {}
+
+  '@fontsource/outfit@6.0.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

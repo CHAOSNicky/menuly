@@ -1,13 +1,13 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { dish, fixture } from "./fixture";
+import { dish, fixture, picture } from "./fixture";
 import { Menu } from "./Menu";
 import type { MenuView } from "./types";
 
 afterEach(() => cleanup());
 
-async function mount(view: MenuView = fixture) {
-  render(<Menu view={view} locale="en" onLocale={() => {}} />);
+async function mount(template: MenuView["template"], view: MenuView = fixture) {
+  render(<Menu view={{ ...view, template }} locale="en" onLocale={() => {}} />);
   await screen.findByRole("heading", { level: 1, name: view.name.en });
 }
 // Text of the page on screen: the menu behind an open dish is hidden, not gone.
@@ -18,9 +18,9 @@ const menuWith = (...dishes: ReturnType<typeof dish>[]): MenuView => ({
   categories: [{ id: "all", name: { en: "Mains" }, dishes }],
 });
 
-describe("the first design", () => {
+describe("the order of the first design", () => {
   it("shows its sections in order", async () => {
-    await mount();
+    await mount("ember");
     expect(sections()).toEqual([
       "Choose a category",
       "Best sellers",
@@ -33,25 +33,52 @@ describe("the first design", () => {
     expect(screen.getByText("Google rating 4.6 (2300 reviews)")).toBeDefined();
     expect(screen.getByText("Powered by Menuly")).toBeDefined();
   });
+});
 
+describe("the order of the second design", () => {
+  it("shows its sections in order", async () => {
+    await mount("blossom");
+    expect(sections()).toEqual(["Today's offers", "Choose a category", "Menu"]);
+    expect(screen.getByText("Salem Road, Namakkal")).toBeDefined();
+    expect(screen.getByText("Google rating 4.6 (2300 reviews)")).toBeDefined();
+    expect(screen.getByText("Breakfast · Drinks")).toBeDefined();
+    expect(screen.getByText("Powered by Menuly")).toBeDefined();
+  });
+
+  it("keeps an offer on a dish without a photo", async () => {
+    const offer = dish("rice", "Ghee Rice", { prices: [{ id: "p", paise: 200, offerPaise: 100 }] });
+    await mount("blossom", menuWith(offer));
+    const offers = screen.getByRole("region", { name: "Today's offers" });
+    expect(within(offers).getByRole("button", { name: "Ghee Rice" })).toBeDefined();
+  });
+
+  it("puts the restaurant's name on the base of the house", async () => {
+    await mount("blossom", {
+      ...menuWith(dish("a", "A", { photo: picture(), highlight: "bestseller" })),
+    });
+    expect(document.querySelector(".mr-slab")?.textContent).toBe(fixture.name.en);
+  });
+});
+
+describe.each(["ember", "blossom"] as const)("the %s design", (template) => {
   it.each([
     ["inclusive", "Prices include tax"],
     ["exclusive", "Prices exclude tax"],
     ["not_specified", null],
   ] as const)("says the tax note for %s", async (taxDisplay, note) => {
-    await mount({ ...fixture, taxDisplay });
+    await mount(template, { ...fixture, taxDisplay });
     if (note) expect(screen.getByText(note)).toBeDefined();
     else expect(screen.queryByText(/tax/i)).toBeNull();
   });
 
   it("draws no empty section", async () => {
-    await mount(menuWith(dish("plain", "Plain Rice")));
+    await mount(template, menuWith(dish("plain", "Plain Rice")));
     expect(sections()).toEqual(["Choose a category", "Menu"]);
     expect(screen.queryByRole("region", { name: "Today's offers" })).toBeNull();
   });
 
   it("filters the page by category, search and veg", async () => {
-    await mount();
+    await mount(template);
     fireEvent.click(screen.getByRole("button", { name: /^Drinks/ }));
     expect(screen.queryByRole("heading", { name: "Masala Dosa" })).toBeNull();
     expect(screen.getByRole("heading", { level: 4, name: /Café Coffee/ })).toBeDefined();
@@ -67,7 +94,7 @@ describe("the first design", () => {
   it.each(["Escape", "Back"])(
     "opens a dish, moves the focus to it and returns it on %s",
     async (way) => {
-      await mount();
+      await mount(template);
       const list = screen.getByRole("region", { name: "Menu" });
       const opener = within(list).getByRole("button", { name: "Masala Dosa" });
       opener.focus();
@@ -83,7 +110,7 @@ describe("the first design", () => {
   );
 
   it("shows everything of a dish on its page, and opens a paired dish", async () => {
-    await mount();
+    await mount(template);
     fireEvent.click(
       within(screen.getByRole("region", { name: "Menu" })).getByRole("button", {
         name: "Masala Dosa",
@@ -106,7 +133,7 @@ describe("the first design", () => {
   });
 
   it("a bare dish shows its name, price and placeholder only", async () => {
-    await mount(menuWith(dish("plain", "Plain Rice", { diet: null })));
+    await mount(template, menuWith(dish("plain", "Plain Rice", { diet: null })));
     const list = screen.getByRole("region", { name: "Menu" });
     expect(within(list).getByText("₹90")).toBeDefined();
     expect(list.querySelector(".mr-placeholder")).not.toBeNull();
@@ -117,7 +144,7 @@ describe("the first design", () => {
   });
 
   it("says when a dish is sold out", async () => {
-    await mount(menuWith(dish("gone", "Gone Curry", { available: false })));
+    await mount(template, menuWith(dish("gone", "Gone Curry", { available: false })));
     expect(screen.getByText("Sold out")).toBeDefined();
   });
 });

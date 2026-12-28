@@ -1,23 +1,26 @@
 import { useEffect, useRef } from "react";
-import { DietMark } from "../parts/DietMark";
-import { Facts } from "../parts/Facts";
-import { Left } from "../parts/icons";
-import { Picture } from "../parts/Picture";
-import { Placeholder } from "../parts/Placeholder";
-import { Price } from "../parts/Price";
-import { Spice } from "../parts/Spice";
+import { DietMark } from "./DietMark";
+import { Facts } from "./Facts";
+import { Left } from "./icons";
+import { Picture } from "./Picture";
+import { Placeholder } from "./Placeholder";
+import { Price } from "./Price";
+import { Spice } from "./Spice";
 import { t } from "../strings";
 import { pairsOf, say } from "../view";
 import type { DishView, Locale, MenuView, Slots } from "../types";
 
-// The page of one dish. Escape or "Back to menu" closes it.
-export function Detail({
+// The page of one dish. Escape or "Back to menu" closes it. Each design styles it and frames
+// the picture its own way.
+export function DishPage({
   view,
   dish,
   locale,
   slots,
   onClose,
   onOpen,
+  kindFirst = false,
+  children,
 }: {
   view: MenuView;
   dish: DishView;
@@ -25,6 +28,10 @@ export function Detail({
   slots: Slots | undefined;
   onClose: () => void;
   onOpen: (id: string, from: HTMLElement) => void;
+  // The category and marks above the name instead of below it.
+  kindFirst?: boolean;
+  // Drawn over the picture, inside its frame.
+  children?: React.ReactNode;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const page = useRef<HTMLDivElement>(null);
@@ -46,6 +53,20 @@ export function Detail({
     const word = code ? view.words.diet[code] : undefined;
     return word ? [say(word, locale)] : [];
   });
+  const marks = (
+    <p className="mr-kind">
+      {kind ? <span lang={kind.lang}>{kind.text}</span> : null}
+      {dish.highlight ? (
+        <span>{t(locale, dish.highlight === "bestseller" ? "bestseller" : "topPick")}</span>
+      ) : null}
+      {also.map((word) => (
+        <span key={word.text} lang={word.lang}>
+          {word.text}
+        </span>
+      ))}
+      {dish.available ? null : <span className="mr-sold-out">{t(locale, "soldOut")}</span>}
+    </p>
+  );
   return (
     <div ref={page} className="mr-detail" onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <div className="mr-arch mr-detail-arch">
@@ -54,26 +75,17 @@ export function Detail({
           <Left />
           <span className="mr-sr">{t(locale, "back")}</span>
         </button>
+        {children}
       </div>
       <div className="mr-detail-body">
+        {kindFirst ? marks : null}
         <div className="mr-detail-title">
           <DietMark diet={dish.diet} words={view.words} locale={locale} />
           <h1 ref={heading} tabIndex={-1} lang={name.lang}>
             {name.text}
           </h1>
         </div>
-        <p className="mr-kind">
-          {kind ? <span lang={kind.lang}>{kind.text}</span> : null}
-          {dish.highlight ? (
-            <span>{t(locale, dish.highlight === "bestseller" ? "bestseller" : "topPick")}</span>
-          ) : null}
-          {also.map((word) => (
-            <span key={word.text} lang={word.lang}>
-              {word.text}
-            </span>
-          ))}
-          {dish.available ? null : <span className="mr-sold-out">{t(locale, "soldOut")}</span>}
-        </p>
+        {kindFirst ? null : marks}
         {description ? <p lang={description.lang}>{description.text}</p> : null}
         <Facts dish={dish} locale={locale} />
         {dish.spice ? (

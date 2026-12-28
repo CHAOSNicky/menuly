@@ -20,6 +20,15 @@ const view: MenuView = {
   ...fixture,
   template: query.get("design") === "blossom" ? "blossom" : "ember",
   effects: query.get("effects") !== "0",
+  // A restaurant's name of 40 characters, as on the base of the second design's house.
+  name: query.has("long")
+    ? {
+        en: "Sri Annapoorneshwari Family Restaurants",
+        kn: long("kn").slice(0, 40),
+        hi: long("hi").slice(0, 40),
+        ta: long("ta").slice(0, 40),
+      }
+    : fixture.name,
   categories: query.has("long")
     ? fixture.categories.map((c) => ({
         ...c,

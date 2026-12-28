@@ -5,6 +5,9 @@ import { Flame, Left, Right, Star } from "../parts/icons";
 import { LanguagePicker } from "../parts/LanguagePicker";
 import { Picture } from "../parts/Picture";
 import { Placeholder } from "../parts/Placeholder";
+import { categoryOf, From, Name, Ribbon } from "../parts/dish";
+import type { CardProps } from "../parts/dish";
+import { DishPage } from "../parts/DishPage";
 import { Price } from "../parts/Price";
 import { Search } from "../parts/Search";
 import { Slides } from "../parts/Slides";
@@ -12,12 +15,9 @@ import { t } from "../strings";
 import { useMenu } from "../useMenu";
 import { useOpenDish } from "../useOpenDish";
 import { onOffer, say } from "../view";
-import type { DishView, Locale, MenuProps, MenuView, Slots } from "../types";
-import { Detail } from "./Detail";
+import type { DishView, MenuProps } from "../types";
 import "./ember.css";
 import "./fonts";
-
-type Open = (id: string, from: HTMLElement) => void;
 
 // The first design: dark, with arched pictures and glowing embers.
 export default function Ember({ view, locale, onLocale, slots }: MenuProps) {
@@ -28,18 +28,17 @@ export default function Ember({ view, locale, onLocale, slots }: MenuProps) {
   const words = name.text.split(" ");
   const slogan = view.slogan && say(view.slogan, locale);
   const photoOf = (dishes: DishView[]) => dishes.find((d) => d.photo)?.photo;
-  const categoryOf = (dish: DishView) =>
-    view.categories.find((c) => c.dishes.some((d) => d.id === dish.id))?.name;
   const choices = [
     { id: undefined, name: { en: "" }, dishes: view.categories.flatMap((c) => c.dishes) },
     ...view.categories,
   ];
   const listTitle = useId();
+  const offersTitle = useId();
 
   return (
     <div className="mr-ember" data-effects={view.effects || undefined}>
       {open.dish ? (
-        <Detail
+        <DishPage
           view={view}
           dish={open.dish}
           locale={locale}
@@ -99,7 +98,7 @@ export default function Ember({ view, locale, onLocale, slots }: MenuProps) {
             locale={locale}
             slides={menu.slides.map((dish, i) => ({
               id: dish.id,
-              content: <Hero {...card} dish={dish} kind={categoryOf(dish)} eager={i === 0} />,
+              content: <Hero {...card} dish={dish} kind={categoryOf(view, dish)} eager={i === 0} />,
             }))}
           />
         ) : view.cover ? (
@@ -141,11 +140,11 @@ export default function Ember({ view, locale, onLocale, slots }: MenuProps) {
         <Rail {...card} title={t(locale, "topPicks")} dishes={menu.topPicks} />
 
         {menu.offers.length > 0 ? (
-          <section className="mr-offers">
-            <h2>{t(locale, "offers")}</h2>
+          <section className="mr-offers" aria-labelledby={offersTitle}>
+            <h2 id={offersTitle}>{t(locale, "offers")}</h2>
             <ul className="mr-rail">
               {menu.offers.map((dish) => (
-                <Ticket key={dish.id} {...card} dish={dish} kind={categoryOf(dish)} />
+                <Ticket key={dish.id} {...card} dish={dish} kind={categoryOf(view, dish)} />
               ))}
             </ul>
           </section>
@@ -191,52 +190,13 @@ export default function Ember({ view, locale, onLocale, slots }: MenuProps) {
   );
 }
 
-type CardProps = {
-  view: MenuView;
-  locale: Locale;
-  slots: Slots | undefined;
-  onOpen: Open;
-  dish: DishView;
-};
-
-// A dish's name as the way to its page; the whole card is its target.
-function Name({ dish, locale, onOpen }: Pick<CardProps, "dish" | "locale" | "onOpen">) {
-  const name = say(dish.name, locale);
-  return (
-    <button
-      type="button"
-      className="mr-open"
-      lang={name.lang}
-      onClick={(e) => onOpen(dish.id, e.currentTarget)}
-    >
-      {name.text}
-    </button>
-  );
-}
-
-// The first price of a dish, or that it is asked for.
-function From({ dish, locale }: Pick<CardProps, "dish" | "locale">) {
-  const price = dish.prices[0];
-  return price ? (
-    <Price price={price} locale={locale} />
-  ) : (
-    <span className="mr-on-request">{t(locale, "onRequest")}</span>
-  );
-}
-
-function Mark({ dish, locale }: { dish: DishView; locale: Locale }) {
-  const key =
-    dish.highlight === "bestseller" ? "bestseller" : dish.highlight ? "topPick" : undefined;
-  return key ? <span className="mr-ribbon">{t(locale, key)}</span> : null;
-}
-
 function Card({ view, locale, slots, onOpen, dish }: CardProps) {
   const description = dish.description && say(dish.description, locale);
   return (
     <li className="mr-card">
       <div className="mr-thumb">
         {dish.photo ? <Picture picture={dish.photo} alt="" /> : <Placeholder />}
-        <Mark dish={dish} locale={locale} />
+        <Ribbon dish={dish} locale={locale} />
       </div>
       <div className="mr-info">
         <h4>
@@ -347,7 +307,7 @@ function Rail({
           <li key={dish.id} className="mr-rail-card">
             <div className="mr-thumb">
               {dish.photo ? <Picture picture={dish.photo} alt="" /> : <Placeholder />}
-              <Mark dish={dish} locale={locale} />
+              <Ribbon dish={dish} locale={locale} />
             </div>
             <h3>
               <DietMark diet={dish.diet} words={view.words} locale={locale} />{" "}

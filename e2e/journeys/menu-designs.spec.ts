@@ -1,43 +1,13 @@
 // The two menu designs on the development page: accessible and usable on a small phone in
 // four languages, and looking as locked. It needs no account and no data.
-import { spawn } from "node:child_process";
-import type { ChildProcess } from "node:child_process";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const PORT = 5199;
-const PAGE = `http://127.0.0.1:${PORT}/designs.html`;
+// Served by the development server that playwright.config.ts starts.
+const PAGE = "http://127.0.0.1:5199/designs.html";
 const LOCALES = ["en", "kn", "hi", "ta"];
-const DESIGNS = ["ember"];
-
-let server: ChildProcess | undefined;
-
-test.beforeAll(async () => {
-  server = spawn(
-    "pnpm",
-    ["--filter", "@menuly/public-menu", "exec", "vite", "--port", String(PORT), "--strictPort"],
-    { cwd: root, stdio: "ignore", detached: true },
-  );
-  await expect
-    .poll(
-      () =>
-        fetch(PAGE).then(
-          (r) => r.ok,
-          () => false,
-        ),
-      { timeout: 60_000 },
-    )
-    .toBe(true);
-});
-
-test.afterAll(() => {
-  // The group: pnpm and the server it started.
-  if (server?.pid) process.kill(-server.pid, "SIGTERM");
-});
+const DESIGNS = ["ember", "blossom"];
 
 async function open(page: Page, design: string, locale: string, extra = "") {
   await page.goto(`${PAGE}?design=${design}&lang=${locale}${extra}`);
@@ -83,13 +53,13 @@ const covered = (page: Page) =>
       [...parent.querySelectorAll(selector)].map((e) => e.getBoundingClientRect());
     const over = (a: DOMRect, b: DOMRect) =>
       a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
-    return [...document.querySelectorAll(".mr-card, .mr-rail-card, .mr-ticket, .mr-hero")].flatMap(
-      (card) =>
-        boxes(card, "h3, h4, .mr-hero-name").flatMap((name) =>
-          boxes(card, ".mr-price, .mr-thumb, .mr-tag")
-            .filter((other) => over(name, other))
-            .map(() => card.className),
-        ),
+    const cards = ".mr-card, .mr-rail-card, .mr-ticket, .mr-hero, .mr-offer, .mr-house";
+    return [...document.querySelectorAll(cards)].flatMap((card) =>
+      boxes(card, "h3, h4, .mr-hero-name").flatMap((name) =>
+        boxes(card, ".mr-price, .mr-thumb, .mr-tag")
+          .filter((other) => over(name, other))
+          .map(() => card.className),
+      ),
     );
   });
 
@@ -107,6 +77,17 @@ for (const design of DESIGNS) {
           // Opened from far down the list, the dish page still starts at its top.
           await page.locator(".mr-card .mr-open").first().click();
           await expect(page.locator(".mr-detail-arch")).toBeInViewport({ ratio: 0.99 });
+          // Spice 2 of 5: the lit and unlit marks must look different.
+          const marks = await page
+            .locator(".mr-detail .mr-spice > span:not(.mr-sr)")
+            .evaluateAll((list) =>
+              list.map((e) => {
+                const style = getComputedStyle(e);
+                return `${style.backgroundImage} ${style.backgroundColor} ${style.opacity}`;
+              }),
+            );
+          expect(marks).toHaveLength(5);
+          expect(marks[4]).not.toBe(marks[0]);
           await ready(page);
           await expectUsable(page);
         });
@@ -117,6 +98,26 @@ for (const design of DESIGNS) {
         await open(page, design, locale, "&effects=0&long=1");
         await expectUsable(page);
         expect(await covered(page)).toEqual([]);
+        // The restaurant's own name wraps and is never cut off. Letters may stand above a
+        // line box; they are cut where they run past their slide or the menu.
+        const cut = await page.locator("h1:visible, .mr-slab:visible").evaluateAll((list) =>
+          list
+            .filter((e) => {
+              const frame = (
+                e.closest(".mr-slide") ??
+                e.closest(".mr-menu") ??
+                e
+              ).getBoundingClientRect();
+              const box = e.getBoundingClientRect();
+              return (
+                e.scrollWidth > e.clientWidth + 1 ||
+                box.left < frame.left - 1 ||
+                box.right > frame.right + 1
+              );
+            })
+            .map((e) => e.textContent),
+        );
+        expect(cut).toEqual([]);
       });
 
       test(`looks as locked in ${locale}`, async ({ page }, info) => {
