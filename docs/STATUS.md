@@ -21,7 +21,7 @@ The only place that records status; every other file links here. Decisions and g
 
 ## Current task
 
-**Tables and ordering** (Session 2): built and reviewed. No pull request yet. It waits for the founder's trial with two phones and a laptop.
+**Tables and ordering** (Session 2): built and reviewed; the pull request is open. It waits for the founder to check closing a table, then to merge.
 
 **Next:** Branding and menu designs (Session 1), which needs the screenshots of the first design. Each task needs the founder's go-ahead.
 
