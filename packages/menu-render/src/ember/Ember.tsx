@@ -269,41 +269,45 @@ function Hero({
 }: CardProps & { kind: DishView["name"] | undefined; eager: boolean }) {
   const script = kind && say(kind, locale);
   const description = dish.description && say(dish.description, locale);
+  const tag = t(
+    locale,
+    onOffer(dish) ? "offer" : dish.highlight === "top_pick" ? "topPick" : "bestseller",
+  );
   return (
-    <article className="mr-arch mr-hero">
-      {dish.photo ? <Picture picture={dish.photo} alt="" eager={eager} /> : null}
-      <span className="mr-shade" />
-      <span className="mr-embers" aria-hidden="true">
-        {Array.from({ length: 12 }, (_, i) => (
-          <i key={i} />
-        ))}
+    <>
+      <span className="mr-hero-word" lang={locale} aria-hidden="true">
+        {tag}
       </span>
-      <span className="mr-tag">
-        {t(
-          locale,
-          onOffer(dish) ? "offer" : dish.highlight === "top_pick" ? "topPick" : "bestseller",
-        )}
-      </span>
-      <div className="mr-hero-copy">
-        {script ? (
-          <p className="mr-script" lang={script.lang}>
-            {script.text}
+      <article className="mr-arch mr-hero">
+        {dish.photo ? <Picture picture={dish.photo} alt="" eager={eager} /> : null}
+        <span className="mr-shade" />
+        <span className="mr-embers" aria-hidden="true">
+          {Array.from({ length: 12 }, (_, i) => (
+            <i key={i} />
+          ))}
+        </span>
+        <span className="mr-tag">{tag}</span>
+        <div className="mr-hero-copy">
+          {script ? (
+            <p className="mr-script" lang={script.lang}>
+              {script.text}
+            </p>
+          ) : null}
+          <p className="mr-hero-name">
+            <Name dish={dish} locale={locale} onOpen={onOpen} />
           </p>
-        ) : null}
-        <p className="mr-hero-name">
-          <Name dish={dish} locale={locale} onOpen={onOpen} />
-        </p>
-        {description ? (
-          <p className="mr-description" lang={description.lang}>
-            {description.text}
-          </p>
-        ) : null}
-        <div className="mr-card-foot">
-          <From dish={dish} locale={locale} />
-          {slots?.dish?.(dish)}
+          {description ? (
+            <p className="mr-description" lang={description.lang}>
+              {description.text}
+            </p>
+          ) : null}
+          <div className="mr-card-foot">
+            <From dish={dish} locale={locale} />
+            {slots?.dish?.(dish)}
+          </div>
         </div>
-      </div>
-    </article>
+      </article>
+    </>
   );
 }
 

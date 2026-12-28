@@ -185,11 +185,38 @@
 }
 
 .mr-ember .mr-slide {
-  padding-inline: 1.25rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 1.75rem 1.25rem 0;
+}
+
+/* The outlined word the arch stands in front of. */
+.mr-hero-word {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  overflow: hidden;
+  color: transparent;
+  font-family: var(--mr-head);
+  font-size: 3.125rem;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  -webkit-text-stroke: 1.5px rgb(255 140 60 / 40%);
+}
+
+.mr-hero-word:lang(en) {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
 }
 
 .mr-ember .mr-slide-controls {
   padding-inline: 0.75rem;
+}
+
+.mr-slide-controls .mr-arrows {
+  gap: 0.4rem;
 }
 
 .mr-slide-controls .mr-arrows button,
@@ -201,10 +228,10 @@
 }
 
 .mr-hero {
+  flex: 1;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  height: 100%;
   min-height: 22rem;
 }
 
@@ -577,9 +604,14 @@
 }
 
 /* The page of one dish. */
+.mr-detail {
+  padding-top: 1.25rem;
+}
+
 .mr-detail-arch {
   height: 21.25rem;
-  margin: 1.25rem 1.25rem 0;
+  margin-inline: 1.25rem;
+  box-shadow: 0 0 44px rgb(230 59 18 / 40%);
 }
 
 .mr-detail-arch picture {
