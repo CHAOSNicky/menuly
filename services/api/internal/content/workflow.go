@@ -61,6 +61,7 @@ var (
 	errRevisionNotFound  = apperr.New(apperr.NotFound, "not_found", "No such revision.")
 	errRevisionState     = apperr.New(apperr.Conflict, "revision_state", "The revision is not in a state that allows this.")
 	errContentChanged    = apperr.New(apperr.Conflict, "content_changed", "The content changed since you saw it; reload and look at it again.")
+	errDraftSaveAgain    = apperr.New(apperr.Conflict, "draft_save_again", "Save this dish again, then send or approve it.")
 	errOwnEdit           = apperr.New(apperr.Conflict, "own_edit", "A person who edited this content cannot approve it for the restaurant.")
 	errNotOwnEdit        = apperr.New(apperr.Conflict, "not_own_edit", "Only the Platform Owner's own edit, with no other editor, is approved this way.")
 	errInOpenReview      = apperr.New(apperr.Conflict, "in_open_review", "The revision is part of a review request that was sent; reload and try again.")
@@ -121,18 +122,19 @@ func loadRevision(ctx context.Context, q *store.Queries, rid, id uuid.UUID) (rev
 	return revision{ID: r.ID, ItemID: r.ItemID, No: r.RevisionNo, Version: r.Version, State: r.State, Editors: r.Editors,
 		SHA256: toArray(r.ContentSha256), SubmittedAt: timeOf(r.SubmittedAt),
 		Content: contentOf(storedContent{r.NameEn, r.DescriptionEn, r.DietaryClass, r.IngredientsEn, r.AllergenCodes, r.JainFriendly, r.Vegan,
-			r.AllergenState, r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts})}, nil
+			r.AllergenState, r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts,
+			r.CookMinutes, r.SpiceLevel, r.ServesMin, r.ServesMax, r.CaloriesKcal, r.Highlight, r.PairItemIds})}, nil
 }
 
 // checkStoredHash refuses a revision whose stored content_sha256 is not the
 // hash of the content just loaded with it (D-11): an approval names the hash,
 // so the hash must cover what is approved. Every save keeps the two equal; a
-// difference means a save by another release or a direct change of the row,
-// and the decision stops with an internal error rather than approve content
-// the hash does not describe.
+// difference means a save by the release before this one, which does not know
+// the details of D-191, or a direct change of the row. The next Save writes the
+// hash again.
 func (r revision) checkStoredHash() error {
 	if Hash(r.Content) != r.SHA256 {
-		return fmt.Errorf("content: the stored hash of revision %s does not match its content", r.ID)
+		return errDraftSaveAgain
 	}
 	return nil
 }

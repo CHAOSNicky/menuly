@@ -19,4 +19,6 @@ export const send_menu: Record<keyof typeof english, string> = {
   "send_menu.error.stale": "ಇದು ನಡುವೆ ಬದಲಾಗಿದೆ. ಇತ್ತೀಚಿನದನ್ನು ತೋರಿಸಲಾಗಿದೆ.",
   "send_menu.pick_languages": "ಈ ಭಾಷೆಯನ್ನು ಮೆನುವಿಗೆ ಇನ್ನೂ ಆಯ್ಕೆ ಮಾಡಿಲ್ಲ.",
   "send_menu.pick_link": "ಭಾಷೆಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+  "send_menu.error.draft_save_again":
+    "ಮೊದಲು ಒಂದು ತಿನಿಸನ್ನು ಮತ್ತೆ ಸೇವ್ ಮಾಡಬೇಕು. ಇತ್ತೀಚೆಗೆ ಬದಲಿಸಿದ ತಿನಿಸುಗಳನ್ನು ತೆರೆದು, ಸೇವ್ ಒತ್ತಿ, ನಂತರ ಕಳುಹಿಸಿ.",
 };

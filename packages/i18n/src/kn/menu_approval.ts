@@ -29,4 +29,6 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.photo_comment": "ಫೋಟೋ ಬಗ್ಗೆ ಅಭಿಪ್ರಾಯ: {name}",
   "menu_approval.photos_tick": "ಫೋಟೋಗಳು ನಮ್ಮ ತಿನಿಸುಗಳಿಗೆ ಹೊಂದುತ್ತವೆ, ಮತ್ತು ನಾವು ಕಳುಹಿಸಿದ ಫೋಟೋಗಳನ್ನು ಬಳಸಬಹುದು.",
   "menu_approval.photos_tick_needed": "ಮೆನು ಅನುಮೋದಿಸಲು ಇದನ್ನು ಟಿಕ್ ಮಾಡಿ.",
+  "menu_approval.error.draft_save_again":
+    "ಅನುಮೋದಿಸುವ ಮೊದಲು ಒಂದು ತಿನಿಸನ್ನು ಮತ್ತೆ ಸೇವ್ ಮಾಡಬೇಕು. ಮೆನುವನ್ನು ಮತ್ತೆ ಕಳುಹಿಸಲು Menuly ತಂಡವನ್ನು ಕೇಳಿ.",
 };

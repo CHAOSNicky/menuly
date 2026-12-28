@@ -343,6 +343,12 @@ type MenuItemRevision struct {
 	DietaryConfirmedAt  pgtype.Timestamptz
 	DietaryConfirmedVia pgtype.Text
 	DietaryRecordedBy   uuid.NullUUID
+	CookMinutes         pgtype.Int2
+	SpiceLevel          pgtype.Int2
+	ServesMin           pgtype.Int2
+	ServesMax           pgtype.Int2
+	CaloriesKcal        pgtype.Int4
+	Highlight           pgtype.Text
 }
 
 type MenuItemRevisionOffer struct {
@@ -350,6 +356,13 @@ type MenuItemRevisionOffer struct {
 	RevisionID       uuid.UUID
 	PriceEntryID     uuid.UUID
 	OfferAmountPaise int64
+}
+
+type MenuItemRevisionPair struct {
+	RestaurantID uuid.UUID
+	RevisionID   uuid.UUID
+	Position     int16
+	ItemID       uuid.UUID
 }
 
 type MenuTemplate struct {

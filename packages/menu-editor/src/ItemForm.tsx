@@ -19,6 +19,15 @@ import type {
 import { useCan } from "./access";
 import { useMenu } from "./useMenu";
 import { AllergenField } from "./AllergenField";
+import {
+  DetailsFields,
+  detailError,
+  detailsContent,
+  detailsOf,
+  hasDetails,
+  isDetailField,
+} from "./DetailsFields";
+import type { DetailsValues } from "./DetailsFields";
 import type { AllergenValue } from "./AllergenField";
 import { PriceEditor, PriceFields } from "./PriceEditor";
 import { buildPrices, pricesErrorsFrom, rowsFrom } from "./priceRows";
@@ -63,8 +72,11 @@ const CONTENT_ERROR: Record<string, MessageKey> = {
 // "ingredients_en[2]" and "allergen_codes[0]" belong to their list.
 function contentErrors(errors: Record<string, string>): Record<string, MessageKey> {
   const out: Record<string, MessageKey> = {};
-  for (const [field, code] of Object.entries(errors)) {
-    out[field.replace(/\[\d+\]$/, "")] = CONTENT_ERROR[code] ?? "item.error.invalid";
+  for (const [sent, code] of Object.entries(errors)) {
+    const field = sent.replace(/\[\d+\]$/, "");
+    out[field] = isDetailField(field)
+      ? detailError(field, code)
+      : (CONTENT_ERROR[code] ?? "item.error.invalid");
   }
   return out;
 }
@@ -79,6 +91,7 @@ interface Values {
   vegan: boolean;
   allergens: AllergenValue;
   offers: OfferValues;
+  details: DetailsValues;
 }
 
 function valuesOf(c: ItemContent | undefined): Values {
@@ -92,6 +105,7 @@ function valuesOf(c: ItemContent | undefined): Values {
     vegan: c?.vegan ?? false,
     allergens: { state: c?.allergen_state ?? "not_provided", codes: c?.allergen_codes ?? [] },
     offers: offerValuesOf(c),
+    details: detailsOf(c),
   };
 }
 
@@ -110,6 +124,7 @@ function contentOf(v: Values): ItemContentRequest {
     vegan: v.vegan,
     allergen_state: v.allergens.state,
     allergen_codes: v.allergens.codes,
+    ...detailsContent(v.details),
   };
 }
 
@@ -246,6 +261,7 @@ function ItemFormBody({
       (menu.categories.some((c) => c.id === categoryId) ? categoryId : menu.categories[0]?.id) ??
       "",
   );
+  const [detailsOpen, setDetailsOpen] = useState(() => hasDetails(detailsOf(start)));
   const [priceMode, setPriceMode] = useState<PriceMode>("listed");
   const [rows, setRows] = useState<PriceRow[]>(() => rowsFrom([]));
   const [priceErrors, setPriceErrors] = useState<PriceErrors>({});
@@ -351,6 +367,7 @@ function ItemFormBody({
         ),
       );
       setErrors(found);
+      if (Object.keys(found).some(isDetailField)) setDetailsOpen(true);
       const ofPhoto = photoErrorsFrom(all);
       setPhotoError(ofPhoto.field);
       setOriginalError(ofPhoto.original);
@@ -606,6 +623,15 @@ function ItemFormBody({
         value={values.allergens}
         onChange={(allergens) => set({ allergens })}
         error={err("allergen_codes") ?? err("allergen_state")}
+      />
+      <DetailsFields
+        value={values.details}
+        onChange={(patch) => setValues((v) => ({ ...v, details: { ...v.details, ...patch } }))}
+        errors={errors}
+        menu={menu}
+        itemId={item?.id}
+        open={detailsOpen}
+        onOpen={setDetailsOpen}
       />
     </>
   );

@@ -611,10 +611,10 @@ var definitions = []Definition{
   "properties": {
     "revision_no": {"type": "integer", "minimum": 1},
     "based_on_revision_id": {"type": ["string", "null"], "format": "uuid"},
-    "fields_present": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to"]}},
+    "fields_present": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to", "cook_minutes", "spice_level", "serves_min", "serves_max", "calories_kcal", "highlight", "pairs_with"]}},
     "provenance": {
       "type": "object",
-      "propertyNames": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to"]},
+      "propertyNames": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to", "cook_minutes", "spice_level", "serves_min", "serves_max", "calories_kcal", "highlight", "pairs_with"]},
       "additionalProperties": {"enum": ["team_entered", "restaurant_provided", "ai_extracted"]}
     }
   }
@@ -630,7 +630,7 @@ var definitions = []Definition{
   "required": ["save_seq", "fields_changed"],
   "properties": {
     "save_seq": {"type": "integer", "minimum": 2},
-    "fields_changed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to"]}}
+    "fields_changed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to", "cook_minutes", "spice_level", "serves_min", "serves_max", "calories_kcal", "highlight", "pairs_with"]}}
   }
 }`,
 	},

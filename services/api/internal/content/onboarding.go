@@ -491,6 +491,9 @@ func SendOnboarding(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, assignee 
 		if d.State == StateChangesRequested {
 			return none, errChangesOpen
 		}
+		if Hash(d.Content) != d.SHA256 {
+			return none, errDraftSaveAgain
+		}
 	}
 	read, err := readMenu(ctx, tx, rid, rest, nil)
 	if err != nil {

@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Phase:** Build. Tasks 1 and 2 are done.
+- **Phase:** Build. Tasks 1 to 3 are done.
 - **Decided by the founder on 2026-12-28:** both designs in this task; all the extra dish details; star ratings only from real diners; paid add-ons before the first restaurant opens, as a task of their own; two colours and an effects switch; search and "Veg only" now; the dashboards use Menuly's brand pack, for the logo and for the look of the dashboards.
 - **Waiting for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). No task here waits for the answer; Task 1 records it if it is there.
 - **Input for the build:** the logo files are in `docs/brand/`. The five dashboard pictures of the brand pack and the two design archives (HTML, pictures, video) are not in the repository, because it is public and they hold two real restaurants' names and food photos. A build session that does not have them asks the founder to attach them again: the archives before Task 5, the brand pack before Task 9.
-- **Next action:** Task 3, on Sonnet 5.6 at effort `high`.
+- **Next action:** Task 4, on Sonnet 5.6 at effort `high`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -345,11 +345,17 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 
 - **Task 1:** the documents record D-190 to D-195; `pnpm format:check` and `make secrets-scan` passed.
 - **Task 2:** branding versions, the colour rule, both dashboards' endpoints, logo and cover uploads, the Owner's notice and email. `make go-test`, `make go-lint`, `make sqlc-check`, `make migrate` and `make rlscheck` on PostgreSQL 17, `pnpm check` and `make secrets-scan` passed. The migration rolls back and applies again with data in place (a test). The save rules were written before their tests; removing the routes and breaking six rules one at a time each made a test fail.
+- **Task 3:** the dish details in the API, the database, the dish form and the approval screens, and the refusal `draft_save_again`. `make go-lint`, `make sqlc-check`, `make migrate` and `make rlscheck` on PostgreSQL 17, `pnpm check` and `make secrets-scan` passed. The full `make go-test` run is not finished; the new dish tests and the content, catalog, audit, menu import, ordering and platform packages were run on their own. A version saved before the details existed keeps its hash (a test with the recorded literal).
 
 ### Calls made while building
 
 - A team change of the branding is told with the restaurant as its subject, so the notices need no new subject kind; the screen calls it "Your restaurant".
 - A Photographer gets 404, not 403, on the branding routes: a team member without `restaurants.access_all` reaches no restaurant (as for photos).
 - The rule that the live name is the approved version's binds the API's database role only, so a migration can still backfill names. The two tests that expected "no grant" now expect that rule.
+- A "Pairs well with" dish archived later is dropped by the next Save, never refused, so it cannot stop a Save; the version keeps what was approved, and the menu read leaves it out.
+- One end of "serves" alone means exactly that many.
+- A version whose hash does not cover its content now answers `draft_save_again` on send back too, where it was an internal error; the older test expects the new answer.
+- The units of cooking time and calories stand in the labels, because the language rules allow no word after a filled-in number.
+- The comparison screen of a review request names only the paired dishes it has; others read "Another dish of the menu". The onboarding approval names all of them.
 
 - The schedule puts Paid add-ons in Session 2 after the working version and Diner ratings in Session 1: the working version moves to about 23 January and six spare days remain.

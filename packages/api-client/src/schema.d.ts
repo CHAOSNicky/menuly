@@ -2278,6 +2278,9 @@ export interface paths {
          *     entry's current amount), `offers` (`offers_not_allowed`: the item is priced on request), `offer_valid_from` and
          *     `offer_valid_to` (`offer_dates_invalid`: `offer_valid_to` is not after `offer_valid_from`, or a date is outside
          *     years 1 to 9999; `offer_dates_without_offer`: dates without an offer).
+         *     The details: `cook_minutes`, `spice_level`, `serves_min`, `serves_max` and `calories_kcal` (`out_of_range`; `serves_max`
+         *     `serves_order`: below `serves_min`), `highlight` (`highlight_invalid`), `pairs_with` (`too_many`) and `pairs_with[i]`
+         *     (`duplicate`; `item_unknown`: not a dish of the restaurant, or the dish itself).
          *     Needs `content.draft.edit` and `content.approve` (Owner, Manager).
          */
         post: operations["postItemRevision"];
@@ -2461,6 +2464,9 @@ export interface paths {
          *     entry's current amount), `offers` (`offers_not_allowed`: the item is priced on request), `offer_valid_from` and
          *     `offer_valid_to` (`offer_dates_invalid`: `offer_valid_to` is not after `offer_valid_from`, or a date is outside
          *     years 1 to 9999; `offer_dates_without_offer`: dates without an offer).
+         *     The details: `cook_minutes`, `spice_level`, `serves_min`, `serves_max` and `calories_kcal` (`out_of_range`; `serves_max`
+         *     `serves_order`: below `serves_min`), `highlight` (`highlight_invalid`), `pairs_with` (`too_many`) and `pairs_with[i]`
+         *     (`duplicate`; `item_unknown`: not a dish of the restaurant, or the dish itself).
          *     Needs `restaurants.draft.edit`; content that sets or changes `jain_friendly` or `vegan` after onboarding also needs
          *     `restaurants.dietary_attributes.set`.
          */
@@ -5687,6 +5693,21 @@ export interface components {
              * @description RFC 3339 in UTC with seconds, or `null`; after `offer_valid_from` when both are set.
              */
             offer_valid_to: string | null;
+            cook_minutes: number | null;
+            /** @description 1 Mild, 2 Medium, 3 Medium-hot, 4 Hot, 5 Very hot. */
+            spice_level: number | null;
+            /** @description With `serves_max`, how many people the dish serves. Both are set or both `null`. */
+            serves_min: number | null;
+            /** @description Not below `serves_min`. */
+            serves_max: number | null;
+            calories_kcal: number | null;
+            /**
+             * @description The mark the restaurant gives the dish; Menuly does not measure it.
+             * @enum {string|null}
+             */
+            highlight: "bestseller" | "top_pick" | null;
+            /** @description "Pairs well with": at most 3 dishes of the menu, in order. A reader skips one it does not have (a dish archived since). */
+            pairs_with: string[];
         };
         ItemContentRequest: {
             name_en?: string | null;
@@ -5708,6 +5729,20 @@ export interface components {
             offer_valid_from?: string | null;
             /** Format: date-time */
             offer_valid_to?: string | null;
+            /** @description 1 to 240. */
+            cook_minutes?: number | null;
+            /** @description 1 to 5. */
+            spice_level?: number | null;
+            /** @description 1 to 50; alone, it means exactly that many. */
+            serves_min?: number | null;
+            /** @description 1 to 50, not below `serves_min`. */
+            serves_max?: number | null;
+            /** @description 1 to 5000. */
+            calories_kcal?: number | null;
+            /** @description `bestseller` or `top_pick`. */
+            highlight?: string | null;
+            /** @description At most 3 other dishes of the restaurant, in order. */
+            pairs_with?: string[];
         };
         Draft: {
             /** Format: uuid */
@@ -6023,7 +6058,7 @@ export interface components {
             /** @description The item's approved revision, `null` without one. */
             approved: components["schemas"]["ApprovedRevision"] | null;
             /** @description The fields in which the content differs from the approved content (from empty content without one), in the order of the form. */
-            changed_fields: ("name_en" | "description_en" | "ingredients_en" | "portion_en" | "dietary_class" | "jain_friendly" | "vegan" | "allergen_state" | "allergen_codes" | "offers" | "offer_valid_from" | "offer_valid_to")[];
+            changed_fields: ("name_en" | "description_en" | "ingredients_en" | "portion_en" | "dietary_class" | "jain_friendly" | "vegan" | "allergen_state" | "allergen_codes" | "offers" | "offer_valid_from" | "offer_valid_to" | "cook_minutes" | "spice_level" | "serves_min" | "serves_max" | "calories_kcal" | "highlight" | "pairs_with")[];
             /** @description The item's price entries, which the offers refer to by `id`. */
             prices: components["schemas"]["ReviewPriceEntry"][];
         };
@@ -6478,7 +6513,8 @@ export interface components {
          *     target; `source_changed`, `translation_state`, `language_not_restaurant`: as for a translation
          *     (`TranslationConflict`); the other codes are those of a decision on a revision
          *     (`RevisionConflict`); `onboarding_ended`, `menu_empty`, `changes_open`: a
-         *     menu cannot be sent for approval.
+         *     menu cannot be sent for approval. `draft_save_again`: a dish is saved
+         *     again before it is sent or approved.
          */
         ReviewConflict: {
             headers: {
@@ -6487,7 +6523,7 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
-                    code?: "version_conflict" | "review_state" | "review_closed" | "target_not_open" | "target_in_open_review" | "target_decided" | "revision_state" | "content_changed" | "own_edit" | "in_open_review" | "source_changed" | "translation_state" | "language_not_restaurant" | "onboarding_ended" | "menu_empty" | "changes_open";
+                    code?: "version_conflict" | "review_state" | "review_closed" | "target_not_open" | "target_in_open_review" | "target_decided" | "revision_state" | "content_changed" | "own_edit" | "in_open_review" | "source_changed" | "translation_state" | "language_not_restaurant" | "onboarding_ended" | "menu_empty" | "changes_open" | "draft_save_again";
                 };
             };
         };
@@ -6682,7 +6718,7 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
-                    code?: "version_conflict" | "order_stale" | "category_not_empty" | "revision_locked" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review" | "onboarding_approval_open" | "change_request_required" | "change_request_invalid" | "ordering_on" | "photo_changed" | "photo_original_exists";
+                    code?: "version_conflict" | "order_stale" | "category_not_empty" | "revision_locked" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review" | "onboarding_approval_open" | "change_request_required" | "change_request_invalid" | "ordering_on" | "photo_changed" | "photo_original_exists" | "draft_save_again";
                 };
             };
         };
@@ -6693,7 +6729,9 @@ export interface components {
          *     or recorder is one of the revision's editors; `not_own_edit`: only the
          *     Platform Owner's own edit, with no other editor, is approved this way;
          *     `in_open_review`: the revision is a pending target of a sent review
-         *     request.
+         *     request; `draft_save_again`: the version's hash does not cover its
+         *     content (saved by the release before this one), so the dish is saved
+         *     again first.
          */
         RevisionConflict: {
             headers: {
@@ -6702,7 +6740,7 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
-                    code?: "version_conflict" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review";
+                    code?: "version_conflict" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review" | "draft_save_again";
                 };
             };
         };

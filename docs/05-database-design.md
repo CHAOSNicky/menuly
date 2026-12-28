@@ -473,6 +473,13 @@ CREATE TABLE menu_item_revisions (               -- governed content (D-10)
   offer_valid_to   timestamptz,
   CHECK (offer_valid_to IS NULL OR offer_valid_from IS NULL OR offer_valid_to > offer_valid_from),
   portion_en       text CHECK (char_length(portion_en) <= 80),
+  cook_minutes     smallint CHECK (cook_minutes BETWEEN 1 AND 240),    -- D-191: these six are optional, governed with
+  spice_level      smallint CHECK (spice_level BETWEEN 1 AND 5),       -- the revision and part of content_sha256
+  serves_min       smallint CHECK (serves_min BETWEEN 1 AND 50),       -- (left out of the hash when absent)
+  serves_max       smallint CHECK (serves_max BETWEEN 1 AND 50),
+  calories_kcal    int CHECK (calories_kcal BETWEEN 1 AND 5000),
+  highlight        text CHECK (highlight IN ('bestseller','top_pick')),
+  CHECK ((serves_min IS NULL) = (serves_max IS NULL) AND serves_min <= serves_max),
   provenance       jsonb NOT NULL DEFAULT '{}'::jsonb,   -- per field: team_entered | restaurant_provided | ai_extracted
   content_sha256   bytea NOT NULL,                -- hash of canonical content; approvals reference it (D-11)
   state            text NOT NULL DEFAULT 'draft' CHECK (state IN
@@ -530,6 +537,20 @@ CREATE TABLE menu_item_revision_offers (
 -- order of the statements of an approval does not matter: supersede the old revision, approve the new one, move the pointer.
 -- Both triggers read the parent revision (offers) or the item and the pointed revision (the rule) with FOR SHARE, so a
 -- concurrent transaction that has not committed makes the check wait and one that has is seen.
+
+-- "Pairs well with" (D-191): at most three dishes of the menu, in order; part of content_sha256. The dish itself is
+-- never one of them (the API refuses it). A dish archived later keeps its row, which is what was approved; the menu read
+-- leaves it out and the next Save drops it. Immutable and granted like the offers (trigger revision_pair_immutable).
+CREATE TABLE menu_item_revision_pairs (
+  restaurant_id uuid     NOT NULL,
+  revision_id   uuid     NOT NULL,
+  position      smallint NOT NULL CHECK (position BETWEEN 1 AND 3),
+  item_id       uuid     NOT NULL,
+  PRIMARY KEY (revision_id, position),
+  UNIQUE (revision_id, item_id),
+  FOREIGN KEY (restaurant_id, revision_id) REFERENCES menu_item_revisions (restaurant_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id)
+);
 
 -- Featured sections: later stage (Phase 1, after pilot validation). The thin-release offers section (D-20) is
 -- derived from items with a current offer and needs no table.

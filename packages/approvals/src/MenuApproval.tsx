@@ -6,6 +6,7 @@ import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { outcome, PhotoPicture } from "@menuly/dashboard-shell";
 import { formatIst, formatRupees } from "./format";
+import { DETAIL_ROWS, detailValue } from "./dishDetails";
 
 type Approval = components["schemas"]["OnboardingApproval"];
 type Dish = components["schemas"]["OnboardingDish"];
@@ -148,6 +149,7 @@ function Menu({
   }, [tickMissing]);
 
   const dishes = approval.categories.flatMap((c) => c.dishes);
+  const dishNames = new Map(dishes.map((d) => [d.id, d.revision.content.name_en]));
   const waiting = dishes.filter((d) => d.revision.dietary_state === "needed");
   const unconfirmed = waiting.filter((d) => !ticked[d.revision.revision_id]).length;
   const path = { rid, id: approval.id };
@@ -164,7 +166,9 @@ function Menu({
       const result = await call();
       if (result.ok) onDone(done);
       else if (result.code === "content_changed") onChanged("menu_approval.changed");
-      else if (result.code === "review_closed" || result.code === "onboarding_ended") {
+      else if (result.code === "draft_save_again") {
+        setProblem("menu_approval.error.draft_save_again");
+      } else if (result.code === "review_closed" || result.code === "onboarding_ended") {
         onChanged("menu_approval.closed");
       } else setProblem(result.status === 403 ? "item.error.forbidden" : "auth.error.generic");
     } catch {
@@ -270,6 +274,7 @@ function Menu({
             {category.dishes.map((dish) => (
               <DishRow
                 key={dish.id}
+                dishName={(id) => dishNames.get(id)}
                 dish={dish}
                 itemPath={itemPath}
                 ticked={ticked[dish.revision.revision_id] ?? false}
@@ -363,8 +368,10 @@ function DishRow({
   comment,
   translations,
   photo,
+  dishName,
 }: {
   dish: Dish;
+  dishName: (id: string) => string | undefined;
   itemPath: (iid: string) => string;
   ticked: boolean;
   onTick: ((on: boolean) => void) | undefined;
@@ -378,6 +385,10 @@ function DishRow({
   const sizeOf = (p: Dish["prices"][number]) =>
     p.label_code ? t(`label.${p.label_code}` as MessageKey) : (p.label_custom ?? "");
   const name = c.name_en;
+  const extras = DETAIL_ROWS.flatMap((row) => {
+    const value = detailValue(row, c, t, dishName);
+    return value === null ? [] : [`${t(`review.field.${row}` as MessageKey)}: ${value}`];
+  });
   const details = [
     c.dietary_class ? t(`dietary.${c.dietary_class}` as MessageKey) : null,
     c.jain_friendly ? t("item.jain") : null,
@@ -406,6 +417,7 @@ function DishRow({
       {c.ingredients_en.length > 0 ? (
         <p>{t("menu_approval.ingredients", { list: c.ingredients_en.join(", ") })}</p>
       ) : null}
+      {extras.length > 0 ? <p>{extras.join(" · ")}</p> : null}
       <ul className="approval-prices">
         {dish.price_mode === "on_request" ? <li>{t("menu_approval.price_on_request")}</li> : null}
         {dish.prices.map((p) => {

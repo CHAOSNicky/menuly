@@ -22,6 +22,15 @@ type ItemContentJSON struct {
 	// OfferValidFrom and OfferValidTo are RFC 3339 in UTC with seconds, or null.
 	OfferValidFrom *string `json:"offer_valid_from"`
 	OfferValidTo   *string `json:"offer_valid_to"`
+	// The details of D-191, null when absent. A pair the reader does not know
+	// (a dish archived since) is skipped by the reader.
+	CookMinutes  *int16      `json:"cook_minutes"`
+	SpiceLevel   *int16      `json:"spice_level"`
+	ServesMin    *int16      `json:"serves_min"`
+	ServesMax    *int16      `json:"serves_max"`
+	CaloriesKcal *int32      `json:"calories_kcal"`
+	Highlight    *string     `json:"highlight"`
+	PairsWith    []uuid.UUID `json:"pairs_with"`
 }
 
 // OfferJSON is the offer on one price entry in a response (D-20).
@@ -38,7 +47,16 @@ func ToItemContentJSON(c ItemContent) ItemContentJSON {
 	}
 	return ItemContentJSON{NameEN: c.NameEN, DescriptionEN: orNil(c.DescriptionEN), IngredientsEN: nonNil(c.IngredientsEN), PortionEN: orNil(c.PortionEN),
 		DietaryClass: orNil(c.DietaryClass), JainFriendly: c.JainFriendly, Vegan: c.Vegan, AllergenState: c.AllergenState,
-		AllergenCodes: nonNil(c.AllergenCodes), Offers: offers, OfferValidFrom: rfc3339(c.OfferValidFrom), OfferValidTo: rfc3339(c.OfferValidTo)}
+		AllergenCodes: nonNil(c.AllergenCodes), Offers: offers, OfferValidFrom: rfc3339(c.OfferValidFrom), OfferValidTo: rfc3339(c.OfferValidTo),
+		CookMinutes: positive(c.CookMinutes), SpiceLevel: positive(c.SpiceLevel), ServesMin: positive(c.ServesMin),
+		ServesMax: positive(c.ServesMax), CaloriesKcal: positive(c.CaloriesKcal), Highlight: orNil(c.Highlight), PairsWith: nonNil(c.PairsWith)}
+}
+
+func positive[T int16 | int32](n T) *T {
+	if n == 0 {
+		return nil
+	}
+	return &n
 }
 
 func orNil(s string) *string {

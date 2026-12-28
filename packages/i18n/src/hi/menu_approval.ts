@@ -30,4 +30,6 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.photos_tick":
     "फ़ोटो हमारे व्यंजनों से मेल खाती हैं, और हमारी भेजी हुई फ़ोटो का उपयोग किया जा सकता है।",
   "menu_approval.photos_tick_needed": "मेनू मंज़ूर करने के लिए इस पर निशान लगाएँ।",
+  "menu_approval.error.draft_save_again":
+    "मंज़ूरी से पहले एक व्यंजन को फिर से सेव करना होगा। Menuly टीम से मेन्यू दोबारा भेजने को कहें।",
 };

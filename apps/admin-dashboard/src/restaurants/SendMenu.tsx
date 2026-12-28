@@ -15,6 +15,7 @@ type Approval = components["schemas"]["OnboardingApproval"];
 const CONFLICT: Record<string, MessageKey> = {
   changes_open: "send_menu.error.changes_open",
   menu_empty: "send_menu.error.menu_empty",
+  draft_save_again: "send_menu.error.draft_save_again",
 };
 
 type Standing = {

@@ -418,6 +418,18 @@ func SendReview(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID, version int32
 			return nil, errTargetNotOpen
 		}
 	}
+	// What is sent is what the frozen hash describes.
+	sending, err := q.ReviewTargetRows(ctx, store.ReviewTargetRowsParams{RestaurantID: rid, ReviewRequestID: id})
+	if err != nil {
+		return nil, fmt.Errorf("read review targets: %w", err)
+	}
+	for _, r := range sending {
+		if Hash(contentOf(storedContent{r.NameEn, r.DescriptionEn, r.DietaryClass, r.IngredientsEn, r.AllergenCodes, r.JainFriendly, r.Vegan, r.AllergenState,
+			r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts,
+			r.CookMinutes, r.SpiceLevel, r.ServesMin, r.ServesMax, r.CaloriesKcal, r.Highlight, r.PairItemIds})) != toArray(r.ContentSha256) {
+			return nil, errDraftSaveAgain
+		}
+	}
 	// Read after the item locks: a request another transaction sent meanwhile is committed now.
 	state, err := q.ReviewRevisions(ctx, store.ReviewRevisionsParams{RestaurantID: rid, ExceptRequest: id, Ids: revisions})
 	if err != nil {
@@ -850,7 +862,8 @@ func GetReview(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID) (ReviewDetail,
 		approvedOf[a.ItemID] = &ApprovedContent{RevisionID: a.ID, RevisionNo: a.RevisionNo, SHA256: toArray(a.ContentSha256),
 			Confirmation: confirmationOf(a.DietaryConfirmedBy, a.DietaryConfirmedAt, a.DietaryConfirmedVia, a.DietaryRecordedBy),
 			Content: contentOf(storedContent{a.NameEn, a.DescriptionEn, a.DietaryClass, a.IngredientsEn, a.AllergenCodes, a.JainFriendly, a.Vegan, a.AllergenState,
-				a.PortionEn, a.OfferValidFrom, a.OfferValidTo, a.OfferEntryIds, a.OfferAmounts})}
+				a.PortionEn, a.OfferValidFrom, a.OfferValidTo, a.OfferEntryIds, a.OfferAmounts,
+				a.CookMinutes, a.SpiceLevel, a.ServesMin, a.ServesMax, a.CaloriesKcal, a.Highlight, a.PairItemIds})}
 	}
 	entries, err := q.PriceEntriesOf(ctx, store.PriceEntriesOfParams{RestaurantID: rid, ItemIds: items})
 	if err != nil {
@@ -866,7 +879,8 @@ func GetReview(ctx context.Context, tx pgx.Tx, rid, id uuid.UUID) (ReviewDetail,
 		t := ReviewTarget{ID: r.TargetID, Decision: r.Decision, Comment: r.Comment.String, DecidedAt: timeOf(r.DecidedAt), ItemID: r.ItemID, RevisionID: r.RevisionID,
 			RevisionNo: r.RevisionNo, RevisionState: r.RevisionState, SHA256: toArray(r.ContentSha256), Approved: approvedOf[r.ItemID], Prices: pricesOf[r.ItemID],
 			Content: contentOf(storedContent{r.NameEn, r.DescriptionEn, r.DietaryClass, r.IngredientsEn, r.AllergenCodes, r.JainFriendly, r.Vegan, r.AllergenState,
-				r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts})}
+				r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts,
+				r.CookMinutes, r.SpiceLevel, r.ServesMin, r.ServesMax, r.CaloriesKcal, r.Highlight, r.PairItemIds})}
 		if r.DecidedBy.Valid {
 			u := r.DecidedBy.UUID
 			t.DecidedBy = &u

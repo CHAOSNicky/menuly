@@ -3828,6 +3828,9 @@ paths:
         entry's current amount), `offers` (`offers_not_allowed`: the item is priced on request), `offer_valid_from` and
         `offer_valid_to` (`offer_dates_invalid`: `offer_valid_to` is not after `offer_valid_from`, or a date is outside
         years 1 to 9999; `offer_dates_without_offer`: dates without an offer).
+        The details: `cook_minutes`, `spice_level`, `serves_min`, `serves_max` and `calories_kcal` (`out_of_range`; `serves_max`
+        `serves_order`: below `serves_min`), `highlight` (`highlight_invalid`), `pairs_with` (`too_many`) and `pairs_with[i]`
+        (`duplicate`; `item_unknown`: not a dish of the restaurant, or the dish itself).
         Needs `content.draft.edit` and `content.approve` (Owner, Manager).
       tags: [catalog]
       security:
@@ -4102,6 +4105,9 @@ paths:
         entry's current amount), `offers` (`offers_not_allowed`: the item is priced on request), `offer_valid_from` and
         `offer_valid_to` (`offer_dates_invalid`: `offer_valid_to` is not after `offer_valid_from`, or a date is outside
         years 1 to 9999; `offer_dates_without_offer`: dates without an offer).
+        The details: `cook_minutes`, `spice_level`, `serves_min`, `serves_max` and `calories_kcal` (`out_of_range`; `serves_max`
+        `serves_order`: below `serves_min`), `highlight` (`highlight_invalid`), `pairs_with` (`too_many`) and `pairs_with[i]`
+        (`duplicate`; `item_unknown`: not a dish of the restaurant, or the dish itself).
         Needs `restaurants.draft.edit`; content that sets or changes `jain_friendly` or `vegan` after onboarding also needs
         `restaurants.dietary_attributes.set`.
       tags: [catalog]
@@ -7784,7 +7790,8 @@ components:
         target; `source_changed`, `translation_state`, `language_not_restaurant`: as for a translation
         (`TranslationConflict`); the other codes are those of a decision on a revision
         (`RevisionConflict`); `onboarding_ended`, `menu_empty`, `changes_open`: a
-        menu cannot be sent for approval.
+        menu cannot be sent for approval. `draft_save_again`: a dish is saved
+        again before it is sent or approved.
       content:
         application/problem+json:
           schema:
@@ -7793,7 +7800,7 @@ components:
               - properties:
                   code:
                     enum: [version_conflict, review_state, review_closed, target_not_open, target_in_open_review, target_decided, revision_state, content_changed, own_edit, in_open_review,
-                      source_changed, translation_state, language_not_restaurant, onboarding_ended, menu_empty, changes_open]
+                      source_changed, translation_state, language_not_restaurant, onboarding_ended, menu_empty, changes_open, draft_save_again]
     InvalidCode:
       description: |
         `unauthenticated`: no live session; `mfa_required`: the session waits
@@ -7958,7 +7965,7 @@ components:
               - $ref: "#/components/schemas/Problem"
               - properties:
                   code:
-                    enum: [version_conflict, order_stale, category_not_empty, revision_locked, revision_state, content_changed, own_edit, not_own_edit, in_open_review, onboarding_approval_open, change_request_required, change_request_invalid, ordering_on, photo_changed, photo_original_exists]
+                    enum: [version_conflict, order_stale, category_not_empty, revision_locked, revision_state, content_changed, own_edit, not_own_edit, in_open_review, onboarding_approval_open, change_request_required, change_request_invalid, ordering_on, photo_changed, photo_original_exists, draft_save_again]
     RevisionConflict:
       description: |
         `version_conflict`: the draft changed since it was read; `revision_state`:
@@ -7967,7 +7974,9 @@ components:
         or recorder is one of the revision's editors; `not_own_edit`: only the
         Platform Owner's own edit, with no other editor, is approved this way;
         `in_open_review`: the revision is a pending target of a sent review
-        request.
+        request; `draft_save_again`: the version's hash does not cover its
+        content (saved by the release before this one), so the dish is saved
+        again first.
       content:
         application/problem+json:
           schema:
@@ -7975,7 +7984,7 @@ components:
               - $ref: "#/components/schemas/Problem"
               - properties:
                   code:
-                    enum: [version_conflict, revision_state, content_changed, own_edit, not_own_edit, in_open_review]
+                    enum: [version_conflict, revision_state, content_changed, own_edit, not_own_edit, in_open_review, draft_save_again]
     NotFound:
       description: "`not_found`: the path is not served on this host, or the user has no access to the restaurant."
       content:
@@ -10089,7 +10098,8 @@ components:
     ItemContent:
       type: object
       additionalProperties: false
-      required: [name_en, description_en, ingredients_en, portion_en, dietary_class, jain_friendly, vegan, allergen_state, allergen_codes, offers, offer_valid_from, offer_valid_to]
+      required: [name_en, description_en, ingredients_en, portion_en, dietary_class, jain_friendly, vegan, allergen_state, allergen_codes, offers, offer_valid_from, offer_valid_to,
+        cook_minutes, spice_level, serves_min, serves_max, calories_kcal, highlight, pairs_with]
       properties:
         name_en:
           type: string
@@ -10130,6 +10140,40 @@ components:
           type: [string, "null"]
           format: date-time
           description: RFC 3339 in UTC with seconds, or `null`; after `offer_valid_from` when both are set.
+        cook_minutes:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 240
+        spice_level:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 5
+          description: "1 Mild, 2 Medium, 3 Medium-hot, 4 Hot, 5 Very hot."
+        serves_min:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 50
+          description: With `serves_max`, how many people the dish serves. Both are set or both `null`.
+        serves_max:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 50
+          description: Not below `serves_min`.
+        calories_kcal:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 5000
+        highlight:
+          type: [string, "null"]
+          enum: [bestseller, top_pick, null]
+          description: The mark the restaurant gives the dish; Menuly does not measure it.
+        pairs_with:
+          type: array
+          description: "\"Pairs well with\": at most 3 dishes of the menu, in order. A reader skips one it does not have (a dish archived since)."
+          maxItems: 3
+          items:
+            type: string
+            format: uuid
 
     ItemContentRequest:
       type: object
@@ -10172,6 +10216,30 @@ components:
         offer_valid_to:
           type: [string, "null"]
           format: date-time
+        cook_minutes:
+          type: [integer, "null"]
+          description: 1 to 240.
+        spice_level:
+          type: [integer, "null"]
+          description: 1 to 5.
+        serves_min:
+          type: [integer, "null"]
+          description: 1 to 50; alone, it means exactly that many.
+        serves_max:
+          type: [integer, "null"]
+          description: 1 to 50, not below `serves_min`.
+        calories_kcal:
+          type: [integer, "null"]
+          description: 1 to 5000.
+        highlight:
+          type: [string, "null"]
+          description: "`bestseller` or `top_pick`."
+        pairs_with:
+          type: array
+          description: At most 3 other dishes of the restaurant, in order.
+          items:
+            type: string
+            format: uuid
 
     Draft:
       type: object
@@ -10202,7 +10270,8 @@ components:
           type: object
           description: Who entered each field that holds a value.
           propertyNames:
-            enum: [name_en, description_en, ingredients_en, portion_en, dietary_class, jain_friendly, vegan, allergen_state, allergen_codes, offers, offer_valid_from, offer_valid_to]
+            enum: [name_en, description_en, ingredients_en, portion_en, dietary_class, jain_friendly, vegan, allergen_state, allergen_codes, offers, offer_valid_from, offer_valid_to,
+              cook_minutes, spice_level, serves_min, serves_max, calories_kcal, highlight, pairs_with]
           additionalProperties:
             type: string
             enum: [team_entered, restaurant_provided, ai_extracted]
@@ -10730,7 +10799,8 @@ components:
           description: The fields in which the content differs from the approved content (from empty content without one), in the order of the form.
           items:
             type: string
-            enum: [name_en, description_en, ingredients_en, portion_en, dietary_class, jain_friendly, vegan, allergen_state, allergen_codes, offers, offer_valid_from, offer_valid_to]
+            enum: [name_en, description_en, ingredients_en, portion_en, dietary_class, jain_friendly, vegan, allergen_state, allergen_codes, offers, offer_valid_from, offer_valid_to,
+              cook_minutes, spice_level, serves_min, serves_max, calories_kcal, highlight, pairs_with]
         prices:
           type: array
           description: The item's price entries, which the offers refer to by `id`.

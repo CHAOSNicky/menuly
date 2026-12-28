@@ -12,11 +12,13 @@ INSERT INTO menu_item_revisions (
   id, restaurant_id, item_id, revision_no, based_on_revision_id,
   name_en, description_en, ingredients_en, dietary_class, jain_friendly, vegan,
   allergen_state, allergen_codes, portion_en, offer_valid_from, offer_valid_to, provenance, content_sha256,
+  cook_minutes, spice_level, serves_min, serves_max, calories_kcal, highlight,
   created_by, editors, created_at)
 VALUES (
   @id, @restaurant_id, @item_id, @revision_no, @based_on_revision_id,
   @name_en, @description_en, @ingredients_en, @dietary_class, @jain_friendly, @vegan,
   @allergen_state, @allergen_codes, @portion_en, @offer_valid_from, @offer_valid_to, @provenance, @content_sha256,
+  @cook_minutes, @spice_level, @serves_min, @serves_max, @calories_kcal, @highlight,
   @created_by, @editors, @now)
 RETURNING id, revision_no, version;
 
@@ -29,6 +31,9 @@ SELECT r.id, r.revision_no, r.version, r.state, r.name_en, r.description_en, r.i
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.cook_minutes, r.spice_level, r.serves_min, r.serves_max, r.calories_kcal, r.highlight,
+       ARRAY(SELECT p.item_id FROM menu_item_revision_pairs p
+             WHERE p.restaurant_id = r.restaurant_id AND p.revision_id = r.id ORDER BY p.position)::uuid[] AS pair_item_ids,
        r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_item_revisions r
 WHERE r.restaurant_id = @restaurant_id AND r.item_id = @item_id
@@ -41,6 +46,8 @@ SET name_en = @name_en, description_en = @description_en, ingredients_en = @ingr
     dietary_class = @dietary_class, jain_friendly = @jain_friendly, vegan = @vegan,
     allergen_state = @allergen_state, allergen_codes = @allergen_codes, portion_en = @portion_en,
     offer_valid_from = @offer_valid_from, offer_valid_to = @offer_valid_to, provenance = @provenance, content_sha256 = @content_sha256, editors = @editors,
+    cook_minutes = @cook_minutes, spice_level = @spice_level, serves_min = @serves_min, serves_max = @serves_max,
+    calories_kcal = @calories_kcal, highlight = @highlight,
     version = version + 1
 WHERE restaurant_id = @restaurant_id AND id = @id AND state = 'draft' AND version = @version;
 
@@ -54,6 +61,9 @@ SELECT r.id, r.item_id, r.revision_no, r.version, r.state, r.name_en, r.descript
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.cook_minutes, r.spice_level, r.serves_min, r.serves_max, r.calories_kcal, r.highlight,
+       ARRAY(SELECT p.item_id FROM menu_item_revision_pairs p
+             WHERE p.restaurant_id = r.restaurant_id AND p.revision_id = r.id ORDER BY p.position)::uuid[] AS pair_item_ids,
        r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_item_revisions r
 JOIN menu_items i ON i.restaurant_id = r.restaurant_id AND i.id = r.item_id
@@ -70,6 +80,9 @@ SELECT r.id, r.item_id, r.revision_no, r.name_en, r.description_en, r.ingredient
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.cook_minutes, r.spice_level, r.serves_min, r.serves_max, r.calories_kcal, r.highlight,
+       ARRAY(SELECT p.item_id FROM menu_item_revision_pairs p
+             WHERE p.restaurant_id = r.restaurant_id AND p.revision_id = r.id ORDER BY p.position)::uuid[] AS pair_item_ids,
        r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_items i
 JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id
@@ -82,6 +95,13 @@ DELETE FROM menu_item_revision_offers WHERE restaurant_id = @restaurant_id AND r
 -- name: InsertRevisionOffer :exec
 INSERT INTO menu_item_revision_offers (restaurant_id, revision_id, price_entry_id, offer_amount_paise)
 VALUES (@restaurant_id, @revision_id, @price_entry_id, @offer_amount_paise);
+
+-- name: DeleteRevisionPairs :exec
+DELETE FROM menu_item_revision_pairs WHERE restaurant_id = @restaurant_id AND revision_id = @revision_id;
+
+-- name: InsertRevisionPair :exec
+INSERT INTO menu_item_revision_pairs (restaurant_id, revision_id, position, item_id)
+VALUES (@restaurant_id, @revision_id, @position, @item_id);
 
 -- name: RevisionItem :one
 -- The item of a revision, read without a lock: callers lock the requests and the
@@ -118,6 +138,9 @@ SELECT r.id, r.item_id, r.revision_no, r.version, r.state, r.name_en, r.descript
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.cook_minutes, r.spice_level, r.serves_min, r.serves_max, r.calories_kcal, r.highlight,
+       ARRAY(SELECT p.item_id FROM menu_item_revision_pairs p
+             WHERE p.restaurant_id = r.restaurant_id AND p.revision_id = r.id ORDER BY p.position)::uuid[] AS pair_item_ids,
        r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_item_revisions r
 WHERE r.restaurant_id = @restaurant_id AND r.id = @id
@@ -341,7 +364,10 @@ SELECT t.id AS target_id, t.decision, t.comment, t.decided_at, t.decided_by,
        ARRAY(SELECT o.price_entry_id FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
-             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts
+             WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.cook_minutes, r.spice_level, r.serves_min, r.serves_max, r.calories_kcal, r.highlight,
+       ARRAY(SELECT p.item_id FROM menu_item_revision_pairs p
+             WHERE p.restaurant_id = r.restaurant_id AND p.revision_id = r.id ORDER BY p.position)::uuid[] AS pair_item_ids
 FROM review_targets t
 JOIN menu_item_revisions r ON r.restaurant_id = t.restaurant_id AND r.id = t.target_id
 WHERE t.restaurant_id = @restaurant_id AND t.review_request_id = @review_request_id AND t.target_type = 'item_revision'
@@ -355,6 +381,9 @@ SELECT r.id, r.item_id, r.revision_no, r.name_en, r.description_en, r.ingredient
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::uuid[] AS offer_entry_ids,
        ARRAY(SELECT o.offer_amount_paise FROM menu_item_revision_offers o
              WHERE o.restaurant_id = r.restaurant_id AND o.revision_id = r.id ORDER BY o.price_entry_id)::bigint[] AS offer_amounts,
+       r.cook_minutes, r.spice_level, r.serves_min, r.serves_max, r.calories_kcal, r.highlight,
+       ARRAY(SELECT p.item_id FROM menu_item_revision_pairs p
+             WHERE p.restaurant_id = r.restaurant_id AND p.revision_id = r.id ORDER BY p.position)::uuid[] AS pair_item_ids,
        r.dietary_confirmed_by, r.dietary_confirmed_at, r.dietary_confirmed_via, r.dietary_recorded_by
 FROM menu_items i
 JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = i.approved_revision_id

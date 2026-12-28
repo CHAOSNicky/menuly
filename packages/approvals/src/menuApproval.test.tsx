@@ -44,6 +44,13 @@ function dish(n: number, name: string, dietary: string) {
         offers: [],
         offer_valid_from: null,
         offer_valid_to: null,
+        cook_minutes: null,
+        spice_level: null,
+        serves_min: null,
+        serves_max: null,
+        calories_kcal: null,
+        highlight: null,
+        pairs_with: [],
       },
       dietary_state: dietary,
     },
@@ -198,6 +205,30 @@ describe("approving the whole menu", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Approve the menu" }));
     expect(await screen.findByText(/The menu changed while you were looking/)).toBeDefined();
     await waitFor(() => expect(reads).toBe(2));
+  });
+
+  it("shows the details of a dish, with the paired dishes by name", async () => {
+    const waiting = approval();
+    const first = waiting.body.categories[0]?.dishes[0];
+    if (!first) throw new Error("fixture");
+    Object.assign(first.revision.content, {
+      cook_minutes: 20,
+      spice_level: 3,
+      highlight: "top_pick",
+      pairs_with: [id(22)],
+    });
+    mount({ [CURRENT]: waiting });
+    expect(
+      await screen.findByText(
+        "Cooking time (minutes): 20 · Spice level: Medium-hot · Mark: Top pick · Pairs well with: Idli",
+      ),
+    ).toBeDefined();
+  });
+
+  it("says when a dish has to be saved again first", async () => {
+    mount({ [APPROVE]: problem(409, "draft_save_again") });
+    fireEvent.click(await screen.findByRole("button", { name: "Approve the menu" }));
+    expect(await screen.findByText(/has to be saved again/)).toBeDefined();
   });
 
   it("Correct it yourself opens the dish", async () => {

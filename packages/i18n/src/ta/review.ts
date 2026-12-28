@@ -52,4 +52,11 @@ export const review: Record<keyof typeof english, string> = {
   "review.error.target_decided":
     "நீங்கள் பார்க்கும்போது வேறொருவர் முடிவு செய்துவிட்டார்: {items}. சமீபத்திய பதிப்பு காட்டப்படுகிறது; சரிபார்த்து மீண்டும் முடிவெடுக்கவும்.",
   "review.error.closed": "இந்தக் கோரிக்கை மூடப்பட்டுள்ளது. சமீபத்திய பதிப்பு காட்டப்படுகிறது.",
+  "review.field.cook_minutes": "சமைக்கும் நேரம் (நிமிடங்கள்)",
+  "review.field.spice_level": "காரத்தின் அளவு",
+  "review.field.serves": "எத்தனை பேருக்கு",
+  "review.field.calories_kcal": "கலோரிகள் (kcal)",
+  "review.field.highlight": "குறியீடு",
+  "review.field.pairs_with": "இதனுடன் நன்றாக இருக்கும்",
+  "review.value.another_dish": "மெனுவின் மற்றோர் உணவு",
 };

@@ -32,4 +32,6 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.photos_tick":
     "படங்கள் எங்கள் உணவுகளுடன் பொருந்துகின்றன, நாங்கள் அனுப்பிய படங்களைப் பயன்படுத்தலாம்.",
   "menu_approval.photos_tick_needed": "மெனுவை ஒப்புக்கொள்ள இதில் குறியிடவும்.",
+  "menu_approval.error.draft_save_again":
+    "அங்கீகரிக்கும் முன் ஓர் உணவை மீண்டும் சேமிக்க வேண்டும். மெனுவை மீண்டும் அனுப்ப Menuly குழுவிடம் கேளுங்கள்.",
 };

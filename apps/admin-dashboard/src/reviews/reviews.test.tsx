@@ -23,6 +23,13 @@ const content = {
   offers: [],
   offer_valid_from: null,
   offer_valid_to: null,
+  cook_minutes: null,
+  spice_level: null,
+  serves_min: null,
+  serves_max: null,
+  calories_kcal: null,
+  highlight: null,
+  pairs_with: [],
 };
 
 function summary(over: Record<string, unknown> = {}) {

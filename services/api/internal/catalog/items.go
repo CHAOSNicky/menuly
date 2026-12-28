@@ -213,6 +213,9 @@ func (s *Service) insertItem(ctx context.Context, tx pgx.Tx, p teamchange.Pass, 
 	if err != nil {
 		return none, err
 	}
+	if err := s.checkPairs(ctx, q, rid, row.ID, &c); err != nil {
+		return none, err
+	}
 	d, err := content.CreateDraft(actx, tx, rid, row.ID, editorOf(a), c, nil, s.now())
 	if err != nil {
 		return none, err
@@ -497,6 +500,9 @@ func (s *Service) saveInTx(ctx context.Context, tx pgx.Tx, p teamchange.Pass, ri
 	if err := s.checkOffers(ctx, q, rid, iid, item.PriceMode, in.Content.Offers, c); err != nil {
 		return none, nil, err
 	}
+	if err := s.checkPairs(ctx, q, rid, iid, &c); err != nil {
+		return none, nil, err
+	}
 	switch {
 	case open == nil && in.DraftID != nil:
 		return none, nil, s.conflict(ctx, "revision", *in.DraftID, in.Version, 0)
@@ -642,4 +648,37 @@ func (s *Service) checkOffers(ctx context.Context, q *store.Queries, rid, iid uu
 		entries[r.ID] = r.AmountPaise
 	}
 	return s.invalid(ctx, "revision", content.ValidateOffersAsSent(sent, c, entries, priceMode))
+}
+
+// checkPairs holds "Pairs well with" (D-191) to dishes of this restaurant other
+// than dish iid. A dish archived meanwhile is left out of c, so that it does not
+// stop a Save.
+func (s *Service) checkPairs(ctx context.Context, q *store.Queries, rid, iid uuid.UUID, c *content.ItemContent) error {
+	if len(c.PairsWith) == 0 {
+		return nil
+	}
+	rows, err := q.PairableItems(ctx, store.PairableItemsParams{RestaurantID: rid, Ids: c.PairsWith})
+	if err != nil {
+		return fmt.Errorf("read paired dishes: %w", err)
+	}
+	archived := make(map[uuid.UUID]bool, len(rows))
+	for _, r := range rows {
+		archived[r.ID] = r.Archived
+	}
+	errs := map[string]string{}
+	kept := []uuid.UUID{}
+	for i, id := range c.PairsWith {
+		gone, ok := archived[id]
+		switch {
+		case !ok || id == iid:
+			errs[fmt.Sprintf("pairs_with[%d]", i)] = "item_unknown"
+		case !gone:
+			kept = append(kept, id)
+		}
+	}
+	if len(errs) != 0 {
+		return s.invalid(ctx, "revision", apperr.Invalid(codeValidation, errs))
+	}
+	c.PairsWith = kept
+	return nil
 }

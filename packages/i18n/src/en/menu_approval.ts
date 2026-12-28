@@ -30,4 +30,6 @@ export const menu_approval = {
   "menu_approval.photo_comment": "Comment on the photo of {name}",
   "menu_approval.photos_tick": "The photos match our dishes, and we may use the photos we sent.",
   "menu_approval.photos_tick_needed": "Tick this to approve the menu.",
+  "menu_approval.error.draft_save_again":
+    "A dish has to be saved again before this can be approved. Ask the Menuly team to send the menu again.",
 };
