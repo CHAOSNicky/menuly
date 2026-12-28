@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Phase:** Plan. Nothing is built. The founder has not approved this plan yet.
-- **Decided by the founder on 2026-12-28:** both designs in this task; all the extra dish details; star ratings only from real diners; paid add-ons before the first restaurant opens, as a task of their own; two colours and an effects switch; search and "Veg only" now; the dashboards use Menuly's own brand.
-- **Waiting for the founder:** the approval of this plan; Menuly's logo and brand colours (only Task 9 needs them).
-- **Input for the build:** the two design archives (HTML, pictures, video) are not in the repository, because it is public and they hold two real restaurants' names and food photos. A build session that does not have them asks the founder to attach them again before Task 5.
-- **Next action:** after the approval, Task 1.
+- **Phase:** Plan finished; approved by the founder on 2026-12-28. Nothing is built.
+- **Decided by the founder on 2026-12-28:** both designs in this task; all the extra dish details; star ratings only from real diners; paid add-ons before the first restaurant opens, as a task of their own; two colours and an effects switch; search and "Veg only" now; the dashboards use Menuly's brand pack, for the logo and for the look of the dashboards.
+- **Waiting for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). No task here waits for the answer; Task 1 records it if it is there.
+- **Input for the build:** the logo files are in `docs/brand/`. The five dashboard pictures of the brand pack and the two design archives (HTML, pictures, video) are not in the repository, because it is public and they hold two real restaurants' names and food photos. A build session that does not have them asks the founder to attach them again: the archives before Task 5, the brand pack before Task 9.
+- **Next action:** Task 1, on Sonnet 5.6.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -21,8 +21,8 @@
 ## Global Constraints
 
 - The repository is public: no design archive, no picture from it, no name of the two restaurants. Tests use `E2E Cafe`, `Masala Dosa` and drawn pictures.
-- **Migrations 00032 to 00034**, expand-only (D-75). If Tables and ordering (00043 and up) is merged first, renumber these above the highest number on `main` before the merge (doc 06 §1.1).
-- New decisions are numbered from **D-190**: D-187 to D-189 belong to the open pull request of Tables and ordering.
+- **Migrations 00046 to 00048**, expand-only (D-75): `main` holds 00045. If something merges first, renumber these above the highest number on `main` (doc 06 §1.1).
+- New decisions are numbered from **D-190**: the register ends at D-189.
 - Capability checks by name, no new capability: change branding `branding.draft.edit` and, because an Owner's or Manager's Save approves, also `branding.approve`; the team `restaurants.branding.prepare`. Reading the preview and its pictures: `dashboard.view` or `restaurants.access_all`, so Staff and Support see the preview (doc 04 §6).
 - A closed list of names in `internal/audit/events.go` refuses unknown values and rolls the Save back. Each task that adds a field, purpose, format or target type widens the list, updates doc 09 and has an integration test that finds the event.
 - Lock order: restaurant row (`teamchange.Gate`), review requests, menu, categories, items, translations. The branding row is guarded by the restaurant row, taken `FOR UPDATE` (`Op{UpdatesRestaurant: true}`).
@@ -55,6 +55,9 @@
 19. **Offers in Blossom.** The design shows offers only as slides. Blossom also gets a small "Today's offers" row under the slides, so that no offer is hidden (FR-4.15).
 20. **Upload guard [R]:** at most 40 logo and cover uploads per restaurant in 24 hours.
 
+21. **Dashboard look.** The brand pack's pictures set the look of both dashboards: dark sidebar, warm page, white rounded cards, pill buttons. Screens keep today's functions. What the pictures show and Menuly has no data for yet is not built and not faked: revenue, orders and top dishes (need bills), QR scans and the scan funnel (need the public menu; dish taps are excluded by D-23), dish ratings, "Open, accepting orders", search across everything, New/Preparing/Ready columns (Kitchen screen) and table requests (Ordering on the diner's phone). Each of those tasks uses the look of the pictures.
+22. **Two differences from the pictures.** White on the brand's green or orange has only 2.6:1, so text on both is Forest (5.6:1). Green and orange are never text on a light page; darker shades of them are. The wordmark is "Menuly" as in the final logo files, not "menuly." as in the pictures.
+
 ### Approaches considered
 
 | Way | Trade-off |
@@ -84,9 +87,9 @@ All other measures come from the archives' CSS. Reference width: 390 px.
 
 | File | Responsibility |
 |---|---|
-| `services/api/migrations/00032_branding.sql` | templates, branding versions, name grant, upload purposes, review and notice kinds |
-| `services/api/migrations/00033_dish_details.sql` | the new dish columns and the pairs table |
-| `services/api/migrations/00034_restaurant_translations.sql` | the `restaurant` translation subject |
+| `services/api/migrations/00046_branding.sql` | templates, branding versions, name grant, upload purposes, review and notice kinds |
+| `services/api/migrations/00047_dish_details.sql` | the new dish columns and the pairs table |
+| `services/api/migrations/00048_restaurant_translations.sql` | the `restaurant` translation subject |
 | `services/api/internal/branding/` | validation, colour rule, versions, handlers, picture links, own `store/` |
 | `services/api/internal/content/` | dish details; branding in the onboarding approval; preview read |
 | `packages/menu-render/src/` | `types.ts`, `view.ts` (rules), `colours.ts`, `strings.ts`, `Menu.tsx`, `ember/`, `blossom/`, `parts/` |
@@ -117,12 +120,12 @@ All other measures come from the archives' CSS. Reference width: 390 px.
   - **D-195 Search and "Veg only" now:** in both designs from the start.
 - [ ] **Step 2:** Add to D-14 "Partly changed by D-193", to D-19 "Partly changed by D-195", to D-37 "Both are built in one task (D-190)". Change no other Confirmed text.
 - [ ] **Step 3:** Update the documents: doc 02 §1.3, §1.4 (customization options), the governed content row (no font), FR-3.1, FR-3.3, FR-3.5, FR-4.3, FR-10.8 (search, "Veg only", best sellers and top picks move out of "Later"; other filters stay later); doc 03 module list and API table; doc 04 §5.2; doc 05 the three tables; doc 06 the row of this task, the row Second menu design removed, `sd` removed from the diagram, L3 shortened, "in both designs" added to the cart and order screens of Ordering on the diner's phone, and two new rows: **Paid add-ons** (after Bills and payments and Ordering on the diner's phone; menu editor, cart, live orders, kitchen, bills, refunds) and **Diner ratings** (after Bills and payments and Ordering on the diner's phone; a rating per dish from the diner's phone after the bill is paid, one per dish and bill, shown with its number of ratings). Doc 08 line on search and featured sections; doc 12 wherever it names Second menu design. Grants, events and picture text (docs 03, 05, 09) change in the commit that builds each part.
-- [ ] **Step 4:** `docs/STATUS.md`: this task 4 days, 30 Dec to 2 Jan; Publishing after it, 3 to 5 Jan; the Session 1 tasks behind it move by the same days, and "Try everything" by what the spare day does not cover; Second menu design leaves 21 January, Paid add-ons (3.5 days, estimate) and Diner ratings (1 day, estimate) enter after 20 January; the spare days before 22 February are recounted. Ordering on the diner's phone now covers both designs: say so in its size. In doc 06 §1.1 Paid add-ons takes 00109 to 00114 and Diner ratings 00115 to 00116 at their merge position, and every unbuilt row from 00110 on moves up by 7.
+- [ ] **Step 4:** `docs/STATUS.md`: Tables and ordering merged; this task 5.5 days (estimate), 30 Dec to 4 Jan; Publishing after it, 4 to 6 Jan; the Session 1 tasks behind it move by the same days, and "Try everything" by what the spare day does not cover; Second menu design leaves 21 January, Paid add-ons (3.5 days, estimate) and Diner ratings (1 day, estimate) enter after 20 January; the spare days before 22 February are recounted. Ordering on the diner's phone now covers both designs: say so in its size. In doc 06 §1.1 this task takes 00046 to 00048 and Publishing 00049 to 00054; Paid add-ons takes 00109 to 00114 and Diner ratings 00115 to 00116 at their merge position, and every unbuilt row from 00110 on moves up by 7.
 - [ ] **Step 5:** `pnpm format:check`, expected: pass. Commit `docs: decisions on menu designs, dish details, ratings and add-ons`, push.
 
 ### Task 2: Branding versions, colours and the API
 
-**Model:** Sonnet 5.6, high. **Files:** create `services/api/migrations/00032_branding.sql`, `services/api/internal/branding/{branding,colour,handlers,picture}.go`, `queries.sql`, `store/`; modify `internal/media/{uploads,validate_job,decode,renditions}.go`, `internal/teamchange/gate.go`, `internal/authz/routes.go`, `internal/audit/events.go`, `cmd/menuly/main.go`, `openapi.yaml`, `sqlc.yaml`; tests beside each.
+**Model:** Sonnet 5.6, high. **Files:** create `services/api/migrations/00046_branding.sql`, `services/api/internal/branding/{branding,colour,handlers,picture}.go`, `queries.sql`, `store/`; modify `internal/media/{uploads,validate_job,decode,renditions}.go`, `internal/teamchange/gate.go`, `internal/authz/routes.go`, `internal/audit/events.go`, `cmd/menuly/main.go`, `openapi.yaml`, `sqlc.yaml`; tests beside each.
 
 **Interfaces — produces:**
 
@@ -174,7 +177,7 @@ Table `branding_revisions`: `id`, `restaurant_id`, `revision_no`, `template_key`
 
 ### Task 3: Dish details
 
-**Model:** Sonnet 5.6, high. **Files:** create `services/api/migrations/00033_dish_details.sql`; modify `internal/content/{content,contentjson,drafts}.go`, `queries.sql`, `internal/catalog/{items,handlers}.go`, `internal/audit/events.go`, `docs/09-pilot-observability-plan.md`, `openapi.yaml`; create `packages/menu-editor/src/DetailsFields.tsx`; modify `ItemForm.tsx`, `packages/approvals/src/{RevisionDiff,MenuApproval}.tsx`, `packages/i18n/src/{en,kn,hi,ta}/item.ts`.
+**Model:** Sonnet 5.6, high. **Files:** create `services/api/migrations/00047_dish_details.sql`; modify `internal/content/{content,contentjson,drafts}.go`, `queries.sql`, `internal/catalog/{items,handlers}.go`, `internal/audit/events.go`, `docs/09-pilot-observability-plan.md`, `openapi.yaml`; create `packages/menu-editor/src/DetailsFields.tsx`; modify `ItemForm.tsx`, `packages/approvals/src/{RevisionDiff,MenuApproval}.tsx`, `packages/i18n/src/{en,kn,hi,ta}/item.ts`.
 
 **Interfaces — produces** in `content.ItemContent` and, in snake case, the API's `ItemContent`:
 
@@ -204,7 +207,7 @@ The API gives and takes `null` for an absent value. Spice words: 1 Mild, 2 Mediu
 
 ### Task 4: Translation, onboarding approval and preview data
 
-**Model:** Sonnet 5.6, high. **Files:** create `services/api/migrations/00034_restaurant_translations.sql`; modify `internal/translation/{text,translations,decisions,languages,menu,publishable}.go`, `queries.sql`, `internal/content/{onboarding,onboarding_handlers}.go`, `internal/branding/branding.go`, `internal/audit/events.go`, `openapi.yaml`, `apps/admin-dashboard/src/translations/Sheet.tsx`, `packages/approvals/src/MenuApproval.tsx`, `apps/restaurant-dashboard/src/Notices.tsx`, texts.
+**Model:** Sonnet 5.6, high. **Files:** create `services/api/migrations/00048_restaurant_translations.sql`; modify `internal/translation/{text,translations,decisions,languages,menu,publishable}.go`, `queries.sql`, `internal/content/{onboarding,onboarding_handlers}.go`, `internal/branding/branding.go`, `internal/audit/events.go`, `openapi.yaml`, `apps/admin-dashboard/src/translations/Sheet.tsx`, `packages/approvals/src/MenuApproval.tsx`, `apps/restaurant-dashboard/src/Notices.tsx`, texts.
 
 **Interfaces — consumes** `branding.Shown`, `ApproveWaiting`, `SendBack`. **Produces** `translation.SubjectRestaurant = "restaurant"`; `MenuForApproval.Branding *branding.Revision` with `BrandingTarget *uuid.UUID` and `BrandingTranslations []MenuTranslation`; `func MenuPreview(ctx, tx, rid) (Preview, error)` and the handler of `GET …/branding/preview` in `content`, which imports `branding` and never the other way round; the body `MenuPreview` holds (branding, languages, categories, dishes, details, prices, offers, photo ids, translations, address locality and city, tax display, custom price labels, and the approved words for diet, allergens and standard price labels).
 
@@ -300,18 +303,41 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 - [ ] **Step 4: Journey:** as the Owner set logo, two colours, slogan and Blossom, see them in the preview, reload, still there; switch to Kannada; as the team during onboarding prepare branding, send, approve as the Owner. axe at 360 px and desktop.
 - [ ] **Step 5:** `pnpm check`, the journey, expected: pass. Commit `feat(branding): Branding page and preview`, push.
 
-### Task 9: Menuly's own brand in the dashboards
+### Task 9: Menuly's brand and the new frame of both dashboards
 
-**Model:** Sonnet 5.6, medium. **Blocked until the founder sends the logo and colours.** The other tasks do not wait for it. **Files:** create `packages/dashboard-shell/src/tokens.css`, `DESIGN.md`; modify `auth.css`, `shell.css`, `menu.css`, `import.css`, the static error pages, both `index.html`.
+**Model:** Sonnet 5.6, high. **Files:** create `packages/dashboard-shell/src/{tokens.css,Logo.tsx,Icon.tsx,tokens.test.ts}`; modify `ShellLayout.tsx`, `routes.ts`, `shell.css`, `packages/auth-ui/src/auth.css` and the login frame, `menu.css`, `ordering.css`, `import.css`, the static error pages, the `index.html` of all three apps, `packages/menu-render` ("Powered by Menuly"), the route tables of both dashboards.
 
-- [ ] **Step 1:** Remind the founder of Impeccable (doc 13 §2.5): its host must be allowed first; without it the review uses axe and the screenshots.
-- [ ] **Step 2: Failing test** (`tokens.test.ts`): each text and background pair of the tokens is at least 4.5:1; no `--auth-` name and no colour value is left in the other style files.
-- [ ] **Step 3:** One set of tokens `--ui-*` (ink, muted, line, surface, page, accent, accent-ink, danger, radius, space, type sizes) replaces the placeholders; logo in the header, on the login screens and as favicon; wordmark in "Powered by Menuly". No screen changes its layout.
-- [ ] **Step 4:** Screenshots of login, menu, dish form and Branding at 360 px and desktop in four languages, looked at for overflow. `pnpm check` and the languages-layout journey; expected: pass. Commit `feat(dashboards): Menuly brand`, push.
+**Interfaces — produces:** `ShellRoute` gets `navGroup?: "main" | "more"` and `icon?: IconName`; `<Logo variant="primary" | "reversed" | "icon" />`, decorative or with the name "Menuly"; CSS names `--ui-*`.
+
+| Token | Value |
+|---|---|
+| `ink`, `sidebar`, `button-dark` | Forest `#0B2E1F` |
+| `live`, `nav-selected` | Leaf `#12B76A`, text Forest |
+| `action` | Saffron `#FF7A1A`, text Forest |
+| `highlight` | Butter `#FFC24B`, text Forest |
+| `page`, `surface` | `#0A1F14`, `#FFFFFF`; Paper `#FFF8EC` on the login screens |
+| Radius | card 20 px, field 12 px, button full |
+| Fonts | headings Bricolage Grotesque 700 and 800; text Plus Jakarta Sans 400 to 800; the three Noto Sans fonts for Indian scripts; all self-hosted from `@fontsource` (OFL-1.1) |
+
+- [ ] **Step 1: Failing tests.** `tokens.test.ts`: every text and background pair in the table and the muted and danger texts is at least 4.5:1; no `--auth-` name and no colour value outside `tokens.css`. Shell: the navigation keeps every entry the user may see today; below 900 px it opens from a Menu button, closes on Escape and after a choice, and returns the focus; the selected entry has `aria-current`; a user with several restaurants can switch in the sidebar, with one there is no switcher.
+- [ ] **Step 2:** `pnpm --filter @menuly/dashboard-shell test`, expected: fail.
+- [ ] **Step 3:** Build it. Sidebar: logo, restaurant, main entries (Home, Live orders, Menu, Tables), then the others under "More"; account, language and log out at its foot. The logo's wordmark is drawn as outlines, because the brand files hold live text that needs the font. Favicon from `docs/brand/`.
+- [ ] **Step 4:** Give login, account, error and all other screens the tokens; no function changes. Look at login, home, menu, dish form, live orders and restaurants at 360 px and desktop in four languages for overflow.
+- [ ] **Step 5:** `pnpm check` and the languages-layout journey; expected: pass. Commit `feat(dashboards): Menuly brand and new frame`, push.
+
+### Task 10: Menu, Tables and Live orders in the brand's layout
+
+**Model:** Sonnet 5.6, high. **Files:** modify `packages/menu-editor/src/{MenuScreen,menu.css}` and the item row it uses, `packages/ordering/src/{Tables,OrderCard,LiveOrders}.tsx`, `ordering.css`, their tests, texts in four languages.
+
+- [ ] **Step 1: Failing tests.** Menu: a row of categories with "All" filters the dishes; each dish is a card with photo or placeholder, category, diet mark, name, description, price and a switch for available or sold out that calls today's availability action and shows its word beside it; every action of today's row is still there; the order of dishes can still be changed. Tables: a grid of tables; choosing one shows its QR and today's actions below. Live orders: order cards in the new look with the same actions in the same order.
+- [ ] **Step 2:** `pnpm --filter @menuly/menu-editor --filter @menuly/ordering test`, expected: the new tests fail and the old ones pass.
+- [ ] **Step 3:** Build it. The phone beside the Menu page is the preview of Task 8, shown from 1200 px, loaded only then.
+- [ ] **Step 4:** Compare with the five pictures at 1352 px width. Tell Session 2 in the pull request text that `packages/ordering` changed its look.
+- [ ] **Step 5:** `pnpm check` and the journeys menu-entry, quick-update, photos, tables, live-orders; expected: pass. Commit `feat(dashboards): menu, tables and live orders in the brand's layout`, push.
 
 ### End of the build, then Review and close
 
-- [ ] `scripts/quiet.sh make check`; `make migrate` and `make rlscheck` on a fresh database; the journeys branding, menu-designs, onboarding-approval, one-save, translations, photos and languages-layout.
+- [ ] `scripts/quiet.sh make check`; `make migrate` and `make rlscheck` on a fresh database; the journeys branding, menu-designs, onboarding-approval, one-save, translations, photos, menu-entry, quick-update, tables, live-orders and languages-layout.
 - [ ] `spec-reviewer`, `security-reviewer` (uploads, tenant isolation, picture links) and `/code-review`; fix; `make check`; update documents and `docs/STATUS.md`; the pull request when the founder asks.
 - [ ] Founder's test: set logo and colours for the test restaurant on a phone, switch between both designs, look at the preview in Kannada.
 
