@@ -315,7 +315,7 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 | `live`, `nav-selected` | Leaf `#12B76A`, text Forest |
 | `action` | Saffron `#FF7A1A`, text Forest |
 | `highlight` | Butter `#FFC24B`, text Forest |
-| `page`, `surface` | `#0A1F14`, `#FFFFFF`; Paper `#FFF8EC` on the login screens |
+| `page`, `surface` | `#FBFAF6`, `#FFFFFF`; Paper `#FFF8EC` on the login screens |
 | Radius | card 20 px, field 12 px, button full |
 | Fonts | headings Bricolage Grotesque 700 and 800; text Plus Jakarta Sans 400 to 800; the three Noto Sans fonts for Indian scripts; all self-hosted from `@fontsource` (OFL-1.1) |
 
