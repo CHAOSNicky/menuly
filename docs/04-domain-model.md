@@ -163,7 +163,7 @@ The state names are those of the database **[C]**. A saved revision is never edi
 There is no `published` state: a revision is published when the current baseline references it.
 
 ### 5.2 Branding revision
-Same states and rules as 5.1, without the dietary confirmation.
+The states and rules of a photo version (§5.5): `waiting → approved | changes_requested`; each of these three `→ superseded`. A restaurant has at most one open and one approved version, and a saved one is never edited. It holds the name, slogan, description, logo, cover, template, the two colours, the effects switch and the Google rating. Approving a version makes its name the restaurant's display name. **[C]** D-116, D-143, D-144, D-192, D-194
 
 ### 5.3 Onboarding approval and changes on request
 - **Onboarding approval (D-143):** `draft → sent → approved | changes_requested → sent` for the whole menu. The approval by an Owner or Manager is the first publication, in one step; until Publishing is built it ends onboarding and makes the versions approved. No other approval is asked from the restaurant. A sent request of single versions or translations stays open and can still be decided.

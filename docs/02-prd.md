@@ -25,10 +25,10 @@ Restaurant customers in Bengaluru often cannot tell what a dish looks like or co
 7. Bring customers back with coupons for their spend and with offers on WhatsApp. **[C]** D-177 to D-179
 
 ### 1.3 Non-goals
-**[C]** no automatic AI image enhancement, no automatic background replacement, no in-app AI image generation (images made with an outside tool are allowed under D-99), no customization builder with priced extras (a cooking request is free of charge, D-125), no multi-branch management, no delivery by the restaurant from Menuly (ordering from home is for pickup, D-148), no payment handled by Menuly (the UPI button opens the diner's own app, D-130), no service charge (D-131), no direct connection to delivery apps (their orders are uploaded, D-154), no POS integration, no native customer app, no Windows app for billing (D-159), no loyalty points and no customer database beyond the coupons, saved spend and offers of D-177 to D-179, no marketing sent by itself except the earned coupon, no AR/3D, no voice/chat assistant, no complex enterprise analytics.
+**[C]** no automatic AI image enhancement, no automatic background replacement, no in-app AI image generation (images made with an outside tool are allowed under D-99), no customization builder: the only priced choice beside the price entries is a dish's paid add-ons (D-193), and a cooking request is free of charge (D-125), no multi-branch management, no delivery by the restaurant from Menuly (ordering from home is for pickup, D-148), no payment handled by Menuly (the UPI button opens the diner's own app, D-130), no service charge (D-131), no direct connection to delivery apps (their orders are uploaded, D-154), no POS integration, no native customer app, no Windows app for billing (D-159), no loyalty points and no customer database beyond the coupons, saved spend and offers of D-177 to D-179, no marketing sent by itself except the earned coupon, no AR/3D, no voice/chat assistant, no complex enterprise analytics.
 
 ### 1.4 Later candidates (not commitments)
-In-app AI image generation from the dish details; AI image enhancement with human approval; background replacement within integrity rules; multi-branch accounts; customization options; custom domains; SMS login codes (after DLT registration); a payment gateway on the restaurant's own account (D-155); a direct connection to delivery apps (D-156); Wangoz (D-157); advanced analytics; AI menu assistant; more templates and branding controls; more content-operations automation; a CDN, a managed database or staging if the pilot needs them (doc 10 §8).
+In-app AI image generation from the dish details; AI image enhancement with human approval; background replacement within integrity rules; multi-branch accounts; customization options beyond paid add-ons; custom domains; SMS login codes (after DLT registration); a payment gateway on the restaurant's own account (D-155); a direct connection to delivery apps (D-156); Wangoz (D-157); advanced analytics; AI menu assistant; more templates and branding controls; more content-operations automation; a CDN, a managed database or staging if the pilot needs them (doc 10 §8).
 
 ## 2. Pilot success metrics
 Accepted pilot criteria, targets and review rules are in [`08-pilot-success-criteria.md`](08-pilot-success-criteria.md) **[C]** (D-65). Measurement is specified in [`09-pilot-observability-plan.md`](09-pilot-observability-plan.md).
@@ -54,7 +54,7 @@ Accepted pilot criteria, targets and review rules are in [`08-pilot-success-crit
 | Class | Fields | Who changes | Goes public | Status |
 |---|---|---|---|---|
 | **Fast-update fields** | Price entries (incl. "price on request"), availability | Owner, Manager and Staff (D-41, D-115); the team when the restaurant asks, with proof (D-144) | Immediately through the fast-update workflow, applied only to items already in the published baseline (target ≤ 60 s) | **[C]** D-44, D-63 |
-| **Governed content** | Item name, description, ingredients, dietary/allergen information, portion information, photographs, translations, branding (logo, cover, colours, font, template) | Owner, Manager or the team | By the menu rules of §4.3. Dietary and allergen details also need an Owner's or Manager's confirmation | **[C]** D-116, D-117, D-143, D-144 |
+| **Governed content** | Item name, description, ingredients, dietary/allergen information, portion information, photographs, translations, branding (name, slogan, description, logo, cover, colours, effects, template, Google rating) | Owner, Manager or the team | By the menu rules of §4.3. Dietary and allergen details also need an Owner's or Manager's confirmation | **[C]** D-116, D-117, D-143, D-144 |
 | **Other fields** | See §4.2 | — | — | **[C]** D-44 |
 
 ### 4.2 Classification of the remaining fields **[C]** D-44
@@ -130,11 +130,11 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 ### E3 — Profile, branding and templates — Thin release: **Partial** (two templates)
 
-- FR-3.1 Branding (logo, cover, colours, font from a catalog, template) is **governed**: changes go live by the menu rules (§4.3). **[C]** D-116, D-143, D-144
+- FR-3.1 Branding (name, slogan, description, logo, cover, main and accent colour, moving effects, template, Google rating) is **governed**: changes go live by the menu rules (§4.3). Background, text colours and fonts belong to the template. **[C]** D-116, D-143, D-144, D-192, D-194
 - FR-3.2 Profile fields: restaurant description and display name are governed (§4.3); contacts, address and social links go live with the Save. **[C]** D-44, D-116
-- FR-3.3 Templates: 3–5 in Phase 1, designs supplied by the founder's team; **two** built before the pilot (thin release), the rest after. **[C]** D-37. Each template is code with a validated configuration schema.
+- FR-3.3 Templates: 3–5 in Phase 1, designs supplied by the founder's team; **two** built before the pilot (thin release), the rest after. **[C]** D-37, D-190. Each template is code.
 - FR-3.4 Colour safety: contrast computed; text colour adjusted or combination rejected below WCAG 2.1 AA. **[R]**
-- FR-3.5 Each template's Latin font is paired with tested Kannada, Devanagari and Tamil fonts **[C]** D-37; both thin-release templates support all four scripts (D-53).
+- FR-3.5 A template's fonts are part of the template (D-194). Each Latin font is paired with tested Kannada, Devanagari and Tamil fonts **[C]** D-37; both thin-release templates support all four scripts (D-53).
 - FR-3.6 Logo/cover uploads: JPEG, PNG, WebP; no SVG, no HEIC (D-181). **[R]**
 - FR-3.7 Branding or template changes never change the QR. **[C]**
 
@@ -142,7 +142,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 
 - FR-4.1 One menu per restaurant; categories cover sections such as breakfast or beverages. **[C]** D-15
 - FR-4.2 Category CRUD with sort order and visibility.
-- FR-4.3 Item fields: name (required), category (required), price entries (required unless "price on request"), description, ingredients, dietary classification, allergen state, portion information, primary photo, availability, display status. **[C]** Language variants (Kannada, Hindi, Tamil) per E8, in the thin release (D-53).
+- FR-4.3 Item fields: name (required), category (required), price entries (required unless "price on request"), description, ingredients, dietary classification, allergen state, portion information, primary photo, availability, display status. Optional: cooking time, spice level, how many it serves, calories, a mark "Bestseller" or "Top pick", and up to three "Pairs well with" dishes (D-191). **[C]** Language variants (Kannada, Hindi, Tamil) per E8, in the thin release (D-53).
 - FR-4.4 **Price entries** **[C]** D-14, D-43: each item has 1–6 entries, each with a label and an amount in paise, or `price_on_request`. Labels come from the standard list (Half, Full, Regular, Large, Plate, Single, Double) or are restaurant-defined free text, and are shown as chosen. Every entry needs a valid price: an amount above ₹0. A single entry may be unlabelled (a plain price); with 2–6 entries every entry has a label. A customer picks one entry when ordering from a table (D-121) or from home (D-148); where neither is offered, entries are display-only. An amount is at most ₹10,00,000 (a typing guard), and a custom label cannot repeat another label on the same item, standard or custom.
 - FR-4.5 Restaurant tax display setting: `inclusive`, `exclusive`, `not_specified`, shown as a note on the public menu. **[C]** D-14
 - FR-4.6 Dietary classification: veg, non-veg or egg, shown with shape + colour + text. "Jain-friendly" and "Vegan" are extra attributes set only when an Owner or Manager confirms them. **[C]** D-16, D-117
@@ -265,7 +265,7 @@ D-44 (field ownership) is confirmed: the platform defines the fields and validat
 - FR-10.5 Opened through the restaurant's one QR or its address, the menu is for browsing, without a cart, add buttons or quantities, unless the restaurant has takeaway from home on (E20). It never orders for a table. Opened through a table's QR, it offers ordering at that table (E15). **[C]** D-121, D-148
 - FR-10.6 No stock food images; AI-generated images only under D-99, shown without an AI label. **[C]** D-66, D-99. Items without an approved photo shown with a neutral graphic placeholder. **[C]** D-52
 - FR-10.7 Footer: privacy notice, allergen disclaimer **[C]** (Menuly's own plain wording in the pilot, in the four languages (D-139), no compliance claim; counsel review before scaling, D-96); small "Powered by Menuly" mark linking to `menuly.co.in` **[C]** D-38.
-- FR-10.8 Manual language selector (English, Kannada, Hindi, Tamil) and an offers section (FR-4.15) in the thin release **[C]** D-53, D-20. **Later in Phase 1:** search, filters, other featured sections, templates 3–5.
+- FR-10.8 Manual language selector (English, Kannada, Hindi, Tamil) and an offers section (FR-4.15), a search by dish name, a "Veg only" switch, and the dishes marked "Bestseller" or "Top pick" in the thin release **[C]** D-53, D-20, D-191, D-195. A dish shows stars only from real diners' ratings, and the restaurant's own rating is shown as "Google" **[C]** D-192. **Later in Phase 1:** other filters, other featured sections, templates 3–5.
 - FR-10.9 Indexable by default with a per-restaurant setting; paused or unpublished menus are never indexed. **[C]** D-34
 - FR-10.10 A paused restaurant's QR and subdomain show a neutral paused page (no menu, no other restaurant, no error). **[C]** D-04
 - FR-10.11 Rendering: single-page app reading the published snapshot, with a pre-rendered fallback page. **[C]** D-32

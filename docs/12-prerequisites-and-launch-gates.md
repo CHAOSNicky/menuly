@@ -36,7 +36,7 @@ Dates and progress: [`STATUS.md`](STATUS.md), "Founder still has to do".
 | X4 | Short advice on customers' phone numbers: whether one agreement without a tick box may cover the bill, coupons and offers; the agreement line; stopping and leaving; keeping a joined customer's number and spend for 12 months; customers under 18; the required name and number of takeaway from home; 30 days; backups (D-141, D-178) | Coupons and saved spend; Launch checks |
 | X5 | A UPI ID and two or three phones for the UPI test page | Bills and payments; Takeaway from home |
 | X6 | One 80 mm printer that supports Server Direct Print (D-128). For bills from the browser: a computer with an 80 mm printer installed, which can be the same printer if the seller confirms it, and any A4 printer (D-159) | Kitchen printing; Printed bills |
-| X7 | Screenshots of both menu designs (D-37) | Branding and menu designs; Second menu design |
+| X7 | Screenshots of both menu designs (D-37) | Branding and menu designs |
 | X8 | Plans, what each includes, their prices, and the number of offer messages a month of each (D-138, D-179) | Subscription plans; WhatsApp offers |
 | X9 | Native speakers for Kannada, Hindi and Tamil (D-139) | Wording fixes |
 | X10 | One real report file and one screenshot each from Swiggy, Zomato and Zaaroz, without customer details and never in the repository (D-154) | Delivery orders |

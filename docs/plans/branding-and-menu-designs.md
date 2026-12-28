@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Phase:** Plan finished; approved by the founder on 2026-12-28. Nothing is built.
+- **Phase:** Build. Task 1 is done.
 - **Decided by the founder on 2026-12-28:** both designs in this task; all the extra dish details; star ratings only from real diners; paid add-ons before the first restaurant opens, as a task of their own; two colours and an effects switch; search and "Veg only" now; the dashboards use Menuly's brand pack, for the logo and for the look of the dashboards.
 - **Waiting for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). No task here waits for the answer; Task 1 records it if it is there.
 - **Input for the build:** the logo files are in `docs/brand/`. The five dashboard pictures of the brand pack and the two design archives (HTML, pictures, video) are not in the repository, because it is public and they hold two real restaurants' names and food photos. A build session that does not have them asks the founder to attach them again: the archives before Task 5, the brand pack before Task 9.
-- **Next action:** Task 1, on Sonnet 5.6.
+- **Next action:** Task 2, on Sonnet 5.6 at effort `high`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -111,17 +111,17 @@ All other measures come from the archives' CSS. Reference width: 390 px.
 
 **Model:** Sonnet 5.6, medium. **Files:** `docs/07-decision-register.md`, `docs/02-prd.md`, `docs/03-system-architecture.md`, `docs/04-domain-model.md`, `docs/05-database-design.md`, `docs/06-implementation-plan.md`, `docs/08-pilot-success-criteria.md`, `docs/09-pilot-observability-plan.md`, `docs/12-prerequisites-and-launch-gates.md`, `docs/STATUS.md`
 
-- [ ] **Step 1:** Add to register §1.9, each "(founder, 2026-12-28)", Confirmed:
+- [x] **Step 1:** Add to register §1.9, each "(founder, 2026-12-28)", Confirmed:
   - **D-190 Both menu designs at once:** both are built in Branding and menu designs; the task Second menu design ends.
   - **D-191 More dish details:** cooking time, spice level, how many it serves, calories, a mark "Bestseller" or "Top pick", and up to three "Pairs well with" dishes, all optional and by the rules of the rest of the menu. The restaurant enters calories only when it knows them.
   - **D-192 Star ratings:** a dish shows only ratings real diners gave in Menuly; without one it shows none. Nobody types in a dish rating. The restaurant may enter its Google rating, shown as "Google".
   - **D-193 Paid add-ons before the first restaurant opens:** priced extras on a dish, a task of their own. It changes D-14 and the "no customization builder" of doc 02 §1.3.
   - **D-194 What a restaurant changes in a design:** main colour, accent colour, effects. Background, text colours and fonts belong to the design.
   - **D-195 Search and "Veg only" now:** in both designs from the start.
-- [ ] **Step 2:** Add to D-14 "Partly changed by D-193", to D-19 "Partly changed by D-195", to D-37 "Both are built in one task (D-190)". Change no other Confirmed text.
-- [ ] **Step 3:** Update the documents: doc 02 §1.3, §1.4 (customization options), the governed content row (no font), FR-3.1, FR-3.3, FR-3.5, FR-4.3, FR-10.8 (search, "Veg only", best sellers and top picks move out of "Later"; other filters stay later); doc 03 module list and API table; doc 04 §5.2; doc 05 the three tables; doc 06 the row of this task, the row Second menu design removed, `sd` removed from the diagram, L3 shortened, "in both designs" added to the cart and order screens of Ordering on the diner's phone, and two new rows: **Paid add-ons** (after Bills and payments and Ordering on the diner's phone; menu editor, cart, live orders, kitchen, bills, refunds) and **Diner ratings** (after Bills and payments and Ordering on the diner's phone; a rating per dish from the diner's phone after the bill is paid, one per dish and bill, shown with its number of ratings). Doc 08 line on search and featured sections; doc 12 wherever it names Second menu design. Grants, events and picture text (docs 03, 05, 09) change in the commit that builds each part.
-- [ ] **Step 4:** `docs/STATUS.md`: Tables and ordering merged; this task 5.5 days (estimate), 30 Dec to 4 Jan; Publishing after it, 4 to 6 Jan; the Session 1 tasks behind it move by the same days, and "Try everything" by what the spare day does not cover; Second menu design leaves 21 January, Paid add-ons (3.5 days, estimate) and Diner ratings (1 day, estimate) enter after 20 January; the spare days before 22 February are recounted. Ordering on the diner's phone now covers both designs: say so in its size. In doc 06 §1.1 this task takes 00046 to 00048 and Publishing 00049 to 00054; Paid add-ons takes 00109 to 00114 and Diner ratings 00115 to 00116 at their merge position, and every unbuilt row from 00110 on moves up by 7.
-- [ ] **Step 5:** `pnpm format:check`, expected: pass. Commit `docs: decisions on menu designs, dish details, ratings and add-ons`, push.
+- [x] **Step 2:** Add to D-14 "Partly changed by D-193", to D-19 "Partly changed by D-195", to D-37 "Both are built in one task (D-190)". Change no other Confirmed text.
+- [x] **Step 3:** Update the documents: doc 02 §1.3, §1.4 (customization options), the governed content row (no font), FR-3.1, FR-3.3, FR-3.5, FR-4.3, FR-10.8 (search, "Veg only", best sellers and top picks move out of "Later"; other filters stay later); doc 03 module list and API table; doc 04 §5.2; doc 05 the three tables; doc 06 the row of this task, the row Second menu design removed, `sd` removed from the diagram, L3 shortened, "in both designs" added to the cart and order screens of Ordering on the diner's phone, and two new rows: **Paid add-ons** (after Bills and payments and Ordering on the diner's phone; menu editor, cart, live orders, kitchen, bills, refunds) and **Diner ratings** (after Bills and payments and Ordering on the diner's phone; a rating per dish from the diner's phone after the bill is paid, one per dish and bill, shown with its number of ratings). Doc 08 line on search and featured sections; doc 12 wherever it names Second menu design. Grants, events and picture text (docs 03, 05, 09) change in the commit that builds each part.
+- [x] **Step 4:** `docs/STATUS.md`: Tables and ordering merged; this task 5.5 days (estimate), 30 Dec to 4 Jan; Publishing after it, 4 to 6 Jan; the Session 1 tasks behind it move by the same days, and "Try everything" by what the spare day does not cover; Second menu design leaves 21 January, Paid add-ons (3.5 days, estimate) and Diner ratings (1 day, estimate) enter after 20 January; the spare days before 22 February are recounted. Ordering on the diner's phone now covers both designs: say so in its size. In doc 06 §1.1 this task takes 00046 to 00048 and Publishing 00049 to 00054; Paid add-ons takes 00109 to 00114 and Diner ratings 00115 to 00116 at their merge position, and every unbuilt row from 00110 on moves up by 7.
+- [x] **Step 5:** `pnpm format:check`, expected: pass. Commit `docs: decisions on menu designs, dish details, ratings and add-ons`, push.
 
 ### Task 2: Branding versions, colours and the API
 
@@ -343,4 +343,8 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 
 ## Evidence
 
-Nothing yet.
+- **Task 1:** the documents record D-190 to D-195; `pnpm format:check` and `make secrets-scan` passed.
+
+### Calls made while building
+
+- The schedule puts Paid add-ons in Session 2 after the working version and Diner ratings in Session 1: the working version moves to about 23 January and six spare days remain.

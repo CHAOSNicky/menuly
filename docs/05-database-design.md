@@ -320,36 +320,46 @@ CREATE TABLE restaurant_profiles (               -- classification of these fiel
 -- ≤ 500 characters. RLS: tenant_isolation, internal_read (§2), migrator_all and readonly_read. app_tenant has
 -- SELECT, INSERT and UPDATE.
 
-CREATE TABLE menu_templates (                    -- platform data, no RLS; 3–5 in Phase 1, two seeded before the pilot (D-37)
+CREATE TABLE menu_templates (                    -- platform data, no RLS; `ember` and `blossom` seeded (D-37, D-190)
   id            uuid PRIMARY KEY,
   key           text NOT NULL UNIQUE,
   name          text NOT NULL,
-  config_schema jsonb NOT NULL,
   status        text NOT NULL DEFAULT 'active' CHECK (status IN ('active','retired')),
   sort_order    int NOT NULL DEFAULT 0
 );
 
--- Branding is governed content: it goes live by the menu rules (D-116, D-143, D-144)
+-- Branding is governed content: it goes live by the menu rules (D-116, D-143, D-144). The states and the
+-- frozen content follow photo_versions. restaurants.display_name equals the approved version's display_name.
 CREATE TABLE branding_revisions (
   id              uuid PRIMARY KEY,
   restaurant_id   uuid NOT NULL REFERENCES restaurants(id),
   revision_no     int NOT NULL,
-  template_id     uuid NOT NULL REFERENCES menu_templates(id),
-  template_config jsonb NOT NULL DEFAULT '{}'::jsonb,
-  primary_color   text CHECK (primary_color ~ '^#[0-9a-f]{6}$'),
-  accent_color    text CHECK (accent_color ~ '^#[0-9a-f]{6}$'),
-  font_key        text NOT NULL DEFAULT 'default',
+  template_key    text NOT NULL REFERENCES menu_templates(key),
+  display_name    text NOT NULL CHECK (char_length(display_name) BETWEEN 1 AND 120),
+  slogan_en       text CHECK (char_length(slogan_en) <= 60),
+  description_en  text CHECK (char_length(description_en) <= 600),
+  main_colour     text CHECK (main_colour ~ '^#[0-9a-f]{6}$'),
+  accent_colour   text CHECK (accent_colour ~ '^#[0-9a-f]{6}$'),
+  effects         boolean NOT NULL DEFAULT true,
   logo_asset_id   uuid,
   cover_asset_id  uuid,
-  description_en  text CHECK (char_length(description_en) <= 600),
+  google_rating   numeric(2,1) CHECK (google_rating BETWEEN 1.0 AND 5.0),
+  google_reviews  int CHECK (google_reviews >= 1),  -- set exactly when google_rating is
   content_sha256  bytea NOT NULL,                -- hash of canonical content; approvals reference it
-  state           text NOT NULL DEFAULT 'draft' CHECK (state IN
-                  ('draft','internal_review','awaiting_approval','changes_requested','approved','superseded','discarded')),
+  state           text NOT NULL CHECK (state IN ('waiting','changes_requested','approved','superseded')),
+  review_comment  text,
+  confirmed_by    uuid REFERENCES users(id),
+  confirmed_at    timestamptz,
+  confirmed_via   text CHECK (confirmed_via IN ('in_app','onboarding_approval','change_request')),
   created_by      uuid NOT NULL REFERENCES users(id),
   created_at      timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id),
   UNIQUE (restaurant_id, revision_no)
 );
+
+-- Dish details of D-191: nullable columns on menu_item_revisions (cook_minutes, spice_level, serves_min,
+-- serves_max, calories_kcal, highlight 'bestseller' | 'top_pick'), frozen with the revision, and
+-- menu_item_revision_pairs (restaurant_id, revision_id, position 1 to 3, item_id).
 ```
 
 ### 3.3 Catalog
