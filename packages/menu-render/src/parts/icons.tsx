@@ -20,7 +20,7 @@ export const Play = icon("M8 5v14l11-7Z");
 // Menuly's mark: the M in the text's colour, the corners and dot in the brand's.
 export function MenulyMark() {
   return (
-    <svg className="mr-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+    <svg className="mr-menuly-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
       <path
         d="M6 20V10a4 4 0 0 1 4-4h10M44 6h10a4 4 0 0 1 4 4v10M58 44v10a4 4 0 0 1-4 4H44M20 58H10a4 4 0 0 1-4-4V44"
         stroke="#12b76a"

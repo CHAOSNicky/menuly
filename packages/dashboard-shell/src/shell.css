@@ -15,6 +15,25 @@
   font-family: inherit;
 }
 
+/* Every field and group on any screen. :where() adds no weight, so a screen's own rule
+   wins. */
+:where(.shell-page)
+  :where(input:not([type="checkbox"], [type="radio"], [type="color"]), select, textarea) {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--ui-field-line);
+  border-radius: var(--ui-radius-field);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+}
+
+:where(.shell-page) :where(fieldset) {
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-field);
+}
+
 .shell-page h1,
 .shell-page h2 {
   font-family: var(--ui-font-head);

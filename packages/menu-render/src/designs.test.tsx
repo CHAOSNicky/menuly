@@ -64,7 +64,7 @@ describe.each(["ember", "blossom"] as const)("the %s design", (template) => {
   it("signs the menu with Menuly's mark beside the words", async () => {
     await mount(template);
     const line = screen.getByText("Powered by Menuly");
-    expect(line.querySelector("svg.mr-mark")?.getAttribute("aria-hidden")).toBe("true");
+    expect(line.querySelector("svg.mr-menuly-mark")?.getAttribute("aria-hidden")).toBe("true");
   });
 
   it.each([
