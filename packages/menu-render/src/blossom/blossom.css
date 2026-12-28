@@ -1,6 +1,5 @@
 /* The second design; fonts.ts loads its fonts. */
 .mr-blossom {
-  --mr-indic: "Noto Sans Kannada", "Noto Sans Devanagari", "Noto Sans Tamil";
   --mr-head: marcellus, var(--mr-indic), serif;
   --mr-script: "Great Vibes", var(--mr-indic), cursive;
   --mr-leaf-soft: #e4ecdd;

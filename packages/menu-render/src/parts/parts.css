@@ -1,8 +1,24 @@
 /* Shared by both designs; their own looks are in their own files. */
+/* The one script on the page: a list of all three would fetch another script's file for
+   a sign they share, such as the rupee or the danda. */
 .mr-menu {
+  --mr-indic: system-ui;
+
   background: var(--mr-bg);
   color: var(--mr-text);
   overflow-wrap: anywhere;
+}
+
+.mr-menu:lang(kn) {
+  --mr-indic: "Noto Sans Kannada";
+}
+
+.mr-menu:lang(hi) {
+  --mr-indic: "Noto Sans Devanagari";
+}
+
+.mr-menu:lang(ta) {
+  --mr-indic: "Noto Sans Tamil";
 }
 
 .mr-menu *,

@@ -2,11 +2,11 @@
 
 ## Now
 
-- **Phase:** Build. Tasks 1 to 6 are done.
+- **Phase:** Build. Tasks 1 to 7 are done.
 - **Decided by the founder on 2026-12-28:** both designs in this task; all the extra dish details; star ratings only from real diners; paid add-ons before the first restaurant opens, as a task of their own; two colours and an effects switch; search and "Veg only" now; the dashboards use Menuly's brand pack, for the logo and for the look of the dashboards.
 - **Waiting for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). No task here waits for the answer; Task 1 records it if it is there.
 - **Input for the build:** the logo files are in `docs/brand/`. The five dashboard pictures of the brand pack and the two design archives (HTML, pictures, video) are not in the repository, because it is public and they hold two real restaurants' names and food photos. A build session that does not have them asks the founder to attach them again: the archives before Task 5, the brand pack before Task 9.
-- **Next action:** Task 7, on Sonnet 5.6 at effort `high`.
+- **Next action:** Task 8, on Sonnet 5.6 at effort `high`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -349,6 +349,7 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 - **Task 4:** the restaurant's name, description and slogan in the translations, branding in the onboarding approval (with a comment and the picture tick), the preview data with its pictures, and both screens. `make go-test`, `make go-lint`, `make sqlc-check`, `pnpm check` and `make secrets-scan` passed; `make migrate` and `make rlscheck` passed on PostgreSQL 17 and 16. A menu without branding keeps the hash it had before (a test with the recorded literal). The screens were not looked at in a browser yet.
 - **Task 5:** the `menu-render` package: the menu's rules, both designs' colours, its words in four languages and the shared parts. Its 56 tests and `pnpm check` passed. The designs themselves only show the restaurant's name so far.
 - **Task 6:** the Ember design with the dish page, a development page that draws the sample menu, and browser checks. In Chromium at 390 and 360 px in English, Kannada, Hindi and Tamil: no serious or critical axe finding, no sideways scroll, controls at least 44 px, a 100-character name covers nothing, and twelve locked pictures. `pnpm check` passed. Compared by eye with the archive's menu and dish pictures. Not run in Firefox or WebKit, and not yet with the whole journey setup.
+- **Task 7:** the Blossom design, with the same browser checks for both designs (32 passed in Chromium), a check that the lit and unlit spice marks differ, and pictures compared by eye with the archive's. Weight in a production build of the development page, gzipped: the menu's code with one design about 12 KB and its styles about 6 KB (React, which the app loads anyway, apart); fonts for English 83 KB (both designs), so about 101 KB of the 300 KB. Fonts for Kannada 109 to 135 KB, Hindi 132 to 178 KB, Tamil 96 to 110 KB, in all.
 
 ### Calls made while building
 
@@ -362,6 +363,7 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 - "Back" on a dish page is the button on the page; the phone's back button comes with the public menu, which owns the address.
 - A category card says "Dishes: 4" where the design has a line about the cuisine, which Menuly has no field for.
 - A design's fonts are imported by a small module of the design, not by its CSS, so the unused-package check sees them.
+- Only the subsets the menu needs are imported, and each language names one Indian font, so a page fetches no other script's file. Ember has no 800 weight. In Blossom the rupee sign comes from the phone's own font.
 - A picture of the menu takes its WebP widths apart from its JPEG ones.
 - A restaurant has a translation subject only once it has a version of the branding.
 - A new version of the branding is told to the approval and translation rules through a hook on the save, so the branding package needs nothing from the content package.

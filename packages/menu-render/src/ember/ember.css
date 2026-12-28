@@ -1,8 +1,7 @@
 /* The first design; fonts.ts loads its fonts. */
 
 .mr-ember {
-  --mr-indic: "Noto Sans Kannada", "Noto Sans Devanagari", "Noto Sans Tamil";
-  --mr-head: oswald, var(--mr-indic), sans-serif;
+  --mr-head: oswald, manrope, var(--mr-indic), sans-serif;
   --mr-script: caveat, var(--mr-indic), cursive;
 
   position: relative;
