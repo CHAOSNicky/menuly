@@ -1,0 +1,784 @@
+/* The first design; fonts.ts loads its fonts. */
+
+.mr-ember {
+  --mr-indic: "Noto Sans Kannada", "Noto Sans Devanagari", "Noto Sans Tamil";
+  --mr-head: oswald, var(--mr-indic), sans-serif;
+  --mr-script: caveat, var(--mr-indic), cursive;
+
+  position: relative;
+  max-width: 30rem;
+  margin-inline: auto;
+  padding-bottom: 2rem;
+  overflow: hidden;
+  font-family: manrope, var(--mr-indic), system-ui, sans-serif;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.45;
+  background:
+    radial-gradient(340px 220px at 85% -40px, rgb(255 150 50 / 32%), transparent 65%),
+    radial-gradient(300px 200px at -60px 320px, rgb(230 59 18 / 16%), transparent 65%), var(--mr-bg);
+}
+
+.mr-ember h1,
+.mr-ember h2,
+.mr-ember h3,
+.mr-ember h4,
+.mr-ember p,
+.mr-ember ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mr-ember h1,
+.mr-ember h2,
+.mr-ember .mr-hero-name,
+.mr-ember .mr-amount,
+.mr-ember .mr-off {
+  font-family: var(--mr-head);
+}
+
+/* Capitals and spacing suit Latin letters only; they break Indian scripts. */
+.mr-ember h1:lang(en),
+.mr-ember h2:lang(en),
+.mr-ember .mr-hero-name :lang(en) {
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.mr-ember section {
+  margin-top: 1.25rem;
+}
+
+.mr-ember h2 {
+  padding-inline: 1.25rem;
+  font-size: 1.375rem;
+}
+
+/* Hanging lamps. */
+.mr-pendants {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 7.5rem;
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+.mr-pendants i {
+  position: absolute;
+  top: 0;
+  left: 6%;
+  width: 1px;
+  height: 2.75rem;
+  background: linear-gradient(transparent, var(--mr-accent));
+}
+
+.mr-pendants i + i {
+  left: auto;
+  right: 6%;
+}
+
+.mr-pendants i::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 34px;
+  height: 22px;
+  border-radius: 50% 50% 46% 46%;
+  background: radial-gradient(ellipse at 50% 85%, #ffd98a, #b97a26 70%);
+  box-shadow: 0 10px 34px 12px rgb(255 176 66 / 35%);
+  transform: translateX(-50%);
+}
+
+.mr-head {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1.25rem 1.25rem 0;
+}
+
+.mr-badge,
+.mr-logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  overflow: hidden;
+  border-radius: 1rem 1rem 1rem 0.25rem;
+}
+
+.mr-badge {
+  background: var(--mr-button);
+  color: var(--mr-on-button);
+  font-size: 1.625rem;
+}
+
+.mr-logo img {
+  object-fit: contain;
+}
+
+.mr-brand {
+  flex: 1;
+  min-width: 0;
+}
+
+.mr-brand h1 {
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+.mr-brand h1 span {
+  color: var(--mr-main-text);
+}
+
+.mr-brand p {
+  color: var(--mr-accent-text);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.mr-ember .mr-languages {
+  position: relative;
+  padding: 0.75rem 1.25rem 0;
+  font-family: system-ui, sans-serif;
+}
+
+.mr-ember .mr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.875rem 1.25rem 0;
+  color: var(--mr-muted);
+  font-size: 0.75rem;
+}
+
+.mr-meta li {
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--mr-line);
+  border-radius: 999px;
+  background: rgb(255 243 226 / 6%);
+}
+
+.mr-meta .mr-google {
+  color: var(--mr-accent-text);
+}
+
+/* The arch. */
+.mr-arch {
+  position: relative;
+  overflow: hidden;
+  border: 1.5px solid var(--mr-main);
+  border-radius: 11.875rem 11.875rem 1.625rem 1.625rem;
+  background: var(--mr-card);
+}
+
+.mr-ember .mr-cover {
+  height: 22rem;
+  margin: 1.25rem 1.25rem 0;
+}
+
+.mr-ember .mr-slides {
+  margin-top: 1.25rem;
+}
+
+.mr-ember .mr-slide {
+  padding-inline: 1.25rem;
+}
+
+.mr-ember .mr-slide-controls {
+  padding-inline: 0.75rem;
+}
+
+.mr-slide-controls .mr-arrows button,
+.mr-rail-head .mr-arrows button {
+  min-width: 44px;
+  border: 1px solid var(--mr-line);
+  border-radius: 50%;
+  background: rgb(255 243 226 / 8%);
+}
+
+.mr-hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 100%;
+  min-height: 22rem;
+}
+
+.mr-hero picture {
+  position: absolute;
+  inset: 0;
+}
+
+.mr-hero picture img {
+  height: 100%;
+}
+
+.mr-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgb(10 5 2 / 10%) 20%, rgb(10 5 2 / 92%) 62%);
+}
+
+.mr-tag {
+  position: absolute;
+  top: 1.125rem;
+  left: 50%;
+  padding: 0.375rem 0.75rem;
+  border-radius: 999px;
+  background: var(--mr-button);
+  color: var(--mr-on-button);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.mr-hero-copy {
+  position: relative;
+  padding: 8rem 1.125rem 1rem;
+}
+
+.mr-ember .mr-script {
+  color: #ffc46b;
+  font-family: var(--mr-script);
+  font-size: 1.625rem;
+  line-height: 1.2;
+}
+
+.mr-hero-name {
+  font-size: 1.875rem;
+  line-height: 1.15;
+}
+
+.mr-hero-name .mr-open {
+  text-align: start;
+}
+
+.mr-ember .mr-hero .mr-price-label,
+.mr-ember .mr-hero .mr-usual {
+  color: #e6d2ba;
+}
+
+.mr-ember .mr-hero .mr-amount {
+  font-size: 1.375rem;
+}
+
+.mr-open {
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.mr-description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--mr-muted);
+  font-size: 0.75rem;
+}
+
+.mr-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+.mr-ember .mr-amount {
+  font-size: 1.1875rem;
+}
+
+.mr-sold-out,
+.mr-on-request {
+  color: var(--mr-muted);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+/* Categories as picture cards. */
+.mr-category-row,
+.mr-ember .mr-rail,
+.mr-pairs {
+  display: flex;
+  overflow-x: auto;
+  gap: 0.75rem;
+  scrollbar-width: none;
+}
+
+.mr-category-row {
+  padding: 0.5rem 1.25rem;
+}
+
+.mr-ember .mr-category {
+  flex: 0 0 6.625rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mr-category .mr-thumb {
+  width: 100%;
+  height: 5.75rem;
+  margin-bottom: 0.35rem;
+  overflow: hidden;
+  border: 2px solid var(--mr-line);
+  border-radius: 3.75rem 3.75rem 1.125rem 1.125rem;
+}
+
+.mr-category[aria-pressed="true"] .mr-thumb {
+  border-color: var(--mr-main);
+  box-shadow: 0 0 18px var(--mr-main);
+}
+
+.mr-category[aria-pressed="true"] .mr-category-name {
+  color: var(--mr-main-text);
+}
+
+.mr-category-name {
+  font-weight: 800;
+}
+
+.mr-category-count {
+  color: var(--mr-muted);
+  font-size: 0.6875rem;
+}
+
+.mr-rail-head {
+  display: flex;
+  align-items: center;
+  padding-inline-end: 1.25rem;
+}
+
+.mr-rail-head h2 {
+  flex: 1;
+  min-width: 0;
+}
+
+.mr-rail-head .mr-arrows {
+  gap: 0.4rem;
+}
+
+.mr-ember .mr-rail {
+  padding: 0.625rem 1.25rem;
+  scroll-snap-type: x mandatory;
+}
+
+.mr-rail-card,
+.mr-card,
+.mr-pairs button {
+  position: relative;
+  border: 1px solid var(--mr-line);
+  background: linear-gradient(160deg, var(--mr-card-2), var(--mr-card));
+}
+
+.mr-rail-card {
+  flex: 0 0 13.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.625rem;
+  border-radius: 1.5rem;
+  scroll-snap-align: start;
+}
+
+.mr-rail-card .mr-thumb {
+  position: relative;
+  height: 8rem;
+  overflow: hidden;
+  border-radius: 4.375rem 4.375rem 1rem 1rem;
+}
+
+.mr-ribbon {
+  position: absolute;
+  top: 0.5rem;
+  left: 0;
+  max-width: 100%;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0 0.5rem 0.5rem 0;
+  background: #e8b34b;
+  color: #3a2200;
+  font-size: 0.5625rem;
+  font-weight: 800;
+}
+
+.mr-ribbon:lang(en),
+.mr-tag:lang(en) {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* The whole card opens the dish. */
+.mr-card .mr-open::after,
+.mr-rail-card .mr-open::after,
+.mr-ticket .mr-open::after,
+.mr-hero .mr-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.mr-card-foot > :not(.mr-price, .mr-sold-out, .mr-on-request, .mr-off) {
+  position: relative;
+  z-index: 1;
+}
+
+.mr-ember .mr-offers .mr-rail {
+  align-items: stretch;
+}
+
+.mr-ticket {
+  position: relative;
+  flex: 0 0 16.75rem;
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  align-content: start;
+  gap: 0.5rem 0.75rem;
+  padding: 1rem;
+  border-radius: 1.375rem;
+  background: var(--mr-button);
+  color: var(--mr-on-button);
+  scroll-snap-align: start;
+}
+
+.mr-ticket::before,
+.mr-ticket::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--mr-bg);
+  transform: translateY(-50%);
+}
+
+.mr-ticket::after {
+  left: auto;
+  right: -11px;
+}
+
+.mr-ticket .mr-thumb {
+  height: 4rem;
+  overflow: hidden;
+  border-radius: 2.25rem 2.25rem 0.875rem 0.875rem;
+}
+
+.mr-ticket h3 {
+  font-size: 0.9375rem;
+}
+
+.mr-ticket .mr-card-foot {
+  grid-column: 1 / -1;
+  border-top: 1.5px dashed currentcolor;
+}
+
+.mr-ticket .mr-price-label,
+.mr-ticket .mr-usual,
+.mr-ticket .mr-open {
+  color: inherit;
+}
+
+.mr-off {
+  font-size: 1.125rem;
+}
+
+.mr-ember .mr-search {
+  padding: 1.25rem 1.25rem 0;
+}
+
+.mr-ember .mr-dishes h3 {
+  padding: 0.75rem 1.25rem 0;
+  color: var(--mr-accent-text);
+  font-size: 0.875rem;
+}
+
+.mr-ember .mr-empty {
+  padding: 2rem 1.25rem;
+  color: var(--mr-muted);
+  text-align: center;
+}
+
+.mr-ember .mr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 0.625rem 1.25rem 0;
+}
+
+.mr-card {
+  display: flex;
+  gap: 0.875rem;
+  padding: 0.75rem;
+  border-radius: 1.375rem;
+}
+
+.mr-card > .mr-thumb {
+  position: relative;
+  flex: none;
+  width: 6.5rem;
+  height: 7.375rem;
+}
+
+.mr-card > .mr-thumb > picture,
+.mr-card > .mr-thumb > .mr-placeholder {
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--mr-line);
+  border-radius: 4.5rem 4.5rem 1rem 1rem;
+}
+
+.mr-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.mr-card h4 {
+  font-size: 0.96875rem;
+  line-height: 1.3;
+}
+
+.mr-ember .mr-facts {
+  font-size: 0.71875rem;
+}
+
+.mr-ember .mr-foot {
+  padding: 1.5rem 1.25rem 0;
+  color: var(--mr-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.mr-ember .mr-powered {
+  margin-top: 0.75rem;
+  font-weight: 800;
+}
+
+/* The page of one dish. */
+.mr-detail-arch {
+  height: 21.25rem;
+  margin: 1.25rem 1.25rem 0;
+}
+
+.mr-detail-arch picture {
+  height: 100%;
+}
+
+.mr-ember .mr-back {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  min-width: 44px;
+  border: 1px solid var(--mr-line);
+  border-radius: 50%;
+  background: rgb(15 9 5 / 70%);
+  color: #fff;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+.mr-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1.25rem;
+}
+
+.mr-detail-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.mr-detail-title h1 {
+  min-width: 0;
+  font-size: 1.875rem;
+  line-height: 1.15;
+}
+
+.mr-ember .mr-kind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  color: var(--mr-accent-text);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.mr-detail .mr-facts li {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--mr-line);
+  border-radius: 0.875rem;
+  color: var(--mr-text);
+}
+
+.mr-ember .mr-spice-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--mr-line);
+  border-radius: 1.125rem;
+  color: var(--mr-main-text);
+  font-weight: 800;
+}
+
+.mr-ember .mr-detail-prices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+
+.mr-group-title {
+  font-family: var(--mr-head);
+  font-size: 1.1875rem;
+}
+
+.mr-ember .mr-pairs li {
+  flex: none;
+}
+
+.mr-pairs button {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 8.25rem;
+  height: 100%;
+  padding: 0.5rem;
+  border-radius: 1.25rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mr-pairs .mr-thumb {
+  width: 100%;
+  height: 5rem;
+  overflow: hidden;
+  border-radius: 3.5rem 3.5rem 0.75rem 0.75rem;
+}
+
+/* Glow and rising embers, only with effects on (parts.css stops them for reduced motion). */
+.mr-ember[data-effects] .mr-hero {
+  animation: mr-glow 3.2s ease-in-out infinite;
+}
+
+@keyframes mr-glow {
+  0%,
+  100% {
+    box-shadow: inset 0 0 18px rgb(230 59 18 / 30%);
+  }
+
+  50% {
+    box-shadow: inset 0 0 36px rgb(255 106 26 / 55%);
+  }
+}
+
+.mr-embers {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mr-embers i {
+  position: absolute;
+  bottom: -6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffb347;
+  box-shadow: 0 0 10px 3px rgb(255 140 40 / 80%);
+  opacity: 0;
+}
+
+.mr-ember[data-effects] .mr-embers i {
+  animation: mr-rise 4s linear infinite;
+}
+
+.mr-embers i:nth-child(1) {
+  left: 8%;
+  animation-delay: 0s;
+}
+.mr-embers i:nth-child(2) {
+  left: 17%;
+  animation-delay: 1.9s;
+}
+.mr-embers i:nth-child(3) {
+  left: 24%;
+  animation-delay: 0.7s;
+}
+.mr-embers i:nth-child(4) {
+  left: 33%;
+  animation-delay: 2.8s;
+}
+.mr-embers i:nth-child(5) {
+  left: 41%;
+  animation-delay: 1.2s;
+}
+.mr-embers i:nth-child(6) {
+  left: 49%;
+  animation-delay: 3.4s;
+}
+.mr-embers i:nth-child(7) {
+  left: 57%;
+  animation-delay: 0.3s;
+}
+.mr-embers i:nth-child(8) {
+  left: 66%;
+  animation-delay: 2.2s;
+}
+.mr-embers i:nth-child(9) {
+  left: 72%;
+  animation-delay: 1.5s;
+}
+.mr-embers i:nth-child(10) {
+  left: 80%;
+  animation-delay: 3.1s;
+}
+.mr-embers i:nth-child(11) {
+  left: 87%;
+  animation-delay: 0.9s;
+}
+.mr-embers i:nth-child(12) {
+  left: 93%;
+  animation-delay: 2.5s;
+}
+
+@keyframes mr-rise {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+
+  12% {
+    opacity: 0.95;
+  }
+
+  100% {
+    transform: translate(26px, -330px);
+    opacity: 0;
+  }
+}

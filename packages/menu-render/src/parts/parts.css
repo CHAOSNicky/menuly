@@ -116,9 +116,20 @@
   border: 2px solid var(--mr-mark);
 }
 
+.mr-icon {
+  width: 1em;
+  height: 1em;
+  fill: currentcolor;
+  vertical-align: -0.125em;
+}
+
 .mr-spice {
   position: relative;
   white-space: nowrap;
+}
+
+.mr-unlit {
+  opacity: 0.25;
 }
 
 .mr-facts {
@@ -146,8 +157,13 @@
 
 .mr-slide-controls {
   display: flex;
-  justify-content: center;
+  flex-wrap: wrap;
   align-items: center;
+}
+
+.mr-arrows {
+  display: flex;
+  margin-inline-start: auto;
 }
 
 .mr-slide-controls button {

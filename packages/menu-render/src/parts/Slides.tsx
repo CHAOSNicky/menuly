@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../strings";
+import { Left, Pause, Play, Right } from "./icons";
 import type { Locale } from "../types";
 
 const INTERVAL = 4500;
@@ -47,6 +48,10 @@ export function Slides({
   }, [current, reduced]);
 
   const stop = () => setStopped(true);
+  const go = (next: number) => {
+    stop();
+    setIndex((next + slides.length) % slides.length);
+  };
   // A swipe moves the track; the dots follow it.
   const onScroll = () => {
     const el = track.current;
@@ -78,18 +83,25 @@ export function Slides({
               className="mr-dot"
               aria-label={t(locale, "slide", { n: String(i + 1) })}
               aria-current={i === current}
-              onClick={() => {
-                stop();
-                setIndex(i);
-              }}
+              onClick={() => go(i)}
             />
           ))}
           {movable ? (
             <button type="button" className="mr-pause" onClick={() => setStopped((s) => !s)}>
-              <span aria-hidden="true">{stopped ? "▶" : "❚❚"}</span>
+              {stopped ? <Play /> : <Pause />}
               <span className="mr-sr">{t(locale, stopped ? "play" : "pause")}</span>
             </button>
           ) : null}
+          <span className="mr-arrows">
+            <button type="button" onClick={() => go(current - 1)}>
+              <Left />
+              <span className="mr-sr">{t(locale, "previous")}</span>
+            </button>
+            <button type="button" onClick={() => go(current + 1)}>
+              <Right />
+              <span className="mr-sr">{t(locale, "next")}</span>
+            </button>
+          </span>
         </div>
       ) : null}
     </section>

@@ -109,6 +109,9 @@ importers:
       '@menuly/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@menuly/menu-render':
+        specifier: workspace:*
+        version: link:../../packages/menu-render
 
   apps/restaurant-dashboard:
     dependencies:
@@ -280,6 +283,24 @@ importers:
 
   packages/menu-render:
     dependencies:
+      '@fontsource/caveat':
+        specifier: ^6.0.1
+        version: 6.0.1
+      '@fontsource/manrope':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/noto-sans-devanagari':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/noto-sans-kannada':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/noto-sans-tamil':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/oswald':
+        specifier: ^6.0.1
+        version: 6.0.1
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -463,6 +484,24 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@fontsource/caveat@6.0.1':
+    resolution: {integrity: sha512-0PrZRH4CLrUEo4xCzqQK8xIRxY+zl7ZrJiN4y117TvqEDR2ft2VmHoFgqaw0BoFvw/P8K0MeXi3gCcx9i2ubeA==}
+
+  '@fontsource/manrope@6.0.0':
+    resolution: {integrity: sha512-pTldgFprcYAlytmANfVkeJ/BUg3I+kWhTH39o0iP1G1kayVJ/Wd9PWwAhRsZ+zD3pmn9jBLF1sG094Ge+Z+d0Q==}
+
+  '@fontsource/noto-sans-devanagari@6.0.0':
+    resolution: {integrity: sha512-gDOWkfmsrB/ohAcqm3tH8VHktFpp6mm/ykY3E563Qs4ytUBWx6kZHqZPlyUUo0PVzsQgjW8HOJOjyMxBF3o2Bg==}
+
+  '@fontsource/noto-sans-kannada@6.0.0':
+    resolution: {integrity: sha512-gBdc5OKf8gMxliyp33Wqtx/NnM4tHVROt/kvDDK1hNIwvflDR9JZbgIJsYaOTvWKnxda0YrFAyfIyiEWUW/dbA==}
+
+  '@fontsource/noto-sans-tamil@6.0.0':
+    resolution: {integrity: sha512-qCYuclkvRFlkHxMJBIxvN/2xzMLNmYgA1KC2C+fRU0GwxVhpQyaH9Ge8t2JcnUV7x33SgMyrZQXkoxKQLH1jkg==}
+
+  '@fontsource/oswald@6.0.1':
+    resolution: {integrity: sha512-vt44zLwqbgalsA6uAcAaH6EwWaj4acHJ7A7r7NmhBXC2lUQtmSzZSp7NdDRwx1EhIkQEYDK9CdgEpEca1G2c7Q==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2126,6 +2165,18 @@ snapshots:
       levn: 0.4.1
 
   '@exodus/bytes@1.16.0': {}
+
+  '@fontsource/caveat@6.0.1': {}
+
+  '@fontsource/manrope@6.0.0': {}
+
+  '@fontsource/noto-sans-devanagari@6.0.0': {}
+
+  '@fontsource/noto-sans-kannada@6.0.0': {}
+
+  '@fontsource/noto-sans-tamil@6.0.0': {}
+
+  '@fontsource/oswald@6.0.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

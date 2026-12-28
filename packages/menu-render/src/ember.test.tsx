@@ -1,0 +1,123 @@
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { dish, fixture } from "./fixture";
+import { Menu } from "./Menu";
+import type { MenuView } from "./types";
+
+afterEach(() => cleanup());
+
+async function mount(view: MenuView = fixture) {
+  render(<Menu view={view} locale="en" onLocale={() => {}} />);
+  await screen.findByRole("heading", { level: 1, name: view.name.en });
+}
+// Text of the page on screen: the menu behind an open dish is hidden, not gone.
+const shown = (text: string) => screen.getAllByText(text).filter((el) => !el.closest("[hidden]"));
+const sections = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+const menuWith = (...dishes: ReturnType<typeof dish>[]): MenuView => ({
+  ...fixture,
+  categories: [{ id: "all", name: { en: "Mains" }, dishes }],
+});
+
+describe("the first design", () => {
+  it("shows its sections in order", async () => {
+    await mount();
+    expect(sections()).toEqual([
+      "Choose a category",
+      "Best sellers",
+      "Top picks",
+      "Today's offers",
+      "Menu",
+    ]);
+    expect(screen.getByText("Salem Road, Namakkal")).toBeDefined();
+    expect(screen.getByText("Categories: 2")).toBeDefined();
+    expect(screen.getByText("Google rating 4.6 (2300 reviews)")).toBeDefined();
+    expect(screen.getByText("Powered by Menuly")).toBeDefined();
+  });
+
+  it.each([
+    ["inclusive", "Prices include tax"],
+    ["exclusive", "Prices exclude tax"],
+    ["not_specified", null],
+  ] as const)("says the tax note for %s", async (taxDisplay, note) => {
+    await mount({ ...fixture, taxDisplay });
+    if (note) expect(screen.getByText(note)).toBeDefined();
+    else expect(screen.queryByText(/tax/i)).toBeNull();
+  });
+
+  it("draws no empty section", async () => {
+    await mount(menuWith(dish("plain", "Plain Rice")));
+    expect(sections()).toEqual(["Choose a category", "Menu"]);
+    expect(screen.queryByRole("region", { name: "Today's offers" })).toBeNull();
+  });
+
+  it("filters the page by category, search and veg", async () => {
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: /^Drinks/ }));
+    expect(screen.queryByRole("heading", { name: "Masala Dosa" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 4, name: /Café Coffee/ })).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: /^All/ }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz" } });
+    expect(screen.getByText("No dishes match your search.")).toBeDefined();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Veg only" }));
+    expect(screen.queryByRole("heading", { level: 4, name: /Omelette/ })).toBeNull();
+    expect(screen.getByRole("heading", { level: 4, name: /Idli/ })).toBeDefined();
+  });
+
+  it.each(["Escape", "Back"])(
+    "opens a dish, moves the focus to it and returns it on %s",
+    async (way) => {
+      await mount();
+      const list = screen.getByRole("region", { name: "Menu" });
+      const opener = within(list).getByRole("button", { name: "Masala Dosa" });
+      opener.focus();
+      fireEvent.click(opener);
+      const heading = screen.getByRole("heading", { level: 1, name: "Masala Dosa" });
+      expect(document.activeElement).toBe(heading);
+      expect(screen.queryByRole("searchbox")).toBeNull();
+      if (way === "Escape") fireEvent.keyDown(heading, { key: "Escape" });
+      else fireEvent.click(screen.getByRole("button", { name: "Back to menu" }));
+      expect(screen.queryByRole("heading", { level: 1, name: "Masala Dosa" })).toBeNull();
+      expect(document.activeElement).toBe(opener);
+    },
+  );
+
+  it("shows everything of a dish on its page, and opens a paired dish", async () => {
+    await mount();
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Menu" })).getByRole("button", {
+        name: "Masala Dosa",
+      }),
+    );
+    for (const text of [
+      "Crisp dosa with potato filling.",
+      "Cooking time (min): 15",
+      "Serves: 1",
+      "Calories (kcal): 420",
+      "Spice: Medium",
+      "Rice, Potato",
+      "Contains: Milk",
+    ]) {
+      expect(shown(text), text).toHaveLength(1);
+    }
+    fireEvent.click(screen.getByRole("button", { name: /Café Coffee/ }));
+    expect(screen.getByRole("heading", { level: 1, name: "Café Coffee" })).toBeDefined();
+    expect(shown("Price on request")).toHaveLength(1);
+  });
+
+  it("a bare dish shows its name, price and placeholder only", async () => {
+    await mount(menuWith(dish("plain", "Plain Rice", { diet: null })));
+    const list = screen.getByRole("region", { name: "Menu" });
+    expect(within(list).getByText("₹90")).toBeDefined();
+    expect(list.querySelector(".mr-placeholder")).not.toBeNull();
+    expect(list.querySelector("img, .mr-mark, .mr-facts")).toBeNull();
+    fireEvent.click(within(list).getByRole("button", { name: "Plain Rice" }));
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    expect(shown("Allergen information not provided")).toHaveLength(1);
+  });
+
+  it("says when a dish is sold out", async () => {
+    await mount(menuWith(dish("gone", "Gone Curry", { available: false })));
+    expect(screen.getByText("Sold out")).toBeDefined();
+  });
+});

@@ -10,7 +10,7 @@ export function say(words: Words, locale: Locale): { text: string; lang: Locale 
 
 const dishesOf = (view: MenuView) => view.categories.flatMap((c) => c.dishes);
 
-const onOffer = (dish: DishView) => dish.prices.some((p) => p.offerPaise !== undefined);
+export const onOffer = (dish: DishView) => dish.prices.some((p) => p.offerPaise !== undefined);
 
 /** The dishes of the slides at the top: offers, then best sellers, then top picks. */
 export function slidesOf(view: MenuView): DishView[] {
