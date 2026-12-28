@@ -141,3 +141,13 @@
   max-height: none;
   margin: 0 auto;
 }
+
+/* The phone beside a page: it stays in view while the page scrolls. */
+.branding-beside {
+  position: sticky;
+  top: 1rem;
+  flex: none;
+  width: 22rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}

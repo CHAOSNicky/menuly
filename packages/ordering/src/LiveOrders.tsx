@@ -140,7 +140,7 @@ export function LiveOrders({
           {calls.map((c) => (
             <li key={c.id} className="ordering-card ordering-actions">
               <strong>{t("ordering.calls_waiter", { table: c.table_label })}</strong>
-              <span>{minutes(c.called_at)}</span>
+              <span className="ordering-age">{minutes(c.called_at)}</span>
               <button
                 type="button"
                 className="ordering-primary"

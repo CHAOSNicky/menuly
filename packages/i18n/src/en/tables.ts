@@ -37,4 +37,5 @@ export const tables = {
   "tables.rule.managers": "Only Owner and Managers",
   "tables.rule.until_cooking": "Staff until cooking starts",
   "tables.save_rule": "Save cancel setting",
+  "tables.qr_alt": "QR code of {table}",
 };

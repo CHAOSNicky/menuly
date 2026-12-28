@@ -456,3 +456,237 @@
   min-height: 2.75rem;
   overflow-wrap: anywhere;
 }
+
+/* The Menu page: category chips, then the dishes as cards, with the phone beside them where
+   there is room. */
+.menu-board-aside {
+  display: flex;
+  gap: 1.5rem;
+  align-items: flex-start;
+}
+
+.menu-board-aside > .menu-screen {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: none;
+}
+
+.menu-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.menu-chip {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.menu-chip[aria-pressed="true"] {
+  border-color: var(--ui-button-dark);
+  background: var(--ui-button-dark);
+  color: var(--ui-on-dark);
+}
+
+.menu-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menu-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  overflow-wrap: anywhere;
+}
+
+.menu-card-picture {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  background: var(--ui-paper);
+}
+
+.menu-card-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.menu-card-off .menu-card-picture img {
+  filter: grayscale(1);
+}
+
+/* A plate, where there is no photo. */
+.menu-card-blank {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4rem;
+  aspect-ratio: 1;
+  border: 0.5rem double var(--ui-line);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.menu-card-category {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  max-width: calc(100% - 1rem);
+  padding: 0.125rem 0.75rem;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-button-dark);
+  color: var(--ui-on-dark);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.menu-card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 0.75rem;
+}
+
+.menu-card-body p {
+  margin: 0;
+}
+
+.menu-card-name {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-weight: 700;
+}
+
+.menu-card-text {
+  color: var(--ui-muted);
+  font-size: 0.875rem;
+}
+
+.menu-card-price {
+  margin-top: auto !important;
+  font-weight: 800;
+}
+
+.menu-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+/* Veg: a dot. Non-veg: a triangle. Egg: a ring. Each in a square. */
+.menu-diet {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--ui-veg);
+  border-radius: 3px;
+}
+
+.menu-diet > [aria-hidden] {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--ui-veg);
+}
+
+.menu-diet-non_veg {
+  border-color: var(--ui-danger);
+}
+
+.menu-diet-non_veg > [aria-hidden] {
+  border-radius: 0;
+  background: var(--ui-danger);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.menu-diet-egg {
+  border-color: var(--ui-link);
+}
+
+.menu-diet-egg > [aria-hidden] {
+  border: 2px solid var(--ui-link);
+  background: none;
+}
+
+.menu-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The switch: a track with a knob, drawn over the checkbox itself. */
+.menu-switch {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 700;
+}
+
+.menu-switch input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 3rem;
+  height: 1.75rem;
+  margin: 0;
+  border: 1px solid var(--ui-field-line);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-line);
+  cursor: pointer;
+}
+
+.menu-switch input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  background: var(--ui-surface);
+  transition: transform 120ms ease;
+}
+
+.menu-switch input:checked {
+  border-color: var(--ui-live);
+  background: var(--ui-live);
+}
+
+.menu-switch input:checked::after {
+  transform: translateX(1.25rem);
+}
+
+.menu-switch input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-switch input::after {
+    transition: none;
+  }
+}

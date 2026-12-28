@@ -53,6 +53,10 @@ describe("the dashboards' tokens", () => {
   it.each(LIGHT)("a field's edge shows on %s", (back) => {
     expect(contrast("field-line", back)).toBeGreaterThanOrEqual(3);
   });
+
+  it.each(LIGHT)("the vegetarian mark shows on %s", (back) => {
+    expect(contrast("veg", back)).toBeGreaterThanOrEqual(3);
+  });
 });
 
 const PARTS = [

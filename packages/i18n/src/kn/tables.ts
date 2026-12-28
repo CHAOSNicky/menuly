@@ -36,4 +36,5 @@ export const tables = {
   "tables.rule.managers": "ಮಾಲೀಕರು ಮತ್ತು ಮ್ಯಾನೇಜರ್‌ಗಳು ಮಾತ್ರ",
   "tables.rule.until_cooking": "ಅಡುಗೆ ಶುರುವಾಗುವವರೆಗೆ ಸಿಬ್ಬಂದಿ",
   "tables.save_rule": "ರದ್ದತಿ ಸೆಟ್ಟಿಂಗ್ ಉಳಿಸಿ",
+  "tables.qr_alt": "QR ಕೋಡ್: {table}",
 };

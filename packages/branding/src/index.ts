@@ -1,1 +1,1 @@
-export { BrandingPage, PreviewPage } from "./pages";
+export { BrandingPage, MenuPreview, PreviewPage } from "./pages";

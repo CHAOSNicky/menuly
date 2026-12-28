@@ -21,7 +21,13 @@ test("tables: set up, download a QR code and switch ordering on", async ({ page,
   await page.getByLabel(en["tables.from"]).fill("1");
   await page.getByLabel(en["tables.to"]).fill("3");
   await page.getByRole("button", { name: en["tables.add"] }).click();
+  // A grid of the tables; the chosen one's QR and actions are below it.
+  await page.getByRole("button", { name: "Table 3", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Table 3" })).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: text("tables.qr_alt", { table: "Table 3" }) }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Table 1", exact: true }).click();
 
   // The link a QR code holds opens the table's page on the restaurant's host.
   const link = await page.getByText(/\/q\//).first().textContent();

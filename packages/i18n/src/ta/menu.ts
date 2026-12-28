@@ -44,4 +44,5 @@ export const menu: Record<keyof typeof english, string> = {
   "menu.item.state.awaiting_approval": "ஒப்புதலுக்குக் காத்திருக்கிறது",
   "menu.item.state.changes_requested": "மாற்றங்கள் கேட்கப்பட்டன",
   "menu.item.state.approved": "ஒப்புக்கொள்ளப்பட்டது",
+  "menu.all": "அனைத்தும்",
 };

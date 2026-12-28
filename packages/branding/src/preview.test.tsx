@@ -1,13 +1,24 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
 import { renderAt, scripted } from "@menuly/auth-ui/testing";
 import { membership, sessionOf } from "@menuly/dashboard-shell/testing";
 import { en } from "@menuly/i18n/en";
 import { base, previewBody, rid } from "./fixtures";
+import { MenuPreview } from "./pages";
 import { PreviewScreen } from "./PreviewScreen";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+const widthOf = (wide: boolean) =>
+  vi.stubGlobal("matchMedia", () => ({
+    matches: wide,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
 
 function show() {
   const { client } = scripted({
@@ -43,5 +54,39 @@ describe("PreviewScreen", () => {
     const close = screen.getByRole("button", { name: en["branding.preview.close"] });
     fireEvent.click(close);
     expect(screen.getByRole("button", { name: en["branding.preview.full"] })).toBeTruthy();
+  });
+});
+
+describe("MenuPreview", () => {
+  function beside() {
+    const { client, seen } = scripted({
+      "GET /api/auth/session": sessionOf({
+        kind: "restaurant",
+        memberships: [membership(rid, "E2E Cafe", ["dashboard.view"])],
+      }),
+      [`GET ${base}/branding/preview`]: { body: previewBody() },
+    });
+    renderAt(
+      <AuthGate app="restaurant" client={client}>
+        <p>the page</p>
+        <MenuPreview rid={rid} api="restaurant" round={1} />
+      </AuthGate>,
+      "/",
+    );
+    return seen;
+  }
+
+  it("shows the phone beside a page on a wide screen", async () => {
+    widthOf(true);
+    beside();
+    expect(await screen.findByRole("region", { name: en["branding.preview.title"] })).toBeTruthy();
+  });
+
+  it("reads and draws nothing on a narrow screen", async () => {
+    widthOf(false);
+    const seen = beside();
+    await screen.findByText("the page");
+    expect(screen.queryByRole("region", { name: en["branding.preview.title"] })).toBeNull();
+    expect(seen.some((s) => s.path.endsWith("/branding/preview"))).toBe(false);
   });
 });

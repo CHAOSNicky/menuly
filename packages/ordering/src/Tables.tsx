@@ -41,6 +41,7 @@ export function Tables({
   const [tables, setTables] = useState<Table[] | "failed" | null>(null);
   const [error, setError] = useState<MessageKey | null>(null);
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
   const calls = tablesApi(client ?? auth.client, api, rid);
 
   const load = useCallback(
@@ -71,6 +72,10 @@ export function Tables({
     return ok;
   };
 
+  const sorted = Array.isArray(tables) ? byLabel(tables) : [];
+  // The first table until one is chosen, and again when the chosen one is gone.
+  const chosen = sorted.find((x) => x.id === picked) ?? sorted[0];
+
   return (
     <section>
       <h2>{t("tables.title")}</h2>
@@ -93,20 +98,33 @@ export function Tables({
       {Array.isArray(tables) ? (
         <>
           {tables.length === 0 ? <p>{t("tables.empty")}</p> : null}
-          <ul className="ordering-cards">
-            {byLabel(tables).map((x) => (
+          {chosen ? (
+            <>
+              <div className="ordering-floor" role="group" aria-label={t("tables.title")}>
+                {sorted.map((x) => (
+                  <button
+                    key={x.id}
+                    type="button"
+                    className="ordering-tile"
+                    aria-pressed={x.id === chosen.id}
+                    onClick={() => setPicked(x.id)}
+                  >
+                    {x.label}
+                  </button>
+                ))}
+              </div>
               <TableCard
-                key={x.id}
-                table={x}
-                png={calls.qrUrl(x.id, "png")}
-                svg={calls.qrUrl(x.id, "svg")}
+                key={chosen.id}
+                table={chosen}
+                png={calls.qrUrl(chosen.id, "png")}
+                svg={calls.qrUrl(chosen.id, "svg")}
                 busy={busy}
                 locked={locked}
-                onRename={(label) => act(() => calls.rename(x.id, label))}
-                onRemove={() => void act(() => calls.remove(x.id))}
+                onRename={(label) => act(() => calls.rename(chosen.id, label))}
+                onRemove={() => void act(() => calls.remove(chosen.id))}
               />
-            ))}
-          </ul>
+            </>
+          ) : null}
           <AddTables busy={busy || locked} onAdd={(labels) => act(() => calls.add(labels))} />
         </>
       ) : null}
@@ -140,9 +158,12 @@ function TableCard({
   };
   const named = { table: table.label };
   return (
-    <li className="ordering-card">
-      <h3>{table.label}</h3>
-      <p className="auth-hint">{table.url}</p>
+    <div className="ordering-card ordering-tent">
+      <img className="ordering-qr" src={svg} alt={t("tables.qr_alt", named)} />
+      <div>
+        <h3>{table.label}</h3>
+        <p className="auth-hint">{table.url}</p>
+      </div>
       <div className="ordering-actions">
         <a href={png} download aria-label={t("tables.download_png", named)}>
           PNG
@@ -180,7 +201,7 @@ function TableCard({
           </button>
         </form>
       ) : null}
-    </li>
+    </div>
   );
 }
 

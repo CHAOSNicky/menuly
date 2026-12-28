@@ -74,3 +74,29 @@ export function PreviewScreen({ rid, api }: { rid: string; api: MenuApiKind }) {
     </div>
   );
 }
+
+// The saved menu beside another page. `round` changes when that page's data does, and the
+// phone is read again, keeping what it shows until the answer is there.
+export function PreviewBeside({
+  rid,
+  api,
+  round,
+}: {
+  rid: string;
+  api: MenuApiKind;
+  round: number;
+}) {
+  const { client } = useAuth();
+  const read = useCallback(
+    async () => (await brandingApi(client, api, rid).preview()).data ?? null,
+    [client, api, rid, round],
+  );
+  const { load } = useLoad(read);
+  return (
+    <div className="branding-beside">
+      {load.status === "ready" ? (
+        <PreviewFrame view={previewView(load.value, brandingBase(api, rid))} />
+      ) : null}
+    </div>
+  );
+}
