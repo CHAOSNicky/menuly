@@ -499,7 +499,7 @@ func (w photoWriter) approve(ctx context.Context, item, version uuid.UUID, sum [
 	var sent *sentRequest
 	if w.review != nil {
 		var err error
-		if sent, err = decidePhotoTarget(ctx, w.tx, store.DecideTargetParams{RestaurantID: w.rid, ReviewRequestID: w.review.request,
+		if sent, err = decideOneTarget(ctx, w.tx, store.DecideTargetParams{RestaurantID: w.rid, ReviewRequestID: w.review.request,
 			ID: w.review.target, Decision: DecisionApproved, ApprovalID: uuid.NullUUID{UUID: id, Valid: true}, Now: ts(w.now),
 			DecidedBy: uuid.NullUUID{UUID: w.actor.UserID, Valid: true}}, w.now); err != nil {
 			return uuid.Nil, err
@@ -510,9 +510,9 @@ func (w photoWriter) approve(ctx context.Context, item, version uuid.UUID, sum [
 		sent: sent}, w.now)
 }
 
-// decidePhotoTarget decides a pending photo target of the onboarding approval
-// and keeps the request's counts.
-func decidePhotoTarget(ctx context.Context, tx pgx.Tx, p store.DecideTargetParams, now time.Time) (*sentRequest, error) {
+// decideOneTarget decides a pending photo or branding target of the onboarding
+// approval and keeps the request's counts.
+func decideOneTarget(ctx context.Context, tx pgx.Tx, p store.DecideTargetParams, now time.Time) (*sentRequest, error) {
 	n, err := store.New(tx).DecideTarget(ctx, p)
 	if err != nil {
 		return nil, fmt.Errorf("decide review target: %w", err)
@@ -599,7 +599,7 @@ func sendBackPhoto(ctx context.Context, tx pgx.Tx, rid, request, by uuid.UUID, t
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("send photo back: %w", err)
 	}
-	sent, err := decidePhotoTarget(ctx, tx, store.DecideTargetParams{RestaurantID: rid, ReviewRequestID: request, ID: target.ID,
+	sent, err := decideOneTarget(ctx, tx, store.DecideTargetParams{RestaurantID: rid, ReviewRequestID: request, ID: target.ID,
 		Decision: DecisionChangesRequested, Comment: pgtype.Text{String: comment, Valid: true}, Now: ts(now),
 		DecidedBy: uuid.NullUUID{UUID: by, Valid: true}}, now)
 	if err != nil {

@@ -25,7 +25,9 @@ type Handlers struct {
 	Service *Service
 }
 
-type contentJSON struct {
+// ContentJSON is the content of a version as the API shows it; its fields are
+// those of Content, in the same order.
+type ContentJSON struct {
 	DisplayName   string     `json:"display_name"`
 	Slogan        string     `json:"slogan"`
 	Description   string     `json:"description"`
@@ -44,11 +46,11 @@ type versionJSON struct {
 	RevisionNo int32     `json:"revision_no"`
 	State      string    `json:"state"`
 	Comment    *string   `json:"comment"`
-	contentJSON
+	ContentJSON
 }
 
 func toVersionJSON(r Revision) versionJSON {
-	return versionJSON{ID: r.ID, RevisionNo: r.No, State: r.State, Comment: r.Comment, contentJSON: contentJSON(r.Content)}
+	return versionJSON{ID: r.ID, RevisionNo: r.No, State: r.State, Comment: r.Comment, ContentJSON: ContentJSON(r.Content)}
 }
 
 type templateJSON struct {
@@ -104,7 +106,7 @@ func (h *Handlers) Put(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		contentJSON
+		ContentJSON
 		Replaces  *uuid.UUID `json:"replaces"`
 		Confirmed bool       `json:"confirmed"`
 	}
@@ -118,7 +120,7 @@ func (h *Handlers) Put(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	saved, err := h.Service.Save(r.Context(), p.RestaurantID, a,
-		SaveInput{Content: Content(in.contentJSON), Replaces: in.Replaces, Confirmed: in.Confirmed})
+		SaveInput{Content: Content(in.ContentJSON), Replaces: in.Replaces, Confirmed: in.Confirmed})
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return

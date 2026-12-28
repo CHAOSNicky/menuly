@@ -341,6 +341,30 @@ WHERE t.restaurant_id = @restaurant_id AND t.decision = 'pending'
           SELECT p.id FROM photo_versions p WHERE p.restaurant_id = @restaurant_id AND p.item_id = @item_id::uuid)))
 RETURNING t.review_request_id;
 
+-- name: LockBrandingRequests :many
+-- The sent requests with a pending target on a branding version or on a
+-- translation of the restaurant's words, locked in ID order: what a Save of
+-- the branding locks before it moves them.
+SELECT r.id
+FROM review_requests r
+WHERE r.restaurant_id = @restaurant_id AND r.state = 'sent_to_owner'
+  AND EXISTS (SELECT 1 FROM review_targets t
+              LEFT JOIN translations v ON t.target_type = 'text_translation' AND v.restaurant_id = t.restaurant_id AND v.id = t.target_id
+              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id AND t.decision = 'pending'
+                AND (t.target_type = 'branding_revision' OR v.subject_type = 'restaurant'))
+ORDER BY r.id
+FOR UPDATE OF r;
+
+-- name: SetAsideBrandingTargets :many
+-- Sets aside the pending targets of sent requests on branding versions that a
+-- Save replaces (decision replaced), and returns the request of each.
+UPDATE review_targets t
+SET decision = 'replaced', decided_at = @now
+FROM review_requests q
+WHERE t.restaurant_id = @restaurant_id AND t.decision = 'pending' AND t.target_type = 'branding_revision' AND t.target_id = ANY (@ids::uuid[])
+  AND q.restaurant_id = t.restaurant_id AND q.id = t.review_request_id AND q.state = 'sent_to_owner'
+RETURNING t.review_request_id;
+
 -- name: ApplyArchivedTargets :one
 -- Moves n targets of the request from pending to archived; the request closes
 -- when nothing is pending, as ApplyTargetDecision closes it.

@@ -615,7 +615,8 @@ func (s *Service) finish(ctx context.Context, tx pgx.Tx, p teamchange.Pass, rid,
 		// The team's draft is now the English its translations are written for.
 		english := translation.Text{Name: d.Content.NameEN, Description: d.Content.DescriptionEN, Ingredients: d.Content.IngredientsEN,
 			Portion: d.Content.PortionEN}
-		return uuid.Nil, translation.SourceEdited(ctx, tx, rid, item, translation.SourceHash(english), s.now())
+		return uuid.Nil, translation.SourceEdited(ctx, tx, rid,
+			translation.Subject{Type: translation.SubjectItem, ID: item}, translation.SourceHash(english), s.now())
 	}
 	input := content.ApproveInput{Revision: d.ID, SHA256: d.SHA256,
 		Approver: content.Approver{UserID: a.UserID, Internal: a.Internal, HasDietary: in.MayConfirm},

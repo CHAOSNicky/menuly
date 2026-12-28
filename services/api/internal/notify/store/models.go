@@ -682,7 +682,6 @@ type Translation struct {
 	ItemID           uuid.NullUUID
 	CategoryID       uuid.NullUUID
 	LabelText        pgtype.Text
-	SubjectKey       pgtype.Text
 	SourceRevisionID uuid.NullUUID
 	SourceSha256     []byte
 	Name             pgtype.Text
@@ -701,6 +700,7 @@ type Translation struct {
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
 	Version          int32
+	SubjectKey       pgtype.Text
 }
 
 type User struct {

@@ -345,7 +345,7 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 
 - **Task 1:** the documents record D-190 to D-195; `pnpm format:check` and `make secrets-scan` passed.
 - **Task 2:** branding versions, the colour rule, both dashboards' endpoints, logo and cover uploads, the Owner's notice and email. `make go-test`, `make go-lint`, `make sqlc-check`, `make migrate` and `make rlscheck` on PostgreSQL 17, `pnpm check` and `make secrets-scan` passed. The migration rolls back and applies again with data in place (a test). The save rules were written before their tests; removing the routes and breaking six rules one at a time each made a test fail.
-- **Task 3:** the dish details in the API, the database, the dish form and the approval screens, and the refusal `draft_save_again`. `make go-lint`, `make sqlc-check`, `make migrate` and `make rlscheck` on PostgreSQL 17, `pnpm check` and `make secrets-scan` passed. The full `make go-test` run is not finished; the new dish tests and the content, catalog, audit, menu import, ordering and platform packages were run on their own. A version saved before the details existed keeps its hash (a test with the recorded literal).
+- **Task 3:** the dish details in the API, the database, the dish form and the approval screens, and the refusal `draft_save_again`. `make go-test`, `make go-lint`, `make sqlc-check`, `make migrate` and `make rlscheck` on PostgreSQL 17, `pnpm check` and `make secrets-scan` passed. A version saved before the details existed keeps its hash (a test with the recorded literal).
 
 ### Calls made while building
 

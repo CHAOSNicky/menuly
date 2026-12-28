@@ -12,6 +12,83 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const approveWaitingRevision = `-- name: ApproveWaitingRevision :execrows
+UPDATE branding_revisions
+SET state = 'approved', confirmed_by = $1, confirmed_at = $2, confirmed_via = 'onboarding_approval'
+WHERE restaurant_id = $3 AND id = $4 AND state = 'waiting'
+`
+
+type ApproveWaitingRevisionParams struct {
+	ConfirmedBy  uuid.NullUUID
+	ConfirmedAt  pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) ApproveWaitingRevision(ctx context.Context, arg ApproveWaitingRevisionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, approveWaitingRevision,
+		arg.ConfirmedBy,
+		arg.ConfirmedAt,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const approvedRevision = `-- name: ApprovedRevision :one
+SELECT id, revision_no, state, review_comment, template_key, display_name, slogan_en, description_en, main_colour,
+       accent_colour, effects, logo_asset_id, cover_asset_id, coalesce(google_rating::text, '')::text AS google_rating,
+       google_reviews, content_sha256
+FROM branding_revisions
+WHERE restaurant_id = $1 AND state = 'approved'
+`
+
+type ApprovedRevisionRow struct {
+	ID            uuid.UUID
+	RevisionNo    int32
+	State         string
+	ReviewComment pgtype.Text
+	TemplateKey   string
+	DisplayName   string
+	SloganEn      pgtype.Text
+	DescriptionEn pgtype.Text
+	MainColour    pgtype.Text
+	AccentColour  pgtype.Text
+	Effects       bool
+	LogoAssetID   uuid.NullUUID
+	CoverAssetID  uuid.NullUUID
+	GoogleRating  string
+	GoogleReviews pgtype.Int4
+	ContentSha256 []byte
+}
+
+func (q *Queries) ApprovedRevision(ctx context.Context, restaurantID uuid.UUID) (ApprovedRevisionRow, error) {
+	row := q.db.QueryRow(ctx, approvedRevision, restaurantID)
+	var i ApprovedRevisionRow
+	err := row.Scan(
+		&i.ID,
+		&i.RevisionNo,
+		&i.State,
+		&i.ReviewComment,
+		&i.TemplateKey,
+		&i.DisplayName,
+		&i.SloganEn,
+		&i.DescriptionEn,
+		&i.MainColour,
+		&i.AccentColour,
+		&i.Effects,
+		&i.LogoAssetID,
+		&i.CoverAssetID,
+		&i.GoogleRating,
+		&i.GoogleReviews,
+		&i.ContentSha256,
+	)
+	return i, err
+}
+
 const displayName = `-- name: DisplayName :one
 SELECT display_name FROM restaurants WHERE id = $1
 `
@@ -25,9 +102,9 @@ func (q *Queries) DisplayName(ctx context.Context, id uuid.UUID) (string, error)
 
 const insertApproval = `-- name: InsertApproval :exec
 INSERT INTO approvals (id, restaurant_id, target_type, target_id, target_content_sha256, approver_user_id, approver_capacity,
-  approved_at, channel, recorded_at, change_request_id)
+  approved_at, channel, recorded_at, change_request_id, review_target_id)
 VALUES ($1, $2, 'branding_revision', $3, $4, $5, $6,
-  $7, 'in_app_save_and_approve', $7, $8)
+  $7, $8, $7, $9, $10)
 `
 
 type InsertApprovalParams struct {
@@ -38,7 +115,9 @@ type InsertApprovalParams struct {
 	ApproverUserID      uuid.UUID
 	ApproverCapacity    string
 	Now                 pgtype.Timestamptz
+	Channel             string
 	ChangeRequestID     uuid.NullUUID
+	ReviewTargetID      uuid.NullUUID
 }
 
 func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) error {
@@ -50,7 +129,9 @@ func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) 
 		arg.ApproverUserID,
 		arg.ApproverCapacity,
 		arg.Now,
+		arg.Channel,
 		arg.ChangeRequestID,
+		arg.ReviewTargetID,
 	)
 	return err
 }
@@ -173,6 +254,25 @@ func (q *Queries) PictureAsset(ctx context.Context, arg PictureAssetParams) (uui
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const sendBackRevision = `-- name: SendBackRevision :one
+UPDATE branding_revisions SET state = 'changes_requested', review_comment = $1::text
+WHERE restaurant_id = $2 AND id = $3 AND state = 'waiting'
+RETURNING created_by
+`
+
+type SendBackRevisionParams struct {
+	Comment      string
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) SendBackRevision(ctx context.Context, arg SendBackRevisionParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, sendBackRevision, arg.Comment, arg.RestaurantID, arg.ID)
+	var created_by uuid.UUID
+	err := row.Scan(&created_by)
+	return created_by, err
 }
 
 const setApprovedRevision = `-- name: SetApprovedRevision :exec

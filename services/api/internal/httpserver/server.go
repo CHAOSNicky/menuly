@@ -189,7 +189,8 @@ func APIRoutes(d Deps) (Routes, error) {
 	brandingUploadRoutes(routes.App, uploads)
 	pictures := &photos.Handlers{Service: &photos.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier}}
 	photoRoutes(routes.App, pictures)
-	brand := &branding.Handlers{Service: &branding.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier}}
+	brand := &branding.Handlers{Service: &branding.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier,
+		AfterSave: content.BrandingSaved}}
 	brandingRoutes(routes.App, brand)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))

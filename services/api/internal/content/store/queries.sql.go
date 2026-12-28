@@ -1563,6 +1563,41 @@ func (q *Queries) LockAllOpenRequests(ctx context.Context, restaurantID uuid.UUI
 	return items, nil
 }
 
+const lockBrandingRequests = `-- name: LockBrandingRequests :many
+SELECT r.id
+FROM review_requests r
+WHERE r.restaurant_id = $1 AND r.state = 'sent_to_owner'
+  AND EXISTS (SELECT 1 FROM review_targets t
+              LEFT JOIN translations v ON t.target_type = 'text_translation' AND v.restaurant_id = t.restaurant_id AND v.id = t.target_id
+              WHERE t.restaurant_id = r.restaurant_id AND t.review_request_id = r.id AND t.decision = 'pending'
+                AND (t.target_type = 'branding_revision' OR v.subject_type = 'restaurant'))
+ORDER BY r.id
+FOR UPDATE OF r
+`
+
+// The sent requests with a pending target on a branding version or on a
+// translation of the restaurant's words, locked in ID order: what a Save of
+// the branding locks before it moves them.
+func (q *Queries) LockBrandingRequests(ctx context.Context, restaurantID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockBrandingRequests, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDecisionRequests = `-- name: LockDecisionRequests :many
 SELECT r.id
 FROM review_requests r
@@ -2978,6 +3013,43 @@ func (q *Queries) SendReviewRow(ctx context.Context, arg SendReviewRowParams) (R
 		&i.Kind,
 	)
 	return i, err
+}
+
+const setAsideBrandingTargets = `-- name: SetAsideBrandingTargets :many
+UPDATE review_targets t
+SET decision = 'replaced', decided_at = $1
+FROM review_requests q
+WHERE t.restaurant_id = $2 AND t.decision = 'pending' AND t.target_type = 'branding_revision' AND t.target_id = ANY ($3::uuid[])
+  AND q.restaurant_id = t.restaurant_id AND q.id = t.review_request_id AND q.state = 'sent_to_owner'
+RETURNING t.review_request_id
+`
+
+type SetAsideBrandingTargetsParams struct {
+	Now          pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+// Sets aside the pending targets of sent requests on branding versions that a
+// Save replaces (decision replaced), and returns the request of each.
+func (q *Queries) SetAsideBrandingTargets(ctx context.Context, arg SetAsideBrandingTargetsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, setAsideBrandingTargets, arg.Now, arg.RestaurantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var review_request_id uuid.UUID
+		if err := rows.Scan(&review_request_id); err != nil {
+			return nil, err
+		}
+		items = append(items, review_request_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setAsidePhotoTargets = `-- name: SetAsidePhotoTargets :many

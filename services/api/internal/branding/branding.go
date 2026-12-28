@@ -36,6 +36,12 @@ const (
 
 const targetType = "branding_revision"
 
+// The channels of an approval of branding.
+const (
+	channelSave   = "in_app_save_and_approve"
+	channelReview = "in_app_review"
+)
+
 // pictureTTL is how long the link to a picture works (D-184).
 const pictureTTL = 15 * time.Minute
 
@@ -82,6 +88,10 @@ type Service struct {
 	Storage  media.Storage       // nil: object storage is not configured
 	Now      func() time.Time    // nil: time.Now
 	Notifier teamchange.Notifier // the Owner's email of the team's changes; nil: none
+	// AfterSave keeps the translations of the restaurant's words and its open
+	// approvals right, in the transaction of a Save that stored a version:
+	// saved is it and ended are the versions it replaced.
+	AfterSave func(ctx context.Context, tx pgx.Tx, rid uuid.UUID, saved Revision, ended []uuid.UUID, now time.Time) error
 }
 
 func (s *Service) now() time.Time {
@@ -100,6 +110,22 @@ func Shown(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (*Revision, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the branding: %w", err)
 	}
+	return revisionOf(row), nil
+}
+
+// Approved returns the approved version of rid, else nil.
+func Approved(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (*Revision, error) {
+	row, err := store.New(tx).ApprovedRevision(ctx, rid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the approved branding: %w", err)
+	}
+	return revisionOf(store.ShownRevisionRow(row)), nil
+}
+
+func revisionOf(row store.ShownRevisionRow) *Revision {
 	r := &Revision{ID: row.ID, No: row.RevisionNo, State: row.State, SHA256: [32]byte(row.ContentSha256), Content: Content{
 		DisplayName: row.DisplayName, Slogan: row.SloganEn.String, Description: row.DescriptionEn.String,
 		Template: row.TemplateKey, MainColour: row.MainColour.String, AccentColour: row.AccentColour.String,
@@ -114,7 +140,7 @@ func Shown(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (*Revision, error) {
 	if row.CoverAssetID.Valid {
 		r.Cover = &row.CoverAssetID.UUID
 	}
-	return r, nil
+	return r
 }
 
 // Read returns the branding page of rid.
@@ -178,8 +204,11 @@ func (s *Service) Save(ctx context.Context, rid uuid.UUID, a teamchange.Actor, i
 			out = *shown
 			return nil
 		}
-		out, err = write(ctx, tx, rid, a, pass, shown, c, state, now)
-		return err
+		var ended []uuid.UUID
+		if out, ended, err = write(ctx, tx, rid, a, pass, shown, c, state, now); err != nil {
+			return err
+		}
+		return s.AfterSave(ctx, tx, rid, out, ended, now)
 	})
 	if err != nil {
 		return Revision{}, err
@@ -221,9 +250,10 @@ func checkPictures(ctx context.Context, tx pgx.Tx, rid uuid.UUID, shown *Revisio
 }
 
 // write stores c as the next version of rid in state, ends the versions it
-// replaces, and when it is approved makes it the live one.
+// replaces, and when it is approved makes it the live one. It returns the new
+// version and the IDs of the ended ones.
 func write(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, pass teamchange.Pass, shown *Revision,
-	c Content, state string, now time.Time) (Revision, error) {
+	c Content, state string, now time.Time) (Revision, []uuid.UUID, error) {
 	q := store.New(tx)
 	before := Content{Template: TemplateEmber, Effects: true}
 	if shown != nil {
@@ -231,13 +261,13 @@ func write(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, pa
 	} else {
 		name, err := q.DisplayName(ctx, rid)
 		if err != nil {
-			return Revision{}, fmt.Errorf("read the restaurant: %w", err)
+			return Revision{}, nil, fmt.Errorf("read the restaurant: %w", err)
 		}
 		before.DisplayName = name
 	}
 	last, err := q.LastRevisionNo(ctx, rid)
 	if err != nil {
-		return Revision{}, fmt.Errorf("read the last version: %w", err)
+		return Revision{}, nil, fmt.Errorf("read the last version: %w", err)
 	}
 	ends := []string{StateWaiting, StateChangesRequested}
 	if state == StateApproved {
@@ -245,14 +275,16 @@ func write(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, pa
 	}
 	ended, err := q.SupersedeRevisions(ctx, store.SupersedeRevisionsParams{RestaurantID: rid, States: ends})
 	if err != nil {
-		return Revision{}, fmt.Errorf("end the earlier versions: %w", err)
+		return Revision{}, nil, fmt.Errorf("end the earlier versions: %w", err)
 	}
 	for _, old := range ended {
-		if _, err := audit.Record(ctx, tx, audit.Event{Name: "branding_revision.state_changed", RestaurantID: rid,
-			TargetType: targetType, TargetID: old.ID,
-			Payload: map[string]any{"from": old.State, "to": StateSuperseded}}); err != nil {
-			return Revision{}, err
+		if err := recordState(ctx, tx, rid, old.ID, old.State, StateSuperseded); err != nil {
+			return Revision{}, nil, err
 		}
+	}
+	replaced := make([]uuid.UUID, len(ended))
+	for i, old := range ended {
+		replaced[i] = old.ID
 	}
 	out := Revision{ID: ids.New(), No: last + 1, State: state, Content: c, SHA256: c.Hash()}
 	row := store.InsertRevisionParams{
@@ -271,21 +303,21 @@ func write(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, pa
 		}
 	}
 	if err := q.InsertRevision(ctx, row); err != nil {
-		return Revision{}, fmt.Errorf("record the branding: %w", err)
+		return Revision{}, nil, fmt.Errorf("record the branding: %w", err)
 	}
 	changed := ChangedFields(before, c)
 	event, err := audit.Record(ctx, tx, audit.Event{Name: "branding_revision.created", RestaurantID: rid,
 		TargetType: targetType, TargetID: out.ID,
 		Payload: map[string]any{"revision_no": out.No, "fields_changed": changed}})
 	if err != nil {
-		return Revision{}, err
+		return Revision{}, nil, err
 	}
 	if state == StateApproved {
 		if err := publish(ctx, tx, rid, a, pass, out, now); err != nil {
-			return Revision{}, err
+			return Revision{}, nil, err
 		}
 	}
-	return out, pass.Tell(ctx, tx, rid, a, teamchange.Change{Kind: teamchange.KindBranding, SubjectType: "restaurant",
+	return out, replaced, pass.Tell(ctx, tx, rid, a, teamchange.Change{Kind: teamchange.KindBranding, SubjectType: "restaurant",
 		SubjectID: rid, EventID: event, Detail: teamchange.Detail{Fields: changed}}, now)
 }
 
@@ -310,18 +342,33 @@ func publish(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, 
 	id := ids.New()
 	if err := q.InsertApproval(ctx, store.InsertApprovalParams{
 		ID: id, RestaurantID: rid, TargetID: r.ID, TargetContentSha256: r.SHA256[:], ApproverUserID: a.UserID,
-		ApproverCapacity: capacity, Now: ts(now), ChangeRequestID: requestID}); err != nil {
+		ApproverCapacity: capacity, Channel: channelSave, Now: ts(now), ChangeRequestID: requestID}); err != nil {
 		return fmt.Errorf("record the approval: %w", err)
 	}
+	return recordApproval(ctx, tx, rid, approval{id: id, target: r.ID, sha256: r.SHA256, approver: a.UserID,
+		capacity: capacity, channel: channelSave, changeRequest: request}, now)
+}
+
+// approval is one approval of a version, as approval.recorded names it.
+type approval struct {
+	id, target             uuid.UUID
+	sha256                 [32]byte
+	approver               uuid.UUID
+	capacity, channel      string
+	changeRequest, request any // a string when there is one
+	seconds                any // since the request was sent
+}
+
+func recordApproval(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a approval, now time.Time) error {
 	_, err := audit.Record(ctx, tx, audit.Event{Name: "approval.recorded", RestaurantID: rid,
-		TargetType: targetType, TargetID: r.ID,
+		TargetType: targetType, TargetID: a.target,
 		Payload: map[string]any{
-			"approval_id": id.String(), "target_type": targetType, "target_id": r.ID.String(),
-			"target_content_sha256": fmt.Sprintf("%x", r.SHA256), "approver_user_id": a.UserID.String(),
-			"approver_capacity": capacity, "channel": "in_app_save_and_approve",
+			"approval_id": a.id.String(), "target_type": targetType, "target_id": a.target.String(),
+			"target_content_sha256": fmt.Sprintf("%x", a.sha256), "approver_user_id": a.approver.String(),
+			"approver_capacity": a.capacity, "channel": a.channel,
 			"approved_at": now.UTC().Format(time.RFC3339), "recorded_by_user_id": nil, "evidence_asset_id": nil,
-			"evidence_method": nil, "agreed_by_user_id": nil, "review_request_id": nil, "seconds_since_sent": nil,
-			"change_request_id": request}})
+			"evidence_method": nil, "agreed_by_user_id": nil, "review_request_id": a.request, "seconds_since_sent": a.seconds,
+			"change_request_id": a.changeRequest}})
 	return err
 }
 

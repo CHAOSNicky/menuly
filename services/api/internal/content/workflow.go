@@ -58,15 +58,16 @@ var (
 	// awaiting approval (design note 5).
 	ErrRevisionLocked = apperr.New(apperr.Conflict, "revision_locked", "This item is waiting for review and cannot be changed now.")
 
-	errRevisionNotFound  = apperr.New(apperr.NotFound, "not_found", "No such revision.")
-	errRevisionState     = apperr.New(apperr.Conflict, "revision_state", "The revision is not in a state that allows this.")
-	errContentChanged    = apperr.New(apperr.Conflict, "content_changed", "The content changed since you saw it; reload and look at it again.")
-	errDraftSaveAgain    = apperr.New(apperr.Conflict, "draft_save_again", "Save this dish again, then send or approve it.")
-	errOwnEdit           = apperr.New(apperr.Conflict, "own_edit", "A person who edited this content cannot approve it for the restaurant.")
-	errNotOwnEdit        = apperr.New(apperr.Conflict, "not_own_edit", "Only the Platform Owner's own edit, with no other editor, is approved this way.")
-	errInOpenReview      = apperr.New(apperr.Conflict, "in_open_review", "The revision is part of a review request that was sent; reload and try again.")
-	errDietaryCapability = apperr.New(apperr.Forbidden, "forbidden_capability", "You may not set Jain-friendly or Vegan.")
-	errPhotoCapability   = apperr.New(apperr.Forbidden, "forbidden_capability", "You may not approve photos.")
+	errRevisionNotFound   = apperr.New(apperr.NotFound, "not_found", "No such revision.")
+	errRevisionState      = apperr.New(apperr.Conflict, "revision_state", "The revision is not in a state that allows this.")
+	errContentChanged     = apperr.New(apperr.Conflict, "content_changed", "The content changed since you saw it; reload and look at it again.")
+	errDraftSaveAgain     = apperr.New(apperr.Conflict, "draft_save_again", "Save this dish again, then send or approve it.")
+	errOwnEdit            = apperr.New(apperr.Conflict, "own_edit", "A person who edited this content cannot approve it for the restaurant.")
+	errNotOwnEdit         = apperr.New(apperr.Conflict, "not_own_edit", "Only the Platform Owner's own edit, with no other editor, is approved this way.")
+	errInOpenReview       = apperr.New(apperr.Conflict, "in_open_review", "The revision is part of a review request that was sent; reload and try again.")
+	errDietaryCapability  = apperr.New(apperr.Forbidden, "forbidden_capability", "You may not set Jain-friendly or Vegan.")
+	errPhotoCapability    = apperr.New(apperr.Forbidden, "forbidden_capability", "You may not approve photos.")
+	errBrandingCapability = apperr.New(apperr.Forbidden, "forbidden_capability", "You may not approve branding.")
 )
 
 // Approver is the user who acts: the approver in the app, the internal user on

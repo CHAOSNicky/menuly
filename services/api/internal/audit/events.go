@@ -749,7 +749,8 @@ var definitions = []Definition{
     "revision_count": {"type": "integer", "minimum": 0},
     "translation_count": {"type": "integer", "minimum": 0},
     "unchecked_translation_count": {"type": "integer", "minimum": 0},
-    "photo_count": {"type": "integer", "minimum": 0}
+    "photo_count": {"type": "integer", "minimum": 0},
+    "branding_count": {"type": "integer", "minimum": 0, "maximum": 1}
   }
 }`,
 	},
@@ -766,7 +767,8 @@ var definitions = []Definition{
     "translation_count": {"type": "integer", "minimum": 0},
     "dietary_confirmed_count": {"type": "integer", "minimum": 0},
     "seconds_since_sent": {"type": "integer", "minimum": 0},
-    "photo_count": {"type": "integer", "minimum": 0}
+    "photo_count": {"type": "integer", "minimum": 0},
+    "branding_count": {"type": "integer", "minimum": 0, "maximum": 1}
   }
 }`,
 	},
@@ -782,7 +784,8 @@ var definitions = []Definition{
     "revision_count": {"type": "integer", "minimum": 0},
     "translation_count": {"type": "integer", "minimum": 0},
     "seconds_since_sent": {"type": "integer", "minimum": 0},
-    "photo_count": {"type": "integer", "minimum": 0}
+    "photo_count": {"type": "integer", "minimum": 0},
+    "branding_count": {"type": "integer", "minimum": 0, "maximum": 1}
   }
 }`,
 	},
@@ -964,7 +967,7 @@ var definitions = []Definition{
   "required": ["locale", "subject_type", "origin", "from", "to"],
   "properties": {
     "locale": {"enum": ["kn", "hi", "ta"]},
-    "subject_type": {"enum": ["item", "category_name", "price_label_custom"]},
+    "subject_type": {"enum": ["item", "category_name", "price_label_custom", "restaurant"]},
     "origin": {"enum": ["human", "ai_draft"]},
     "from": {"type": "null"},
     "to": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]}
@@ -981,7 +984,7 @@ var definitions = []Definition{
   "required": ["locale", "subject_type", "origin", "from", "to"],
   "properties": {
     "locale": {"enum": ["kn", "hi", "ta"]},
-    "subject_type": {"enum": ["item", "category_name", "price_label_custom"]},
+    "subject_type": {"enum": ["item", "category_name", "price_label_custom", "restaurant"]},
     "origin": {"enum": ["human", "ai_draft"]},
     "from": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]},
     "to": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]}
@@ -997,7 +1000,7 @@ var definitions = []Definition{
   "required": ["locale", "subject_type", "source_revision_id"],
   "properties": {
     "locale": {"enum": ["kn", "hi", "ta"]},
-    "subject_type": {"enum": ["item", "category_name", "price_label_custom"]},
+    "subject_type": {"enum": ["item", "category_name", "price_label_custom", "restaurant"]},
     "source_revision_id": {"type": ["string", "null"], "format": "uuid"}
   }
 }`,

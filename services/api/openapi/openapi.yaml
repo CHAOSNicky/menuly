@@ -5365,8 +5365,9 @@ paths:
       summary: Read the menu that waits for approval
       description: |
         The menu that waits for the restaurant's approval: categories in order, every dish with its prices, the version the
-        approval covers, its translations and its photo, the custom price labels, and `menu_sha256`, which an approval names. A
-        version, translation or photo with a `target_id` waits for this approval; one without is approved already. 404 when no
+        approval covers, its translations and its photo, the custom price labels, the branding with its translations, and
+        `menu_sha256`, which an approval names. A version, translation, photo or branding with a `target_id` waits for this
+        approval; one without is approved already. 404 when no
         approval waits.
         The first read sets `first_viewed_at`.
         Needs `content.approve`.
@@ -5396,8 +5397,9 @@ paths:
       description: |
         Approves every waiting version, the English first and then the translations and the waiting photos, confirms the diet
         details of the versions in `dietary`, and ends onboarding, all or none. Details that are not listed stay as they were.
-        A menu with a waiting photo needs `photos_confirmed` (422 `validation`, `photos_confirmed` `required`), and
-        `photos.approve` and `photos.rights.confirm` (403 `forbidden_capability`).
+        A menu with a waiting photo, or a waiting branding with a new logo or cover, needs `photos_confirmed` (422
+        `validation`, `photos_confirmed` `required`), and `photos.approve` and `photos.rights.confirm`; a waiting branding
+        needs `branding.approve` (403 `forbidden_capability`).
         409 `content_changed` when the menu is not the one of `menu_sha256`; 409 `review_closed` when the approval is no longer
         open; 409 `onboarding_ended`. Ticking details needs `content.dietary_attributes.set`.
         Needs `content.approve`.
@@ -5517,8 +5519,9 @@ paths:
       summary: Read the menu that waits for approval
       description: |
         The menu that waits for the restaurant's approval: categories in order, every dish with its prices, the version the
-        approval covers, its translations and its photo, the custom price labels, and `menu_sha256`, which an approval names. A
-        version, translation or photo with a `target_id` waits for this approval; one without is approved already. 404 when no
+        approval covers, its translations and its photo, the custom price labels, the branding with its translations, and
+        `menu_sha256`, which an approval names. A version, translation, photo or branding with a `target_id` waits for this
+        approval; one without is approved already. 404 when no
         approval waits.
         Needs `restaurants.access_all`.
       tags: [onboarding-approvals]
@@ -10525,7 +10528,7 @@ components:
     OnboardingApproval:
       type: object
       additionalProperties: false
-      required: [id, title, state, kind, locale, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count, menu_sha256, tax_display, unavailable_default, languages, categories, labels]
+      required: [id, title, state, kind, locale, assigned_to, sent_at, first_viewed_at, closed_at, created_at, version, target_count, pending_count, approved_count, changes_requested_count, menu_sha256, tax_display, unavailable_default, languages, categories, labels, branding]
       properties:
         id:
           type: string
@@ -10587,6 +10590,32 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/OnboardingLabel"
+        branding:
+          description: The branding the approval covers; null when the restaurant has none.
+          oneOf:
+            - $ref: "#/components/schemas/OnboardingBranding"
+            - type: "null"
+    OnboardingBranding:
+      allOf:
+        - $ref: "#/components/schemas/BrandingContent"
+        - type: object
+          required: [revision_id, target_id, state, content_sha256, translations]
+          properties:
+            revision_id:
+              type: string
+              format: uuid
+            target_id:
+              type: [string, "null"]
+              format: uuid
+              description: Set when the version waits for this approval; a comment names it.
+            state:
+              type: string
+              enum: [waiting, changes_requested, approved]
+            content_sha256:
+              type: string
+            translations:
+              $ref: "#/components/schemas/OnboardingTranslations"
+      unevaluatedProperties: false
     OnboardingTranslation:
       type: object
       additionalProperties: false
@@ -10884,7 +10913,7 @@ components:
           format: date-time
         subject_type:
           type: string
-          enum: [item, category_name, price_label_custom]
+          enum: [item, category_name, price_label_custom, restaurant]
         source:
           $ref: "#/components/schemas/TranslationText"
           description: The current English; empty for an archived subject.
@@ -11348,7 +11377,7 @@ components:
             required: [subject_type, subject_id, label, source, source_sha256, live, open]
             additionalProperties: false
             properties:
-              subject_type: {type: string, enum: [item, category_name, price_label_custom]}
+              subject_type: {type: string, enum: [item, category_name, price_label_custom, restaurant]}
               subject_id: {type: [string, "null"], format: uuid}
               label: {type: [string, "null"]}
               source:
@@ -11368,7 +11397,7 @@ components:
       required: [subject_type, source_sha256, version, name]
       additionalProperties: false
       properties:
-        subject_type: {type: string, enum: [item, category_name, price_label_custom]}
+        subject_type: {type: string, enum: [item, category_name, price_label_custom, restaurant]}
         subject_id:
           type: string
           format: uuid

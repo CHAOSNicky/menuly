@@ -157,17 +157,9 @@ func Approve(ctx context.Context, tx pgx.Tx, rid uuid.UUID, in ApproveInput, now
 	if err != nil {
 		return uuid.Nil, err
 	}
-	var items, categories []uuid.UUID
-	var labels []string
-	switch row.SubjectType {
-	case SubjectItem:
-		items = []uuid.UUID{row.ItemID.UUID}
-	case SubjectCategory:
-		categories = []uuid.UUID{row.CategoryID.UUID}
-	default:
-		labels = []string{row.LabelText.String}
-	}
-	sources, err := readSources(ctx, q, rid, items, categories, labels, false, false)
+	var wanted subjects
+	wanted.addRow(row)
+	sources, err := readSources(ctx, q, rid, wanted, false, false)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -210,13 +202,13 @@ func Reopen(ctx context.Context, tx pgx.Tx, rid uuid.UUID, list []uuid.UUID, now
 	return nil
 }
 
-// SourceEdited records, in the transaction that saves the team's draft of a
-// dish's English while the menu is being prepared, that the English is now
+// SourceEdited records, in the transaction that saves the team's draft of the
+// English of s while the menu is being prepared, that the English is now
 // source: a checked translation written for other words is a draft again. An
 // approved one stays as it is, since what is live did not change (D-161).
-func SourceEdited(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, source [32]byte, now time.Time) error {
+func SourceEdited(ctx context.Context, tx pgx.Tx, rid uuid.UUID, s Subject, source [32]byte, now time.Time) error {
 	q := store.New(tx)
-	rows, err := q.CheckedOfOtherSource(ctx, store.CheckedOfOtherSourceParams{RestaurantID: rid, ItemID: item, SourceSha256: source[:]})
+	rows, err := q.CheckedOfOtherSource(ctx, store.CheckedOfOtherSourceParams{RestaurantID: rid, SubjectType: s.Type, SubjectKey: s.key(), SourceSha256: source[:]})
 	if err != nil {
 		return fmt.Errorf("load the translations of the edited English: %w", err)
 	}
@@ -262,20 +254,13 @@ func Proposals(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string, wan
 	if err != nil {
 		return nil, fmt.Errorf("load the translations: %w", err)
 	}
-	var items, categories []uuid.UUID
-	var labels, keys []string
+	var named subjects
+	var keys []string
 	for _, r := range rows {
 		keys = append(keys, r.SubjectKey.String)
-		switch r.SubjectType {
-		case SubjectItem:
-			items = append(items, r.ItemID.UUID)
-		case SubjectCategory:
-			categories = append(categories, r.CategoryID.UUID)
-		default:
-			labels = append(labels, r.LabelText.String)
-		}
+		named.addRow(r)
 	}
-	sources, err := readSources(ctx, q, rid, items, categories, labels, false, false)
+	sources, err := readSources(ctx, q, rid, named, false, false)
 	if err != nil {
 		return nil, err
 	}

@@ -51,10 +51,14 @@ func Publishable(ctx context.Context, tx pgx.Tx, rid uuid.UUID) ([]Published, er
 	return out, nil
 }
 
-// subjectID is the item or category of a row, the zero ID for a label.
+// subjectID is the item or category of a row, the restaurant for its own row,
+// the zero ID for a label.
 func subjectID(r store.Translation) uuid.UUID {
-	if r.ItemID.Valid {
+	switch {
+	case r.ItemID.Valid:
 		return r.ItemID.UUID
+	case r.SubjectType == SubjectRestaurant:
+		return r.RestaurantID
 	}
 	return r.CategoryID.UUID
 }
