@@ -34,6 +34,8 @@ import { menu_approval } from "./hi/menu_approval";
 import { change_request } from "./hi/change_request";
 import { save } from "./hi/save";
 import { menuImport } from "./hi/menuImport";
+import { ordering } from "./hi/ordering";
+import { tables } from "./hi/tables";
 import { photo } from "./hi/photo";
 import { upload } from "./hi/upload";
 
@@ -72,6 +74,8 @@ export const hi: Record<keyof typeof en, string> = {
   ...change_request,
   ...save,
   ...menuImport,
+  ...ordering,
+  ...tables,
   ...photo,
   ...upload,
 };

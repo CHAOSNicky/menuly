@@ -128,6 +128,8 @@ func unsafeMethod(method string) bool {
 // m) has only Public, Loopback and HostCheck routes.
 func (rs *Routes) wrap(rule Rule, h http.Handler) http.Handler {
 	switch rule.Access {
+	case Diner:
+		return rs.diner.wrap(h)
 	case Loopback:
 		return httpx.LoopbackOnly(h)
 	case HostCheck:

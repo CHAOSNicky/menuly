@@ -22,4 +22,5 @@ export const vocabulary: Record<keyof typeof english, string> = {
   "vocabulary.kind.price_label": "दाम के लेबल",
   "vocabulary.kind.taste_tag": "स्वाद के टैग",
   "vocabulary.kind.featured_type": "ख़ास प्रकार",
+  "vocabulary.kind.cooking_request": "पकाने के अनुरोध",
 };

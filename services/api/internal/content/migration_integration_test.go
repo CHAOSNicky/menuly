@@ -765,6 +765,10 @@ func TestContentWorkflowGrants(t *testing.T) {
 		if table == "review_requests" {
 			wantPolicies = "internal_read " + wantPolicies
 		}
+		// The diner's menu reader reads offers of its own restaurant.
+		if table == "menu_item_revision_offers" {
+			wantPolicies = "diner_isolation " + wantPolicies
+		}
 		if got := strings.Join(policies, " "); got != wantPolicies {
 			t.Errorf("%s policies %q, want %q", table, got, wantPolicies)
 		}

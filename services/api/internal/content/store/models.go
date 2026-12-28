@@ -99,6 +99,20 @@ type ChangeRequest struct {
 	RecordedAt        pgtype.Timestamptz
 }
 
+type CounterCapability struct {
+	Capability string
+}
+
+type DiningTable struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	Label        string
+	QrCode       string
+	CreatedAt    pgtype.Timestamptz
+	RemovedAt    pgtype.Timestamptz
+	LockedAt     pgtype.Timestamptz
+}
+
 type InternalRestaurantAssignment struct {
 	UserID       uuid.UUID
 	RestaurantID uuid.UUID
@@ -313,6 +327,79 @@ type MenuItemRevisionOffer struct {
 	OfferAmountPaise int64
 }
 
+type Order struct {
+	ID             uuid.UUID
+	RestaurantID   uuid.UUID
+	Source         string
+	OutsideOrderNo pgtype.Text
+	PlacedAt       pgtype.Timestamptz
+	ClientOrderID  uuid.NullUUID
+	TableID        uuid.NullUUID
+	VisitID        uuid.NullUUID
+	DeviceID       uuid.NullUUID
+	TakenBy        uuid.NullUUID
+	ConfirmedAt    pgtype.Timestamptz
+	ConfirmedBy    uuid.NullUUID
+	ServedAt       pgtype.Timestamptz
+	ServedBy       uuid.NullUUID
+	ChangeNo       int64
+}
+
+type OrderContact struct {
+	OrderID      uuid.UUID
+	RestaurantID uuid.UUID
+	CustomerName string
+	Phone        pgtype.Text
+	DeleteAfter  pgtype.Timestamptz
+}
+
+type OrderFeed struct {
+	RestaurantID uuid.UUID
+	ChangeNo     int64
+}
+
+type OrderLine struct {
+	ID              uuid.UUID
+	RestaurantID    uuid.UUID
+	OrderID         uuid.UUID
+	Position        int32
+	ItemID          uuid.UUID
+	PriceEntryID    uuid.NullUUID
+	ItemNameEn      string
+	PriceLabel      pgtype.Text
+	Names           []byte
+	UnitPaise       int64
+	Quantity        int32
+	Takeaway        bool
+	RequestNote     pgtype.Text
+	State           string
+	CancelledByKind pgtype.Text
+	CancelledBy     uuid.NullUUID
+	CancelReason    pgtype.Text
+	CancelNote      pgtype.Text
+}
+
+type OrderLineRequest struct {
+	RestaurantID uuid.UUID
+	LineID       uuid.UUID
+	Kind         string
+	Code         string
+}
+
+type OrderSource struct {
+	Code  string
+	Kind  string
+	Live  bool
+	InUse bool
+}
+
+type OrderingSetting struct {
+	RestaurantID uuid.UUID
+	OrderingOn   bool
+	OrderRoute   string
+	CancelRule   string
+}
+
 type PhotoVersion struct {
 	ID                 uuid.UUID
 	RestaurantID       uuid.UUID
@@ -381,17 +468,20 @@ type RestaurantLanguageApprover struct {
 }
 
 type RestaurantMembership struct {
-	ID           uuid.UUID
-	RestaurantID uuid.UUID
-	UserID       uuid.UUID
-	RoleID       uuid.UUID
-	IsOwner      bool
-	Status       string
-	InvitedBy    uuid.NullUUID
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
-	Version      int32
-	InvitedName  pgtype.Text
+	ID              uuid.UUID
+	RestaurantID    uuid.UUID
+	UserID          uuid.UUID
+	RoleID          uuid.UUID
+	IsOwner         bool
+	Status          string
+	InvitedBy       uuid.NullUUID
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	Version         int32
+	InvitedName     pgtype.Text
+	CounterAccess   bool
+	CounterAccessBy uuid.NullUUID
+	CounterAccessAt pgtype.Timestamptz
 }
 
 type RestaurantProfile struct {
@@ -496,6 +586,26 @@ type Session struct {
 	DeviceClass       pgtype.Text
 }
 
+type TablePinTry struct {
+	RestaurantID uuid.UUID
+	TableID      uuid.UUID
+	UserID       uuid.UUID
+	WrongCount   int32
+	LockedUntil  pgtype.Timestamptz
+}
+
+type TableVisit struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	TableID      uuid.UUID
+	State        string
+	OpenedBy     uuid.UUID
+	MainPhoneID  uuid.NullUUID
+	OpenedAt     pgtype.Timestamptz
+	ClosedAt     pgtype.Timestamptz
+	ChangeNo     int64
+}
+
 type TeamChange struct {
 	ID              uuid.UUID
 	RestaurantID    uuid.UUID
@@ -561,6 +671,25 @@ type User struct {
 	UpdatedAt       pgtype.Timestamptz
 }
 
+type VisitDevice struct {
+	ID              uuid.UUID
+	RestaurantID    uuid.UUID
+	TableID         uuid.UUID
+	VisitID         uuid.NullUUID
+	KeyHash         []byte
+	State           string
+	PinRound        int32
+	WaitingSince    pgtype.Timestamptz
+	StaffCalledAt   pgtype.Timestamptz
+	StaffAnsweredAt pgtype.Timestamptz
+	AskedAt         pgtype.Timestamptz
+	RefusedAt       pgtype.Timestamptz
+	ConnectedAt     pgtype.Timestamptz
+	ConnectedBy     uuid.NullUUID
+	CreatedAt       pgtype.Timestamptz
+	ChangeNo        int64
+}
+
 type VocabLabel struct {
 	Kind       string
 	Code       string
@@ -575,4 +704,14 @@ type VocabTerm struct {
 	Code      string
 	SortOrder int32
 	Active    bool
+}
+
+type WaiterCall struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	VisitID      uuid.UUID
+	CalledAt     pgtype.Timestamptz
+	AnsweredAt   pgtype.Timestamptz
+	AnsweredBy   uuid.NullUUID
+	ChangeNo     int64
 }

@@ -97,6 +97,30 @@ func (q *Queries) AssigneeEligible(ctx context.Context, arg AssigneeEligiblePara
 	return eligible, err
 }
 
+const counterAccessForUpdate = `-- name: CounterAccessForUpdate :one
+SELECT m.counter_access, ro.key AS role_key FROM restaurant_memberships m
+JOIN roles ro ON ro.id = m.role_id AND ro.scope = 'restaurant'
+WHERE m.restaurant_id = $1 AND m.id = $2 AND m.status <> 'removed'
+FOR UPDATE OF m
+`
+
+type CounterAccessForUpdateParams struct {
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+type CounterAccessForUpdateRow struct {
+	CounterAccess bool
+	RoleKey       string
+}
+
+func (q *Queries) CounterAccessForUpdate(ctx context.Context, arg CounterAccessForUpdateParams) (CounterAccessForUpdateRow, error) {
+	row := q.db.QueryRow(ctx, counterAccessForUpdate, arg.RestaurantID, arg.ID)
+	var i CounterAccessForUpdateRow
+	err := row.Scan(&i.CounterAccess, &i.RoleKey)
+	return i, err
+}
+
 const currentOwner = `-- name: CurrentOwner :one
 SELECT id, user_id, version FROM restaurant_memberships
 WHERE restaurant_id = $1 AND is_owner AND status = 'active'
@@ -1115,6 +1139,33 @@ func (q *Queries) RoleSwitchSettings(ctx context.Context, restaurantID uuid.UUID
 	return items, nil
 }
 
+const setCounterAccess = `-- name: SetCounterAccess :exec
+UPDATE restaurant_memberships
+SET counter_access = $1,
+    counter_access_by = CASE WHEN $1 THEN $2::uuid END,
+    counter_access_at = CASE WHEN $1 THEN $3::timestamptz END
+WHERE restaurant_id = $4 AND id = $5
+`
+
+type SetCounterAccessParams struct {
+	IsOn         bool
+	Actor        uuid.UUID
+	At           pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) SetCounterAccess(ctx context.Context, arg SetCounterAccessParams) error {
+	_, err := q.db.Exec(ctx, setCounterAccess,
+		arg.IsOn,
+		arg.Actor,
+		arg.At,
+		arg.RestaurantID,
+		arg.ID,
+	)
+	return err
+}
+
 const setInvitedUserLocale = `-- name: SetInvitedUserLocale :exec
 UPDATE users SET ui_locale = $1::text, updated_at = $2
 WHERE users.id = $3 AND users.kind = 'restaurant' AND users.status = 'invited'
@@ -1275,6 +1326,44 @@ func (q *Queries) SlugKnown(ctx context.Context, slug string) (bool, error) {
 	var known bool
 	err := row.Scan(&known)
 	return known, err
+}
+
+const staffForCounterAccess = `-- name: StaffForCounterAccess :many
+SELECT m.id, m.counter_access FROM restaurant_memberships m
+JOIN roles ro ON ro.id = m.role_id AND ro.scope = 'restaurant' AND ro.key = $1::text
+WHERE m.restaurant_id = $2 AND m.status <> 'removed'
+ORDER BY m.id
+`
+
+type StaffForCounterAccessParams struct {
+	RoleKey      string
+	RestaurantID uuid.UUID
+}
+
+type StaffForCounterAccessRow struct {
+	ID            uuid.UUID
+	CounterAccess bool
+}
+
+// The Staff members who can be given Counter access (D-176).
+func (q *Queries) StaffForCounterAccess(ctx context.Context, arg StaffForCounterAccessParams) ([]StaffForCounterAccessRow, error) {
+	rows, err := q.db.Query(ctx, staffForCounterAccess, arg.RoleKey, arg.RestaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []StaffForCounterAccessRow
+	for rows.Next() {
+		var i StaffForCounterAccessRow
+		if err := rows.Scan(&i.ID, &i.CounterAccess); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateProfile = `-- name: UpdateProfile :execrows

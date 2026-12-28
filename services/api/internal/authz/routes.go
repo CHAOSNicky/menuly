@@ -44,11 +44,14 @@ const (
 	// (<slug>.<domain>): Caddy's forward_auth on restaurant hosts sends the
 	// visitor's Host. It needs a Reason and a table with a domain (WithDomain).
 	HostCheck
+	// Diner is a guest at a table: no sign-in, the restaurant comes from the
+	// Host header. It needs a Reason and a table of NewDinerRoutes.
+	Diner
 )
 
 var accessNames = map[Access]string{
 	Public: "Public", PreMFA: "PreMFA", Session: "Session", Restaurant: "Restaurant",
-	Internal: "Internal", InternalRestaurant: "InternalRestaurant", Loopback: "Loopback", HostCheck: "HostCheck",
+	Internal: "Internal", InternalRestaurant: "InternalRestaurant", Loopback: "Loopback", HostCheck: "HostCheck", Diner: "Diner",
 }
 
 func (a Access) String() string {
@@ -74,6 +77,7 @@ type Routes struct {
 	domain  string // set by WithDomain; the HostCheck rule needs it
 	entries []entry
 	rules   map[string]Rule
+	diner   *DinerConfig // set by NewDinerRoutes
 }
 
 type entry struct {
@@ -123,8 +127,11 @@ func (rs *Routes) Handle(method, pattern string, rule Rule, h http.Handler) {
 func (rs *Routes) check(rule Rule, pattern string) error {
 	var scope string
 	var app identity.App
+	if (rule.Access == Diner) != (rs.diner != nil) {
+		return fmt.Errorf("a %v rule does not belong to this table", rule.Access)
+	}
 	switch rule.Access {
-	case Public, PreMFA, Session, Loopback, HostCheck:
+	case Public, PreMFA, Session, Loopback, HostCheck, Diner:
 		if rule.Reason == "" {
 			return fmt.Errorf("a %v rule needs a reason", rule.Access)
 		}
@@ -138,7 +145,7 @@ func (rs *Routes) check(rule Rule, pattern string) error {
 	default:
 		return fmt.Errorf("unknown access type %v", rule.Access)
 	}
-	if rs.m == nil && rule.Access != Public && rule.Access != Loopback && rule.Access != HostCheck {
+	if rs.m == nil && rule.Access != Public && rule.Access != Loopback && rule.Access != HostCheck && rule.Access != Diner {
 		return fmt.Errorf("a %v rule needs a group's access middleware", rule.Access)
 	}
 	if scope == "" {

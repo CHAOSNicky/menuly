@@ -1,0 +1,49 @@
+# The HTTPS front of the trial (README.md), like dev/Caddyfile but for the laptop's address
+# on the home network. Caddy makes its own certificates, so each browser warns once.
+{
+	admin off
+	local_certs
+	skip_install_trust
+	auto_https disable_redirects
+	https_port 8443
+	# Keep the "Menuly is ready" text on the screen.
+	log {
+		level ERROR
+	}
+}
+
+# A table's QR code holds /q/{code}, which the API redirects to the restaurant's host.
+{$MENULY_DOMAIN}:8443 {
+	handle /q/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		redir https://app.{$MENULY_DOMAIN}:8443
+	}
+}
+
+app.{$MENULY_DOMAIN}:8443 {
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		root * /srv/dashboard
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+*.{$MENULY_DOMAIN}:8443 {
+	handle /api/public/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		forward_auth 127.0.0.1:8080 {
+			uri /internal/host-check
+			header_up X-Menuly-Original-URI {http.request.orig_uri}
+		}
+		root * /srv/public-menu
+		try_files {path} /index.html
+		file_server
+	}
+}

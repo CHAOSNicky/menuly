@@ -76,3 +76,10 @@ const (
 	MaxConcurrentArgon = 4
 	ArgonWait          = 5 * time.Second
 )
+
+// The limit per client IP on what guests send to /api/public/*: 60 a minute,
+// since all guests on a restaurant's Wi-Fi share one address. Reading is free.
+const (
+	PublicRequestRate  = 1.0
+	PublicRequestBurst = 60
+)
