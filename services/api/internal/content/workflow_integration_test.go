@@ -478,7 +478,8 @@ func TestApproveStaleHashConflicts(t *testing.T) {
 // TestDecisionRefusesStoredHashThatDrifted: a decision checks the stored hash
 // against the content it loaded (D-11). A revision whose content no longer
 // matches its stored hash (a switch-back release saved it, or a direct repair)
-// is never approved or sent back, even with the stored hash the client saw.
+// is never approved or sent back, even with the stored hash the client saw; it
+// is saved again first (draft_save_again).
 func TestDecisionRefusesStoredHashThatDrifted(t *testing.T) {
 	f := newApFx(t)
 	item, _ := f.listed()
@@ -488,19 +489,14 @@ func TestDecisionRefusesStoredHashThatDrifted(t *testing.T) {
 	f.exec(`UPDATE menu_item_revisions SET name_en = 'Plain Dosa' WHERE id = $1`, d.ID)
 	f.exec(`SET session_replication_role = DEFAULT`)
 	_, err := f.review(f.owner, d, true)
-	var ae *apperr.Error
-	if err == nil || errors.As(err, &ae) {
-		t.Errorf("approve with a drifted stored hash = %v; want an internal error", err)
-	}
+	wantApp(t, "approve with a drifted stored hash", err, apperr.Conflict, "draft_save_again")
 	err = f.as(f.owner, false, func(ctx context.Context, tx pgx.Tx) error {
 		if err := content.LockForDecision(ctx, tx, f.a, d.ID); err != nil {
 			return err
 		}
 		return content.RequestChanges(ctx, tx, f.a, d.ID, d.SHA256, content.Approver{UserID: f.owner}, "Fix the name.", nil, t0.Add(time.Hour))
 	})
-	if err == nil || errors.As(err, &ae) {
-		t.Errorf("request changes with a drifted stored hash = %v; want an internal error", err)
-	}
+	wantApp(t, "request changes with a drifted stored hash", err, apperr.Conflict, "draft_save_again")
 	if f.state(d.ID) != "awaiting_approval" || len(f.approvals(d.ID)) != 0 || f.pointer(item) != nil {
 		t.Errorf("a refused decision wrote: state %s, approvals %d, pointer %v", f.state(d.ID), len(f.approvals(d.ID)), f.pointer(item))
 	}

@@ -611,10 +611,10 @@ var definitions = []Definition{
   "properties": {
     "revision_no": {"type": "integer", "minimum": 1},
     "based_on_revision_id": {"type": ["string", "null"], "format": "uuid"},
-    "fields_present": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to"]}},
+    "fields_present": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to", "cook_minutes", "spice_level", "serves_min", "serves_max", "calories_kcal", "highlight", "pairs_with"]}},
     "provenance": {
       "type": "object",
-      "propertyNames": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to"]},
+      "propertyNames": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to", "cook_minutes", "spice_level", "serves_min", "serves_max", "calories_kcal", "highlight", "pairs_with"]},
       "additionalProperties": {"enum": ["team_entered", "restaurant_provided", "ai_extracted"]}
     }
   }
@@ -630,7 +630,7 @@ var definitions = []Definition{
   "required": ["save_seq", "fields_changed"],
   "properties": {
     "save_seq": {"type": "integer", "minimum": 2},
-    "fields_changed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to"]}}
+    "fields_changed": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"enum": ["name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan", "allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to", "cook_minutes", "spice_level", "serves_min", "serves_max", "calories_kcal", "highlight", "pairs_with"]}}
   }
 }`,
 	},
@@ -681,7 +681,7 @@ var definitions = []Definition{
                "change_request_id"],
   "properties": {
     "approval_id": {"type": "string", "format": "uuid"},
-    "target_type": {"enum": ["item_revision", "photo_version", "item_translation", "text_translation"]},
+    "target_type": {"enum": ["item_revision", "photo_version", "branding_revision", "item_translation", "text_translation"]},
     "target_id": {"type": "string", "format": "uuid"},
     "target_content_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "approver_user_id": {"type": "string", "format": "uuid"},
@@ -728,7 +728,7 @@ var definitions = []Definition{
   "required": ["review_request_id", "target_type", "target_id", "seconds_since_sent", "on_behalf", "evidence_method", "agreed_by_user_id"],
   "properties": {
     "review_request_id": {"type": ["string", "null"], "format": "uuid"},
-    "target_type": {"enum": ["item_revision", "photo_version", "item_translation", "text_translation"]},
+    "target_type": {"enum": ["item_revision", "photo_version", "branding_revision", "item_translation", "text_translation"]},
     "target_id": {"type": "string", "format": "uuid"},
     "seconds_since_sent": {"type": ["integer", "null"], "minimum": 0},
     "on_behalf": {"type": "boolean"},
@@ -749,7 +749,8 @@ var definitions = []Definition{
     "revision_count": {"type": "integer", "minimum": 0},
     "translation_count": {"type": "integer", "minimum": 0},
     "unchecked_translation_count": {"type": "integer", "minimum": 0},
-    "photo_count": {"type": "integer", "minimum": 0}
+    "photo_count": {"type": "integer", "minimum": 0},
+    "branding_count": {"type": "integer", "minimum": 0, "maximum": 1}
   }
 }`,
 	},
@@ -766,7 +767,8 @@ var definitions = []Definition{
     "translation_count": {"type": "integer", "minimum": 0},
     "dietary_confirmed_count": {"type": "integer", "minimum": 0},
     "seconds_since_sent": {"type": "integer", "minimum": 0},
-    "photo_count": {"type": "integer", "minimum": 0}
+    "photo_count": {"type": "integer", "minimum": 0},
+    "branding_count": {"type": "integer", "minimum": 0, "maximum": 1}
   }
 }`,
 	},
@@ -782,7 +784,8 @@ var definitions = []Definition{
     "revision_count": {"type": "integer", "minimum": 0},
     "translation_count": {"type": "integer", "minimum": 0},
     "seconds_since_sent": {"type": "integer", "minimum": 0},
-    "photo_count": {"type": "integer", "minimum": 0}
+    "photo_count": {"type": "integer", "minimum": 0},
+    "branding_count": {"type": "integer", "minimum": 0, "maximum": 1}
   }
 }`,
 	},
@@ -964,7 +967,7 @@ var definitions = []Definition{
   "required": ["locale", "subject_type", "origin", "from", "to"],
   "properties": {
     "locale": {"enum": ["kn", "hi", "ta"]},
-    "subject_type": {"enum": ["item", "category_name", "price_label_custom"]},
+    "subject_type": {"enum": ["item", "category_name", "price_label_custom", "restaurant"]},
     "origin": {"enum": ["human", "ai_draft"]},
     "from": {"type": "null"},
     "to": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]}
@@ -981,7 +984,7 @@ var definitions = []Definition{
   "required": ["locale", "subject_type", "origin", "from", "to"],
   "properties": {
     "locale": {"enum": ["kn", "hi", "ta"]},
-    "subject_type": {"enum": ["item", "category_name", "price_label_custom"]},
+    "subject_type": {"enum": ["item", "category_name", "price_label_custom", "restaurant"]},
     "origin": {"enum": ["human", "ai_draft"]},
     "from": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]},
     "to": {"enum": ["draft", "checked", "awaiting_approval", "changes_requested", "approved", "outdated", "superseded", "discarded"]}
@@ -997,7 +1000,7 @@ var definitions = []Definition{
   "required": ["locale", "subject_type", "source_revision_id"],
   "properties": {
     "locale": {"enum": ["kn", "hi", "ta"]},
-    "subject_type": {"enum": ["item", "category_name", "price_label_custom"]},
+    "subject_type": {"enum": ["item", "category_name", "price_label_custom", "restaurant"]},
     "source_revision_id": {"type": ["string", "null"], "format": "uuid"}
   }
 }`,
@@ -1010,7 +1013,7 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["purpose", "declared_bytes"],
   "properties": {
-    "purpose": {"enum": ["menu_source", "dish_photo", "change_request_proof"]},
+    "purpose": {"enum": ["menu_source", "dish_photo", "change_request_proof", "logo", "cover"]},
     "declared_bytes": {"type": "integer", "minimum": 1}
   }
 }`,
@@ -1103,6 +1106,33 @@ var definitions = []Definition{
   "required": ["item_id"],
   "properties": {
     "item_id": {"type": "string", "format": "uuid"}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.4: a version of the branding was saved. The target is the
+		// version; fields_changed names what differs from the one shown before,
+		// with no text of it.
+		Name: "branding_revision.created", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["revision_no", "fields_changed"],
+  "properties": {
+    "revision_no": {"type": "integer", "minimum": 1},
+    "fields_changed": {"type": "array", "uniqueItems": true, "items": {"enum": ["display_name", "slogan", "description", "template", "main_colour", "accent_colour", "effects", "logo", "cover", "google_rating", "google_reviews"]}}
+  }
+}`,
+	},
+	{
+		Name: "branding_revision.state_changed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to"],
+  "properties": {
+    "from": {"enum": ["waiting", "changes_requested", "approved"]},
+    "to": {"enum": ["changes_requested", "approved", "superseded"]}
   }
 }`,
 	},

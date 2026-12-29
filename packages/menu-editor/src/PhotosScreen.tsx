@@ -351,7 +351,9 @@ export function PhotosScreen({ api, rid }: { api: MenuApiKind; rid: string }) {
                                 dish={nameOf(item)}
                                 thumb
                               />
-                            ) : null}
+                            ) : (
+                              <span className="menu-card-blank" aria-hidden="true" />
+                            )}
                           </div>
                           <div className="photos-about">
                             <p>{nameOf(item)}</p>

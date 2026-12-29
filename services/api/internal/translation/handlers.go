@@ -225,7 +225,7 @@ func (h *Handlers) Save(w http.ResponseWriter, r *http.Request) {
 		in.Subject.Label = *req.Label
 	case req.SubjectType == SubjectLabel:
 		fields["label"] = "required"
-	case req.SubjectType != SubjectItem && req.SubjectType != SubjectCategory:
+	case req.SubjectType != SubjectItem && req.SubjectType != SubjectCategory && req.SubjectType != SubjectRestaurant:
 		fields["subject_type"] = "invalid"
 	case req.SubjectID != nil:
 		in.Subject.ID = *req.SubjectID

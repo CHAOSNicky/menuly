@@ -14,4 +14,6 @@ export const upload: Record<keyof typeof english, string> = {
   "upload.error.unreadable": "फ़ाइल पढ़ी नहीं जा सकी। दूसरी फ़ाइल चुनें।",
   "upload.error.photo_limit": "यह रेस्तराँ 24 घंटे में 400 फ़ोटो की सीमा तक पहुँच गया है। बाद में फिर कोशिश करें।",
   "upload.ready": "फ़ाइल तैयार है।",
+  "upload.error.branding_upload_limit":
+    "इस रेस्तराँ ने पिछले 24 घंटों में 40 लोगो और कवर तस्वीरें अपलोड की हैं। बाद में फिर कोशिश करें।",
 };

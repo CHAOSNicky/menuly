@@ -143,8 +143,8 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | `restaurant.tax_display_changed` | A | `from`, `to` | D-14 |
 | `restaurant.unavailable_default_changed` | A | `from`, `to` (`hide`, `show_as_unavailable`) | |
 | `item.archived` | A | — | |
-| `revision.created` | A | `revision_no`, `based_on_revision_id`, `fields_present[]`, `provenance` | ME-4, ME-5 |
-| `revision.saved` | A | `save_seq`, `fields_changed[]` (explicit saves only, no autosave noise; the offer fields `offers`, `offer_valid_from`, `offer_valid_to` are fields too) | ME-6 friction |
+| `revision.created` | A | `revision_no`, `based_on_revision_id`, `fields_present[]`, `provenance` (the dish details `cook_minutes`, `spice_level`, `serves_min`, `serves_max`, `calories_kcal`, `highlight` and `pairs_with` are fields too) | ME-4, ME-5 |
+| `revision.saved` | A | `save_seq`, `fields_changed[]` (explicit saves only, no autosave noise; the offer fields `offers`, `offer_valid_from`, `offer_valid_to` and the dish details are fields too) | ME-6 friction |
 | `revision.state_changed` | A | `from`, `to`, `comment_present` (every move: send, approve, supersede, request changes, withdraw; in old rows also submit, internal review and return; never the comment) | RV-3 |
 | `revision.allergen_state_set` | A | `state` (`contains`, `none_confirmed`, `not_provided`), `codes_count` | RV-1, D-16 |
 | `edit.conflict_detected` | B | `target_type`, `target_id`, `expected_version`, `actual_version` | ME-1, UP-2 |
@@ -222,7 +222,7 @@ Dish photos are in the thin release. Must-have events (those marked next phase b
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
 | `photography_job.created` / `photography_job.state_changed` (next phase, D-182) | A | `intake` (`restaurant_supplied`, `on_site`, `ai_generated`), `from`, `to`, `scheduled_start`, `assigned_to` | PH-7, PH-9 |
-| `media.upload_requested` | A | `purpose` (`menu_source`, `dish_photo`, `change_request_proof`), `declared_bytes` | PH-4 |
+| `media.upload_requested` | A | `purpose` (`menu_source`, `dish_photo`, `change_request_proof`, `logo`, `cover`), `declared_bytes` | PH-4 |
 | `media.upload_validated` | A | `asset_id`, `detected_type`, `bytes`, `width`, `height`, `megapixels`, `sha256_prefix` | PH-1 |
 | `media.upload_rejected` | B | `restaurant_id`, `reason`, `detected_type`, `bytes`, `megapixels` | PH-4 |
 | `import.created` | A | `files`, `pages`, `locales` | D-137 |

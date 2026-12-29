@@ -87,6 +87,31 @@ type AuthToken struct {
 	ExpiredAt     pgtype.Timestamptz
 }
 
+type BrandingRevision struct {
+	ID            uuid.UUID
+	RestaurantID  uuid.UUID
+	RevisionNo    int32
+	TemplateKey   string
+	DisplayName   string
+	SloganEn      pgtype.Text
+	DescriptionEn pgtype.Text
+	MainColour    pgtype.Text
+	AccentColour  pgtype.Text
+	Effects       bool
+	LogoAssetID   uuid.NullUUID
+	CoverAssetID  uuid.NullUUID
+	GoogleRating  pgtype.Numeric
+	GoogleReviews pgtype.Int4
+	ContentSha256 []byte
+	State         string
+	ReviewComment pgtype.Text
+	ConfirmedBy   uuid.NullUUID
+	ConfirmedAt   pgtype.Timestamptz
+	ConfirmedVia  pgtype.Text
+	CreatedBy     uuid.UUID
+	CreatedAt     pgtype.Timestamptz
+}
+
 type ChangeRequest struct {
 	ID                uuid.UUID
 	RestaurantID      uuid.UUID
@@ -318,6 +343,12 @@ type MenuItemRevision struct {
 	DietaryConfirmedAt  pgtype.Timestamptz
 	DietaryConfirmedVia pgtype.Text
 	DietaryRecordedBy   uuid.NullUUID
+	CookMinutes         pgtype.Int2
+	SpiceLevel          pgtype.Int2
+	ServesMin           pgtype.Int2
+	ServesMax           pgtype.Int2
+	CaloriesKcal        pgtype.Int4
+	Highlight           pgtype.Text
 }
 
 type MenuItemRevisionOffer struct {
@@ -325,6 +356,21 @@ type MenuItemRevisionOffer struct {
 	RevisionID       uuid.UUID
 	PriceEntryID     uuid.UUID
 	OfferAmountPaise int64
+}
+
+type MenuItemRevisionPair struct {
+	RestaurantID uuid.UUID
+	RevisionID   uuid.UUID
+	Position     int16
+	ItemID       uuid.UUID
+}
+
+type MenuTemplate struct {
+	ID        uuid.UUID
+	Key       string
+	Name      string
+	Status    string
+	SortOrder int32
 }
 
 type Order struct {
@@ -438,25 +484,26 @@ type ReservedSlug struct {
 }
 
 type Restaurant struct {
-	ID                    uuid.UUID
-	Slug                  string
-	DisplayName           string
-	Kind                  string
-	Status                string
-	CreatedAt             pgtype.Timestamptz
-	UpdatedAt             pgtype.Timestamptz
-	Version               int32
-	DashboardAccess       string
-	DashboardAccessReason pgtype.Text
-	ChurnedAt             pgtype.Timestamptz
-	ChurnReason           pgtype.Text
-	AssignedTo            uuid.NullUUID
-	CreatedBy             uuid.NullUUID
-	UnavailableDefault    string
-	TaxDisplay            string
-	OnboardingApprovedAt  pgtype.Timestamptz
-	OnboardingApprovedBy  uuid.NullUUID
-	EnabledLocales        []string
+	ID                         uuid.UUID
+	Slug                       string
+	DisplayName                string
+	Kind                       string
+	Status                     string
+	CreatedAt                  pgtype.Timestamptz
+	UpdatedAt                  pgtype.Timestamptz
+	Version                    int32
+	DashboardAccess            string
+	DashboardAccessReason      pgtype.Text
+	ChurnedAt                  pgtype.Timestamptz
+	ChurnReason                pgtype.Text
+	AssignedTo                 uuid.NullUUID
+	CreatedBy                  uuid.NullUUID
+	UnavailableDefault         string
+	TaxDisplay                 string
+	OnboardingApprovedAt       pgtype.Timestamptz
+	OnboardingApprovedBy       uuid.NullUUID
+	EnabledLocales             []string
+	ApprovedBrandingRevisionID uuid.NullUUID
 }
 
 type RestaurantLanguageApprover struct {
@@ -635,7 +682,6 @@ type Translation struct {
 	ItemID           uuid.NullUUID
 	CategoryID       uuid.NullUUID
 	LabelText        pgtype.Text
-	SubjectKey       pgtype.Text
 	SourceRevisionID uuid.NullUUID
 	SourceSha256     []byte
 	Name             pgtype.Text
@@ -654,6 +700,7 @@ type Translation struct {
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
 	Version          int32
+	SubjectKey       pgtype.Text
 }
 
 type User struct {

@@ -1,0 +1,30 @@
+{
+  "name": "@menuly/menu-render",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Draws a restaurant's menu in one of Menuly's designs from one MenuView; it fetches nothing.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.3.3"
+  },
+  "dependencies": {
+    "@fontsource/caveat": "^6.0.1",
+    "@fontsource/great-vibes": "^6.0.1",
+    "@fontsource/manrope": "^6.0.0",
+    "@fontsource/marcellus": "^6.0.0",
+    "@fontsource/noto-sans-devanagari": "^6.0.0",
+    "@fontsource/noto-sans-kannada": "^6.0.0",
+    "@fontsource/noto-sans-tamil": "^6.0.0",
+    "@fontsource/oswald": "^6.0.1",
+    "@fontsource/outfit": "^6.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

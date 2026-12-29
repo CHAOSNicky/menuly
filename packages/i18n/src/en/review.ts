@@ -51,4 +51,11 @@ export const review = {
   "review.error.target_decided":
     "{items} was decided by someone else while you were looking at it. The latest version is shown; check it and decide again.",
   "review.error.closed": "This request is closed. The latest version is shown.",
+  "review.field.cook_minutes": "Cooking time (minutes)",
+  "review.field.spice_level": "Spice level",
+  "review.field.serves": "Serves",
+  "review.field.calories_kcal": "Calories (kcal)",
+  "review.field.highlight": "Mark",
+  "review.field.pairs_with": "Pairs well with",
+  "review.value.another_dish": "Another dish of the menu",
 };

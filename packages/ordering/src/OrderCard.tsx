@@ -140,7 +140,7 @@ export function OrderCard({
     <li className="ordering-card">
       <div className="ordering-card-head">
         <h3>{title}</h3>
-        <span>{minutes}</span>
+        <span className="ordering-age">{minutes}</span>
         <span className="menu-badge">{t("ordering.not_paid")}</span>
       </div>
       <Dishes order={order} api={api} busy={busy} act={act} />
@@ -166,6 +166,7 @@ export function OrderCard({
         ) : has("in_kitchen", "being_made", "ready") ? (
           <button
             type="button"
+            className="ordering-serve"
             disabled={busy}
             onClick={() => void act(() => api.setServed(order.id, true))}
           >

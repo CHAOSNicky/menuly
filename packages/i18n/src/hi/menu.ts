@@ -42,4 +42,5 @@ export const menu: Record<keyof typeof english, string> = {
   "menu.item.state.awaiting_approval": "मंज़ूरी का इंतज़ार",
   "menu.item.state.changes_requested": "बदलाव माँगे गए",
   "menu.item.state.approved": "मंज़ूर",
+  "menu.all": "सभी",
 };

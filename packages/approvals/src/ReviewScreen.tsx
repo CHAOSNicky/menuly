@@ -24,6 +24,7 @@ type Notice = { kind: "ok" | "error"; message: string } | null;
 function entriesOf(request: ReviewRequest) {
   const { locale } = request;
   if (!locale) {
+    const dishNames = new Map(request.targets.map((t) => [t.item_id, t.content.name_en]));
     return request.targets.map((target) => ({
       ...target,
       name: target.content.name_en,
@@ -35,6 +36,7 @@ function entriesOf(request: ReviewRequest) {
           revision={target.content}
           changedFields={target.changed_fields}
           entries={target.prices}
+          dishNames={dishNames}
         />
       ),
     }));
@@ -158,6 +160,7 @@ export function ReviewScreen({
     let message: string;
     if (code === "review_closed") message = t("review.error.closed");
     else if (code === "own_edit" && after.locale) message = t("review.error.own_edit");
+    else if (code === "draft_save_again") message = t("menu_approval.error.draft_save_again");
     else if (decided.length > 0) {
       message = t("review.error.target_decided", { items: decided.join(", ") });
     } else message = t("review.error.changed");

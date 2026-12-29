@@ -68,6 +68,9 @@ importers:
       '@menuly/approvals':
         specifier: workspace:*
         version: link:../../packages/approvals
+      '@menuly/branding':
+        specifier: workspace:*
+        version: link:../../packages/branding
       '@menuly/dashboard-shell':
         specifier: workspace:*
         version: link:../../packages/dashboard-shell
@@ -109,6 +112,9 @@ importers:
       '@menuly/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@menuly/menu-render':
+        specifier: workspace:*
+        version: link:../../packages/menu-render
 
   apps/restaurant-dashboard:
     dependencies:
@@ -118,6 +124,9 @@ importers:
       '@menuly/approvals':
         specifier: workspace:*
         version: link:../../packages/approvals
+      '@menuly/branding':
+        specifier: workspace:*
+        version: link:../../packages/branding
       '@menuly/dashboard-shell':
         specifier: workspace:*
         version: link:../../packages/dashboard-shell
@@ -216,8 +225,54 @@ importers:
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
+  packages/branding:
+    dependencies:
+      '@menuly/api-client':
+        specifier: workspace:*
+        version: link:../api-client
+      '@menuly/auth-ui':
+        specifier: workspace:*
+        version: link:../auth-ui
+      '@menuly/dashboard-shell':
+        specifier: workspace:*
+        version: link:../dashboard-shell
+      '@menuly/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@menuly/menu-editor':
+        specifier: workspace:*
+        version: link:../menu-editor
+      '@menuly/menu-render':
+        specifier: workspace:*
+        version: link:../menu-render
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+
   packages/dashboard-shell:
     dependencies:
+      '@fontsource/bricolage-grotesque':
+        specifier: ^6.0.1
+        version: 6.0.1
+      '@fontsource/noto-sans-devanagari':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/noto-sans-kannada':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/noto-sans-tamil':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/plus-jakarta-sans':
+        specifier: ^6.0.1
+        version: 6.0.1
       '@menuly/api-client':
         specifier: workspace:*
         version: link:../api-client
@@ -273,6 +328,46 @@ importers:
       react-router:
         specifier: 8.5.4
         version: 8.5.4(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    devDependencies:
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+
+  packages/menu-render:
+    dependencies:
+      '@fontsource/caveat':
+        specifier: ^6.0.1
+        version: 6.0.1
+      '@fontsource/great-vibes':
+        specifier: ^6.0.1
+        version: 6.0.1
+      '@fontsource/manrope':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/marcellus':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/noto-sans-devanagari':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/noto-sans-kannada':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/noto-sans-tamil':
+        specifier: ^6.0.0
+        version: 6.0.0
+      '@fontsource/oswald':
+        specifier: ^6.0.1
+        version: 6.0.1
+      '@fontsource/outfit':
+        specifier: ^6.0.0
+        version: 6.0.0
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
     devDependencies:
       '@testing-library/react':
         specifier: ^16.3.3
@@ -450,6 +545,39 @@ packages:
     peerDependenciesMeta:
       '@noble/hashes':
         optional: true
+
+  '@fontsource/bricolage-grotesque@6.0.1':
+    resolution: {integrity: sha512-1TgYdnajtn9+3VNqgBfjPYEidg1ZZ0UK+uw1dO3ZqXp8OjJgv6v9s/qRafZItevbvZb+pt6025lAjUdBAho4Lg==}
+
+  '@fontsource/caveat@6.0.1':
+    resolution: {integrity: sha512-0PrZRH4CLrUEo4xCzqQK8xIRxY+zl7ZrJiN4y117TvqEDR2ft2VmHoFgqaw0BoFvw/P8K0MeXi3gCcx9i2ubeA==}
+
+  '@fontsource/great-vibes@6.0.1':
+    resolution: {integrity: sha512-+iWfmVp+HPy7t1WJPEXFfQvwJ2GDkqW8jsFeYTsGS6FQ1aN5z0As92zrgpYgFrbwAwJJcr+prE4aXH4329Uzmw==}
+
+  '@fontsource/manrope@6.0.0':
+    resolution: {integrity: sha512-pTldgFprcYAlytmANfVkeJ/BUg3I+kWhTH39o0iP1G1kayVJ/Wd9PWwAhRsZ+zD3pmn9jBLF1sG094Ge+Z+d0Q==}
+
+  '@fontsource/marcellus@6.0.0':
+    resolution: {integrity: sha512-bD76D0llykSStWPGRt4guoIjEb8bzRhC0mSigDq0JqCtlhTANtqRURLT9+TZrLfnFcYvFkF+aa+H69bftXT1aw==}
+
+  '@fontsource/noto-sans-devanagari@6.0.0':
+    resolution: {integrity: sha512-gDOWkfmsrB/ohAcqm3tH8VHktFpp6mm/ykY3E563Qs4ytUBWx6kZHqZPlyUUo0PVzsQgjW8HOJOjyMxBF3o2Bg==}
+
+  '@fontsource/noto-sans-kannada@6.0.0':
+    resolution: {integrity: sha512-gBdc5OKf8gMxliyp33Wqtx/NnM4tHVROt/kvDDK1hNIwvflDR9JZbgIJsYaOTvWKnxda0YrFAyfIyiEWUW/dbA==}
+
+  '@fontsource/noto-sans-tamil@6.0.0':
+    resolution: {integrity: sha512-qCYuclkvRFlkHxMJBIxvN/2xzMLNmYgA1KC2C+fRU0GwxVhpQyaH9Ge8t2JcnUV7x33SgMyrZQXkoxKQLH1jkg==}
+
+  '@fontsource/oswald@6.0.1':
+    resolution: {integrity: sha512-vt44zLwqbgalsA6uAcAaH6EwWaj4acHJ7A7r7NmhBXC2lUQtmSzZSp7NdDRwx1EhIkQEYDK9CdgEpEca1G2c7Q==}
+
+  '@fontsource/outfit@6.0.0':
+    resolution: {integrity: sha512-GubOcuAWgNWAnaJ9fscQBNNB/kL0kPS0xm9sqX9RI9WpP0vqfVOd+186KztcRuWKmOMmBBzOrC8RQTGUyv5xbg==}
+
+  '@fontsource/plus-jakarta-sans@6.0.1':
+    resolution: {integrity: sha512-5WpvXffgxOGpCABCNPmfnyklT2OKEL2B96RSKI1KolorXLmHeWwh8xHvciPBLwvNY8LEjdHf1jq8sbGam3zCpQ==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2113,6 +2241,28 @@ snapshots:
       levn: 0.4.1
 
   '@exodus/bytes@1.16.0': {}
+
+  '@fontsource/bricolage-grotesque@6.0.1': {}
+
+  '@fontsource/caveat@6.0.1': {}
+
+  '@fontsource/great-vibes@6.0.1': {}
+
+  '@fontsource/manrope@6.0.0': {}
+
+  '@fontsource/marcellus@6.0.0': {}
+
+  '@fontsource/noto-sans-devanagari@6.0.0': {}
+
+  '@fontsource/noto-sans-kannada@6.0.0': {}
+
+  '@fontsource/noto-sans-tamil@6.0.0': {}
+
+  '@fontsource/oswald@6.0.1': {}
+
+  '@fontsource/outfit@6.0.0': {}
+
+  '@fontsource/plus-jakarta-sans@6.0.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

@@ -5,7 +5,9 @@ import { useAuth } from "@menuly/auth-ui";
 import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { outcome, PhotoPicture } from "@menuly/dashboard-shell";
+import { BrandingSection } from "./BrandingSection";
 import { formatIst, formatRupees } from "./format";
+import { DETAIL_ROWS, detailValue } from "./dishDetails";
 
 type Approval = components["schemas"]["OnboardingApproval"];
 type Dish = components["schemas"]["OnboardingDish"];
@@ -148,11 +150,22 @@ function Menu({
   }, [tickMissing]);
 
   const dishes = approval.categories.flatMap((c) => c.dishes);
+  const dishNames = new Map(dishes.map((d) => [d.id, d.revision.content.name_en]));
   const waiting = dishes.filter((d) => d.revision.dietary_state === "needed");
   const unconfirmed = waiting.filter((d) => !ticked[d.revision.revision_id]).length;
   const path = { rid, id: approval.id };
   // The tick is asked for a photo that waits in this request.
   const photosWait = mayConfirmPhotos && dishes.some((d) => d.photo?.target_id);
+  // The same tick covers a logo or cover that waits in it.
+  const look = approval.branding;
+  const picturesWait = mayConfirmPhotos && !!look?.target_id && !!(look.logo ?? look.cover);
+  const tickAsked = photosWait || picturesWait;
+  const tickLabel: MessageKey =
+    photosWait && picturesWait
+      ? "menu_approval.photos_and_pictures_tick"
+      : picturesWait
+        ? "menu_approval.pictures_tick"
+        : "menu_approval.photos_tick";
 
   async function send(
     call: () => Promise<{ ok: boolean; status: number; code: string | undefined }>,
@@ -164,7 +177,9 @@ function Menu({
       const result = await call();
       if (result.ok) onDone(done);
       else if (result.code === "content_changed") onChanged("menu_approval.changed");
-      else if (result.code === "review_closed" || result.code === "onboarding_ended") {
+      else if (result.code === "draft_save_again") {
+        setProblem("menu_approval.error.draft_save_again");
+      } else if (result.code === "review_closed" || result.code === "onboarding_ended") {
         onChanged("menu_approval.closed");
       } else setProblem(result.status === 403 ? "item.error.forbidden" : "auth.error.generic");
     } catch {
@@ -175,7 +190,7 @@ function Menu({
   }
 
   const approve = () => {
-    if (photosWait && !photosTicked) {
+    if (tickAsked && !photosTicked) {
       setProblem(null);
       setTickMissing((n) => n + 1);
       return;
@@ -193,7 +208,7 @@ function Menu({
                   revision_id: d.revision.revision_id,
                   content_sha256: d.revision.content_sha256,
                 })),
-              ...(photosWait ? { photos_confirmed: true } : {}),
+              ...(tickAsked ? { photos_confirmed: true } : {}),
             },
           }),
         ),
@@ -261,6 +276,14 @@ function Menu({
           rule: t(`notices.value.${approval.unavailable_default}`),
         })}
       </p>
+      {look ? (
+        <BrandingSection
+          rid={rid}
+          branding={look}
+          translations={translations(look.translations, look.display_name)}
+          comment={comment(look.target_id, look.display_name)}
+        />
+      ) : null}
       {approval.categories.map((category) => (
         <section key={category.id} className="menu-category">
           <h2>{category.name}</h2>
@@ -270,6 +293,7 @@ function Menu({
             {category.dishes.map((dish) => (
               <DishRow
                 key={dish.id}
+                dishName={(id) => dishNames.get(id)}
                 dish={dish}
                 itemPath={itemPath}
                 ticked={ticked[dish.revision.revision_id] ?? false}
@@ -311,7 +335,7 @@ function Menu({
         </p>
       ) : null}
       {unconfirmed > 0 ? <p>{t("menu_approval.unconfirmed", { n: String(unconfirmed) })}</p> : null}
-      {photosWait ? (
+      {tickAsked ? (
         <div className="approval-photo-tick">
           <label className="menu-choice">
             <input
@@ -325,7 +349,7 @@ function Menu({
                 setTickMissing(0);
               }}
             />
-            {t("menu_approval.photos_tick")}
+            {t(tickLabel)}
           </label>
           {tickMissing > 0 ? (
             <p id={tickErrorId} className="auth-error auth-field-error">
@@ -363,8 +387,10 @@ function DishRow({
   comment,
   translations,
   photo,
+  dishName,
 }: {
   dish: Dish;
+  dishName: (id: string) => string | undefined;
   itemPath: (iid: string) => string;
   ticked: boolean;
   onTick: ((on: boolean) => void) | undefined;
@@ -378,6 +404,10 @@ function DishRow({
   const sizeOf = (p: Dish["prices"][number]) =>
     p.label_code ? t(`label.${p.label_code}` as MessageKey) : (p.label_custom ?? "");
   const name = c.name_en;
+  const extras = DETAIL_ROWS.flatMap((row) => {
+    const value = detailValue(row, c, t, dishName);
+    return value === null ? [] : [`${t(`review.field.${row}` as MessageKey)}: ${value}`];
+  });
   const details = [
     c.dietary_class ? t(`dietary.${c.dietary_class}` as MessageKey) : null,
     c.jain_friendly ? t("item.jain") : null,
@@ -406,6 +436,7 @@ function DishRow({
       {c.ingredients_en.length > 0 ? (
         <p>{t("menu_approval.ingredients", { list: c.ingredients_en.join(", ") })}</p>
       ) : null}
+      {extras.length > 0 ? <p>{extras.join(" · ")}</p> : null}
       <ul className="approval-prices">
         {dish.price_mode === "on_request" ? <li>{t("menu_approval.price_on_request")}</li> : null}
         {dish.prices.map((p) => {

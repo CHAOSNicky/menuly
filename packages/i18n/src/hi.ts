@@ -23,6 +23,7 @@ import { rule } from "./hi/rule";
 import { settings } from "./hi/settings";
 import { offers } from "./hi/offers";
 import { view } from "./hi/view";
+import { branding } from "./hi/branding";
 import { actions } from "./hi/actions";
 import { evidence } from "./hi/evidence";
 import { reviews } from "./hi/reviews";
@@ -63,6 +64,7 @@ export const hi: Record<keyof typeof en, string> = {
   ...settings,
   ...offers,
   ...view,
+  ...branding,
   ...actions,
   ...evidence,
   ...reviews,

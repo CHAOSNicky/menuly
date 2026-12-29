@@ -19,4 +19,6 @@ export const send_menu: Record<keyof typeof english, string> = {
   "send_menu.error.stale": "यह बीच में बदल गया। नवीनतम दिखाया गया है।",
   "send_menu.pick_languages": "यह भाषा अभी मेनू के लिए चुनी नहीं गई है।",
   "send_menu.pick_link": "भाषाएँ चुनें",
+  "send_menu.error.draft_save_again":
+    "पहले एक व्यंजन को फिर से सेव करना होगा। हाल में बदले व्यंजन खोलें, सेव दबाएँ, फिर भेजें।",
 };

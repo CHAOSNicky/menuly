@@ -5,7 +5,7 @@ import { expectAccessible } from "../lib/a11y";
 import { addApprovedItems, approveEnglish, inOnboarding, setUILocale } from "../lib/db";
 import { ADMIN_ORIGIN, APP_ORIGIN, USERS } from "../lib/env";
 import { expect, test } from "../lib/test";
-import { expectHome, fillLogin, listEveryone, loginInternal, sendMenu } from "../lib/ui";
+import { expectHome, fillLogin, listEveryone, loginInternal, sendMenu, sidebar } from "../lib/ui";
 
 const ADMIN = "admin@example.test";
 const SEEDED = ["Masala Dosa", "Filter Coffee"];
@@ -34,10 +34,7 @@ async function openSheet(page: Page, language: Language): Promise<void> {
 
 // The restaurant's Languages page, through the main navigation.
 async function openOwnerLanguages(page: Page): Promise<void> {
-  await page
-    .getByRole("navigation", { name: en["shell.nav.label"] })
-    .getByRole("link", { name: en["languages.title"] })
-    .click();
+  await (await sidebar(page)).getByRole("link", { name: en["languages.title"] }).click();
 }
 
 // The sheet row of one subject by its English.
@@ -146,7 +143,7 @@ test("new English asks for the translation again", async ({ page }) => {
 // A Platform Owner corrects a fixed public word and approves the words of a language (D-114).
 test("fixed words", async ({ page }) => {
   await loginInternal(page, USERS.platformOwner);
-  await page.getByRole("link", { name: en["vocabulary.title"] }).click();
+  await (await sidebar(page)).getByRole("link", { name: en["vocabulary.title"] }).click();
   await expect(page.getByRole("heading", { level: 1, name: en["vocabulary.title"] })).toBeVisible();
   await page.getByRole("button", { name: en["language.name.ta"], exact: true }).click();
   const word = page.getByRole("textbox", { name: "Veg", exact: true });
@@ -184,7 +181,7 @@ test("translation screens in Kannada with a long menu", async ({ page }) => {
     await page.reload();
   };
   await inKannada(USERS.platformOwner);
-  await page.getByRole("link", { name: kn["vocabulary.title"] }).click();
+  await (await sidebar(page, "kn")).getByRole("link", { name: kn["vocabulary.title"] }).click();
   await expect(page.getByRole("textbox", { name: "Veg", exact: true })).toBeVisible();
   await expectAccessible(page);
   await fits();

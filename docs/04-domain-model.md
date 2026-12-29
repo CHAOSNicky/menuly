@@ -22,7 +22,7 @@ Decision status: [`07-decision-register.md`](07-decision-register.md) (authorita
 | qr | QrCode |
 | billing | Plan, PlanFeature, RestaurantFeature, TrialRecord/Subscription |
 | audit | AuditLog (domain events) |
-| translation | Translation (of an item, a category name or a custom price label), platform vocabulary labels (thin release, D-53) |
+| translation | Translation (of an item, a category name, a custom price label or the restaurant's name, description and slogan), platform vocabulary labels (thin release, D-53) |
 | menuimport | MenuImport, ImportRow, AiRun (AI menu reader, D-137) |
 | ordering | OrderSource, DiningTable, TableVisit, Order, OrderLine, CookingRequestChoice, WaiterCall (D-121 to D-127, D-146, D-147, D-152, D-158), VisitPhone (D-170, D-171); HomeOrder, Advance, RefundDue, OpeningHours (D-148 to D-151) |
 | kitchen | KitchenSettings, Printer, PrintJob (D-128); bills use the same printers (D-159) |
@@ -163,11 +163,12 @@ The state names are those of the database **[C]**. A saved revision is never edi
 There is no `published` state: a revision is published when the current baseline references it.
 
 ### 5.2 Branding revision
-Same states and rules as 5.1, without the dietary confirmation.
+The states and rules of a photo version (§5.5): `waiting → approved | changes_requested`; each of these three `→ superseded`. A restaurant has at most one open and one approved version, and a saved one is never edited. It holds the name, slogan, description, logo, cover, template, the two colours, the effects switch and the Google rating. Approving a version makes its name the restaurant's display name. **[C]** D-116, D-143, D-144, D-192, D-194
 
 ### 5.3 Onboarding approval and changes on request
 - **Onboarding approval (D-143):** `draft → sent → approved | changes_requested → sent` for the whole menu. The approval by an Owner or Manager is the first publication, in one step; until Publishing is built it ends onboarding and makes the versions approved. No other approval is asked from the restaurant. A sent request of single versions or translations stays open and can still be decided.
 - **Photos in the onboarding approval:** each waiting photo of a dish the menu shows is sent with it and approved with it, after one tick on the photos, by a person who may approve photos and confirm their rights (D-183). An Owner or Manager can send a photo back with a comment; the menu cannot be sent again until that photo is replaced or removed. A cancelled approval leaves its photos waiting.
+- **Branding in the onboarding approval:** the waiting version of the branding is sent and approved with the menu, with one tick when a logo or cover waits in it. An Owner or Manager can send it back with a comment; the team saves a new version before the menu is sent again.
 - **Change request (D-144):** recorded once and never edited: who asked, how, when, and a screenshot or call note. One request can cover several changes **[C]**. The changes made under it are told to the Owner after the save.
 - **Hide and pause** by the team need no change request (D-144) and are told to the Owner **[C]**.
 

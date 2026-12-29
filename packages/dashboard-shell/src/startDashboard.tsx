@@ -5,6 +5,8 @@ import { LocaleProvider } from "@menuly/i18n";
 import { storedLocale } from "@menuly/auth-ui";
 import { DashboardApp } from "./DashboardApp";
 import type { ShellRoute } from "./routes";
+import "./fonts";
+import "./tokens.css";
 
 // The one main of both dashboards: each app passes its name and route table.
 export function startDashboard(options: { app: "admin" | "restaurant"; routes: ShellRoute[] }) {

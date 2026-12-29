@@ -25,6 +25,7 @@ import { rule } from "./kn/rule";
 import { settings } from "./kn/settings";
 import { offers } from "./kn/offers";
 import { view } from "./kn/view";
+import { branding } from "./kn/branding";
 import { actions } from "./kn/actions";
 import { evidence } from "./kn/evidence";
 import { reviews } from "./kn/reviews";
@@ -65,6 +66,7 @@ export const kn: Record<keyof typeof en, string> = {
   ...settings,
   ...offers,
   ...view,
+  ...branding,
   ...actions,
   ...evidence,
   ...reviews,

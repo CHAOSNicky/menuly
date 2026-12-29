@@ -1,4 +1,5 @@
 export { startDashboard } from "./startDashboard";
+export { Logo } from "@menuly/auth-ui";
 export { DashboardApp } from "./DashboardApp";
 export { Home } from "./Home";
 export { ContactsForm } from "./ContactsForm";

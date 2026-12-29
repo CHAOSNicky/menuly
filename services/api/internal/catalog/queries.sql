@@ -165,3 +165,7 @@ FROM menu_items i
 JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.item_id = i.id
 WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL AND r.state NOT IN ('superseded','discarded')
 ORDER BY i.sort_order, i.id;
+
+-- name: PairableItems :many
+SELECT id, (archived_at IS NOT NULL)::boolean AS archived FROM menu_items
+WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);

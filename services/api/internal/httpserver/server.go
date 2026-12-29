@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
+	"github.com/chaosnicky/menuly/services/api/internal/branding"
 	"github.com/chaosnicky/menuly/services/api/internal/catalog"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
@@ -185,8 +186,12 @@ func APIRoutes(d Deps) (Routes, error) {
 		menuImports.Service.Queue = uploads.Service.Queue // the same insert-only client
 	}
 	photoUploadRoutes(routes.App, uploads)
+	brandingUploadRoutes(routes.App, uploads)
 	pictures := &photos.Handlers{Service: &photos.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier}}
 	photoRoutes(routes.App, pictures)
+	brand := &branding.Handlers{Service: &branding.Service{Pool: cfg.Pool, Storage: d.Storage, Now: d.Now, Notifier: notifier,
+		AfterSave: content.BrandingSaved}}
+	brandingRoutes(routes.App, brand)
 	cfg.App = identity.AppAdmin
 	routes.Admin = authz.NewRoutes(authz.NewMiddleware(cfg))
 	authRoutes(routes.Admin, cfg, enqueue)
@@ -195,6 +200,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	adminCatalogRoutes(routes.Admin, menu)
 	adminUploadRoutes(routes.Admin, uploads)
 	adminPhotoRoutes(routes.Admin, pictures)
+	adminBrandingRoutes(routes.Admin, brand)
 	adminMenuImportRoutes(routes.Admin, menuImports)
 	adminContentRoutes(routes.Admin, revisions)
 	reviewQueueRoutes(routes.Admin, revisions)
@@ -373,8 +379,8 @@ func adminRestaurantRoutes(rs *authz.Routes, h *tenancy.RestaurantHandlers) {
 }
 
 // uploadRoutes declares the three endpoints of the upload path base: sign a
-// form, say the file is uploaded and read the result of its check. h takes one
-// purpose (media.Handlers.For).
+// form, say the file is uploaded and read the result of its check. h takes the
+// path's purposes (media.Handlers.For).
 func uploadRoutes(rs *authz.Routes, base string, rule authz.Rule, h *media.Handlers) {
 	rs.Handle(http.MethodPost, base, rule, http.HandlerFunc(h.Request))
 	rs.Handle(http.MethodPost, base+"/{aid}/complete", rule, http.HandlerFunc(h.Complete))
@@ -388,6 +394,13 @@ func photoUploadRoutes(rs *authz.Routes, h *media.Handlers) {
 		authz.Rule{Access: authz.Restaurant, Capability: authz.PhotosSuppliedUpload}, h.For(media.PurposeDishPhoto))
 }
 
+// brandingUploadRoutes declares the upload of the logo and the cover in the
+// restaurant dashboard.
+func brandingUploadRoutes(rs *authz.Routes, h *media.Handlers) {
+	uploadRoutes(rs, "/api/restaurants/{rid}/branding/uploads",
+		authz.Rule{Access: authz.Restaurant, Capability: authz.BrandingDraftEdit}, h.For(media.PurposeLogo, media.PurposeCover))
+}
+
 // photoRoutes declares the Photos page's Save and the private picture links of
 // the restaurant dashboard. Saving needs photos.approve here and, in the
 // handler, every photo capability (photos.MayAdd); whoever edits the menu may
@@ -396,6 +409,9 @@ func photoRoutes(rs *authz.Routes, h *photos.Handlers) {
 	rule := func(c authz.Capability) authz.Rule { return authz.Rule{Access: authz.Restaurant, Capability: c} }
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/photos", rule(authz.PhotosApprove), http.HandlerFunc(h.Save))
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/photo-versions/{pid}/image", rule(authz.ContentDraftEdit),
+		http.HandlerFunc(h.Image))
+	// The pictures of the preview, which Staff see too (doc 04 §6).
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/branding/preview/photos/{pid}/image", rule(authz.DashboardView),
 		http.HandlerFunc(h.Image))
 }
 
@@ -407,11 +423,36 @@ func adminPhotoRoutes(rs *authz.Routes, h *photos.Handlers) {
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/photos", rule(authz.RestaurantsPhotosUpload), http.HandlerFunc(h.Save))
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/photo-versions/{pid}/image", rule(authz.RestaurantsAccessAll),
 		http.HandlerFunc(h.Image))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/branding/preview/photos/{pid}/image", rule(authz.RestaurantsAccessAll),
+		http.HandlerFunc(h.Image))
 }
 
-// adminUploadRoutes declares the upload endpoints of the admin dashboard, one
-// path per purpose: the team uploads a restaurant's printed menu (D-137) under
-// the capability that edits its drafts, its dish photos, and the screenshot of
+// brandingRoutes declares the branding of the restaurant dashboard. Whoever may
+// edit it reads it, with the restaurant's comment; the preview is for whoever may
+// open the dashboard. Saving needs branding.draft.edit here and, in the handler,
+// branding.approve.
+func brandingRoutes(rs *authz.Routes, h *branding.Handlers) {
+	rule := func(c authz.Capability) authz.Rule { return authz.Rule{Access: authz.Restaurant, Capability: c} }
+	const base = "/api/restaurants/{rid}/branding"
+	rs.Handle(http.MethodGet, base, rule(authz.BrandingDraftEdit), http.HandlerFunc(h.Get))
+	rs.Handle(http.MethodPut, base, rule(authz.BrandingDraftEdit), http.HandlerFunc(h.Put))
+	rs.Handle(http.MethodGet, base+"/pictures/{aid}/image", rule(authz.DashboardView), http.HandlerFunc(h.Picture))
+}
+
+// adminBrandingRoutes declares the same for the Menuly team.
+func adminBrandingRoutes(rs *authz.Routes, h *branding.Handlers) {
+	rule := func(c authz.Capability) authz.Rule {
+		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
+	}
+	const base = "/api/admin/restaurants/{rid}/branding"
+	rs.Handle(http.MethodGet, base, rule(authz.RestaurantsBrandingPrepare), http.HandlerFunc(h.Get))
+	rs.Handle(http.MethodPut, base, rule(authz.RestaurantsBrandingPrepare), http.HandlerFunc(h.Put))
+	rs.Handle(http.MethodGet, base+"/pictures/{aid}/image", rule(authz.RestaurantsAccessAll), http.HandlerFunc(h.Picture))
+}
+
+// adminUploadRoutes declares the upload endpoints of the admin dashboard: the
+// team uploads a restaurant's printed menu (D-137) under the capability that
+// edits its drafts, its dish photos, its logo and cover, and the screenshot of
 // its request for a change (D-144).
 func adminUploadRoutes(rs *authz.Routes, h *media.Handlers) {
 	rule := func(c authz.Capability) authz.Rule {
@@ -420,6 +461,8 @@ func adminUploadRoutes(rs *authz.Routes, h *media.Handlers) {
 	const base = "/api/admin/restaurants/{rid}"
 	uploadRoutes(rs, base+"/uploads", rule(authz.RestaurantsDraftEdit), h.For(media.PurposeMenuSource))
 	uploadRoutes(rs, base+"/photos/uploads", rule(authz.RestaurantsPhotosUpload), h.For(media.PurposeDishPhoto))
+	uploadRoutes(rs, base+"/branding/uploads", rule(authz.RestaurantsBrandingPrepare),
+		h.For(media.PurposeLogo, media.PurposeCover))
 	uploadRoutes(rs, base+"/change-requests/uploads", rule(authz.RestaurantsChangeRequestsRecord),
 		h.For(media.PurposeChangeProof))
 }
@@ -515,6 +558,7 @@ func contentRoutes(rs *authz.Routes, h *content.Handlers) {
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/revisions/{rev}/withdraw", rule(authz.ContentDraftEdit), http.HandlerFunc(h.Withdraw))
 	// The onboarding approval: the Owner and Managers read the whole menu and
 	// approve it or send it back.
+	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/branding/preview", rule(authz.DashboardView), http.HandlerFunc(h.Preview))
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/onboarding-approvals/current", rule(authz.ContentApprove), http.HandlerFunc(h.CurrentOnboarding))
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/onboarding-approvals/{id}/approve", rule(authz.ContentApprove), http.HandlerFunc(h.ApproveOnboarding))
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/onboarding-approvals/{id}/request-changes", rule(authz.ContentApprove),
@@ -541,6 +585,7 @@ func adminContentRoutes(rs *authz.Routes, h *content.Handlers) {
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/onboarding-approvals", send, http.HandlerFunc(h.SendOnboarding))
 	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/onboarding-approvals/{id}/cancel", send, http.HandlerFunc(h.CancelOnboarding))
 	rs.Handle(http.MethodPut, "/api/admin/restaurants/{rid}/onboarding-approvals/{id}/assignee", send, http.HandlerFunc(h.AssignOnboarding))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/branding/preview", read, http.HandlerFunc(h.Preview))
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/onboarding-approvals/current", read, http.HandlerFunc(h.CurrentOnboarding))
 	// Review requests of the previous release: read and cancelled only.
 	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/review-requests", read, http.HandlerFunc(h.ListReviews))

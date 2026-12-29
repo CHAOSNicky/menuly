@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
+	"github.com/chaosnicky/menuly/services/api/internal/branding"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx"
 	"github.com/chaosnicky/menuly/services/api/internal/translation"
 )
@@ -74,6 +75,17 @@ type menuLabelJSON struct {
 	Translations []menuTranslationJSON `json:"translations"`
 }
 
+// menuBrandingJSON is the branding the approval covers; target_id is null when
+// it is approved already.
+type menuBrandingJSON struct {
+	RevisionID    uuid.UUID  `json:"revision_id"`
+	TargetID      *uuid.UUID `json:"target_id"`
+	State         string     `json:"state"`
+	ContentSHA256 string     `json:"content_sha256"`
+	branding.ContentJSON
+	Translations []menuTranslationJSON `json:"translations"`
+}
+
 type onboardingJSON struct {
 	reviewSummaryJSON
 	MenuSHA256         string             `json:"menu_sha256"`
@@ -82,6 +94,7 @@ type onboardingJSON struct {
 	Languages          []string           `json:"languages"`
 	Categories         []menuCategoryJSON `json:"categories"`
 	Labels             []menuLabelJSON    `json:"labels"`
+	Branding           *menuBrandingJSON  `json:"branding"`
 }
 
 func menuTranslationsJSON(list []MenuTranslation) []menuTranslationJSON {
@@ -118,6 +131,11 @@ func menuJSON(m MenuForApproval, internal bool) onboardingJSON {
 	}
 	for i, l := range m.Labels {
 		out.Labels[i] = menuLabelJSON{l.Label, menuTranslationsJSON(l.Translations)}
+	}
+	if b := m.Branding; b != nil {
+		out.Branding = &menuBrandingJSON{RevisionID: b.ID, TargetID: m.BrandingTarget, State: b.State,
+			ContentSHA256: hex.EncodeToString(b.SHA256[:]), ContentJSON: branding.ContentJSON(b.Content),
+			Translations: menuTranslationsJSON(m.BrandingTranslations)}
 	}
 	return out
 }

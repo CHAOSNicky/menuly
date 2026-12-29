@@ -250,7 +250,8 @@ func ApprovedRevision(ctx context.Context, tx pgx.Tx, rid, revision uuid.UUID) (
 	return Approved{ID: r.ID, RevisionNo: r.RevisionNo, SHA256: toArray(r.ContentSha256),
 		Confirmation: confirmationOf(r.DietaryConfirmedBy, r.DietaryConfirmedAt, r.DietaryConfirmedVia, r.DietaryRecordedBy),
 		Content: contentOf(storedContent{r.NameEn, r.DescriptionEn, r.DietaryClass, r.IngredientsEn, r.AllergenCodes, r.JainFriendly, r.Vegan,
-			r.AllergenState, r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts})}, nil
+			r.AllergenState, r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts,
+			r.CookMinutes, r.SpiceLevel, r.ServesMin, r.ServesMax, r.CaloriesKcal, r.Highlight, r.PairItemIds})}, nil
 }
 
 // HeldBy returns the sent review requests that hold the revision as a pending

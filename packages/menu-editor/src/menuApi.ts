@@ -98,6 +98,21 @@ export function menuApi(
           : await client.PATCH("/api/restaurants/{rid}/categories/{cid}", { params, body }),
       );
     },
+    reorderItems: async (cid: string, ids: string[]) => {
+      const params = { path: { rid, cid } };
+      const body = { ids };
+      return outcome(
+        admin
+          ? await client.PUT("/api/admin/restaurants/{rid}/categories/{cid}/items/order", {
+              params,
+              body,
+            })
+          : await client.PUT("/api/restaurants/{rid}/categories/{cid}/items/order", {
+              params,
+              body,
+            }),
+      );
+    },
     reorderCategories: async (ids: string[]) => {
       const body = { ids };
       return outcome(

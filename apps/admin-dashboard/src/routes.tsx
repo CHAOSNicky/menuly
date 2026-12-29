@@ -1,5 +1,6 @@
 import type { ShellRoute } from "@menuly/dashboard-shell";
 import { AdminStart } from "./AdminStart";
+import { AdminBrandingRoute, AdminPreviewRoute } from "./branding/BrandingRoutes";
 import { CheckPage } from "./import/CheckPage";
 import { UploadPage } from "./import/UploadPage";
 import {
@@ -25,6 +26,7 @@ export const routes: ShellRoute[] = [
     path: "/restaurants",
     scope: "internal",
     navKey: "admin.restaurants.title",
+    icon: "restaurants",
     capability: "restaurants.access_all",
     element: <RestaurantList />,
   },
@@ -57,6 +59,18 @@ export const routes: ShellRoute[] = [
     scope: "internal",
     capability: "restaurants.photos.upload",
     element: <AdminPhotosRoute />,
+  },
+  {
+    path: "/restaurants/:rid/branding",
+    scope: "internal",
+    capability: "restaurants.branding.prepare",
+    element: <AdminBrandingRoute />,
+  },
+  {
+    path: "/restaurants/:rid/preview",
+    scope: "internal",
+    capability: "restaurants.access_all",
+    element: <AdminPreviewRoute />,
   },
   {
     path: "/restaurants/:rid/menu/items/new",
@@ -92,6 +106,7 @@ export const routes: ShellRoute[] = [
     path: "/reviews",
     scope: "internal",
     navKey: "reviews.title",
+    icon: "reviews",
     capability: "content.review",
     element: <ReviewQueueRoute />,
   },
@@ -123,6 +138,7 @@ export const routes: ShellRoute[] = [
     path: "/vocabulary",
     scope: "internal",
     navKey: "vocabulary.title",
+    icon: "words",
     capability: "platform.settings.manage",
     element: <Vocabulary />,
   },
@@ -130,6 +146,7 @@ export const routes: ShellRoute[] = [
     path: "/team",
     scope: "internal",
     navKey: "admin.team.title",
+    icon: "team",
     capability: "internal.users.manage",
     element: <TeamList />,
   },

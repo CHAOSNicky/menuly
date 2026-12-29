@@ -11,17 +11,17 @@ SELECT pg_advisory_xact_lock(hashtextextended('media.uploads:' || (@restaurant_i
 -- name: UploadsSince :one
 -- Every upload asked for, whatever became of it.
 SELECT count(*) FROM media_assets
-WHERE restaurant_id = @restaurant_id AND purpose = @purpose AND created_at > @since;
+WHERE restaurant_id = @restaurant_id AND purpose = ANY(@purposes::text[]) AND created_at > @since;
 
 -- name: Asset :one
 SELECT id, validation_state, rejection_reason, page_count
 FROM media_assets
-WHERE restaurant_id = @restaurant_id AND id = @id AND purpose = @purpose AND deleted_at IS NULL;
+WHERE restaurant_id = @restaurant_id AND id = @id AND purpose = ANY(@purposes::text[]) AND deleted_at IS NULL;
 
 -- name: CompleteAsset :execrows
 -- One row only the first time, and only before the check has decided.
 UPDATE media_assets SET completed_at = @completed_at::timestamptz
-WHERE restaurant_id = @restaurant_id AND id = @id AND purpose = @purpose AND deleted_at IS NULL
+WHERE restaurant_id = @restaurant_id AND id = @id AND purpose = ANY(@purposes::text[]) AND deleted_at IS NULL
   AND completed_at IS NULL AND validation_state = 'pending';
 
 -- name: AssetToCheck :one

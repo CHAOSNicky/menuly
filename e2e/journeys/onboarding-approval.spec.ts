@@ -6,7 +6,7 @@ import { ADMIN_ORIGIN, APP_ORIGIN, SEED_PASSWORD, USERS } from "../lib/env";
 import { clearMail, mailCount, subjectsFor, waitForMail } from "../lib/mail";
 import { drawnJpeg, jpegFile } from "../lib/pictures";
 import { expect, test } from "../lib/test";
-import { expectHome, listEveryone, loginInternal, sendMenu } from "../lib/ui";
+import { expectHome, listEveryone, loginInternal, sendMenu, sidebar } from "../lib/ui";
 
 const ADMIN = "admin@example.test";
 const MANAGER = "manager@example.test";
@@ -97,7 +97,7 @@ test("onboarding-approval", async ({ page }) => {
   expect(link.startsWith(APP_ORIGIN), "the approval link in the email").toBe(true);
 
   // The team's queue shows the request.
-  await page.getByRole("link", { name: en["reviews.title"], exact: true }).click();
+  await (await sidebar(page)).getByRole("link", { name: en["reviews.title"], exact: true }).click();
   await page.getByLabel(en["admin.field.assignee"]).selectOption("any");
   const queued = page.getByRole("listitem").filter({ hasText: "E2E Cafe" });
   await expect(queued).toHaveCount(1);

@@ -1,5 +1,6 @@
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useT } from "@menuly/i18n";
+import { MenuPreview } from "@menuly/branding";
 import { ItemForm, MenuScreen, MenuSettings, PhotosScreen, QuickScreen } from "@menuly/menu-editor";
 
 // The menu screens of the Menuly team (T7), under /restaurants/:rid. Each route's capability
@@ -23,6 +24,7 @@ export function AdminMenuRoute() {
         rid={rid}
         api="admin"
         itemPath={(iid) => `/restaurants/${rid}/menu/items/${iid}`}
+        aside={(round) => <MenuPreview rid={rid} api="admin" round={round} />}
       />
     </>
   );

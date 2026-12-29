@@ -243,6 +243,21 @@ describe("live orders", () => {
     );
   });
 
+  it("keeps an order's actions, confirm before served", async () => {
+    const o = order({
+      lines: [
+        line({ state: "waiting_for_staff" }),
+        line({ id: "00000000-0000-0000-0000-0000000000c2", state: "in_kitchen" }),
+      ],
+    });
+    mount({ [LIVE]: { body: view({ orders: [o] }) } });
+    const card = (await screen.findByText("Not paid")).closest("li") as HTMLElement;
+    const names = within(card)
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    expect(names.slice(-2)).toEqual(["Confirm", "Mark served"]);
+  });
+
   it("marks one of three as takeaway", async () => {
     const o = order({ lines: [line({ quantity: 3 })] });
     const path = `/orders/${o.id}/lines/${o.lines[0]?.id}/takeaway`;

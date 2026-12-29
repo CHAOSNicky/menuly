@@ -185,21 +185,30 @@ func (w *ValidateWorker) inspect(ctx context.Context, a ValidateArgs, purpose st
 		}
 		return err
 	}
-	page, width, height, err := photo(data, found.detectedType)
+	// A logo keeps what is clear in it; every other picture lies on white.
+	clear := purpose == PurposeLogo
+	page, width, height, err := picture(data, found.detectedType, clear)
 	found.width, found.height = width, height
 	if err != nil {
 		return err
 	}
-	if purpose == PurposeDishPhoto {
-		return w.storeRenditions(ctx, a, page, found)
+	switch purpose {
+	case PurposeDishPhoto:
+		return w.storeRenditions(ctx, a, page, renditionWidths, clear, found)
+	case PurposeLogo:
+		return w.storeRenditions(ctx, a, page, logoWidths, clear, found)
+	case PurposeCover:
+		return w.storeRenditions(ctx, a, page, coverWidths, clear, found)
 	}
 	return emit(1, page)
 }
 
-// storeRenditions makes and stores the small pictures of a dish photo.
-func (w *ValidateWorker) storeRenditions(ctx context.Context, a ValidateArgs, page *image.RGBA, found *checked) error {
+// storeRenditions makes and stores the small pictures of a dish photo, a logo
+// or a cover.
+func (w *ValidateWorker) storeRenditions(ctx context.Context, a ValidateArgs, page *image.RGBA, widths []int, clear bool,
+	found *checked) error {
 	start := time.Now()
-	small, err := renditions(page)
+	small, err := renditionsAt(page, widths, clear)
 	if err != nil {
 		return err
 	}
@@ -266,8 +275,8 @@ func (w *ValidateWorker) accept(ctx context.Context, a ValidateArgs, quarantine 
 	return nil
 }
 
-// recordRenditions records the small pictures of an accepted dish photo, and
-// that they were made. Other files have none.
+// recordRenditions records the small pictures of an accepted file, and that
+// they were made. Pages have none.
 func recordRenditions(ctx context.Context, tx pgx.Tx, a ValidateArgs, found checked) error {
 	if len(found.renditions) == 0 {
 		return nil

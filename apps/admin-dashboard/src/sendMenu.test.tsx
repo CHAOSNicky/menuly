@@ -93,6 +93,20 @@ describe("sending the menu for approval", () => {
     expect(await screen.findByText("The menu has no dishes yet.")).toBeDefined();
   });
 
+  it("a dish that has to be saved again first is refused with its reason", async () => {
+    mount(
+      CAPS,
+      {
+        ...detailRoutes(),
+        [`GET ${ADMIN}/menu`]: menuRead("open"),
+        [`POST ${ADMIN}/onboarding-approvals`]: problem(409, "draft_save_again"),
+      },
+      PATH,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Send the menu for approval" }));
+    expect(await screen.findByText(/A dish has to be saved again first/)).toBeDefined();
+  });
+
   it("the queue shows the request and links to the restaurant", async () => {
     mount(
       [...CAPS, "content.review"],

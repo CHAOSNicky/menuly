@@ -1,4 +1,4 @@
-import { cleanup, configure, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, configure, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
@@ -89,6 +89,28 @@ describe("tables", () => {
       expect(link.getAttribute("href")).toBe(`${base}/tables/${tableId}/qr?format=${format}`);
       expect(link.hasAttribute("download")).toBe(true);
     }
+  });
+
+  it("shows the tables as a grid and the chosen one's QR with its actions", async () => {
+    const five = {
+      id: `${tableId.slice(0, -1)}5`,
+      label: "Table 5",
+      url: "https://menuly.test/q/def",
+    };
+    mount(
+      { [`GET ${base}/tables`]: { body: { tables: [five, four] } } },
+      <Tables rid={rid} api="restaurant" />,
+    );
+    const grid = await screen.findByRole("group", { name: "Tables and QR codes" });
+    const tiles = within(grid).getAllByRole("button");
+    expect(tiles.map((b) => b.textContent)).toEqual(["Table 4", "Table 5"]);
+    expect(tiles[0]?.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("img", { name: "QR code of Table 4" })).toBeDefined();
+    fireEvent.click(tiles[1] as HTMLElement);
+    expect(tiles[1]?.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("img", { name: "QR code of Table 5" })).toBeDefined();
+    expect(screen.getByRole("link", { name: "Download PNG for Table 5" })).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Download PNG for Table 4" })).toBeNull();
   });
 
   it("renames and removes a table, and says why an open one stays", async () => {

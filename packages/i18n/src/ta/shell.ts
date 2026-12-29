@@ -15,4 +15,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.not_found.title": "பக்கம் கிடைக்கவில்லை",
   "shell.not_found.back": "தொடக்கப் பக்கத்துக்குச் செல்",
   "shell.forbidden.title": "இந்தப் பக்கத்தைத் திறக்க உங்களுக்கு அனுமதி இல்லை",
+  "shell.menu": "பட்டி",
+  "shell.more": "மேலும்",
+  "shell.restaurants": "உங்கள் உணவகங்கள்",
 };
