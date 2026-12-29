@@ -2,8 +2,8 @@
 
 ## Now
 
-- **Phase:** Plan. Written and reviewed; it waits for the founder's approval.
-- **Next action:** after the approval, Build starts with Task 1 on Sonnet 5.6, effort `high`.
+- **Phase:** Build. The founder approved the plan on 2026-12-29.
+- **Next action:** Task 1 (the migration and the kitchen's language) on Sonnet 5.6, effort `high`.
 - **Migration:** 00058 (doc 06 §1.1). `main` has 00045; Branding and menu designs brings 00046 to 00048.
 - **Checks:** not run; no code yet.
 
@@ -64,7 +64,7 @@
 - *The answer:* (a) reuse `GET /orders/live`; (b) an answer of its own. (b): the kitchen gets no prices, phones or waiting orders, and the server decides what shows (D-170).
 - *The place:* (a) a page of the dashboard; (b) an app or login of its own. (a): D-128 and doc 04 §6 use a Staff account, and (b) adds work and brings nothing now.
 
-### Calls made in this plan
+### Calls made in this plan, approved by the founder (2026-12-29)
 
 1. **The time on a card** counts from the moment the order reached the kitchen, not from when the guest sent it. A first order may have waited for its PIN.
 2. **A tap is checked against what the cook saw:** the dish's state, quantity and takeaway mark. If one changed, the whole tap is refused and the screen shows what is current.
