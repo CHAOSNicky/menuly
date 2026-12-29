@@ -109,6 +109,10 @@ tags:
       Putting the menu live (D-42, D-116, D-143): the onboarding approval publishes it, or an Owner or a Manager does with
       Publish. The team has no way to publish a menu that has not been live. Once a menu is live, the team can go back to
       an earlier version of it on the restaurant's recorded request (D-197).
+  - name: subscriptions
+    description: |
+      The trial and subscription of a restaurant (D-04, D-05, D-31, D-93) and Menuly's own pause of a menu (D-198).
+      Dates are days of India. A menu is paused when Menuly paused it or when the trial or subscription ended.
 paths:
   /api/restaurants/{rid}/publications/current:
     parameters:
@@ -323,6 +327,216 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/RestoreConflict"
+  /api/restaurants/{rid}/subscription:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getSubscription
+      summary: Read the trial or subscription
+      description: |
+        Where the trial or subscription stands and whether Menuly has paused the menu. Needs `billing.status.view`.
+      tags: [subscriptions]
+      security:
+        - appSession: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/subscription:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminSubscription
+      summary: Read a restaurant's trial or subscription
+      description: |
+        As the restaurant's own read. Needs `billing.records.view`.
+      tags: [subscriptions]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      operationId: putAdminSubscription
+      summary: Record the date paid until
+      description: |
+        Records that the restaurant is paid up to and including the day of `paid_until`, which opens a paused, closed or
+        churned restaurant again. It does not end Menuly's own pause. `from` is the date the team saw, `null` for none.
+        409 `not_published`; 409 `version_conflict` when the date changed; 422 `date_too_early` for a day before today or
+        before the trial's last day; 422 `date_too_late` for one over 400 days ahead. Needs `billing.records.manage`.
+      tags: [subscriptions]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaidUntilRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/SubscriptionConflict"
+        "422":
+          $ref: "#/components/responses/PaidUntilInvalid"
+  /api/admin/restaurants/{rid}/subscription/trial-end:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    put:
+      operationId: putAdminTrialEnd
+      summary: Move the end of a test restaurant's trial
+      description: |
+        Moves the end of the trial of a test restaurant, so that the reminders and the pause can be tried in minutes.
+        409 `not_published`; 403 `test_restaurant_only` for any other restaurant. Needs `billing.records.manage`.
+      tags: [subscriptions]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TrialEndRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/TrialEndForbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/SubscriptionConflict"
+  /api/admin/restaurants/{rid}/churn:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminChurn
+      summary: Record that a restaurant left Menuly
+      description: |
+        Closes the dashboard and takes the menu off the public address; data is kept (D-31). The sessions of members
+        without another open restaurant end. 409 `not_published`; 409 `already_churned`. Needs `billing.records.manage`.
+      tags: [subscriptions]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/SubscriptionConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/menu-pause:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminMenuPause
+      summary: Pause a menu
+      description: |
+        Diners see the paused page and cannot order by phone; the restaurant keeps its dashboard (D-198). The reason is
+        internal. 409 `not_published`; 409 `already_paused`. Needs `menu.pause`.
+      tags: [subscriptions]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonRequest"
+      responses:
+        "204":
+          description: Done.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/SubscriptionConflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/menu-resume:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    post:
+      operationId: postAdminMenuResume
+      summary: End Menuly's pause
+      description: |
+        Ends Menuly's own pause only: after the trial or subscription ended the menu stays paused. 409 `not_published`;
+        409 `not_paused`. Needs `menu.reactivate`.
+      tags: [subscriptions]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      responses:
+        "204":
+          description: Done.
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/SubscriptionConflict"
   /health/live:
     get:
       operationId: getHealthLive
@@ -8458,6 +8672,23 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
+    SubscriptionConflict:
+      description: |
+        `not_published`: the menu has never been live; `already_paused`, `not_paused`: Menuly's pause is already as asked
+        for; `already_churned`: the restaurant has left already; `version_conflict`: the date paid until changed since
+        it was seen.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    PaidUntilInvalid:
+      description: |
+        `date_too_early`: the day is before today or before the last day of the trial; `date_too_late`: it is over 400
+        days ahead.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
     PublishValidationFailed:
       description: |
         `menu_empty`: a diner would see no dish: none is approved, or every one is hidden, in a hidden category, or sold out
@@ -8584,6 +8815,18 @@ components:
               - properties:
                   code:
                     enum: [csrf, forbidden_capability, restaurant_access_closed, restaurant_read_only]
+    TrialEndForbidden:
+      description: |
+        `test_restaurant_only`: only a test restaurant's trial can be moved; `csrf` and `forbidden_capability` as under
+        Forbidden.
+      content:
+        application/problem+json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Problem"
+              - properties:
+                  code:
+                    enum: [csrf, forbidden_capability, test_restaurant_only]
     MemberForbidden:
       description: |
         `owner_protected`: the Owner's membership is never changed or removed
@@ -11814,6 +12057,47 @@ components:
         version_no: {type: integer, minimum: 1}
         menu:
           $ref: "#/components/schemas/MenuPreview"
+    Subscription:
+      type: object
+      additionalProperties: false
+      required: [state, trial_ends_on, paid_until, pauses_on, access_ends_on, paused_by_menuly]
+      properties:
+        state:
+          type: string
+          enum: [not_started, trialing, trial_ended, active, grace, lapsed]
+          description: |
+            `not_started` before the first publication; `trialing` and `trial_ended` while nothing is paid; `active` up
+            to the day paid for, then `grace` for 7 days, then `lapsed`.
+        trial_ends_on: {type: [string, "null"], format: date}
+        paid_until: {type: [string, "null"], format: date, description: The last day paid for.}
+        pauses_on:
+          type: [string, "null"]
+          format: date
+          description: When the automatic pause comes, or came.
+        access_ends_on:
+          type: [string, "null"]
+          format: date
+          description: When the restaurant loses its dashboard, once the automatic pause took effect.
+        paused_by_menuly: {type: boolean}
+    PaidUntilRequest:
+      type: object
+      additionalProperties: false
+      required: [paid_until, from]
+      properties:
+        paid_until: {type: string, format: date}
+        from: {type: [string, "null"], format: date, description: The date paid until that was seen.}
+    TrialEndRequest:
+      type: object
+      additionalProperties: false
+      required: [ends_at]
+      properties:
+        ends_at: {type: string, format: date-time}
+    ReasonRequest:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500, description: Internal; the restaurant does not see it.}
     RestoreRequest:
       type: object
       additionalProperties: false

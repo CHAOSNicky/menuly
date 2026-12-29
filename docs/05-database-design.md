@@ -230,6 +230,7 @@ CREATE TABLE restaurants (
   dashboard_access_reason text CHECK (dashboard_access_reason IN ('trial_ended','paid_lapse','recovery_ended','churned')),
   churned_at      timestamptz,                   -- set only by a Menuly Admin (D-31)
   churn_reason    text CHECK (char_length(churn_reason) <= 500),
+  menuly_paused_at timestamptz,                  -- Menuly's own pause (D-198; §3.10)
   approved_branding_revision_id uuid,            -- latest approved branding (not necessarily published)
   assigned_to     uuid REFERENCES users(id),     -- internal account owner (D-40 [C])
   created_by      uuid REFERENCES users(id),
@@ -243,14 +244,14 @@ CREATE TABLE restaurants (
 -- Tenant root: RLS policy uses id = app_current_restaurant(). The live menu and the time of the first publication
 -- are in public_menus (§3.8).
 -- The built table holds id, slug, display_name, kind, status, created_at, updated_at and version, plus
--- dashboard_access, dashboard_access_reason, churned_at, churn_reason, assigned_to and created_by and the
+-- dashboard_access, dashboard_access_reason, churned_at, churn_reason, menuly_paused_at, assigned_to and created_by and the
 -- three table checks above, plus unavailable_default, tax_display, enabled_locales and the two onboarding
 -- columns; each other column is added by an expand migration in the step that first uses it.
 -- Policies for app_tenant: tenant_isolation (id = app_current_restaurant()), member_read and internal_read (§2).
 -- Grants for app_tenant: SELECT; INSERT on (id, slug, display_name, kind, assigned_to, created_by); UPDATE on
 -- (slug, kind, assigned_to, updated_at, version, unavailable_default, tax_display, enabled_locales,
--- onboarding_approved_at, onboarding_approved_by). Never status or dashboard_access: the trial and billing steps
--- change those; display_name goes live by the menu rules (D-116, D-143, D-144); its task adds the grant.
+-- onboarding_approved_at, onboarding_approved_by). Never status or dashboard_access: billing writes those, for the
+-- API through set_restaurant_standing (§3.10); display_name goes live by the menu rules (D-116, D-143, D-144); its task adds the grant.
 -- Trigger restaurants_slug_rules (BEFORE INSERT or UPDATE OF slug) rejects a slug in reserved_slugs
 -- ('slug_reserved') and a slug that is in restaurant_slug_history or held by another restaurant ('slug_taken').
 
@@ -1122,6 +1123,50 @@ Later Phase 1 analytics (dish/category/language views, unique visitors) will add
 
 ### 3.10 Trial, billing and service records
 
+The trial and subscription as built (migration 00060):
+
+```sql
+ALTER TABLE restaurants ADD COLUMN menuly_paused_at timestamptz;   -- Menuly's own pause (D-198)
+
+CREATE TABLE subscriptions (                   -- one row for each restaurant that has been live
+  restaurant_id   uuid PRIMARY KEY REFERENCES restaurants(id),
+  state           text NOT NULL CHECK (state IN ('trialing','trial_ended','active','grace','lapsed')),
+  trial_starts_at timestamptz NOT NULL,        -- = public_menus.first_published_at; never reset (D-05)
+  trial_ends_at   timestamptz NOT NULL,        -- 30 days later; movable only on a test restaurant
+  paid_until      date,                        -- the last day paid for, India time
+  pauses_at       timestamptz,                 -- when the automatic pause comes or came
+  paused_at       timestamptz,                 -- set once it took effect
+  access_ends_at  timestamptz,                 -- 30 days after paused_at
+  updated_at      timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE owner_notices (                   -- reminders to the Owner (D-199), written and emailed by the worker
+  id            uuid PRIMARY KEY,
+  restaurant_id uuid NOT NULL REFERENCES restaurants(id),
+  kind          text NOT NULL CHECK (kind IN ('trial_7','trial_3','trial_1','trial_paused','grace_started',
+                  'grace_last','lapse_paused','access_7','menuly_paused','menuly_resumed')),
+  due_on        date NOT NULL,
+  event_on      date NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  emailed_at    timestamptz,
+  skipped_at    timestamptz,
+  UNIQUE (restaurant_id, kind, event_on)
+);
+```
+
+**The rule** (`billing.Work`, no database) **[C]** D-04, D-31, D-198. The trial ends 30 days after the first publication. A paid time runs to the end of the `paid_until` day in India and has 7 more days; the later of the two counts. The pause comes then, or, at a restaurant that takes orders, at the next 05:00 India time; once it took effect it stays until something is paid.
+
+| Facts | `status` | `dashboard_access` |
+| --- | --- | --- |
+| Live, trial running or paid | `active` | `full` |
+| Paused by Menuly only | `paused` | `full` |
+| Trial ended, or 7 extra days over | `paused` | `read_only` for 30 days (`trial_ended` or `paid_lapse`), then `none` (`recovery_ended`) |
+| Left Menuly | `churned` | `none` |
+
+`app_tenant` reads `subscriptions` and writes a standing only through `set_restaurant_standing` (`SECURITY DEFINER`; the transaction's restaurant, by an active Platform Owner or Menuly Admin); it may read and add `owner_notices`. `app_platform` writes both. `app_public` and `app_diner` have no access. `end_closed_restaurant_sessions` (`SECURITY DEFINER`) revokes the restaurant sessions of members of a closed restaurant who have no other open one.
+
+Plans, prices and service records are not built yet (subscription price ₹1,000 per month, D-93; plans D-138):
+
 ```sql
 CREATE TABLE plans (
   id             uuid PRIMARY KEY,
@@ -1132,36 +1177,7 @@ CREATE TABLE plans (
   active         boolean NOT NULL DEFAULT true,
   created_at     timestamptz NOT NULL DEFAULT now()
 );
-
-CREATE TABLE subscriptions (
-  id                   uuid PRIMARY KEY,
-  restaurant_id        uuid NOT NULL REFERENCES restaurants(id),
-  plan_id              uuid NOT NULL REFERENCES plans(id),
-  state                text NOT NULL DEFAULT 'not_started' CHECK (state IN
-                       ('not_started','trialing','trial_ended','active','grace','lapsed','cancelled')),
-                       -- D-04 [C]: trial_ended is set automatically at day 30, always, no extensions => menu paused
-                       -- (neutral page), dashboard read-only, data kept; 30-day recovery period. After recovery_ends_at
-                       -- the state stays trial_ended (menu paused) and restaurant users lose dashboard access (D-04);
-                       -- Menuly Admin can reactivate on subscription.
-                       -- Pilot terms (D-93): pilot restaurants use the standard trial; no 'pilot' plan.
-                       -- Paid lapse: active -> grace (7 days, menu live, notices) -> lapsed (paused, read-only).
-                       -- Status is recorded manually by internal users (D-39 [C]); no gateway in the pilot.
-  trial_days_snapshot  int,                      -- plan.trial_days copied at trial start
-  trial_starts_at      timestamptz,              -- = public_menus.first_published_at; never reset (D-05)
-  trial_ends_at        timestamptz,
-  recovery_ends_at     timestamptz,              -- trial_ends_at (or lapse pause) + 30 days (D-04)
-  grace_ends_at        timestamptz,              -- current_period_end + 7 days for a lapsed paid subscription (D-04)
-  paused_at            timestamptz,
-  current_period_start timestamptz,
-  current_period_end   timestamptz,
-  price_paise_snapshot bigint,
-  cancelled_at         timestamptz,
-  notes                text,
-  created_at           timestamptz NOT NULL DEFAULT now(),
-  updated_at           timestamptz NOT NULL DEFAULT now()
-);
-CREATE UNIQUE INDEX one_live_subscription ON subscriptions (restaurant_id)
-  WHERE state NOT IN ('cancelled');
+-- Subscription plans adds the plan and price of a subscription to the table above.
 
 -- Payment and usage-rights status of a service (D-22), with the photography package
 CREATE TABLE service_records (                 -- next phase, D-182: not built

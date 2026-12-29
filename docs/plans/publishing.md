@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Build (approved by the founder on 2026-12-29).
-- **Next action:** Build, Task 7 (pausing, and what a paused restaurant may do).
-- **Checks:** Tasks 1 to 6: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Task 1; `pnpm check` passed in Tasks 5 and 6; Playwright journeys (Chromium) all passed in Task 4, and one-save and quick-update in Task 5.
+- **Next action:** Build, Task 8 (the trial runs by itself, and the Owner is told).
+- **Checks:** Tasks 1 to 7: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Tasks 1 and 7; `pnpm check` passed in Tasks 5 to 7; Playwright journeys (Chromium) all passed in Task 4, and one-save and quick-update in Task 5.
 
 ## Global Constraints
 
@@ -282,7 +282,7 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 
 `WhileReadOnly` is set on exactly: confirm, serve and undo, cancel a dish, kitchen mark and seen, close a table, answer a waiter call. When access becomes none, the sessions of members who belong to no other open restaurant end; the login already shows the notice.
 
-- [ ] Failing tests: `TestWork` (a table: trial day 29, 30 and 60; 05:00 with and without orders, also when the trial ends at 04:59 and 05:00; paid; extra day 7 and 8; paused by Menuly before and after the trial's end; churned; a payment recorded in each state); `TestResumeDoesNotOutliveTheTrial`; `TestPauseByMenulyKeepsTheDashboardOpen` (menu edit and an order by hand work; a guest's phone is refused; the public answer is `paused` at once); `TestReadOnlyRoutes` (the exact list; everything else that writes gives 403 `restaurant_read_only`); `TestPaidUntilReopens` (from read-only, from closed, from churned); `TestTrialEndOnlyForTest`; `TestStandingFunctionRefuses` (an Owner's transaction, another restaurant, a disabled team member); `TestNeverPublished` (pause, date, trial end and churn give 409 `not_published`); `TestSessionsEndWithAccess` (a member of a second restaurant stays signed in); roles of each route. Commit, push.
+- [x] Failing tests: `TestWork` (a table: trial day 29, 30 and 60; 05:00 with and without orders, also when the trial ends at 04:59 and 05:00; paid; extra day 7 and 8; paused by Menuly before and after the trial's end; churned; a payment recorded in each state); `TestResumeDoesNotOutliveTheTrial`; `TestPauseByMenulyKeepsTheDashboardOpen` (menu edit and an order by hand work; a guest's phone is refused; the public answer is `paused` at once); `TestReadOnlyRoutes` (the exact list; everything else that writes gives 403 `restaurant_read_only`); `TestPaidUntilReopens` (from read-only, from closed, from churned); `TestTrialEndOnlyForTest`; `TestStandingFunctionRefuses` (an Owner's transaction, another restaurant, a disabled team member); `TestNeverPublished` (pause, date, trial end and churn give 409 `not_published`); `TestSessionsEndWithAccess` (a member of a second restaurant stays signed in); roles of each route. Commit, push.
 
 ### Task 8: The trial runs by itself, and the Owner is told
 
@@ -384,3 +384,10 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 - A two-dish order beside a held restore waited for it (failing test first), and goes through now that dish rows are locked `FOR NO KEY UPDATE`.
 - Measured: 300 dishes changed with text, photo and translations: 5.6 s, 13,576 statements. The server's write timeout is 30 s and the production instance is small, so the restore route has 3 minutes to answer. No request context deadline exists.
 - The preview of a version takes its translations and its plain design by the same code as the restore; tests compare its translated texts with the public answer after the restore.
+
+**Task 7, pausing:**
+
+- The new tests failed first (no rule, no routes, no standing), then passed; the two lock tests also fail when the row lock is made stronger or removed. All Go packages, `make go-lint`, `make sqlc-check`, `make migrate` (00060), `make rlscheck`, `make secrets-scan` and `pnpm check` passed. Playwright: not run.
+- `billing.Settle` itself records `menu.paused` and `menu.resumed` with `by` `trial` or `subscription`, so the timed job does not record them again. `trial.expired`, `trial.recovery_period_ended` and `subscription.grace_*` are not recorded yet: they belong with the timed job.
+- A backfilled restaurant's pause time is its trial end; the 05:00 rule applies from its next settle. Switching table orders on or off does not settle.
+- The reset of the Playwright database also clears subscriptions, notices and the standing columns.

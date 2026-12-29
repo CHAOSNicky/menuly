@@ -459,6 +459,17 @@ type OrderingSetting struct {
 	KitchenLocale string
 }
 
+type OwnerNotice struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	Kind         string
+	DueOn        pgtype.Date
+	EventOn      pgtype.Date
+	CreatedAt    pgtype.Timestamptz
+	EmailedAt    pgtype.Timestamptz
+	SkippedAt    pgtype.Timestamptz
+}
+
 type PhotoVersion struct {
 	ID                 uuid.UUID
 	RestaurantID       uuid.UUID
@@ -581,6 +592,7 @@ type Restaurant struct {
 	OnboardingApprovedBy       uuid.NullUUID
 	EnabledLocales             []string
 	ApprovedBrandingRevisionID uuid.NullUUID
+	MenulyPausedAt             pgtype.Timestamptz
 }
 
 type RestaurantLanguageApprover struct {
@@ -708,6 +720,18 @@ type Session struct {
 	AbsoluteExpiresAt pgtype.Timestamptz
 	RevokedAt         pgtype.Timestamptz
 	DeviceClass       pgtype.Text
+}
+
+type Subscription struct {
+	RestaurantID  uuid.UUID
+	State         string
+	TrialStartsAt pgtype.Timestamptz
+	TrialEndsAt   pgtype.Timestamptz
+	PaidUntil     pgtype.Date
+	PausesAt      pgtype.Timestamptz
+	PausedAt      pgtype.Timestamptz
+	AccessEndsAt  pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
 }
 
 type TablePinTry struct {

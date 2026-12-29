@@ -38,6 +38,11 @@ WHERE id = @id AND revoked_at IS NULL
 UPDATE sessions SET revoked_at = @now
 WHERE user_id = @user_id AND revoked_at IS NULL AND id <> @except_id;
 
+-- name: EndClosedRestaurantSessions :one
+-- Members of a closed restaurant without another open one (D-04); the function
+-- reads the memberships of other restaurants, which the API cannot.
+SELECT end_closed_restaurant_sessions(@restaurant_id::uuid, @now::timestamptz)::bigint;
+
 -- name: UserByEmail :one
 -- The email column is citext: the match ignores case.
 SELECT id, email, password_hash, full_name, kind, status, ui_locale

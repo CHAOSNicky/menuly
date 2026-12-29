@@ -1,6 +1,7 @@
 package authz
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -75,6 +76,9 @@ type Rule struct {
 	Access     Access
 	Capability Capability
 	Reason     string
+	// WhileReadOnly keeps a route of a restaurant open while its dashboard is
+	// read-only: finishing what was open (D-04). It never starts anything.
+	WhileReadOnly bool
 }
 
 // Routes is the route table of one group. Every route is declared with its
@@ -136,6 +140,9 @@ func (rs *Routes) check(method string, rule Rule, pattern string) error {
 	var app identity.App
 	if (rule.Access == Diner || rule.Access == PublicMenu) != (rs.diner != nil) {
 		return fmt.Errorf("a %v rule does not belong to this table", rule.Access)
+	}
+	if rule.WhileReadOnly && (rule.Access != Restaurant || !unsafeMethod(method)) {
+		return errors.New("WhileReadOnly is for an unsafe Restaurant route")
 	}
 	switch rule.Access {
 	case Public, PreMFA, Session, Loopback, HostCheck, Diner, PublicMenu:

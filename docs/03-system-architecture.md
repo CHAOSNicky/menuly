@@ -109,7 +109,7 @@ services/api/
 │   ├── publishing/            # baselines, public snapshots, fast update, rollback, preview
 │   ├── publicmenu/            # host resolution, public snapshot read
 │   ├── qr/                    # codes, redirect, PNG/SVG rendering
-│   ├── billing/               # plans, trial dates, service records
+│   ├── billing/               # trial and subscription standing, Menuly's pause, leaving Menuly (D-04, D-31, D-198)
 │   ├── notify/                # email
 │   ├── audit/                 # event registry, audit writer
 │   ├── opsjobs/               # probes, reconciliation, traffic rollup, reports
@@ -121,7 +121,7 @@ services/api/
 └── (tests)                    # integration, isolation and permission tests live in each package, on internal/platform/dbtest
 ```
 
-Rules **[R]**: a module never queries another module's tables; dependency direction enforced in CI; in-process calls only; async work is a job. Named exceptions **[R]**: `content` sets a catalog item's approved-revision and approved-photo pointers (`menu_items.approved_revision_id`, `approved_photo_version_id`) in the transaction that records the approval, locks the items whose photos it changes, and reads the item's price entries to check an offer against them; the `notify` workers read memberships, users, role capabilities and internal assignments, through `app_platform`, to choose who receives an email; `translation` reads approved revisions, category names and custom price labels as its English source, and inserts the `approvals` row of a translation in the transaction that approves it. `ordering` reads the restaurant, menu, approved revision, translation and vocabulary tables to price an order. `content` calls `translation` to decide the translations of a review request and to mark translations outdated when new English is approved; `translation` never imports `content`. `photos` reads which file a photo version shows (`photo_versions`) to sign its picture link. `catalog` calls `translation` when a category is renamed or archived; `content` and `notify` join `translations` to find, lock, set aside and announce the translation targets of review requests; `translation` locks the restaurant, menu, category and item rows its lock order needs.
+Rules **[R]**: a module never queries another module's tables; dependency direction enforced in CI; in-process calls only; async work is a job. Named exceptions **[R]**: `content` sets a catalog item's approved-revision and approved-photo pointers (`menu_items.approved_revision_id`, `approved_photo_version_id`) in the transaction that records the approval, locks the items whose photos it changes, and reads the item's price entries to check an offer against them; the `notify` workers read memberships, users, role capabilities and internal assignments, through `app_platform`, to choose who receives an email; `translation` reads approved revisions, category names and custom price labels as its English source, and inserts the `approvals` row of a translation in the transaction that approves it. `ordering` reads the restaurant, menu, approved revision, translation and vocabulary tables to price an order. `content` calls `translation` to decide the translations of a review request and to mark translations outdated when new English is approved; `translation` never imports `content`. `photos` reads which file a photo version shows (`photo_versions`) to sign its picture link. `catalog` calls `translation` when a category is renamed or archived; `content` and `notify` join `translations` to find, lock, set aside and announce the translation targets of review requests; `translation` locks the restaurant, menu, category and item rows its lock order needs; `billing` reads and writes the standing columns of `restaurants` (`status`, `dashboard_access` and its reason, Menuly's pause, leaving), which it alone writes after the first publication; `publishing` calls `billing.Start` in the render that makes the first public menu, and `identity` ends the sessions of a closed restaurant.
 
 Libraries **[R]**: `net/http` + `chi`, `pgx/v5`, `sqlc`, `goose`, `riverqueue/river`, `kin-openapi` (tests only), `slog`, `github.com/gen2brain/webp` (libwebp translated to Go, no C code) and `golang.org/x/image/draw` (the small pictures of dish photos), `go-pdfium` on `wazero` and `golang.org/x/image` (menu pages), the AWS SDK for S3, `golang.org/x/crypto/argon2`, TOTP implemented to RFC 6238 in `identity` without a library, `github.com/boombuler/barcode` for the enrolment QR code (rendered as SVG in `internal/platform/qrsvg`). Go integration tests use the local stack or the CI service database named by `MENULY_TEST_DATABASE_URL`, with one fresh database per test (`internal/platform/dbtest`).
 
@@ -139,7 +139,8 @@ request
      · restaurant user: active membership(user, rid), and the restaurant's dashboard access not closed
        (recovery period ended or churned → paused notice only, D-04, D-31)
      · restaurant user, dashboard access read-only: unsafe methods answer 403 `restaurant_read_only`
-       (every restaurant role is read-only, D-04), after the 404 check and before the capability check
+       (every restaurant role is read-only, D-04), after the 404 check and before the capability check;
+       routes that only finish what is open are excepted (§6.4)
      · internal user: internal access policy (currently "all restaurants"; "assigned only" supported)
      · no access → 404
  → capability check, e.g. catalog.price.update, content.approve, publishing.publish
@@ -174,6 +175,13 @@ DB roles **[R]**: `app_tenant` (RLS), `app_public` (public read path only: colum
 - **The PIN** is never stored: it is worked out on the server from a secret, the phone's ID and a counter, so the same phone sees the same PIN after a reload.
 - **Live screens ask again** every 3 seconds with the last change number they saw, and the server answers only what changed since (`order_feed`). A lost connection needs no special case. A guest's page asks the same way for its own state.
 - **The server decides time limits** (5 and 15 minutes, 30 seconds, 1 minute) on every request. The worker's cleanup only tidies up, so a late job never lets an order through.
+
+### 6.4 Restaurant standing: pausing and read-only **[C]** D-04, D-31, D-198
+
+- **One rule** (`billing.Work`, doc 05 §3.10) turns the stored facts into the restaurant's status and dashboard access. A menu is paused when Menuly paused it or when the trial or subscription ended. `billing.Settle` is the only code that writes the two after the first publication; it holds the restaurant row (`FOR NO KEY UPDATE`, so table orders go on), so two changes at once keep both facts. It comes before the publish lock in the lock order.
+- **Who writes.** The worker (`app_platform`) writes the columns itself. The API (`app_tenant`) may not update `status`, `dashboard_access` or `subscriptions`: the team's actions go through the `SECURITY DEFINER` function `set_restaurant_standing`, which checks that the transaction's restaurant is the one written and its user an active Platform Owner or Menuly Admin.
+- **A read-only restaurant** keeps the routes that finish what is open (`Rule.WhileReadOnly`): confirm, serve and undo, cancel a dish, kitchen mark and seen, close a table, answer a waiter call. Nothing new starts: no order by hand, no table opened, no guest's order. A guest's phone is refused at any paused restaurant, also one paused by Menuly, whose dashboard stays open.
+- **Closed access** ends, in the same transaction, the restaurant sessions of members who belong to no other open restaurant.
 
 ## 7. Approval, publishing and fast updates **[C]** D-62, D-63, D-116, D-143, D-144
 

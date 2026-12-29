@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
+	"github.com/chaosnicky/menuly/services/api/internal/billing"
 	"github.com/chaosnicky/menuly/services/api/internal/branding"
 	"github.com/chaosnicky/menuly/services/api/internal/catalog"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
@@ -233,6 +234,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	orders := &ordering.Handlers{Service: &ordering.Service{Pool: cfg.Pool, Keys: d.Keys, Domain: d.Config.Domain,
 		OriginPort: d.Config.OriginPort, Now: d.Now, Logger: d.Logger, Notifier: notifier}}
 	orderingRoutes(routes.App, routes.Admin, orders)
+	subscriptionRoutes(routes.App, routes.Admin, &billing.Handlers{Pool: cfg.Pool, Now: live.Now})
 	routes.Apex = authz.NewRoutes(nil)
 	redirect := &ordering.Redirect{Service: orders.Service}
 	if d.Pools != nil {
@@ -322,35 +324,58 @@ func orderingRoutes(app, admin *authz.Routes, h *ordering.Handlers) {
 	}
 	// Serving guests: the restaurant's own people, in its dashboard only.
 	handle := restaurant(authz.OrdersHandle)
+	// finish is a route that only ends what is open: a paused restaurant whose
+	// dashboard is read-only keeps it (D-04).
+	finish := handle
+	finish.WhileReadOnly = true
 	for path, fn := range map[string]http.HandlerFunc{
 		"/orders":                       h.PlaceOrder,
 		"/tables/{tid}/pin":             h.EnterPIN,
 		"/tables/{tid}/clear-waiting":   h.ClearWaiting(),
 		"/tables/{tid}/on-my-way":       h.OnMyWay(),
-		"/tables/{tid}/close":           h.CloseTable(),
 		"/tables/{tid}/remove-phones":   h.RemoveAllPhones(),
 		"/table-phones/{pid}/make-main": h.MakeMain(),
 		"/table-phones/{pid}/remove":    h.RemovePhone(),
 	} {
 		app.Handle(http.MethodPost, "/api/restaurants/{rid}"+path, handle, fn)
 	}
+	app.Handle(http.MethodPost, "/api/restaurants/{rid}/tables/{tid}/close", finish, h.CloseTable())
 	for _, r := range []struct {
 		method, path string
+		rule         authz.Rule
 		h            http.HandlerFunc
 	}{
-		{http.MethodGet, "/orders/live", h.Live},
-		{http.MethodGet, "/orders/menu", h.OrderMenu},
-		{http.MethodGet, "/kitchen/live", h.Kitchen},
-		{http.MethodPost, "/kitchen/orders/{oid}/mark", h.MarkDishes},
-		{http.MethodPost, "/kitchen/orders/{oid}/seen", h.SeenCancelled},
-		{http.MethodPost, "/orders/{oid}/confirm", h.Confirm()},
-		{http.MethodPut, "/orders/{oid}/served", h.SetServed},
-		{http.MethodPut, "/orders/{oid}/lines/{lid}/takeaway", h.SetTakeaway},
-		{http.MethodPost, "/orders/{oid}/lines/{lid}/cancel", h.CancelLine},
-		{http.MethodPost, "/waiter-calls/{cid}/on-my-way", h.AnswerCall()},
+		{http.MethodGet, "/orders/live", handle, h.Live},
+		{http.MethodGet, "/orders/menu", handle, h.OrderMenu},
+		{http.MethodGet, "/kitchen/live", handle, h.Kitchen},
+		{http.MethodPost, "/kitchen/orders/{oid}/mark", finish, h.MarkDishes},
+		{http.MethodPost, "/kitchen/orders/{oid}/seen", finish, h.SeenCancelled},
+		{http.MethodPost, "/orders/{oid}/confirm", finish, h.Confirm()},
+		{http.MethodPut, "/orders/{oid}/served", finish, h.SetServed},
+		{http.MethodPut, "/orders/{oid}/lines/{lid}/takeaway", handle, h.SetTakeaway},
+		{http.MethodPost, "/orders/{oid}/lines/{lid}/cancel", finish, h.CancelLine},
+		{http.MethodPost, "/waiter-calls/{cid}/on-my-way", finish, h.AnswerCall()},
 	} {
-		app.Handle(r.method, "/api/restaurants/{rid}"+r.path, handle, r.h)
+		app.Handle(r.method, "/api/restaurants/{rid}"+r.path, r.rule, r.h)
 	}
+}
+
+// subscriptionRoutes declares the trial and subscription of both dashboards, and
+// Menuly's pause (D-04, D-31, D-198).
+func subscriptionRoutes(app, admin *authz.Routes, h *billing.Handlers) {
+	app.Handle(http.MethodGet, "/api/restaurants/{rid}/subscription",
+		authz.Rule{Access: authz.Restaurant, Capability: authz.BillingStatusView}, http.HandlerFunc(h.Get))
+	rule := func(c authz.Capability) authz.Rule {
+		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
+	}
+	const base = "/api/admin/restaurants/{rid}"
+	admin.Handle(http.MethodGet, base+"/subscription", rule(authz.BillingRecordsView), http.HandlerFunc(h.Get))
+	admin.Handle(http.MethodPut, base+"/subscription", rule(authz.BillingRecordsManage), http.HandlerFunc(h.PutPaidUntil))
+	admin.Handle(http.MethodPut, base+"/subscription/trial-end", rule(authz.BillingRecordsManage),
+		http.HandlerFunc(h.PutTrialEnd))
+	admin.Handle(http.MethodPost, base+"/churn", rule(authz.BillingRecordsManage), http.HandlerFunc(h.Churn))
+	admin.Handle(http.MethodPost, base+"/menu-pause", rule(authz.MenuPause), http.HandlerFunc(h.Pause))
+	admin.Handle(http.MethodPost, base+"/menu-resume", rule(authz.MenuReactivate), http.HandlerFunc(h.Resume))
 }
 
 // dinerRoutes declares what a guest at a table does on the restaurant's host

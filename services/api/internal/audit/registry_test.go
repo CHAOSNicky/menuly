@@ -153,6 +153,13 @@ func TestRegisteredEvents(t *testing.T) {
 		"offer.window_changed":              ClassAudit,
 		"media.renditions_released":         ClassAudit,
 		"media.renditions_removed":          ClassAudit,
+		"menu.paused":                       ClassAudit,
+		"menu.resumed":                      ClassAudit,
+		"trial.started":                     ClassAudit,
+		"trial.end_moved":                   ClassAudit,
+		"subscription.recorded":             ClassAudit,
+		"restaurant.churned":                ClassAudit,
+		"restaurant.reactivated":            ClassAudit,
 	}
 	got := map[string]Class{}
 	var names []string

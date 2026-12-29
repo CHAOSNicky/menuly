@@ -18,6 +18,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
+	"github.com/chaosnicky/menuly/services/api/internal/billing"
 	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/jobs"
 	"github.com/chaosnicky/menuly/services/api/internal/media"
@@ -291,7 +292,7 @@ func (w *RenderWorker) store(ctx context.Context, tx pgx.Tx, a RenderArgs, versi
 		SnapshotID: uuid.NullUUID{UUID: id, Valid: true}, VersionNo: version, CheckedAt: at}); err != nil {
 		return fmt.Errorf("point the public menu: %w", err)
 	}
-	if err := startOnce(ctx, q, rid, now); err != nil {
+	if err := startOnce(ctx, tx, rid, now); err != nil {
 		return err
 	}
 	lag, err := sinceChange(ctx, q, rid, source, now)
@@ -338,20 +339,18 @@ func recordOfferWindows(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version i
 }
 
 // startOnce is what the first public menu of a restaurant starts: the time of
-// its first publication, set once (D-05), and the status active.
-func startOnce(ctx context.Context, q *store.Queries, rid uuid.UUID, now time.Time) error {
-	at := pgtype.Timestamptz{Time: now, Valid: true}
-	first, err := q.SetFirstPublished(ctx, store.SetFirstPublishedParams{RestaurantID: rid, Now: at})
-	if err != nil || first == 0 {
-		if err != nil {
-			err = fmt.Errorf("note the first publication: %w", err)
-		}
-		return err
+// its first publication, set once (D-05), and with it the trial, which makes the
+// restaurant active.
+func startOnce(ctx context.Context, tx pgx.Tx, rid uuid.UUID, now time.Time) error {
+	first, err := store.New(tx).SetFirstPublished(ctx, store.SetFirstPublishedParams{RestaurantID: rid,
+		Now: pgtype.Timestamptz{Time: now, Valid: true}})
+	if err != nil {
+		return fmt.Errorf("note the first publication: %w", err)
 	}
-	if err := q.ActivateRestaurant(ctx, store.ActivateRestaurantParams{RestaurantID: rid, Now: at}); err != nil {
-		return fmt.Errorf("activate the restaurant: %w", err)
+	if first == 0 {
+		return nil
 	}
-	return nil
+	return billing.Start(ctx, tx, rid, now)
 }
 
 // sinceChange is the milliseconds from the change that asked for the render to

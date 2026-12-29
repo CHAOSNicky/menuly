@@ -541,6 +541,13 @@ func TestFirstRenderStartsOnce(t *testing.T) {
 	if got := r.count(`SELECT count(*) FROM public_menus WHERE first_published_at = $1 AND version_no = 1`, now); got != 1 {
 		t.Error("first_published_at was not set")
 	}
+	trial := func() int {
+		return r.count(`SELECT count(*) FROM subscriptions WHERE restaurant_id = $1 AND state = 'trialing'
+			AND trial_starts_at = $2 AND trial_ends_at = $3`, restA, now, now.Add(30*24*time.Hour))
+	}
+	if trial() != 1 {
+		t.Error("the trial did not start")
+	}
 
 	r.exec(`UPDATE restaurants SET status = 'paused' WHERE id = $1`, restA)
 	r.clock = now.Add(24 * time.Hour)
@@ -552,6 +559,9 @@ func TestFirstRenderStartsOnce(t *testing.T) {
 	}
 	if got := r.rows(`SELECT status FROM restaurants WHERE id = $1`, restA); got[0] != "paused" {
 		t.Errorf("a later render changed the status to %v", got)
+	}
+	if trial() != 1 || r.count(`SELECT count(*) FROM audit_logs WHERE event_name = 'trial.started'`) != 1 {
+		t.Error("the trial started again")
 	}
 }
 

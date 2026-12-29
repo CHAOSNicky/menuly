@@ -186,17 +186,18 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 | `publication.failed` | B + persisted | `version_no` (null when none was read), `stage` (`build`, `validate`, `copy_images`, `write`), `error_code`, `attempt`; the log line adds `restaurant_id` | PB-4, PB-7 |
 | `media.renditions_released` | A | `count`: the public files made for a picture | PH-2 |
 | `media.renditions_removed` | A (system) | `count`: the public files removed because no live menu used them for 24 hours | storage |
-| `menu.paused` / `menu.resumed` | A | `reason` (`trial_expired`, `paid_lapse_grace_ended`, `internal`, `other`), `paused_by` (`system` for the automatic pause) | OP-1, D-04 |
+| `menu.paused` / `menu.resumed` | A | `by` (`menuly`, `trial`, `subscription`): which pause began or ended; the menu is live again only when none is left. `menu.paused` by `menuly` also has the internal `reason` | OP-1, D-04, D-198 |
 | `trial.reminder_sent` | A (system) | `days_before_end`, `channel` (`email`) | D-04 |
 | `trial.expired` | A (system) | `trial_ends_at`, `recovery_ends_at`; followed by `menu.paused` (automatic, D-04) | D-04 |
 | `trial.recovery_period_ended` | A (system) | `recovery_ends_at`, `subscription_state`, `sessions_revoked`; restaurant dashboard access closed (D-04) | D-04 |
-| `restaurant.churned` / `restaurant.reactivated` | A | `reason` (required for `churned`), `by_user_id` (Menuly Admin) | D-31 |
+| `restaurant.churned` / `restaurant.reactivated` | A | `reason` (internal, `churned` only); the row's actor names who did it | D-31 |
 | `notify.price_digest_sent` | A (system) | `owner_user_id`, `changes_count`, `period_start`, `period_end` | D-41 |
-| `subscription.recorded` | A | `state` (`active`, `grace`, `lapsed`, `cancelled`), `period_start`, `period_end`, `recorded_by` (manual record, D-39) | D-04, D-39 |
+| `subscription.recorded` | A | `paid_until` (manual record, D-39); the row's actor names who did it | D-04, D-39 |
 | `subscription.grace_started` / `subscription.grace_ended` | A (system) | `grace_ends_at`; `grace_ended` is followed by `menu.paused` | D-04 |
 | `offer.window_changed` | A (system) | `item_id`, `change` (`started`, `expired`); recorded by the render that shows the change | D-20 |
 | `publication.photo_blocked` (next phase, D-182) | A | `photo_version_id`, `missing` (`payment`, `usage_rights`) | D-22 publish gate |
 | `trial.started` | A | `first_published_at`, `trial_days`, `trial_ends_at` | D-05 |
+| `trial.end_moved` | A | `ends_at`; test restaurants only | D-04 |
 | `probe.propagation_measured` | B + `ops_probe_runs` | `changed_at`, `visible_at`, `latency_ms`, `outcome` | PB-6 |
 | `reconciliation.completed` | B + `ops_reconciliation_runs` | `restaurants_checked`, `checks_run`, `mismatch_count`. Checks: `snapshot_matches_baseline_and_live_fields`, `fast_update_matches_baseline`, `governed_fields_approved`, `no_unpublished_content_public`, `published_images_match_baselines` (S3 `media/published/` and the instance disk copy), `photo_assets_retained`, `offer_entry_valid` (every offer in the live snapshot refers to an existing price entry with a higher price; **[R]**) | PB-1, PB-3, PB-9, PB-10, RV-1, PH-1, PH-2 |
 | `reconciliation.mismatch_found` | B + `ops_reconciliation_runs` | `restaurant_id`, `check`, `detail` | PB-3 (alert) |

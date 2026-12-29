@@ -192,12 +192,6 @@ WHERE public_menus.checked_at IS NULL OR public_menus.checked_at <= @began::time
 UPDATE public_menus SET first_published_at = @now::timestamptz
 WHERE restaurant_id = @restaurant_id AND first_published_at IS NULL;
 
--- name: ActivateRestaurant :exec
--- Only out of onboarding: a render never switches a paused or closed restaurant
--- back on.
-UPDATE restaurants SET status = 'active', updated_at = @now::timestamptz
-WHERE id = @restaurant_id AND status = 'onboarding';
-
 -- name: ChangeTime :one
 -- When the change that asked for a render was recorded.
 SELECT occurred_at FROM audit_logs WHERE restaurant_id = @restaurant_id::uuid AND event_id = @event_id;

@@ -1396,6 +1396,41 @@ var definitions = []Definition{
 	},
 	publicFiles("media.renditions_released"),
 	publicFiles("media.renditions_removed"),
+	{
+		// doc 09 §4.7: a pause began. by says which: Menuly's own, with its
+		// internal reason, or the end of the trial or subscription.
+		Name: "menu.paused", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["by"],
+  "properties": {
+    "by": {"enum": ["menuly", "trial", "subscription"]},
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500}
+  }
+}`,
+	},
+	{
+		// doc 09 §4.7: that pause ended. The menu is live again only when no
+		// other one is left.
+		Name: "menu.resumed", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["by"],
+  "properties": {"by": {"enum": ["menuly", "trial", "subscription"]}}
+}`,
+	},
+	ordered("trial.started", `{"first_published_at": {"type": "string", "format": "date-time"},
+		"trial_days": {"type": "integer", "minimum": 1}, "trial_ends_at": {"type": "string", "format": "date-time"}}`),
+	ordered("trial.end_moved", `{"ends_at": {"type": "string", "format": "date-time"}}`),
+	ordered("subscription.recorded", `{"paid_until": {"type": "string", "format": "date"}}`),
+	ordered("restaurant.churned", `{"reason": {"type": "string", "minLength": 1, "maxLength": 500}}`),
+	{
+		// doc 09 §4.4: a recorded payment brought back a restaurant that had left.
+		Name: "restaurant.reactivated", Class: ClassAudit, Version: 1,
+		Schema: `{"type": "object", "additionalProperties": false, "properties": {}}`,
+	},
 }
 
 // publicFiles is an event of doc 09 §4.7 about the public files of pictures: how
@@ -1411,8 +1446,8 @@ func publicFiles(name string) Definition {
 
 const uuidSchema = `{"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}`
 
-// ordered is an audit event of the ordering module whose payload is a closed
-// object with every one of the properties.
+// ordered is an audit event whose payload is a closed object with every one of
+// the properties.
 func ordered(name, properties string) Definition {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(properties), &fields); err != nil {

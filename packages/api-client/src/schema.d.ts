@@ -187,6 +187,155 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the trial or subscription
+         * @description Where the trial or subscription stands and whether Menuly has paused the menu. Needs `billing.status.view`.
+         */
+        get: operations["getSubscription"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a restaurant's trial or subscription
+         * @description As the restaurant's own read. Needs `billing.records.view`.
+         */
+        get: operations["getAdminSubscription"];
+        /**
+         * Record the date paid until
+         * @description Records that the restaurant is paid up to and including the day of `paid_until`, which opens a paused, closed or
+         *     churned restaurant again. It does not end Menuly's own pause. `from` is the date the team saw, `null` for none.
+         *     409 `not_published`; 409 `version_conflict` when the date changed; 422 `date_too_early` for a day before today or
+         *     before the trial's last day; 422 `date_too_late` for one over 400 days ahead. Needs `billing.records.manage`.
+         */
+        put: operations["putAdminSubscription"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/subscription/trial-end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Move the end of a test restaurant's trial
+         * @description Moves the end of the trial of a test restaurant, so that the reminders and the pause can be tried in minutes.
+         *     409 `not_published`; 403 `test_restaurant_only` for any other restaurant. Needs `billing.records.manage`.
+         */
+        put: operations["putAdminTrialEnd"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/churn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that a restaurant left Menuly
+         * @description Closes the dashboard and takes the menu off the public address; data is kept (D-31). The sessions of members
+         *     without another open restaurant end. 409 `not_published`; 409 `already_churned`. Needs `billing.records.manage`.
+         */
+        post: operations["postAdminChurn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/menu-pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause a menu
+         * @description Diners see the paused page and cannot order by phone; the restaurant keeps its dashboard (D-198). The reason is
+         *     internal. 409 `not_published`; 409 `already_paused`. Needs `menu.pause`.
+         */
+        post: operations["postAdminMenuPause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/menu-resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End Menuly's pause
+         * @description Ends Menuly's own pause only: after the trial or subscription ended the menu stays paused. 409 `not_published`;
+         *     409 `not_paused`. Needs `menu.reactivate`.
+         */
+        post: operations["postAdminMenuResume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -6751,6 +6900,49 @@ export interface components {
             version_no: number;
             menu: components["schemas"]["MenuPreview"];
         };
+        Subscription: {
+            /**
+             * @description `not_started` before the first publication; `trialing` and `trial_ended` while nothing is paid; `active` up
+             *     to the day paid for, then `grace` for 7 days, then `lapsed`.
+             * @enum {string}
+             */
+            state: "not_started" | "trialing" | "trial_ended" | "active" | "grace" | "lapsed";
+            /** Format: date */
+            trial_ends_on: string | null;
+            /**
+             * Format: date
+             * @description The last day paid for.
+             */
+            paid_until: string | null;
+            /**
+             * Format: date
+             * @description When the automatic pause comes, or came.
+             */
+            pauses_on: string | null;
+            /**
+             * Format: date
+             * @description When the restaurant loses its dashboard, once the automatic pause took effect.
+             */
+            access_ends_on: string | null;
+            paused_by_menuly: boolean;
+        };
+        PaidUntilRequest: {
+            /** Format: date */
+            paid_until: string;
+            /**
+             * Format: date
+             * @description The date paid until that was seen.
+             */
+            from: string | null;
+        };
+        TrialEndRequest: {
+            /** Format: date-time */
+            ends_at: string;
+        };
+        ReasonRequest: {
+            /** @description Internal; the restaurant does not see it. */
+            reason: string;
+        };
         RestoreRequest: {
             /** @description The newest version that was seen. */
             current: number;
@@ -7261,6 +7453,31 @@ export interface components {
             };
         };
         /**
+         * @description `not_published`: the menu has never been live; `already_paused`, `not_paused`: Menuly's pause is already as asked
+         *     for; `already_churned`: the restaurant has left already; `version_conflict`: the date paid until changed since
+         *     it was seen.
+         */
+        SubscriptionConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description `date_too_early`: the day is before today or before the last day of the trial; `date_too_late`: it is over 400
+         *     days ahead.
+         */
+        PaidUntilInvalid: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
          * @description `menu_empty`: a diner would see no dish: none is approved, or every one is hidden, in a hidden category, or sold out
          *     and not shown.
          */
@@ -7407,6 +7624,21 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
                     code?: "csrf" | "forbidden_capability" | "restaurant_access_closed" | "restaurant_read_only";
+                };
+            };
+        };
+        /**
+         * @description `test_restaurant_only`: only a test restaurant's trial can be moved; `csrf` and `forbidden_capability` as under
+         *     Forbidden.
+         */
+        TrialEndForbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "csrf" | "forbidden_capability" | "test_restaurant_only";
                 };
             };
         };
@@ -7891,6 +8123,221 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["RestoreConflict"];
+        };
+    };
+    getSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Subscription"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putAdminSubscription: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaidUntilRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SubscriptionConflict"];
+            422: components["responses"]["PaidUntilInvalid"];
+        };
+    };
+    putAdminTrialEnd: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrialEndRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["TrialEndForbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SubscriptionConflict"];
+        };
+    };
+    postAdminChurn: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SubscriptionConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postAdminMenuPause: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SubscriptionConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    postAdminMenuResume: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["SubscriptionConflict"];
         };
     };
     getHealthLive: {

@@ -319,6 +319,24 @@ func (q *Queries) DisableUser(ctx context.Context, arg DisableUserParams) error 
 	return err
 }
 
+const endClosedRestaurantSessions = `-- name: EndClosedRestaurantSessions :one
+SELECT end_closed_restaurant_sessions($1::uuid, $2::timestamptz)::bigint
+`
+
+type EndClosedRestaurantSessionsParams struct {
+	RestaurantID uuid.UUID
+	Now          pgtype.Timestamptz
+}
+
+// Members of a closed restaurant without another open one (D-04); the function
+// reads the memberships of other restaurants, which the API cannot.
+func (q *Queries) EndClosedRestaurantSessions(ctx context.Context, arg EndClosedRestaurantSessionsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, endClosedRestaurantSessions, arg.RestaurantID, arg.Now)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const expireLiveTokens = `-- name: ExpireLiveTokens :exec
 UPDATE auth_tokens SET expires_at = $1,
   expired_at = CASE WHEN purpose = 'invitation' THEN $1::timestamptz END

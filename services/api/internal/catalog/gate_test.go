@@ -302,6 +302,11 @@ func (e *env) categoryTranslation(menu uuid.UUID, state string) (id uuid.UUID, c
 // each with the reason.
 var ungatedRoutes = map[string]string{
 	"POST /api/admin/restaurants/{rid}/members":                           "members are not the menu (design note 8)",
+	"POST /api/admin/restaurants/{rid}/menu-pause":                        "pausing needs no request (D-144)",
+	"POST /api/admin/restaurants/{rid}/menu-resume":                       "only Menuly ends its pause (D-198)",
+	"POST /api/admin/restaurants/{rid}/churn":                             "the subscription is not the menu",
+	"PUT /api/admin/restaurants/{rid}/subscription":                       "the subscription is not the menu",
+	"PUT /api/admin/restaurants/{rid}/subscription/trial-end":             "the subscription is not the menu",
 	"PATCH /api/admin/restaurants/{rid}/members/{mid}":                    "members are not the menu",
 	"DELETE /api/admin/restaurants/{rid}/members/{mid}":                   "members are not the menu",
 	"POST /api/admin/restaurants/{rid}/ownership-transfer":                "members are not the menu",

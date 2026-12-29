@@ -12,23 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const activateRestaurant = `-- name: ActivateRestaurant :exec
-UPDATE restaurants SET status = 'active', updated_at = $1::timestamptz
-WHERE id = $2 AND status = 'onboarding'
-`
-
-type ActivateRestaurantParams struct {
-	Now          pgtype.Timestamptz
-	RestaurantID uuid.UUID
-}
-
-// Only out of onboarding: a render never switches a paused or closed restaurant
-// back on.
-func (q *Queries) ActivateRestaurant(ctx context.Context, arg ActivateRestaurantParams) error {
-	_, err := q.db.Exec(ctx, activateRestaurant, arg.Now, arg.RestaurantID)
-	return err
-}
-
 const approvedBranding = `-- name: ApprovedBranding :one
 SELECT approved_branding_revision_id FROM restaurants WHERE id = $1
 `

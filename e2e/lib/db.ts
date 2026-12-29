@@ -56,6 +56,8 @@ export function resetState(): void {
 // One transaction: it changes everything or nothing.
 function reset(): void {
   psql(`
+    DELETE FROM owner_notices;
+    DELETE FROM subscriptions;
     DELETE FROM public_menus;
     DELETE FROM public_snapshots;
     DELETE FROM publication_items;
@@ -141,6 +143,8 @@ function reset(): void {
     UPDATE restaurants r SET slug = s.slug, kind = s.kind, assigned_to = s.assigned_to,
         tax_display = s.tax_display, unavailable_default = s.unavailable_default, version = s.version,
         status = s.status, enabled_locales = s.enabled_locales,
+        dashboard_access = 'full', dashboard_access_reason = NULL, menuly_paused_at = NULL,
+        churned_at = NULL, churn_reason = NULL,
         onboarding_approved_at = s.onboarding_approved_at,
         onboarding_approved_by = s.onboarding_approved_by, display_name = s.display_name
       FROM e2e_seed_restaurants s WHERE s.id = r.id;

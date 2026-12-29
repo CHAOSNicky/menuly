@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -197,6 +198,17 @@ func (s *Sessions) Revoke(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 // uuid.Nil to keep none. It returns how many sessions it ended.
 func (s *Sessions) RevokeAllForUser(ctx context.Context, tx pgx.Tx, userID, except uuid.UUID) (int64, error) {
 	return store.New(tx).RevokeUserSessions(ctx, store.RevokeUserSessionsParams{UserID: userID, Now: ts(s.now()), ExceptID: except})
+}
+
+// EndClosedSessions ends the restaurant sessions of the members of a restaurant
+// whose dashboard access closed and who have no other open restaurant (D-04).
+// It does nothing while the restaurant is open.
+func EndClosedSessions(ctx context.Context, tx pgx.Tx, rid uuid.UUID, now time.Time) error {
+	if _, err := store.New(tx).EndClosedRestaurantSessions(ctx, store.EndClosedRestaurantSessionsParams{
+		RestaurantID: rid, Now: ts(now)}); err != nil {
+		return fmt.Errorf("end the sessions of a closed restaurant: %w", err)
+	}
+	return nil
 }
 
 // ReadSessionCookie returns the session cookie of the app. Every Cookie header
