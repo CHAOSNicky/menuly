@@ -99,12 +99,16 @@ func Pause(ctx context.Context, tx pgx.Tx, rid uuid.UUID, reason string, now tim
 		r.facts.MenulyPausedAt = &now
 		return []audit.Event{event("menu.paused", map[string]any{"by": byMenuly, "reason": reason})}, nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return tell(ctx, tx, rid, noticeMenulyPaused, now)
 }
 
-// Resume ends Menuly's pause, and no other.
+// Resume ends Menuly's pause, and no other. The Owner is told that the menu is
+// back only when no other pause is left.
 func Resume(ctx context.Context, tx pgx.Tx, rid uuid.UUID, now time.Time) error {
-	_, _, err := settle(ctx, tx, rid, now, func(r *restaurant) ([]audit.Event, error) {
+	_, after, err := settle(ctx, tx, rid, now, func(r *restaurant) ([]audit.Event, error) {
 		if r.facts.ChurnedAt != nil {
 			return nil, errAlreadyChurned
 		}
@@ -114,7 +118,10 @@ func Resume(ctx context.Context, tx pgx.Tx, rid uuid.UUID, now time.Time) error 
 		r.facts.MenulyPausedAt = nil
 		return []audit.Event{event("menu.resumed", map[string]any{"by": byMenuly})}, nil
 	})
-	return err
+	if err != nil || after.Status != statusActive {
+		return err
+	}
+	return tell(ctx, tx, rid, noticeMenulyResumed, now)
 }
 
 // Churn records that the restaurant left Menuly, for reason (D-31).
@@ -198,35 +205,60 @@ func settle(ctx context.Context, tx pgx.Tx, rid uuid.UUID, now time.Time, apply 
 	if err = write(ctx, q, rid, r, after, now); err != nil {
 		return before, after, err
 	}
-	for _, e := range append(events, automatic(before, after)...) {
+	for _, e := range append(events, automatic(before, after, r.facts)...) {
 		if err = record(ctx, tx, rid, e); err != nil {
 			return before, after, err
 		}
 	}
 	if before.Access != accessNone && after.Access == accessNone {
-		err = identity.EndClosedSessions(ctx, tx, rid, now)
+		err = closeDashboard(ctx, tx, rid, after, now)
 	}
 	return before, after, err
 }
 
-// automatic are the events of the pause of the trial's or subscription's end. A
-// restaurant that left has no pause to tell of.
-func automatic(before, after Standing) []audit.Event {
+// closeDashboard ends the sessions of those who lost their last dashboard, and
+// records the end of the recovery period when that is what closed it.
+func closeDashboard(ctx context.Context, tx pgx.Tx, rid uuid.UUID, after Standing, now time.Time) error {
+	ended, err := identity.EndClosedSessions(ctx, tx, rid, now)
+	if err != nil || after.AccessReason != reasonRecoveryEnded {
+		return err
+	}
+	return record(ctx, tx, rid, event("trial.recovery_period_ended", map[string]any{
+		"recovery_ends_at": utc(*after.AccessEndsAt), "subscription_state": after.State, "sessions_revoked": ended}))
+}
+
+// automatic are the events of what the passing of time, or a moved fact, did:
+// the extra days that start, the pause of the trial's or subscription's end and
+// its end. A restaurant that left has no pause to tell of.
+func automatic(before, after Standing, f Facts) []audit.Event {
+	if after.Status == statusChurned {
+		return nil
+	}
 	cause := func(s Standing) map[string]any {
 		if s.State == stateLapsed {
 			return map[string]any{"by": bySubscription}
 		}
 		return map[string]any{"by": byTrial}
 	}
-	switch {
-	case after.Status == statusChurned:
-		return nil
-	case before.PausedAt == nil && after.PausedAt != nil:
-		return []audit.Event{event("menu.paused", cause(after))}
-	case before.PausedAt != nil && after.PausedAt == nil:
-		return []audit.Event{event("menu.resumed", cause(before))}
+	graceEnds := func() map[string]any { return map[string]any{"grace_ends_at": utc(graceEnd(*f.PaidUntil))} }
+	var out []audit.Event
+	if before.State != stateGrace && after.State == stateGrace {
+		out = append(out, event("subscription.grace_started", graceEnds()))
 	}
-	return nil
+	switch {
+	case before.PausedAt == nil && after.PausedAt != nil:
+		switch after.State {
+		case stateTrialEnded:
+			out = append(out, event("trial.expired", map[string]any{
+				"trial_ends_at": utc(f.TrialEndsAt), "recovery_ends_at": utc(*after.AccessEndsAt)}))
+		case stateLapsed:
+			out = append(out, event("subscription.grace_ended", graceEnds()))
+		}
+		out = append(out, event("menu.paused", cause(after)))
+	case before.PausedAt != nil && after.PausedAt == nil:
+		out = append(out, event("menu.resumed", cause(before)))
+	}
+	return out
 }
 
 // same says whether nothing is to be written for o.

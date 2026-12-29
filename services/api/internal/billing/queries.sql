@@ -44,3 +44,28 @@ SELECT set_restaurant_standing(@restaurant_id::uuid, @status::text, @dashboard_a
   sqlc.narg(churn_reason)::text, @state::text, @trial_ends_at::timestamptz, sqlc.narg(paid_until)::date,
   sqlc.narg(pauses_at)::timestamptz, sqlc.narg(paused_at)::timestamptz, sqlc.narg(access_ends_at)::timestamptz,
   @now::timestamptz);
+
+-- name: RestaurantsDue :many
+-- The restaurants whose next time has come: the trial's end, the paid time's and
+-- that of its extra days, the pause and the end of the dashboard's access. With
+-- reminders on, also those whose pause is near or has come. today and grace_over
+-- are dates of India. A restaurant that left is passed by. The worker reads past
+-- row-level security, so it returns IDs only.
+SELECT s.restaurant_id
+FROM subscriptions s
+JOIN restaurants r ON r.id = s.restaurant_id
+WHERE r.churned_at IS NULL
+  AND ((s.state = 'trialing' AND s.trial_ends_at <= @now::timestamptz)
+    OR (s.state = 'active' AND s.paid_until < @today::date)
+    OR (s.state = 'grace' AND s.paid_until < @grace_over::date)
+    OR (s.paused_at IS NULL AND s.pauses_at <= @now::timestamptz)
+    OR (r.dashboard_access <> 'none' AND s.access_ends_at <= @now::timestamptz)
+    OR (@reminders::boolean AND r.dashboard_access <> 'none'
+        AND (s.paused_at IS NOT NULL OR s.pauses_at <= @pause_before::timestamptz)))
+ORDER BY s.restaurant_id;
+
+-- name: InsertNotice :execrows
+-- A reminder that is there already is left as it is.
+INSERT INTO owner_notices (id, restaurant_id, kind, due_on, event_on, skipped_at)
+VALUES (@id, @restaurant_id, @kind, @due_on, @event_on, sqlc.narg(skipped_at))
+ON CONFLICT DO NOTHING;

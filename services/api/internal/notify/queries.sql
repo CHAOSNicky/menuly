@@ -122,9 +122,9 @@ JOIN restaurants r ON r.id = rr.restaurant_id
 JOIN users u ON u.id = @user_id
 WHERE rr.restaurant_id = @restaurant_id AND rr.id = @id AND rr.kind = 'onboarding';
 
--- name: TeamChangesEmailTarget :one
--- The restaurant's name and its active Owner, whom the email of the team's
--- changes goes to.
+-- name: OwnerEmailTarget :one
+-- The restaurant's name and its active Owner, one at most, whom the emails of
+-- the team's changes and of the trial and subscription go to.
 SELECT r.display_name, u.id AS user_id, u.email, u.ui_locale
 FROM restaurants r
 JOIN restaurant_memberships m ON m.restaurant_id = r.id AND m.is_owner AND m.status = 'active'
@@ -155,3 +155,16 @@ FOR UPDATE OF c;
 
 -- name: MarkTeamChangesEmailed :exec
 UPDATE team_changes SET emailed_at = @now WHERE restaurant_id = @restaurant_id AND id = ANY (@ids::uuid[]);
+
+-- name: LockOwnerNotice :one
+-- Locked until the email is recorded, so two runs cannot both send it.
+SELECT kind, event_on, emailed_at, skipped_at
+FROM owner_notices
+WHERE restaurant_id = @restaurant_id AND id = @id
+FOR UPDATE;
+
+-- name: MarkOwnerNoticeEmailed :exec
+UPDATE owner_notices SET emailed_at = @now WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: SkipOwnerNotice :exec
+UPDATE owner_notices SET skipped_at = @now WHERE restaurant_id = @restaurant_id AND id = @id;

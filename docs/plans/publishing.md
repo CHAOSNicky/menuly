@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Build (approved by the founder on 2026-12-29).
-- **Next action:** Build, Task 8 (the trial runs by itself, and the Owner is told).
-- **Checks:** Tasks 1 to 7: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Tasks 1 and 7; `pnpm check` passed in Tasks 5 to 7; Playwright journeys (Chromium) all passed in Task 4, and one-save and quick-update in Task 5.
+- **Next action:** Build, Task 9 (both dashboards show the trial and pause, and the team acts).
+- **Checks:** Tasks 1 to 8: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Tasks 1, 7 and 8; `pnpm check` passed in Tasks 5 to 7; Playwright journeys (Chromium) all passed in Task 4, and one-save and quick-update in Task 5.
 
 ## Global Constraints
 
@@ -301,7 +301,7 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 | `menuly_paused` | Menuly has paused your menu | Diners see that the menu is not available. You can still correct your menu and take orders by hand. Menuly switches it on again. |
 | `menuly_resumed` | Your menu is online again | Diners can open it now. |
 
-- [ ] Failing tests: `TestReminderDays` (each kind on its day, from 10:00, once); `TestLateReminders` (a worker silent from day 7 to day 2: one reminder, with the true date); `TestPaymentStopsReminders`; `TestPauseAtFive`; `TestTickTwiceIsQuiet` (also two workers at once); `TestNoticeWithoutAnOwner`; `TestResumeNotice` (a resume writes `menuly_resumed`, one after the trial's end does not); `TestFailedEmailIsRetried`; each kind in four languages with its date, no unfilled placeholder. Commit, push.
+- [x] Failing tests: `TestReminderDays` (each kind on its day, from 10:00, once); `TestLateReminders` (a worker silent from day 7 to day 2: one reminder, with the true date); `TestPaymentStopsReminders`; `TestPauseAtFive`; `TestTickTwiceIsQuiet` (also two workers at once); `TestNoticeWithoutAnOwner`; `TestResumeNotice` (a resume writes `menuly_resumed`, one after the trial's end does not); `TestFailedEmailIsRetried`; each kind in four languages with its date, no unfilled placeholder. Commit, push.
 
 ### Task 9: Screens
 
@@ -391,3 +391,9 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 - `billing.Settle` itself records `menu.paused` and `menu.resumed` with `by` `trial` or `subscription`, so the timed job does not record them again. `trial.expired`, `trial.recovery_period_ended` and `subscription.grace_*` are not recorded yet: they belong with the timed job.
 - A backfilled restaurant's pause time is its trial end; the 05:00 rule applies from its next settle. Switching table orders on or off does not settle.
 - The reset of the Playwright database also clears subscriptions, notices and the standing columns.
+
+**Task 8, the trial runs by itself:**
+
+- The new tests failed against empty stubs (no notice, no email, no pause), then passed. All Go packages (billing, notify, audit, identity, migrations and the commands with `-race`), `make go-lint`, `make sqlc-check`, a fresh `make migrate`, `make rlscheck` and `make secrets-scan` passed; the worker starts and stops cleanly. `pnpm check` (no front-end change; prettier passed on the documents) and Playwright: not run.
+- Migration 00060 changed: the one-notice-per-day rule leaves out Menuly's pause and resume, which are told each time.
+- `trial.expired` and `subscription.grace_ended` are recorded when the pause takes effect, in the same change as `menu.paused`. A restaurant has at most one active Owner, so each notice is one email.

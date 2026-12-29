@@ -117,9 +117,8 @@ func covered(f Facts, now time.Time) (time.Time, string) {
 	if f.PaidUntil == nil {
 		return ends, trial
 	}
-	y, m, d := f.PaidUntil.Date()
-	paid := time.Date(y, m, d+1, 0, 0, 0, 0, india) // the end of that day
-	extra := paid.AddDate(0, 0, graceDays)
+	paid := paidEnd(*f.PaidUntil)
+	extra := graceEnd(*f.PaidUntil)
 	if extra.After(ends) {
 		ends = extra
 	}
@@ -133,6 +132,15 @@ func covered(f Facts, now time.Time) (time.Time, string) {
 	}
 	return ends, stateLapsed
 }
+
+// paidEnd is the end of the day paidUntil in India.
+func paidEnd(paidUntil time.Time) time.Time {
+	y, m, d := paidUntil.Date()
+	return time.Date(y, m, d+1, 0, 0, 0, 0, india)
+}
+
+// graceEnd is the end of the extra days after paidUntil.
+func graceEnd(paidUntil time.Time) time.Time { return paidEnd(paidUntil).AddDate(0, 0, graceDays) }
 
 // nextMorning is the first 05:00 of India at or after t.
 func nextMorning(t time.Time) time.Time {

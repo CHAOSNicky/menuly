@@ -23,7 +23,9 @@ CREATE TABLE subscriptions (
   updated_at      timestamptz NOT NULL DEFAULT now()
 );
 
--- A reminder to the Owner, one per restaurant, kind and date it is about (D-199).
+-- A notice to the Owner (D-198, D-199). A reminder of the trial or subscription
+-- is written once per restaurant, kind and date it is about; Menuly's own pause
+-- and its end are told each time.
 CREATE TABLE owner_notices (
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
@@ -33,9 +35,10 @@ CREATE TABLE owner_notices (
   event_on      date NOT NULL,
   created_at    timestamptz NOT NULL DEFAULT now(),
   emailed_at    timestamptz,
-  skipped_at    timestamptz,
-  UNIQUE (restaurant_id, kind, event_on)
+  skipped_at    timestamptz
 );
+CREATE UNIQUE INDEX owner_notices_once ON owner_notices (restaurant_id, kind, event_on)
+  WHERE kind NOT IN ('menuly_paused','menuly_resumed');
 
 -- +goose StatementBegin
 DO $$

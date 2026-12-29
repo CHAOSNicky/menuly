@@ -46,6 +46,7 @@ import (
 
 	"github.com/chaosnicky/menuly/services/api/internal/audit"
 	"github.com/chaosnicky/menuly/services/api/internal/authz"
+	"github.com/chaosnicky/menuly/services/api/internal/billing"
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
 	"github.com/chaosnicky/menuly/services/api/internal/identity"
@@ -268,6 +269,9 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
 	river.AddWorker(workers, &notify.TeamChangesEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,
 		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}})
+	river.AddWorker(workers, &notify.OwnerNoticeEmailWorker{ReviewMailer: notify.ReviewMailer{Pool: pools.Platform, Sender: sender,
+		Domain: cfg.Domain, OriginPort: cfg.OriginPort, Logger: logger}, Now: time.Now})
+	river.AddWorker(workers, &billing.TickWorker{Pool: pools.Platform, Now: time.Now})
 	river.AddWorker(workers, &media.ValidateWorker{Pool: pools.Platform, Storage: storage, Logger: logger})
 	queue, err := jobs.NewInsertClient(pools.Platform)
 	if err != nil {
@@ -286,13 +290,15 @@ func worker(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 		Translator: provider, Provider: "sarvam", Model: sarvam.TranslateModel})
 	// The identity jobs run daily at 02:30 and 03:00 IST (doc 03 §9), the
 	// ordering jobs every minute and daily at 03:30, publishing.due every
-	// minute, every 15 minutes and daily at 03:45.
+	// minute, every 15 minutes and daily at 03:45, billing.trial_dates every
+	// 5 minutes.
 	identity.RegisterJobs(workers, pools.Platform, logger)
 	ordering.RegisterJobs(workers, pools.Platform, logger)
 	err = runTogether(ctx,
 		func(ctx context.Context) error { return serveUntil(ctx, srv, ln, h, shutdownTimeout, logger) },
 		func(ctx context.Context) error {
-			periodic := slices.Concat(identity.PeriodicJobs(), ordering.PeriodicJobs(), publishing.PeriodicJobs())
+			periodic := slices.Concat(identity.PeriodicJobs(), ordering.PeriodicJobs(), publishing.PeriodicJobs(),
+				billing.PeriodicJobs())
 			return jobs.Run(audit.WithSource(ctx, "worker"), pools.Platform, workers, logger, workerSoftStop, periodic...)
 		},
 	)

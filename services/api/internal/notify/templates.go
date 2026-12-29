@@ -30,6 +30,9 @@ const (
 	// TemplateTeamChanges tells the Owner what the team changed (D-144): names
 	// and kinds of change, with no price, note or person.
 	TemplateTeamChanges = "team_changes"
+	// TemplateOwnerNotice tells the Owner about the trial, the subscription or
+	// Menuly's pause (D-198, D-199): no price and no plan name.
+	TemplateOwnerNotice = "owner_notice"
 )
 
 // emailLocales are the languages of the emails.
@@ -57,7 +60,8 @@ func parseTemplates() (*template.Template, error) {
 	var names []string
 	for _, locale := range emailLocales {
 		for _, n := range []string{TemplateInvitation, TemplatePasswordReset, TemplateChangesRequested,
-			TemplateTranslationChangesRequested, TemplateMenuApproval, TemplateMenuSentBack, TemplateTeamChanges} {
+			TemplateTranslationChangesRequested, TemplateMenuApproval, TemplateMenuSentBack, TemplateTeamChanges,
+			TemplateOwnerNotice} {
 			names = append(names, n+"."+locale)
 		}
 	}
@@ -88,6 +92,9 @@ type templateData struct {
 	// were left out.
 	Changes []changeLine
 	More    int
+	// Kind and Date are those of the notice to the Owner: what it is about and
+	// the date it names, written in the reader's language.
+	Kind, Date string
 }
 
 // changeLine is one subject of the team changes email, named as it is now

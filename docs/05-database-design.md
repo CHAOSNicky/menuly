@@ -1140,7 +1140,7 @@ CREATE TABLE subscriptions (                   -- one row for each restaurant th
   updated_at      timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE TABLE owner_notices (                   -- reminders to the Owner (D-199), written and emailed by the worker
+CREATE TABLE owner_notices (                   -- notices to the Owner (D-198, D-199), each emailed by the worker
   id            uuid PRIMARY KEY,
   restaurant_id uuid NOT NULL REFERENCES restaurants(id),
   kind          text NOT NULL CHECK (kind IN ('trial_7','trial_3','trial_1','trial_paused','grace_started',
@@ -1149,9 +1149,11 @@ CREATE TABLE owner_notices (                   -- reminders to the Owner (D-199)
   event_on      date NOT NULL,
   created_at    timestamptz NOT NULL DEFAULT now(),
   emailed_at    timestamptz,
-  skipped_at    timestamptz,
-  UNIQUE (restaurant_id, kind, event_on)
+  skipped_at    timestamptz                    -- replaced or no longer true: never sent
 );
+-- A reminder is written once; Menuly's pause and its end are told each time.
+CREATE UNIQUE INDEX owner_notices_once ON owner_notices (restaurant_id, kind, event_on)
+  WHERE kind NOT IN ('menuly_paused','menuly_resumed');
 ```
 
 **The rule** (`billing.Work`, no database) **[C]** D-04, D-31, D-198. The trial ends 30 days after the first publication. A paid time runs to the end of the `paid_until` day in India and has 7 more days; the later of the two counts. The pause comes then, or, at a restaurant that takes orders, at the next 05:00 India time; once it took effect it stays until something is paid. It never starts before the menu was really paused: when table orders are switched off before the planned 05:00, it starts when the standing is next worked out. No pause starts or ends while the restaurant has left; one taken before is kept.

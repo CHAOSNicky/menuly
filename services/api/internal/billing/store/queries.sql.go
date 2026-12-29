@@ -12,6 +12,37 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const insertNotice = `-- name: InsertNotice :execrows
+INSERT INTO owner_notices (id, restaurant_id, kind, due_on, event_on, skipped_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT DO NOTHING
+`
+
+type InsertNoticeParams struct {
+	ID           uuid.UUID
+	RestaurantID uuid.UUID
+	Kind         string
+	DueOn        pgtype.Date
+	EventOn      pgtype.Date
+	SkippedAt    pgtype.Timestamptz
+}
+
+// A reminder that is there already is left as it is.
+func (q *Queries) InsertNotice(ctx context.Context, arg InsertNoticeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertNotice,
+		arg.ID,
+		arg.RestaurantID,
+		arg.Kind,
+		arg.DueOn,
+		arg.EventOn,
+		arg.SkippedAt,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertSubscription = `-- name: InsertSubscription :execrows
 INSERT INTO subscriptions (restaurant_id, state, trial_starts_at, trial_ends_at, pauses_at, updated_at)
 VALUES ($1, 'trialing', $2::timestamptz, $3::timestamptz, $3::timestamptz,
@@ -62,6 +93,60 @@ func (q *Queries) MayWriteStanding(ctx context.Context) (bool, error) {
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const restaurantsDue = `-- name: RestaurantsDue :many
+SELECT s.restaurant_id
+FROM subscriptions s
+JOIN restaurants r ON r.id = s.restaurant_id
+WHERE r.churned_at IS NULL
+  AND ((s.state = 'trialing' AND s.trial_ends_at <= $1::timestamptz)
+    OR (s.state = 'active' AND s.paid_until < $2::date)
+    OR (s.state = 'grace' AND s.paid_until < $3::date)
+    OR (s.paused_at IS NULL AND s.pauses_at <= $1::timestamptz)
+    OR (r.dashboard_access <> 'none' AND s.access_ends_at <= $1::timestamptz)
+    OR ($4::boolean AND r.dashboard_access <> 'none'
+        AND (s.paused_at IS NOT NULL OR s.pauses_at <= $5::timestamptz)))
+ORDER BY s.restaurant_id
+`
+
+type RestaurantsDueParams struct {
+	Now         pgtype.Timestamptz
+	Today       pgtype.Date
+	GraceOver   pgtype.Date
+	Reminders   bool
+	PauseBefore pgtype.Timestamptz
+}
+
+// The restaurants whose next time has come: the trial's end, the paid time's and
+// that of its extra days, the pause and the end of the dashboard's access. With
+// reminders on, also those whose pause is near or has come. today and grace_over
+// are dates of India. A restaurant that left is passed by. The worker reads past
+// row-level security, so it returns IDs only.
+func (q *Queries) RestaurantsDue(ctx context.Context, arg RestaurantsDueParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, restaurantsDue,
+		arg.Now,
+		arg.Today,
+		arg.GraceOver,
+		arg.Reminders,
+		arg.PauseBefore,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var restaurant_id uuid.UUID
+		if err := rows.Scan(&restaurant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, restaurant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setRestaurantStanding = `-- name: SetRestaurantStanding :exec

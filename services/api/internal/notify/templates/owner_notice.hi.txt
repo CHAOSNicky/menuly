@@ -1,0 +1,11 @@
+{{if eq .Kind "trial_7" "trial_3" "trial_1"}}आपका मेनू {{.Date}} को रुक जाएगा{{else if eq .Kind "trial_paused" "lapse_paused"}}आपका मेनू रोक दिया गया है{{else if eq .Kind "grace_started"}}आपकी सदस्यता खत्म हो गई है{{else if eq .Kind "grace_last"}}आपका मेनू कल रुक जाएगा{{else if eq .Kind "access_7"}}आपका डैशबोर्ड {{.Date}} को बंद हो जाएगा{{else if eq .Kind "menuly_paused"}}Menuly ने आपका मेनू रोक दिया है{{else if eq .Kind "menuly_resumed"}}आपका मेनू फिर से ऑनलाइन है{{end}}
+
+नमस्ते,
+
+रेस्तराँ: {{.RestaurantName}}
+
+{{if eq .Kind "trial_7" "trial_3" "trial_1"}}उस दिन आपका मुफ़्त ट्रायल खत्म होगा। मेनू को ऑनलाइन रखने के लिए उस दिन से पहले Menuly को बताएँ।{{else if eq .Kind "trial_paused"}}आपका मुफ़्त ट्रायल खत्म हो गया है। ग्राहकों को दिखता है कि मेनू उपलब्ध नहीं है। आपका भरा हुआ सब कुछ सुरक्षित है, और आप उसे {{.Date}} तक देख सकते हैं। मेनू फिर चालू करने के लिए Menuly को बताएँ।{{else if eq .Kind "lapse_paused"}}आपकी सदस्यता खत्म हो गई है। ग्राहकों को दिखता है कि मेनू उपलब्ध नहीं है। आपका भरा हुआ सब कुछ सुरक्षित है, और आप उसे {{.Date}} तक देख सकते हैं। मेनू फिर चालू करने के लिए Menuly को बताएँ।{{else if eq .Kind "grace_started"}}आपका मेनू {{.Date}} तक ऑनलाइन रहेगा।{{else if eq .Kind "grace_last"}}आपकी सदस्यता {{.Date}} को खत्म हुई।{{else if eq .Kind "access_7"}}आपका मेनू रुका हुआ है। उस दिन के बाद आप इस रेस्तराँ में साइन इन नहीं कर पाएँगे। आपका डेटा सुरक्षित रहेगा, और Menuly सब कुछ फिर चालू कर सकता है।{{else if eq .Kind "menuly_paused"}}ग्राहकों को दिखता है कि मेनू उपलब्ध नहीं है। आप अब भी अपना मेनू ठीक कर सकते हैं और हाथ से ऑर्डर ले सकते हैं। Menuly इसे फिर चालू करेगा।{{else if eq .Kind "menuly_resumed"}}ग्राहक अब इसे खोल सकते हैं।{{end}}
+
+{{.Link}}
+
+Menuly

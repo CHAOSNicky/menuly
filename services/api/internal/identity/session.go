@@ -202,13 +202,14 @@ func (s *Sessions) RevokeAllForUser(ctx context.Context, tx pgx.Tx, userID, exce
 
 // EndClosedSessions ends the restaurant sessions of the members of a restaurant
 // whose dashboard access closed and who have no other open restaurant (D-04).
-// It does nothing while the restaurant is open.
-func EndClosedSessions(ctx context.Context, tx pgx.Tx, rid uuid.UUID, now time.Time) error {
-	if _, err := store.New(tx).EndClosedRestaurantSessions(ctx, store.EndClosedRestaurantSessionsParams{
-		RestaurantID: rid, Now: ts(now)}); err != nil {
-		return fmt.Errorf("end the sessions of a closed restaurant: %w", err)
+// It does nothing while the restaurant is open. It returns how many it ended.
+func EndClosedSessions(ctx context.Context, tx pgx.Tx, rid uuid.UUID, now time.Time) (int64, error) {
+	ended, err := store.New(tx).EndClosedRestaurantSessions(ctx, store.EndClosedRestaurantSessionsParams{
+		RestaurantID: rid, Now: ts(now)})
+	if err != nil {
+		return 0, fmt.Errorf("end the sessions of a closed restaurant: %w", err)
 	}
-	return nil
+	return ended, nil
 }
 
 // ReadSessionCookie returns the session cookie of the app. Every Cookie header

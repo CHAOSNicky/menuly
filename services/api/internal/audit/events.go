@@ -178,7 +178,7 @@ var definitions = []Definition{
   "required": ["template", "provider_message_id"],
   "properties": {
     "template": {"enum": ["invitation", "password_reset", "review_requested", "changes_requested", "translation_changes_requested",
-      "menu_approval", "menu_sent_back", "team_changes"]},
+      "menu_approval", "menu_sent_back", "team_changes", "owner_notice"]},
     "provider_message_id": {"type": "string", "minLength": 1, "maxLength": 256}
   }
 }`,
@@ -1424,6 +1424,15 @@ var definitions = []Definition{
 	ordered("trial.started", `{"first_published_at": {"type": "string", "format": "date-time"},
 		"trial_days": {"type": "integer", "minimum": 1}, "trial_ends_at": {"type": "string", "format": "date-time"}}`),
 	ordered("trial.end_moved", `{"ends_at": {"type": "string", "format": "date-time"}}`),
+	// doc 09 §4.7: the trial's end paused the menu.
+	ordered("trial.expired", `{"trial_ends_at": {"type": "string", "format": "date-time"},
+		"recovery_ends_at": {"type": "string", "format": "date-time"}}`),
+	ordered("trial.recovery_period_ended", `{"recovery_ends_at": {"type": "string", "format": "date-time"},
+		"subscription_state": {"enum": ["trialing", "trial_ended", "active", "grace", "lapsed"]},
+		"sessions_revoked": {"type": "integer", "minimum": 0}}`),
+	ordered("trial.reminder_sent", `{"days_before_end": {"enum": [7, 3, 1]}, "channel": {"const": "email"}}`),
+	ordered("subscription.grace_started", `{"grace_ends_at": {"type": "string", "format": "date-time"}}`),
+	ordered("subscription.grace_ended", `{"grace_ends_at": {"type": "string", "format": "date-time"}}`),
 	ordered("subscription.recorded", `{"paid_until": {"type": "string", "format": "date"}}`),
 	ordered("restaurant.churned", `{"reason": {"type": "string", "minLength": 1, "maxLength": 500}}`),
 	{
