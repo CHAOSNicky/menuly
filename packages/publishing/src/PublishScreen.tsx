@@ -30,6 +30,8 @@ export function PublishScreen({
   const [published, setPublished] = useState(false);
   const { value } = standing;
   const unpublished = value.status === "ready" && value.data.state === "not_published";
+  // Publish takes its button away, so the focus goes to where the menu stands.
+  const takeFocus = useCallback((element: HTMLDivElement | null) => element?.focus(), []);
 
   return (
     <>
@@ -39,7 +41,9 @@ export function PublishScreen({
         <LoadFailed message="publishing.state.load_failed" onRetry={standing.retry} />
       ) : null}
       {value.status === "ready" && (published || !unpublished) ? (
-        <MenuState rid={rid} publicUrl={publicUrl} {...timing} />
+        <div tabIndex={-1} ref={published ? takeFocus : undefined}>
+          <MenuState rid={rid} publicUrl={publicUrl} {...timing} />
+        </div>
       ) : null}
       {value.status === "ready" && unpublished && !published ? (
         value.data.approval_waiting ? (

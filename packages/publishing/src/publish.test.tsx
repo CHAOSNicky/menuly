@@ -65,6 +65,9 @@ describe("publish", () => {
     expect(screen.getByText("Diners see your menu as soon as you publish it.")).toBeDefined();
     fireEvent.click(publishButton());
     expect(await screen.findByText("Your menu is live.")).toBeDefined();
+    // The button is gone: the focus is on where the menu stands, not lost.
+    expect(document.activeElement?.textContent).toContain("Your menu is live.");
+    expect(document.activeElement).not.toBe(document.body);
     expect(screen.getByRole("link", { name: "Open your menu" }).getAttribute("href")).toBe(url);
     expect(seen.find((s) => s.method === "POST")?.body).toEqual({ menu_sha256: "a".repeat(64) });
   });
@@ -139,7 +142,7 @@ describe("publish", () => {
   it("says that the menu has no dish to publish", async () => {
     mount(
       screenFor(),
-      { [CURRENT]: standing(), [PREVIEW]: preview("a"), [PUBLISH]: problem(409, "menu_empty") },
+      { [CURRENT]: standing(), [PREVIEW]: preview("a"), [PUBLISH]: problem(422, "menu_empty") },
       { caps: ["content.approve"] },
     );
     await screen.findByRole("region", { name: "Preview" });

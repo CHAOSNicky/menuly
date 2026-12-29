@@ -172,6 +172,15 @@ describe("home and notices", () => {
     expect(seen.filter((s) => s.path.includes("onboarding-approvals"))).toEqual([]);
   });
 
+  it("a read-only restaurant is not sent to a list with nothing to press", async () => {
+    mount(OWNER, home, {
+      [`GET ${R}`]: { body: { ...restaurant, dashboard_access: "read_only" } },
+      [`GET ${R}/dietary-confirmations`]: { body: { waiting: [waiting] } },
+    });
+    expect(await screen.findByText("Diet details to confirm: 1")).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Diet details to confirm: 1" })).toBeNull();
+  });
+
   it("changes by Menuly show what, who asked and when", async () => {
     mount(OWNER, `${home}/notices`, {
       [`GET ${R}/notices`]: { body: { notices: [notice], next_cursor: null } },

@@ -4,7 +4,7 @@ import { approvalsApi } from "@menuly/approvals";
 import { useAuth } from "@menuly/auth-ui";
 import { MenuState } from "@menuly/publishing";
 import { useT } from "@menuly/i18n";
-import { TwoStepLink, useSession } from "@menuly/dashboard-shell";
+import { TwoStepLink, useReadOnly, useSession } from "@menuly/dashboard-shell";
 import { Notices } from "./Notices";
 import { useRestaurant } from "./RestaurantRoute";
 
@@ -78,6 +78,7 @@ export function RestaurantHome() {
     session.memberships.find((m) => m.restaurant_id === restaurant.id)?.capabilities ?? [];
   const base = `/r/${restaurant.id}`;
   const approves = held.includes("content.approve");
+  const readOnly = useReadOnly();
   const waiting = useWaitingReviews(restaurant.id, approves);
   const attention = useAttention(
     restaurant.id,
@@ -99,9 +100,14 @@ export function RestaurantHome() {
       ) : null}
       {attention.details > 0 ? (
         <p className="shell-notice">
-          <Link to={`${base}/dietary`}>
-            {t("dietary.waiting_count", { n: String(attention.details) })}
-          </Link>
+          {/* A read-only restaurant can confirm nothing, so it is not sent to the list. */}
+          {readOnly ? (
+            t("dietary.waiting_count", { n: String(attention.details) })
+          ) : (
+            <Link to={`${base}/dietary`}>
+              {t("dietary.waiting_count", { n: String(attention.details) })}
+            </Link>
+          )}
         </p>
       ) : null}
       <dl className="shell-details">
