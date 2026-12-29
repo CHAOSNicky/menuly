@@ -36,6 +36,8 @@ export const tables = {
   "tables.rule.staff": "எந்த ஊழியரும்",
   "tables.rule.managers": "உரிமையாளர், மேலாளர்கள் மட்டும்",
   "tables.rule.until_cooking": "சமையல் தொடங்கும் வரை ஊழியர்",
+  "tables.kitchen_language": "சமையலறை மொழி",
+  "tables.save_kitchen_language": "சமையலறை மொழியைச் சேமி",
   "tables.save_rule": "ரத்து அமைப்பைச் சேமி",
   "tables.qr_alt": "QR குறியீடு: {table}",
 };

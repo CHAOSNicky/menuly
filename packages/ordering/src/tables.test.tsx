@@ -43,6 +43,7 @@ const settings = {
   order_route: "staff_first",
   cancel_rule: "staff",
   tax_display_set: true,
+  kitchen_locale: "en",
 };
 const SETTINGS = `GET ${base}/ordering-settings`;
 
@@ -285,5 +286,76 @@ describe("ordering settings", () => {
     await screen.findByText("Saved.");
     expect(takeOrders().checked).toBe(true);
     expect(screen.queryByText("Not saved yet")).toBeNull();
+  });
+});
+
+describe("the kitchen's language", () => {
+  const KITCHEN = `PUT ${base}/ordering-settings/kitchen-locale`;
+  const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
+
+  it.each([
+    ["restaurant", base],
+    ["admin", `/api/admin/restaurants/${rid}`],
+  ] as const)("saves it on the %s dashboard", async (api, at) => {
+    const changes = mount(
+      {
+        [`GET ${at}/ordering-settings`]: { body: settings },
+        [`PUT ${at}/ordering-settings/kitchen-locale`]: {
+          body: { ...settings, kitchen_locale: "kn" },
+        },
+      },
+      <OrderingSettings rid={rid} api={api} canSetCancelRule />,
+    );
+    await screen.findByRole("group", { name: "Kitchen language" });
+    for (const name of ["English", "ಕನ್ನಡ", "हिन्दी", "தமிழ்"]) radio(name);
+    fireEvent.click(radio("ಕನ್ನಡ"));
+    click("Save kitchen language");
+    await screen.findByText("Saved.");
+    expect(changes()[0]?.body).toEqual({ kitchen_locale: "kn", from: "en" });
+    expect(radio("ಕನ್ನಡ").checked).toBe(true);
+  });
+
+  it("keeps the other unsaved choices", async () => {
+    mount(
+      {
+        [SETTINGS]: { body: settings },
+        [KITCHEN]: { body: { ...settings, kitchen_locale: "ta" } },
+      },
+      <OrderingSettings rid={rid} api="restaurant" canSetCancelRule />,
+    );
+    fireEvent.click(await screen.findByRole("radio", { name: "Only Owner and Managers" }));
+    fireEvent.click(radio("Straight to the kitchen"));
+    fireEvent.click(radio("தமிழ்"));
+    click("Save kitchen language");
+    await screen.findByText("Saved.");
+    expect(radio("Only Owner and Managers").checked).toBe(true);
+    expect(radio("Straight to the kitchen").checked).toBe(true);
+  });
+
+  it("tells that someone else changed it", async () => {
+    let changed = false;
+    mount(
+      {
+        [SETTINGS]: () => ({ body: { ...settings, kitchen_locale: changed ? "hi" : "en" } }),
+        [KITCHEN]: () => {
+          changed = true;
+          return problem(409, "version_conflict");
+        },
+      },
+      <OrderingSettings rid={rid} api="restaurant" canSetCancelRule />,
+    );
+    fireEvent.click(await screen.findByRole("radio", { name: "ಕನ್ನಡ" }));
+    click("Save kitchen language");
+    await screen.findByRole("alert");
+    expect(radio("हिन्दी").checked).toBe(true);
+  });
+
+  it("is locked for the team without a request", async () => {
+    mount(
+      { [`GET /api/admin/restaurants/${rid}/ordering-settings`]: { body: settings } },
+      <OrderingSettings rid={rid} api="admin" canSetCancelRule locked />,
+    );
+    const save = await screen.findByRole("button", { name: "Save kitchen language" });
+    expect((save.closest("fieldset") as HTMLFieldSetElement).disabled).toBe(true);
   });
 });

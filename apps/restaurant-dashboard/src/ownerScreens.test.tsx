@@ -236,6 +236,7 @@ describe("home and notices", () => {
       "From Staff confirm first to Straight to the kitchen",
     ],
     ["tables", {}, "Tables and QR codes", undefined],
+    ["kitchen_locale", { from: "en", to: "kn" }, "Kitchen language", "From English to Kannada"],
   ])("a change of %s by the team reads in words", async (field, change, what, text) => {
     mount(OWNER, `${home}/notices`, {
       [`GET ${R}/notices`]: {

@@ -5,6 +5,7 @@ import { useAuth } from "@menuly/auth-ui";
 import type { Outcome } from "@menuly/dashboard-shell";
 import { useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
+import { KitchenLanguage } from "./KitchenLanguage";
 import { tablesApi } from "./tablesApi";
 import type { Settings, TablesApiKind } from "./tablesApi";
 import "./ordering.css";
@@ -38,6 +39,7 @@ export function OrderingSettings({
   const [on, setOn] = useState<boolean | null>(null);
   const [route, setRoute] = useState<Settings["order_route"] | null>(null);
   const [rule, setRule] = useState<Settings["cancel_rule"] | null>(null);
+  const [language, setLanguage] = useState<Settings["kitchen_locale"] | null>(null);
   const [told, setTold] = useState<Told>(null);
   const [busy, setBusy] = useState(false);
   const calls = tablesApi(client ?? auth.client, api, rid);
@@ -73,6 +75,7 @@ export function OrderingSettings({
     setRoute(null);
   };
   const forgetRule = () => setRule(null);
+  const forgetLanguage = () => setLanguage(null);
 
   const save = async (
     event: FormEvent,
@@ -109,6 +112,7 @@ export function OrderingSettings({
   const isOn = on ?? settings.ordering_on;
   const chosenRoute = route ?? settings.order_route;
   const chosenRule = rule ?? settings.cancel_rule;
+  const chosenLanguage = language ?? settings.kitchen_locale;
   const needsTax = !settings.tax_display_set && !settings.ordering_on;
   const unsaved = isOn !== settings.ordering_on || chosenRoute !== settings.order_route;
 
@@ -209,6 +213,18 @@ export function OrderingSettings({
       ) : (
         <p>{t(`tables.rule.${settings.cancel_rule}`)}</p>
       )}
+      <KitchenLanguage
+        chosen={chosenLanguage}
+        onChoose={setLanguage}
+        disabled={busy || locked}
+        onSubmit={(e) =>
+          void save(
+            e,
+            () => calls.setKitchenLocale(chosenLanguage, settings.kitchen_locale),
+            forgetLanguage,
+          )
+        }
+      />
     </section>
   );
 }

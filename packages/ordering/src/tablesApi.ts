@@ -75,5 +75,22 @@ export function tablesApi(client: ApiClient, api: TablesApiKind, rid: string) {
             }),
       );
     },
+    setKitchenLocale: async (
+      next: Settings["kitchen_locale"],
+      from: Settings["kitchen_locale"],
+    ) => {
+      const body = { kitchen_locale: next, from };
+      return outcome(
+        admin
+          ? await client.PUT("/api/admin/restaurants/{rid}/ordering-settings/kitchen-locale", {
+              ...at,
+              body,
+            })
+          : await client.PUT("/api/restaurants/{rid}/ordering-settings/kitchen-locale", {
+              ...at,
+              body,
+            }),
+      );
+    },
   };
 }

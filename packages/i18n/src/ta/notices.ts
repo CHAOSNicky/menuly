@@ -38,6 +38,7 @@ export const notices: Record<keyof typeof english, string> = {
   "notices.field.item_order": "உணவுகளின் வரிசை மாற்றப்பட்டது",
   "notices.field.name": "பெயர் மாற்றப்பட்டது",
   "notices.via": "வழி: {via}",
+  "notices.field.kitchen_locale": "சமையலறை மொழி",
   "notices.field.ordering": "மேசையிலிருந்து ஆர்டர்",
   "notices.field.order_route": "ஆர்டர்கள் எங்கே செல்கின்றன",
   "notices.field.tables": "மேசைகள் மற்றும் QR குறியீடுகள்",

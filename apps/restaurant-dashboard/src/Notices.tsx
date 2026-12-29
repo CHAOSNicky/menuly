@@ -35,6 +35,7 @@ const FIELDS = new Set([
   "name",
   "ordering",
   "order_route",
+  "kitchen_locale",
   "tables",
 ]);
 
@@ -106,7 +107,9 @@ export function Notices({ rid, limit }: { rid: string; limit?: number }) {
   }
   if (load.notices.length === 0) return <p>{t("notices.none")}</p>;
   // A price list is its amounts in paise, joined by commas.
-  const inWords = (kind: Notice["kind"], v: string) => {
+  const inWords = ({ kind, detail }: Notice, v: string) => {
+    // Only here is "hi" a language: elsewhere it may be a dish's name.
+    if (detail.fields?.[0] === "kitchen_locale") return t(`language.name.${v}` as MessageKey);
     if (kind === "price") {
       return v
         .split(",")
@@ -135,8 +138,8 @@ export function Notices({ rid, limit }: { rid: string; limit?: number }) {
             {n.detail.from !== undefined && n.detail.to !== undefined ? (
               <span>
                 {t("notices.from_to", {
-                  from: inWords(n.kind, n.detail.from),
-                  to: inWords(n.kind, n.detail.to),
+                  from: inWords(n, n.detail.from),
+                  to: inWords(n, n.detail.to),
                 })}
               </span>
             ) : null}

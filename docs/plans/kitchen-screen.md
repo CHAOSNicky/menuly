@@ -3,9 +3,9 @@
 ## Now
 
 - **Phase:** Build. The founder approved the plan on 2026-12-29.
-- **Next action:** Task 6 (the language setting) on Sonnet 5.6, effort `medium`. Tasks 1 to 5 are done; `main` with Branding and menu designs is merged in.
+- **Next action:** Task 7 (journey and documents) on Sonnet 5.6, effort `medium`. Tasks 1 to 6 are done; `main` with Branding and menu designs is merged in.
 - **Migration:** 00058 (doc 06 §1.1). `main` has 00045; Branding and menu designs brings 00046 to 00048.
-- **Checks:** `make check` passed after taking in `main`; `pnpm check` passed for Task 5; the `kitchen` journey with axe passed in Chromium at 1280 and 360 px.
+- **Checks:** `make check` passed after taking in `main`; `pnpm check` passed for Task 6; the `kitchen` journey with axe passed in Chromium at 1280 and 360 px.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
@@ -270,8 +270,8 @@ export function fullyReady(order: LiveOrder): boolean; // a dish is ready and ev
 **Files:** create `packages/ordering/src/KitchenLanguage.tsx`; modify `OrderingSettings.tsx`, `tablesApi.ts`, `tables.test.tsx`, `apps/restaurant-dashboard/src/Notices.tsx`, `ownerScreens.test.tsx`, `packages/i18n/src/*/{tables,notices}.ts`.
 **Interfaces — Consumes:** `PUT …/ordering-settings/kitchen-locale`. **Produces:** `tablesApi(...).setKitchenLocale(next, from)`.
 
-- [ ] Tests, failing: `saves the kitchen's language` on both dashboards (each language in its own script, `from` sent), `keeps the other unsaved choices`, `tells that someone else changed it`, `the team's save is locked without a request`, and the Owner's notice with "Kitchen language" and the languages by name, never `en` or `kn` (`VALUES` in `Notices.tsx`).
-- [ ] Component, texts in four languages; `scripts/quiet.sh pnpm check`: pass. Commit, push.
+- [x] Tests, failing: `saves the kitchen's language` on both dashboards (each language in its own script, `from` sent), `keeps the other unsaved choices`, `tells that someone else changed it`, `the team's save is locked without a request`, and the Owner's notice with "Kitchen language" and the languages by name, never `en` or `kn` (`VALUES` in `Notices.tsx`).
+- [x] Component, texts in four languages; `scripts/quiet.sh pnpm check`: pass. Commit, push.
 
 ### Task 7: Journey and documents
 
