@@ -19,10 +19,11 @@ The only place that records status; every other file links here. Decisions and g
 - Four languages, merged on 2026-12-25 (pull request 41)
 - Photos, merged on 2026-12-28 (pull request 42)
 - Tables and ordering, merged on 2026-12-28 (pull request 44); closing a table is not yet tried on real phones
+- Branding and menu designs, merged (pull request 46): both menu designs, more dish details and Menuly's brand on the dashboards
 
 ## Current task
 
-**Branding and menu designs** (Session 1): built and reviewed; its pull request is open and waits for its checks and the founder's merge. Both menu designs, more dish details and Menuly's brand on the dashboards. For Session 2: `packages/ordering` and the shared buttons, ticks and fields of `packages/dashboard-shell` changed their look. Not run: the browser checks in Firefox and WebKit, which CI runs.
+**Kitchen screen** (Session 2): built and reviewed; it waits for its pull request and for the founder to try it on a tablet and a phone.
 
 **Next:** Publishing (Session 1). Each task needs the founder's go-ahead.
 

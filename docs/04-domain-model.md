@@ -220,6 +220,7 @@ Adding an import to the menu is one step, in one transaction, and closes it (`ap
 - Served is a mark on the whole order, not a state of its lines: one optional tap, which can be undone (D-187).
 - Any state before the bill `→ cancelled`, with the name and a reason (sold out, ordered by mistake, customer changed their mind, or other with a text; D-187), by whom the restaurant's cancel setting allows (D-126): (a) Staff, Manager, Owner; (b) Manager, Owner; (c) Staff until `being_made`, then Manager and Owner. Counter access counts as a Manager in all three (D-176). A dish of a served order counts as cooked **[C]** D-187. A restaurant with printed tickets only has no screen to tap, so its line becomes `being_made` when the printer fetches the ticket **[C]**.
 - Each line is eat-in or takeaway; splitting a quantity makes two lines (D-147). Staff can change the mark until `being_made` **[C]**.
+- The kitchen screen marks dishes `in_kitchen → being_made → ready` and can take each step back; taking `being_made` back gives Staff the right to cancel again under setting (c). A step can be taken back while the order is on the screen: until it is served, its table closes, or 30 minutes after its last dish was ready. It never shows a price or a waiting order. A cancelled dish that had reached the kitchen stays on the screen until it is marked seen, or until 24 hours after its order was placed **[C]** D-196.
 - A home order's lines start at `waiting_for_staff` and follow §5.17; the order is on no screen and sounds no alert before the reference number is sent. When a home order ends without cooking, its lines become `cancelled` with that reason; they become `in_kitchen` only from `accepted`. An order staff enter by hand, for a table, the counter or a phone call, counts as confirmed and goes to the kitchen at once on both routes **[C]** D-187. A counter or phone-call order is taken also while ordering is off, and leaves the live page a day after it was placed until Bills and payments closes it **[R]**.
 - On the device only, never on the server: `not_sent → sending → sent`; `not_sent` sends by itself for 5 minutes, then asks (D-127).
 
@@ -296,7 +297,7 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Trial dates, service, payment and rights records (D-22, D-39) | ✓ | ✓ | ✗ | read |
 | Record a founder-approved D-22 exception | ✓ (founder approval evidence required) | records only, with founder approval evidence | ✗ | ✗ |
 | View audit log | ✓ | ✓ | ✗ | ✓ |
-| Set up a restaurant's tables, ordering on or off and where orders go; after onboarding with proof (D-121, D-122, D-144) | ✓ | ✓ | ✗ | ✗ |
+| Set up a restaurant's tables, ordering on or off, where orders go and the kitchen's language; after onboarding with proof (D-121, D-122, D-144, D-196) | ✓ | ✓ | ✗ | ✗ |
 | A restaurant's cancel setting, at onboarding only (D-126) | ✓ | ✓ | ✗ | ✗ |
 
 **[C]** (code mapping). The Platform Owner holds every capability of this table; the Menuly Admin holds every row except the Platform Owner's three (internal users and 2FA resets, platform settings, role switches). Internal work on a restaurant has its own capabilities (named `restaurants.*`), and the team holds no restaurant-role capability, so it approves nothing for a restaurant and confirms no dietary or allergen detail in its own name; it only records an Owner's or Manager's confirmation (D-117, D-143, D-144). Hiding an item and pausing a menu need no request (D-144). Ownership transfer is held by the Platform Owner and Menuly Admin (D-101). A row has one capability, except these rows, which have one capability per action because the actions differ in who holds them or in read versus write: internal users and 2FA resets, publish and roll back, content and translation review, price and availability, the three fast updates (unavailable rule, visibility, tax display), photo upload and rights confirmation, billing records view and manage, photography job and version upload (next phase, D-182), and pause and reactivate. The D-22 exception is about photos taken by Menuly (next phase, D-182). Member management is its own capability; the Owner changes only through ownership transfer. The Menuly Admin's pause and reactivation are built in T11. The automatic pause (D-04) is performed by the worker, not by a role. Photographer and Support never publish, approve, or edit governed content; Photographer never changes prices.
@@ -330,8 +331,8 @@ Capabilities are checked individually; the tables show the predefined sets, with
 | Edit contact details, address and maps link (basic fields, D-44) | ✓ | ✓ (switch) | ✗ |
 | View trial/subscription status | ✓ | ✓ | ✗ |
 | View restaurant audit history | ✓ | ✓ | ✗ |
-| Tables and their QR codes, ordering on or off, where orders go (D-121, D-122) | ✓ | ✓ | ✗ |
-| Enter a table PIN, choose or remove phones; take and confirm orders, takeaway included; answer calls (D-170, D-171) | ✓ | ✓ | ✓ (switch) |
+| Tables and their QR codes, ordering on or off, where orders go, the kitchen's language (D-121, D-122, D-128) | ✓ | ✓ | ✗ |
+| Enter a table PIN, choose or remove phones; take and confirm orders, takeaway included; mark dishes on the kitchen screen; answer calls (D-170, D-171, D-196) | ✓ | ✓ | ✓ (switch) |
 | Cancel an ordered item (D-126) | ✓ | ✓ | by the cancel setting, or Counter access |
 | The cancel setting (D-126) | ✓ | ✗ | ✗ |
 | Give or take Counter access (D-176) | ✓ | ✓ | ✗ |
@@ -351,7 +352,7 @@ Each task that builds one of these rows moves it into §6.1 or §6.2 with its ca
 | What | Owner | Manager | Staff |
 |---|:-:|:-:|:-:|
 | Upload a menu and publish it (D-116) | ✓ | ✓ | ✗ |
-| Kitchen settings; takeaway from home on or off, opening hours, minutes before pickup **[C]** | ✓ | ✓ | ✗ |
+| Kitchen printer settings; takeaway from home on or off, opening hours, minutes before pickup **[C]** | ✓ | ✓ | ✗ |
 | Advance percentage and packing charge **[C]** | ✓ | ✓ (switch) | ✗ |
 | Restaurant, bill and tax details | ✓ | ✓ (switch) | ✗ |
 | Move and join tables **[R]**; accept takeaway from home orders, pause takeaway from home **[C]** | ✓ | ✓ | ✓ (switches) |

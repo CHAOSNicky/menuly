@@ -3,6 +3,7 @@ import {
   cleanup,
   configure,
   fireEvent,
+  renderHook,
   screen,
   waitFor,
   within,
@@ -13,6 +14,7 @@ import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
 import { sessionOf } from "@menuly/dashboard-shell/testing";
 import { LiveOrders } from "./LiveOrders";
+import { useFeed } from "./useFeed";
 import { base, call, line, order, phone, rid, table, tableId, view } from "./fixtures";
 
 configure({ asyncUtilTimeout: 4000 });
@@ -317,5 +319,51 @@ describe("live orders", () => {
     mount({ [LIVE]: { body: view({ orders: [order({ served_at: "2026-01-01T10:04:30Z" })] }) } });
     const summary = await screen.findByText("Served (1)");
     expect(summary.closest("details")?.open).toBe(false);
+  });
+});
+
+describe("the kitchen on the live orders page", () => {
+  it("says that the kitchen screen is silent, and stops saying it", async () => {
+    let answered = false;
+    mount({
+      [LIVE]: () => ({
+        body: answered
+          ? view({ change_no: 2 })
+          : view({ kitchen_silent_since: "2026-01-01T10:01:30Z" }),
+      }),
+    });
+    await screen.findByText(
+      "The kitchen screen has not answered for 3 min. Tell the kitchen about new orders.",
+    );
+    answered = true;
+    await waitFor(() => expect(screen.queryByText(/kitchen screen has not answered/)).toBeNull());
+  });
+
+  it("marks a fully ready order", async () => {
+    const ready = order({ lines: [line({ state: "ready" })] });
+    const half = order({
+      id: "o2",
+      table_label: "Table 7",
+      lines: [line({ state: "ready" }), line({ id: "c2", state: "being_made" })],
+    });
+    mount({ [LIVE]: { body: view({ orders: [ready, half] }) } });
+    const card = (name: RegExp) =>
+      screen.getByRole("heading", { name }).closest("li") as HTMLElement;
+    await screen.findByRole("heading", { name: /Table 7/ });
+    expect(within(card(/Table 4/)).getByText("Ready to serve")).toBeDefined();
+    expect(within(card(/Table 7/)).queryByText("Ready to serve")).toBeNull();
+  });
+});
+
+describe("useFeed", () => {
+  // A new `ask` or `merge` on each render would restart the loop.
+  it("a render does not ask again", async () => {
+    const ask = vi.fn(() => Promise.resolve({ data: { change_no: 1 }, response: new Response() }));
+    const merge = (_: { change_no: number } | null, next: { change_no: number }) => next;
+    const { result, rerender } = renderHook(() => useFeed(ask, merge));
+    await waitFor(() => expect(result.current.view).not.toBeNull());
+    rerender();
+    rerender();
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 });

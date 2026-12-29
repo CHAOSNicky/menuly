@@ -59,6 +59,8 @@ export function ShellLayout({ routes, children }: { routes: ShellRoute[]; childr
   const moreLabel = useId();
   const restaurantsLabel = useId();
 
+  const bare = routes.some((r) => r.bare && matchPath(r.path, pathname));
+
   const close = () => {
     setOpen(false);
     button.current?.focus();
@@ -78,11 +80,28 @@ export function ShellLayout({ routes, children }: { routes: ShellRoute[]; childr
     if (open && (event.target as Element).closest("a")) close();
   };
 
+  const skip = (
+    <a className="shell-skip" href="#shell-main">
+      {t("shell.skip")}
+    </a>
+  );
+  const page = (
+    <main id="shell-main" className="shell-main">
+      {children}
+    </main>
+  );
+  if (bare) {
+    return (
+      <div className="shell-page shell-bare">
+        {skip}
+        {page}
+      </div>
+    );
+  }
+
   return (
     <div className="shell-page">
-      <a className="shell-skip" href="#shell-main">
-        {t("shell.skip")}
-      </a>
+      {skip}
       <header className="shell-side" data-open={open || undefined}>
         <div className="shell-bar">
           <Link to="/" className="shell-brand" aria-label="Menuly">
@@ -144,9 +163,7 @@ export function ShellLayout({ routes, children }: { routes: ShellRoute[]; childr
           </div>
         </div>
       </header>
-      <main id="shell-main" className="shell-main">
-        {children}
-      </main>
+      {page}
     </div>
   );
 }

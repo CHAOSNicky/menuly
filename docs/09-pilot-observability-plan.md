@@ -264,6 +264,7 @@ Every payload holds IDs, counts, fixed codes and amounts only, never a PIN, a ph
 | `table.created` / `table.renamed` / `table.removed` | A | `table_id` | setup |
 | `ordering_settings.changed` | A | `ordering_on`, `order_route` (`staff_first`, `kitchen`) | setup |
 | `cancel_rule.changed` | A | `from`, `to` (`staff`, `managers`, `until_cooking`) | permissions |
+| `kitchen_locale.changed` | A | `from`, `to` (`en`, `kn`, `hi`, `ta`) | settings |
 | `member.counter_access_changed` | A | `membership_id`, `from`, `to` | permissions |
 | `table_visit.opened` / `table_visit.closed` | A | `table_id` | OP-1 |
 | `table_phone.connected` | A | `table_id`, `via` (`pin`, `main_phone`) | OR-2, OR-15 |
@@ -273,6 +274,7 @@ Every payload holds IDs, counts, fixed codes and amounts only, never a PIN, a ph
 | `table_pin.locked` | A | `table_id` | abuse |
 | `order.placed` | A | `source`, `table_id`, `line_count`, `total_paise` | OR-1, OR-6, OR-7 |
 | `order.confirmed` | A | `source` | OR-6 |
+| `order.kitchen_marked` | A | `from`, `to` (`in_kitchen`, `being_made`, `ready`), `line_ids` | OP-1 |
 | `order.served_changed` | A | `is_served` | |
 | `order_line.takeaway_changed` | A | `order_id`, `takeaway_quantity` | |
 | `order_line.cancelled` | A | `order_id`, `reason_code` (`sold_out`, `ordered_by_mistake`, `changed_mind`, `other`, `no_pin`, `refused`, `turned_away`, `ordering_off`) | OR-9 |

@@ -114,7 +114,7 @@ func TestCancelRules(t *testing.T) {
 					order, line := f.counterOrder()
 					switch stage {
 					case "being made":
-						f.exec(`UPDATE order_lines SET state = 'being_made' WHERE id = $1`, line)
+						expect(t, "start", f.mark(order, "in_kitchen", "being_made", line), http.StatusNoContent, "")
 					case "served":
 						expect(t, "served", f.served(order, true), http.StatusNoContent, "")
 					}
@@ -213,7 +213,8 @@ func TestSplitForTakeaway(t *testing.T) {
 		t.Error("the mark was not set")
 	}
 	expect(t, "more than there are", f.split(order, first, 2, 3), http.StatusUnprocessableEntity, "validation")
-	f.exec(`UPDATE order_lines SET state = 'being_made' WHERE id = $1`, first)
+	expect(t, "start", f.markAs(f.waiter, order, "in_kitchen", "being_made", seenDish(first, 2, true)),
+		http.StatusNoContent, "")
 	expect(t, "being made", f.split(order, first, 2, 0), http.StatusConflict, "being_made")
 }
 

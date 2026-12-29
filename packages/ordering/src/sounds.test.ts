@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { call, line, order, phone, table, view } from "./fixtures";
-import { createBeeper, nextSound } from "./sounds";
+import { createBeeper, hasNews, nextSound } from "./sounds";
 
 const second = phone({ id: "00000000-0000-0000-0000-0000000000f2" });
 
@@ -73,6 +73,27 @@ describe("nextSound", () => {
     ],
   ] as const)("%s", (_, before, after, want) => {
     expect(nextSound(before, after)).toBe(want);
+  });
+});
+
+describe("one sound when an order becomes fully ready", () => {
+  const cooking = line({ state: "being_made" });
+  const ready = line({ state: "ready" });
+  const other = line({ id: "00000000-0000-0000-0000-0000000000c2", state: "being_made" });
+  const gone = line({ id: "00000000-0000-0000-0000-0000000000c2", state: "cancelled" });
+  const of = (...lines: ReturnType<typeof line>[]) => view({ orders: [order({ lines })] });
+  const served = (...lines: ReturnType<typeof line>[]) =>
+    view({ orders: [order({ lines, served_at: "2026-01-01T10:05:00Z" })] });
+  it.each([
+    ["the last dish ready", of(cooking), of(ready), true],
+    ["the last dish ready beside a cancelled one", of(cooking, gone), of(ready, gone), true],
+    ["one of two ready", of(cooking, other), of(ready, other), false],
+    ["an order already served", served(cooking), served(ready), false],
+    ["the first load", null, of(ready), false],
+    ["still ready", of(ready), of(ready), false],
+    ["ready again after an undo", of(cooking), of(ready), true],
+  ])("%s", (_, before, after, want) => {
+    expect(hasNews(before, after)).toBe(want);
   });
 });
 

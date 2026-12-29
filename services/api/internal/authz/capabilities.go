@@ -143,8 +143,8 @@ var registry = []CapabilityInfo{
 	{Name: AuditRestaurantView, Scope: ScopeRestaurant, MatrixRow: "View restaurant audit history"},
 	{Name: ProfileContactsEdit, Scope: ScopeRestaurant, MatrixRow: "Edit contact details, address and maps link (basic fields, D-44)"},
 	{Name: RoleSwitchesManage, Scope: ScopeRestaurant, MatrixRow: "Role switches (D-115)"},
-	{Name: TablesManage, Scope: ScopeRestaurant, MatrixRow: "Tables and their QR codes, ordering on or off, where orders go (D-121, D-122)"},
-	{Name: OrdersHandle, Scope: ScopeRestaurant, MatrixRow: "Enter a table PIN, choose or remove phones; take and confirm orders, takeaway included; answer calls (D-170, D-171)"},
+	{Name: TablesManage, Scope: ScopeRestaurant, MatrixRow: "Tables and their QR codes, ordering on or off, where orders go, the kitchen's language (D-121, D-122, D-128)"},
+	{Name: OrdersHandle, Scope: ScopeRestaurant, MatrixRow: "Enter a table PIN, choose or remove phones; take and confirm orders, takeaway included; mark dishes on the kitchen screen; answer calls (D-170, D-171, D-196)"},
 	{Name: OrdersCancel, Scope: ScopeRestaurant, MatrixRow: "Cancel an ordered item (D-126)"},
 	{Name: CancelRuleManage, Scope: ScopeRestaurant, MatrixRow: "The cancel setting (D-126)"},
 	{Name: CounterAccessManage, Scope: ScopeRestaurant, MatrixRow: "Give or take Counter access (D-176)"},
@@ -184,7 +184,7 @@ var registry = []CapabilityInfo{
 	{Name: MembersOwnershipTransfer, Scope: ScopeInternal, MatrixRow: "Transfer restaurant ownership, with evidence (D-41)"},
 	{Name: RestaurantsRoleSwitchesManage, Scope: ScopeInternal, MatrixRow: "Role switches of a restaurant (D-115)"},
 	{Name: RestaurantsChangeRequestsRecord, Scope: ScopeInternal, MatrixRow: "Record the restaurant's request for a change, with proof (D-144)"},
-	{Name: RestaurantsTablesManage, Scope: ScopeInternal, MatrixRow: "Set up a restaurant's tables, ordering on or off and where orders go; after onboarding with proof (D-121, D-122, D-144)"},
+	{Name: RestaurantsTablesManage, Scope: ScopeInternal, MatrixRow: "Set up a restaurant's tables, ordering on or off, where orders go and the kitchen's language; after onboarding with proof (D-121, D-122, D-144, D-196)"},
 	{Name: RestaurantsCancelRuleManage, Scope: ScopeInternal, MatrixRow: "A restaurant's cancel setting, at onboarding only (D-126)"},
 }
 

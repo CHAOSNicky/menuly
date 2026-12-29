@@ -1281,7 +1281,7 @@ CREATE TABLE owner_report_settings (             -- D-118
 -- The report reads audit_logs; it has no table of changes. Menu import: §3.7.
 ```
 
-**Tables and orders** (built by Tables and ordering, except the parts named for later tasks; the migrations 00043 to 00045 are the exact form. As built: `dining_tables` also has `locked_at`, only so that a role may lock the row; `order_feed` holds one change number per restaurant, and visits, phones, orders and calls carry the number of their last change; `visit_devices` keeps a `pin_round` instead of a PIN hash and has the states of doc 04 §5.11; `table_pin_tries` counts wrong PINs; `ordering_settings` has `ordering_on`, `order_route` and `cancel_rule` only; an order keeps `confirmed_at`, `served_at` and who did it; a cancelled line keeps a fixed reason code and an optional text. A guest's transaction runs as `app_diner`.)
+**Tables and orders** (built by Tables and ordering, except the parts named for later tasks; the migrations 00043 to 00045 and 00058 are the exact form. As built: `dining_tables` also has `locked_at`, only so that a role may lock the row; `order_feed` holds one change number per restaurant, and visits, phones, orders and calls carry the number of their last change; `visit_devices` keeps a `pin_round` instead of a PIN hash and has the states of doc 04 §5.11; `table_pin_tries` counts wrong PINs; `ordering_settings` has `ordering_on`, `order_route`, `cancel_rule` and `kitchen_locale` only; an order keeps `confirmed_at`, `served_at` and who did it; a cancelled line keeps a fixed reason code and an optional text. Kitchen screen (migration 00058) adds `ordering_settings.kitchen_locale`, `orders.kitchen_at`, `order_lines.ready_at`, `pack_changed` and `cancel_unseen`, and the table `kitchen_screens` (when the screen last asked). A guest's transaction runs as `app_diner`.)
 
 ```sql
 CREATE TABLE ordering_settings (                 -- D-122, D-128, D-129
@@ -1330,6 +1330,7 @@ CREATE TABLE orders (                            -- one table for every source (
   source       text NOT NULL REFERENCES order_sources(code),
   outside_order_no text,                         -- the number of the outside platform
   placed_at    timestamptz NOT NULL,             -- a sales record counts in this India-time day
+  kitchen_at   timestamptz,                      -- when the first dish went to the kitchen
   client_order_id uuid,                          -- made on the device before sending (D-127); NULL for an uploaded order
   table_id     uuid,                             -- required for source 'table', NULL for every other
   visit_id     uuid,
@@ -1360,6 +1361,9 @@ CREATE TABLE order_lines (                       -- doc 04 §5.12
   takeaway     boolean NOT NULL DEFAULT false,   -- to pack (D-147); a split quantity is two lines
   request_note text CHECK (char_length(request_note) <= 200),   -- as the diner wrote it
   state        text NOT NULL CHECK (state IN ('waiting_for_table','waiting_for_staff','confirmed','in_kitchen','being_made','ready','served','cancelled')),
+  ready_at     timestamptz,                      -- when the kitchen marked it ready
+  pack_changed boolean NOT NULL DEFAULT false,   -- the takeaway mark changed after the dish reached the kitchen
+  cancel_unseen boolean NOT NULL DEFAULT false,  -- cancelled after reaching the kitchen, not yet seen there
   cancelled_by_kind text CHECK (cancelled_by_kind IN ('staff','customer','system')),   -- the last two for home orders (D-151) and a first order without PIN or Yes (D-170)
   cancelled_by uuid REFERENCES users(id), cancel_reason text,
   CHECK ((state = 'cancelled') = (cancel_reason IS NOT NULL)),
@@ -1367,6 +1371,7 @@ CREATE TABLE order_lines (                       -- doc 04 §5.12
   CHECK ((cancelled_by_kind IS NOT DISTINCT FROM 'staff') = (cancelled_by IS NOT NULL))
 );
 -- order_line_requests (line_id, term_id): the ready-made cooking requests, terms of the platform vocabulary (D-114)
+CREATE TABLE kitchen_screens (restaurant_id uuid PRIMARY KEY REFERENCES restaurants(id), seen_at timestamptz NOT NULL);  -- outside the change counter
 ```
 
 **Takeaway** (`order_contacts` comes with Tables and ordering, the packing columns with Bills and payments, the rest with Takeaway from home)

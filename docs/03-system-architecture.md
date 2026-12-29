@@ -86,7 +86,7 @@ TLS **[R]** (D-95): Caddy obtains Let's Encrypt certificates by the HTTP challen
 
 ```text
 services/api/
-├── cmd/menuly/                # main: serve, worker, migrate, db roles, event, healthcheck, seed (e2e), admin (invite-platform-owner, break-glass totp-reset, mark-being-made); later report
+├── cmd/menuly/                # main: serve, worker, migrate, db roles, event, healthcheck, seed (e2e), admin (invite-platform-owner, break-glass totp-reset); later report
 ├── cmd/rlscheck/              # RLS-coverage check run in CI
 ├── openapi/                   # OpenAPI 3.1 contract
 ├── migrations/                # goose SQL migrations

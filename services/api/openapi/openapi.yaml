@@ -98,6 +98,8 @@ tags:
     description: "A restaurant's tables, their QR codes and its ordering settings (D-121, D-122, D-126)."
   - name: "orders"
     description: "Counter access, the live orders page, orders and table visits (D-124, D-126, D-170, D-171, D-176)."
+  - name: "kitchen"
+    description: "The kitchen screen: what is to make, and marking it (D-128, D-196). The kitchen's language is under tag tables."
   - name: "public-ordering"
     description: "What a guest at a table does, on the restaurant's host (test restaurants only)."
 paths:
@@ -6216,6 +6218,58 @@ paths:
                         enum: ["version_conflict"]
         "422":
           $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/ordering-settings/kitchen-locale:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    put:
+      operationId: "putKitchenLocale"
+      summary: "Set the language of the kitchen screen"
+      description: "Needs `tables.manage` (the team: `restaurants.tables.manage`). `from` is what the form was opened on. After onboarding the team needs the restaurant's recorded request (D-144)."
+      tags: ["tables"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["kitchen_locale", "from"]
+              properties:
+                kitchen_locale:
+                  type: "string"
+                from:
+                  type: "string"
+      responses:
+        "200":
+          description: "The settings as they are now."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderingSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`version_conflict`: the language changed since it was read."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["version_conflict"]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/admin/restaurants/{rid}/ordering-settings/cancel-rule:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -6267,6 +6321,59 @@ paths:
                   - properties:
                       code:
                         enum: ["version_conflict", "onboarding_ended"]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/ordering-settings/kitchen-locale:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    put:
+      operationId: "admin_putKitchenLocale"
+      summary: "Set the language of the kitchen screen"
+      description: "Needs `tables.manage` (the team: `restaurants.tables.manage`). `from` is what the form was opened on. After onboarding the team needs the restaurant's recorded request (D-144)."
+      tags: ["tables"]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["kitchen_locale", "from"]
+              properties:
+                kitchen_locale:
+                  type: "string"
+                from:
+                  type: "string"
+      responses:
+        "200":
+          description: "The settings as they are now."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderingSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`version_conflict`: the language changed since it was read."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["version_conflict", "change_request_required", "change_request_invalid"]
         "422":
           $ref: "#/components/responses/ValidationFailed"
   /api/restaurants/{rid}/counter-access:
@@ -6850,6 +6957,155 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/kitchen/live:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: "getKitchen"
+      summary: "What the kitchen screen shows"
+      description: "Needs `orders.handle`. With since 0 everything to make; else the orders that changed, an order that left the screen as its id and closed only. Never a price, a phone, a PIN or a dish that still waits (D-170)."
+      tags: ["kitchen"]
+      security:
+        - appSession: []
+      parameters:
+        - name: "since"
+          in: "query"
+          required: false
+          description: "The change_no of the last answer."
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 0
+      responses:
+        "200":
+          description: "The kitchen view."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KitchenView"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/kitchen/orders/{oid}/mark:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: "oid"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+          format: "uuid"
+    post:
+      operationId: "markKitchenDishes"
+      summary: "Take dishes one step in the kitchen"
+      description: "Needs `orders.handle`. The steps: in_kitchen to being_made, being_made to ready, and each back. `dishes` is what the cook saw; a dish already at `to` is skipped, and one that differs refuses the whole call."
+      tags: ["kitchen"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["from", "to", "dishes"]
+              properties:
+                from:
+                  type: "string"
+                to:
+                  type: "string"
+                dishes:
+                  type: "array"
+                  description: "1 to 200."
+                  items:
+                    type: "object"
+                    additionalProperties: false
+                    required: ["id", "quantity", "takeaway"]
+                    properties:
+                      id:
+                        type: "string"
+                        format: "uuid"
+                      quantity:
+                        type: "integer"
+                      takeaway:
+                        type: "boolean"
+      responses:
+        "204":
+          description: "Done, or nothing was left to do."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "The dishes are no longer as the cook saw them, or may not be marked."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["version_conflict", "already_cancelled", "order_served", "table_closed", "not_in_kitchen"]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/kitchen/orders/{oid}/seen:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - name: "oid"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+          format: "uuid"
+    post:
+      operationId: "seeCancelledDishes"
+      summary: "Take cancelled dishes off the kitchen screen"
+      description: "Needs `orders.handle`. Also at a closed table and on a served order."
+      tags: ["kitchen"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["dishes"]
+              properties:
+                dishes:
+                  type: "array"
+                  description: "1 to 200 dish IDs."
+                  items:
+                    type: "string"
+                    format: "uuid"
+      responses:
+        "204":
+          description: "Done, or nothing was left to do."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/restaurants/{rid}/orders/live:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -8222,6 +8478,81 @@ components:
                   code:
                     enum: [busy]
   schemas:
+    KitchenView:
+      type: "object"
+      additionalProperties: false
+      required: ["change_no", "now", "locale", "orders"]
+      properties:
+        change_no:
+          type: "integer"
+          format: "int64"
+        now:
+          type: "string"
+          format: "date-time"
+        locale:
+          type: "string"
+          enum: ["en", "kn", "hi", "ta"]
+        orders:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/KitchenOrder"
+    KitchenOrder:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "closed"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        closed:
+          type: "boolean"
+        source:
+          type: "string"
+        table_label:
+          type: "string"
+        customer_name:
+          type: "string"
+        kitchen_at:
+          type: "string"
+          format: "date-time"
+        lines:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/KitchenLine"
+    KitchenLine:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "names", "quantity", "takeaway", "pack_changed", "state", "requests"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        names:
+          type: "object"
+          additionalProperties:
+            type: "object"
+            additionalProperties: false
+            required: ["name"]
+            properties:
+              name:
+                type: "string"
+              label:
+                type: "string"
+        quantity:
+          type: "integer"
+        takeaway:
+          type: "boolean"
+        pack_changed:
+          type: "boolean"
+        state:
+          type: "string"
+          enum: ["in_kitchen", "being_made", "ready", "cancelled"]
+        requests:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/OrderMenuChoice"
+        note:
+          type: "string"
     LiveView:
       type: "object"
       additionalProperties: false
@@ -8245,6 +8576,10 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/LiveCall"
+        kitchen_silent_since:
+          type: "string"
+          format: "date-time"
+          description: "When the kitchen screen last asked; present while staff should be told that it stopped answering."
     LiveTable:
       type: "object"
       additionalProperties: false
@@ -8750,7 +9085,7 @@ components:
     OrderingSettings:
       type: "object"
       additionalProperties: false
-      required: ["ordering_on", "order_route", "cancel_rule", "tax_display_set"]
+      required: ["ordering_on", "order_route", "cancel_rule", "kitchen_locale", "tax_display_set"]
       properties:
         ordering_on:
           type: "boolean"
@@ -8760,6 +9095,9 @@ components:
         cancel_rule:
           type: "string"
           enum: ["staff", "managers", "until_cooking"]
+        kitchen_locale:
+          type: "string"
+          enum: ["en", "kn", "hi", "ta"]
         tax_display_set:
           type: "boolean"
     UploadRequest:

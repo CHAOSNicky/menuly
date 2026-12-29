@@ -2,8 +2,10 @@ package ordering_test
 
 import (
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -179,4 +181,78 @@ func TestOrderingSettingsPermissionsAndTeam(t *testing.T) {
 	e.exec(`UPDATE restaurants SET status = 'active' WHERE id = $1`, restA)
 	expect(t, "team after onboarding", e.send(admin, http.MethodPut, adminPath(restA, "/ordering-settings"),
 		setOrdering(false, "staff_first", false, "kitchen")), http.StatusConflict, "change_request_required")
+}
+
+func setLocale(to, from string) map[string]any {
+	return map[string]any{"kitchen_locale": to, "from": from}
+}
+
+func TestKitchenLocale(t *testing.T) {
+	e := newEnv(t)
+	owner, manager := e.restaurantUser(restA, "owner"), e.restaurantUser(restA, "manager")
+	path := appPath(restA, "/ordering-settings/kitchen-locale")
+	if got := e.orderingSettings(owner, restA); got["kitchen_locale"] != "en" {
+		t.Fatalf("default %v", got)
+	}
+	expect(t, "owner", e.send(owner, http.MethodPut, path, setLocale("kn", "en")), http.StatusOK, "")
+	expect(t, "the same again", e.send(owner, http.MethodPut, path, setLocale("kn", "kn")), http.StatusOK, "")
+	events := e.events("kitchen_locale.changed", restA)
+	if len(events) != 1 || events[0]["from"] != "en" || events[0]["to"] != "kn" {
+		t.Fatalf("events %v", events)
+	}
+	expect(t, "manager", e.send(manager, http.MethodPut, path, setLocale("ta", "kn")), http.StatusOK, "")
+	rec := e.send(owner, http.MethodPut, path, setLocale("fr", "ta"))
+	expect(t, "unknown language", rec, http.StatusUnprocessableEntity, "validation")
+	if !strings.Contains(rec.Body.String(), "kitchen_locale_invalid") {
+		t.Fatalf("unknown language: %s", rec.Body.String())
+	}
+	expect(t, "stale", e.send(owner, http.MethodPut, path, setLocale("hi", "en")), http.StatusConflict, "version_conflict")
+
+	// The other two saves of the page leave the language alone.
+	expect(t, "ordering", e.send(owner, http.MethodPut, appPath(restA, "/ordering-settings"),
+		setOrdering(false, "kitchen", false, "staff_first")), http.StatusOK, "")
+	expect(t, "cancel rule", e.send(owner, http.MethodPut, appPath(restA, "/ordering-settings/cancel-rule"),
+		setRule("managers", "until_cooking")), http.StatusOK, "")
+	if got := e.orderingSettings(owner, restA); got["kitchen_locale"] != "ta" {
+		t.Fatalf("settings %v", got)
+	}
+}
+
+func TestKitchenLocaleRefused(t *testing.T) {
+	e := newEnv(t)
+	path := "/ordering-settings/kitchen-locale"
+	body := setLocale("kn", "en")
+	staff := e.restaurantUser(restA, "staff")
+	expect(t, "staff", e.send(staff, http.MethodPut, appPath(restA, path), body), http.StatusForbidden, "forbidden_capability")
+	e.exec(`UPDATE restaurant_memberships SET counter_access = true, counter_access_by = user_id, counter_access_at = now() WHERE user_id = $1`, staff.user)
+	expect(t, "staff with Counter access", e.send(staff, http.MethodPut, appPath(restA, path), body),
+		http.StatusForbidden, "forbidden_capability")
+	expect(t, "another restaurant", e.send(e.restaurantUser(restB, "owner"), http.MethodPut, appPath(restA, path), body),
+		http.StatusNotFound, "not_found")
+	for _, role := range []string{"support", "photographer"} {
+		rec := e.send(e.internalUser(role), http.MethodPut, adminPath(restA, path), body)
+		if rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound {
+			t.Errorf("%s: %d %s", role, rec.Code, rec.Body.String())
+		}
+	}
+	if n := len(e.events("kitchen_locale.changed", restA)); n != 0 {
+		t.Fatalf("%d events", n)
+	}
+
+	// The team after onboarding: with the recorded request, and the Owner is told.
+	admin := e.internalUser("menuly_admin")
+	e.exec(`UPDATE restaurants SET status = 'active', onboarding_approved_at = now(), onboarding_approved_by = $2 WHERE id = $1`,
+		restA, staff.user)
+	expect(t, "team without a request", e.send(admin, http.MethodPut, adminPath(restA, path), body),
+		http.StatusConflict, "change_request_required")
+	rec := e.send(admin, http.MethodPost, adminPath(restA, "/change-requests"), map[string]any{
+		"asked_by": "The Owner", "asked_via": "phone", "asked_at": time.Now().Add(-time.Minute).Format(time.RFC3339),
+		"note": "Asked for a change on the phone."})
+	expect(t, "record request", rec, http.StatusCreated, "")
+	admin.request = str(t, decode(t, rec), "id")
+	expect(t, "team with a request", e.send(admin, http.MethodPut, adminPath(restA, path), body), http.StatusOK, "")
+	if n := e.count(`SELECT count(*) FROM team_changes WHERE restaurant_id = $1
+		AND detail->'fields' = '["kitchen_locale"]' AND detail->>'from' = 'en' AND detail->>'to' = 'kn'`, restA); n != 1 {
+		t.Fatalf("%d changes told to the Owner", n)
+	}
 }

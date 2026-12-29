@@ -36,6 +36,7 @@ import { change_request } from "./hi/change_request";
 import { save } from "./hi/save";
 import { menuImport } from "./hi/menuImport";
 import { ordering } from "./hi/ordering";
+import { kitchen } from "./hi/kitchen";
 import { tables } from "./hi/tables";
 import { photo } from "./hi/photo";
 import { upload } from "./hi/upload";
@@ -77,6 +78,7 @@ export const hi: Record<keyof typeof en, string> = {
   ...save,
   ...menuImport,
   ...ordering,
+  ...kitchen,
   ...tables,
   ...photo,
   ...upload,

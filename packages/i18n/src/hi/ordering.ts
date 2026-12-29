@@ -3,6 +3,8 @@ export const ordering = {
   "ordering.sound_on": "आवाज़ चालू करें",
   "ordering.sound_hint": "नए ऑर्डर सुनने के लिए एक बार टैप करें।",
   "ordering.lost": "कनेक्शन टूट गया। फिर से कोशिश हो रही है।",
+  "ordering.kitchen_silent":
+    "रसोई की स्क्रीन से {n} मिनट से कोई जवाब नहीं आया है। नए ऑर्डर के बारे में रसोई को बताएँ।",
   "ordering.signed_out": "आपका लॉगिन खत्म हो गया है। नए ऑर्डर देखने के लिए फिर से लॉगिन करें।",
   "ordering.login_again": "फिर से लॉगिन करें",
   "ordering.no_access": "आप अभी लाइव ऑर्डर नहीं देख सकते। मालिक या मैनेजर से पूछें।",
@@ -46,6 +48,7 @@ export const ordering = {
   "ordering.serve": "परोसा गया चिह्नित करें",
   "ordering.unserve": "अभी नहीं परोसा",
   "ordering.not_paid": "भुगतान बाकी",
+  "ordering.order_ready": "परोसने के लिए तैयार",
   "ordering.to_pack": "पार्सल",
   "ordering.to_pack_of": "पार्सल: {dish}",
   "ordering.note": "नोट: {text}",

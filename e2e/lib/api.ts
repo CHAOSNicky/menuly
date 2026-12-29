@@ -93,6 +93,16 @@ export class OwnerApi {
     if (!response.ok()) throw new Error(`switching ordering on failed: ${response.status()}`);
   }
 
+  async setKitchenLanguage(to: "en" | "kn" | "hi" | "ta"): Promise<void> {
+    const path = `/api/restaurants/${this.restaurantId}/ordering-settings`;
+    const now = (await (await this.ctx.get(path)).json()) as { kitchen_locale: string };
+    const response = await this.ctx.put(`${path}/kitchen-locale`, {
+      headers: { Origin: APP_ORIGIN, "X-Menuly-CSRF": this.csrf },
+      data: { kitchen_locale: to, from: now.kitchen_locale },
+    });
+    if (!response.ok()) throw new Error(`the kitchen language failed: ${response.status()}`);
+  }
+
   async dispose(): Promise<void> {
     await this.ctx.dispose();
   }

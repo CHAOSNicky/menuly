@@ -36,6 +36,7 @@ import { change_request } from "./ta/change_request";
 import { save } from "./ta/save";
 import { menuImport } from "./ta/menuImport";
 import { ordering } from "./ta/ordering";
+import { kitchen } from "./ta/kitchen";
 import { tables } from "./ta/tables";
 import { photo } from "./ta/photo";
 import { upload } from "./ta/upload";
@@ -77,6 +78,7 @@ export const ta: Record<keyof typeof en, string> = {
   ...save,
   ...menuImport,
   ...ordering,
+  ...kitchen,
   ...tables,
   ...photo,
   ...upload,

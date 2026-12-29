@@ -36,6 +36,8 @@ export const tables = {
   "tables.rule.staff": "Any Staff member",
   "tables.rule.managers": "Only Owner and Managers",
   "tables.rule.until_cooking": "Staff until cooking starts",
+  "tables.kitchen_language": "Kitchen language",
+  "tables.save_kitchen_language": "Save kitchen language",
   "tables.save_rule": "Save cancel setting",
   "tables.qr_alt": "QR code of {table}",
 };

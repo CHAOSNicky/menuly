@@ -1,4 +1,4 @@
-import type { LiveView } from "./ordersApi";
+import type { LiveOrder, LiveView } from "./ordersApi";
 
 const IN_KITCHEN = new Set(["in_kitchen", "being_made", "ready"]);
 
@@ -21,8 +21,23 @@ const ordersWith = (view: LiveView, wanted: (state: string) => boolean) =>
 
 const kitchenOrders = (view: LiveView) => ordersWith(view, (s) => IN_KITCHEN.has(s));
 
+// A dish is ready, and every dish is ready or cancelled.
+export function fullyReady(order: LiveOrder): boolean {
+  return (
+    order.lines.some((l) => l.state === "ready") &&
+    order.lines.every((l) => l.state === "ready" || l.state === "cancelled")
+  );
+}
+
+// The orders the kitchen finished since `before`, that are still to serve.
+const becameReady = (before: LiveView, after: LiveView) => {
+  const cooking = new Set(before.orders.filter((o) => !fullyReady(o)).map((o) => o.id));
+  return after.orders.some((o) => !o.closed && !o.served_at && fullyReady(o) && cooking.has(o.id));
+};
+
 // True when something arrived that is worth one sound: the first phone waiting at a table,
-// or a new order for the kitchen. The first load brings nothing new.
+// a new order for the kitchen, or an order that is fully ready. The first load brings
+// nothing new.
 export function hasNews(before: LiveView | null, after: LiveView): boolean {
   if (!before) return false;
   const tables = new Set(waitingTables(before));
@@ -30,7 +45,8 @@ export function hasNews(before: LiveView | null, after: LiveView): boolean {
   const orders = new Set(ordersWith(before, (s) => IN_KITCHEN.has(s) || s === "waiting_for_staff"));
   return (
     waitingTables(after).some((id) => !tables.has(id)) ||
-    kitchenOrders(after).some((id) => !orders.has(id))
+    kitchenOrders(after).some((id) => !orders.has(id)) ||
+    becameReady(before, after)
   );
 }
 
@@ -74,3 +90,6 @@ export function createBeeper(): Beeper {
     },
   };
 }
+
+// One for the whole dashboard, so that the sound stays on across its pages.
+export const dashboardBeeper = createBeeper();

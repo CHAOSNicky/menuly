@@ -152,6 +152,10 @@ func (s *Service) Confirm(ctx context.Context, scope db.Scope, orderID uuid.UUID
 			RestaurantID: o.rid, ID: orderID, ConfirmedAt: tsOf(o.now), ConfirmedBy: nullID(scope.UserID)}); err != nil {
 			return fmt.Errorf("confirm: %w", err)
 		}
+		if err := o.q.SetKitchenAt(ctx, store.SetKitchenAtParams{
+			RestaurantID: o.rid, OrderIds: []uuid.UUID{orderID}, KitchenAt: tsOf(o.now)}); err != nil {
+			return fmt.Errorf("note when the order reached the kitchen: %w", err)
+		}
 		o.ch.order(orderID)
 		_, err := record(ctx, o.tx, o.rid, "order.confirmed", "order", orderID, map[string]any{"source": o.row.Source})
 		return err
@@ -218,7 +222,9 @@ func (s *Service) SetTakeaway(ctx context.Context, scope db.Scope, orderID, line
 		case (pack == 0 && !l.Takeaway) || (pack == from && l.Takeaway):
 			return nil
 		}
-		set := store.SetLineParams{RestaurantID: o.rid, ID: lineID, Quantity: l.Quantity, Takeaway: pack == from}
+		// What the kitchen already has is told as changed; a waiting dish is new to it.
+		changed := l.State == lineInKitchen
+		set := store.SetLineParams{RestaurantID: o.rid, ID: lineID, Quantity: l.Quantity, Takeaway: pack == from, PackChanged: changed}
 		if pack > 0 && pack < from {
 			set.Quantity = int32(from - pack) //nolint:gosec // G115: at most MaxLines.
 			next := int32(0)
@@ -227,7 +233,7 @@ func (s *Service) SetTakeaway(ctx context.Context, scope db.Scope, orderID, line
 			}
 			id := ids.New()
 			if err := o.q.CopyLine(ctx, store.CopyLineParams{
-				NewID: id, Position: next, Quantity: int32(pack), Takeaway: true, RestaurantID: o.rid, ID: lineID, //nolint:gosec // G115: at most MaxLines.
+				NewID: id, Position: next, Quantity: int32(pack), Takeaway: true, PackChanged: changed, RestaurantID: o.rid, ID: lineID, //nolint:gosec // G115: at most MaxLines.
 			}); err != nil {
 				return fmt.Errorf("split the line: %w", err)
 			}
@@ -278,6 +284,8 @@ func (s *Service) CancelLine(ctx context.Context, scope db.Scope, a CancelActor,
 		if err := o.q.CancelLine(ctx, store.CancelLineParams{
 			RestaurantID: o.rid, ID: lineID, CancelledBy: nullID(scope.UserID),
 			CancelReason: pgtype.Text{String: r.Code, Valid: true}, CancelNote: pgtype.Text{String: note, Valid: note != ""},
+			// The kitchen may be making it, so it stays on its screen until Seen.
+			CancelUnseen: l.State == lineInKitchen || l.State == lineBeingMade || l.State == lineReady,
 		}); err != nil {
 			return fmt.Errorf("cancel the dish: %w", err)
 		}
@@ -289,29 +297,4 @@ func (s *Service) CancelLine(ctx context.Context, scope db.Scope, a CancelActor,
 			map[string]any{"order_id": orderID, "reason_code": r.Code})
 		return err
 	})
-}
-
-// MarkBeingMade stands in for the Kitchen screen at a test restaurant: it
-// marks a dish that is in the kitchen as being made. tx is app_platform.
-func MarkBeingMade(ctx context.Context, tx pgx.Tx, lineID uuid.UUID) error {
-	q := store.New(tx)
-	line, err := q.LineForKitchen(ctx, lineID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return errOrderNotFound
-	}
-	if err != nil {
-		return fmt.Errorf("find the dish: %w", err)
-	}
-	if line.Kind != "test" {
-		return errors.New("only a test restaurant's dish can be marked")
-	}
-	if line.State != lineInKitchen {
-		return fmt.Errorf("the dish is %s, not in the kitchen", line.State)
-	}
-	if err := q.SetBeingMade(ctx, store.SetBeingMadeParams{RestaurantID: line.RestaurantID, ID: lineID}); err != nil {
-		return fmt.Errorf("mark the dish: %w", err)
-	}
-	ch := newChanges()
-	ch.order(line.OrderID)
-	return ch.stamp(ctx, tx, line.RestaurantID)
 }

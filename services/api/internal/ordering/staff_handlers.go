@@ -209,11 +209,13 @@ type settingsJSON struct {
 	OrderingOn    bool   `json:"ordering_on"`
 	OrderRoute    string `json:"order_route"`
 	CancelRule    string `json:"cancel_rule"`
+	KitchenLocale string `json:"kitchen_locale"`
 	TaxDisplaySet bool   `json:"tax_display_set"`
 }
 
 func toSettingsJSON(v SettingsView) settingsJSON {
-	return settingsJSON{OrderingOn: v.On, OrderRoute: v.Route, CancelRule: v.CancelRule, TaxDisplaySet: v.TaxDisplaySet}
+	return settingsJSON{OrderingOn: v.On, OrderRoute: v.Route, CancelRule: v.CancelRule,
+		KitchenLocale: v.KitchenLocale, TaxDisplaySet: v.TaxDisplaySet}
 }
 
 // Settings is GET …/ordering-settings.
@@ -273,6 +275,28 @@ func (h *Handlers) SetCancelRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := h.Service.SetCancelRule(r.Context(), c.scope, c.actor, *in.From, *in.CancelRule)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, toSettingsJSON(v))
+}
+
+// SetKitchenLocale is PUT …/ordering-settings/kitchen-locale.
+func (h *Handlers) SetKitchenLocale(w http.ResponseWriter, r *http.Request) {
+	c, ok := h.call(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		KitchenLocale *string `json:"kitchen_locale"`
+		From          *string `json:"from"`
+	}
+	if err := httpx.DecodeJSON(w, r, &in); err != nil || in.KitchenLocale == nil || in.From == nil {
+		httpx.BadRequest(w, r)
+		return
+	}
+	v, err := h.Service.SetKitchenLocale(r.Context(), c.scope, c.actor, *in.From, *in.KitchenLocale)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -389,14 +413,9 @@ func (h *Handlers) Live(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	since := int64(0)
-	if v := r.URL.Query().Get("since"); v != "" {
-		n, err := strconv.ParseInt(v, 10, 64)
-		if err != nil || n < 0 {
-			httpx.BadRequest(w, r)
-			return
-		}
-		since = n
+	since, ok := sinceOf(w, r)
+	if !ok {
+		return
 	}
 	out, err := h.Service.Live(r.Context(), c.scope, c.cancelActor(), since)
 	if err != nil {

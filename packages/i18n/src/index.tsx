@@ -66,3 +66,16 @@ export function useT(): (key: MessageKey, vars?: Vars) => string {
     [locale],
   );
 }
+
+// A part of a page in another language: the kitchen screen speaks the kitchen's (D-128),
+// while the document and the rest of the dashboard keep the login's.
+export function LocaleScope({ locale, children }: { locale: string; children: ReactNode }) {
+  const { setLocale } = useLocaleState();
+  const chosen = isUILocale(locale) ? locale : "en";
+  const value = useMemo(() => ({ locale: chosen, setLocale }), [chosen, setLocale]);
+  return (
+    <LocaleContext.Provider value={value}>
+      <div lang={chosen}>{children}</div>
+    </LocaleContext.Provider>
+  );
+}

@@ -255,6 +255,7 @@ func orderingRoutes(app, admin *authz.Routes, h *ordering.Handlers) {
 		{http.MethodGet, "/ordering-settings", authz.TablesManage, authz.RestaurantsTablesManage, h.Settings},
 		{http.MethodPut, "/ordering-settings", authz.TablesManage, authz.RestaurantsTablesManage, h.SetOrdering},
 		{http.MethodPut, "/ordering-settings/cancel-rule", authz.CancelRuleManage, authz.RestaurantsCancelRuleManage, h.SetCancelRule},
+		{http.MethodPut, "/ordering-settings/kitchen-locale", authz.TablesManage, authz.RestaurantsTablesManage, h.SetKitchenLocale},
 	} {
 		app.Handle(r.method, "/api/restaurants/{rid}"+r.path, restaurant(r.app), r.h)
 		admin.Handle(r.method, "/api/admin/restaurants/{rid}"+r.path, internal(r.admin), r.h)
@@ -279,6 +280,9 @@ func orderingRoutes(app, admin *authz.Routes, h *ordering.Handlers) {
 	}{
 		{http.MethodGet, "/orders/live", h.Live},
 		{http.MethodGet, "/orders/menu", h.OrderMenu},
+		{http.MethodGet, "/kitchen/live", h.Kitchen},
+		{http.MethodPost, "/kitchen/orders/{oid}/mark", h.MarkDishes},
+		{http.MethodPost, "/kitchen/orders/{oid}/seen", h.SeenCancelled},
 		{http.MethodPost, "/orders/{oid}/confirm", h.Confirm()},
 		{http.MethodPut, "/orders/{oid}/served", h.SetServed},
 		{http.MethodPut, "/orders/{oid}/lines/{lid}/takeaway", h.SetTakeaway},

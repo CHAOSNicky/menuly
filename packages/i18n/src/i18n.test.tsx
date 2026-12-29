@@ -2,7 +2,15 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { en } from "./en";
-import { isUILocale, LocaleProvider, OWN_NAMES, UI_LOCALES, useLocale, useT } from "./index";
+import {
+  isUILocale,
+  LocaleProvider,
+  LocaleScope,
+  OWN_NAMES,
+  UI_LOCALES,
+  useLocale,
+  useT,
+} from "./index";
 import type { UILocale } from "./index";
 
 type Dictionary = Record<keyof typeof en, string>;
@@ -85,5 +93,41 @@ describe("i18n", () => {
       false,
       false,
     ]);
+  });
+});
+
+describe("LocaleScope", () => {
+  it("leaves the document's language alone", () => {
+    function Probe() {
+      const t = useT();
+      return <p>{t("language.name.kn")}</p>;
+    }
+    render(
+      <LocaleProvider locale="en">
+        <Probe />
+        <LocaleScope locale="kn">
+          <Probe />
+        </LocaleScope>
+      </LocaleProvider>,
+    );
+    const [outside, inside] = screen.getAllByText(/./, { selector: "p" });
+    expect(inside?.textContent).not.toBe(outside?.textContent);
+    expect(inside?.closest("div[lang]")?.getAttribute("lang")).toBe("kn");
+    expect(document.documentElement.lang).toBe("en");
+  });
+});
+
+describe("the kitchen's words", () => {
+  it.each(UI_LOCALES)("does not call Undo what %s calls Cancel", (locale) => {
+    function Probe() {
+      const t = useT();
+      return <p>{String(t("kitchen.undo") === t("actions.cancel"))}</p>;
+    }
+    const { container } = render(
+      <LocaleProvider locale={locale}>
+        <Probe />
+      </LocaleProvider>,
+    );
+    expect(container.textContent).toBe("false");
   });
 });

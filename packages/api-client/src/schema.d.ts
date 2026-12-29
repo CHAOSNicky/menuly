@@ -3724,6 +3724,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/ordering-settings/kitchen-locale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the language of the kitchen screen
+         * @description Needs `tables.manage` (the team: `restaurants.tables.manage`). `from` is what the form was opened on. After onboarding the team needs the restaurant's recorded request (D-144).
+         */
+        put: operations["putKitchenLocale"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/restaurants/{rid}/ordering-settings/cancel-rule": {
         parameters: {
             query?: never;
@@ -3740,6 +3763,29 @@ export interface paths {
          * @description Needs `orders.cancel_rule.manage` (the Owner). The team sets it only during onboarding (D-126).
          */
         put: operations["admin_putCancelRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/ordering-settings/kitchen-locale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the language of the kitchen screen
+         * @description Needs `tables.manage` (the team: `restaurants.tables.manage`). `from` is what the form was opened on. After onboarding the team needs the restaurant's recorded request (D-144).
+         */
+        put: operations["admin_putKitchenLocale"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4116,6 +4162,77 @@ export interface paths {
          * @description Its dishes stay on the table.
          */
         post: operations["removeTablePhone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/kitchen/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What the kitchen screen shows
+         * @description Needs `orders.handle`. With since 0 everything to make; else the orders that changed, an order that left the screen as its id and closed only. Never a price, a phone, a PIN or a dish that still waits (D-170).
+         */
+        get: operations["getKitchen"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/kitchen/orders/{oid}/mark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                oid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take dishes one step in the kitchen
+         * @description Needs `orders.handle`. The steps: in_kitchen to being_made, being_made to ready, and each back. `dishes` is what the cook saw; a dish already at `to` is skipped, and one that differs refuses the whole call.
+         */
+        post: operations["markKitchenDishes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/kitchen/orders/{oid}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                oid: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take cancelled dishes off the kitchen screen
+         * @description Needs `orders.handle`. Also at a closed table and on a served order.
+         */
+        post: operations["seeCancelledDishes"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4701,6 +4818,43 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        KitchenView: {
+            /** Format: int64 */
+            change_no: number;
+            /** Format: date-time */
+            now: string;
+            /** @enum {string} */
+            locale: "en" | "kn" | "hi" | "ta";
+            orders: components["schemas"]["KitchenOrder"][];
+        };
+        KitchenOrder: {
+            /** Format: uuid */
+            id: string;
+            closed: boolean;
+            source?: string;
+            table_label?: string;
+            customer_name?: string;
+            /** Format: date-time */
+            kitchen_at?: string;
+            lines?: components["schemas"]["KitchenLine"][];
+        };
+        KitchenLine: {
+            /** Format: uuid */
+            id: string;
+            names: {
+                [key: string]: {
+                    name: string;
+                    label?: string;
+                };
+            };
+            quantity: number;
+            takeaway: boolean;
+            pack_changed: boolean;
+            /** @enum {string} */
+            state: "in_kitchen" | "being_made" | "ready" | "cancelled";
+            requests: components["schemas"]["OrderMenuChoice"][];
+            note?: string;
+        };
         LiveView: {
             /** Format: int64 */
             change_no: number;
@@ -4709,6 +4863,11 @@ export interface components {
             tables: components["schemas"]["LiveTable"][];
             orders: components["schemas"]["LiveOrder"][];
             calls: components["schemas"]["LiveCall"][];
+            /**
+             * Format: date-time
+             * @description When the kitchen screen last asked; present while staff should be told that it stopped answering.
+             */
+            kitchen_silent_since?: string;
         };
         LiveTable: {
             /** Format: uuid */
@@ -4965,6 +5124,8 @@ export interface components {
             order_route: "staff_first" | "kitchen";
             /** @enum {string} */
             cancel_rule: "staff" | "managers" | "until_cooking";
+            /** @enum {string} */
+            kitchen_locale: "en" | "kn" | "hi" | "ta";
             tax_display_set: boolean;
         };
         UploadRequest: {
@@ -13000,6 +13161,56 @@ export interface operations {
             422: components["responses"]["ValidationFailed"];
         };
     };
+    putKitchenLocale: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kitchen_locale: string;
+                    from: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The settings as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderingSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `version_conflict`: the language changed since it was read. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "version_conflict";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
     admin_putCancelRule: {
         parameters: {
             query?: never;
@@ -13053,6 +13264,65 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"] & {
                         /** @enum {unknown} */
                         code?: "version_conflict" | "onboarding_ended";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    admin_putKitchenLocale: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kitchen_locale: string;
+                    from: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The settings as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderingSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `version_conflict`: the language changed since it was read. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "version_conflict" | "change_request_required" | "change_request_invalid";
                     };
                 };
             };
@@ -13680,6 +13950,129 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    getKitchen: {
+        parameters: {
+            query?: {
+                /** @description The change_no of the last answer. */
+                since?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The kitchen view. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KitchenView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    markKitchenDishes: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                oid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    from: string;
+                    to: string;
+                    /** @description 1 to 200. */
+                    dishes: {
+                        /** Format: uuid */
+                        id: string;
+                        quantity: number;
+                        takeaway: boolean;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Done, or nothing was left to do. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The dishes are no longer as the cook saw them, or may not be marked. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "version_conflict" | "already_cancelled" | "order_served" | "table_closed" | "not_in_kitchen";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    seeCancelledDishes: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                oid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 1 to 200 dish IDs. */
+                    dishes: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Done, or nothing was left to do. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     getLiveOrders: {

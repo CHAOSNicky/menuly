@@ -208,6 +208,11 @@ form.ordering-actions {
   color: var(--ui-on-dark);
 }
 
+.menu-badge.ordering-ready {
+  border: 2px solid var(--ui-ink);
+  font-weight: 700;
+}
+
 .ordering-card-head h3 {
   flex: 1;
   font-family: var(--ui-font-head);
