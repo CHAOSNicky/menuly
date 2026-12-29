@@ -33,7 +33,7 @@ export function setup() {
   });
 }
 
-type Handler = Reply | ((seen: { body: unknown; search: string }) => Reply);
+export type Handler = Reply | ((seen: { body: unknown; search: string }) => Reply | Promise<Reply>);
 
 export function mount(caps: string[], extra: Record<string, Handler>, path: string) {
   const { client, seen } = scripted({

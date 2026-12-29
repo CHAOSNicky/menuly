@@ -23,6 +23,7 @@ export function ContactsSection({ rid, canEdit }: { rid: string; canEdit: boolea
 }
 
 function TeamContacts({ rid }: { rid: string }) {
+  const t = useT();
   const { client } = useAuth();
   // Where the restaurant's onboarding stands is said by its menu.
   const fetcher = useCallback(
@@ -36,6 +37,8 @@ function TeamContacts({ rid }: { rid: string }) {
   if (state.status === "error") {
     return <LoadError message="contacts.load_failed" onRetry={retry} />;
   }
+  // The form waits for it: a Save that unlocked in front of the reader would fade in.
+  if (onboarding === undefined) return <p role="status">{t("common.loading")}</p>;
   return (
     <>
       {request.bar}
@@ -44,7 +47,7 @@ function TeamContacts({ rid }: { rid: string }) {
         api="admin"
         canEdit
         saveWith={request.requestId ? namingRequest(client, request.requestId) : client}
-        locked={onboarding === undefined || request.locked}
+        locked={request.locked}
       />
     </>
   );

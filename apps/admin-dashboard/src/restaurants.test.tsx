@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { problem } from "@menuly/auth-ui/testing";
 import { en } from "@menuly/i18n/en";
@@ -12,6 +12,7 @@ import {
   member,
   mount,
   setup,
+  type Handler,
 } from "./testkit";
 
 setup();
@@ -667,7 +668,7 @@ describe("tables of a restaurant", () => {
 
 describe("contact details of a restaurant that is past onboarding", () => {
   const admin = `/api/admin/restaurants/${RID}`;
-  const after = (current: unknown[], extra: Record<string, { status?: number; body?: unknown }>) =>
+  const after = (current: unknown[], extra: Record<string, Handler>) =>
     mount(
       TEAM_CAPS,
       {
@@ -679,6 +680,22 @@ describe("contact details of a restaurant that is past onboarding", () => {
       `/restaurants/${RID}`,
     );
   const request = { id: "request-1", asked_by: "Test Owner", expires_at: "2099-01-01T00:00:00Z" };
+
+  // A form shown before this is known would unlock in front of the reader.
+  it("shows the form once it is known where onboarding stands", async () => {
+    let answer: ((reply: { body: unknown }) => void) | undefined;
+    after([], {
+      [`GET ${admin}/menu`]: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    });
+    await screen.findByRole("heading", { name: en["contacts.title"] });
+    const save = () => screen.findByRole("button", { name: en["contacts.save"] }, { timeout: 300 });
+    await expect(save()).rejects.toThrow();
+    act(() => answer?.({ body: { onboarding: "open" } }));
+    expect(await save()).toHaveProperty("disabled", false);
+  });
 
   it("saves on the restaurant's recorded request, which it names", async () => {
     const seen = after([request], { [`PUT ${admin}/profile`]: { body: { version: 1 } } });
