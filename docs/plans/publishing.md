@@ -327,7 +327,7 @@ In these trial reminders {date} is the day of the pause, as in the normal text, 
 
 **Model:** Sonnet 5.6, `medium`. **Files:** `e2e/journeys/publishing.spec.ts`, `e2e/lib`, the journeys the task changes, docs 00, 02 to 06, 08, 09, `infra/README.md` (text only, where it differs), `docs/STATUS.md`.
 
-- [ ] `publishing.spec.ts`: approve the prepared menu as the Owner and open it as a diner; change a dish as the Owner and a price as Staff, both visible within a minute; hide a dish as Menuly; go back to version 1 and see the diner's and the restaurant's menu; pause and resume, with both emails read; move a test restaurant's trial end, read the reminder, see the pause and the read-only dashboard, record a date and see it live. Axe on the public page.
+- [x] `publishing.spec.ts`: approve the prepared menu as the Owner and open it as a diner; change a dish as the Owner and a price as Staff, both visible within a minute; hide a dish as Menuly; go back to version 1 and see the diner's and the restaurant's menu; pause and resume, with both emails read; move a test restaurant's trial end, read the reminder, see the pause and the read-only dashboard, record a date and see it live. Axe on the public page.
 - [ ] Run again: `onboarding-approval`, `one-save`, `quick-update`, `branding`, `photos`, `translations`, `menu-import`, `table-pin`, `live-orders`, `kitchen`, `languages-layout`, `slug-change`, `menu-designs`.
 - [ ] The documents describe what is built. Build-phase end: `make check`, `make migrate`, `make rlscheck`. Commit, push.
 

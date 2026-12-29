@@ -123,6 +123,8 @@ e2e:
 	pnpm install --frozen-lockfile
 	pnpm --filter @menuly/public-menu --filter @menuly/restaurant-dashboard --filter @menuly/admin-dashboard build
 	cd $(API) && go build -o bin/menuly ./cmd/menuly
+	# Moves the clock of the trial for one journey; in no release.
+	cd $(API) && go build -o bin/e2etick ./cmd/e2etick
 	pnpm --filter @menuly/e2e run e2e
 
 infra-check:
