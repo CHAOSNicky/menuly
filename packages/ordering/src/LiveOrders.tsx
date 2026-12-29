@@ -6,7 +6,7 @@ import { OrderCard } from "./OrderCard";
 import { ordersApi } from "./ordersApi";
 import type { LiveOrder } from "./ordersApi";
 import { OpenTable } from "./Phones";
-import { createBeeper } from "./sounds";
+import { createBeeper, hasNews, needsRepeat } from "./sounds";
 import type { Beeper } from "./sounds";
 import { useAct } from "./useAct";
 import { useLive } from "./useLive";
@@ -28,6 +28,8 @@ const waitsForStaff = (o: LiveOrder) => o.lines.some((l) => l.state === "waiting
 // Not yet let in: shown with its phone, not as an order for the staff.
 const waitsForTable = (o: LiveOrder) =>
   o.lines.every((l) => l.state === "waiting_for_table" || l.state === "cancelled");
+
+const soundRules = { hasNews, needsRepeat };
 
 // One for the whole dashboard, so that the sound stays on across its pages.
 const dashboardBeeper = createBeeper();
@@ -53,14 +55,15 @@ export function LiveOrders({
   const { client, refresh: readSession } = useAuth();
   const api = useMemo(() => ordersApi(client, rid), [client, rid]);
   const { view, connection, refresh } = useLive(rid, pollMs, askMs, fullMs);
-  const sound = useSounds(rid, view, beeper);
+  const sound = useSounds(rid, view, beeper, soundRules);
   const { busy, error, act } = useAct(refresh);
 
   // Minutes are counted on the server's clock, so a wrong device clock changes nothing.
-  const minutes = (since: string) => {
+  const minutesSince = (since: string) => {
     const passed = Date.parse(view?.now ?? since) - Date.parse(since);
-    return t("ordering.minutes", { n: String(Math.max(0, Math.floor(passed / 60_000))) });
+    return String(Math.max(0, Math.floor(passed / 60_000)));
   };
+  const minutes = (since: string) => t("ordering.minutes", { n: minutesSince(since) });
 
   const orders = view?.orders.filter((o) => !o.closed && live(o)) ?? [];
   const waiting = view?.tables.filter((x) => x.phones.some((p) => p.state !== "connected")) ?? [];
@@ -93,6 +96,11 @@ export function LiveOrders({
           {t("ordering.sound_hint")}
         </p>
       )}
+      {view?.kitchen_silent_since ? (
+        <p role="alert" className="ordering-banner">
+          {t("ordering.kitchen_silent", { n: minutesSince(view.kitchen_silent_since) })}
+        </p>
+      ) : null}
       {connection === "lost" ? (
         <p role="alert" className="ordering-banner">
           {t("ordering.lost")}

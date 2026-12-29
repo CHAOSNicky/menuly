@@ -3,6 +3,8 @@ export const ordering = {
   "ordering.sound_on": "Turn sound on",
   "ordering.sound_hint": "Tap once to hear new orders.",
   "ordering.lost": "Connection lost. Trying again.",
+  "ordering.kitchen_silent":
+    "The kitchen screen has not answered for {n} min. Tell the kitchen about new orders.",
   "ordering.signed_out": "Your login has ended. Log in again to see new orders.",
   "ordering.login_again": "Log in again",
   "ordering.no_access": "You cannot see the live orders now. Ask the owner or a manager.",
@@ -46,6 +48,7 @@ export const ordering = {
   "ordering.serve": "Mark served",
   "ordering.unserve": "Not served yet",
   "ordering.not_paid": "Not paid",
+  "ordering.order_ready": "Ready to serve",
   "ordering.to_pack": "Takeaway",
   "ordering.to_pack_of": "Takeaway: {dish}",
   "ordering.note": "Note: {text}",

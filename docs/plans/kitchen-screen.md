@@ -3,9 +3,9 @@
 ## Now
 
 - **Phase:** Build. The founder approved the plan on 2026-12-29.
-- **Next action:** wait until Branding and menu designs is merged into `main`, take it in, then Task 4 (the live orders page) on Sonnet 5.6, effort `medium`. Tasks 1 to 3 (the server side) are done.
+- **Next action:** Task 5 (the kitchen screen) on Sonnet 5.6, effort `medium`. Tasks 1 to 4 are done; `main` with Branding and menu designs is merged in.
 - **Migration:** 00058 (doc 06 §1.1). `main` has 00045; Branding and menu designs brings 00046 to 00048.
-- **Checks:** Tasks 1 to 3: all Go tests (without file storage), Go lint, sqlc, RLS check, typecheck and OpenAPI lint passed. `make check` and the journeys not run.
+- **Checks:** `make check` passed after taking in `main`; `pnpm check` passed for Task 4. Journeys not run.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
@@ -247,11 +247,11 @@ export function useSounds<V>(key: string, view: V | null, beeper: Beeper, rules:
 export function fullyReady(order: LiveOrder): boolean; // a dish is ready and every dish is ready or cancelled
 ```
 
-- [ ] Take in `main` with Branding and menu designs first (Global Constraints), then run `make check` once.
-- [ ] Tests, failing: in `sounds.test.ts` `one sound when an order becomes fully ready` (the last dish ready: yes; one of two: no; an order already served: no; first load: no; ready, undone, ready again: yes); in `liveOrders.test.tsx` `says that the kitchen screen is silent` (text with the minutes since then, gone when the field is absent) `marks a fully ready order`, and `a render does not ask again` (`useFeed`: one request in 3 seconds over several renders).
-- [ ] Take out `useFeed` and the rules; the existing tests of the page pass unchanged.
-- [ ] Texts in four languages: `ordering.kitchen_silent` "The kitchen screen has not answered for {n} min. Tell the kitchen about new orders.", `ordering.order_ready` "Ready to serve".
-- [ ] `scripts/quiet.sh pnpm check`: pass. Commit, push.
+- [x] Take in `main` with Branding and menu designs first (Global Constraints), then run `make check` once.
+- [x] Tests, failing: in `sounds.test.ts` `one sound when an order becomes fully ready` (the last dish ready: yes; one of two: no; an order already served: no; first load: no; ready, undone, ready again: yes); in `liveOrders.test.tsx` `says that the kitchen screen is silent` (text with the minutes since then, gone when the field is absent) `marks a fully ready order`, and `a render does not ask again` (`useFeed`: one request in 3 seconds over several renders).
+- [x] Take out `useFeed` and the rules; the existing tests of the page pass unchanged.
+- [x] Texts in four languages: `ordering.kitchen_silent` "The kitchen screen has not answered for {n} min. Tell the kitchen about new orders.", `ordering.order_ready` "Ready to serve".
+- [x] `scripts/quiet.sh pnpm check`: pass. Commit, push.
 
 ### Task 5: The kitchen screen
 

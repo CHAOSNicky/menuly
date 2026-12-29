@@ -3,6 +3,7 @@ import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { CancelDish } from "./CancelDish";
 import type { LiveLine, LiveOrder, OrdersApi } from "./ordersApi";
+import { fullyReady } from "./sounds";
 import type { Act } from "./useAct";
 
 const COOKING = new Set(["being_made", "ready", "cancelled"]);
@@ -142,6 +143,9 @@ export function OrderCard({
         <h3>{title}</h3>
         <span className="ordering-age">{minutes}</span>
         <span className="menu-badge">{t("ordering.not_paid")}</span>
+        {fullyReady(order) && !order.served_at ? (
+          <span className="menu-badge ordering-ready">{t("ordering.order_ready")}</span>
+        ) : null}
       </div>
       <Dishes order={order} api={api} busy={busy} act={act} />
       <div className="ordering-actions">

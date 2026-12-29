@@ -3,6 +3,8 @@ export const ordering = {
   "ordering.sound_on": "ஒலியை இயக்கவும்",
   "ordering.sound_hint": "புதிய ஆர்டர்களைக் கேட்க ஒருமுறை தட்டவும்.",
   "ordering.lost": "இணைப்பு துண்டிக்கப்பட்டது. மீண்டும் முயற்சிக்கிறது.",
+  "ordering.kitchen_silent":
+    "சமையலறைத் திரை பதிலளிக்கவில்லை (நிமிடம்: {n}). புதிய ஆர்டர்களைச் சமையலறைக்குச் சொல்லுங்கள்.",
   "ordering.signed_out": "உங்கள் உள்நுழைவு முடிந்தது. புதிய ஆர்டர்களைப் பார்க்க மீண்டும் உள்நுழையவும்.",
   "ordering.login_again": "மீண்டும் உள்நுழையவும்",
   "ordering.no_access": "இப்போது நேரடி ஆர்டர்களைப் பார்க்க முடியாது. உரிமையாளர் அல்லது மேலாளரிடம் கேளுங்கள்.",
@@ -46,6 +48,7 @@ export const ordering = {
   "ordering.serve": "பரிமாறப்பட்டதாகக் குறி",
   "ordering.unserve": "இன்னும் பரிமாறப்படவில்லை",
   "ordering.not_paid": "பணம் செலுத்தப்படவில்லை",
+  "ordering.order_ready": "பரிமாறத் தயார்",
   "ordering.to_pack": "பார்சல்",
   "ordering.to_pack_of": "பார்சல்: {dish}",
   "ordering.note": "குறிப்பு: {text}",
