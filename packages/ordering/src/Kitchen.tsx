@@ -64,7 +64,7 @@ export function Kitchen({
 }: Times & { rid: string; back: ReactNode; beeper?: Beeper }) {
   const { client } = useAuth();
   const { locale } = useLocale();
-  const api = useMemo(() => kitchenApi(client, rid), [client, rid]);
+  const api = useMemo(() => kitchenApi(client, rid, askMs), [client, rid, askMs]);
   const ask = useCallback(
     (since: number, signal: AbortSignal) =>
       client.GET("/api/restaurants/{rid}/kitchen/live", {
@@ -132,29 +132,32 @@ function Screen({
         )}
       </div>
       {sound.on ? null : <p>{t("ordering.sound_hint")}</p>}
-      {connection === "lost" ? (
-        <p role="alert" className="kitchen-banner">
-          {t("ordering.lost")}
-        </p>
-      ) : null}
-      {connection === "signed_out" ? (
-        <div role="alert" className="kitchen-banner">
-          <p>{t("ordering.signed_out")}</p>
-          <button type="button" onClick={() => void readSession().then(refresh)}>
-            {t("ordering.login_again")}
-          </button>
-        </div>
-      ) : null}
-      {connection === "no_access" ? (
-        <p role="alert" className="kitchen-banner">
-          {t("ordering.no_access")}
-        </p>
-      ) : null}
-      {error ? (
-        <p role="alert" className="kitchen-banner">
-          {t(error)}
-        </p>
-      ) : null}
+      {/* Over the page, in sight wherever it is scrolled, and no card moves for it. */}
+      <div className="kitchen-messages">
+        {connection === "lost" ? (
+          <p role="alert" className="kitchen-banner">
+            {t("ordering.lost")}
+          </p>
+        ) : null}
+        {connection === "signed_out" ? (
+          <div role="alert" className="kitchen-banner">
+            <p>{t("ordering.signed_out")}</p>
+            <button type="button" onClick={() => void readSession().then(refresh)}>
+              {t("ordering.login_again")}
+            </button>
+          </div>
+        ) : null}
+        {connection === "no_access" ? (
+          <p role="alert" className="kitchen-banner">
+            {t("ordering.no_access")}
+          </p>
+        ) : null}
+        {error ? (
+          <p role="alert" className="kitchen-banner">
+            {t(error)}
+          </p>
+        ) : null}
+      </div>
       {view === null && connection === "ok" ? <p role="status">{t("common.loading")}</p> : null}
       {view && orders.length === 0 ? <p>{t("kitchen.empty")}</p> : null}
       {toMake.length > 0 ? <ul className="kitchen-cards">{toMake.map(card)}</ul> : null}

@@ -207,7 +207,7 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 - **Public menu and QR:** the share button, the privacy notice link and the final wording of the tax note (the link goes into `slots.footer` of `MenuView`), social links (no design shows them) and the phone's Back button on a dish page. The menu's interface words are in `menu-render`; whether they too need a Platform Owner's approval (D-114) or only the native speakers' check is for the founder to settle. Weights measured, gzipped, of the 300 KB budget (D-92): code with one design about 12 KB, styles 6 KB, English fonts 83 KB; Kannada fonts 109 to 135 KB, Hindi 132 to 178 KB, Tamil 96 to 110 KB, in all.
 - **Ordering on the diner's phone:** table number, Call waiter, Add, quantity and the order bar, through `slots`; table requests on the dashboard.
 - **Takeaway from home:** "Open, till 11 PM", which needs the opening hours. **Diner ratings:** the stars, for which `MenuView` has `rating`. **Paid add-ons:** the extras on a dish page.
-- **Dashboards:** the brand pack's pictures also show revenue, orders and top dishes (need Bills and payments), QR scans (need Public menu and QR) and New, Preparing and Ready columns (Kitchen screen). Each task uses the look of the pictures; none shows a figure Menuly does not have.
+- **Dashboards:** the brand pack's pictures also show revenue, orders and top dishes (need Bills and payments) and QR scans (need Public menu and QR). Each task uses the look of the pictures; none shows a figure Menuly does not have.
 
 **Left by Tables and ordering** for later tasks:
 
@@ -217,7 +217,7 @@ Before Phone login, Session 1 owns `auth` (Four languages widens the saved langu
 
 **Left by Kitchen screen** for later tasks:
 
-- **Bills and payments:** a paid order with dishes not ready stays on the kitchen screen.
+- **Bills and payments:** must keep a paid order with dishes not ready on the kitchen screen.
 - **Kitchen printing:** adds `ordering_settings.kitchen_output`; a fetched ticket counts as being made only where there is no screen.
 - **Ordering on the diner's phone:** a phone's takeaway mark after ordering goes through the same function as the staff's, so the kitchen sees "changed" (D-188 (b)).
 - **Moving and joining tables:** marks the moved orders as changed, so the screen shows the new table.

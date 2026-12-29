@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import { dishName } from "./names";
@@ -78,6 +79,18 @@ function Dish({ order, line, api, busy, act }: { order: string; line: KitchenLin
   );
 }
 
+// False for a moment after the card's dishes change state, so that the second of two quick
+// taps does not press the button that took the first one's place.
+function useSettled(shown: string) {
+  const [settled, setSettled] = useState(shown);
+  useEffect(() => {
+    if (settled === shown) return;
+    const later = setTimeout(() => setSettled(shown), 700);
+    return () => clearTimeout(later);
+  }, [settled, shown]);
+  return settled === shown;
+}
+
 // One order on the kitchen screen.
 export function KitchenCard({
   order,
@@ -88,6 +101,8 @@ export function KitchenCard({
 }: { order: KitchenOrder; minutes: string } & Tools) {
   const t = useT();
   const lines = order.lines ?? [];
+  const settled = useSettled(lines.map((l) => `${l.id}:${l.state}`).join());
+  const held = busy || !settled;
   const title =
     order.table_label ||
     [t(`ordering.source.${order.source}` as MessageKey), order.customer_name]
@@ -106,7 +121,7 @@ export function KitchenCard({
       type="button"
       className="kitchen-main"
       aria-label={t(label, { order: title })}
-      disabled={busy}
+      disabled={held}
       onClick={() => void act(() => api.mark(order.id, from, to, dishes))}
     >
       {t(text)}
@@ -120,7 +135,7 @@ export function KitchenCard({
       </div>
       <ul className="kitchen-dishes">
         {lines.map((line) => (
-          <Dish key={line.id} order={order.id} line={line} api={api} busy={busy} act={act} />
+          <Dish key={line.id} order={order.id} line={line} api={api} busy={held} act={act} />
         ))}
       </ul>
       {fresh.length > 0

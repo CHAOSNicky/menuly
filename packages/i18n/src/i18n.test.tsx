@@ -116,3 +116,18 @@ describe("LocaleScope", () => {
     expect(document.documentElement.lang).toBe("en");
   });
 });
+
+describe("the kitchen's words", () => {
+  it.each(UI_LOCALES)("does not call Undo what %s calls Cancel", (locale) => {
+    function Probe() {
+      const t = useT();
+      return <p>{String(t("kitchen.undo") === t("actions.cancel"))}</p>;
+    }
+    const { container } = render(
+      <LocaleProvider locale={locale}>
+        <Probe />
+      </LocaleProvider>,
+    );
+    expect(container.textContent).toBe("false");
+  });
+});

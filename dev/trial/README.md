@@ -38,7 +38,7 @@ Browsers warn that the certificate is not trusted, because the laptop made it it
 6. **Phone 1:** call the waiter. On the laptop press **On my way**.
 7. **Laptop:** close the table, then scan again with a phone. It must see nothing of the last visit.
 8. **Laptop:** on **Tables and QR codes**, choose the **Kitchen language** and save. Open **Kitchen** in a second window and press the sound button.
-9. **Phone 1:** order again. The dish appears on the kitchen screen. Press **Start**, then **Ready** (in the chosen language); **Live orders** then says **Ready to serve**.
+9. **Phone 1:** order again. **Laptop:** press **Enter PIN** and type the number. The dish appears on the kitchen screen. Press **Start**, then **Ready** (in the chosen language); **Live orders** then says **Ready to serve**.
 
 To try as Staff, log out and log in with the Staff login.
 

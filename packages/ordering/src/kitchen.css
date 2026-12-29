@@ -2,6 +2,8 @@
 .kitchen {
   font-size: 1.125rem;
   overflow-wrap: anywhere;
+  /* Room to scroll the last card clear of the messages. */
+  padding-bottom: 8rem;
 }
 
 .kitchen-top,
@@ -128,7 +130,16 @@
   opacity: 0.5;
 }
 
+.kitchen-messages {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 1;
+  padding: 0 0.75rem;
+}
+
 .kitchen-banner {
+  background: var(--ui-surface);
   border: 2px solid var(--ui-ink);
   border-radius: var(--ui-radius-field);
   padding: 0.5rem 1rem;

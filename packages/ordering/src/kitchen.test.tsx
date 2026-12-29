@@ -21,7 +21,7 @@ const SEEN = `POST ${base}/kitchen/orders/o1/seen`;
 type Handler = Parameters<typeof scripted>[0][string];
 const newBeeper = () => ({ unlock: vi.fn(), play: vi.fn() });
 
-function mount(routes: Record<string, Handler>) {
+function mount(routes: Record<string, Handler>, askMs = 10_000) {
   const beeper = newBeeper();
   const { client, seen } = scripted({
     "GET /api/auth/session": sessionOf({ kind: "restaurant" }),
@@ -29,7 +29,13 @@ function mount(routes: Record<string, Handler>) {
   });
   renderAt(
     <AuthGate app="restaurant" client={client}>
-      <Kitchen rid={rid} pollMs={20} beeper={beeper} back={<a href="/back">Back</a>} />
+      <Kitchen
+        rid={rid}
+        pollMs={20}
+        askMs={askMs}
+        beeper={beeper}
+        back={<a href="/back">Back</a>}
+      />
     </AuthGate>,
     "/",
   );
@@ -146,6 +152,42 @@ describe("the kitchen screen", () => {
         { from: "ready", to: "being_made" },
       ]),
     );
+  });
+
+  // The second of two quick taps lands on the button that took the first one's place.
+  it("ignores a tap on a button that just changed", async () => {
+    let state: "in_kitchen" | "being_made" = "in_kitchen";
+    let change = 1;
+    const { seen } = mount({
+      [LIVE]: () => ({
+        body: kitchenView({
+          change_no: change,
+          orders: [ticket({ id: "o1", lines: [dish({ state })] })],
+        }),
+      }),
+      [MARK]: { status: 204 },
+    });
+    await screen.findByRole("button", { name: "Start all: Table 4" });
+    state = "being_made";
+    change++;
+    await screen.findByRole("button", { name: "All ready: Table 4" });
+    for (const name of ["All ready: Table 4", "Undo: Masala Dosa"]) {
+      expect((button(name) as HTMLButtonElement).disabled).toBe(true);
+      click(name);
+    }
+    await waitFor(() =>
+      expect((button("All ready: Table 4") as HTMLButtonElement).disabled).toBe(false),
+    );
+    click("All ready: Table 4");
+    await waitFor(() => expect(bodyOf(seen, "/kitchen/orders/o1/mark")).toHaveLength(1));
+  });
+
+  it("frees the buttons when a tap gets no answer", async () => {
+    mount({ [LIVE]: one(dish()), [MARK]: () => new Promise<Reply>(() => {}) }, 100);
+    await screen.findByRole("heading", { name: "Table 4" });
+    click("Start: Masala Dosa");
+    await screen.findByRole("alert");
+    expect((button("Start: Masala Dosa") as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("keeps a cancelled dish until Seen", async () => {

@@ -115,6 +115,16 @@ test("kitchen: an order is made on the kitchen screen", async ({ page, browser }
     if (size && size.width > 360) await page.setViewportSize({ width: 800, height: 1000 });
     await expect(page.getByRole("heading", { name: "Table 2" })).toHaveCount(2);
 
+    // Far down a long page, a lost connection is still told in sight.
+    const tablet = page.viewportSize() ?? { width: 800, height: 1000 };
+    await page.setViewportSize({ width: tablet.width, height: 300 });
+    await page.keyboard.press("End");
+    await page.context().setOffline(true);
+    await expect(page.getByText(kn["ordering.lost"])).toBeInViewport();
+    await expectAccessible(page);
+    await page.context().setOffline(false);
+    await page.setViewportSize(tablet);
+
     let next = 0;
     await inEveryLanguage(page, USERS.staff, "kitchen", `${home}/kitchen`, async () => {
       const locale = LOCALES[next++] ?? "en";

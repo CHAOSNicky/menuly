@@ -2,20 +2,9 @@
 
 ## Now
 
-- **Phase:** Review and close. The founder asked for all of it to be finished (2026-12-29).
-- **Next action:** review the whole branch. All seven build tasks are done.
-- **Migration:** 00058 (doc 06 §1.1). `main` has 00045; Branding and menu designs brings 00046 to 00048.
-- **Checks:** `make check`, `make migrate`, `make rlscheck` and the journeys `kitchen`, `live-orders`, `table-pin`, `tables`, `languages-layout` (Chromium, 1280 and 360 px) passed.
-
-> **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
-
-**Goal:** the kitchen sees each order on a screen in its own language, with the dishes to pack clearly marked, and marks each dish as being made and ready.
-
-**Architecture:** the kitchen screen is a page of the restaurant dashboard with its own answer from the server, `GET /kitchen/live`, built on the change counter that Tables and ordering made (`order_feed`). Marking runs through `ordering.atOrder`, so it takes the same locks as confirming and cancelling. The code stays in `internal/ordering` and `packages/ordering`.
-
-**Tech stack:** as today; no new dependency.
-
-**Spec:** doc 06 §1 (row Kitchen screen) and §1.1; doc 02 E16, FR-15.8, FR-15.13; doc 04 §5.12, §6, §7 invariants 27, 33; doc 05 §3.13; D-122, D-126, D-128, D-147, D-170, D-176, D-187, D-188 (b), D-196.
+- **Phase:** Review and close: done. The founder asked for all of it to be finished (2026-12-29).
+- **Next action:** a pull request when the founder asks, then CI green; the founder tries the screen on a tablet and a phone (Exit check).
+- **Checks:** `make check` passed after the review fixes; `make migrate` and `make rlscheck` passed; the journeys passed in Chromium (`kitchen` and `live-orders` again after the fixes). Firefox, WebKit and CI: not run.
 
 ## Global Constraints
 
@@ -278,7 +267,7 @@ export function fullyReady(order: LiveOrder): boolean; // a dish is ready and ev
 **Model:** Sonnet 5.6, `medium`.
 
 - [x] Journey `kitchen` (Chromium, desktop and 800 px): the Owner picks Kannada; Staff open the kitchen screen; an order by hand with one of three portions to pack arrives; Start on one dish; Staff cannot cancel it on the live page, the Manager can; the cancelled dish stays until Seen; undo; All ready; the live page says "Ready to serve"; Served takes it off the screen. axe on each state. `inEveryLanguage` for the kitchen page, set through the kitchen's language. Rerun the journeys named above.
-- [x] Documents: 02 E16 (screen part built) and FR-15.12 (Served takes the order off the kitchen screen), 03 (`mark-being-made` removed), 04 §5.12 (undo, what the screen shows) and §6 (the setting), 05 §3.13 (columns, `kitchen_screens`), 06 (stand-in row and "Left by Tables and ordering" for this task removed), 09, 12; `dev/trial/README.md` with the kitchen steps; `docs/STATUS.md`.
+- [x] Documents: 02 E16 (screen part built) and FR-15.12 (Served takes the order off the kitchen screen), 03 (`mark-being-made` removed), 04 §5.12 (undo, what the screen shows) and §6 (the setting), 05 §3.13 (columns, `kitchen_screens`), 06 (stand-in row and "Left by Tables and ordering" for this task removed), 09 (12 already covers it); `dev/trial/README.md` with the kitchen steps; `docs/STATUS.md`.
 - [x] Left for later tasks, written in doc 06. **Bills and payments:** a paid order with dishes not ready stays on the kitchen screen. **Kitchen printing:** adds `kitchen_output`; a fetched ticket counts as being made only where there is no screen. **Ordering on the diner's phone:** a phone's takeaway mark after ordering goes through the same function, so the kitchen sees "changed" (D-188 (b)). **Moving and joining tables:** stamps the orders, so the screen shows the new table.
 
 ### Build-phase end checks
@@ -299,3 +288,10 @@ export function fullyReady(order: LiveOrder): boolean; // a dish is ready and ev
 
 - `GET /kitchen/live` with 80 orders of 3 dishes, since 0, on the local database: median 6.3 ms, slowest 9.2 ms of 51 (limit 20 ms).
 - Journeys `kitchen`, `live-orders`, `table-pin`, `tables`, `languages-layout`: 14 runs passed in Chromium at 1280 and 360 px (the kitchen journey also at 800 px), axe on each kitchen state, the kitchen page in four languages. Firefox and WebKit: not run here. The seed has no Manager, so the journey cancels as the Owner.
+
+### Review (2026-12-29)
+
+- Security review: no findings.
+- Code review, fixed: a second tap could press the button that took the first one's place (a card now holds its buttons for 0.7 s after its dishes change state); a tap with no answer kept every button locked (given up after 10 s); messages scrolled out of sight and moved the cards (now fixed at the bottom); Kannada "Undo" read as "Cancel".
+- Document review, fixed: the trial steps, the permission tables of doc 04 §6, and statements in docs 02, 04, 05 and 06.
+- Left as it is: the live orders page's own taps have no time limit either (as before this task). A step can be taken back only while its order is on the screen; D-196 says "at any time" of a wrong tap and also that finished orders leave after 30 minutes. The documents say what the screen does; widening it is the founder's decision.
