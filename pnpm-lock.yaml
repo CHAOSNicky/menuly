@@ -362,6 +362,9 @@ importers:
       '@fontsource/outfit':
         specifier: ^6.0.0
         version: 6.0.0
+      '@menuly/api-client':
+        specifier: workspace:*
+        version: link:../api-client
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -369,9 +372,6 @@ importers:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
     devDependencies:
-      '@menuly/api-client':
-        specifier: workspace:*
-        version: link:../api-client
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

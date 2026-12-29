@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -30,7 +29,9 @@ const cacheControl = "public, max-age=30"
 
 const statePaused = "paused"
 
-var errNotFound = apperr.New(apperr.NotFound, "not_found", "There is no menu at this address.")
+// The same problem as the PublicMenu rule's, so that no refusal says more than
+// another.
+var errNotFound = apperr.New(apperr.NotFound, "not_found", "")
 
 // Handler answers GET /api/public/menus/{slug} behind the PublicMenu rule,
 // which has checked that the slug is the host's.
@@ -80,12 +81,8 @@ func (h *Handler) read(ctx context.Context, slug, locale string) ([]byte, string
 	if err := json.Unmarshal(row.Document, &doc); err != nil {
 		return nil, "", fmt.Errorf("decode the public menu: %w", err)
 	}
-	doc = doc.In(locale)
-	// The language the answer is in: In falls back to English alone.
-	language := "en"
-	if slices.Contains(doc.Languages, locale) {
-		language = locale
-	}
+	language := doc.Language(locale)
+	doc = doc.In(language)
 	state, answer := doc.State, any(doc)
 	if row.Status == statePaused {
 		state, answer = statePaused, paused{State: statePaused, Name: doc.Name}

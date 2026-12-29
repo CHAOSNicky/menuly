@@ -134,9 +134,15 @@ func expectStatus(t *testing.T, name string, rec *httptest.ResponseRecorder, sta
 func expectNotFound(t *testing.T, name string, rec *httptest.ResponseRecorder) {
 	t.Helper()
 	expectStatus(t, name, rec, http.StatusNotFound)
+	// The whole body, so that no refusal says more than another.
 	var problem map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &problem); err != nil || problem["code"] != "not_found" {
-		t.Errorf("%s: %s", name, rec.Body)
+	if err := json.Unmarshal(rec.Body.Bytes(), &problem); err != nil {
+		t.Fatalf("%s: %s", name, rec.Body)
+	}
+	delete(problem, "request_id")
+	want := map[string]any{"type": "about:blank", "title": "Not Found", "status": float64(404), "code": "not_found"}
+	if !reflect.DeepEqual(problem, want) {
+		t.Errorf("%s: %v, want %v", name, problem, want)
 	}
 	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
 		t.Errorf("%s: Cache-Control %q", name, got)
@@ -170,8 +176,12 @@ func TestPublicMenuOfARealRestaurant(t *testing.T) {
 			t.Errorf("%s: not the %s answer: %s", c.query, c.locale, rec.Body)
 		}
 	}
-	// Ordering stays for test restaurants only.
-	expectNotFound(t, "ordering", e.get("alpha", "/api/public/tables/aaaaaaaaaaaa", ""))
+	// Ordering stays for test restaurants only, also at a table that exists.
+	e.exec(`INSERT INTO dining_tables (id, restaurant_id, label, qr_code) VALUES ($1, $2, 'Table 4', 'abcdefghijkl')`,
+		uuid.New(), restA)
+	expectNotFound(t, "ordering", e.get("alpha", "/api/public/tables/abcdefghijkl", ""))
+	e.exec(`UPDATE restaurants SET kind = 'test' WHERE id = $1`, restA)
+	expectStatus(t, "ordering at a test restaurant", e.get("alpha", "/api/public/tables/abcdefghijkl", ""), http.StatusOK)
 }
 
 func TestPublicMenuOfItsOwnHostOnly(t *testing.T) {

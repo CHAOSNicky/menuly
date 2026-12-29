@@ -73,7 +73,7 @@ const drawn = {
 
 describe("fromDocument", () => {
   it("draws the public answer as a view", () => {
-    expect(fromDocument(doc, "en")).toEqual({
+    expect(fromDocument(doc)).toEqual({
       template: "blossom",
       name: doc.name,
       description: { en: "Home food." },

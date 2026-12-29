@@ -85,8 +85,8 @@ test-a.menuly.localhost:8443 {
 
 # Every other restaurant host, as in production (infra/instance/Caddyfile):
 # /api/public/* reaches the API; /media/* serves the public pictures from
-# MENULY_MEDIA_DIR (default .local/media below the folder Caddy starts in; give
-# the worker the same folder); for the pages, the API's host check says whether
+# MENULY_MEDIA_DIR (make dev-web: .local/media at the repository root; give the
+# worker the same folder); for the pages, the API's host check says whether
 # the slug is current (the public menu app is served), retired (a permanent
 # redirect to the current host, D-02) or unknown (404). The explicit sites above
 # win over this wildcard.

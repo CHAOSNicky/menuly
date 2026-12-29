@@ -485,3 +485,14 @@ func TestDocumentInOneLanguage(t *testing.T) {
 	_, tree = encoded(t, doc.In("hi"))
 	wordsIn(t, "$", tree, "en")
 }
+
+// A diner reads the language asked for when the menu shows it, else English.
+func TestDocumentLanguage(t *testing.T) {
+	t.Parallel()
+	d := publishing.Document{Languages: []string{"en", "kn"}}
+	for asked, want := range map[string]string{"kn": "kn", "en": "en", "hi": "en", "fr": "en", "": "en"} {
+		if got := d.Language(asked); got != want {
+			t.Errorf("%q: %q, want %q", asked, got, want)
+		}
+	}
+}

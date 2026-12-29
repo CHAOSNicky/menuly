@@ -110,7 +110,7 @@ texts-list:
 # port 8443, serving the built apps (pnpm build) and proxying /api/* to the API on
 # 127.0.0.1:8080, which needs MENULY_ORIGIN_PORT=8443. Needs caddy.
 dev-web:
-	MENULY_DEV_ROOT=$(CURDIR) caddy run --config dev/Caddyfile --adapter caddyfile
+	MENULY_MEDIA_DIR=$${MENULY_MEDIA_DIR:-$(CURDIR)/.local/media} MENULY_DEV_ROOT=$(CURDIR) caddy run --config dev/Caddyfile --adapter caddyfile
 
 # Browser journeys (doc 13 §2.7): Playwright with axe in Chromium, Firefox and
 # WebKit at a desktop and a 360 px viewport. Global setup creates a throwaway

@@ -120,14 +120,21 @@ type Price struct {
 	OfferPaise  *int64    `json:"offer_paise"`
 }
 
+// Language is the language d answers a diner who asks for locale in: that one
+// when the menu shows it, else English.
+func (d Document) Language(locale string) string {
+	if slices.Contains(d.Languages, locale) {
+		return locale
+	}
+	return "en"
+}
+
 // In is d as a diner who reads locale receives it: every text in English and in
 // that language, so that the answer stays small (QR-4). A language the menu does
 // not show gives English only. Languages stays complete, so that the others can
 // be offered. d, which holds every language, is not changed.
 func (d Document) In(locale string) Document {
-	if !slices.Contains(d.Languages, locale) {
-		locale = "en"
-	}
+	locale = d.Language(locale)
 	only := func(w Words) Words {
 		if w == nil {
 			return nil

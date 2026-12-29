@@ -1,6 +1,7 @@
 import type { components } from "@menuly/api-client";
 import { fromDocument, Menu } from "@menuly/menu-render";
-import { useEffect, useState } from "react";
+import { Component, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { NotFoundPage } from "./NotFoundPage";
 import { Notice, useTitle } from "./Notice";
 import { PausedPage } from "./PausedPage";
@@ -75,13 +76,31 @@ function Failed({ retry }: { retry: () => void }) {
   );
 }
 
+// The design's code comes after the answer. Where it does not (a weak signal, or
+// an old page after a release), the page says so. React.lazy keeps the failed
+// import, so trying again loads the whole page.
+class DesignBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override render() {
+    if (this.state.failed) return <Failed retry={() => window.location.reload()} />;
+    return this.props.children;
+  }
+}
+
 function Live({ menu }: { menu: components["schemas"]["PublicMenu"] }) {
   useTitle(menu.name.en);
   // One language, so that no picker shows before there is one that reads the others.
-  const view = { ...fromDocument(menu, "en"), languages: ["en" as const] };
+  const view = { ...fromDocument(menu), languages: ["en" as const] };
   return (
-    <main className="menu-page">
-      <Menu view={view} locale="en" onLocale={() => {}} loading={<Loading />} />
-    </main>
+    <DesignBoundary>
+      <main className="menu-page">
+        <Menu view={view} locale="en" onLocale={() => {}} loading={<Loading />} />
+      </main>
+    </DesignBoundary>
   );
 }
