@@ -416,6 +416,10 @@ func (w *RenderWorker) recordFailure(ctx context.Context, job *river.Job[RenderA
 	if err != nil {
 		w.Logger.ErrorContext(ctx, "publication.failed was not recorded", "restaurant_id", rid, "error_code", failed.code)
 	}
-	audit.LogEvent(ctx, w.Logger, "publication.failed", slog.String("restaurant_id", rid.String()),
-		slog.String("stage", failed.stage), slog.String("error_code", failed.code), slog.Int("attempt", job.Attempt))
+	attrs := []slog.Attr{slog.String("restaurant_id", rid.String()), slog.String("stage", failed.stage),
+		slog.String("error_code", failed.code), slog.Int("attempt", job.Attempt)}
+	if version != nil {
+		attrs = append(attrs, slog.Int("version_no", int(*version)))
+	}
+	audit.LogEvent(ctx, w.Logger, "publication.failed", attrs...)
 }

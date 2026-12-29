@@ -86,3 +86,12 @@ SELECT EXISTS (
     AND NOT EXISTS (SELECT 1 FROM owner_notices n
       WHERE n.restaurant_id = r.id AND n.kind = 'menuly_paused' AND n.emailed_at >= r.menuly_paused_at)
 );
+
+-- name: MenulyResumeUntold :one
+-- Whether the last email of Menuly's pause or its end that was sent said the
+-- menu was paused. Asked when the menu has gone live, so Menuly's pause is off.
+SELECT coalesce((
+  SELECT n.kind = 'menuly_paused' FROM owner_notices n
+  WHERE n.restaurant_id = @restaurant_id AND n.kind IN ('menuly_paused', 'menuly_resumed') AND n.emailed_at IS NOT NULL
+  ORDER BY n.emailed_at DESC, n.id DESC
+  LIMIT 1), false)::boolean;

@@ -165,7 +165,7 @@ func RecordPayment(ctx context.Context, tx pgx.Tx, rid uuid.UUID, paidUntil time
 	if err != nil {
 		return err
 	}
-	return tellOfMenulysPause(ctx, tx, rid, before, after, now)
+	return tellOfMenuly(ctx, tx, rid, before, after, now)
 }
 
 // MoveTrialEnd moves the end of a test restaurant's trial, so that its pause and
@@ -187,17 +187,32 @@ func MoveTrialEnd(ctx context.Context, tx pgx.Tx, rid uuid.UUID, endsAt, now tim
 	if err != nil {
 		return err
 	}
-	return tellOfMenulysPause(ctx, tx, rid, before, after, now)
+	return tellOfMenuly(ctx, tx, rid, before, after, now)
 }
 
-// tellOfMenulysPause tells the Owner of Menuly's pause when the automatic pause
-// ends and Menuly's stays: Pause told nothing while that one was on. An email of
-// it sent since this pause began counts, so it is not told twice.
-func tellOfMenulysPause(ctx context.Context, tx pgx.Tx, rid uuid.UUID, before, after Standing, now time.Time) error {
+// tellOfMenuly tells the Owner what a payment or a moved trial end makes true
+// of Menuly's pause. When the menu goes live and the last notice of Menuly's
+// that was sent said it was paused, they are told that it is back: Resume told
+// nothing while the other pause was on. When the automatic pause ends and
+// Menuly's stays, they are told of that one: Pause told nothing while that one
+// was on. An email of it sent since this pause began counts, so it is not told
+// twice.
+func tellOfMenuly(ctx context.Context, tx pgx.Tx, rid uuid.UUID, before, after Standing, now time.Time) error {
+	q := store.New(tx)
+	if before.Status != statusActive && after.Status == statusActive {
+		untold, err := q.MenulyResumeUntold(ctx, rid)
+		if err != nil {
+			return fmt.Errorf("check what was told of Menuly's pause: %w", err)
+		}
+		if !untold {
+			return nil
+		}
+		return tell(ctx, tx, rid, noticeMenulyResumed, now)
+	}
 	if before.PausedAt == nil || after.PausedAt != nil {
 		return nil
 	}
-	untold, err := store.New(tx).MenulyPauseUntold(ctx, rid)
+	untold, err := q.MenulyPauseUntold(ctx, rid)
 	if err != nil {
 		return fmt.Errorf("check what was told of Menuly's pause: %w", err)
 	}

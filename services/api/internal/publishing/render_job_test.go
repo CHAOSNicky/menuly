@@ -390,6 +390,8 @@ func TestFailedRenderKeepsTheLiveMenu(t *testing.T) {
 
 	r.pictured(restA, idli)
 	r.changed(restA, r.change(livemenu.KindSave))
+	var logged bytes.Buffer
+	r.worker.Logger = slog.New(slog.NewJSONHandler(&logged, nil))
 	broken := errors.New("the bucket is down: secret detail")
 	r.bucket.put = func(string) error { return broken }
 	if err := r.run(restA, 1); !errors.Is(err, broken) {
@@ -400,6 +402,10 @@ func TestFailedRenderKeepsTheLiveMenu(t *testing.T) {
 	}
 	if got := r.count(`SELECT count(*) FROM public_menus WHERE failed_at IS NOT NULL`); got != 0 {
 		t.Error("failed_at is set after the first attempt")
+	}
+	line := regexp.MustCompile(`(?m)^.*"event":"publication.failed".*$`).FindString(logged.String())
+	if !strings.Contains(line, `"version_no":2`) {
+		t.Errorf("the log line does not name the version: %s", line)
 	}
 	failed := r.events("publication.failed")
 	if len(failed) != 1 || !strings.Contains(failed[0], `"copy_images"`) || !strings.Contains(failed[0], `"attempt": 1`) ||

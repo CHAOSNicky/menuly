@@ -385,3 +385,15 @@ func TestEverySwitchCapabilityIsHeldByItsRole(t *testing.T) {
 		}
 	}
 }
+
+// Going back to an earlier version brings back the diet and allergen details
+// that the version has, and content.RestoreDishes approves them as the team
+// member without asking again: so whoever may roll back may also record them.
+func TestWhoRollsBackMayRecordDietDetails(t *testing.T) {
+	for _, role := range authz.SystemRoles {
+		if slices.Contains(role.Capabilities, authz.PublishingRollback) &&
+			!slices.Contains(role.Capabilities, authz.RestaurantsDietaryAttributesSet) {
+			t.Errorf("%s holds %s and not %s", role.Key, authz.PublishingRollback, authz.RestaurantsDietaryAttributesSet)
+		}
+	}
+}

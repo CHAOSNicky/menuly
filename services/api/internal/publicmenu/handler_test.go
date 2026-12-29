@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -20,6 +21,7 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/health"
 	"github.com/chaosnicky/menuly/services/api/internal/httpserver"
 	"github.com/chaosnicky/menuly/services/api/internal/httpx/openapitest"
+	"github.com/chaosnicky/menuly/services/api/internal/identity"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/config"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/dbtest"
 	"github.com/chaosnicky/menuly/services/api/internal/publishing"
@@ -43,6 +45,12 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvWith(t, nil)
+}
+
+// newEnvWith is newEnv with the limit of the menu's reads; nil: the API's own.
+func newEnvWith(t *testing.T, reads *identity.Bucket) *env {
+	t.Helper()
 	d := dbtest.New(t)
 	raw, err := os.ReadFile("../publishing/testdata/document.golden.json")
 	if err != nil {
@@ -55,6 +63,7 @@ func newEnv(t *testing.T) *env {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	routes, err := httpserver.APIRoutes(httpserver.Deps{
 		Config: config.Config{Env: config.EnvTest, Domain: domain}, Pools: d.Pools, Logger: logger,
+		PublicMenuBucket: reads,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -95,15 +104,21 @@ func (e *env) publish(rid uuid.UUID, doc publishing.Document) uuid.UUID {
 	return id
 }
 
-// get reads the public menu of path on the host of slug.
-func (e *env) get(slug, path, ifNoneMatch string) *httptest.ResponseRecorder {
-	e.t.Helper()
+// serve answers a GET of path on the host of slug.
+func (e *env) serve(slug, path, ifNoneMatch string) (*http.Request, *httptest.ResponseRecorder) {
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "https://"+slug+"."+domain+path, nil)
 	if ifNoneMatch != "" {
 		req.Header.Set("If-None-Match", ifNoneMatch)
 	}
 	rec := httptest.NewRecorder()
 	e.h.ServeHTTP(rec, req)
+	return req, rec
+}
+
+// get reads the public menu of path on the host of slug.
+func (e *env) get(slug, path, ifNoneMatch string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	req, rec := e.serve(slug, path, ifNoneMatch)
 	if rec.Code != http.StatusNotModified {
 		openapitest.Check(e.t, req, rec)
 	}
@@ -321,4 +336,79 @@ func TestPublicPoolCannotReadAnythingElse(t *testing.T) {
 			t.Errorf("%s: %v, want permission denied", q, err)
 		}
 	}
+}
+
+// A held answer is confirmed from the stored hash alone: the document is not
+// read, so that asking again costs little.
+func TestUnchangedMenuDoesNotReadTheDocument(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	tags := map[string]string{}
+	for _, query := range []string{"", "?locale=kn"} {
+		tags[query] = e.menu("alpha", query).Header().Get("ETag")
+	}
+	e.exec(`REVOKE SELECT (document) ON public_snapshots FROM app_public`)
+	unchanged := func(when string) {
+		t.Helper()
+		for query, tag := range tags {
+			rec := e.get("alpha", "/api/public/menus/alpha"+query, tag)
+			if rec.Code != http.StatusNotModified || rec.Header().Get("ETag") != tag ||
+				rec.Header().Get("Cache-Control") != "public, max-age=30" {
+				t.Errorf("%s %q: %d %v %s", when, query, rec.Code, rec.Header(), rec.Body)
+			}
+		}
+	}
+	unchanged("live")
+	// The document is read for every other answer, which now fails.
+	if _, rec := e.serve("alpha", "/api/public/menus/alpha", `"another"`); rec.Code != http.StatusInternalServerError {
+		t.Errorf("another tag: %d %s", rec.Code, rec.Body)
+	}
+	e.exec(`GRANT SELECT (document) ON public_snapshots TO app_public`)
+	e.exec(`UPDATE restaurants SET status = 'paused' WHERE id = $1`, restA)
+	for query := range tags {
+		tags[query] = e.menu("alpha", query).Header().Get("ETag")
+	}
+	e.exec(`REVOKE SELECT (document) ON public_snapshots FROM app_public`)
+	unchanged("paused")
+	// A menu that is not to be seen is not found, whatever tag is held.
+	e.exec(`UPDATE restaurants SET status = 'onboarding' WHERE id = $1`, restA)
+	expectNotFound(t, "onboarding with a tag", e.get("alpha", "/api/public/menus/alpha", "*"))
+}
+
+// The guests of a restaurant share one address: 600 reads of the menu a minute,
+// then 429. The other routes keep their limits.
+func TestPublicMenuReadsAreLimited(t *testing.T) {
+	t.Parallel()
+	clock := time.Date(2026, 1, 15, 9, 0, 0, 0, time.UTC)
+	bucket := identity.NewBucket(identity.PublicMenuReadRate, identity.PublicMenuReadBurst)
+	bucket.Now = func() time.Time { return clock }
+	e := newEnvWith(t, bucket)
+	tag := e.menu("alpha", "").Header().Get("ETag")
+	for range 599 {
+		if rec := e.get("alpha", "/api/public/menus/alpha", tag); rec.Code != http.StatusNotModified {
+			t.Fatalf("within the limit: %d %s", rec.Code, rec.Body)
+		}
+	}
+	for name, rec := range map[string]*httptest.ResponseRecorder{
+		"the menu": e.menu("alpha", ""), "a held answer": e.get("alpha", "/api/public/menus/alpha", tag),
+		"another restaurant from the same address": e.menu("bravo", ""),
+	} {
+		if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "1" ||
+			!strings.Contains(rec.Body.String(), "throttled") {
+			t.Errorf("%s over the limit: %d %v %s", name, rec.Code, rec.Header(), rec.Body)
+		}
+	}
+	// Another route of the same host is not held back.
+	expectNotFound(t, "a table", e.get("alpha", "/api/public/tables/abcdefghijkl", ""))
+	other := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "https://alpha."+domain+"/api/public/menus/alpha", nil)
+	other.RemoteAddr = "198.51.100.7:1234"
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, other)
+	expectStatus(t, "another address", rec, http.StatusOK)
+	// Ten a second come back.
+	clock = clock.Add(time.Second)
+	for range 10 {
+		expectStatus(t, "after a second", e.menu("alpha", ""), http.StatusOK)
+	}
+	expectStatus(t, "the eleventh", e.menu("alpha", ""), http.StatusTooManyRequests)
 }

@@ -794,3 +794,67 @@ func TestNoticeInTheOwnersLanguage(t *testing.T) {
 		})
 	}
 }
+
+// Menuly resumes while the trial has paused the menu, which the Owner is not
+// told of: they hear that the menu is back when a payment or a moved end of the
+// trial makes it live (D-198).
+func TestMenulyResumeToldWhenTheOtherPauseEnds(t *testing.T) {
+	const paused, back, trial = "Menuly has paused your menu", "Your menu is online again", "Your menu is paused"
+	told := func(e *env, box *mailbox, want ...string) {
+		e.t.Helper()
+		if got := subjects(e.mail(box)); !slices.Equal(got, want) {
+			e.t.Errorf("emails %q, want %q", got, want)
+		}
+	}
+	// pausedTrialResumed is a menu Menuly paused, the trial paused after it and
+	// Menuly resumed then.
+	pausedTrialResumed := func(t *testing.T) (*env, *mailbox) {
+		e, box := newEnv(t), &mailbox{}
+		e.publish(restA)
+		e.clock = at(1, 10, 9, 0)
+		e.pause(restA)
+		told(e, box, paused)
+		e.tickAt(at(1, 31, 13, 0))
+		told(e, box, trial)
+		e.resume(restA)
+		told(e, box)
+		return e, box
+	}
+	t.Run("a payment", func(t *testing.T) {
+		e, box := pausedTrialResumed(t)
+		e.pay(restA, "2026-03-31")
+		e.wantStanding(restA, "active full - active")
+		told(e, box, back)
+		e.wantNotices(restA, "menuly_paused 01-10 sent", "trial_paused 01-31 sent", "menuly_resumed 01-31 sent")
+		// A later payment makes nothing live again.
+		e.pay(restA, "2026-04-30")
+		told(e, box)
+	})
+	t.Run("a moved end of a test restaurant's trial", func(t *testing.T) {
+		e, box := pausedTrialResumed(t)
+		e.expect(e.login(e.platform), "PUT", adm(restA, "/subscription/trial-end"),
+			map[string]any{"ends_at": at(3, 10, 12, 0)}, 204, "")
+		told(e, box, back)
+	})
+	t.Run("a payment without a pause of Menuly's", func(t *testing.T) {
+		e, box := newEnv(t), &mailbox{}
+		e.publish(restA)
+		e.tickAt(at(1, 31, 13, 0))
+		told(e, box, trial)
+		e.pay(restA, "2026-03-31")
+		told(e, box)
+	})
+	t.Run("told that it was back already", func(t *testing.T) {
+		e, box := newEnv(t), &mailbox{}
+		e.publish(restA)
+		e.clock = at(1, 10, 9, 0)
+		e.pause(restA)
+		told(e, box, paused)
+		e.resume(restA)
+		told(e, box, back)
+		e.tickAt(at(1, 31, 13, 0))
+		told(e, box, trial)
+		e.pay(restA, "2026-03-31")
+		told(e, box)
+	})
+}

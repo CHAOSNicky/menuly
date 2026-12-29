@@ -4194,7 +4194,7 @@ export interface paths {
         };
         /**
          * The public menu of the restaurant host
-         * @description The live menu in English and one language, or the paused page's state and name. Another restaurant's address, an unknown one and a restaurant without a live menu are the same 404. The ETag covers the menu, the language and whether it is paused.
+         * @description The live menu in English and one language, or the paused page's state and name. Another restaurant's address, an unknown one and a restaurant without a live menu are the same 404. The ETag covers the menu, the language asked for and whether it is paused. One address may read 600 times a minute (guests share the restaurant's Wi-Fi address).
          */
         get: operations["getPublicMenu"];
         put?: never;
@@ -14560,6 +14560,7 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFound"];
+            429: components["responses"]["Throttled"];
         };
     };
     getPublicTable: {

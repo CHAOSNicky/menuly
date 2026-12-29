@@ -112,6 +112,23 @@ func (q *Queries) MenulyPauseUntold(ctx context.Context, restaurantID uuid.UUID)
 	return exists, err
 }
 
+const menulyResumeUntold = `-- name: MenulyResumeUntold :one
+SELECT coalesce((
+  SELECT n.kind = 'menuly_paused' FROM owner_notices n
+  WHERE n.restaurant_id = $1 AND n.kind IN ('menuly_paused', 'menuly_resumed') AND n.emailed_at IS NOT NULL
+  ORDER BY n.emailed_at DESC, n.id DESC
+  LIMIT 1), false)::boolean
+`
+
+// Whether the last email of Menuly's pause or its end that was sent said the
+// menu was paused. Asked when the menu has gone live, so Menuly's pause is off.
+func (q *Queries) MenulyResumeUntold(ctx context.Context, restaurantID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, menulyResumeUntold, restaurantID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const restaurantsDue = `-- name: RestaurantsDue :many
 SELECT s.restaurant_id
 FROM subscriptions s

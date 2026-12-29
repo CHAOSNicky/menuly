@@ -31,3 +31,25 @@ func (q *Queries) PublicMenuOfSlug(ctx context.Context, slug string) (PublicMenu
 	err := row.Scan(&i.Status, &i.Document, &i.Sha256)
 	return i, err
 }
+
+const publicMenuStamp = `-- name: PublicMenuStamp :one
+SELECT r.status, s.sha256
+FROM restaurants r
+JOIN public_menus m ON m.restaurant_id = r.id
+JOIN public_snapshots s ON s.id = m.snapshot_id AND s.restaurant_id = m.restaurant_id
+WHERE r.slug = $1
+`
+
+type PublicMenuStampRow struct {
+	Status string
+	Sha256 []byte
+}
+
+// What PublicMenuOfSlug would say, without the document: enough to tell whether
+// a held answer is still the answer.
+func (q *Queries) PublicMenuStamp(ctx context.Context, slug string) (PublicMenuStampRow, error) {
+	row := q.db.QueryRow(ctx, publicMenuStamp, slug)
+	var i PublicMenuStampRow
+	err := row.Scan(&i.Status, &i.Sha256)
+	return i, err
+}

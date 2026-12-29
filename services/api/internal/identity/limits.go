@@ -77,6 +77,13 @@ const (
 	ArgonWait          = 5 * time.Second
 )
 
+// The limit per client IP on reads of a public menu: 600 a minute, high since
+// all guests on a restaurant's Wi-Fi share one address (doc 03 §6).
+const (
+	PublicMenuReadRate  = 10.0
+	PublicMenuReadBurst = 600
+)
+
 // The limit per client IP on what guests send to /api/public/*: 60 a minute,
 // since all guests on a restaurant's Wi-Fi share one address. Reading is free.
 const (

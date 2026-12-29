@@ -132,6 +132,7 @@ describe("the public menu page", () => {
 
   it.each([
     ["an error answer", () => answer(500, { code: "internal" })],
+    ["too many reads from one address", () => answer(429, { code: "throttled" })],
     ["no answer", () => Promise.reject(new TypeError("offline"))],
   ])("offers to try again after %s", async (_, failure) => {
     fetchMock.mockImplementationOnce(failure).mockImplementation(() => answer(200, menu));

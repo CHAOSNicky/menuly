@@ -221,24 +221,34 @@ func (b *Bucket) refill(t *tokens, now time.Time) float64 {
 // load reads GET /api/auth/session, and people behind one shared address
 // would otherwise be refused in normal use.
 func (b *Bucket) Middleware(prefix string) func(http.Handler) http.Handler {
-	retry := strconv.Itoa(int(math.Ceil(1 / b.rate)))
 	return func(next http.Handler) http.Handler {
+		limited := b.Limit(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(r.URL.Path, prefix) && unsafeMethod(r.Method) {
-				p, err := ipPrefix(httpx.ClientIP(r))
-				if err != nil {
-					httpx.WriteError(w, r, err)
-					return
-				}
-				if !b.Allow(p.String()) {
-					w.Header().Set("Retry-After", retry)
-					httpx.WriteStatus(w, r, http.StatusTooManyRequests, "throttled")
-					return
-				}
+				limited.ServeHTTP(w, r)
+				return
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// Limit is Middleware for every request of one handler, a read too.
+func (b *Bucket) Limit(next http.Handler) http.Handler {
+	retry := strconv.Itoa(int(math.Ceil(1 / b.rate)))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p, err := ipPrefix(httpx.ClientIP(r))
+		if err != nil {
+			httpx.WriteError(w, r, err)
+			return
+		}
+		if !b.Allow(p.String()) {
+			w.Header().Set("Retry-After", retry)
+			httpx.WriteStatus(w, r, http.StatusTooManyRequests, "throttled")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func unsafeMethod(m string) bool {
