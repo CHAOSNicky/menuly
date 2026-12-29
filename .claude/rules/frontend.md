@@ -21,7 +21,7 @@ Design: [doc 03](../../docs/03-system-architecture.md) §13, [doc 02](../../docs
 
 ## Dashboard design (restaurant and admin dashboards only; templates follow D-37 above)
 
-- One design system: colours, typography, spacing, radius, shadows, breakpoints and transitions are tokens in one place (from Branding and menu designs, Impeccable's `DESIGN.md`). Reuse them; never start a second set. Components come in variants, not one-off styles.
+- One design system: colours, typography, spacing, radius, shadows, breakpoints and transitions are tokens in one place (`packages/dashboard-shell/src/tokens.css`). Reuse them; never start a second set. Components come in variants, not one-off styles.
 - A clear visual hierarchy, consistent controls and forms, and a professional look. The frontend-design skill may set the direction for the dashboards; never apply it to a public menu template.
 - No generic AI look: no purple gradients, repeated three-card layouts, glassmorphism, cards nested in cards or decoration-only animation.
 - Every data view has a loading, an empty and an error state; every action shows its success or failure.
@@ -29,7 +29,7 @@ Design: [doc 03](../../docs/03-system-architecture.md) §13, [doc 02](../../docs
 
 ## Done means seen, and speed means measured
 
-- A UI task is not done because it compiles: open the rendered page (`/run` or Chrome DevTools MCP) at 360 px, tablet and desktop widths, in English, Kannada, Hindi and Tamil, and fix spacing, alignment, overflow and console errors. axe checks accessibility; from Branding and menu designs Impeccable `critique` and `audit` review the design; from Public menu and QR Lighthouse CI checks the budgets.
+- A UI task is not done because it compiles: open the rendered page (`/run` or Chrome DevTools MCP) at 360 px, tablet and desktop widths, in English, Kannada, Hindi and Tamil, and fix spacing, alignment, overflow and console errors. axe checks accessibility; Impeccable `critique` and `audit` review the design; from Public menu and QR Lighthouse CI checks the budgets.
 - The first browser run of a new screen (axe at 360 px and desktop) is part of that screen's task, not only of the journeys task: jsdom does not see scroll containers or landmarks.
 - A table that can scroll sideways sits in a focusable, named region (`TableRegion` in `@menuly/dashboard-shell`).
 - Fix a re-render, add `memo`/`useMemo` or split a bundle only after measuring the problem (React Profiler, Chrome DevTools performance trace); record the before and after in the plan file.

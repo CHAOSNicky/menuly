@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { MessageKey } from "@menuly/i18n";
+import type { IconName } from "./Icon";
 
 // One entry of an app's route table. The navigation lists a route only when it has a
 // navKey and the session holds its capability: for a restaurant route (path with :rid)
@@ -9,6 +10,9 @@ export interface ShellRoute {
   path: string;
   element: ReactNode;
   navKey?: MessageKey;
+  // Where the sidebar lists the entry, "main" unless said; and its picture there.
+  navGroup?: "main" | "more";
+  icon?: IconName;
   capability?: string;
   scope?: "restaurant" | "internal";
 }

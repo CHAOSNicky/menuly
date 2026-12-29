@@ -66,6 +66,14 @@ function OpenRestaurant({ rid }: { rid: string }) {
               <Link to={`/restaurants/${restaurant.id}/photos`}>{t("photo.page.title")}</Link>
             </li>
           ) : null}
+          {caps.includes("restaurants.branding.prepare") ? (
+            <li>
+              <Link to={`/restaurants/${restaurant.id}/branding`}>{t("branding.title")}</Link>
+            </li>
+          ) : null}
+          <li>
+            <Link to={`/restaurants/${restaurant.id}/preview`}>{t("branding.nav_preview")}</Link>
+          </li>
           {caps.includes("restaurants.draft.edit") ? (
             <li>
               <Link to={`/restaurants/${restaurant.id}/import`}>{t("menuImport.link")}</Link>

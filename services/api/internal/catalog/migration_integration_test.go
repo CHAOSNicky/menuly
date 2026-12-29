@@ -677,7 +677,7 @@ func TestTenantMenuSettingsGrants(t *testing.T) {
 		t.Errorf("after the update tax_display %q, unavailable_default %q", tax, def)
 	}
 
-	for _, set := range []string{`status = 'paused'`, `display_name = 'Renamed'`, `dashboard_access = 'none'`} {
+	for _, set := range []string{`status = 'paused'`, `dashboard_access = 'none'`} {
 		err := f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `UPDATE restaurants SET `+set+` WHERE id = $1`, f.a)
 			return err
@@ -686,7 +686,8 @@ func TestTenantMenuSettingsGrants(t *testing.T) {
 			t.Errorf("%s: %v, want 42501 (no grant)", set, err)
 		}
 	}
-	for _, set := range []string{`tax_display = 'sometimes'`, `unavailable_default = 'blink'`} {
+	// The name changes only with an approved version of the branding (D-116).
+	for _, set := range []string{`tax_display = 'sometimes'`, `unavailable_default = 'blink'`, `display_name = 'Renamed'`} {
 		err := f.tenant(f.a, func(ctx context.Context, tx pgx.Tx) error {
 			_, err := tx.Exec(ctx, `UPDATE restaurants SET `+set+` WHERE id = $1`, f.a)
 			return err

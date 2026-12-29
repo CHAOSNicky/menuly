@@ -41,4 +41,5 @@ export const menu = {
   "menu.item.state.awaiting_approval": "Awaiting approval",
   "menu.item.state.changes_requested": "Changes requested",
   "menu.item.state.approved": "Approved",
+  "menu.all": "All",
 };

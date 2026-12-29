@@ -3,7 +3,7 @@ import { expectAccessible } from "../lib/a11y";
 import { ADMIN_ORIGIN, APP_ORIGIN, NEW_PASSWORD } from "../lib/env";
 import { tokenLink, waitForMail } from "../lib/mail";
 import { expect, test } from "../lib/test";
-import { acceptInvitation, expectHome, fillLogin, loginInternal } from "../lib/ui";
+import { acceptInvitation, expectHome, fillLogin, loginInternal, sidebar } from "../lib/ui";
 import type { Browser, Page } from "@playwright/test";
 
 const OWNER = "new-owner@example.test";
@@ -17,7 +17,7 @@ async function person(browser: Browser): Promise<{ page: Page; close: () => Prom
 }
 
 async function invite(page: Page, email: string, name: string, role: "manager" | "staff") {
-  await page.getByRole("link", { name: en["members.title"] }).click();
+  await (await sidebar(page)).getByRole("link", { name: en["members.title"] }).click();
   await expect(page.getByRole("heading", { level: 2, name: en["members.title"] })).toBeVisible();
   await page.getByLabel(en["members.invite.email"]).fill(email);
   await page.getByLabel(en["members.invite.name"]).fill(name);
@@ -77,7 +77,7 @@ test("restaurant-onboarding", async ({ page, browser }) => {
     await expectHome(manager.page, "restaurant", { restaurant: "New Cafe" });
     await invite(manager.page, STAFF, "New Staff", "staff");
 
-    await manager.page.getByRole("link", { name: en["contacts.title"] }).click();
+    await (await sidebar(manager.page)).getByRole("link", { name: en["contacts.title"] }).click();
     await expect(
       manager.page.getByRole("heading", { level: 1, name: en["contacts.title"] }),
     ).toBeVisible();
@@ -96,8 +96,10 @@ test("restaurant-onboarding", async ({ page, browser }) => {
     await acceptInvitation(staff.page, staffInvitation, NEW_PASSWORD);
     await fillLogin(staff.page, APP_ORIGIN, STAFF, NEW_PASSWORD);
     await expectHome(staff.page, "restaurant", { restaurant: "New Cafe" });
-    await expect(staff.page.getByRole("link", { name: en["members.title"] })).toHaveCount(0);
-    await staff.page.getByRole("link", { name: en["contacts.title"] }).click();
+    await expect(
+      (await sidebar(staff.page)).getByRole("link", { name: en["members.title"] }),
+    ).toHaveCount(0);
+    await (await sidebar(staff.page)).getByRole("link", { name: en["contacts.title"] }).click();
     await expect(staff.page.getByText("+91 98765 43210")).toBeVisible();
     await expect(staff.page.getByRole("button", { name: en["contacts.save"] })).toHaveCount(0);
     await expect(staff.page.getByLabel(en["contacts.phone"])).toHaveCount(0);

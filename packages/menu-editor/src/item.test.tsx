@@ -4,7 +4,7 @@ import { AuthGate } from "@menuly/auth-ui";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
 import { ItemForm } from "./ItemForm";
-import { base, cat, item, menu, OWNER_CAPS, rid, session } from "./fixtures";
+import { base, cat, id, item, menu, OWNER_CAPS, rid, session, setDraft } from "./fixtures";
 
 configure({ asyncUtilTimeout: 4000 });
 
@@ -84,6 +84,13 @@ describe("item form", () => {
         offers: [],
         offer_valid_from: null,
         offer_valid_to: null,
+        cook_minutes: null,
+        spice_level: null,
+        serves_min: null,
+        serves_max: null,
+        calories_kcal: null,
+        highlight: null,
+        pairs_with: [],
       },
     });
     expect(post?.csrf).toBe("CHANGE_ME_token");
@@ -213,4 +220,120 @@ describe("item form", () => {
     ).toBeDefined();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
+});
+
+describe("dish details", () => {
+  const saved = (s: { body: unknown }) => ({
+    body: {
+      revision_id: "r",
+      revision_no: 1,
+      version: 2,
+      state: "draft",
+      content: (s.body as { content: object }).content,
+      provenance: {},
+    },
+  });
+  const sent = (seen: { method: string; body: unknown }[]) =>
+    (seen.find((s) => s.method === "POST")?.body as { content: Record<string, unknown> }).content;
+  const section = () => screen.getByText("More details").closest("details") as HTMLDetailsElement;
+  const type = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it("is closed for a dish without details and open for one with any", async () => {
+    form({}, { itemId: item.dosa });
+    await screen.findByText("More details");
+    expect(section().open).toBe(false);
+    cleanup();
+
+    const detailed = setDraft(menu(), item.dosa, { content: { cook_minutes: 15 } });
+    form({ [`GET ${base}/menu`]: { body: detailed } }, { itemId: item.dosa });
+    await screen.findByText("More details");
+    expect(section().open).toBe(true);
+    expect((screen.getByLabelText("Cooking time in minutes") as HTMLInputElement).value).toBe("15");
+  });
+
+  it("sends a typed value as a number and an empty one as null", async () => {
+    const seen = form(
+      { [`POST ${base}/items/${item.dosa}/revisions`]: saved },
+      { itemId: item.dosa },
+    );
+    await screen.findByText("More details");
+    type("Cooking time in minutes", "20");
+    type("Spice level", "3");
+    type("Serves from", "1");
+    type("Serves to", "2");
+    type("Calories (kcal)", "350");
+    type("Mark", "top_pick");
+    expect(screen.getByText("Only if you know it for this dish.")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Draft saved.")).toBeDefined();
+    expect(sent(seen)).toMatchObject({
+      cook_minutes: 20,
+      spice_level: 3,
+      serves_min: 1,
+      serves_max: 2,
+      calories_kcal: 350,
+      highlight: "top_pick",
+      pairs_with: [],
+    });
+  });
+
+  it("offers the other dishes by name and stops at three pairs", async () => {
+    const more = menu();
+    const beverages = more.categories[1];
+    const model = beverages?.items[0];
+    if (!beverages || !model) throw new Error("fixture");
+    for (const [n, name] of [
+      [31, "Sambar"],
+      [32, "Chutney"],
+    ] as const) {
+      beverages.items.push({ ...model, id: id(n), name });
+    }
+    const seen = form(
+      {
+        [`GET ${base}/menu`]: { body: more },
+        [`POST ${base}/items/${item.dosa}/revisions`]: saved,
+      },
+      { itemId: item.dosa },
+    );
+    await screen.findByText("More details");
+    const picker = () => screen.queryByLabelText("Add a dish") as HTMLSelectElement | null;
+    const offered = () => Array.from(picker()?.options ?? [], (o) => o.textContent);
+    // Not the dish itself.
+    expect(offered()).not.toContain("Masala Dosa");
+    type("Add a dish", id(31));
+    expect(offered()).not.toContain("Sambar");
+    type("Add a dish", id(32));
+    type("Add a dish", item.coffee);
+    expect(picker()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Chutney" }));
+    expect(offered()).toContain("Chutney");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Draft saved.");
+    expect(sent(seen).pairs_with).toEqual([id(31), item.coffee]);
+  });
+
+  it.each([
+    [{ cook_minutes: "out_of_range" }, "Enter a number from 1 to 240."],
+    [{ spice_level: "out_of_range" }, "Choose a spice level from the list."],
+    [{ serves_min: "out_of_range" }, "Enter a number from 1 to 50."],
+    [{ serves_max: "serves_order" }, "The second number cannot be smaller than the first."],
+    [{ calories_kcal: "out_of_range" }, "Enter a number from 1 to 5000."],
+    [{ highlight: "highlight_invalid" }, "Choose a mark from the list."],
+    [{ pairs_with: "too_many" }, "Choose at most three dishes."],
+    [{ "pairs_with[1]": "duplicate" }, "A dish is chosen twice."],
+    [{ "pairs_with[0]": "item_unknown" }, "One of these dishes is no longer on the menu."],
+  ] as [Record<string, string>, string][])(
+    "shows %o at its field and opens the section",
+    async (errors, text) => {
+      form(
+        { [`POST ${base}/items/${item.dosa}/revisions`]: problem(422, "validation", errors) },
+        { itemId: item.dosa },
+      );
+      await screen.findByText("More details");
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText(text)).toBeDefined();
+      expect(section().open).toBe(true);
+    },
+  );
 });

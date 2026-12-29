@@ -12,6 +12,8 @@ export default tseslint.config(
       "**/coverage/**",
       "**/node_modules/**",
       "docs/**",
+      // Impeccable, as its installer writes it.
+      ".claude/skills/impeccable/**",
       "services/**",
       "e2e/playwright-report/**",
       "e2e/test-results/**",

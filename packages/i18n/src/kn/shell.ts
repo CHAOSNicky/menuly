@@ -15,4 +15,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.not_found.title": "ಪುಟ ಸಿಗಲಿಲ್ಲ",
   "shell.not_found.back": "ಮುಖಪುಟಕ್ಕೆ ಹೋಗಿ",
   "shell.forbidden.title": "ಈ ಪುಟವನ್ನು ತೆರೆಯಲು ನಿಮಗೆ ಅನುಮತಿ ಇಲ್ಲ",
+  "shell.menu": "ಮೆನು",
+  "shell.more": "ಇನ್ನಷ್ಟು",
+  "shell.restaurants": "ನಿಮ್ಮ ರೆಸ್ಟೋರೆಂಟ್‌ಗಳು",
 };

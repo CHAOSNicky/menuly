@@ -1,0 +1,12 @@
+[
+  { "template": "ember", "colour": "#5e5e5e", "reads": true },
+  { "template": "ember", "colour": "#5d5d5d", "reads": false },
+  { "template": "ember", "colour": "#ff6a1a", "reads": true },
+  { "template": "ember", "colour": "#3e5c3f", "reads": false },
+  { "template": "ember", "colour": "#f2c94c", "reads": true },
+  { "template": "blossom", "colour": "#8f8f8f", "reads": true },
+  { "template": "blossom", "colour": "#909090", "reads": false },
+  { "template": "blossom", "colour": "#3e5c3f", "reads": true },
+  { "template": "blossom", "colour": "#ff6a1a", "reads": false },
+  { "template": "blossom", "colour": "#7a1f2b", "reads": true }
+]

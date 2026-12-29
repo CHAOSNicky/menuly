@@ -219,6 +219,20 @@ describe("restaurant page", () => {
     expect(screen.getByText("cafe-old")).toBeDefined();
   });
 
+  it("links to the menu preview for everyone, to Branding only for who may prepare it", async () => {
+    mount(TEAM_CAPS, detailRoutes(), `/restaurants/${RID}`);
+    expect((await screen.findByRole("link", { name: "Menu preview" })).getAttribute("href")).toBe(
+      `/restaurants/${RID}/preview`,
+    );
+    expect(screen.queryByRole("link", { name: "Branding" })).toBeNull();
+    cleanup();
+
+    mount([...TEAM_CAPS, "restaurants.branding.prepare"], detailRoutes(), `/restaurants/${RID}`);
+    expect((await screen.findByRole("link", { name: "Branding" })).getAttribute("href")).toBe(
+      `/restaurants/${RID}/branding`,
+    );
+  });
+
   it("slug change needs confirmation naming both hosts", async () => {
     const seen = mount(
       TEAM_CAPS,

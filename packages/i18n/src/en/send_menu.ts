@@ -17,4 +17,6 @@ export const send_menu = {
   "send_menu.error.stale": "This changed meanwhile. The latest is shown.",
   "send_menu.pick_languages": "This language is not picked for the menu yet.",
   "send_menu.pick_link": "Pick the languages",
+  "send_menu.error.draft_save_again":
+    "A dish has to be saved again first. Open the dishes changed recently, press Save, then send.",
 };

@@ -2,6 +2,8 @@ import { useLocale, useT } from "@menuly/i18n";
 import type { MessageKey } from "@menuly/i18n";
 import type { ItemContent, ReviewPriceEntry } from "./approvalsApi";
 import { formatIst, formatRupees } from "./format";
+import { DETAIL_ROWS, detailRowOf, detailValue } from "./dishDetails";
+import type { DetailRow } from "./dishDetails";
 
 const ALL_FIELDS: string[] = [
   "name_en",
@@ -26,7 +28,8 @@ type Row =
   | "jain_friendly"
   | "vegan"
   | "allergens"
-  | "offers";
+  | "offers"
+  | DetailRow;
 
 function rowsOf(changed: string[]): Row[] {
   const set = new Set<string>(changed);
@@ -40,8 +43,11 @@ function rowsOf(changed: string[]): Row[] {
       }
     } else if (set.has(field)) rows.push(field as Row);
   }
-  return rows;
+  const details = new Set(changed.map(detailRowOf));
+  return [...rows, ...DETAIL_ROWS.filter((row) => details.has(row))];
 }
+
+const isDetail = (row: Row): row is DetailRow => (DETAIL_ROWS as string[]).includes(row);
 
 // What an item's content looks like to the person who decides on it: the fields that changed
 // (every field for a new item), the approved value beside the proposed one. An allergen state
@@ -51,11 +57,14 @@ export function RevisionDiff({
   revision,
   changedFields,
   entries,
+  dishNames,
 }: {
   approved: ItemContent | null;
   revision: ItemContent;
   changedFields: string[];
   entries: ReviewPriceEntry[];
+  // The names of the dishes "Pairs well with" may point to, by ID.
+  dishNames?: ReadonlyMap<string, string>;
 }) {
   const t = useT();
   const { locale } = useLocale();
@@ -97,6 +106,7 @@ export function RevisionDiff({
   }
 
   function values(row: Row, c: ItemContent): string[] {
+    if (isDetail(row)) return [detailValue(row, c, t, (id) => dishNames?.get(id)) ?? empty];
     switch (row) {
       case "name_en":
       case "description_en":
@@ -123,7 +133,10 @@ export function RevisionDiff({
   // A new item shows every field; an edited one only what changed.
   const rows =
     approved === null
-      ? ALL_FIELDS.map((f) => (f === "allergen_state" ? "allergens" : f) as Row)
+      ? [
+          ...ALL_FIELDS.map((f) => (f === "allergen_state" ? "allergens" : f) as Row),
+          ...DETAIL_ROWS.filter((row) => detailValue(row, revision, t, () => "") !== null),
+        ]
       : rowsOf(changedFields);
 
   return (

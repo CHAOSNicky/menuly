@@ -236,6 +236,15 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts, 
 			}
 			prices[e.ItemID] = append(prices[e.ItemID], pe)
 		}
+		// "Pairs well with" leaves out a dish archived since (D-191): the version
+		// keeps it, and it is not among these items.
+		listed := make(map[uuid.UUID]bool, len(items))
+		for _, i := range items {
+			listed[i.ID] = true
+		}
+		shown := func(pairs []uuid.UUID) []uuid.UUID {
+			return slices.DeleteFunc(slices.Clone(pairs), func(id uuid.UUID) bool { return !listed[id] })
+		}
 		byCategory := map[uuid.UUID][]MenuItem{}
 		for _, i := range items {
 			it := MenuItem{ID: i.ID, CategoryID: i.CategoryID, SortOrder: i.SortOrder, PriceMode: i.PriceMode, Prices: prices[i.ID],
@@ -253,6 +262,7 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts, 
 				name := ap.Content.NameEN
 				it.Name = &name
 				if withDrafts {
+					ap.Content.PairsWith = shown(ap.Content.PairsWith)
 					it.Approved = &ap
 				}
 			}
@@ -260,6 +270,7 @@ func (s *Service) Menu(ctx context.Context, rid uuid.UUID, a Actor, withDrafts, 
 				name := d.Content.NameEN
 				it.Name = &name
 				if withDrafts {
+					d.Content.PairsWith = shown(d.Content.PairsWith)
 					it.Draft = &d
 				}
 			}

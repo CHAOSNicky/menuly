@@ -1,0 +1,158 @@
+/* A column no wider than the page: the menu in the preview scrolls its own rows. */
+.branding-screen,
+.branding-preview-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.branding-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+@media (min-width: 64rem) {
+  .branding-layout {
+    grid-template-columns: minmax(0, 1fr) 24.5rem;
+  }
+
+  .branding-layout > :last-child {
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+.branding-form {
+  max-width: 34rem;
+}
+
+.branding-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  font: inherit;
+  border: 1px solid var(--ui-field-line);
+  border-radius: var(--ui-radius-field);
+}
+
+.branding-designs {
+  margin: 0 0 1rem;
+  padding: 0.75rem;
+}
+
+/* Inside .auth-field and on its own, a choice is a row whose whole width can be tapped. */
+.branding-form label.branding-choice {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 2.75rem;
+  margin-bottom: 0.5rem;
+  font-weight: 400;
+}
+
+.branding-form .branding-choice input {
+  flex: none;
+  width: 1.25rem;
+  min-height: 1.25rem;
+  height: 1.25rem;
+}
+
+.branding-choice span > span {
+  display: block;
+  margin: 0;
+}
+
+.branding-colour {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.branding-form .branding-colour input[type="color"] {
+  flex: none;
+  width: 3rem;
+  padding: 0.25rem;
+}
+
+.branding-picture {
+  margin-bottom: 1rem;
+}
+
+.branding-picture img {
+  display: block;
+  max-width: 12rem;
+  max-height: 8rem;
+  margin-bottom: 0.5rem;
+}
+
+.branding-preview {
+  max-width: 24.375rem;
+}
+
+/* The word stands across the whole width of the phone, so a picture of it says what it is. */
+.branding-preview-bar {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0.75rem;
+  border-radius: 1rem 1rem 0 0;
+  background: var(--ui-button-dark);
+  color: var(--ui-on-dark);
+}
+
+.branding-preview-bar p {
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.branding-preview-bar .auth-link-button {
+  min-height: 2.75rem;
+  color: inherit;
+}
+
+/* A phone 390 px wide; the menu scrolls inside it. */
+.branding-phone {
+  height: 46rem;
+  max-height: 80vh;
+  overflow: hidden auto;
+  border: 1px solid var(--ui-field-line);
+  border-radius: 0 0 1rem 1rem;
+}
+
+.branding-preview[data-full] {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem;
+  background: var(--ui-surface);
+}
+
+.branding-preview[data-full] .branding-phone {
+  flex: 1;
+  width: 100%;
+  max-width: 24.375rem;
+  height: auto;
+  max-height: none;
+  margin: 0 auto;
+}
+
+/* The phone beside a page: it stays in view while the page scrolls. */
+.branding-beside {
+  position: sticky;
+  top: 1rem;
+  flex: none;
+  width: 22rem;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+}
+
+.branding-wait {
+  margin: 0;
+  padding: 1rem;
+}

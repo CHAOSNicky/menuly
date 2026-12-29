@@ -32,4 +32,21 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.photos_tick":
     "படங்கள் எங்கள் உணவுகளுடன் பொருந்துகின்றன, நாங்கள் அனுப்பிய படங்களைப் பயன்படுத்தலாம்.",
   "menu_approval.photos_tick_needed": "மெனுவை ஒப்புக்கொள்ள இதில் குறியிடவும்.",
+  "menu_approval.error.draft_save_again":
+    "அங்கீகரிக்கும் முன் ஓர் உணவை மீண்டும் சேமிக்க வேண்டும். மெனுவை மீண்டும் அனுப்ப Menuly குழுவிடம் கேளுங்கள்.",
+  "menu_approval.branding": "பெயர், லோகோ மற்றும் தோற்றம்",
+  "menu_approval.slogan": "முழக்கம்: {text}",
+  "menu_approval.design": "வடிவமைப்பு: {name}",
+  "menu_approval.main_colour": "முதன்மை நிறம்: {colour}",
+  "menu_approval.accent_colour": "இரண்டாம் நிறம்: {colour}",
+  "menu_approval.default_colour": "வடிவமைப்பின் சொந்த நிறம்",
+  "menu_approval.effects_on": "அசையும் விளைவுகள் இயக்கத்தில் உள்ளன",
+  "menu_approval.effects_off": "அசையும் விளைவுகள் அணைக்கப்பட்டுள்ளன",
+  "menu_approval.google": "Google மதிப்பீடு: {rating}, கருத்துகள்: {count}",
+  "menu_approval.logo_alt": "லோகோ: {name}",
+  "menu_approval.cover_alt": "அட்டைப்படம்: {name}",
+  "menu_approval.pictures_tick":
+    "இந்தப் படங்களைப் பயன்படுத்த எங்களுக்கு உரிமை உண்டு. அட்டைப்படம் எங்கள் சொந்த உணவு அல்லது இடத்தைக் காட்டுகிறது.",
+  "menu_approval.photos_and_pictures_tick":
+    "புகைப்படங்கள் எங்கள் உணவுகளுடன் பொருந்துகின்றன, லோகோவையும் அட்டைப்படத்தையும் பயன்படுத்த எங்களுக்கு உரிமை உண்டு, அட்டைப்படம் எங்கள் சொந்த உணவு அல்லது இடத்தைக் காட்டுகிறது.",
 };

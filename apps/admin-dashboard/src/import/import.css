@@ -1,4 +1,4 @@
-/* The menu upload. Tokens are the auth screens' placeholders until the T10 design system. */
+/* Reading a printed menu. */
 .import-upload {
   max-width: 40rem;
 }
@@ -23,12 +23,16 @@
 }
 
 .import-choice input {
-  width: auto;
+  width: 1.25rem;
+}
+
+.import-upload > .auth-primary {
+  margin-top: 1rem;
 }
 
 .import-note {
   margin: 0.25rem 0 0;
-  color: var(--auth-muted);
+  color: var(--ui-muted);
   font-size: 0.875rem;
 }
 
@@ -81,8 +85,8 @@
 .import-scroll {
   max-height: 80vh;
   overflow: auto;
-  border: 1px solid var(--auth-line);
-  background: var(--auth-surface);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
 }
 
 @media (max-width: 47.99rem) {
@@ -103,7 +107,7 @@
 
 .import-mark {
   position: absolute;
-  border: 3px solid var(--auth-accent);
+  border: 3px solid var(--ui-ink);
   border-radius: 2px;
   pointer-events: none;
 }
@@ -116,16 +120,16 @@
   width: 100%;
   margin-top: 0.25rem;
   padding: 0.5rem;
-  border: 1px solid var(--auth-line);
-  border-radius: var(--auth-radius);
-  background: var(--auth-surface);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-field);
+  background: var(--ui-surface);
   color: inherit;
   font: inherit;
   text-align: start;
 }
 
 .import-row[aria-expanded="true"] {
-  border: 2px solid var(--auth-accent);
+  border: 2px solid var(--ui-ink);
 }
 
 .import-dish {
@@ -134,8 +138,8 @@
 
 .import-editor {
   padding: 0.5rem;
-  border: 1px solid var(--auth-line);
-  background: var(--auth-surface);
+  border: 1px solid var(--ui-line);
+  background: var(--ui-surface);
 }
 
 .import-editor input:not([type="radio"]),
@@ -155,12 +159,12 @@
 
 .import-flags li {
   padding: 0 0.5rem;
-  border: 1px solid var(--auth-danger);
-  border-radius: var(--auth-radius);
+  border: 1px solid var(--ui-danger);
+  border-radius: var(--ui-radius-field);
 }
 
 .import-price {
-  border-top: 1px solid var(--auth-line);
+  border-top: 1px solid var(--ui-line);
   padding: 0.5rem 0;
 }
 

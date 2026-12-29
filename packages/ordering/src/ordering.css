@@ -1,5 +1,4 @@
-/* Live orders and order entry. Tokens are the auth screens' placeholders until the T10
-   design system. */
+/* Tables, live orders and order entry. */
 .ordering-cards {
   display: grid;
   gap: 0.75rem;
@@ -10,15 +9,15 @@
 }
 
 .ordering-card {
-  border: 1px solid var(--auth-line);
-  border-radius: 0.5rem;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-card);
   padding: 0.75rem 1rem;
-  background: var(--auth-surface);
+  background: var(--ui-surface);
   overflow-wrap: anywhere;
 }
 
 .ordering-waiting {
-  border: 2px solid var(--auth-accent);
+  border: 2px solid var(--ui-ink);
 }
 
 .ordering-card h3 {
@@ -59,7 +58,7 @@
 .ordering-cancel fieldset {
   display: grid;
   gap: 0.25rem;
-  border: 1px solid var(--auth-line);
+  border: 1px solid var(--ui-line);
 }
 
 .ordering-cancel label,
@@ -90,8 +89,8 @@
 }
 
 .ordering-banner {
-  border: 2px solid var(--auth-ink);
-  border-radius: 0.5rem;
+  border: 2px solid var(--ui-ink);
+  border-radius: var(--ui-radius-field);
   padding: 0.5rem 1rem;
   font-weight: 700;
 }
@@ -109,7 +108,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
-  border: 1px solid var(--auth-line);
+  border: 1px solid var(--ui-line);
   min-width: 0;
 }
 
@@ -128,6 +127,15 @@
   max-width: 24rem;
 }
 
+/* The button of a row of fields stands beside the fields, not beside their names. */
+form.ordering-actions {
+  align-items: end;
+}
+
+.ordering-take > button {
+  justify-self: start;
+}
+
 .ordering-picker {
   margin: 0;
   padding: 0;
@@ -144,7 +152,7 @@
 }
 
 .ordering-picker li {
-  border-bottom: 1px solid var(--auth-line);
+  border-bottom: 1px solid var(--ui-line);
   padding: 0.25rem 0;
   overflow-wrap: anywhere;
 }
@@ -170,19 +178,19 @@
   justify-content: center;
 }
 
-/* Buttons in the dashboard's own colours. */
+/* Buttons in the dashboard's own colours: Saffron to confirm, Forest when a dish is served. */
 .ordering-take button,
 .ordering-actions button,
 .ordering-card button,
 .ordering-sound button,
 .ordering-banner button {
-  border: 1px solid var(--auth-accent);
-  border-radius: var(--auth-radius);
+  border: 1px solid var(--ui-ink);
+  border-radius: var(--ui-radius-pill);
   padding: 0.5rem 1rem;
-  background: var(--auth-surface);
-  color: var(--auth-accent);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
   font: inherit;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 
@@ -190,8 +198,33 @@
 .ordering-actions button.ordering-primary,
 .ordering-card button.ordering-primary,
 .ordering-sound button.ordering-primary {
-  background: var(--auth-accent);
-  color: var(--auth-accent-ink);
+  background: var(--ui-action);
+  border-color: var(--ui-action);
+  color: var(--ui-ink);
+}
+
+.ordering-card button.ordering-serve {
+  background: var(--ui-button-dark);
+  color: var(--ui-on-dark);
+}
+
+.ordering-card-head h3 {
+  flex: 1;
+  font-family: var(--ui-font-head);
+}
+
+/* How long it has waited. */
+.ordering-age {
+  padding: 0 0.625rem;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-highlight);
+  color: var(--ui-ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.ordering-card > .ordering-actions {
+  justify-content: flex-end;
 }
 
 .ordering-take button:disabled,
@@ -199,4 +232,49 @@
 .ordering-card button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* The tables as a floor of tiles; below it the chosen one's QR and actions. */
+.ordering-floor {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  margin: 0 0 1rem;
+}
+
+.ordering-floor .ordering-tile {
+  min-height: 4.5rem;
+  padding: 0.5rem;
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius-card);
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+  font-family: var(--ui-font-head);
+  font-size: 1.25rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.ordering-floor .ordering-tile[aria-pressed="true"] {
+  border-color: var(--ui-ink);
+}
+
+.ordering-tent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.ordering-qr {
+  width: 12rem;
+  max-width: 100%;
+  aspect-ratio: 1;
+}
+
+.ordering-card.ordering-tent > .ordering-actions {
+  flex-basis: 100%;
+  justify-content: flex-start;
 }

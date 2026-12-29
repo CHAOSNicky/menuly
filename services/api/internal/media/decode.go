@@ -54,6 +54,11 @@ var decoders = map[string]struct {
 // longer side, on white. It returns the upright size of the file's picture
 // too. The pixels are counted from the header, before anything is decoded.
 func photo(data []byte, contentType string) (page *image.RGBA, width, height int, err error) {
+	return picture(data, contentType, false)
+}
+
+// picture is photo; with clear, what is clear in the file stays clear.
+func picture(data []byte, contentType string, clear bool) (page *image.RGBA, width, height int, err error) {
 	d, ok := decoders[contentType]
 	if !ok {
 		return nil, 0, 0, errWrongType
@@ -86,7 +91,7 @@ func photo(data []byte, contentType string) (page *image.RGBA, width, height int
 	if orientation >= 5 { // a quarter turn
 		width, height = height, width
 	}
-	return upright(shrink(wide), orientation), width, height, nil
+	return upright(shrink(wide, clear), orientation), width, height, nil
 }
 
 // jpegCost refuses a JPEG that Go could only decode with more time or memory
@@ -133,9 +138,10 @@ func jpegCost(data []byte, pixels int) error {
 	return nil
 }
 
-// shrink copies src onto white at most maxSide wide and high. Each pixel is
-// the average of the area it covers, which needs no buffer besides the result.
-func shrink(src image.RGBA64Image) *image.RGBA {
+// shrink copies src at most maxSide wide and high, onto white unless clear.
+// Each pixel is the average of the area it covers, which needs no buffer
+// besides the result.
+func shrink(src image.RGBA64Image, clear bool) *image.RGBA {
 	b := src.Bounds()
 	sw, sh := b.Dx(), b.Dy()
 	dw, dh := sw, sh
@@ -154,13 +160,16 @@ func shrink(src image.RGBA64Image) *image.RGBA {
 					r, g, bl, a = r+uint64(c.R), g+uint64(c.G), bl+uint64(c.B), a+uint64(c.A)
 				}
 			}
-			n := uint64((y1 - y0) * (x1 - x0)) //nolint:gosec // G115: a positive area.
-			paper := 0xffff - a/n              // what shows through a clear pixel
+			n := uint64((y1 - y0) * (x1 - x0))         //nolint:gosec // G115: a positive area.
+			paper, alpha := 0xffff-a/n, uint64(0xffff) // what shows through a clear pixel
+			if clear {
+				paper, alpha = 0, a/n
+			}
 			dst.SetRGBA(x, y, color.RGBA{
 				R: uint8((r/n + paper) >> 8),  //nolint:gosec // G115: premultiplied, so at most 0xffff.
 				G: uint8((g/n + paper) >> 8),  //nolint:gosec // G115: as above.
 				B: uint8((bl/n + paper) >> 8), //nolint:gosec // G115: as above.
-				A: 0xff,
+				A: uint8(alpha >> 8),          //nolint:gosec // G115: at most 0xffff.
 			})
 		}
 	}

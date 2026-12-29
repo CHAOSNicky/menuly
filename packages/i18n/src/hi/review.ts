@@ -52,4 +52,11 @@ export const review: Record<keyof typeof english, string> = {
   "review.error.target_decided":
     "आपके देखते समय किसी और ने इनका फ़ैसला कर दिया: {items}। नवीनतम संस्करण दिखाया गया है; जाँचकर फिर फ़ैसला करें।",
   "review.error.closed": "यह अनुरोध बंद है। नवीनतम संस्करण दिखाया गया है।",
+  "review.field.cook_minutes": "पकाने का समय (मिनट)",
+  "review.field.spice_level": "तीखापन",
+  "review.field.serves": "कितने लोगों के लिए",
+  "review.field.calories_kcal": "कैलोरी (kcal)",
+  "review.field.highlight": "निशान",
+  "review.field.pairs_with": "इसके साथ अच्छा लगता है",
+  "review.value.another_dish": "मेन्यू का कोई और व्यंजन",
 };

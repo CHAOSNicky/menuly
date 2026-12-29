@@ -105,6 +105,59 @@ describe("revision diff", () => {
     expect(screen.getByText("Full: ₹120 → ₹99, until 31 Dec")).toBeDefined();
   });
 
+  it("shows changed dish details beside the approved ones", () => {
+    diff({
+      approved: content({ cook_minutes: 15 }),
+      revision: content({
+        cook_minutes: 25,
+        spice_level: 2,
+        serves_min: 1,
+        serves_max: 2,
+        calories_kcal: 350,
+        highlight: "bestseller",
+      }),
+      changedFields: [
+        "cook_minutes",
+        "spice_level",
+        "serves_min",
+        "serves_max",
+        "calories_kcal",
+        "highlight",
+      ],
+    });
+    for (const label of [
+      "Cooking time (minutes)",
+      "Spice level",
+      "Serves",
+      "Calories (kcal)",
+      "Mark",
+    ]) {
+      expect(screen.getByText(label)).toBeDefined();
+    }
+    for (const value of ["15", "25", "Medium", "1–2", "350", "Bestseller"]) {
+      expect(screen.getByText(value)).toBeDefined();
+    }
+  });
+
+  it("names the paired dishes it knows", () => {
+    diff({
+      approved: content(),
+      revision: content({ pairs_with: [id(31), id(32)] }),
+      changedFields: ["pairs_with"],
+      dishNames: new Map([[id(31), "Sambar"]]),
+    });
+    expect(screen.getByText("Pairs well with")).toBeDefined();
+    expect(screen.getByText("Sambar, Another dish of the menu")).toBeDefined();
+  });
+
+  it("shows only the details a new item has", () => {
+    diff({ approved: null, revision: content({ serves_min: 2, serves_max: 2 }) });
+    expect(screen.getByText("Serves")).toBeDefined();
+    expect(screen.getByText("2")).toBeDefined();
+    expect(screen.queryByText("Cooking time (minutes)")).toBeNull();
+    expect(screen.queryByText("Pairs well with")).toBeNull();
+  });
+
   it("shows removed offers", () => {
     diff({
       approved: content({ offers: [{ price_entry_id: id(302), amount_paise: 9900 }] }),

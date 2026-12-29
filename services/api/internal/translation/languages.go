@@ -31,7 +31,7 @@ var errUnknownLocale = apperr.New(apperr.NotFound, "not_found", "Not found.")
 // Language is one translation language of a restaurant, whether the menu shows
 // it and the progress of its translation. Total counts the subjects that can be
 // translated: items with English, categories and custom price labels, none of
-// them archived. The other counts cover the same subjects. A subject can be
+// them archived, and the restaurant once it has branding. The other counts cover the same subjects. A subject can be
 // both approved and waiting.
 type Language struct {
 	Locale   string `json:"locale"`
@@ -102,7 +102,8 @@ func SetEnabled(ctx context.Context, tx pgx.Tx, rid uuid.UUID, from, to []string
 }
 
 // subjectKey identifies a subject as the translations table does: an item or a
-// category by its ID, a custom price label by its text.
+// category by its ID, a custom price label by its text, the restaurant by the
+// restaurant's ID.
 type subjectKey struct{ kind, key string }
 
 // sources returns the hash of the current English of every subject of rid; with
@@ -129,6 +130,11 @@ func sources(ctx context.Context, q *store.Queries, rid uuid.UUID, drafts bool) 
 	}
 	for _, l := range labels {
 		out[subjectKey{SubjectLabel, l}] = SourceHash(Text{Name: l})
+	}
+	if s, ok, err := restaurantSource(ctx, q, rid, drafts); err != nil {
+		return nil, err
+	} else if ok {
+		out[subjectKey{SubjectRestaurant, rid.String()}] = s.hash
 	}
 	return out, nil
 }

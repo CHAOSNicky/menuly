@@ -22,6 +22,17 @@ JOIN menu_item_revisions r ON r.restaurant_id = i.restaurant_id AND r.id = coale
       AND o.state IN ('draft', 'internal_review', 'awaiting_approval', 'changes_requested')) END, i.approved_revision_id)
 WHERE i.restaurant_id = @restaurant_id AND i.archived_at IS NULL;
 
+-- name: RestaurantSource :many
+-- The English of the restaurant itself, from its branding: with drafts (in
+-- onboarding) the open version when there is one, else the approved one. No
+-- row: it has no branding, so nothing of it is translated.
+SELECT display_name, description_en, slogan_en
+FROM branding_revisions
+WHERE restaurant_id = @restaurant_id
+  AND (state = 'approved' OR (@drafts::boolean AND state IN ('waiting', 'changes_requested')))
+ORDER BY (state = 'approved')
+LIMIT 1;
+
 -- name: CategorySources :many
 SELECT id, name_en FROM menu_categories WHERE restaurant_id = @restaurant_id AND archived_at IS NULL;
 
@@ -165,9 +176,10 @@ ORDER BY id
 FOR UPDATE;
 
 -- name: CheckedOfOtherSource :many
--- The checked rows of an item written for other English than source.
+-- The checked rows of a subject written for other English than source.
 SELECT * FROM translations
-WHERE restaurant_id = @restaurant_id AND item_id = @item_id::uuid AND state = 'checked' AND source_sha256 <> @source_sha256
+WHERE restaurant_id = @restaurant_id AND subject_type = @subject_type AND subject_key = @subject_key::text
+  AND state = 'checked' AND source_sha256 <> @source_sha256
 ORDER BY id
 FOR UPDATE;
 

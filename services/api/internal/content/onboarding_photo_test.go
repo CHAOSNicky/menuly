@@ -510,8 +510,11 @@ func TestUnknownTargetTypeFails(t *testing.T) {
 	sent := o.sendMenu()
 	id := sent["id"].(string)
 	cur := o.current(o.owner)
+	// Every type the table allows is known to this release: stand in for a later
+	// one that widens the check.
+	o.exec(`ALTER TABLE review_targets DROP CONSTRAINT review_targets_target_type_check`)
 	o.exec(`INSERT INTO review_targets (id, restaurant_id, review_request_id, target_type, target_id, target_content_sha256)
-		VALUES ($1, $2, $3, 'branding_revision', $4, $5)`, uuid.New(), o.a, id, uuid.New(), make([]byte, 32))
+		VALUES ($1, $2, $3, 'later_type', $4, $5)`, uuid.New(), o.a, id, uuid.New(), make([]byte, 32))
 
 	for name, c := range map[string]struct {
 		method, path string

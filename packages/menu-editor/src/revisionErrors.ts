@@ -15,6 +15,7 @@ export const CONFLICT_MESSAGE: Record<string, MessageKey> = {
   change_request_invalid: "change_request.invalid",
   onboarding_approval_open: "change_request.waiting",
   photo_original_exists: "photo.error.original_exists",
+  draft_save_again: "item.error.draft_save_again",
 };
 export const RELOADING = new Set([
   "version_conflict",

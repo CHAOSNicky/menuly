@@ -6,7 +6,18 @@ import { AuthGate } from "@menuly/auth-ui";
 import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
 import type { Reply } from "@menuly/auth-ui/testing";
 import { MenuScreen } from "./MenuScreen";
-import { base, cat, id, item, menu, OWNER_CAPS, rid, session, STAFF_CAPS } from "./fixtures";
+import {
+  base,
+  cat,
+  id,
+  item,
+  menu,
+  OWNER_CAPS,
+  rid,
+  session,
+  setDraft,
+  STAFF_CAPS,
+} from "./fixtures";
 
 configure({ asyncUtilTimeout: 4000 });
 
@@ -176,6 +187,100 @@ describe("menu screen", () => {
       expect(screen.queryByRole("button", { name }), name).toBeNull();
       expect(screen.queryByRole("link", { name }), name).toBeNull();
     }
+  });
+
+  it("filters the dishes by category", async () => {
+    screenWith({ [`GET ${base}/menu`]: { body: menu() } });
+    const chips = await screen.findByRole("group", { name: "Categories" });
+    const all = within(chips).getByRole("button", { name: "All" });
+    expect(all.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(within(chips).getByRole("button", { name: "Beverages" }));
+    expect(screen.queryByRole("region", { name: "Breakfast" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Beverages" })).toBeDefined();
+    expect(all.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(all);
+    expect(screen.getByRole("region", { name: "Breakfast" })).toBeDefined();
+  });
+
+  it("shows each dish as a card with its picture, category, diet and description", async () => {
+    const m = setDraft(menu(), item.dosa, { content: { description_en: "Crisp and golden" } });
+    const dosa = m.categories[0]?.items[0] as { photo?: unknown };
+    dosa.photo = { id: id(700), state: "approved", comment: null };
+    screenWith({ [`GET ${base}/menu`]: { body: m } });
+    const breakfast = await screen.findByRole("region", { name: "Breakfast" });
+    const [first, second] = within(breakfast).getAllByRole("listitem") as HTMLElement[];
+    const card = within(first as HTMLElement);
+    expect(card.getByRole("img", { name: /Masala Dosa/ }).getAttribute("src")).toContain(id(700));
+    expect(card.getByText("Breakfast")).toBeDefined();
+    expect(card.getByText("Vegetarian")).toBeDefined();
+    expect(card.getByText("Crisp and golden")).toBeDefined();
+    // A dish without a photo shows a drawing that says nothing.
+    expect(within(second as HTMLElement).queryByRole("img")).toBeNull();
+  });
+
+  it("switches a dish between available and unavailable, keeping a name being typed", async () => {
+    let off = false;
+    const seen = screenWith({
+      [`GET ${base}/menu`]: () => {
+        const m = menu();
+        const dosa = m.categories[0]?.items[0] as { availability: string };
+        if (off) dosa.availability = "unavailable";
+        return { body: m };
+      },
+      [`PATCH ${base}/items/${item.dosa}/availability`]: () => {
+        off = true;
+        return { body: { version: 2 } };
+      },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Rename Beverages" }));
+    fireEvent.change(screen.getByLabelText("Category name"), { target: { value: "Drinks" } });
+    const toggle = screen.getByRole("switch", { name: "Available: Masala Dosa" });
+    expect((toggle as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(toggle);
+    await waitFor(() => expect((toggle as HTMLInputElement).checked).toBe(false));
+    expect(screen.getByText("Unavailable")).toBeDefined();
+    // The switch keeps the word that its name starts with (WCAG 2.5.3).
+    expect(toggle.closest("label")?.textContent).toBe("Available");
+    expect(seen.find((s) => s.method === "PATCH")?.body).toEqual({
+      availability: "unavailable",
+      version: 1,
+    });
+    expect((screen.getByLabelText("Category name") as HTMLInputElement).value).toBe("Drinks");
+  });
+
+  it("sends the raised version at a second tap, before the menu is read again", async () => {
+    const seen = screenWith({
+      [`GET ${base}/menu`]: { body: menu() },
+      [`PATCH ${base}/items/${item.dosa}/availability`]: { body: { version: 2 } },
+    });
+    const toggle = await screen.findByRole("switch", { name: "Available: Masala Dosa" });
+    const patches = () => seen.filter((s) => s.method === "PATCH");
+    fireEvent.click(toggle);
+    await waitFor(() => expect((toggle as HTMLInputElement).disabled).toBe(false));
+    fireEvent.click(toggle);
+    await waitFor(() => expect(patches()).toHaveLength(2));
+    expect(patches()[1]?.body).toEqual({ availability: "unavailable", version: 2 });
+  });
+
+  it("moves a dish down within its category", async () => {
+    const seen = screenWith({
+      [`GET ${base}/menu`]: { body: menu() },
+      [`PUT ${base}/categories/${cat.breakfast}/items/order`]: { status: 204 },
+    });
+    const up = await screen.findByRole("button", { name: "Move Masala Dosa up" });
+    expect((up as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Move Masala Dosa down" }));
+    await waitFor(() => expect(seen.some((s) => s.method === "PUT")).toBe(true));
+    expect(seen.find((s) => s.method === "PUT")?.body).toEqual({
+      ids: [item.special, item.dosa],
+    });
+  });
+
+  it("offers no switch and no move to whoever may not use them", async () => {
+    screenWith({ [`GET ${base}/menu`]: { body: menu() } }, ["dashboard.view"]);
+    await screen.findByRole("region", { name: "Breakfast" });
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Move Masala Dosa down" })).toBeNull();
   });
 
   it.each(UI_LOCALES)("a control's visible text is in its name (%s)", async (locale) => {

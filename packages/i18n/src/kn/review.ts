@@ -50,4 +50,11 @@ export const review: Record<keyof typeof english, string> = {
   "review.error.target_decided":
     "ನೀವು ನೋಡುತ್ತಿದ್ದಾಗ ಬೇರೆಯವರು ನಿರ್ಧರಿಸಿದ ಐಟಂ: {items}. ಇತ್ತೀಚಿನ ಆವೃತ್ತಿ ತೋರಿಸಲಾಗಿದೆ; ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ನಿರ್ಧರಿಸಿ.",
   "review.error.closed": "ಈ ವಿನಂತಿಯನ್ನು ಮುಚ್ಚಲಾಗಿದೆ. ಇತ್ತೀಚಿನ ಆವೃತ್ತಿ ತೋರಿಸಲಾಗಿದೆ.",
+  "review.field.cook_minutes": "ಅಡುಗೆ ಸಮಯ (ನಿಮಿಷಗಳು)",
+  "review.field.spice_level": "ಖಾರದ ಮಟ್ಟ",
+  "review.field.serves": "ಎಷ್ಟು ಜನರಿಗೆ",
+  "review.field.calories_kcal": "ಕ್ಯಾಲೊರಿಗಳು (kcal)",
+  "review.field.highlight": "ಗುರುತು",
+  "review.field.pairs_with": "ಇದರ ಜೊತೆ ಚೆನ್ನಾಗಿರುತ್ತದೆ",
+  "review.value.another_dish": "ಮೆನುವಿನ ಮತ್ತೊಂದು ತಿನಿಸು",
 };

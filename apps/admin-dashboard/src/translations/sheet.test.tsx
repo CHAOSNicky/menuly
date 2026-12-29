@@ -85,6 +85,27 @@ describe("translation sheet", () => {
     expect(within(rowOf("Masala Dosa")).getByText("Missing")).toBeDefined();
   });
 
+  it("the restaurant comes with a name, a description and a slogan", async () => {
+    mount(
+      CAPS,
+      {
+        [SHEET]: sheet([
+          row(1, "E2E Cafe", {
+            subject_type: "restaurant",
+            source: text({ name: "E2E Cafe", description: "Home food", portion: "Fresh" }),
+          }),
+        ]),
+      },
+      PATH,
+    );
+    await loaded("E2E Cafe");
+    expect(within(rowOf("E2E Cafe")).getByText("Restaurant")).toBeDefined();
+    expect(field("E2E Cafe", "Name in Kannada").value).toBe("");
+    expect(field("E2E Cafe", "Description in Kannada")).toBeDefined();
+    expect(field("E2E Cafe", "Slogan in Kannada")).toBeDefined();
+    expect(within(rowOf("E2E Cafe")).queryByRole("textbox", { name: /Portion/ })).toBeNull();
+  });
+
   it("translated inputs carry lang", async () => {
     mount(CAPS, { [SHEET]: sheet([row(1, "Masala Dosa")]) }, PATH);
     await loaded("Masala Dosa");

@@ -28,6 +28,9 @@ const (
 	SubjectItem     = "item"
 	SubjectCategory = "category_name"
 	SubjectLabel    = "price_label_custom"
+	// SubjectRestaurant is the restaurant itself: its name, its description
+	// and, in the portion field, its slogan. Its ID is the restaurant's.
+	SubjectRestaurant = "restaurant"
 )
 
 // The states of a translation.
@@ -76,6 +79,10 @@ const (
 	maxDescription  = 750
 	maxPortion      = 120
 	maxIngredient   = 90
+
+	maxRestaurantName        = 180
+	maxRestaurantDescription = 900
+	maxRestaurantSlogan      = 90
 )
 
 func maxName(subjectType string) int {
@@ -84,9 +91,20 @@ func maxName(subjectType string) int {
 		return maxItemName
 	case SubjectCategory:
 		return maxCategoryName
+	case SubjectRestaurant:
+		return maxRestaurantName
 	default:
 		return maxLabelName
 	}
+}
+
+// longTexts are the limits of the description and of the portion, which for a
+// restaurant is its slogan.
+func longTexts(subjectType string) (description, portion int) {
+	if subjectType == SubjectRestaurant {
+		return maxRestaurantDescription, maxRestaurantSlogan
+	}
+	return maxDescription, maxPortion
 }
 
 // scripts are the writing systems of the locales.
@@ -142,10 +160,11 @@ func Validate(locale, subjectType string, src, t Text) (Text, error) {
 		}
 	}
 	check("name", out.Name, maxName(subjectType))
+	description, portion := longTexts(subjectType)
 	for _, f := range []struct {
 		name, value, english string
 		max                  int
-	}{{"description", out.Description, src.Description, maxDescription}, {"portion", out.Portion, src.Portion, maxPortion}} {
+	}{{"description", out.Description, src.Description, description}, {"portion", out.Portion, src.Portion, portion}} {
 		if f.value != "" && f.english == "" {
 			fields[f.name] = "not_in_source"
 			continue

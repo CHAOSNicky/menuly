@@ -3,10 +3,10 @@ import type { MessageKey } from "@menuly/i18n";
 import { outcome } from "@menuly/dashboard-shell";
 import type { MenuApiKind } from "./menuApi";
 
-// What a file is uploaded as: a page of a printed menu (the team's only), a dish photo, or
-// the screenshot of a restaurant's request (the team's only). Each has its own paths,
-// because each needs another capability.
-export type UploadTarget = "menu" | "photo" | "proof";
+// What a file is uploaded as: a page of a printed menu (the team's only), a dish photo,
+// the screenshot of a restaurant's request (the team's only), or the restaurant's logo or
+// cover. Each has its own paths, because each needs another capability.
+export type UploadTarget = "menu" | "photo" | "proof" | "logo" | "cover";
 
 export type UploadResult =
   | { ok: true; asset: string; pages: number | null }
@@ -63,6 +63,23 @@ function paths(client: ApiClient, target: UploadTarget, api: MenuApiKind, rid: s
     };
   }
   const admin = api === "admin";
+  if (target === "logo" || target === "cover") {
+    return {
+      purpose: target,
+      request: (body: Body) =>
+        admin
+          ? client.POST("/api/admin/restaurants/{rid}/branding/uploads", { params, body })
+          : client.POST("/api/restaurants/{rid}/branding/uploads", { params, body }),
+      complete: (aid: string) =>
+        admin
+          ? client.POST("/api/admin/restaurants/{rid}/branding/uploads/{aid}/complete", one(aid))
+          : client.POST("/api/restaurants/{rid}/branding/uploads/{aid}/complete", one(aid)),
+      read: (aid: string) =>
+        admin
+          ? client.GET("/api/admin/restaurants/{rid}/branding/uploads/{aid}", one(aid))
+          : client.GET("/api/restaurants/{rid}/branding/uploads/{aid}", one(aid)),
+    };
+  }
   return {
     purpose: "dish_photo" as const,
     request: (body: Body) =>
@@ -146,7 +163,9 @@ async function send(
       }),
     );
     if (!asked.ok || !asked.data) {
-      if (asked.code === "photo_limit") return fail(asked.code);
+      if (asked.code === "photo_limit" || asked.code === "branding_upload_limit") {
+        return fail(asked.code);
+      }
       const code = asked.errors?.["content_type"] ?? asked.errors?.["byte_size"];
       if (code === "heic_not_supported" || code === "too_large") return fail(code);
       return fail(code === "unsupported" ? "wrong_type" : "upload_failed");
@@ -189,6 +208,7 @@ const PICTURE_ERRORS: Record<string, MessageKey> = {
   too_many_pixels: "upload.error.too_many_pixels",
   unreadable: "upload.error.unreadable",
   photo_limit: "upload.error.photo_limit",
+  branding_upload_limit: "upload.error.branding_upload_limit",
 };
 
 // The message for a dish photo or screenshot that did not upload.

@@ -44,7 +44,7 @@ The gopls-lsp and typescript-lsp plugins. Library documentation is read locally 
 - **Templates (D-37):** the founder's screenshots are the specification; then Playwright screenshot tests lock each one.
 - **Dashboards:** the frontend-design skill may set the direction, never for a public menu template.
 - **Chrome DevTools MCP** (`scripts/chrome-devtools-mcp.sh`) for debugging and traces, version pinned, usage statistics off.
-- **Impeccable** starts with Branding and menu designs. Remind the founder then: its skills come from `impeccable.style`, which the environment does not allow yet. Claude reads them before installing at project scope, with telemetry off.
+- **Impeccable** (`.claude/skills/impeccable`, project scope): `critique` and `audit` review the dashboards, never a public menu design. Telemetry and its edit hook are off (`.impeccable/config.json`). Its engine is downloaded on first use and checked against the skill's checksums. Read the changed skill files before an update.
 
 ### 2.6 Infrastructure
 

@@ -320,36 +320,48 @@ CREATE TABLE restaurant_profiles (               -- classification of these fiel
 -- ≤ 500 characters. RLS: tenant_isolation, internal_read (§2), migrator_all and readonly_read. app_tenant has
 -- SELECT, INSERT and UPDATE.
 
-CREATE TABLE menu_templates (                    -- platform data, no RLS; 3–5 in Phase 1, two seeded before the pilot (D-37)
+CREATE TABLE menu_templates (                    -- platform data, no RLS; `ember` and `blossom` seeded (D-37, D-190)
   id            uuid PRIMARY KEY,
   key           text NOT NULL UNIQUE,
   name          text NOT NULL,
-  config_schema jsonb NOT NULL,
   status        text NOT NULL DEFAULT 'active' CHECK (status IN ('active','retired')),
   sort_order    int NOT NULL DEFAULT 0
 );
 
--- Branding is governed content: it goes live by the menu rules (D-116, D-143, D-144)
+-- Branding is governed content: it goes live by the menu rules (D-116, D-143, D-144). The states and the
+-- frozen content follow photo_versions. The API (app_tenant) changes restaurants.display_name or
+-- approved_branding_revision_id only to the name of an approved version (a deferred trigger). RLS:
+-- tenant_isolation, migrator_all, readonly_read; app_tenant has SELECT, INSERT and UPDATE.
 CREATE TABLE branding_revisions (
   id              uuid PRIMARY KEY,
   restaurant_id   uuid NOT NULL REFERENCES restaurants(id),
   revision_no     int NOT NULL,
-  template_id     uuid NOT NULL REFERENCES menu_templates(id),
-  template_config jsonb NOT NULL DEFAULT '{}'::jsonb,
-  primary_color   text CHECK (primary_color ~ '^#[0-9a-f]{6}$'),
-  accent_color    text CHECK (accent_color ~ '^#[0-9a-f]{6}$'),
-  font_key        text NOT NULL DEFAULT 'default',
+  template_key    text NOT NULL REFERENCES menu_templates(key),
+  display_name    text NOT NULL CHECK (char_length(display_name) BETWEEN 1 AND 120),
+  slogan_en       text CHECK (char_length(slogan_en) <= 60),
+  description_en  text CHECK (char_length(description_en) <= 600),
+  main_colour     text CHECK (main_colour ~ '^#[0-9a-f]{6}$'),
+  accent_colour   text CHECK (accent_colour ~ '^#[0-9a-f]{6}$'),
+  effects         boolean NOT NULL DEFAULT true,
   logo_asset_id   uuid,
   cover_asset_id  uuid,
-  description_en  text CHECK (char_length(description_en) <= 600),
+  google_rating   numeric(2,1) CHECK (google_rating BETWEEN 1.0 AND 5.0),
+  google_reviews  int CHECK (google_reviews >= 1),  -- set exactly when google_rating is
   content_sha256  bytea NOT NULL,                -- hash of canonical content; approvals reference it
-  state           text NOT NULL DEFAULT 'draft' CHECK (state IN
-                  ('draft','internal_review','awaiting_approval','changes_requested','approved','superseded','discarded')),
+  state           text NOT NULL CHECK (state IN ('waiting','changes_requested','approved','superseded')),
+  review_comment  text,
+  confirmed_by    uuid REFERENCES users(id),
+  confirmed_at    timestamptz,
+  confirmed_via   text CHECK (confirmed_via IN ('in_app','onboarding_approval','change_request')),
   created_by      uuid NOT NULL REFERENCES users(id),
   created_at      timestamptz NOT NULL DEFAULT now(),
   UNIQUE (restaurant_id, id),
   UNIQUE (restaurant_id, revision_no)
 );
+
+-- Dish details of D-191: nullable columns on menu_item_revisions (cook_minutes, spice_level, serves_min,
+-- serves_max, calories_kcal, highlight 'bestseller' | 'top_pick'), frozen with the revision, and
+-- menu_item_revision_pairs (restaurant_id, revision_id, position 1 to 3, item_id).
 ```
 
 ### 3.3 Catalog
@@ -461,6 +473,13 @@ CREATE TABLE menu_item_revisions (               -- governed content (D-10)
   offer_valid_to   timestamptz,
   CHECK (offer_valid_to IS NULL OR offer_valid_from IS NULL OR offer_valid_to > offer_valid_from),
   portion_en       text CHECK (char_length(portion_en) <= 80),
+  cook_minutes     smallint CHECK (cook_minutes BETWEEN 1 AND 240),    -- D-191: these six are optional, governed with
+  spice_level      smallint CHECK (spice_level BETWEEN 1 AND 5),       -- the revision and part of content_sha256
+  serves_min       smallint CHECK (serves_min BETWEEN 1 AND 50),       -- (left out of the hash when absent)
+  serves_max       smallint CHECK (serves_max BETWEEN 1 AND 50),
+  calories_kcal    int CHECK (calories_kcal BETWEEN 1 AND 5000),
+  highlight        text CHECK (highlight IN ('bestseller','top_pick')),
+  CHECK ((serves_min IS NULL) = (serves_max IS NULL) AND serves_min <= serves_max),
   provenance       jsonb NOT NULL DEFAULT '{}'::jsonb,   -- per field: team_entered | restaurant_provided | ai_extracted
   content_sha256   bytea NOT NULL,                -- hash of canonical content; approvals reference it (D-11)
   state            text NOT NULL DEFAULT 'draft' CHECK (state IN
@@ -518,6 +537,20 @@ CREATE TABLE menu_item_revision_offers (
 -- order of the statements of an approval does not matter: supersede the old revision, approve the new one, move the pointer.
 -- Both triggers read the parent revision (offers) or the item and the pointed revision (the rule) with FOR SHARE, so a
 -- concurrent transaction that has not committed makes the check wait and one that has is seen.
+
+-- "Pairs well with" (D-191): at most three dishes of the menu, in order; part of content_sha256. The dish itself is
+-- never one of them (the API refuses it). A dish archived later keeps its row, which is what was approved; the menu read
+-- leaves it out and the next Save drops it. Immutable and granted like the offers (trigger revision_pair_immutable).
+CREATE TABLE menu_item_revision_pairs (
+  restaurant_id uuid     NOT NULL,
+  revision_id   uuid     NOT NULL,
+  position      smallint NOT NULL CHECK (position BETWEEN 1 AND 3),
+  item_id       uuid     NOT NULL,
+  PRIMARY KEY (revision_id, position),
+  UNIQUE (revision_id, item_id),
+  FOREIGN KEY (restaurant_id, revision_id) REFERENCES menu_item_revisions (restaurant_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (restaurant_id, item_id) REFERENCES menu_items (restaurant_id, id)
+);
 
 -- Featured sections: later stage (Phase 1, after pilot validation). The thin-release offers section (D-20) is
 -- derived from items with a current offer and needs no table.
@@ -724,7 +757,7 @@ CREATE TABLE team_changes (                      -- what the Owner is told: ever
   change_request_id uuid,                        -- NULL for a change that needs none (a hide)
   event_id          uuid NOT NULL,               -- the audit event of the change
   kind              text NOT NULL CHECK (kind IN
-                    ('text','price','availability','structure','visibility','settings','translation','languages','dietary','photo')),
+                    ('text','price','availability','structure','visibility','settings','translation','languages','dietary','photo','branding')),
   subject_type      text NOT NULL,
   subject_id        uuid NOT NULL,
   detail            jsonb NOT NULL DEFAULT '{}', -- old and new value where short: a price in paise
@@ -1232,6 +1265,7 @@ A starting point for each task's plan, not final DDL. Every table below has `res
 | `change_requests` | `screenshot_asset_id` takes only a checked upload of purpose `change_request_proof` of the same restaurant; a request holds a note, a screenshot or both, and an empty note is stored as none | Photos |
 | `approvals`, `review_targets` | `target_type` `photo_version` is used; the pending target of a waiting photo that is replaced or removed is decided `replaced`, of an archived dish `item_archived` | Photos |
 | `team_changes` | `kind` accepts `photo`: one for each dish whose photo the team changed after onboarding | Photos |
+| `team_changes` | `kind` accepts `branding` (subject: the restaurant): one for each save of the branding by the team after onboarding | Branding and menu designs |
 | `audit_logs` | `actor_kind` accepts `customer`, without any detail of the person | Tables and ordering |
 | `restaurant_memberships` | `counter_access boolean NOT NULL DEFAULT false`, with who set it and when; only for Staff (D-176); a change of role or status takes it away (built) | Tables and ordering |
 | `plans`, `subscriptions` | Several plans; the price at subscription stays in `price_paise_snapshot` | Subscription plans |

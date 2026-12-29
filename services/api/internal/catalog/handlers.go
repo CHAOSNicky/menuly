@@ -324,6 +324,26 @@ type contentRequest struct {
 	} `json:"offers"`
 	OfferValidFrom *time.Time `json:"offer_valid_from"`
 	OfferValidTo   *time.Time `json:"offer_valid_to"`
+	// The details of D-191; null or missing is absent.
+	CookMinutes  *int16      `json:"cook_minutes"`
+	SpiceLevel   *int16      `json:"spice_level"`
+	ServesMin    *int16      `json:"serves_min"`
+	ServesMax    *int16      `json:"serves_max"`
+	CaloriesKcal *int32      `json:"calories_kcal"`
+	Highlight    *string     `json:"highlight"`
+	PairsWith    []uuid.UUID `json:"pairs_with"`
+}
+
+// sentNumber is the number sent. A 0 that was sent is kept out of range, so
+// that it is refused and not read as absent.
+func sentNumber[T int16 | int32](n *T) T {
+	switch {
+	case n == nil:
+		return 0
+	case *n == 0:
+		return -1
+	}
+	return *n
 }
 
 func str(s *string) string {
@@ -340,7 +360,9 @@ func (c contentRequest) content() content.ItemContent {
 	}
 	return content.ItemContent{NameEN: str(c.NameEN), DescriptionEN: str(c.DescriptionEN), PortionEN: str(c.PortionEN), IngredientsEN: c.IngredientsEN,
 		DietaryClass: str(c.DietaryClass), JainFriendly: c.JainFriendly, Vegan: c.Vegan, AllergenState: str(c.AllergenState), AllergenCodes: c.AllergenCodes,
-		Offers: offers, OfferValidFrom: c.OfferValidFrom, OfferValidTo: c.OfferValidTo}
+		Offers: offers, OfferValidFrom: c.OfferValidFrom, OfferValidTo: c.OfferValidTo,
+		CookMinutes: sentNumber(c.CookMinutes), SpiceLevel: sentNumber(c.SpiceLevel), ServesMin: sentNumber(c.ServesMin),
+		ServesMax: sentNumber(c.ServesMax), CaloriesKcal: sentNumber(c.CaloriesKcal), Highlight: str(c.Highlight), PairsWith: c.PairsWith}
 }
 
 // CreateItem adds an item with its prices and first version (POST …/items).

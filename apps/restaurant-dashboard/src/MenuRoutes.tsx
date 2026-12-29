@@ -1,4 +1,5 @@
 import { useNavigate, useParams, useSearchParams } from "react-router";
+import { MenuPreview } from "@menuly/branding";
 import { ItemForm, MenuScreen, MenuSettings, PhotosScreen, QuickScreen } from "@menuly/menu-editor";
 import { useRestaurant } from "./RestaurantRoute";
 
@@ -11,6 +12,7 @@ export function MenuRoute() {
       rid={restaurant.id}
       api="restaurant"
       itemPath={(iid) => `/r/${restaurant.id}/menu/items/${iid}`}
+      aside={(round) => <MenuPreview rid={restaurant.id} api="restaurant" round={round} />}
     />
   );
 }

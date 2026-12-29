@@ -36,4 +36,5 @@ export const tables = {
   "tables.rule.managers": "सिर्फ़ मालिक और मैनेजर",
   "tables.rule.until_cooking": "खाना बनना शुरू होने तक स्टाफ़",
   "tables.save_rule": "रद्द करने की सेटिंग सहेजें",
+  "tables.qr_alt": "QR कोड: {table}",
 };

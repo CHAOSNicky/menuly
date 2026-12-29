@@ -32,6 +32,22 @@ const (
 	MaxIngredientChars  = 60
 )
 
+// Limits of the details of a dish (D-191). The database holds the same
+// (migration 00047).
+const (
+	MaxCookMinutes = 240
+	MaxSpiceLevel  = 5
+	MaxServes      = 50
+	MaxCalories    = 5000
+	MaxPairs       = 3
+)
+
+// The marks a dish may carry (D-191).
+const (
+	HighlightBestseller = "bestseller"
+	HighlightTopPick    = "top_pick"
+)
+
 // Allergen states (D-16 [C]).
 const (
 	AllergenContains      = "contains"
@@ -65,6 +81,12 @@ type ItemContent struct {
 	AllergenCodes                    []string
 	Offers                           []Offer
 	OfferValidFrom, OfferValidTo     *time.Time
+	// The details of D-191; 0 or "" is absent.
+	CookMinutes, SpiceLevel int16
+	ServesMin, ServesMax    int16
+	CaloriesKcal            int32
+	Highlight               string      // "", HighlightBestseller or HighlightTopPick
+	PairsWith               []uuid.UUID // "Pairs well with": dishes of the menu, in order
 }
 
 // Validate checks content and returns it normalized: text trimmed, the
@@ -98,11 +120,56 @@ func Validate(c ItemContent) (ItemContent, error) {
 	}
 
 	out.Offers, out.OfferValidFrom, out.OfferValidTo = offers(errs, c)
+	details(errs, c, &out)
 
 	if len(errs) != 0 {
 		return ItemContent{}, apperr.Invalid("validation", errs)
 	}
 	return out, nil
+}
+
+// details checks the details of c and puts them into out. One end of "serves"
+// alone means exactly that many people.
+func details(errs map[string]string, c ItemContent, out *ItemContent) {
+	within := func(field string, n, limit int32) {
+		if n < 0 || n > limit {
+			errs[field] = "out_of_range"
+		}
+	}
+	within("cook_minutes", int32(c.CookMinutes), MaxCookMinutes)
+	within("spice_level", int32(c.SpiceLevel), MaxSpiceLevel)
+	within("serves_min", int32(c.ServesMin), MaxServes)
+	within("serves_max", int32(c.ServesMax), MaxServes)
+	within("calories_kcal", c.CaloriesKcal, MaxCalories)
+	out.CookMinutes, out.SpiceLevel, out.CaloriesKcal = c.CookMinutes, c.SpiceLevel, c.CaloriesKcal
+	out.ServesMin, out.ServesMax = c.ServesMin, c.ServesMax
+	if out.ServesMin == 0 {
+		out.ServesMin = out.ServesMax
+	}
+	if out.ServesMax == 0 {
+		out.ServesMax = out.ServesMin
+	}
+	if errs["serves_min"] == "" && errs["serves_max"] == "" && out.ServesMin > out.ServesMax {
+		errs["serves_max"] = "serves_order"
+	}
+	switch c.Highlight {
+	case "", HighlightBestseller, HighlightTopPick:
+		out.Highlight = c.Highlight
+	default:
+		errs["highlight"] = "highlight_invalid"
+	}
+	out.PairsWith = []uuid.UUID{}
+	if len(c.PairsWith) > MaxPairs {
+		errs["pairs_with"] = "too_many"
+		return
+	}
+	for i, id := range c.PairsWith {
+		if slices.Contains(out.PairsWith, id) {
+			errs[fmt.Sprintf("pairs_with[%d]", i)] = "duplicate"
+			continue
+		}
+		out.PairsWith = append(out.PairsWith, id)
+	}
 }
 
 // offers returns the offers of c sorted by price entry ID and the validity
@@ -301,18 +368,28 @@ func allergens(errs map[string]string, state string, codes []string) (string, []
 // alphabetical order of their JSON names, so encoding/json writes the keys
 // sorted. The offer keys were written since T7 as "offers":[] and two nulls, so
 // the hash of a revision without offers does not change (design note 12).
+//
+// The details of D-191 are left out when absent, so the hash of content saved
+// before they existed does not change.
 type canonical struct {
 	AllergenCodes  []string         `json:"allergen_codes"`
 	AllergenState  string           `json:"allergen_state"`
+	CaloriesKcal   int32            `json:"calories_kcal,omitempty"`
+	CookMinutes    int16            `json:"cook_minutes,omitempty"`
 	DescriptionEN  *string          `json:"description_en"`
 	DietaryClass   *string          `json:"dietary_class"`
+	Highlight      string           `json:"highlight,omitempty"`
 	IngredientsEN  []string         `json:"ingredients_en"`
 	JainFriendly   bool             `json:"jain_friendly"`
 	NameEN         string           `json:"name_en"`
 	OfferValidFrom *string          `json:"offer_valid_from"`
 	OfferValidTo   *string          `json:"offer_valid_to"`
 	Offers         []canonicalOffer `json:"offers"`
+	PairsWith      []string         `json:"pairs_with,omitempty"`
 	PortionEN      *string          `json:"portion_en"`
+	ServesMax      int16            `json:"serves_max,omitempty"`
+	ServesMin      int16            `json:"serves_min,omitempty"`
+	SpiceLevel     int16            `json:"spice_level,omitempty"`
 	Vegan          bool             `json:"vegan"`
 }
 
@@ -355,6 +432,10 @@ func canonicalJSON(c ItemContent) []byte {
 	for _, o := range slices.SortedStableFunc(slices.Values(c.Offers), func(a, b Offer) int { return bytes.Compare(a.PriceEntryID[:], b.PriceEntryID[:]) }) {
 		offers = append(offers, canonicalOffer{AmountPaise: o.AmountPaise, PriceEntryID: o.PriceEntryID.String()})
 	}
+	var pairs []string
+	for _, id := range c.PairsWith {
+		pairs = append(pairs, id.String())
+	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -363,6 +444,8 @@ func canonicalJSON(c ItemContent) []byte {
 		DietaryClass: nullable(c.DietaryClass), IngredientsEN: ing, JainFriendly: c.JainFriendly, NameEN: c.NameEN,
 		OfferValidFrom: canonicalTime(c.OfferValidFrom), OfferValidTo: canonicalTime(c.OfferValidTo), Offers: offers,
 		PortionEN: nullable(c.PortionEN), Vegan: c.Vegan,
+		CaloriesKcal: c.CaloriesKcal, CookMinutes: c.CookMinutes, Highlight: c.Highlight, PairsWith: pairs,
+		ServesMax: c.ServesMax, ServesMin: c.ServesMin, SpiceLevel: c.SpiceLevel,
 	}) // a struct of strings, numbers, booleans and slices always encodes
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 }
@@ -374,8 +457,10 @@ func Hash(c ItemContent) [32]byte { return sha256.Sum256(canonicalJSON(c)) }
 // ChangedFields names the fields in which a and b differ, in the order of the
 // form: name_en, description_en, ingredients_en, portion_en, dietary_class,
 // jain_friendly, vegan, allergen_state, allergen_codes, offers,
-// offer_valid_from, offer_valid_to. The order of the allergen codes and of the
-// offers does not count, nor does the time zone of a validity time.
+// offer_valid_from, offer_valid_to, cook_minutes, spice_level, serves_min,
+// serves_max, calories_kcal, highlight, pairs_with. The order of the allergen
+// codes and of the offers does not count, nor does the time zone of a validity
+// time; the order of the pairs does.
 func ChangedFields(a, b ItemContent) []string {
 	var out []string
 	for _, f := range []struct {
@@ -394,6 +479,13 @@ func ChangedFields(a, b ItemContent) []string {
 		{"offers", sameOffers(a.Offers, b.Offers)},
 		{"offer_valid_from", slices.Equal(canonicalTimes(a.OfferValidFrom), canonicalTimes(b.OfferValidFrom))},
 		{"offer_valid_to", slices.Equal(canonicalTimes(a.OfferValidTo), canonicalTimes(b.OfferValidTo))},
+		{"cook_minutes", a.CookMinutes == b.CookMinutes},
+		{"spice_level", a.SpiceLevel == b.SpiceLevel},
+		{"serves_min", a.ServesMin == b.ServesMin},
+		{"serves_max", a.ServesMax == b.ServesMax},
+		{"calories_kcal", a.CaloriesKcal == b.CaloriesKcal},
+		{"highlight", a.Highlight == b.Highlight},
+		{"pairs_with", slices.Equal(a.PairsWith, b.PairsWith)},
 	} {
 		if !f.same {
 			out = append(out, f.name)

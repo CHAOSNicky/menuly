@@ -116,6 +116,7 @@ export function AddToMenu({
       ) : null}
       <button
         type="button"
+        className="auth-primary"
         disabled={busy || nothing || unsaved || scope === null || request.locked}
         onClick={() => void add()}
       >

@@ -2278,6 +2278,9 @@ export interface paths {
          *     entry's current amount), `offers` (`offers_not_allowed`: the item is priced on request), `offer_valid_from` and
          *     `offer_valid_to` (`offer_dates_invalid`: `offer_valid_to` is not after `offer_valid_from`, or a date is outside
          *     years 1 to 9999; `offer_dates_without_offer`: dates without an offer).
+         *     The details: `cook_minutes`, `spice_level`, `serves_min`, `serves_max` and `calories_kcal` (`out_of_range`; `serves_max`
+         *     `serves_order`: below `serves_min`), `highlight` (`highlight_invalid`), `pairs_with` (`too_many`) and `pairs_with[i]`
+         *     (`duplicate`; `item_unknown`: not a dish of the restaurant, or the dish itself).
          *     Needs `content.draft.edit` and `content.approve` (Owner, Manager).
          */
         post: operations["postItemRevision"];
@@ -2461,6 +2464,9 @@ export interface paths {
          *     entry's current amount), `offers` (`offers_not_allowed`: the item is priced on request), `offer_valid_from` and
          *     `offer_valid_to` (`offer_dates_invalid`: `offer_valid_to` is not after `offer_valid_from`, or a date is outside
          *     years 1 to 9999; `offer_dates_without_offer`: dates without an offer).
+         *     The details: `cook_minutes`, `spice_level`, `serves_min`, `serves_max` and `calories_kcal` (`out_of_range`; `serves_max`
+         *     `serves_order`: below `serves_min`), `highlight` (`highlight_invalid`), `pairs_with` (`too_many`) and `pairs_with[i]`
+         *     (`duplicate`; `item_unknown`: not a dish of the restaurant, or the dish itself).
          *     Needs `restaurants.draft.edit`; content that sets or changes `jain_friendly` or `vegan` after onboarding also needs
          *     `restaurants.dietary_attributes.set`.
          */
@@ -3292,8 +3298,9 @@ export interface paths {
         /**
          * Read the menu that waits for approval
          * @description The menu that waits for the restaurant's approval: categories in order, every dish with its prices, the version the
-         *     approval covers, its translations and its photo, the custom price labels, and `menu_sha256`, which an approval names. A
-         *     version, translation or photo with a `target_id` waits for this approval; one without is approved already. 404 when no
+         *     approval covers, its translations and its photo, the custom price labels, the branding with its translations, and
+         *     `menu_sha256`, which an approval names. A version, translation, photo or branding with a `target_id` waits for this
+         *     approval; one without is approved already. 404 when no
          *     approval waits.
          *     The first read sets `first_viewed_at`.
          *     Needs `content.approve`.
@@ -3325,8 +3332,9 @@ export interface paths {
          * Approve the whole menu
          * @description Approves every waiting version, the English first and then the translations and the waiting photos, confirms the diet
          *     details of the versions in `dietary`, and ends onboarding, all or none. Details that are not listed stay as they were.
-         *     A menu with a waiting photo needs `photos_confirmed` (422 `validation`, `photos_confirmed` `required`), and
-         *     `photos.approve` and `photos.rights.confirm` (403 `forbidden_capability`).
+         *     A menu with a waiting photo, or a waiting branding with a new logo or cover, needs `photos_confirmed` (422
+         *     `validation`, `photos_confirmed` `required`), and `photos.approve` and `photos.rights.confirm`; a waiting branding
+         *     needs `branding.approve` (403 `forbidden_capability`).
          *     409 `content_changed` when the menu is not the one of `menu_sha256`; 409 `review_closed` when the approval is no longer
          *     open; 409 `onboarding_ended`. Ticking details needs `content.dietary_attributes.set`.
          *     Needs `content.approve`.
@@ -3408,8 +3416,9 @@ export interface paths {
         /**
          * Read the menu that waits for approval
          * @description The menu that waits for the restaurant's approval: categories in order, every dish with its prices, the version the
-         *     approval covers, its translations and its photo, the custom price labels, and `menu_sha256`, which an approval names. A
-         *     version, translation or photo with a `target_id` waits for this approval; one without is approved already. 404 when no
+         *     approval covers, its translations and its photo, the custom price labels, the branding with its translations, and
+         *     `menu_sha256`, which an approval names. A version, translation, photo or branding with a `target_id` waits for this
+         *     approval; one without is approved already. 404 when no
          *     approval waits.
          *     Needs `restaurants.access_all`.
          */
@@ -4425,6 +4434,386 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/branding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the branding
+         * @description The menu designs, the restaurant's name and the version it shows: the waiting one if there is one, else the
+         *     approved one, else null. Needs `branding.draft.edit`.
+         */
+        get: operations["getBranding"];
+        /**
+         * Save the branding
+         * @description Saves a whole new version, which is live at once (`approved`). A new logo or cover needs `confirmed`: it may
+         *     be used by the restaurant. Needs `branding.draft.edit` and `branding.approve`, and for a new logo or cover
+         *     `photos.approve` and `photos.rights.confirm` too. New is a picture that is not in `ticked_pictures`.
+         *     `replaces` is the `id` of the version shown when the page was read, null for none; else 409 `branding_changed`.
+         *     A save that changes nothing answers the version shown.
+         *     A 422 names `display_name` (`name_required`, `too_long`, `control_character`), `slogan` and `description`
+         *     (`too_long`, `control_character`), `template` (`unknown`), `main_colour` (`colour_invalid`,
+         *     `colour_too_close`), `accent_colour` (`colour_invalid`), `google_rating` (`invalid`, `required`),
+         *     `google_reviews` (`invalid`, `required`), `logo` and `cover` (`not_ready`) and `confirmed` (`required`).
+         */
+        put: operations["putBranding"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/branding/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the menu as its design draws it
+         * @description The menu a send or a Save would show: each dish's open version, else its approved one, with the branding and the
+         *     translations of them. Hidden and archived dishes, hidden categories and sold-out dishes set to hide are left out;
+         *     an offer is given only while it runs; diet and allergen details only once the restaurant confirmed them; a word of
+         *     another language only once it is approved. Needs `dashboard.view`.
+         */
+        get: operations["getBrandingPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/branding/preview/photos/{pid}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The photo version ID, the `photo.id` of a dish. */
+                pid: components["parameters"]["PhotoVersionID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Open the picture of a dish in the preview
+         * @description As the picture of a photo version, for whoever may see the preview. Needs `dashboard.view`.
+         */
+        get: operations["getBrandingPreviewPhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/branding/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to upload a logo or a cover
+         * @description As `POST …/uploads`: the body's `purpose` is `logo` or `cover`, and the file is a JPEG, PNG or WebP picture.
+         *     A logo keeps what is clear in it. Needs `branding.draft.edit`.
+         */
+        post: operations["postBrandingUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/branding/uploads/{aid}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say a logo or a cover is uploaded
+         * @description Enqueues the check of the file, once; a repeated call changes nothing. An upload of
+         *     another purpose is not found. Needs `branding.draft.edit`.
+         */
+        post: operations["postBrandingUploadComplete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/branding/uploads/{aid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the state of the upload of a logo or a cover
+         * @description `pending` until the check has decided; then `valid` with no page count, or `rejected` with a
+         *     reason. An upload of another purpose is not found. Needs `branding.draft.edit`.
+         */
+        get: operations["getBrandingUpload"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/restaurants/{rid}/branding/pictures/{aid}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Open a logo or a cover
+         * @description Redirects to a link to a small WebP picture that works for 15 minutes: the narrowest of at least `width`
+         *     pixels, else the widest. The redirect may be reused for 10 minutes. 404 for a picture of another restaurant
+         *     or one that is not a checked logo or cover. Needs `dashboard.view`.
+         */
+        get: operations["getBrandingPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/branding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the branding
+         * @description The menu designs, the restaurant's name and the version it shows: the waiting one if there is one, else the
+         *     approved one, else null. Needs `restaurants.branding.prepare`.
+         */
+        get: operations["getAdminBranding"];
+        /**
+         * Save the branding
+         * @description Saves a whole new version. A logo or cover that is not in `ticked_pictures` needs `confirmed`. During onboarding the version waits for
+         *     the restaurant's approval (`waiting`). After it, it is live at once on the restaurant's recorded request
+         *     (`X-Menuly-Change-Request`), and the Owner is told. Needs `restaurants.branding.prepare`.
+         *     `replaces` is the `id` of the version shown when the page was read, null for none; else 409 `branding_changed`.
+         *     A save that changes nothing answers the version shown.
+         *     A 422 names `display_name` (`name_required`, `too_long`, `control_character`), `slogan` and `description`
+         *     (`too_long`, `control_character`), `template` (`unknown`), `main_colour` (`colour_invalid`,
+         *     `colour_too_close`), `accent_colour` (`colour_invalid`), `google_rating` (`invalid`, `required`),
+         *     `google_reviews` (`invalid`, `required`), `logo` and `cover` (`not_ready`) and `confirmed` (`required`).
+         */
+        put: operations["putAdminBranding"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/branding/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the menu as its design draws it
+         * @description The menu a send or a Save would show: each dish's open version, else its approved one, with the branding and the
+         *     translations of them. Hidden and archived dishes, hidden categories and sold-out dishes set to hide are left out;
+         *     an offer is given only while it runs; diet and allergen details only once the restaurant confirmed them; a word of
+         *     another language only once it is approved. Needs `restaurants.access_all`.
+         */
+        get: operations["getAdminBrandingPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/branding/preview/photos/{pid}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The photo version ID, the `photo.id` of a dish. */
+                pid: components["parameters"]["PhotoVersionID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Open the picture of a dish in the preview
+         * @description As the picture of a photo version, for whoever may see the preview. Needs `restaurants.access_all`.
+         */
+        get: operations["getAdminBrandingPreviewPhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/branding/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask to upload a logo or a cover
+         * @description As `POST …/uploads`: the body's `purpose` is `logo` or `cover`, and the file is a JPEG, PNG or WebP picture.
+         *     A logo keeps what is clear in it. Needs `restaurants.branding.prepare`.
+         */
+        post: operations["postAdminBrandingUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/branding/uploads/{aid}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say a logo or a cover is uploaded
+         * @description Enqueues the check of the file, once; a repeated call changes nothing. An upload of
+         *     another purpose is not found. Needs `restaurants.branding.prepare`.
+         */
+        post: operations["postAdminBrandingUploadComplete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/branding/uploads/{aid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read the state of the upload of a logo or a cover
+         * @description `pending` until the check has decided; then `valid` with no page count, or `rejected` with a
+         *     reason. An upload of another purpose is not found. Needs `restaurants.branding.prepare`.
+         */
+        get: operations["getAdminBrandingUpload"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/branding/pictures/{aid}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Open a logo or a cover
+         * @description Redirects to a link to a small WebP picture that works for 15 minutes: the narrowest of at least `width`
+         *     pixels, else the widest. The redirect may be reused for 10 minutes. 404 for a picture of another restaurant
+         *     or one that is not a checked logo or cover. Needs `restaurants.access_all`.
+         */
+        get: operations["getAdminBrandingPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4744,7 +5133,7 @@ export interface components {
              * @description The purpose of the path the file is uploaded on.
              * @enum {string}
              */
-            purpose: "menu_source" | "dish_photo" | "change_request_proof";
+            purpose: "menu_source" | "dish_photo" | "change_request_proof" | "logo" | "cover";
             filename: string;
             /**
              * @description Only the pages of a printed menu may be a PDF.
@@ -4773,6 +5162,155 @@ export interface components {
              */
             rejection_reason: string | null;
             page_count: number | null;
+        };
+        /** @description What one version of the branding holds. An empty string means none. */
+        BrandingContent: {
+            /** @description The restaurant's name, 1 to 120 characters. */
+            display_name: string;
+            /** @description At most 60 characters. */
+            slogan: string;
+            /** @description At most 600 characters. */
+            description: string;
+            /** @description The key of the menu design. */
+            template: string;
+            /** @description `#rrggbb` with a contrast of at least 3:1 to the design's background, or empty for the design's own. */
+            main_colour: string;
+            /** @description `#rrggbb`, or empty for the design's own. */
+            accent_colour: string;
+            /** @description Whether the menu's design moves. */
+            effects: boolean;
+            /**
+             * Format: uuid
+             * @description A checked upload of purpose `logo`.
+             */
+            logo: string | null;
+            /**
+             * Format: uuid
+             * @description A checked upload of purpose `cover`.
+             */
+            cover: string | null;
+            /** @description The rating the restaurant has on Google, `1.0` to `5.0`, or empty. */
+            google_rating: string;
+            /** @description How many reviews the Google rating counts; 0 without one. */
+            google_reviews: number;
+        };
+        BrandingSaveRequest: components["schemas"]["BrandingContent"] & {
+            /**
+             * Format: uuid
+             * @description The `id` of the version that was shown; null for none.
+             */
+            replaces?: string | null;
+            /** @description A new logo or cover may be used by the restaurant. */
+            confirmed?: boolean;
+        };
+        BrandingVersion: components["schemas"]["BrandingContent"] & {
+            /** Format: uuid */
+            id: string;
+            revision_no: number;
+            /** @enum {string} */
+            state: "waiting" | "changes_requested" | "approved";
+            /** @description What the restaurant asked to change. */
+            comment: string | null;
+        };
+        MenuTemplate: {
+            key: string;
+            name: string;
+        };
+        Branding: {
+            templates: components["schemas"]["MenuTemplate"][];
+            /** @description The restaurant's name as it is live. */
+            display_name: string;
+            /**
+             * @description Whether the restaurant is being set up, a review waits for its approval, or it has approved.
+             * @enum {string}
+             */
+            onboarding: "open" | "waiting" | "ended";
+            /** @description The logo and cover that a Save of the reader needs no new `confirmed` for. The team's tick on a waiting version does not count for the restaurant, whose Save approves it. */
+            ticked_pictures: string[];
+            version: components["schemas"]["BrandingVersion"] | null;
+        };
+        /** @description A text by language. English is always there; another language only with a translation of it. */
+        MenuWords: {
+            en: string;
+            kn?: string;
+            hi?: string;
+            ta?: string;
+        };
+        MenuWordsOrNull: components["schemas"]["MenuWords"] | null;
+        MenuPreview: {
+            template: string;
+            /** @description `#rrggbb`, or empty for the design's own. */
+            main_colour: string;
+            accent_colour: string;
+            effects: boolean;
+            /**
+             * Format: uuid
+             * @description Read at `…/branding/pictures/{id}/image`.
+             */
+            logo: string | null;
+            /** Format: uuid */
+            cover: string | null;
+            /** @description Empty without one; a diner sees it with the word "Google". */
+            google_rating: string;
+            google_reviews: number;
+            name: components["schemas"]["MenuWords"];
+            slogan: components["schemas"]["MenuWordsOrNull"];
+            description: components["schemas"]["MenuWordsOrNull"];
+            languages: ("en" | "kn" | "hi" | "ta")[];
+            locality: string | null;
+            city: string | null;
+            tax_display: string;
+            categories: components["schemas"]["PreviewCategory"][];
+            /** @description The approved words of the diet, allergen and price label codes, by kind and code. */
+            words: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["MenuWords"];
+                };
+            };
+        };
+        PreviewCategory: {
+            /** Format: uuid */
+            id: string;
+            names: components["schemas"]["MenuWords"];
+            dishes: components["schemas"]["PreviewDish"][];
+        };
+        PreviewDish: {
+            /** Format: uuid */
+            id: string;
+            names: components["schemas"]["MenuWords"];
+            descriptions: components["schemas"]["MenuWordsOrNull"];
+            portions: components["schemas"]["MenuWordsOrNull"];
+            ingredients: components["schemas"]["MenuWords"][];
+            /**
+             * Format: uuid
+             * @description Read at `…/branding/preview/photos/{id}/image`.
+             */
+            photo: string | null;
+            available: boolean;
+            /** @enum {string|null} */
+            dietary_class: "veg" | "non_veg" | "egg" | null;
+            jain_friendly: boolean;
+            vegan: boolean;
+            /** @enum {string} */
+            allergen_state: "contains" | "none_confirmed" | "not_provided";
+            allergen_codes: string[];
+            /** @description Empty for a price on request. */
+            prices: components["schemas"]["PreviewPrice"][];
+            cook_minutes: number | null;
+            spice_level: number | null;
+            serves_min: number | null;
+            serves_max: number | null;
+            calories_kcal: number | null;
+            /** @enum {string|null} */
+            highlight: "bestseller" | "top_pick" | null;
+            pairs_with: string[];
+        };
+        PreviewPrice: {
+            /** Format: uuid */
+            id: string;
+            label: components["schemas"]["MenuWordsOrNull"];
+            amount_paise: number;
+            offer_paise: number | null;
         };
         MenuImportRequest: {
             /** @description Checked uploads, in the order of the menu's pages. */
@@ -5507,6 +6045,21 @@ export interface components {
              * @description RFC 3339 in UTC with seconds, or `null`; after `offer_valid_from` when both are set.
              */
             offer_valid_to: string | null;
+            cook_minutes: number | null;
+            /** @description 1 Mild, 2 Medium, 3 Medium-hot, 4 Hot, 5 Very hot. */
+            spice_level: number | null;
+            /** @description With `serves_max`, how many people the dish serves. Both are set or both `null`. */
+            serves_min: number | null;
+            /** @description Not below `serves_min`. */
+            serves_max: number | null;
+            calories_kcal: number | null;
+            /**
+             * @description The mark the restaurant gives the dish; Menuly does not measure it.
+             * @enum {string|null}
+             */
+            highlight: "bestseller" | "top_pick" | null;
+            /** @description "Pairs well with": at most 3 dishes of the menu, in order. A reader skips one it does not have (a dish archived since). */
+            pairs_with: string[];
         };
         ItemContentRequest: {
             name_en?: string | null;
@@ -5528,6 +6081,20 @@ export interface components {
             offer_valid_from?: string | null;
             /** Format: date-time */
             offer_valid_to?: string | null;
+            /** @description 1 to 240. */
+            cook_minutes?: number | null;
+            /** @description 1 to 5. */
+            spice_level?: number | null;
+            /** @description 1 to 50; alone, it means exactly that many. */
+            serves_min?: number | null;
+            /** @description 1 to 50, not below `serves_min`. */
+            serves_max?: number | null;
+            /** @description 1 to 5000. */
+            calories_kcal?: number | null;
+            /** @description `bestseller` or `top_pick`. */
+            highlight?: string | null;
+            /** @description At most 3 other dishes of the restaurant, in order. */
+            pairs_with?: string[];
         };
         Draft: {
             /** Format: uuid */
@@ -5728,6 +6295,21 @@ export interface components {
             languages: ("en" | "kn" | "hi" | "ta")[];
             categories: components["schemas"]["OnboardingCategory"][];
             labels: components["schemas"]["OnboardingLabel"][];
+            /** @description The branding the approval covers; null when the restaurant has none. */
+            branding: components["schemas"]["OnboardingBranding"] | null;
+        };
+        OnboardingBranding: components["schemas"]["BrandingContent"] & {
+            /** Format: uuid */
+            revision_id: string;
+            /**
+             * Format: uuid
+             * @description Set when the version waits for this approval; a comment names it.
+             */
+            target_id: string | null;
+            /** @enum {string} */
+            state: "waiting" | "changes_requested" | "approved";
+            content_sha256: string;
+            translations: components["schemas"]["OnboardingTranslations"];
         };
         OnboardingTranslation: {
             /** Format: uuid */
@@ -5843,7 +6425,7 @@ export interface components {
             /** @description The item's approved revision, `null` without one. */
             approved: components["schemas"]["ApprovedRevision"] | null;
             /** @description The fields in which the content differs from the approved content (from empty content without one), in the order of the form. */
-            changed_fields: ("name_en" | "description_en" | "ingredients_en" | "portion_en" | "dietary_class" | "jain_friendly" | "vegan" | "allergen_state" | "allergen_codes" | "offers" | "offer_valid_from" | "offer_valid_to")[];
+            changed_fields: ("name_en" | "description_en" | "ingredients_en" | "portion_en" | "dietary_class" | "jain_friendly" | "vegan" | "allergen_state" | "allergen_codes" | "offers" | "offer_valid_from" | "offer_valid_to" | "cook_minutes" | "spice_level" | "serves_min" | "serves_max" | "calories_kcal" | "highlight" | "pairs_with")[];
             /** @description The item's price entries, which the offers refer to by `id`. */
             prices: components["schemas"]["ReviewPriceEntry"][];
         };
@@ -5902,7 +6484,7 @@ export interface components {
             /** Format: date-time */
             decided_at: string | null;
             /** @enum {string} */
-            subject_type: "item" | "category_name" | "price_label_custom";
+            subject_type: "item" | "category_name" | "price_label_custom" | "restaurant";
             /** @description The current English; empty for an archived subject. */
             source: components["schemas"]["TranslationText"];
             /** @description The approved translation this one would replace. */
@@ -6129,7 +6711,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "text" | "price" | "availability" | "structure" | "visibility" | "settings" | "translation" | "languages" | "dietary" | "photo";
+            kind: "text" | "price" | "availability" | "structure" | "visibility" | "settings" | "translation" | "languages" | "dietary" | "photo" | "branding";
             /** @enum {string} */
             subject_type: "item" | "category" | "menu" | "restaurant" | "translation";
             /** Format: uuid */
@@ -6179,7 +6761,7 @@ export interface components {
             waiting_for_english: number;
             rows: {
                 /** @enum {string} */
-                subject_type: "item" | "category_name" | "price_label_custom";
+                subject_type: "item" | "category_name" | "price_label_custom" | "restaurant";
                 /** Format: uuid */
                 subject_id: string | null;
                 label: string | null;
@@ -6191,7 +6773,7 @@ export interface components {
         };
         TranslationDraft: {
             /** @enum {string} */
-            subject_type: "item" | "category_name" | "price_label_custom";
+            subject_type: "item" | "category_name" | "price_label_custom" | "restaurant";
             /**
              * Format: uuid
              * @description The item or category.
@@ -6298,7 +6880,8 @@ export interface components {
          *     target; `source_changed`, `translation_state`, `language_not_restaurant`: as for a translation
          *     (`TranslationConflict`); the other codes are those of a decision on a revision
          *     (`RevisionConflict`); `onboarding_ended`, `menu_empty`, `changes_open`: a
-         *     menu cannot be sent for approval.
+         *     menu cannot be sent for approval. `draft_save_again`: a dish is saved
+         *     again before it is sent or approved.
          */
         ReviewConflict: {
             headers: {
@@ -6307,7 +6890,7 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
-                    code?: "version_conflict" | "review_state" | "review_closed" | "target_not_open" | "target_in_open_review" | "target_decided" | "revision_state" | "content_changed" | "own_edit" | "in_open_review" | "source_changed" | "translation_state" | "language_not_restaurant" | "onboarding_ended" | "menu_empty" | "changes_open";
+                    code?: "version_conflict" | "review_state" | "review_closed" | "target_not_open" | "target_in_open_review" | "target_decided" | "revision_state" | "content_changed" | "own_edit" | "in_open_review" | "source_changed" | "translation_state" | "language_not_restaurant" | "onboarding_ended" | "menu_empty" | "changes_open" | "draft_save_again";
                 };
             };
         };
@@ -6502,7 +7085,7 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
-                    code?: "version_conflict" | "order_stale" | "category_not_empty" | "revision_locked" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review" | "onboarding_approval_open" | "change_request_required" | "change_request_invalid" | "ordering_on" | "photo_changed" | "photo_original_exists";
+                    code?: "version_conflict" | "order_stale" | "category_not_empty" | "revision_locked" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review" | "onboarding_approval_open" | "change_request_required" | "change_request_invalid" | "ordering_on" | "photo_changed" | "photo_original_exists" | "draft_save_again";
                 };
             };
         };
@@ -6513,7 +7096,9 @@ export interface components {
          *     or recorder is one of the revision's editors; `not_own_edit`: only the
          *     Platform Owner's own edit, with no other editor, is approved this way;
          *     `in_open_review`: the revision is a pending target of a sent review
-         *     request.
+         *     request; `draft_save_again`: the version's hash does not cover its
+         *     content (saved by the release before this one), so the dish is saved
+         *     again first.
          */
         RevisionConflict: {
             headers: {
@@ -6522,7 +7107,7 @@ export interface components {
             content: {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
-                    code?: "version_conflict" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review";
+                    code?: "version_conflict" | "revision_state" | "content_changed" | "own_edit" | "not_own_edit" | "in_open_review" | "draft_save_again";
                 };
             };
         };
@@ -6550,6 +7135,39 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"] & {
                     /** @enum {unknown} */
                     code?: "photo_limit" | "throttled";
+                };
+            };
+        };
+        /**
+         * @description `branding_upload_limit`: the restaurant asked for 40 logo and cover uploads in the last 24 hours, its own and
+         *     the team's. On the per-IP request limit: `throttled`.
+         */
+        BrandingUploadLimit: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "branding_upload_limit" | "throttled";
+                };
+            };
+        };
+        /**
+         * @description `branding_changed`: the branding changed since it was read. On the admin routes also:
+         *     `onboarding_approval_open`: a review waits for the restaurant's approval, which the team cancels first;
+         *     `change_request_required`: after onboarding, the change needs the restaurant's recorded request;
+         *     `change_request_invalid`: the named request is not the caller's own for this restaurant from the last 24
+         *     hours, or the header is not an ID.
+         */
+        BrandingConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"] & {
+                    /** @enum {unknown} */
+                    code?: "branding_changed" | "onboarding_approval_open" | "change_request_required" | "change_request_invalid";
                 };
             };
         };
@@ -13787,6 +14405,545 @@ export interface operations {
                         /** @enum {unknown} */
                         code?: "throttled";
                     };
+                };
+            };
+        };
+    };
+    getBranding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The branding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branding"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putBranding: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandingSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description The version now shown. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandingVersion"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["BrandingConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getBrandingPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The menu. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuPreview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getBrandingPreviewPhoto: {
+        parameters: {
+            query: {
+                /** @description The width wanted, in pixels; else 422 `w`. */
+                w: 320 | 640 | 1280;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The photo version ID, the `photo.id` of a dish. */
+                pid: components["parameters"]["PhotoVersionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed link. */
+            302: {
+                headers: {
+                    Location: string;
+                    "Cache-Control": "private, max-age=600";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            /** @description Any other failure, as a problem. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    postBrandingUpload: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description The signed form. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedUpload"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["BrandingUploadLimit"];
+        };
+    };
+    postBrandingUploadComplete: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The upload's state. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getBrandingUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The upload's state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getBrandingPicture: {
+        parameters: {
+            query: {
+                /** @description The width wanted, in pixels; else 422 `width`. */
+                width: 96 | 192 | 384 | 640 | 1280;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed link. */
+            302: {
+                headers: {
+                    Location: string;
+                    "Cache-Control": "private, max-age=600";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            /** @description Any other failure, as a problem. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getAdminBranding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The branding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Branding"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putAdminBranding: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandingSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description The version now shown. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BrandingVersion"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["BrandingConflict"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getAdminBrandingPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The menu. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuPreview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminBrandingPreviewPhoto: {
+        parameters: {
+            query: {
+                /** @description The width wanted, in pixels; else 422 `w`. */
+                w: 320 | 640 | 1280;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The photo version ID, the `photo.id` of a dish. */
+                pid: components["parameters"]["PhotoVersionID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed link. */
+            302: {
+                headers: {
+                    Location: string;
+                    "Cache-Control": "private, max-age=600";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            /** @description Any other failure, as a problem. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    postAdminBrandingUpload: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UploadRequest"];
+            };
+        };
+        responses: {
+            /** @description The signed form. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedUpload"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["BrandingUploadLimit"];
+        };
+    };
+    postAdminBrandingUploadComplete: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The upload's state. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminBrandingUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The upload's state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upload"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminBrandingPicture: {
+        parameters: {
+            query: {
+                /** @description The width wanted, in pixels; else 422 `width`. */
+                width: 96 | 192 | 384 | 640 | 1280;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description The upload's asset ID. */
+                aid: components["parameters"]["UploadID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The signed link. */
+            302: {
+                headers: {
+                    Location: string;
+                    "Cache-Control": "private, max-age=600";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            /** @description Any other failure, as a problem. */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

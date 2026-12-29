@@ -4,7 +4,7 @@ import { expectAccessible } from "../lib/a11y";
 import { inOnboarding } from "../lib/db";
 import { APP_ORIGIN, USERS } from "../lib/env";
 import { expect, test } from "../lib/test";
-import { expectHome, fillLogin, listEveryone, loginInternal, logout } from "../lib/ui";
+import { expectHome, fillLogin, listEveryone, loginInternal, logout, sidebar } from "../lib/ui";
 
 async function addCategory(page: Page, name: string): Promise<void> {
   await page.getByRole("button", { name: en["menu.category.add"] }).click();
@@ -66,7 +66,13 @@ test("menu-entry", async ({ page }) => {
   await expectAccessible(page);
   await page.getByRole("button", { name: en["item.create"] }).click();
   await expect(page.getByRole("link", { name: "Chef's Special" })).toBeVisible();
-  await expect(page.getByText(en["menu.item.price_on_request"])).toBeVisible();
+  // In the list: on a wide screen the preview beside it says it too.
+  await expect(
+    page
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("link", { name: "Chef's Special" }) })
+      .getByText(en["menu.item.price_on_request"]),
+  ).toBeVisible();
 
   // The categories change places.
   await page.getByRole("button", { name: `Move Mains up`, exact: true }).click();
@@ -94,10 +100,7 @@ test("menu-entry", async ({ page }) => {
   await page.getByRole("link", { name: en["item.back"] }).click();
 
   // Tax display: inclusive, for every price.
-  await page
-    .getByRole("navigation", { name: en["shell.nav.label"] })
-    .getByRole("link", { name: en["restaurant.nav.home"] })
-    .click();
+  await (await sidebar(page)).getByRole("link", { name: en["restaurant.nav.home"] }).click();
   await page.getByRole("link", { name: en["menu.link.settings"] }).click();
   await expect(page.getByRole("radio", { name: en["settings.tax.not_specified"] })).toBeChecked();
   await expectAccessible(page);
@@ -107,10 +110,7 @@ test("menu-entry", async ({ page }) => {
   await expectAccessible(page);
 
   // Hide the Starters category: the emergency path stays with the Owner (D-94, D-106).
-  await page
-    .getByRole("navigation", { name: en["shell.nav.label"] })
-    .getByRole("link", { name: en["menu.title"], exact: true })
-    .click();
+  await (await sidebar(page)).getByRole("link", { name: en["menu.title"], exact: true }).click();
   await page.getByRole("button", { name: "Hide Starters" }).click();
   await expect(page.getByRole("button", { name: "Show Starters" })).toBeVisible();
   await expect(

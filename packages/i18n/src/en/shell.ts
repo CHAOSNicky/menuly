@@ -13,4 +13,7 @@ export const shell = {
   "shell.not_found.title": "Page not found",
   "shell.not_found.back": "Go to the start page",
   "shell.forbidden.title": "You are not allowed to open this page",
+  "shell.menu": "Menu",
+  "shell.more": "More",
+  "shell.restaurants": "Your restaurants",
 };

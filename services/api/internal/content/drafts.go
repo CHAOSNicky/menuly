@@ -66,7 +66,8 @@ type Draft struct {
 // fieldOrder is the order of the fields in the item form, in events and in
 // provenance lists; ChangedFields uses the same order.
 var fieldOrder = []string{"name_en", "description_en", "ingredients_en", "portion_en", "dietary_class", "jain_friendly", "vegan",
-	"allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to"}
+	"allergen_state", "allergen_codes", "offers", "offer_valid_from", "offer_valid_to", "cook_minutes", "spice_level", "serves_min",
+	"serves_max", "calories_kcal", "highlight", "pairs_with"}
 
 // presentFields names the fields of c that hold a value, in form order. The
 // name and the allergen state always do: not_provided is a state, not an
@@ -77,6 +78,9 @@ func presentFields(c ItemContent) []string {
 		"dietary_class": c.DietaryClass != "", "jain_friendly": c.JainFriendly, "vegan": c.Vegan, "allergen_state": true,
 		"allergen_codes": len(c.AllergenCodes) > 0, "offers": len(c.Offers) > 0,
 		"offer_valid_from": c.OfferValidFrom != nil, "offer_valid_to": c.OfferValidTo != nil,
+		"cook_minutes": c.CookMinutes != 0, "spice_level": c.SpiceLevel != 0, "serves_min": c.ServesMin != 0,
+		"serves_max": c.ServesMax != 0, "calories_kcal": c.CaloriesKcal != 0, "highlight": c.Highlight != "",
+		"pairs_with": len(c.PairsWith) > 0,
 	}
 	var out []string
 	for _, f := range fieldOrder {
@@ -123,6 +127,11 @@ type storedContent struct {
 	validFrom, validTo   pgtype.Timestamptz
 	offerEntries         []uuid.UUID
 	offerAmounts         []int64
+	cook, spice          pgtype.Int2
+	servesMin, servesMax pgtype.Int2
+	calories             pgtype.Int4
+	highlight            pgtype.Text
+	pairs                []uuid.UUID
 }
 
 // contentOf rebuilds the content of a stored revision.
@@ -133,7 +142,30 @@ func contentOf(r storedContent) ItemContent {
 	}
 	return ItemContent{NameEN: r.name, DescriptionEN: r.description.String, PortionEN: r.portion.String, IngredientsEN: nonNil(r.ingredients),
 		DietaryClass: r.dietary.String, JainFriendly: r.jain, Vegan: r.vegan, AllergenState: r.allergenState, AllergenCodes: nonNil(r.codes),
-		Offers: offers, OfferValidFrom: timeOf(r.validFrom), OfferValidTo: timeOf(r.validTo)}
+		Offers: offers, OfferValidFrom: timeOf(r.validFrom), OfferValidTo: timeOf(r.validTo),
+		CookMinutes: r.cook.Int16, SpiceLevel: r.spice.Int16, ServesMin: r.servesMin.Int16, ServesMax: r.servesMax.Int16,
+		CaloriesKcal: r.calories.Int32, Highlight: r.highlight.String, PairsWith: nonNil(r.pairs)}
+}
+
+func pgInt2(n int16) pgtype.Int2 { return pgtype.Int2{Int16: n, Valid: n != 0} }
+
+func pgInt4(n int32) pgtype.Int4 { return pgtype.Int4{Int32: n, Valid: n != 0} }
+
+// writePairs stores the pairs of a draft in their order; with replace it
+// deletes the draft's earlier rows first.
+func writePairs(ctx context.Context, q *store.Queries, rid, revision uuid.UUID, pairs []uuid.UUID, replace bool) error {
+	if replace {
+		if err := q.DeleteRevisionPairs(ctx, store.DeleteRevisionPairsParams{RestaurantID: rid, RevisionID: revision}); err != nil {
+			return fmt.Errorf("delete pairs: %w", err)
+		}
+	}
+	for i, item := range pairs {
+		if err := q.InsertRevisionPair(ctx, store.InsertRevisionPairParams{RestaurantID: rid, RevisionID: revision,
+			Position: int16(i + 1), ItemID: item}); err != nil { //nolint:gosec // G115: at most MaxPairs.
+			return fmt.Errorf("insert pair: %w", err)
+		}
+	}
+	return nil
 }
 
 // writeOffers stores the offers of a draft; with replace it deletes the
@@ -209,11 +241,16 @@ func insertRevision(ctx context.Context, tx pgx.Tx, rid, item, createdBy uuid.UU
 		PortionEn: pgText(c.PortionEN), OfferValidFrom: pgTime(c.OfferValidFrom), OfferValidTo: pgTime(c.OfferValidTo),
 		Provenance: rawProv, ContentSha256: hashBytes(c), CreatedBy: createdBy,
 		Editors: editors, Now: pgtype.Timestamptz{Time: now, Valid: true},
+		CookMinutes: pgInt2(c.CookMinutes), SpiceLevel: pgInt2(c.SpiceLevel), ServesMin: pgInt2(c.ServesMin),
+		ServesMax: pgInt2(c.ServesMax), CaloriesKcal: pgInt4(c.CaloriesKcal), Highlight: pgText(c.Highlight),
 	})
 	if err != nil {
 		return Draft{}, fmt.Errorf("insert draft: %w", err)
 	}
 	if err := writeOffers(ctx, q, rid, row.ID, c.Offers, false); err != nil {
+		return Draft{}, err
+	}
+	if err := writePairs(ctx, q, rid, row.ID, c.PairsWith, false); err != nil {
 		return Draft{}, err
 	}
 	var basedID any
@@ -290,7 +327,8 @@ func OpenDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID) (*Draft, err
 		Provenance: prov, Editors: row.Editors, SHA256: toArray(row.ContentSha256),
 		Confirmation: confirmationOf(row.DietaryConfirmedBy, row.DietaryConfirmedAt, row.DietaryConfirmedVia, row.DietaryRecordedBy),
 		Content: contentOf(storedContent{row.NameEn, row.DescriptionEn, row.DietaryClass, row.IngredientsEn, row.AllergenCodes, row.JainFriendly, row.Vegan,
-			row.AllergenState, row.PortionEn, row.OfferValidFrom, row.OfferValidTo, row.OfferEntryIds, row.OfferAmounts})}, nil
+			row.AllergenState, row.PortionEn, row.OfferValidFrom, row.OfferValidTo, row.OfferEntryIds, row.OfferAmounts,
+			row.CookMinutes, row.SpiceLevel, row.ServesMin, row.ServesMax, row.CaloriesKcal, row.Highlight, row.PairItemIds})}, nil
 }
 
 // SaveDraft saves content that has passed Validate into the item's open draft
@@ -304,8 +342,13 @@ func OpenDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID) (*Draft, err
 func SaveDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, e Editor, cur Draft, c ItemContent) (Draft, error) {
 	changed := ChangedFields(cur.Content, c)
 	if len(changed) == 0 {
-		cur.EventID = uuid.Nil
-		return cur, nil
+		if Hash(cur.Content) == cur.SHA256 {
+			cur.EventID = uuid.Nil
+			return cur, nil
+		}
+		// The release before this one saved the draft without its details: the
+		// hash is written again, and covers what that release did not know.
+		changed = staleFields(c)
 	}
 	prov := map[string]string{}
 	for _, f := range presentFields(c) {
@@ -331,6 +374,8 @@ func SaveDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, e Editor, cu
 		JainFriendly: c.JainFriendly, Vegan: c.Vegan, AllergenState: c.AllergenState, AllergenCodes: nonNil(c.AllergenCodes),
 		PortionEn: pgText(c.PortionEN), OfferValidFrom: pgTime(c.OfferValidFrom), OfferValidTo: pgTime(c.OfferValidTo),
 		Provenance: rawProv, ContentSha256: hashBytes(c), Editors: editors,
+		CookMinutes: pgInt2(c.CookMinutes), SpiceLevel: pgInt2(c.SpiceLevel), ServesMin: pgInt2(c.ServesMin),
+		ServesMax: pgInt2(c.ServesMax), CaloriesKcal: pgInt4(c.CaloriesKcal), Highlight: pgText(c.Highlight),
 	})
 	if err != nil {
 		return Draft{}, fmt.Errorf("save draft: %w", err)
@@ -340,6 +385,11 @@ func SaveDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, e Editor, cu
 	}
 	if slices.Contains(changed, "offers") {
 		if err := writeOffers(ctx, q, rid, cur.ID, c.Offers, true); err != nil {
+			return Draft{}, err
+		}
+	}
+	if slices.Contains(changed, "pairs_with") {
+		if err := writePairs(ctx, q, rid, cur.ID, c.PairsWith, true); err != nil {
 			return Draft{}, err
 		}
 	}
@@ -356,6 +406,24 @@ func SaveDraft(ctx context.Context, tx pgx.Tx, rid, item uuid.UUID, e Editor, cu
 	}
 	return next, nil
 }
+
+// staleFields names the details c holds, else its name: what a hash written
+// again records as changed.
+func staleFields(c ItemContent) []string {
+	var out []string
+	for _, f := range presentFields(c) {
+		if slices.Contains(detailFields, f) {
+			out = append(out, f)
+		}
+	}
+	if len(out) == 0 {
+		return []string{"name_en"}
+	}
+	return out
+}
+
+// detailFields are the fields of D-191.
+var detailFields = []string{"cook_minutes", "spice_level", "serves_min", "serves_max", "calories_kcal", "highlight", "pairs_with"}
 
 // OpenDrafts returns the open revision of every unarchived item of the
 // restaurant, keyed by item, in one query: the menu read's fifth.
@@ -374,7 +442,8 @@ func OpenDrafts(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (map[uuid.UUID]Dr
 			Provenance: prov, SHA256: toArray(r.ContentSha256),
 			Confirmation: confirmationOf(r.DietaryConfirmedBy, r.DietaryConfirmedAt, r.DietaryConfirmedVia, r.DietaryRecordedBy),
 			Content: contentOf(storedContent{r.NameEn, r.DescriptionEn, r.DietaryClass, r.IngredientsEn, r.AllergenCodes, r.JainFriendly, r.Vegan,
-				r.AllergenState, r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts})}
+				r.AllergenState, r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts,
+				r.CookMinutes, r.SpiceLevel, r.ServesMin, r.ServesMax, r.CaloriesKcal, r.Highlight, r.PairItemIds})}
 	}
 	return out, nil
 }
@@ -401,7 +470,8 @@ func ApprovedRevisions(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (map[uuid.
 		out[r.ItemID] = Approved{ID: r.ID, RevisionNo: r.RevisionNo, SHA256: toArray(r.ContentSha256),
 			Confirmation: confirmationOf(r.DietaryConfirmedBy, r.DietaryConfirmedAt, r.DietaryConfirmedVia, r.DietaryRecordedBy),
 			Content: contentOf(storedContent{r.NameEn, r.DescriptionEn, r.DietaryClass, r.IngredientsEn, r.AllergenCodes, r.JainFriendly, r.Vegan,
-				r.AllergenState, r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts})}
+				r.AllergenState, r.PortionEn, r.OfferValidFrom, r.OfferValidTo, r.OfferEntryIds, r.OfferAmounts,
+				r.CookMinutes, r.SpiceLevel, r.ServesMin, r.ServesMax, r.CaloriesKcal, r.Highlight, r.PairItemIds})}
 	}
 	return out, nil
 }

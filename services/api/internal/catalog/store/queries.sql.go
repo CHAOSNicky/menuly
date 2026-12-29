@@ -645,6 +645,41 @@ func (q *Queries) NextItemOrder(ctx context.Context, arg NextItemOrderParams) (i
 	return sort_order, err
 }
 
+const pairableItems = `-- name: PairableItems :many
+SELECT id, (archived_at IS NOT NULL)::boolean AS archived FROM menu_items
+WHERE restaurant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type PairableItemsParams struct {
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+type PairableItemsRow struct {
+	ID       uuid.UUID
+	Archived bool
+}
+
+func (q *Queries) PairableItems(ctx context.Context, arg PairableItemsParams) ([]PairableItemsRow, error) {
+	rows, err := q.db.Query(ctx, pairableItems, arg.RestaurantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PairableItemsRow
+	for rows.Next() {
+		var i PairableItemsRow
+		if err := rows.Scan(&i.ID, &i.Archived); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const renameCategory = `-- name: RenameCategory :exec
 UPDATE menu_categories
 SET name_en = $1, updated_at = $2, version = version + 1

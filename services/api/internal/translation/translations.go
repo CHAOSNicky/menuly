@@ -86,7 +86,7 @@ func (h *Hash) UnmarshalText(b []byte) error {
 }
 
 // Subject is what a translation translates: an item or a category by its ID, a
-// custom price label by its text.
+// custom price label by its text, the restaurant itself by the restaurant's ID.
 type Subject struct {
 	Type  string
 	ID    uuid.UUID
@@ -148,8 +148,18 @@ func nameSource(name string) source {
 // foreign item or category is absent. With inUse, so is a label that no
 // unarchived item has; otherwise a label is its own English. With drafts, a
 // dish's open version counts (drafting).
-func readSources(ctx context.Context, q *store.Queries, rid uuid.UUID, items, categories []uuid.UUID, labels []string, inUse, drafts bool) (map[subjectKey]source, error) {
+func readSources(ctx context.Context, q *store.Queries, rid uuid.UUID, wanted subjects, inUse, drafts bool) (map[subjectKey]source, error) {
+	items, categories, labels := wanted.items, wanted.categories, wanted.labels
 	out := map[subjectKey]source{}
+	if wanted.restaurant {
+		s, ok, err := restaurantSource(ctx, q, rid, drafts)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out[subjectKey{SubjectRestaurant, rid.String()}] = s
+		}
+	}
 	if len(items) > 0 {
 		rows, err := q.ItemsByID(ctx, store.ItemsByIDParams{RestaurantID: rid, Ids: items, Drafts: drafts})
 		if err != nil {
@@ -186,6 +196,45 @@ func readSources(ctx context.Context, q *store.Queries, rid uuid.UUID, items, ca
 	return out, nil
 }
 
+// subjects names the subjects whose English is read.
+type subjects struct {
+	items, categories []uuid.UUID
+	labels            []string
+	restaurant        bool
+}
+
+// addRow adds the subject of a stored translation.
+func (s *subjects) addRow(r store.Translation) {
+	switch r.SubjectType {
+	case SubjectItem:
+		s.items = append(s.items, r.ItemID.UUID)
+	case SubjectCategory:
+		s.categories = append(s.categories, r.CategoryID.UUID)
+	case SubjectRestaurant:
+		s.restaurant = true
+	default:
+		s.labels = append(s.labels, r.LabelText.String)
+	}
+}
+
+// RestaurantText is the English of the restaurant as it is translated.
+func RestaurantText(name, description, slogan string) Text {
+	return Text{Name: name, Description: description, Portion: slogan, Ingredients: []string{}}
+}
+
+// restaurantSource is the English of the restaurant; false: it has no branding.
+func restaurantSource(ctx context.Context, q *store.Queries, rid uuid.UUID, drafts bool) (source, bool, error) {
+	rows, err := q.RestaurantSource(ctx, store.RestaurantSourceParams{RestaurantID: rid, Drafts: drafts})
+	if err != nil {
+		return source{}, false, fmt.Errorf("load the restaurant's English: %w", err)
+	}
+	if len(rows) == 0 {
+		return source{}, false, nil
+	}
+	text := RestaurantText(rows[0].DisplayName, rows[0].DescriptionEn.String, rows[0].SloganEn.String)
+	return source{text: text, hash: SourceHash(text), known: true}, true, nil
+}
+
 // Source returns the current English of s, its hash and, for an item, the ID of
 // the version it is from (drafting). An archived or foreign subject is not
 // found, and an item without such a version is refused. With lock, the item or category row
@@ -195,6 +244,7 @@ func Source(ctx context.Context, tx pgx.Tx, rid uuid.UUID, s Subject, lock bool)
 	q := store.New(tx)
 	var items, categories []uuid.UUID
 	var labels []string
+	var restaurant bool
 	var key subjectKey
 	switch s.Type {
 	case SubjectItem:
@@ -213,6 +263,8 @@ func Source(ctx context.Context, tx pgx.Tx, rid uuid.UUID, s Subject, lock bool)
 		}
 	case SubjectLabel:
 		labels, key = []string{s.Label}, subjectKey{s.Type, s.Label}
+	case SubjectRestaurant:
+		restaurant, key = true, subjectKey{s.Type, s.ID.String()}
 	default:
 		return Text{}, [32]byte{}, nil, apperr.Invalid("validation", map[string]string{"subject_type": "invalid"})
 	}
@@ -220,7 +272,7 @@ func Source(ctx context.Context, tx pgx.Tx, rid uuid.UUID, s Subject, lock bool)
 	if err != nil {
 		return Text{}, [32]byte{}, nil, err
 	}
-	found, err := readSources(ctx, q, rid, items, categories, labels, false, drafts)
+	found, err := readSources(ctx, q, rid, subjects{items, categories, labels, restaurant}, false, drafts)
 	if err != nil {
 		return Text{}, [32]byte{}, nil, err
 	}
@@ -295,6 +347,7 @@ func newRow(rid, by uuid.UUID, locale string, s Subject, src source, t Text, sta
 		p.ItemID = nullID(&s.ID)
 	case SubjectCategory:
 		p.CategoryID = nullID(&s.ID)
+	case SubjectRestaurant: // no column of its own: the row's restaurant
 	default:
 		p.LabelText = text(s.Label)
 	}
@@ -370,6 +423,8 @@ func publish(ctx context.Context, tx pgx.Tx, row store.Translation, a teamchange
 		subjectType, subject = "item", row.ItemID.UUID
 	case row.CategoryID.Valid:
 		subjectType, subject = "category", row.CategoryID.UUID
+	case row.SubjectType == SubjectRestaurant:
+		subjectType, subject = "restaurant", row.RestaurantID
 	}
 	return pass.Tell(ctx, tx, row.RestaurantID, a, teamchange.Change{Kind: teamchange.KindTranslation, SubjectType: subjectType,
 		SubjectID: subject, EventID: event, Detail: teamchange.Detail{Fields: []string{row.Locale}}}, now)
@@ -531,26 +586,18 @@ func lockBatch(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string, lis
 
 	var out batch
 	if what != rowsOnly {
-		var items, categories []uuid.UUID
-		var labels []string
+		var wanted subjects
 		for _, r := range refs {
-			switch r.SubjectType {
-			case SubjectItem:
-				items = append(items, r.ItemID.UUID)
-			case SubjectCategory:
-				categories = append(categories, r.CategoryID.UUID)
-			default:
-				labels = append(labels, r.LabelText.String)
-			}
+			wanted.addRow(r)
 		}
-		if err := lockSubjects(ctx, q, rid, items, categories); err != nil {
+		if err := lockSubjects(ctx, q, rid, wanted.items, wanted.categories); err != nil {
 			return batch{}, err
 		}
 		drafts, err := drafting(ctx, tx, rid)
 		if err != nil {
 			return batch{}, err
 		}
-		if out.sources, err = readSources(ctx, q, rid, items, categories, labels, what == withUse, drafts); err != nil {
+		if out.sources, err = readSources(ctx, q, rid, wanted, what == withUse, drafts); err != nil {
 			return batch{}, err
 		}
 	}
@@ -825,8 +872,11 @@ func Confirm(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, 
 			}
 		}
 		s := Subject{Type: row.SubjectType, ID: row.ItemID.UUID, Label: row.LabelText.String}
-		if row.CategoryID.Valid {
+		switch {
+		case row.CategoryID.Valid:
 			s.ID = row.CategoryID.UUID
+		case row.SubjectType == SubjectRestaurant:
+			s.ID = rid
 		}
 		p := newRow(rid, by, locale, s, src, t, StateChecked, with(row.Editors, by), now)
 		p.CheckedBy, p.CheckedAt = nullID(&by), stamp(now)
@@ -844,8 +894,8 @@ func Confirm(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a teamchange.Actor, 
 	return nil
 }
 
-// Sheet is everything there is to translate into one language, in menu order:
-// each category with its items, then the custom price labels.
+// Sheet is everything there is to translate into one language: the restaurant,
+// then in menu order each category with its items, then the custom price labels.
 type Sheet struct {
 	WaitingForEnglish int   `json:"waiting_for_english"` // items without English to translate
 	Rows              []Row `json:"rows"`
@@ -881,6 +931,10 @@ func LoadSheet(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string) (Sh
 	if err != nil {
 		return Sheet{}, fmt.Errorf("load the price labels: %w", err)
 	}
+	restaurant, hasBranding, err := restaurantSource(ctx, q, rid, drafts)
+	if err != nil {
+		return Sheet{}, err
+	}
 	translations, err := q.SheetTranslations(ctx, store.SheetTranslationsParams{RestaurantID: rid, Locale: locale})
 	if err != nil {
 		return Sheet{}, fmt.Errorf("load the translations: %w", err)
@@ -906,6 +960,10 @@ func LoadSheet(ctx context.Context, tx pgx.Tx, rid uuid.UUID, locale string) (Sh
 			row.Open = &v
 		}
 		out.Rows = append(out.Rows, row)
+	}
+	if hasBranding {
+		id := rid
+		add(Row{SubjectType: SubjectRestaurant, SubjectID: &id}, subjectKey{SubjectRestaurant, rid.String()}, restaurant.text)
 	}
 	var category uuid.UUID
 	for _, m := range menu {

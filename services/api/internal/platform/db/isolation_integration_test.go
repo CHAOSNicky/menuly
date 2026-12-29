@@ -182,7 +182,7 @@ func TestTenantCannotWriteOtherRestaurantsEvents(t *testing.T) {
 		_, err := tx.Exec(ctx, `UPDATE restaurants SET display_name = 'Renamed'`)
 		return err
 	})
-	wantState(t, err, "42501") // the display name changes only with approval (D-105 (b), T10)
+	wantState(t, err, "23514") // the display name changes only with approval (D-105 (b), migration 00046)
 
 	// A tenant transaction may write a platform event (NULL restaurant, policy
 	// platform_insert), never another restaurant's (TestTenantInsertsPlatformEvent).

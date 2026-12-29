@@ -3,6 +3,7 @@
   "workspaces": {
     "e2e": { "entry": ["fake-sarvam.mjs"] },
   },
-  // Vendored as published (the UPI test page): it exports more than the page uses.
-  "ignore": ["static/site/upi-test/qrcode.js"],
+  // Vendored as published: the UPI test page's file exports more than the page uses, and the
+  // Impeccable skill (doc 13 §6) runs its own scripts.
+  "ignore": ["static/site/upi-test/qrcode.js", ".claude/skills/impeccable/**"],
 }

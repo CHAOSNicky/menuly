@@ -1,0 +1,815 @@
+/* The first design; fonts.ts loads its fonts. */
+
+.mr-ember {
+  --mr-head: oswald, manrope, var(--mr-indic), sans-serif;
+  --mr-script: caveat, var(--mr-indic), cursive;
+
+  position: relative;
+  max-width: 30rem;
+  margin-inline: auto;
+  padding-bottom: 2rem;
+  overflow: hidden;
+  font-family: manrope, var(--mr-indic), system-ui, sans-serif;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.45;
+  background:
+    radial-gradient(340px 220px at 85% -40px, rgb(255 150 50 / 32%), transparent 65%),
+    radial-gradient(300px 200px at -60px 320px, rgb(230 59 18 / 16%), transparent 65%), var(--mr-bg);
+}
+
+.mr-ember h1,
+.mr-ember h2,
+.mr-ember h3,
+.mr-ember h4,
+.mr-ember p,
+.mr-ember ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mr-ember h1,
+.mr-ember h2,
+.mr-ember .mr-hero-name,
+.mr-ember .mr-amount,
+.mr-ember .mr-off {
+  font-family: var(--mr-head);
+}
+
+/* Capitals and spacing suit Latin letters only; they break Indian scripts. */
+.mr-ember h1:lang(en),
+.mr-ember h2:lang(en),
+.mr-ember .mr-hero-name :lang(en) {
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.mr-ember section {
+  margin-top: 1.25rem;
+}
+
+.mr-ember h2 {
+  padding-inline: 1.25rem;
+  font-size: 1.375rem;
+}
+
+/* Hanging lamps. */
+:where(.mr-ember) .mr-pendants {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 7.5rem;
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+:where(.mr-ember) .mr-pendants i {
+  position: absolute;
+  top: 0;
+  left: 6%;
+  width: 1px;
+  height: 2.75rem;
+  background: linear-gradient(transparent, var(--mr-accent));
+}
+
+:where(.mr-ember) .mr-pendants i + i {
+  left: auto;
+  right: 6%;
+}
+
+:where(.mr-ember) .mr-pendants i::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 34px;
+  height: 22px;
+  border-radius: 50% 50% 46% 46%;
+  background: radial-gradient(ellipse at 50% 85%, #ffd98a, #b97a26 70%);
+  box-shadow: 0 10px 34px 12px rgb(255 176 66 / 35%);
+  transform: translateX(-50%);
+}
+
+:where(.mr-ember) .mr-head {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 1.25rem 1.25rem 0;
+}
+
+:where(.mr-ember) .mr-badge,
+:where(.mr-ember) .mr-logo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  overflow: hidden;
+  border-radius: 1rem 1rem 1rem 0.25rem;
+}
+
+:where(.mr-ember) .mr-badge {
+  background: var(--mr-button);
+  color: var(--mr-on-button);
+  font-size: 1.625rem;
+}
+
+:where(.mr-ember) .mr-logo img {
+  object-fit: contain;
+}
+
+:where(.mr-ember) .mr-brand {
+  flex: 1;
+  min-width: 0;
+}
+
+:where(.mr-ember) .mr-brand h1 {
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+:where(.mr-ember) .mr-brand h1 span {
+  color: var(--mr-main-text);
+}
+
+:where(.mr-ember) .mr-brand p {
+  color: var(--mr-accent-text);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.mr-ember .mr-languages {
+  position: relative;
+  padding: 0.75rem 1.25rem 0;
+  font-family: system-ui, sans-serif;
+}
+
+.mr-ember .mr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  padding: 0.875rem 1.25rem 0;
+  color: var(--mr-muted);
+  font-size: 0.75rem;
+}
+
+:where(.mr-ember) .mr-meta li {
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--mr-line);
+  border-radius: 999px;
+  background: rgb(255 243 226 / 6%);
+}
+
+:where(.mr-ember) .mr-meta .mr-google {
+  color: var(--mr-accent-text);
+}
+
+/* The arch. */
+:where(.mr-ember) .mr-arch {
+  position: relative;
+  overflow: hidden;
+  border: 1.5px solid var(--mr-main);
+  border-radius: 11.875rem 11.875rem 1.625rem 1.625rem;
+  background: var(--mr-card);
+}
+
+.mr-ember .mr-cover {
+  height: 22rem;
+  margin: 1.25rem 1.25rem 0;
+}
+
+.mr-ember .mr-slides {
+  margin-top: 1.25rem;
+}
+
+.mr-ember .mr-slide {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 1.75rem 1.25rem 0;
+}
+
+/* The outlined word the arch stands in front of. */
+:where(.mr-ember) .mr-hero-word {
+  position: absolute;
+  top: 0;
+  inset-inline: 0;
+  overflow: hidden;
+  color: transparent;
+  font-family: var(--mr-head);
+  font-size: 3.125rem;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  -webkit-text-stroke: 1.5px rgb(255 140 60 / 40%);
+}
+
+:where(.mr-ember) .mr-hero-word:lang(en) {
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+}
+
+.mr-ember .mr-slide-controls {
+  padding-inline: 0.75rem;
+}
+
+:where(.mr-ember) .mr-slide-controls .mr-arrows {
+  gap: 0.4rem;
+}
+
+:where(.mr-ember) .mr-slide-controls .mr-arrows button,
+:where(.mr-ember) .mr-rail-head .mr-arrows button {
+  min-width: 44px;
+  border: 1px solid var(--mr-line);
+  border-radius: 50%;
+  background: rgb(255 243 226 / 8%);
+}
+
+:where(.mr-ember) .mr-hero {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 22rem;
+}
+
+:where(.mr-ember) .mr-hero picture {
+  position: absolute;
+  inset: 0;
+}
+
+:where(.mr-ember) .mr-hero picture img {
+  height: 100%;
+}
+
+:where(.mr-ember) .mr-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgb(10 5 2 / 10%) 20%, rgb(10 5 2 / 92%) 62%);
+}
+
+:where(.mr-ember) .mr-tag {
+  position: absolute;
+  top: 1.125rem;
+  left: 50%;
+  padding: 0.375rem 0.75rem;
+  border-radius: 999px;
+  background: var(--mr-button);
+  color: var(--mr-on-button);
+  font-size: 0.6875rem;
+  font-weight: 800;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+:where(.mr-ember) .mr-hero-copy {
+  position: relative;
+  padding: 8rem 1.125rem 1rem;
+}
+
+.mr-ember .mr-script {
+  color: #ffc46b;
+  font-family: var(--mr-script);
+  font-size: 1.625rem;
+  line-height: 1.2;
+}
+
+:where(.mr-ember) .mr-hero-name {
+  font-size: 1.875rem;
+  line-height: 1.15;
+}
+
+:where(.mr-ember) .mr-hero-name .mr-open {
+  text-align: start;
+}
+
+.mr-ember .mr-hero .mr-price-label,
+.mr-ember .mr-hero .mr-usual {
+  color: #e6d2ba;
+}
+
+.mr-ember .mr-hero .mr-amount {
+  font-size: 1.375rem;
+}
+
+:where(.mr-ember) .mr-open {
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+:where(.mr-ember) .mr-description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--mr-muted);
+  font-size: 0.75rem;
+}
+
+:where(.mr-ember) .mr-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+
+.mr-ember .mr-amount {
+  font-size: 1.1875rem;
+}
+
+:where(.mr-ember) .mr-sold-out,
+:where(.mr-ember) .mr-on-request {
+  color: var(--mr-muted);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+/* Categories as picture cards. */
+:where(.mr-ember) .mr-category-row,
+.mr-ember .mr-rail,
+:where(.mr-ember) .mr-pairs {
+  display: flex;
+  overflow-x: auto;
+  gap: 0.75rem;
+  scrollbar-width: none;
+}
+
+:where(.mr-ember) .mr-category-row {
+  padding: 0.5rem 1.25rem;
+}
+
+.mr-ember .mr-category {
+  flex: 0 0 6.625rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+
+:where(.mr-ember) .mr-category .mr-thumb {
+  width: 100%;
+  height: 5.75rem;
+  margin-bottom: 0.35rem;
+  overflow: hidden;
+  border: 2px solid var(--mr-line);
+  border-radius: 3.75rem 3.75rem 1.125rem 1.125rem;
+}
+
+:where(.mr-ember) .mr-category[aria-pressed="true"] .mr-thumb {
+  border-color: var(--mr-main);
+  box-shadow: 0 0 18px var(--mr-main);
+}
+
+:where(.mr-ember) .mr-category[aria-pressed="true"] .mr-category-name {
+  color: var(--mr-main-text);
+}
+
+:where(.mr-ember) .mr-category-name {
+  font-weight: 800;
+}
+
+:where(.mr-ember) .mr-category-count {
+  color: var(--mr-muted);
+  font-size: 0.6875rem;
+}
+
+:where(.mr-ember) .mr-rail-head {
+  display: flex;
+  align-items: center;
+  padding-inline-end: 1.25rem;
+}
+
+:where(.mr-ember) .mr-rail-head h2 {
+  flex: 1;
+  min-width: 0;
+}
+
+:where(.mr-ember) .mr-rail-head .mr-arrows {
+  gap: 0.4rem;
+}
+
+.mr-ember .mr-rail {
+  padding: 0.625rem 1.25rem;
+  scroll-snap-type: x mandatory;
+}
+
+:where(.mr-ember) .mr-rail-card,
+:where(.mr-ember) .mr-card,
+:where(.mr-ember) .mr-pairs button {
+  position: relative;
+  border: 1px solid var(--mr-line);
+  background: linear-gradient(160deg, var(--mr-card-2), var(--mr-card));
+}
+
+:where(.mr-ember) .mr-rail-card {
+  flex: 0 0 13.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.625rem;
+  border-radius: 1.5rem;
+  scroll-snap-align: start;
+}
+
+:where(.mr-ember) .mr-rail-card .mr-thumb {
+  position: relative;
+  height: 8rem;
+  overflow: hidden;
+  border-radius: 4.375rem 4.375rem 1rem 1rem;
+}
+
+:where(.mr-ember) .mr-ribbon {
+  position: absolute;
+  top: 0.5rem;
+  left: 0;
+  max-width: 100%;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0 0.5rem 0.5rem 0;
+  background: #e8b34b;
+  color: #3a2200;
+  font-size: 0.5625rem;
+  font-weight: 800;
+}
+
+:where(.mr-ember) .mr-ribbon:lang(en),
+:where(.mr-ember) .mr-tag:lang(en) {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* The whole card opens the dish. */
+:where(.mr-ember) .mr-card .mr-open::after,
+:where(.mr-ember) .mr-rail-card .mr-open::after,
+:where(.mr-ember) .mr-ticket .mr-open::after,
+:where(.mr-ember) .mr-hero .mr-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+:where(.mr-ember) .mr-card-foot > :not(.mr-price, .mr-sold-out, .mr-on-request, .mr-off) {
+  position: relative;
+  z-index: 1;
+}
+
+.mr-ember .mr-offers .mr-rail {
+  align-items: stretch;
+}
+
+:where(.mr-ember) .mr-ticket {
+  position: relative;
+  flex: 0 0 16.75rem;
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  align-content: start;
+  gap: 0.5rem 0.75rem;
+  padding: 1rem;
+  border-radius: 1.375rem;
+  background: var(--mr-button);
+  color: var(--mr-on-button);
+  scroll-snap-align: start;
+}
+
+:where(.mr-ember) .mr-ticket::before,
+:where(.mr-ember) .mr-ticket::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--mr-bg);
+  transform: translateY(-50%);
+}
+
+:where(.mr-ember) .mr-ticket::after {
+  left: auto;
+  right: -11px;
+}
+
+:where(.mr-ember) .mr-ticket .mr-thumb {
+  height: 4rem;
+  overflow: hidden;
+  border-radius: 2.25rem 2.25rem 0.875rem 0.875rem;
+}
+
+:where(.mr-ember) .mr-ticket h3 {
+  font-size: 0.9375rem;
+}
+
+:where(.mr-ember) .mr-ticket .mr-card-foot {
+  grid-column: 1 / -1;
+  border-top: 1.5px dashed currentcolor;
+}
+
+:where(.mr-ember) .mr-ticket .mr-price-label,
+:where(.mr-ember) .mr-ticket .mr-usual,
+:where(.mr-ember) .mr-ticket .mr-open {
+  color: inherit;
+}
+
+:where(.mr-ember) .mr-off {
+  font-size: 1.125rem;
+}
+
+.mr-ember .mr-search {
+  padding: 1.25rem 1.25rem 0;
+}
+
+.mr-ember .mr-dishes h3 {
+  padding: 0.75rem 1.25rem 0;
+  color: var(--mr-accent-text);
+  font-size: 0.875rem;
+}
+
+.mr-ember .mr-empty {
+  padding: 2rem 1.25rem;
+  color: var(--mr-muted);
+  text-align: center;
+}
+
+.mr-ember .mr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 0.625rem 1.25rem 0;
+}
+
+:where(.mr-ember) .mr-card {
+  display: flex;
+  gap: 0.875rem;
+  padding: 0.75rem;
+  border-radius: 1.375rem;
+}
+
+:where(.mr-ember) .mr-card > .mr-thumb {
+  position: relative;
+  flex: none;
+  width: 6.5rem;
+  height: 7.375rem;
+}
+
+:where(.mr-ember) .mr-card > .mr-thumb > picture,
+:where(.mr-ember) .mr-card > .mr-thumb > .mr-placeholder {
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--mr-line);
+  border-radius: 4.5rem 4.5rem 1rem 1rem;
+}
+
+:where(.mr-ember) .mr-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+:where(.mr-ember) .mr-card h4 {
+  font-size: 0.96875rem;
+  line-height: 1.3;
+}
+
+.mr-ember .mr-facts {
+  font-size: 0.71875rem;
+}
+
+.mr-ember .mr-foot {
+  padding: 1.5rem 1.25rem 0;
+  color: var(--mr-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.mr-ember .mr-powered {
+  margin-top: 0.75rem;
+  font-weight: 800;
+}
+
+/* The page of one dish. */
+:where(.mr-ember) .mr-detail {
+  padding-top: 1.25rem;
+}
+
+:where(.mr-ember) .mr-detail-arch {
+  height: 21.25rem;
+  margin-inline: 1.25rem;
+  box-shadow: 0 0 44px rgb(230 59 18 / 40%);
+}
+
+:where(.mr-ember) .mr-detail-arch picture {
+  height: 100%;
+}
+
+.mr-ember .mr-back {
+  position: absolute;
+  bottom: 0.75rem;
+  left: 0.75rem;
+  min-width: 44px;
+  border: 1px solid var(--mr-line);
+  border-radius: 50%;
+  background: rgb(15 9 5 / 70%);
+  color: #fff;
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+:where(.mr-ember) .mr-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1.25rem;
+}
+
+:where(.mr-ember) .mr-detail-title {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+:where(.mr-ember) .mr-detail-title h1 {
+  min-width: 0;
+  font-size: 1.875rem;
+  line-height: 1.15;
+}
+
+.mr-ember .mr-kind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  color: var(--mr-accent-text);
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+:where(.mr-ember) .mr-detail .mr-facts li {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--mr-line);
+  border-radius: 0.875rem;
+  color: var(--mr-text);
+}
+
+.mr-ember .mr-spice-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--mr-line);
+  border-radius: 1.125rem;
+  color: var(--mr-main-text);
+  font-weight: 800;
+}
+
+.mr-ember .mr-detail-prices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+
+:where(.mr-ember) .mr-group-title {
+  font-family: var(--mr-head);
+  font-size: 1.1875rem;
+}
+
+.mr-ember .mr-pairs li {
+  flex: none;
+}
+
+:where(.mr-ember) .mr-pairs button {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 8.25rem;
+  height: 100%;
+  padding: 0.5rem;
+  border-radius: 1.25rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+:where(.mr-ember) .mr-pairs .mr-thumb {
+  width: 100%;
+  height: 5rem;
+  overflow: hidden;
+  border-radius: 3.5rem 3.5rem 0.75rem 0.75rem;
+}
+
+/* Glow and rising embers, only with effects on (parts.css stops them for reduced motion). */
+.mr-ember[data-effects] .mr-hero {
+  animation: mr-glow 3.2s ease-in-out infinite;
+}
+
+@keyframes mr-glow {
+  0%,
+  100% {
+    box-shadow: inset 0 0 18px rgb(230 59 18 / 30%);
+  }
+
+  50% {
+    box-shadow: inset 0 0 36px rgb(255 106 26 / 55%);
+  }
+}
+
+:where(.mr-ember) .mr-embers {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+:where(.mr-ember) .mr-embers i {
+  position: absolute;
+  bottom: -6px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffb347;
+  box-shadow: 0 0 10px 3px rgb(255 140 40 / 80%);
+  opacity: 0;
+}
+
+.mr-ember[data-effects] .mr-embers i {
+  animation: mr-rise 4s linear infinite;
+}
+
+:where(.mr-ember) .mr-embers i:nth-child(1) {
+  left: 8%;
+  animation-delay: 0s;
+}
+:where(.mr-ember) .mr-embers i:nth-child(2) {
+  left: 17%;
+  animation-delay: 1.9s;
+}
+:where(.mr-ember) .mr-embers i:nth-child(3) {
+  left: 24%;
+  animation-delay: 0.7s;
+}
+:where(.mr-ember) .mr-embers i:nth-child(4) {
+  left: 33%;
+  animation-delay: 2.8s;
+}
+:where(.mr-ember) .mr-embers i:nth-child(5) {
+  left: 41%;
+  animation-delay: 1.2s;
+}
+:where(.mr-ember) .mr-embers i:nth-child(6) {
+  left: 49%;
+  animation-delay: 3.4s;
+}
+:where(.mr-ember) .mr-embers i:nth-child(7) {
+  left: 57%;
+  animation-delay: 0.3s;
+}
+:where(.mr-ember) .mr-embers i:nth-child(8) {
+  left: 66%;
+  animation-delay: 2.2s;
+}
+:where(.mr-ember) .mr-embers i:nth-child(9) {
+  left: 72%;
+  animation-delay: 1.5s;
+}
+:where(.mr-ember) .mr-embers i:nth-child(10) {
+  left: 80%;
+  animation-delay: 3.1s;
+}
+:where(.mr-ember) .mr-embers i:nth-child(11) {
+  left: 87%;
+  animation-delay: 0.9s;
+}
+:where(.mr-ember) .mr-embers i:nth-child(12) {
+  left: 93%;
+  animation-delay: 2.5s;
+}
+
+@keyframes mr-rise {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+
+  12% {
+    opacity: 0.95;
+  }
+
+  100% {
+    transform: translate(26px, -330px);
+    opacity: 0;
+  }
+}

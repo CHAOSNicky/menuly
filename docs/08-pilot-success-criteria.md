@@ -15,8 +15,8 @@
 | Fast updates of price and availability by Owner, Manager and Staff (D-41) | Customer-side analytics beyond QR opens and visits |
 | Governed content and branding with one Save that goes live at once, the onboarding approval, and changes by the team on request (D-116, D-143, D-144); dietary and allergen details confirmed by an Owner or Manager (D-117); role switches and the Owner's report of changes (D-115, D-118) | Restaurant analytics dashboard |
 | **Photos: restaurant-supplied photos, AI-generated images for items without an original photo (D-99), editing, previews in the dashboards (D-182 to D-184)** | Payment gateway and recurring billing (D-39) |
-| **First publication by an Owner's or Manager's Publish or approval**; immutable snapshots; rollback | Templates 3–5, search, filters, other featured sections |
-| **Two** public templates with a manual language selector, on `{slug}.menuly.co.in` (D-37); offers section (D-20) | Printable QR poster |
+| **First publication by an Owner's or Manager's Publish or approval**; immutable snapshots; rollback | Templates 3–5, filters by taste tag, other featured sections |
+| **Two** public templates with a manual language selector, on `{slug}.menuly.co.in` (D-37); offers section (D-20); search, "Veg only", best sellers and top picks (D-195) | Printable QR poster |
 | **Coupons, saved spend and offers on WhatsApp** (D-177 to D-179) | |
 | **Table QR codes, table PIN, ordering by phone, order taking by staff, live orders, call waiter, moving and joining tables, short internet drops** (D-121 to D-127, D-146, D-170, D-171, D-175) | Direct connection to delivery apps; Wangoz (D-156, D-157) |
 | **Takeaway at the table, at the counter and from home with an advance; packing charge** (D-147 to D-153) | Payment gateway on the restaurant's own account (D-155) |

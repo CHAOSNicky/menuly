@@ -3,14 +3,14 @@ import { expectAccessible } from "../lib/a11y";
 import { ADMIN_ORIGIN } from "../lib/env";
 import { waitForMail } from "../lib/mail";
 import { expect, test } from "../lib/test";
-import { loginInternal } from "../lib/ui";
+import { loginInternal, sidebar } from "../lib/ui";
 
 // The Platform Owner manages the team: invites a Support user, changes a role, resets a
 // second factor, disables a user. With only two Platform Owners, the other one cannot be
 // disabled (D-50).
 test("team", async ({ page }) => {
   await loginInternal(page, "platform-owner@example.test");
-  await page.getByRole("link", { name: en["admin.team.title"] }).click();
+  await (await sidebar(page)).getByRole("link", { name: en["admin.team.title"] }).click();
   await expect(page.getByRole("heading", { level: 1, name: en["admin.team.title"] })).toBeVisible();
   const row = (name: string) => page.getByRole("row").filter({ hasText: name });
   await expect(row("Test Support")).toBeVisible();

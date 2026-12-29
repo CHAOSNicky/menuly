@@ -2,6 +2,7 @@ package media
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -12,16 +13,16 @@ import (
 
 // Handlers serves the upload endpoints of the two dashboards. The access
 // middleware has checked the session, the restaurant and the capability.
-// Each purpose needs another capability, so it has its own paths, served by
-// For; without it the handlers take and find nothing.
+// Purposes that need another capability have their own paths, served by For;
+// without it the handlers take and find nothing.
 type Handlers struct {
-	Service *Service
-	purpose string
+	Service  *Service
+	purposes []string
 }
 
-// For returns the handlers of the upload paths of one purpose.
-func (h *Handlers) For(purpose string) *Handlers {
-	return &Handlers{Service: h.Service, purpose: purpose}
+// For returns the handlers of the upload paths of the purposes.
+func (h *Handlers) For(purposes ...string) *Handlers {
+	return &Handlers{Service: h.Service, purposes: purposes}
 }
 
 type assetJSON struct {
@@ -62,7 +63,8 @@ func assetID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	return id, true
 }
 
-// Request signs an upload (POST …/uploads). The body's purpose is the path's.
+// Request signs an upload (POST …/uploads). The body's purpose is one of the
+// path's.
 func (h *Handlers) Request(w http.ResponseWriter, r *http.Request) {
 	rid, user, ok := principal(w, r)
 	if !ok {
@@ -79,7 +81,7 @@ func (h *Handlers) Request(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in := NewUpload(body)
-	if in.Purpose != h.purpose {
+	if !slices.Contains(h.purposes, in.Purpose) {
 		in.Purpose = "" // refused as unknown: the others need other capabilities
 	}
 	id, up, err := h.Service.Request(r.Context(), rid, user, in)
@@ -104,7 +106,7 @@ func (h *Handlers) Complete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a, err := h.Service.Complete(r.Context(), rid, user, id, h.purpose)
+	a, err := h.Service.Complete(r.Context(), rid, user, id, h.purposes...)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -122,7 +124,7 @@ func (h *Handlers) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a, err := h.Service.Get(r.Context(), rid, user, id, h.purpose)
+	a, err := h.Service.Get(r.Context(), rid, user, id, h.purposes...)
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
