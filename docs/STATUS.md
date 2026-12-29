@@ -20,10 +20,11 @@ The only place that records status; every other file links here. Decisions and g
 - Photos, merged on 2026-12-28 (pull request 42)
 - Tables and ordering, merged on 2026-12-28 (pull request 44); closing a table is not yet tried on real phones
 - Branding and menu designs, merged (pull request 46): both menu designs, more dish details and Menuly's brand on the dashboards
+- Kitchen screen, merged on 2026-12-29 (pull request 47); not yet tried on a real tablet and phone
 
 ## Current task
 
-**Kitchen screen** (Session 2): built and reviewed; it waits for its pull request and for the founder to try it on a tablet and a phone.
+No task is in progress.
 
 **Next:** Publishing (Session 1). Each task needs the founder's go-ahead.
 
