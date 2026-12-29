@@ -519,9 +519,10 @@ func TestOldSnapshotsGo(t *testing.T) {
 	}
 }
 
-// A render that publishing.due asks for has one attempt: a menu that cannot be
-// made is not tried six times every quarter of an hour, and is still marked.
-func TestScheduledRenderHasOneAttempt(t *testing.T) {
+// A render that publishing.due asks for has two attempts: a short blip of the
+// bucket or the database does not mark a menu as failed, and a menu that cannot
+// be made is not tried six times every quarter of an hour.
+func TestScheduledRenderHasTwoAttempts(t *testing.T) {
 	t.Parallel()
 	r := newRenderEnv(t)
 	idli := r.dish(restA, r.category(restA, "Tiffin", 0), 0, "Idli")
@@ -534,7 +535,7 @@ func TestScheduledRenderHasOneAttempt(t *testing.T) {
 	}
 	r.due("retry")
 	got := r.rows(`SELECT max_attempts::text FROM river.river_job WHERE kind = 'publishing.render'`)
-	if !slices.Equal(got, []string{"1"}) {
+	if !slices.Equal(got, []string{"2"}) {
 		t.Fatalf("attempts %v of a scheduled render", got)
 	}
 }

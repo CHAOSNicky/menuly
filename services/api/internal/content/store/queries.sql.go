@@ -270,6 +270,44 @@ func (q *Queries) ApproveWaitingPhoto(ctx context.Context, arg ApproveWaitingPho
 	return result.RowsAffected(), nil
 }
 
+const approvedPointers = `-- name: ApprovedPointers :many
+
+SELECT id, approved_revision_id, approved_photo_version_id FROM menu_items
+WHERE restaurant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type ApprovedPointersParams struct {
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+type ApprovedPointersRow struct {
+	ID                     uuid.UUID
+	ApprovedRevisionID     uuid.NullUUID
+	ApprovedPhotoVersionID uuid.NullUUID
+}
+
+// Going back to an earlier version of the live menu (D-197).
+func (q *Queries) ApprovedPointers(ctx context.Context, arg ApprovedPointersParams) ([]ApprovedPointersRow, error) {
+	rows, err := q.db.Query(ctx, approvedPointers, arg.RestaurantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ApprovedPointersRow
+	for rows.Next() {
+		var i ApprovedPointersRow
+		if err := rows.Scan(&i.ID, &i.ApprovedRevisionID, &i.ApprovedPhotoVersionID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const approvedRevisionsOf = `-- name: ApprovedRevisionsOf :many
 SELECT r.id, r.item_id, r.revision_no, r.name_en, r.description_en, r.ingredients_en, r.dietary_class,
        r.jain_friendly, r.vegan, r.allergen_state, r.allergen_codes, r.portion_en, r.offer_valid_from, r.offer_valid_to, r.content_sha256,
@@ -2426,6 +2464,52 @@ func (q *Queries) PendingTargetOf(ctx context.Context, arg PendingTargetOfParams
 	return id, err
 }
 
+const photoVersionsByID = `-- name: PhotoVersionsByID :many
+SELECT id, source, source_asset_id, edited_asset_id, content_sha256, integrity_checklist FROM photo_versions
+WHERE restaurant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type PhotoVersionsByIDParams struct {
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+type PhotoVersionsByIDRow struct {
+	ID                 uuid.UUID
+	Source             string
+	SourceAssetID      uuid.UUID
+	EditedAssetID      uuid.NullUUID
+	ContentSha256      []byte
+	IntegrityChecklist []byte
+}
+
+func (q *Queries) PhotoVersionsByID(ctx context.Context, arg PhotoVersionsByIDParams) ([]PhotoVersionsByIDRow, error) {
+	rows, err := q.db.Query(ctx, photoVersionsByID, arg.RestaurantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PhotoVersionsByIDRow
+	for rows.Next() {
+		var i PhotoVersionsByIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Source,
+			&i.SourceAssetID,
+			&i.EditedAssetID,
+			&i.ContentSha256,
+			&i.IntegrityChecklist,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pointItemAt = `-- name: PointItemAt :execrows
 UPDATE menu_items SET approved_revision_id = $1, updated_at = $2
 WHERE restaurant_id = $3 AND id = $4
@@ -2994,6 +3078,41 @@ func (q *Queries) RevisionItem(ctx context.Context, arg RevisionItemParams) (uui
 	var item_id uuid.UUID
 	err := row.Scan(&item_id)
 	return item_id, err
+}
+
+const revisionProvenances = `-- name: RevisionProvenances :many
+SELECT id, provenance FROM menu_item_revisions
+WHERE restaurant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type RevisionProvenancesParams struct {
+	RestaurantID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+type RevisionProvenancesRow struct {
+	ID         uuid.UUID
+	Provenance []byte
+}
+
+func (q *Queries) RevisionProvenances(ctx context.Context, arg RevisionProvenancesParams) ([]RevisionProvenancesRow, error) {
+	rows, err := q.db.Query(ctx, revisionProvenances, arg.RestaurantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RevisionProvenancesRow
+	for rows.Next() {
+		var i RevisionProvenancesRow
+		if err := rows.Scan(&i.ID, &i.Provenance); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const revisionsByID = `-- name: RevisionsByID :many

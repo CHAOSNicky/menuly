@@ -136,6 +136,19 @@ describe("role switches", () => {
 });
 
 describe("home and notices", () => {
+  it("tells that the menu went back to an earlier version", async () => {
+    mount(OWNER, `${home}/notices`, {
+      [`GET ${R}/notices`]: {
+        body: {
+          notices: [{ ...notice, kind: "restored", subject_type: "menu", name: null, detail: {} }],
+          next_cursor: null,
+        },
+      },
+    });
+    expect(await screen.findByText("Went back to an earlier version")).toBeDefined();
+    expect(screen.getByText("The menu")).toBeDefined();
+  });
+
   it("home shows a waiting approval and the number of unconfirmed details", async () => {
     const seen = mount(OWNER, home, {
       [`GET ${R}/menu`]: menu("waiting"),

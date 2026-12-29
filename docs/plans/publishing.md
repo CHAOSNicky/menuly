@@ -9,8 +9,8 @@
 ## Now
 
 - **Phase:** Build (approved by the founder on 2026-12-29).
-- **Next action:** Build, Task 6 (going back to an earlier version).
-- **Checks:** Tasks 1 to 5: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Task 1; `pnpm check` passed in Task 5; Playwright journeys (Chromium) all passed in Task 4, and one-save and quick-update in Task 5.
+- **Next action:** Build, Task 7 (pausing, and what a paused restaurant may do).
+- **Checks:** Tasks 1 to 6: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Task 1; `pnpm check` passed in Tasks 5 and 6; Playwright journeys (Chromium) all passed in Task 4, and one-save and quick-update in Task 5.
 
 ## Global Constraints
 
@@ -261,7 +261,7 @@ One transaction, on the recorded request, in this order: lock the restaurant, th
 
 Rules: content that already equals the version's gets no new row. A diet or allergen confirmation is copied with its person and time, because the restaurant confirmed exactly these details (D-117). For each language on the menu: the version's translation, else the newest one ever approved for exactly this English, else English. A dish that was never live stays as it is, and so do the open drafts of dishes that do not change. A dish whose content changes may hold one open draft at most, and offers and pairs can be written on a draft only: so its open draft and requests are set aside first, then the new version is created as a draft, filled and approved.
 
-- [ ] Failing tests: `TestRestoreKeepsToday` (a dish added since is gone, a deleted one is back, a renamed category and a replaced photo are back; price, sold-out mark, hidden dish, tax and languages are today's); `TestRestoreAndReturn` (from 5 to 2, then to 5: the content of 5 again, versions 6 and 7); `TestRestoreNeedsARequest`; `TestRestoreRefusals`; `TestRestoreRollsBackWhole` (an error at the last step changes nothing); `TestRestoreKeepsConfirmations`; `TestRestoreOverAnOpenDraft` (on a dish that changes, with offers and pairs, and on one that does not); `TestRestoreChoosesTranslations`; `TestRestoreRacesASave` (one of them gets 409 or waits, `Drift` empty); the restaurant's own dashboard cannot reach the routes. Commit, push.
+- [x] Failing tests: `TestRestoreKeepsToday` (a dish added since is gone, a deleted one is back, a renamed category and a replaced photo are back; price, sold-out mark, hidden dish, tax and languages are today's); `TestRestoreAndReturn` (from 5 to 2, then to 5: the content of 5 again, versions 6 and 7); `TestRestoreNeedsARequest`; `TestRestoreRefusals`; `TestRestoreRollsBackWhole` (an error at the last step changes nothing); `TestRestoreKeepsConfirmations`; `TestRestoreOverAnOpenDraft` (on a dish that changes, with offers and pairs, and on one that does not); `TestRestoreChoosesTranslations`; `TestRestoreRacesASave` (one of them gets 409 or waits, `Drift` empty); the restaurant's own dashboard cannot reach the routes. Commit, push.
 
 ### Task 7: Pausing, and what a paused restaurant may do
 
@@ -374,3 +374,10 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 - `TestEveryWriterPublishes` walks the route table, so a new route that changes something needs a case or a reason.
 - The menu read gives the live menu's state in the words of the publications read; a Save on a paused restaurant says that diners see it when the menu is back.
 - After review: a word approved as a menu was checked, a cleanup beside a copy of the same picture, a scheduled render of a broken menu, a Save that changes nothing and an offer on a removed price each got a failing test first. Copies of a picture share its lock and only a removal holds it alone, so two renders never wait for each other. The publishing, catalog, content and translation tests, `make go-lint`, `make sqlc-check` and `pnpm check` passed.
+
+**Task 6, going back to an earlier version:**
+
+- The new tests failed first (no such method or route; a scheduled render had one attempt; no notice or email text), then passed, the restore tests also with `-race`. All Go packages, `make go-lint`, `make sqlc-check` and `pnpm check` passed. No migration. Playwright: not run (the screens are Task 9).
+- Approved branding cannot be taken off a restaurant (database rule), so a version without branding comes back as the plain design under today's name.
+- The preview draws old pictures through the admin app's existing picture routes, which serve any version of that restaurant's photos; no new route.
+- The test that walks the team's routes for the recorded request lists the restore as held by the publishing tests, as it needs a published menu.

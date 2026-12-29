@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/chaosnicky/menuly/services/api/internal/catalog"
 	"github.com/chaosnicky/menuly/services/api/internal/jobs"
 	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
@@ -42,7 +43,8 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	e := &env{t: t, d: d, user: uuid.New(), menus: map[uuid.UUID]uuid.UUID{restA: uuid.New(), restB: uuid.New()},
-		svc: &publishing.Service{Pool: d.Pools.Tenant, Queue: queue, Now: func() time.Time { return now }}}
+		svc: &publishing.Service{Pool: d.Pools.Tenant, Queue: queue, Now: func() time.Time { return now },
+			Menu: catalog.Restorer{}}}
 	e.exec(`INSERT INTO restaurants (id, slug, display_name) VALUES ($1, 'alpha', 'Test alpha'), ($2, 'bravo', 'Test bravo')`, restA, restB)
 	e.exec(`INSERT INTO users (id, email, full_name, kind, status) VALUES ($1, 'owner@example.test', 'Asha', 'restaurant', 'active')`, e.user)
 	for rid, menu := range e.menus {

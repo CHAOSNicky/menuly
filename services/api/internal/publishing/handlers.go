@@ -1,7 +1,8 @@
 package publishing
 
 // The HTTP endpoints of the restaurant's own publication: where its live menu
-// stands, the menu Publish would show and Publish itself.
+// stands, the menu Publish would show and Publish itself. Current serves the
+// team too.
 
 import (
 	"context"
@@ -20,9 +21,10 @@ import (
 	"github.com/chaosnicky/menuly/services/api/internal/teamchange"
 )
 
-// Handlers serves the publication routes of the restaurant dashboard.
+// Handlers serves the publication routes of both dashboards.
 type Handlers struct {
-	Service *Service
+	Service  *Service
+	Notifier teamchange.Notifier // the Owner's email of a restore; nil: none
 }
 
 type currentJSON struct {

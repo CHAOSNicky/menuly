@@ -20,6 +20,7 @@ export const notices = {
   "notices.kind.dietary": "Diet details confirmed",
   "notices.kind.photo": "Photo changed",
   "notices.kind.branding": "Name, logo, design or colours changed",
+  "notices.kind.restored": "Went back to an earlier version",
   "notices.value.available": "Available",
   "notices.value.unavailable": "Unavailable",
   "notices.value.visible": "Shown",

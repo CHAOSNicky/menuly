@@ -201,6 +201,17 @@ func (q *Queries) CloseTranslations(ctx context.Context, arg CloseTranslationsPa
 	return err
 }
 
+const defaultMenu = `-- name: DefaultMenu :one
+SELECT id FROM menus WHERE restaurant_id = $1 AND is_default
+`
+
+func (q *Queries) DefaultMenu(ctx context.Context, restaurantID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, defaultMenu, restaurantID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const deleteOldSnapshots = `-- name: DeleteOldSnapshots :execrows
 DELETE FROM public_snapshots s
 WHERE s.restaurant_id = $1 AND s.created_at < $2::timestamptz
@@ -1062,6 +1073,93 @@ func (q *Queries) VersionCategories(ctx context.Context, arg VersionCategoriesPa
 	return items, nil
 }
 
+const versionCategoryPlaces = `-- name: VersionCategoryPlaces :many
+SELECT category_id, name_en, sort_order FROM publication_categories
+WHERE restaurant_id = $1 AND from_version <= $2::int
+  AND (to_version IS NULL OR to_version > $2::int)
+ORDER BY category_id
+`
+
+type VersionCategoryPlacesParams struct {
+	RestaurantID uuid.UUID
+	VersionNo    int32
+}
+
+type VersionCategoryPlacesRow struct {
+	CategoryID uuid.UUID
+	NameEn     string
+	SortOrder  int32
+}
+
+func (q *Queries) VersionCategoryPlaces(ctx context.Context, arg VersionCategoryPlacesParams) ([]VersionCategoryPlacesRow, error) {
+	rows, err := q.db.Query(ctx, versionCategoryPlaces, arg.RestaurantID, arg.VersionNo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VersionCategoryPlacesRow
+	for rows.Next() {
+		var i VersionCategoryPlacesRow
+		if err := rows.Scan(&i.CategoryID, &i.NameEn, &i.SortOrder); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const versionDishPlaces = `-- name: VersionDishPlaces :many
+
+SELECT item_id, category_id, sort_order, revision_id, photo_version_id FROM publication_items
+WHERE restaurant_id = $1 AND from_version <= $2::int
+  AND (to_version IS NULL OR to_version > $2::int)
+ORDER BY item_id
+`
+
+type VersionDishPlacesParams struct {
+	RestaurantID uuid.UUID
+	VersionNo    int32
+}
+
+type VersionDishPlacesRow struct {
+	ItemID         uuid.UUID
+	CategoryID     uuid.UUID
+	SortOrder      int32
+	RevisionID     uuid.UUID
+	PhotoVersionID uuid.NullUUID
+}
+
+// Going back to an earlier version (D-197). The restaurant row is held, so no
+// version is written meanwhile.
+func (q *Queries) VersionDishPlaces(ctx context.Context, arg VersionDishPlacesParams) ([]VersionDishPlacesRow, error) {
+	rows, err := q.db.Query(ctx, versionDishPlaces, arg.RestaurantID, arg.VersionNo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VersionDishPlacesRow
+	for rows.Next() {
+		var i VersionDishPlacesRow
+		if err := rows.Scan(
+			&i.ItemID,
+			&i.CategoryID,
+			&i.SortOrder,
+			&i.RevisionID,
+			&i.PhotoVersionID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const versionDishes = `-- name: VersionDishes :many
 SELECT p.item_id, p.category_id, p.revision_id, p.photo_version_id, i.price_mode, i.availability, i.unavailable_display,
        i.visibility
@@ -1247,6 +1345,64 @@ func (q *Queries) VersionTranslations(ctx context.Context, arg VersionTranslatio
 			return nil, err
 		}
 		items = append(items, translation_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const versions = `-- name: Versions :many
+SELECT p.version_no, p.kind, p.created_at, p.restored_from, p.changes,
+       (p.change_request_id IS NOT NULL)::bool AS on_request, u.full_name AS actor_name,
+       (u.kind = 'internal')::bool AS by_team
+FROM publications p
+JOIN users u ON u.id = p.actor_user_id
+WHERE p.restaurant_id = $1 AND p.version_no < $2::int
+ORDER BY p.version_no DESC
+LIMIT $3::int
+`
+
+type VersionsParams struct {
+	RestaurantID uuid.UUID
+	Before       int32
+	Page         int32
+}
+
+type VersionsRow struct {
+	VersionNo    int32
+	Kind         string
+	CreatedAt    pgtype.Timestamptz
+	RestoredFrom pgtype.Int4
+	Changes      []byte
+	OnRequest    bool
+	ActorName    string
+	ByTeam       bool
+}
+
+// The versions before @before, newest first.
+func (q *Queries) Versions(ctx context.Context, arg VersionsParams) ([]VersionsRow, error) {
+	rows, err := q.db.Query(ctx, versions, arg.RestaurantID, arg.Before, arg.Page)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VersionsRow
+	for rows.Next() {
+		var i VersionsRow
+		if err := rows.Scan(
+			&i.VersionNo,
+			&i.Kind,
+			&i.CreatedAt,
+			&i.RestoredFrom,
+			&i.Changes,
+			&i.OnRequest,
+			&i.ActorName,
+			&i.ByTeam,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

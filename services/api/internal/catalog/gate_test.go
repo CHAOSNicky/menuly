@@ -338,6 +338,13 @@ var ungatedRoutes = map[string]string{
 	"POST /api/admin/restaurants/{rid}/menu-imports/{mid}/translate":           "writes draft texts of the upload; changes no menu",
 }
 
+// heldElsewhere are the routes that need a request and work only on a published
+// menu, which these tests do not have; each names the test that holds it to the
+// request and to the Owner's notice.
+var heldElsewhere = map[string]string{
+	"POST /api/admin/restaurants/{rid}/publications/{no}/restore": "publishing: TestRestoreNeedsARequest, TestRestoreKeepsToday",
+}
+
 func (e *env) endOnboarding(rest uuid.UUID) {
 	e.t.Helper()
 	e.exec(`UPDATE restaurants SET onboarding_approved_at = now(), onboarding_approved_by = $2 WHERE id = $1`,
@@ -401,6 +408,9 @@ func TestEveryAdminMenuRouteIsGated(t *testing.T) {
 		if _, ok := ungatedRoutes[key]; ok {
 			continue
 		}
+		if _, ok := heldElsewhere[key]; ok {
+			continue
+		}
 		route, ok := gated[key]
 		if !ok {
 			t.Errorf("%s changes a restaurant and is not listed: gate it, or give the reason it needs no request", key)
@@ -416,7 +426,8 @@ func TestEveryAdminMenuRouteIsGated(t *testing.T) {
 			t.Errorf("%s without a request changed the menu", key)
 		}
 	}
-	for _, key := range slices.Concat(slices.Collect(maps.Keys(gated)), slices.Collect(maps.Keys(ungatedRoutes))) {
+	for _, key := range slices.Concat(slices.Collect(maps.Keys(gated)), slices.Collect(maps.Keys(ungatedRoutes)),
+		slices.Collect(maps.Keys(heldElsewhere))) {
 		if _, ok := rules[key]; !ok {
 			t.Errorf("%s is listed but is not a route", key)
 		}

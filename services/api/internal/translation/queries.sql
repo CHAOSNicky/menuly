@@ -265,3 +265,19 @@ SELECT EXISTS (
   SELECT 1 FROM translations
   WHERE restaurant_id = @restaurant_id AND subject_type = @subject_type AND subject_key = @subject_key AND locale = @locale
     AND state IN ('draft','checked','awaiting_approval','changes_requested','approved','outdated'));
+
+-- name: EverApproved :many
+-- Every translation of these languages that was ever approved, the latest
+-- approval last (D-197).
+SELECT t.* FROM translations t
+JOIN approvals a ON a.restaurant_id = t.restaurant_id AND a.target_id = t.id
+  AND a.target_type IN ('item_translation','text_translation')
+WHERE t.restaurant_id = @restaurant_id AND t.locale = ANY(@locales::text[])
+ORDER BY a.approved_at, a.recorded_at, t.id;
+
+-- name: LiveTranslations :many
+-- The live row of every subject and language, locked.
+SELECT * FROM translations
+WHERE restaurant_id = @restaurant_id AND state IN ('approved','outdated')
+ORDER BY id
+FOR UPDATE;

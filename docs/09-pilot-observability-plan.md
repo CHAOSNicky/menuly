@@ -135,6 +135,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
 | `category.created` / `category.updated` / `category.archived` | A | `fields_changed[]` (`name`, `visibility`; empty for `archived`) | ME-3 |
+| `category.restored` | A | `fields_changed[]` (empty): an archived category came back with an earlier version (D-197) | PB-8 |
 | `category.reordered` | A | `moved_count` | |
 | `item.created` | A | `category_id`, `price_mode`, `created_via` (`manual`, `import`) | ME-3 |
 | `item.prices_updated` | A | `before` and `after` lists of `{label, amount_paise}`, `price_mode` before/after, `in_published_baseline` (bool) | UP-3, UP-4, PB-6 |
@@ -143,6 +144,7 @@ Offline onboarding milestones (first contact, menu source received, missing info
 | `restaurant.tax_display_changed` | A | `from`, `to` | D-14 |
 | `restaurant.unavailable_default_changed` | A | `from`, `to` (`hide`, `show_as_unavailable`) | |
 | `item.archived` | A | — | |
+| `item.restored` | A | — (an archived item came back with an earlier version, D-197) | PB-8 |
 | `revision.created` | A | `revision_no`, `based_on_revision_id`, `fields_present[]`, `provenance` (the dish details `cook_minutes`, `spice_level`, `serves_min`, `serves_max`, `calories_kcal`, `highlight` and `pairs_with` are fields too) | ME-4, ME-5 |
 | `revision.saved` | A | `save_seq`, `fields_changed[]` (explicit saves only, no autosave noise; the offer fields `offers`, `offer_valid_from`, `offer_valid_to` and the dish details are fields too) | ME-6 friction |
 | `revision.state_changed` | A | `from`, `to`, `comment_present` (every move: send, approve, supersede, request changes, withdraw; in old rows also submit, internal review and return; never the comment) | RV-3 |
@@ -177,7 +179,7 @@ Reminders to the Owner or a Manager sent over WhatsApp or phone are logged in th
 
 | Event | Class | Key payload fields | Feeds |
 |---|---|---|---|
-| `publication.preview_generated` | A | `diff_counts`, as in `publication.activated`: the preview of a first publication was read | RV-8 |
+| `publication.preview_generated` | A | `diff_counts`, as in `publication.activated`: the preview of a first publication, or of an earlier version (against the newest one), was read | RV-8 |
 | `publication.activated` | A | `version_no`, `kind` (`first`, `save`, `restore`), `published_by`, `restored_from`, `change_request_id`, `items_in_baseline`, `diff_counts` (dishes and categories added, changed and removed, photos changed, whether branding or translations changed) | RV-8, PB-8 |
 | `public_snapshot.rendered` | A | `version_no`, `trigger` (`publish`, `change`, `restore`, `scheduled`), `snapshot_sha256`, `snapshot_bytes`, `public_item_count`, `build_ms`, `lag_ms` (the change that asked → live; null without one), `source_event_id` (that change, whose row names the person) | PB-6, PB-7, PB-8, PB-9 |
 | `public_snapshot.skipped_no_change` | A | `snapshot_sha256`, `source_event_id` | noise check |

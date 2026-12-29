@@ -22,6 +22,7 @@ export const notices: Record<keyof typeof english, string> = {
   "notices.kind.dietary": "आहार विवरण की पुष्टि",
   "notices.kind.photo": "फ़ोटो बदली",
   "notices.kind.branding": "नाम, लोगो, डिज़ाइन या रंग बदले",
+  "notices.kind.restored": "पिछले संस्करण पर वापस लाया गया",
   "notices.value.available": "उपलब्ध",
   "notices.value.unavailable": "उपलब्ध नहीं",
   "notices.value.visible": "दिख रहा है",

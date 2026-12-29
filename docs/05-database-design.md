@@ -1110,6 +1110,8 @@ The render (doc 03 §7.2) takes `pg_advisory_xact_lock` on `render:{restaurant}`
 
 The public read path uses its own role `app_public` **[R]** and a read-only repository. It selects only `restaurants (id, slug, status)`, `restaurant_slug_history`, `qr_codes`, `public_menus (restaurant_id, snapshot_id)` and `public_snapshots (id, restaurant_id, sha256, document)`, through column-level `SELECT` grants and RLS policies for that role: a `public_snapshots` row is visible only when its restaurant's `public_menus.snapshot_id` points to it; `qr_codes` only where `revoked_at IS NULL`; `restaurant_slug_history` for redirects. `app_public` has no grant on revisions, approvals, baselines, users or any other table, so a bug in the public path cannot read them.
 
+Going back to an earlier version (D-197) is one transaction, in the lock order: the restaurant row (the change gate, so no other write of the menu runs), the open review requests, the menu, every category and dish, archived ones included, and the publish lock last. It unarchives the version's categories and dishes and archives what was added since; stores differing content as new approved rows (approvals with capacity `menuly_on_request` and the change request; a translation that returns is a copy, so approved rows never come back to life); and writes one `publications` row with `kind = 'restore'`. No old row changes its content.
+
 Retention **[R]**: versions and their rows are kept for the life of the account (rollback history, D-62). Snapshots over 90 days old that are neither live nor the last of their version are removed by `publishing.due` (each is reproducible from its version and the audit log).
 
 ### 3.9 Analytics

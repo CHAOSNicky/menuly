@@ -81,6 +81,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/restaurants/{rid}/publications/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read where a restaurant's live menu stands
+         * @description As the restaurant's own read. Needs `publishing.rollback`.
+         */
+        get: operations["getAdminCurrentPublication"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/publications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the versions of a restaurant's live menu
+         * @description Newest first, 20 a page. `current` is the newest version, which a restore names as the one seen. Needs
+         *     `publishing.rollback`.
+         */
+        get: operations["getAdminPublications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/publications/{no}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description A version of the live menu; else 404. */
+                no: components["parameters"]["VersionNo"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read an earlier version as it would look today
+         * @description The version's dishes, categories, translations and branding, with today's prices, sold-out marks, hidden dishes,
+         *     tax display and languages. Its pictures are read as those of the branding preview, also those that are not the
+         *     approved ones any more. Needs `publishing.rollback`.
+         */
+        get: operations["getAdminPublicationVersionPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/publications/{no}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description A version of the live menu; else 404. */
+                no: components["parameters"]["VersionNo"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Go back to an earlier version
+         * @description Stores the content of the version again as new approved versions, on the restaurant's recorded request
+         *     (`X-Menuly-Change-Request`), and writes it as a new version of the live menu: dishes with their text, offers,
+         *     details and photos, categories with their names and order, translations and branding. Prices, sold-out marks,
+         *     hidden dishes, tax, languages and the address stay. A dish added since leaves the menu and a deleted one
+         *     returns. The Owner is told. `current` is the newest version that was seen. 409 `change_request_required` and
+         *     `change_request_invalid`; 409 `version_conflict` when the menu has a newer version than `current`; 409
+         *     `already_current` when the menu already reads as the version; 409 `in_open_review` when a request for the
+         *     restaurant's approval was sent meanwhile. Needs `publishing.rollback`.
+         */
+        post: operations["postAdminPublicationRestore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -6606,6 +6712,49 @@ export interface components {
             menu_sha256: string;
             menu: components["schemas"]["MenuPreview"];
         };
+        PublicationVersions: {
+            versions: components["schemas"]["PublicationVersion"][];
+            /** @description The newest version; 0 for a menu that was never published. */
+            current: number;
+            /** @description `before` of the next page; null on the last one. */
+            next_before: number | null;
+        };
+        PublicationVersion: {
+            version_no: number;
+            /** @enum {string} */
+            kind: "first" | "save" | "restore";
+            /** Format: date-time */
+            published_at: string;
+            actor_name: string;
+            /** @description Made by the Menuly team. */
+            by_team: boolean;
+            /** @description Made on a recorded request of the restaurant. */
+            on_request: boolean;
+            /** @description The version a restore went back to. */
+            restored_from: number | null;
+            /** @description The version the public menu shows. */
+            live: boolean;
+            /** @description How much the version changed. */
+            changes: {
+                items_added: number;
+                items_changed: number;
+                items_removed: number;
+                photos_changed: number;
+                categories_added: number;
+                categories_changed: number;
+                categories_removed: number;
+                branding_changed: boolean;
+                translations_changed: boolean;
+            };
+        };
+        PublicationVersionPreview: {
+            version_no: number;
+            menu: components["schemas"]["MenuPreview"];
+        };
+        RestoreRequest: {
+            /** @description The newest version that was seen. */
+            current: number;
+        };
         PublishRequest: {
             menu_sha256: string;
         };
@@ -6952,7 +7101,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "text" | "price" | "availability" | "structure" | "visibility" | "settings" | "translation" | "languages" | "dietary" | "photo" | "branding";
+            kind: "text" | "price" | "availability" | "structure" | "visibility" | "settings" | "translation" | "languages" | "dietary" | "photo" | "branding" | "restored";
             /** @enum {string} */
             subject_type: "item" | "category" | "menu" | "restaurant" | "translation";
             /** Format: uuid */
@@ -7091,6 +7240,19 @@ export interface components {
          *     approval; `content_changed`: the menu is not the one that was looked at.
          */
         PublishConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description `change_request_required` or `change_request_invalid`: the restaurant's recorded request is missing or cannot be
+         *     used; `version_conflict`: the menu has a newer version than the one seen; `already_current`: the menu already
+         *     reads as this version; `in_open_review`: a request for approval was sent meanwhile.
+         */
+        RestoreConflict: {
             headers: {
                 [name: string]: unknown;
             };
@@ -7497,6 +7659,8 @@ export interface components {
         PreSessionCSRF: "1";
         /** @description The session's `csrf_token`; the exact `Origin` is also required. */
         SessionCSRF: string;
+        /** @description A version of the live menu; else 404. */
+        VersionNo: string;
         /** @description The photo version ID, the `photo.id` of a dish. */
         PhotoVersionID: string;
         /**
@@ -7599,6 +7763,134 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["PublishConflict"];
             422: components["responses"]["PublishValidationFailed"];
+        };
+    };
+    getAdminCurrentPublication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationStanding"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminPublications: {
+        parameters: {
+            query?: {
+                /** @description Only versions with a smaller number; `next_before` of the page before. Else 400. */
+                before?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationVersions"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAdminPublicationVersionPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description A version of the live menu; else 404. */
+                no: components["parameters"]["VersionNo"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicationVersionPreview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    postAdminPublicationRestore: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+                /** @description A version of the live menu; else 404. */
+                no: components["parameters"]["VersionNo"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreRequest"];
+            };
+        };
+        responses: {
+            /** @description Restored; the public menu is being made. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["RestoreConflict"];
         };
     };
     getHealthLive: {

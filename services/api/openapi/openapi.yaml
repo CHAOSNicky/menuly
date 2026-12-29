@@ -107,7 +107,8 @@ tags:
   - name: publishing
     description: |
       Putting the menu live (D-42, D-116, D-143): the onboarding approval publishes it, or an Owner or a Manager does with
-      Publish. The team has no way to publish a menu that has not been live.
+      Publish. The team has no way to publish a menu that has not been live. Once a menu is live, the team can go back to
+      an earlier version of it on the restaurant's recorded request (D-197).
 paths:
   /api/restaurants/{rid}/publications/current:
     parameters:
@@ -199,6 +200,129 @@ paths:
           $ref: "#/components/responses/PublishConflict"
         "422":
           $ref: "#/components/responses/PublishValidationFailed"
+  /api/admin/restaurants/{rid}/publications/current:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminCurrentPublication
+      summary: Read where a restaurant's live menu stands
+      description: As the restaurant's own read. Needs `publishing.rollback`.
+      tags: [publishing]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationStanding"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/publications:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: getAdminPublications
+      summary: List the versions of a restaurant's live menu
+      description: |
+        Newest first, 20 a page. `current` is the newest version, which a restore names as the one seen. Needs
+        `publishing.rollback`.
+      tags: [publishing]
+      security:
+        - adminSession: []
+      parameters:
+        - name: before
+          in: query
+          description: Only versions with a smaller number; `next_before` of the page before. Else 400.
+          schema: {type: integer, minimum: 1}
+      responses:
+        "200":
+          description: One page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationVersions"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/publications/{no}/preview:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/VersionNo"
+    get:
+      operationId: getAdminPublicationVersionPreview
+      summary: Read an earlier version as it would look today
+      description: |
+        The version's dishes, categories, translations and branding, with today's prices, sold-out marks, hidden dishes,
+        tax display and languages. Its pictures are read as those of the branding preview, also those that are not the
+        approved ones any more. Needs `publishing.rollback`.
+      tags: [publishing]
+      security:
+        - adminSession: []
+      responses:
+        "200":
+          description: Done.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicationVersionPreview"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/admin/restaurants/{rid}/publications/{no}/restore:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+      - $ref: "#/components/parameters/VersionNo"
+    post:
+      operationId: postAdminPublicationRestore
+      summary: Go back to an earlier version
+      description: |
+        Stores the content of the version again as new approved versions, on the restaurant's recorded request
+        (`X-Menuly-Change-Request`), and writes it as a new version of the live menu: dishes with their text, offers,
+        details and photos, categories with their names and order, translations and branding. Prices, sold-out marks,
+        hidden dishes, tax, languages and the address stay. A dish added since leaves the menu and a deleted one
+        returns. The Owner is told. `current` is the newest version that was seen. 409 `change_request_required` and
+        `change_request_invalid`; 409 `version_conflict` when the menu has a newer version than `current`; 409
+        `already_current` when the menu already reads as the version; 409 `in_open_review` when a request for the
+        restaurant's approval was sent meanwhile. Needs `publishing.rollback`.
+      tags: [publishing]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RestoreRequest"
+      responses:
+        "202":
+          description: Restored; the public menu is being made.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/RestoreConflict"
   /health/live:
     get:
       operationId: getHealthLive
@@ -8288,6 +8412,12 @@ components:
       description: The session's `csrf_token`; the exact `Origin` is also required.
       schema:
         type: string
+    VersionNo:
+      name: "no"
+      in: path
+      required: true
+      description: A version of the live menu; else 404.
+      schema: {type: string}
     PhotoVersionID:
       name: pid
       in: path
@@ -8315,6 +8445,15 @@ components:
       description: |
         `already_published`: the menu was published before; `approval_waiting`: the menu Menuly prepared waits for
         approval; `content_changed`: the menu is not the one that was looked at.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    RestoreConflict:
+      description: |
+        `change_request_required` or `change_request_invalid`: the restaurant's recorded request is missing or cannot be
+        used; `version_conflict`: the menu has a newer version than the one seen; `already_current`: the menu already
+        reads as this version; `in_open_review`: a request for approval was sent meanwhile.
       content:
         application/problem+json:
           schema:
@@ -11623,6 +11762,64 @@ components:
           pattern: "^[0-9a-f]{64}$"
         menu:
           $ref: "#/components/schemas/MenuPreview"
+    PublicationVersions:
+      type: object
+      additionalProperties: false
+      required: [versions, current, next_before]
+      properties:
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicationVersion"
+        current: {type: integer, minimum: 0, description: "The newest version; 0 for a menu that was never published."}
+        next_before:
+          type: [integer, "null"]
+          description: "`before` of the next page; null on the last one."
+    PublicationVersion:
+      type: object
+      additionalProperties: false
+      required: [version_no, kind, published_at, actor_name, by_team, on_request, restored_from, live, changes]
+      properties:
+        version_no: {type: integer, minimum: 1}
+        kind:
+          type: string
+          enum: [first, save, restore]
+        published_at: {type: string, format: date-time}
+        actor_name: {type: string}
+        by_team: {type: boolean, description: Made by the Menuly team.}
+        on_request: {type: boolean, description: Made on a recorded request of the restaurant.}
+        restored_from: {type: [integer, "null"], description: The version a restore went back to.}
+        live: {type: boolean, description: The version the public menu shows.}
+        changes:
+          type: object
+          additionalProperties: false
+          description: How much the version changed.
+          required: [items_added, items_changed, items_removed, photos_changed, categories_added, categories_changed,
+            categories_removed, branding_changed, translations_changed]
+          properties:
+            items_added: {type: integer, minimum: 0}
+            items_changed: {type: integer, minimum: 0}
+            items_removed: {type: integer, minimum: 0}
+            photos_changed: {type: integer, minimum: 0}
+            categories_added: {type: integer, minimum: 0}
+            categories_changed: {type: integer, minimum: 0}
+            categories_removed: {type: integer, minimum: 0}
+            branding_changed: {type: boolean}
+            translations_changed: {type: boolean}
+    PublicationVersionPreview:
+      type: object
+      additionalProperties: false
+      required: [version_no, menu]
+      properties:
+        version_no: {type: integer, minimum: 1}
+        menu:
+          $ref: "#/components/schemas/MenuPreview"
+    RestoreRequest:
+      type: object
+      additionalProperties: false
+      required: [current]
+      properties:
+        current: {type: integer, minimum: 1, description: The newest version that was seen.}
     PublishRequest:
       type: object
       additionalProperties: false
@@ -12214,7 +12411,7 @@ components:
         id: {type: string, format: uuid}
         kind:
           type: string
-          enum: [text, price, availability, structure, visibility, settings, translation, languages, dietary, photo, branding]
+          enum: [text, price, availability, structure, visibility, settings, translation, languages, dietary, photo, branding, restored]
         subject_type:
           type: string
           enum: [item, category, menu, restaurant, translation]

@@ -435,6 +435,12 @@ func cases() map[string]func(w *writers) call {
 		return call{who: w.admin, method: http.MethodPost, path: admin + "/translations/kn/confirm", status: http.StatusNoContent,
 			body: map[string]any{"translations": []map[string]any{{"id": id, "content_sha256": sha, "source_sha256": source}}}}
 	}
+	out["POST /api/admin/restaurants/{rid}/publications/{no}/restore"] = func(w *writers) call {
+		then := w.newest()
+		w.newDish(w.name("Rasam Vada"))
+		return call{who: w.admin, method: http.MethodPost, path: versionPath(restA, then, "/restore"), status: http.StatusAccepted,
+			body: map[string]any{"current": w.newest()}}
+	}
 	out["POST /api/admin/restaurants/{rid}/menu-imports/{mid}/apply"] = func(w *writers) call {
 		imp := w.importReady(w.name("Imported"), w.name("Imported Dosa"))
 		return call{who: w.admin, method: http.MethodPost, path: admin + "/menu-imports/" + imp.String() + "/apply", status: http.StatusOK}

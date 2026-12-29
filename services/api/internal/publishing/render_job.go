@@ -31,6 +31,9 @@ const RenderKind = "publishing.render"
 
 const renderAttempts = 6
 
+// scheduledAttempts are those of a render that publishing.due asks for.
+const scheduledAttempts = 2
+
 // RenderArgs asks for the public menu of a restaurant. Trigger is that of
 // public_snapshots, and EventID the audit event of the change that asked.
 type RenderArgs struct {
@@ -44,11 +47,12 @@ func (RenderArgs) Kind() string { return RenderKind }
 
 // InsertOpts gives the job its attempts. It is not unique: a change that
 // commits while a job runs gets a job of its own and is never lost. A scheduled
-// render has one: publishing.due asks again, so a menu that cannot be made is
-// not tried several times at every pass.
+// render has two: a short blip of the bucket or the database does not mark a
+// menu as failed, and publishing.due asks again, so a menu that cannot be made
+// is not tried many times at every pass.
 func (a RenderArgs) InsertOpts() river.InsertOpts {
 	if a.Trigger == "scheduled" {
-		return river.InsertOpts{MaxAttempts: 1}
+		return river.InsertOpts{MaxAttempts: scheduledAttempts}
 	}
 	return river.InsertOpts{MaxAttempts: renderAttempts}
 }

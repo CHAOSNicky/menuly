@@ -44,6 +44,7 @@ const (
 	KindDietary      Kind = "dietary"
 	KindPhoto        Kind = "photo"
 	KindBranding     Kind = "branding"
+	KindRestored     Kind = "restored" // back to an earlier version of the live menu (D-197)
 )
 
 // Actor is who makes a change of the menu.
@@ -81,6 +82,14 @@ type Pass struct {
 	Ended   bool       // onboarding has ended
 	Request *uuid.UUID // the request the change is made on
 	asked   *bool      // the email was asked for in this transaction; nil: ask each time
+	quiet   bool       // Tell records nothing
+}
+
+// Quiet is p for the writes of one larger change that is told as a whole: the
+// gate's answer stands, and Tell records nothing.
+func (p Pass) Quiet() Pass {
+	p.quiet = true
+	return p
 }
 
 var (
@@ -219,7 +228,7 @@ type Detail struct {
 // Nothing is recorded for a restaurant actor, or before onboarding ended; a
 // diet confirmation the team recorded is told always (D-117).
 func (p Pass) Tell(ctx context.Context, tx pgx.Tx, rid uuid.UUID, a Actor, c Change, now time.Time) error {
-	if !a.Internal || (!p.Ended && c.Kind != KindDietary) {
+	if p.quiet || !a.Internal || (!p.Ended && c.Kind != KindDietary) {
 		return nil
 	}
 	detail, err := json.Marshal(c.Detail)

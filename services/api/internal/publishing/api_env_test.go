@@ -61,7 +61,7 @@ func newAPIEnv(t *testing.T) *apiEnv {
 	logger := slog.New(slog.DiscardHandler)
 	routes, err := httpserver.APIRoutes(httpserver.Deps{Config: config.Config{Env: config.EnvTest, Domain: testDomain},
 		Pools: a.d.Pools, Keys: keys, Sessions: sessions, Logger: logger, AuthBucket: identity.NewBucket(1e6, 1e6),
-		PublicBucket: identity.NewBucket(1e6, 1e6), Now: func() time.Time { return a.clock }})
+		PublicBucket: identity.NewBucket(1e6, 1e6), Storage: a.bucket, Now: func() time.Time { return a.clock }})
 	if err != nil {
 		t.Fatal(err)
 	}

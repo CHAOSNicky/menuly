@@ -358,6 +358,68 @@ func (q *Queries) EnabledLocalesForUpdate(ctx context.Context, id uuid.UUID) ([]
 	return enabled_locales, err
 }
 
+const everApproved = `-- name: EverApproved :many
+SELECT t.id, t.restaurant_id, t.locale, t.subject_type, t.item_id, t.category_id, t.label_text, t.source_revision_id, t.source_sha256, t.name, t.description, t.ingredients, t.portion, t.origin, t.content_sha256, t.state, t.editors, t.review_comment, t.checked_by, t.checked_at, t.submitted_at, t.created_by, t.created_at, t.updated_at, t.version, t.subject_key FROM translations t
+JOIN approvals a ON a.restaurant_id = t.restaurant_id AND a.target_id = t.id
+  AND a.target_type IN ('item_translation','text_translation')
+WHERE t.restaurant_id = $1 AND t.locale = ANY($2::text[])
+ORDER BY a.approved_at, a.recorded_at, t.id
+`
+
+type EverApprovedParams struct {
+	RestaurantID uuid.UUID
+	Locales      []string
+}
+
+// Every translation of these languages that was ever approved, the latest
+// approval last (D-197).
+func (q *Queries) EverApproved(ctx context.Context, arg EverApprovedParams) ([]Translation, error) {
+	rows, err := q.db.Query(ctx, everApproved, arg.RestaurantID, arg.Locales)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Translation
+	for rows.Next() {
+		var i Translation
+		if err := rows.Scan(
+			&i.ID,
+			&i.RestaurantID,
+			&i.Locale,
+			&i.SubjectType,
+			&i.ItemID,
+			&i.CategoryID,
+			&i.LabelText,
+			&i.SourceRevisionID,
+			&i.SourceSha256,
+			&i.Name,
+			&i.Description,
+			&i.Ingredients,
+			&i.Portion,
+			&i.Origin,
+			&i.ContentSha256,
+			&i.State,
+			&i.Editors,
+			&i.ReviewComment,
+			&i.CheckedBy,
+			&i.CheckedAt,
+			&i.SubmittedAt,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Version,
+			&i.SubjectKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const hasTranslation = `-- name: HasTranslation :one
 SELECT EXISTS (
   SELECT 1 FROM translations
@@ -826,6 +888,61 @@ func (q *Queries) LiveTranslation(ctx context.Context, arg LiveTranslationParams
 		&i.SubjectKey,
 	)
 	return i, err
+}
+
+const liveTranslations = `-- name: LiveTranslations :many
+SELECT id, restaurant_id, locale, subject_type, item_id, category_id, label_text, source_revision_id, source_sha256, name, description, ingredients, portion, origin, content_sha256, state, editors, review_comment, checked_by, checked_at, submitted_at, created_by, created_at, updated_at, version, subject_key FROM translations
+WHERE restaurant_id = $1 AND state IN ('approved','outdated')
+ORDER BY id
+FOR UPDATE
+`
+
+// The live row of every subject and language, locked.
+func (q *Queries) LiveTranslations(ctx context.Context, restaurantID uuid.UUID) ([]Translation, error) {
+	rows, err := q.db.Query(ctx, liveTranslations, restaurantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Translation
+	for rows.Next() {
+		var i Translation
+		if err := rows.Scan(
+			&i.ID,
+			&i.RestaurantID,
+			&i.Locale,
+			&i.SubjectType,
+			&i.ItemID,
+			&i.CategoryID,
+			&i.LabelText,
+			&i.SourceRevisionID,
+			&i.SourceSha256,
+			&i.Name,
+			&i.Description,
+			&i.Ingredients,
+			&i.Portion,
+			&i.Origin,
+			&i.ContentSha256,
+			&i.State,
+			&i.Editors,
+			&i.ReviewComment,
+			&i.CheckedBy,
+			&i.CheckedAt,
+			&i.SubmittedAt,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Version,
+			&i.SubjectKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockCategories = `-- name: LockCategories :many

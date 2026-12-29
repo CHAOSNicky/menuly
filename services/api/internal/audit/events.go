@@ -536,6 +536,19 @@ var definitions = []Definition{
 }`,
 	},
 	{
+		// An archived category came back with an earlier version of the live menu
+		// (D-197).
+		Name: "category.restored", Class: ClassAudit, Version: 1,
+		Schema: `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fields_changed"],
+  "properties": {
+    "fields_changed": {"type": "array", "maxItems": 0}
+  }
+}`,
+	},
+	{
 		// doc 09 §4.5: the categories were put in a new order; moved_count is
 		// the number of categories whose position changed. The target is the menu.
 		Name: "category.reordered", Class: ClassAudit, Version: 1,
@@ -618,6 +631,12 @@ var definitions = []Definition{
 	{
 		// doc 09 §4.5: an item was archived (FR-4.13).
 		Name: "item.archived", Class: ClassAudit, Version: 1,
+		Schema: `{"type": "object", "additionalProperties": false, "properties": {}}`,
+	},
+	{
+		// An archived item came back with an earlier version of the live menu
+		// (D-197).
+		Name: "item.restored", Class: ClassAudit, Version: 1,
 		Schema: `{"type": "object", "additionalProperties": false, "properties": {}}`,
 	},
 	{

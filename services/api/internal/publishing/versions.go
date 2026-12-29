@@ -31,6 +31,7 @@ type Service struct {
 	Pool  *pgxpool.Pool
 	Queue *river.Client[pgx.Tx]
 	Now   func() time.Time
+	Menu  Menu // puts categories and dishes back on a restore; required for Restore
 }
 
 var _ livemenu.Hook = (*Service)(nil)
@@ -63,6 +64,13 @@ func (c Changes) counts() map[string]any {
 // menu, so only its first publication does anything. A fast change only asks
 // for a render, and so can never publish content (D-63).
 func (s *Service) Changed(ctx context.Context, tx pgx.Tx, rid uuid.UUID, c livemenu.Change, now time.Time) error {
+	_, err := s.changed(ctx, tx, rid, c, now)
+	return err
+}
+
+// changed is Changed with the publication.activated event of the version it
+// wrote; uuid.Nil when it wrote none.
+func (s *Service) changed(ctx context.Context, tx pgx.Tx, rid uuid.UUID, c livemenu.Change, now time.Time) (uuid.UUID, error) {
 	trigger := "change"
 	switch c.Kind {
 	case livemenu.KindFirst:
@@ -71,23 +79,22 @@ func (s *Service) Changed(ctx context.Context, tx pgx.Tx, rid uuid.UUID, c livem
 		trigger = "restore"
 	case livemenu.KindSave, livemenu.KindFast:
 	default:
-		return fmt.Errorf("publishing: unknown kind of change %q", c.Kind)
+		return uuid.Nil, fmt.Errorf("publishing: unknown kind of change %q", c.Kind)
 	}
 	q := store.New(tx)
 	// The lock is taken before looking for a version, so a change beside the
 	// first publication waits for it and is not missed.
 	latest, err := lockAndLatest(ctx, q, rid)
 	if err != nil {
-		return err
+		return uuid.Nil, err
 	}
 	if latest.VersionNo == 0 && c.Kind != livemenu.KindFirst {
-		return nil
+		return uuid.Nil, nil
 	}
-	version := latest.VersionNo
+	version, event := latest.VersionNo, uuid.Nil
 	if c.Kind != livemenu.KindFast {
-		var event uuid.UUID
 		if version, event, err = sync(ctx, tx, rid, c, now); err != nil {
-			return err
+			return uuid.Nil, err
 		}
 		// A change without a record of its own, as a Publish is, is recorded by
 		// the version it wrote.
@@ -96,12 +103,12 @@ func (s *Service) Changed(ctx context.Context, tx pgx.Tx, rid uuid.UUID, c livem
 		}
 	}
 	if version == 0 { // a first publication of nothing: no menu to render
-		return nil
+		return event, nil
 	}
 	if _, err := s.Queue.InsertTx(ctx, tx, RenderArgs{RestaurantID: rid, Trigger: trigger, EventID: c.EventID}, nil); err != nil {
-		return fmt.Errorf("enqueue %s: %w", RenderKind, err)
+		return uuid.Nil, fmt.Errorf("enqueue %s: %w", RenderKind, err)
 	}
-	return nil
+	return event, nil
 }
 
 // lockAndLatest takes the publish lock of rid and loads its newest version;
@@ -293,6 +300,69 @@ func (d difference) write(ctx context.Context, q *store.Queries, rid uuid.UUID, 
 	return nil
 }
 
+// changesBackTo is what version holds that differs from the newest one: what
+// going back to it would change.
+func changesBackTo(ctx context.Context, q *store.Queries, rid uuid.UUID, version int32) (Changes, error) {
+	var d difference
+	held, err := q.VersionDishPlaces(ctx, store.VersionDishPlacesParams{RestaurantID: rid, VersionNo: version})
+	if err != nil {
+		return d.changes, fmt.Errorf("load the dishes: %w", err)
+	}
+	want := make([]store.OpenItemsRow, len(held))
+	for i, v := range held {
+		want[i] = store.OpenItemsRow{ItemID: v.ItemID, RevisionID: v.RevisionID, PhotoVersionID: v.PhotoVersionID,
+			CategoryID: v.CategoryID, SortOrder: v.SortOrder}
+	}
+	open, err := q.OpenItems(ctx, rid)
+	if err != nil {
+		return d.changes, fmt.Errorf("load the live dishes: %w", err)
+	}
+	d.items, d.changes.PhotosChanged = itemDelta(dishStates(want), dishStates(open))
+
+	heldCategories, err := q.VersionCategoryPlaces(ctx, store.VersionCategoryPlacesParams{RestaurantID: rid, VersionNo: version})
+	if err != nil {
+		return d.changes, fmt.Errorf("load the categories: %w", err)
+	}
+	wantCategories := make([]store.OpenCategoriesRow, len(heldCategories))
+	for i, c := range heldCategories {
+		wantCategories[i] = store.OpenCategoriesRow(c)
+	}
+	openCategories, err := q.OpenCategories(ctx, rid)
+	if err != nil {
+		return d.changes, fmt.Errorf("load the live categories: %w", err)
+	}
+	d.categories = deltaOf(categoryStates(wantCategories), categoryStates(openCategories))
+
+	translations, err := q.VersionTranslations(ctx, store.VersionTranslationsParams{RestaurantID: rid, VersionNo: version})
+	if err != nil {
+		return d.changes, fmt.Errorf("load the translations: %w", err)
+	}
+	openTranslations, err := q.OpenTranslations(ctx, rid)
+	if err != nil {
+		return d.changes, fmt.Errorf("load the live translations: %w", err)
+	}
+	wantSet, haveSet := map[uuid.UUID]struct{}{}, map[uuid.UUID]struct{}{}
+	for _, id := range translations {
+		wantSet[id] = struct{}{}
+	}
+	for _, t := range openTranslations {
+		haveSet[t.TranslationID] = struct{}{}
+	}
+	d.translations = deltaOf(wantSet, haveSet)
+
+	branding, err := q.VersionBranding(ctx, store.VersionBrandingParams{RestaurantID: rid, VersionNo: version})
+	if err != nil {
+		return d.changes, fmt.Errorf("load the branding: %w", err)
+	}
+	latest, err := q.LatestPublication(ctx, rid)
+	if err != nil {
+		return d.changes, fmt.Errorf("load the newest version: %w", err)
+	}
+	d.changes.BrandingChanged = branding != latest.BrandingRevisionID
+	d.named()
+	return d.changes, nil
+}
+
 // compare reads the approved menu of rid and the open rows of its newest
 // version, whose branding is liveBranding.
 func compare(ctx context.Context, tx pgx.Tx, rid uuid.UUID, liveBranding uuid.NullUUID) (difference, error) {
@@ -312,20 +382,48 @@ func compare(ctx context.Context, tx pgx.Tx, rid uuid.UUID, liveBranding uuid.Nu
 		return d, fmt.Errorf("load the approved branding: %w", err)
 	}
 	d.changes.BrandingChanged = d.branding != liveBranding
+	d.named()
+	return d, nil
+}
+
+// named puts what the deltas found into changes.
+func (d *difference) named() {
 	d.changes.TranslationsChanged = d.translations.any()
 	d.changes.ItemsAdded, d.changes.ItemsChanged, d.changes.ItemsRemoved = d.items.added, d.items.changed, d.items.removed
 	d.changes.CategoriesAdded, d.changes.CategoriesChanged, d.changes.CategoriesRemoved =
 		d.categories.added, d.categories.changed, d.categories.removed
-	return d, nil
+}
+
+// dishState is a dish as one side of a comparison holds it.
+type dishState struct {
+	revision uuid.UUID
+	photo    uuid.NullUUID
+	category uuid.UUID
+	order    int32
+}
+
+func dishStates(rows []store.OpenItemsRow) map[uuid.UUID]dishState {
+	out := make(map[uuid.UUID]dishState, len(rows))
+	for _, i := range rows {
+		out[i.ItemID] = dishState{i.RevisionID, i.PhotoVersionID, i.CategoryID, i.SortOrder}
+	}
+	return out
+}
+
+// itemDelta compares the dishes, and names those that show another photo, or
+// none now.
+func itemDelta(want, have map[uuid.UUID]dishState) (delta, []uuid.UUID) {
+	items := deltaOf(want, have)
+	photos := []uuid.UUID{}
+	for _, id := range slices.Concat(items.added, items.changed, items.removed) {
+		if want[id].photo != have[id].photo {
+			photos = append(photos, id)
+		}
+	}
+	return items, photos
 }
 
 func (d *difference) compareItems(ctx context.Context, q *store.Queries, rid uuid.UUID) error {
-	type dish struct {
-		revision uuid.UUID
-		photo    uuid.NullUUID
-		category uuid.UUID
-		order    int32
-	}
 	approved, err := q.ApprovedItems(ctx, rid)
 	if err != nil {
 		return fmt.Errorf("load the approved dishes: %w", err)
@@ -334,29 +432,30 @@ func (d *difference) compareItems(ctx context.Context, q *store.Queries, rid uui
 	if err != nil {
 		return fmt.Errorf("load the live dishes: %w", err)
 	}
-	want := make(map[uuid.UUID]dish, len(approved))
+	want := make(map[uuid.UUID]dishState, len(approved))
 	for _, i := range approved {
-		want[i.ID] = dish{i.ApprovedRevisionID.UUID, i.ApprovedPhotoVersionID, i.CategoryID, i.SortOrder}
+		want[i.ID] = dishState{i.ApprovedRevisionID.UUID, i.ApprovedPhotoVersionID, i.CategoryID, i.SortOrder}
 	}
-	have := make(map[uuid.UUID]dish, len(open))
-	for _, i := range open {
-		have[i.ItemID] = dish{i.RevisionID, i.PhotoVersionID, i.CategoryID, i.SortOrder}
-	}
-	d.dishes, d.items = len(want), deltaOf(want, have)
-	d.changes.PhotosChanged = []uuid.UUID{}
-	for _, id := range slices.Concat(d.items.added, d.items.changed, d.items.removed) {
-		if want[id].photo != have[id].photo {
-			d.changes.PhotosChanged = append(d.changes.PhotosChanged, id)
-		}
-	}
+	d.dishes = len(want)
+	d.items, d.changes.PhotosChanged = itemDelta(want, dishStates(open))
 	return nil
 }
 
-func (d *difference) compareCategories(ctx context.Context, q *store.Queries, rid uuid.UUID) error {
-	type category struct {
-		name  string
-		order int32
+// categoryState is a category as one side of a comparison holds it.
+type categoryState struct {
+	name  string
+	order int32
+}
+
+func categoryStates(rows []store.OpenCategoriesRow) map[uuid.UUID]categoryState {
+	out := make(map[uuid.UUID]categoryState, len(rows))
+	for _, c := range rows {
+		out[c.CategoryID] = categoryState{c.NameEn, c.SortOrder}
 	}
+	return out
+}
+
+func (d *difference) compareCategories(ctx context.Context, q *store.Queries, rid uuid.UUID) error {
 	approved, err := q.ApprovedCategories(ctx, rid)
 	if err != nil {
 		return fmt.Errorf("load the categories: %w", err)
@@ -365,15 +464,11 @@ func (d *difference) compareCategories(ctx context.Context, q *store.Queries, ri
 	if err != nil {
 		return fmt.Errorf("load the live categories: %w", err)
 	}
-	want := make(map[uuid.UUID]category, len(approved))
+	want := make(map[uuid.UUID]categoryState, len(approved))
 	for _, c := range approved {
-		want[c.ID] = category{c.NameEn, c.SortOrder}
+		want[c.ID] = categoryState{c.NameEn, c.SortOrder}
 	}
-	have := make(map[uuid.UUID]category, len(open))
-	for _, c := range open {
-		have[c.CategoryID] = category{c.NameEn, c.SortOrder}
-	}
-	d.categories = deltaOf(want, have)
+	d.categories = deltaOf(want, categoryStates(open))
 	return nil
 }
 

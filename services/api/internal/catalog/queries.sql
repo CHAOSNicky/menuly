@@ -169,3 +169,37 @@ ORDER BY i.sort_order, i.id;
 -- name: PairableItems :many
 SELECT id, (archived_at IS NOT NULL)::boolean AS archived FROM menu_items
 WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
+
+-- Going back to an earlier version of the live menu (D-197): every category and
+-- dish of the restaurant, the archived ones included.
+
+-- name: CategoryIDs :many
+SELECT id FROM menu_categories WHERE restaurant_id = @restaurant_id ORDER BY id;
+
+-- name: ItemIDs :many
+SELECT id FROM menu_items WHERE restaurant_id = @restaurant_id ORDER BY id;
+
+-- name: LockAllCategories :many
+SELECT id, name_en, sort_order, (archived_at IS NOT NULL)::bool AS archived
+FROM menu_categories
+WHERE restaurant_id = @restaurant_id
+ORDER BY id
+FOR UPDATE;
+
+-- name: LockAllItems :many
+SELECT id, category_id, sort_order, (archived_at IS NOT NULL)::bool AS archived,
+       (approved_revision_id IS NOT NULL)::bool AS approved
+FROM menu_items
+WHERE restaurant_id = @restaurant_id
+ORDER BY id
+FOR UPDATE;
+
+-- name: UnarchiveCategory :exec
+UPDATE menu_categories
+SET archived_at = NULL, name_en = @name_en, sort_order = @sort_order, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: UnarchiveItem :exec
+UPDATE menu_items
+SET archived_at = NULL, category_id = @category_id, sort_order = @sort_order, updated_at = @now, version = version + 1
+WHERE restaurant_id = @restaurant_id AND id = @id;

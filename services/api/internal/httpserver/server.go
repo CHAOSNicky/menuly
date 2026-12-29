@@ -167,7 +167,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	// The live menu: what a change of the menu, an approval or a Publish puts
 	// out, and what the worker renders. It queues on the client of the uploads,
 	// set below.
-	live := &publishing.Service{Pool: cfg.Pool, Now: d.Now}
+	live := &publishing.Service{Pool: cfg.Pool, Now: d.Now, Menu: catalog.Restorer{}}
 	if live.Now == nil {
 		live.Now = time.Now
 	}
@@ -219,6 +219,7 @@ func APIRoutes(d Deps) (Routes, error) {
 	ownershipRoutes(routes.Admin, members)
 	adminRestaurantRoutes(routes.Admin, restaurants)
 	adminCatalogRoutes(routes.Admin, menu)
+	adminPublicationRoutes(routes.Admin, &publishing.Handlers{Service: live, Notifier: notifier})
 	adminUploadRoutes(routes.Admin, uploads)
 	adminPhotoRoutes(routes.Admin, pictures)
 	adminBrandingRoutes(routes.Admin, brand)
@@ -280,6 +281,17 @@ func publicationRoutes(rs *authz.Routes, h *publishing.Handlers) {
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/publications/current", view, http.HandlerFunc(h.Current))
 	rs.Handle(http.MethodGet, "/api/restaurants/{rid}/publications/preview", publish, http.HandlerFunc(h.Preview))
 	rs.Handle(http.MethodPost, "/api/restaurants/{rid}/publications", publish, http.HandlerFunc(h.Publish))
+}
+
+// adminPublicationRoutes declares the team's versions of a restaurant's live
+// menu and going back to one (D-197).
+func adminPublicationRoutes(rs *authz.Routes, h *publishing.Handlers) {
+	rollback := authz.Rule{Access: authz.InternalRestaurant, Capability: authz.PublishingRollback}
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/publications/current", rollback, http.HandlerFunc(h.Current))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/publications", rollback, http.HandlerFunc(h.Versions))
+	rs.Handle(http.MethodGet, "/api/admin/restaurants/{rid}/publications/{no}/preview", rollback,
+		http.HandlerFunc(h.VersionPreview))
+	rs.Handle(http.MethodPost, "/api/admin/restaurants/{rid}/publications/{no}/restore", rollback, http.HandlerFunc(h.Restore))
 }
 
 // orderingRoutes declares the tables and the ordering settings (D-121, D-122,

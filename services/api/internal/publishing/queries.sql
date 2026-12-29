@@ -288,3 +288,32 @@ WHERE s.restaurant_id = @restaurant_id AND s.created_at < @before::timestamptz
   AND NOT EXISTS (SELECT 1 FROM public_menus m WHERE m.restaurant_id = s.restaurant_id AND m.snapshot_id = s.id)
   AND EXISTS (SELECT 1 FROM public_snapshots n
         WHERE n.restaurant_id = s.restaurant_id AND n.version_no = s.version_no AND (n.created_at, n.id) > (s.created_at, s.id));
+
+-- Going back to an earlier version (D-197). The restaurant row is held, so no
+-- version is written meanwhile.
+
+-- name: VersionDishPlaces :many
+SELECT item_id, category_id, sort_order, revision_id, photo_version_id FROM publication_items
+WHERE restaurant_id = @restaurant_id AND from_version <= @version_no::int
+  AND (to_version IS NULL OR to_version > @version_no::int)
+ORDER BY item_id;
+
+-- name: VersionCategoryPlaces :many
+SELECT category_id, name_en, sort_order FROM publication_categories
+WHERE restaurant_id = @restaurant_id AND from_version <= @version_no::int
+  AND (to_version IS NULL OR to_version > @version_no::int)
+ORDER BY category_id;
+
+-- name: DefaultMenu :one
+SELECT id FROM menus WHERE restaurant_id = @restaurant_id AND is_default;
+
+-- name: Versions :many
+-- The versions before @before, newest first.
+SELECT p.version_no, p.kind, p.created_at, p.restored_from, p.changes,
+       (p.change_request_id IS NOT NULL)::bool AS on_request, u.full_name AS actor_name,
+       (u.kind = 'internal')::bool AS by_team
+FROM publications p
+JOIN users u ON u.id = p.actor_user_id
+WHERE p.restaurant_id = @restaurant_id AND p.version_no < @before::int
+ORDER BY p.version_no DESC
+LIMIT @page::int;

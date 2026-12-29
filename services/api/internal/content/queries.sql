@@ -774,3 +774,17 @@ SELECT EXISTS (
   WHERE i.restaurant_id = @restaurant_id AND i.id = @item_id
     AND (e.id IS NULL OR o.offer_amount_paise >= e.amount_paise)
     AND (r.offer_valid_to IS NULL OR r.offer_valid_to > @now::timestamptz));
+
+-- Going back to an earlier version of the live menu (D-197).
+
+-- name: ApprovedPointers :many
+SELECT id, approved_revision_id, approved_photo_version_id FROM menu_items
+WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
+
+-- name: RevisionProvenances :many
+SELECT id, provenance FROM menu_item_revisions
+WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
+
+-- name: PhotoVersionsByID :many
+SELECT id, source, source_asset_id, edited_asset_id, content_sha256, integrity_checklist FROM photo_versions
+WHERE restaurant_id = @restaurant_id AND id = ANY(@ids::uuid[]);
