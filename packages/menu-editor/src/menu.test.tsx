@@ -239,6 +239,8 @@ describe("menu screen", () => {
     fireEvent.click(toggle);
     await waitFor(() => expect((toggle as HTMLInputElement).checked).toBe(false));
     expect(screen.getByText("Unavailable")).toBeDefined();
+    // The switch keeps the word that its name starts with (WCAG 2.5.3).
+    expect(toggle.closest("label")?.textContent).toBe("Available");
     expect(seen.find((s) => s.method === "PATCH")?.body).toEqual({
       availability: "unavailable",
       version: 1,

@@ -52,6 +52,8 @@ export const branding = {
   "branding.error.rating_required": "Enter the rating, or leave both fields empty.",
   "branding.error.reviews_invalid": "Enter a whole number of reviews.",
   "branding.error.reviews_required": "Enter how many reviews the rating counts.",
+  "branding.error.upload_failed":
+    "The picture was not uploaded. Try again, choose another one or remove it.",
   "branding.error.not_ready": "This picture is not ready. Choose it again.",
   "branding.error.confirm": "Tick the box to use the new picture.",
 };

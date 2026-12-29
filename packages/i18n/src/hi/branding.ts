@@ -51,6 +51,7 @@ export const branding = {
   "branding.error.rating_required": "रेटिंग लिखें, या दोनों खाने खाली छोड़ें।",
   "branding.error.reviews_invalid": "समीक्षाओं की पूरी संख्या लिखें।",
   "branding.error.reviews_required": "रेटिंग कितनी समीक्षाओं की है, लिखें।",
+  "branding.error.upload_failed": "तस्वीर अपलोड नहीं हुई। फिर से कोशिश करें, दूसरी चुनें या उसे हटाएँ।",
   "branding.error.not_ready": "यह तस्वीर तैयार नहीं है। इसे फिर चुनें।",
   "branding.error.confirm": "नई तस्वीर लगाने के लिए बॉक्स पर निशान लगाएँ।",
 };

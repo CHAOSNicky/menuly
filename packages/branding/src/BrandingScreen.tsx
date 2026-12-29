@@ -175,9 +175,9 @@ function Editor({
     logo: logoPick?.status === "ready" ? (logoPick.asset ?? null) : typed.logo,
     cover: coverPick?.status === "ready" ? (coverPick.asset ?? null) : typed.cover,
   };
-  const newPicture =
-    (form.logo !== null && form.logo !== saved.logo) ||
-    (form.cover !== null && form.cover !== saved.cover);
+  const isNew = (asset: string | null) =>
+    asset !== null && !branding.ticked_pictures.includes(asset);
+  const newPicture = isNew(form.logo) || isNew(form.cover);
   const dirty =
     JSON.stringify(form) !== JSON.stringify(saved) || logoPick !== null || coverPick !== null;
   useLeaveGuard(dirty, t("branding.leave"));
@@ -200,6 +200,8 @@ function Editor({
       bad.google_reviews = "branding.error.reviews_invalid";
     }
     if (newPicture && !confirmed) bad.confirmed = "branding.error.confirm";
+    if (logoPick?.status === "failed") bad.logo = "branding.error.upload_failed";
+    if (coverPick?.status === "failed") bad.cover = "branding.error.upload_failed";
     setRefused(bad);
     if (Object.keys(bad).length > 0 || colourError("main_colour") || colourError("accent_colour")) {
       onNotice({ key: "branding.error.check" });
@@ -258,7 +260,10 @@ function Editor({
         target={field}
         label={t(`branding.${field}`)}
         pick={pick}
-        onPick={onPick}
+        onPick={(next) => {
+          onPick(next);
+          setRefused((now) => (now[field] ? { ...now, [field]: undefined } : now));
+        }}
         error={errorOf(field)}
       />
       {pick !== null || typed[field] ? (

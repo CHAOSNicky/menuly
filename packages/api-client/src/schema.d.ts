@@ -4330,13 +4330,14 @@ export interface paths {
         /**
          * Read the branding
          * @description The menu designs, the restaurant's name and the version it shows: the waiting one if there is one, else the
-         *     approved one, else null. Needs `dashboard.view`.
+         *     approved one, else null. Needs `branding.draft.edit`.
          */
         get: operations["getBranding"];
         /**
          * Save the branding
          * @description Saves a whole new version, which is live at once (`approved`). A new logo or cover needs `confirmed`: it may
-         *     be used by the restaurant. Needs `branding.draft.edit` and `branding.approve`.
+         *     be used by the restaurant. Needs `branding.draft.edit` and `branding.approve`, and for a new logo or cover
+         *     `photos.approve` and `photos.rights.confirm` too. New is a picture that is not in `ticked_pictures`.
          *     `replaces` is the `id` of the version shown when the page was read, null for none; else 409 `branding_changed`.
          *     A save that changes nothing answers the version shown.
          *     A 422 names `display_name` (`name_required`, `too_long`, `control_character`), `slogan` and `description`
@@ -4519,12 +4520,12 @@ export interface paths {
         /**
          * Read the branding
          * @description The menu designs, the restaurant's name and the version it shows: the waiting one if there is one, else the
-         *     approved one, else null. Needs `restaurants.access_all`.
+         *     approved one, else null. Needs `restaurants.branding.prepare`.
          */
         get: operations["getAdminBranding"];
         /**
          * Save the branding
-         * @description Saves a whole new version. A new logo or cover needs `confirmed`. During onboarding the version waits for
+         * @description Saves a whole new version. A logo or cover that is not in `ticked_pictures` needs `confirmed`. During onboarding the version waits for
          *     the restaurant's approval (`waiting`). After it, it is live at once on the restaurant's recorded request
          *     (`X-Menuly-Change-Request`), and the Owner is told. Needs `restaurants.branding.prepare`.
          *     `replaces` is the `id` of the version shown when the page was read, null for none; else 409 `branding_changed`.
@@ -5063,6 +5064,8 @@ export interface components {
              * @enum {string}
              */
             onboarding: "open" | "waiting" | "ended";
+            /** @description The logo and cover that a Save of the reader needs no new `confirmed` for. The team's tick on a waiting version does not count for the restaurant, whose Save approves it. */
+            ticked_pictures: string[];
             version: components["schemas"]["BrandingVersion"] | null;
         };
         /** @description A text by language. English is always there; another language only with a translation of it. */

@@ -73,7 +73,7 @@ func (h *Handlers) Get(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	page, err := h.Service.Read(r.Context(), p.RestaurantID, p.UserID)
+	page, err := h.Service.Read(r.Context(), p.RestaurantID, p.UserID, p.Kind == "internal")
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return
@@ -82,8 +82,9 @@ func (h *Handlers) Get(w http.ResponseWriter, r *http.Request) {
 		Templates   []templateJSON `json:"templates"`
 		DisplayName string         `json:"display_name"`
 		Onboarding  string         `json:"onboarding"`
+		Ticked      []uuid.UUID    `json:"ticked_pictures"`
 		Version     *versionJSON   `json:"version"`
-	}{Templates: []templateJSON{}, DisplayName: page.DisplayName, Onboarding: page.Onboarding}
+	}{Templates: []templateJSON{}, Ticked: append([]uuid.UUID{}, page.Ticked...), DisplayName: page.DisplayName, Onboarding: page.Onboarding}
 	for _, t := range page.Templates {
 		out.Templates = append(out.Templates, templateJSON(t))
 	}
@@ -95,7 +96,8 @@ func (h *Handlers) Get(w http.ResponseWriter, r *http.Request) {
 }
 
 // Put saves the whole branding (PUT …/branding). A restaurant's save is its
-// approval too, so it needs branding.approve besides the route's capability.
+// approval too, so it needs branding.approve besides the route's capability, and
+// for a new logo or cover what approving a photo needs.
 func (h *Handlers) Put(w http.ResponseWriter, r *http.Request) {
 	p, ok := principal(w, r)
 	if !ok {
@@ -120,7 +122,8 @@ func (h *Handlers) Put(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	saved, err := h.Service.Save(r.Context(), p.RestaurantID, a,
-		SaveInput{Content: Content(in.ContentJSON), Replaces: in.Replaces, Confirmed: in.Confirmed})
+		SaveInput{Content: Content(in.ContentJSON), Replaces: in.Replaces, Confirmed: in.Confirmed,
+			MayApprovePictures: p.Has(authz.PhotosApprove) && p.Has(authz.PhotosRightsConfirm)})
 	if err != nil {
 		httpx.WriteError(w, r, err)
 		return

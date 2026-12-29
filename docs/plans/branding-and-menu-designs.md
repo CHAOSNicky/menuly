@@ -3,7 +3,7 @@
 ## Now
 
 - **Done:** the build (Tasks 1 to 10), pushed. The founder's decisions are D-190 to D-195. `impeccable.style` is allowed in the cloud environment (2026-12-29).
-- **In progress:** Review and close, not started.
+- **In progress:** Review and close. The three reviews are done and their accepted findings fixed; the design check of the dashboards (Impeccable) comes next.
 - **Questions for the founder:** when the Overview and Analytics pages of the brand pack are built (design note 21). Nothing waits for the answer.
 - **Traps:**
   - The design archives and brand pictures are not in the repository (real names and photos). Ask the founder to attach them again only to compare looks.
@@ -11,7 +11,7 @@
   - The database tests of `make check`: PostgreSQL 17 in Docker on port 5433 and `scripts/seaweedfs.sh run`.
   - Below 900 px a journey opens the sidebar first (`sidebar()` in `e2e/lib/ui.ts`).
 - **Review list:** `spec-reviewer` and `security-reviewer` (uploads, tenant isolation, picture links), both without a model; `/code-review`; Impeccable (read its skills, install at project scope with telemetry off, `critique` and `audit` on the dashboards, doc 13 §6); fixes; `make check`; documents and `docs/STATUS.md`. The pull request's text tells Session 2 that `packages/ordering` changed its look.
-- **Next action:** Review and close, on Opus 5.6 at effort `medium`.
+- **Next action:** Impeccable `critique` and `audit` on the dashboards, `make check`, the documents and `docs/STATUS.md`, on Opus 5.6 at effort `medium`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first. Steps use checkbox (`- [ ]`) syntax.
 
@@ -360,6 +360,28 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 - **Task 10:** the Menu page (category buttons, dish cards, available switch, Up and Down per dish, the phone preview from 1200 px), the grid of tables and the order cards. `pnpm check` passed. Every browser journey in Chromium: 106 passed, 32 skipped, none failed. The three screens were looked at at 360, 768 and 1352 px. Against the brand pictures at 1352 px: no count of live dishes, no order or scan figures and no table state (design note 21).
 - **End of the build:** `make check` passed (PostgreSQL 17); `make migrate` and `make rlscheck` passed on a fresh database; `pnpm audit` found nothing. Firefox and WebKit not run.
 
+### Review
+
+Fixed, each with a test that failed first:
+
+- An Owner's or Manager's Save approved the team's waiting logo or cover without the tick. It now counts only approved pictures; the page gets `ticked_pictures` from the API.
+- A restaurant's Save with a new logo or cover needs the two photo capabilities as well as `branding.approve`, as the onboarding approval does.
+- Staff and Support could read the review comment. Reading the branding needs the capability that edits it.
+- The slides' arrows and dots did not move the slides. The track's own way to a slide no longer moves the dots; a browser check covers both designs.
+- Slides and cards show the price that is on offer, not always the first.
+- The words for unknown allergens end with "please ask staff" (FR-4.7).
+- The dish page writes the diet out, or "Diet not provided" (FR-4.6, D-117). The cards keep the symbol alone, as in the founder's pictures, with the word for screen readers.
+- Best sellers, Top picks and Today's offers say "Sold out" too.
+- A Save is refused while a picture's upload has failed.
+- The phone beside the Menu page says that it loads or that it failed, with a retry.
+- The available switch keeps the word its name starts with (WCAG 2.5.3); the badge says "Unavailable".
+
+Not accepted:
+
+- "The rights tick of a logo or cover is not stored" (security review). A version goes live only when every picture that was not approved before was ticked in the same request, so its approval row, with the person and the time, is the record.
+
+Checks: the packages' unit tests, the API's branding, content and server tests on PostgreSQL 17, `make go-lint`, ESLint and types passed. In Chromium the menu designs passed (the dish page's eight locked pictures renewed after a look at them) and the Branding journey passed on a phone and a desktop.
+
 ### Calls made while building
 
 - A team change of the branding is told with the restaurant as its subject, so the notices need no new subject kind; the screen calls it "Your restaurant".
@@ -389,7 +411,7 @@ Order of the page: wordmark row with the `header` slot; blossom branch; slogan i
 - The journeys open the Menu button before using a sidebar link, so a check that a link is absent still looks at the open sidebar.
 - Fields and field groups get one rounded look from the frame's own style sheet, without weight, so a screen's own rule wins.
 - The plan says the order of dishes "can still be changed", but no screen had a control for it: each card has Up and Down, on the endpoint that was already there.
-- The switch reads "Available" or "Unavailable", as the other screens do, not "Live" or "Sold out" as in the picture.
+- The switch reads "Available", as on the quick screen, and a sold-out dish has the badge "Unavailable" beside it, not "Live" or "Sold out" as in the picture.
 - The phone preview stands beside the Menu page of both dashboards and is read again after each change there.
 - The first table is chosen until another is tapped.
 - The schedule puts Paid add-ons in Session 2 after the working version and Diner ratings in Session 1: the working version moves to about 23 January and six spare days remain.

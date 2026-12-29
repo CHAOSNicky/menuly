@@ -36,26 +36,46 @@ export function Slides({
   const movable = many && effects && !reduced;
   const current = Math.min(index, slides.length - 1);
 
+  // The slide that the track is on its way to; null while a person moves it.
+  const target = useRef<number | null>(null);
+
+  const move = useCallback(
+    (next: number) => {
+      const el = track.current;
+      const slide = (next + slides.length) % slides.length;
+      setIndex(slide);
+      if (!el?.scrollTo) return;
+      const left = slide * el.clientWidth;
+      target.current = Math.abs(el.scrollLeft - left) > 1 ? slide : null;
+      el.scrollTo({ left, behavior: reduced ? "auto" : "smooth" });
+    },
+    [reduced, slides.length],
+  );
+
   useEffect(() => {
     if (!movable || stopped) return;
-    const timer = setInterval(() => setIndex((i) => (i + 1) % slides.length), INTERVAL);
+    const timer = setInterval(() => move(current + 1), INTERVAL);
     return () => clearInterval(timer);
-  }, [movable, stopped, slides.length]);
+  }, [movable, stopped, move, current]);
 
-  useEffect(() => {
-    const el = track.current;
-    el?.scrollTo?.({ left: current * el.clientWidth, behavior: reduced ? "auto" : "smooth" });
-  }, [current, reduced]);
-
-  const stop = () => setStopped(true);
   const go = (next: number) => {
-    stop();
-    setIndex((next + slides.length) % slides.length);
+    setStopped(true);
+    move(next);
   };
-  // A swipe moves the track; the dots follow it.
+  const take = () => {
+    setStopped(true);
+    target.current = null;
+  };
+  // A swipe moves the track and the dots follow it; the track's own way to a slide does not
+  // move them.
   const onScroll = () => {
     const el = track.current;
-    if (stopped && el && el.clientWidth > 0) setIndex(Math.round(el.scrollLeft / el.clientWidth));
+    if (!el || el.clientWidth === 0) return;
+    if (target.current !== null) {
+      if (Math.abs(el.scrollLeft - target.current * el.clientWidth) <= 1) target.current = null;
+      return;
+    }
+    if (stopped) setIndex(Math.round(el.scrollLeft / el.clientWidth));
   };
 
   return (
@@ -63,9 +83,10 @@ export function Slides({
       <div
         className="mr-track"
         ref={track}
-        onPointerDown={stop}
-        onTouchStart={stop}
-        onFocus={stop}
+        onPointerDown={take}
+        onTouchStart={take}
+        onWheel={take}
+        onFocus={take}
         onScroll={onScroll}
       >
         {slides.map((slide) => (

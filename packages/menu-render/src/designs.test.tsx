@@ -146,7 +146,44 @@ describe.each(["ember", "blossom"] as const)("the %s design", (template) => {
     expect(list.querySelector("img, .mr-mark, .mr-facts")).toBeNull();
     fireEvent.click(within(list).getByRole("button", { name: "Plain Rice" }));
     expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
-    expect(shown("Allergen information not provided")).toHaveLength(1);
+    expect(shown("Allergen information not provided — please ask staff")).toHaveLength(1);
+    expect(shown("Diet not provided")).toHaveLength(1);
+  });
+
+  it("writes the confirmed diet out on the dish page", async () => {
+    await mount(template, menuWith(dish("curry", "Egg Curry", { diet: "egg" })));
+    fireEvent.click(screen.getByRole("button", { name: "Egg Curry" }));
+    const words = shown("Contains egg").filter((el) => !el.closest(".mr-sr, [aria-hidden]"));
+    expect(words).toHaveLength(1);
+    expect(screen.queryByText("Diet not provided")).toBeNull();
+  });
+
+  it("shows the price that is on offer wherever it says Offer", async () => {
+    const prices = [
+      { id: "half", paise: 6000, label: { en: "Half" } },
+      { id: "full", paise: 10000, offerPaise: 8000, label: { en: "Full" } },
+    ];
+    await mount(template, menuWith(dish("dosa", "Dosa", { photo: picture(), prices })));
+    for (const name of ["Highlights", "Today's offers", "Menu"]) {
+      const region = screen.getByRole("region", { name });
+      expect(within(region).getByText("Offer price ₹80, usual price ₹100"), name).toBeDefined();
+    }
+  });
+
+  it("says sold out in every row that shows the dish", async () => {
+    const gone = dish("gone", "Gone Curry", {
+      available: false,
+      highlight: "bestseller",
+      prices: [{ id: "p", paise: 200, offerPaise: 100 }],
+    });
+    await mount(template, menuWith(gone));
+    const rows = template === "ember" ? ["Best sellers", "Today's offers"] : ["Today's offers"];
+    for (const name of [...rows, "Menu"]) {
+      expect(
+        within(screen.getByRole("region", { name })).getByText("Sold out"),
+        name,
+      ).toBeDefined();
+    }
   });
 
   it("says when a dish is sold out", async () => {

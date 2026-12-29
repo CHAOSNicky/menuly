@@ -146,6 +146,36 @@ describe("slides", () => {
     expect(screen.queryByRole("button", { name: /slides$/ })).toBeNull();
   });
 
+  it("go where a button sends them, past the scroll events on the way", () => {
+    render(<Slides slides={slides} label="Offers" effects locale="en" />);
+    const track = screen.getByText("one").parentElement?.parentElement as HTMLElement;
+    Object.defineProperty(track, "clientWidth", { value: 300 });
+    const sent = vi.fn();
+    track.scrollTo = sent;
+    const at = (left: number) => {
+      track.scrollLeft = left;
+      fireEvent.scroll(track);
+    };
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(sent).toHaveBeenLastCalledWith({ left: 300, behavior: "smooth" });
+    at(10);
+    expect(current()).toBe("Slide: 2");
+    at(300);
+    expect(current()).toBe("Slide: 2");
+    expect(sent).toHaveBeenCalledTimes(1);
+    // A swipe after it moves the dots, and is not answered with a scroll.
+    fireEvent.pointerDown(track);
+    at(590);
+    expect(current()).toBe("Slide: 3");
+    expect(sent).toHaveBeenCalledTimes(1);
+    // A wheel that takes over half way is followed too.
+    fireEvent.click(screen.getByRole("button", { name: "Slide: 1" }));
+    at(500);
+    fireEvent.wheel(track);
+    at(310);
+    expect(current()).toBe("Slide: 2");
+  });
+
   it("one slide has no controls", () => {
     render(<Slides slides={slides.slice(0, 1)} label="Offers" effects locale="en" />);
     expect(screen.queryByRole("button")).toBeNull();

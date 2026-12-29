@@ -1,5 +1,5 @@
 import { useId } from "react";
-import { categoryOf, From, Name, Ribbon } from "../parts/dish";
+import { categoryOf, From, Name, Ribbon, SoldOut } from "../parts/dish";
 import type { CardProps } from "../parts/dish";
 import { DietMark } from "../parts/DietMark";
 import { DishPage } from "../parts/DishPage";
@@ -139,6 +139,7 @@ export default function Blossom({ view, locale, onLocale, slots }: MenuProps) {
                       <Name dish={dish} locale={locale} onOpen={open.show} />
                     </h3>
                     <From dish={dish} locale={locale} />
+                    <SoldOut dish={dish} locale={locale} />
                     {slots?.dish?.(dish)}
                   </div>
                 </li>
@@ -290,7 +291,7 @@ function Card({ view, locale, slots, onOpen, dish }: CardProps) {
         <Facts dish={dish} locale={locale} />
         <div className="mr-card-foot">
           <From dish={dish} locale={locale} />
-          {dish.available ? null : <span className="mr-sold-out">{t(locale, "soldOut")}</span>}
+          <SoldOut dish={dish} locale={locale} />
           {slots?.dish?.(dish)}
         </div>
       </div>

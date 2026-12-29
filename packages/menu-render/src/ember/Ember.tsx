@@ -5,7 +5,7 @@ import { Flame, Left, Right, Star, MenulyMark } from "../parts/icons";
 import { LanguagePicker } from "../parts/LanguagePicker";
 import { Picture } from "../parts/Picture";
 import { Placeholder } from "../parts/Placeholder";
-import { categoryOf, From, Name, Ribbon } from "../parts/dish";
+import { categoryOf, From, Name, Ribbon, SoldOut } from "../parts/dish";
 import type { CardProps } from "../parts/dish";
 import { DishPage } from "../parts/DishPage";
 import { Price } from "../parts/Price";
@@ -14,7 +14,7 @@ import { Slides } from "../parts/Slides";
 import { t } from "../strings";
 import { useMenu } from "../useMenu";
 import { useOpenDish } from "../useOpenDish";
-import { onOffer, say } from "../view";
+import { leadPrice, onOffer, say } from "../view";
 import type { DishView, MenuProps } from "../types";
 import "./ember.css";
 import "./fonts";
@@ -214,7 +214,7 @@ function Card({ view, locale, slots, onOpen, dish }: CardProps) {
         <Facts dish={dish} locale={locale} />
         <div className="mr-card-foot">
           <From dish={dish} locale={locale} />
-          {dish.available ? null : <span className="mr-sold-out">{t(locale, "soldOut")}</span>}
+          <SoldOut dish={dish} locale={locale} />
           {slots?.dish?.(dish)}
         </div>
       </div>
@@ -319,6 +319,7 @@ function Rail({
             <Facts dish={dish} locale={locale} />
             <div className="mr-card-foot">
               <From dish={dish} locale={locale} />
+              <SoldOut dish={dish} locale={locale} />
               {slots?.dish?.(dish)}
             </div>
           </li>
@@ -335,7 +336,7 @@ function Ticket({
   dish,
   kind,
 }: CardProps & { kind: DishView["name"] | undefined }) {
-  const price = dish.prices.find((p) => p.offerPaise !== undefined);
+  const price = leadPrice(dish);
   const off = price?.offerPaise !== undefined ? 1 - price.offerPaise / price.paise : 0;
   const sub = kind && say(kind, locale);
   return (
@@ -352,6 +353,7 @@ function Ticket({
       <div className="mr-card-foot">
         {price ? <Price price={price} locale={locale} /> : null}
         <span className="mr-off">−{Math.round(off * 100)}%</span>
+        <SoldOut dish={dish} locale={locale} />
         {slots?.dish?.(dish)}
       </div>
     </li>

@@ -48,7 +48,8 @@ const pictureTTL = 15 * time.Minute
 var (
 	errChanged = apperr.New(apperr.Conflict, "branding_changed",
 		"The branding changed since this page was read. Read it again.")
-	errNoPicture = apperr.New(apperr.NotFound, "not_found", "No such picture.")
+	errPictureCapability = apperr.New(apperr.Forbidden, "forbidden_capability", "You may not approve pictures.")
+	errNoPicture         = apperr.New(apperr.NotFound, "not_found", "No such picture.")
 )
 
 // Revision is one version of a restaurant's branding.
@@ -70,6 +71,8 @@ type Page struct {
 	DisplayName string // as it is live
 	Onboarding  string // teamchange.OnboardingOpen, OnboardingWaiting or OnboardingEnded
 	Shown       *Revision
+	// Ticked are the logo and cover that the reader's Save needs no tick for.
+	Ticked []uuid.UUID
 }
 
 // SaveInput is one Save of the whole branding.
@@ -79,6 +82,9 @@ type SaveInput struct {
 	Replaces *uuid.UUID
 	// Confirmed: a new logo or cover may be used by the restaurant.
 	Confirmed bool
+	// MayApprovePictures: a restaurant's member may put a new logo or cover live,
+	// as approving a photo asks.
+	MayApprovePictures bool
 }
 
 // Service is a restaurant's branding. Every method runs in one transaction
@@ -143,8 +149,9 @@ func revisionOf(row store.ShownRevisionRow) *Revision {
 	return r
 }
 
-// Read returns the branding page of rid.
-func (s *Service) Read(ctx context.Context, rid, user uuid.UUID) (Page, error) {
+// Read returns the branding page of rid for a member of it, or of the team
+// (internal).
+func (s *Service) Read(ctx context.Context, rid, user uuid.UUID, internal bool) (Page, error) {
 	var out Page
 	err := db.InRestaurantTx(ctx, s.Pool, db.Scope{RestaurantID: rid, UserID: user}, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -161,10 +168,47 @@ func (s *Service) Read(ctx context.Context, rid, user uuid.UUID) (Page, error) {
 		if out.Onboarding, err = teamchange.State(ctx, tx, rid); err != nil {
 			return err
 		}
-		out.Shown, err = Shown(ctx, tx, rid)
-		return err
+		if out.Shown, err = Shown(ctx, tx, rid); err != nil {
+			return err
+		}
+		before, err := ticked(ctx, tx, rid, out.Shown, stateOf(internal, out.Onboarding == teamchange.OnboardingEnded))
+		if err != nil {
+			return err
+		}
+		for _, id := range []*uuid.UUID{before.Logo, before.Cover} {
+			if id != nil {
+				out.Ticked = append(out.Ticked, *id)
+			}
+		}
+		return nil
 	})
 	return out, err
+}
+
+// stateOf is the state of a version that a restaurant's member or the team
+// (internal) saves: the team's waits during onboarding.
+func stateOf(internal, ended bool) string {
+	if internal && !ended {
+		return StateWaiting
+	}
+	return StateApproved
+}
+
+// ticked returns the content whose logo and cover a Save into state needs no
+// tick for. The team's tick on a waiting version is not the restaurant's: a Save
+// that goes live counts only what is approved.
+func ticked(ctx context.Context, tx pgx.Tx, rid uuid.UUID, shown *Revision, state string) (Content, error) {
+	before := shown
+	if state == StateApproved && shown != nil && shown.State != StateApproved {
+		var err error
+		if before, err = Approved(ctx, tx, rid); err != nil {
+			return Content{}, err
+		}
+	}
+	if before == nil {
+		return Content{}, nil
+	}
+	return before.Content, nil
 }
 
 // Save saves the whole branding of rid as a and returns the version it shows
@@ -193,12 +237,13 @@ func (s *Service) Save(ctx context.Context, rid uuid.UUID, a teamchange.Actor, i
 		if (shown == nil) != (in.Replaces == nil) || (shown != nil && *in.Replaces != shown.ID) {
 			return errChanged
 		}
-		if err := checkPictures(ctx, tx, rid, shown, c, in.Confirmed); err != nil {
+		state := stateOf(a.Internal, pass.Ended)
+		before, err := ticked(ctx, tx, rid, shown, state)
+		if err != nil {
 			return err
 		}
-		state := StateApproved
-		if a.Internal && !pass.Ended {
-			state = StateWaiting
+		if err := checkPictures(ctx, tx, rid, before, c, in.Confirmed, a.Internal || in.MayApprovePictures); err != nil {
+			return err
 		}
 		if shown != nil && shown.State == state && shown.SHA256 == c.Hash() {
 			out = *shown
@@ -217,13 +262,9 @@ func (s *Service) Save(ctx context.Context, rid uuid.UUID, a teamchange.Actor, i
 }
 
 // checkPictures refuses a logo or cover that is not a checked upload of that
-// purpose of the restaurant, and a new one that is not confirmed. A picture the
-// shown version has is kept as it is.
-func checkPictures(ctx context.Context, tx pgx.Tx, rid uuid.UUID, shown *Revision, c Content, confirmed bool) error {
-	var before Content
-	if shown != nil {
-		before = shown.Content
-	}
+// purpose of the restaurant, and a new one that is not confirmed or that the
+// person may not approve. A picture of before is kept as it is.
+func checkPictures(ctx context.Context, tx pgx.Tx, rid uuid.UUID, before, c Content, confirmed, may bool) error {
 	bad := map[string]string{}
 	for _, p := range []struct {
 		field    string
@@ -231,6 +272,9 @@ func checkPictures(ctx context.Context, tx pgx.Tx, rid uuid.UUID, shown *Revisio
 	}{{media.PurposeLogo, c.Logo, before.Logo}, {media.PurposeCover, c.Cover, before.Cover}} {
 		if p.now == nil || (p.was != nil && *p.was == *p.now) {
 			continue
+		}
+		if !may {
+			return errPictureCapability
 		}
 		checked, err := media.CheckedAssets(ctx, tx, rid, []uuid.UUID{*p.now}, p.field)
 		if err != nil {

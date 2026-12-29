@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -313,6 +314,54 @@ func TestPictureNeedsTick(t *testing.T) {
 	}
 }
 
+// The team's tick is not the restaurant's: a waiting picture is new to the Owner's
+// Save, which approves it, and the page says which pictures need no tick.
+func TestOwnerTicksTheTeamsPicture(t *testing.T) {
+	e := newEnv(t)
+	owner, admin := e.member(restA, "owner"), e.team("menuly_admin")
+	logo := e.asset(restA, "logo", "valid")
+	ticked := func(c *client) string {
+		t.Helper()
+		rec := e.send(c, http.MethodGet, path(c, restA), nil)
+		expect(t, "read", rec, http.StatusOK, "")
+		return fmt.Sprint(decode(t, rec)["ticked_pictures"])
+	}
+	waiting := e.saved(admin, body(nil, map[string]any{"logo": logo, "confirmed": true}))
+	if of, team := ticked(owner), ticked(admin); of != "[]" || team != "["+logo.String()+"]" {
+		t.Errorf("ticked for the Owner %s, for the team %s", of, team)
+	}
+	change := map[string]any{"logo": logo, "slogan": "Hello"}
+	rec := e.send(owner, http.MethodPut, appPath(restA), body(waiting["id"], change))
+	expectFields(t, "the Owner without the tick", rec, http.StatusUnprocessableEntity, "validation", map[string]string{"confirmed": "required"})
+	mine := e.saved(owner, body(waiting["id"], change, map[string]any{"confirmed": true}))
+	if of := ticked(owner); of != "["+logo.String()+"]" {
+		t.Errorf("ticked after the Owner's save: %s", of)
+	}
+	// Once approved it needs no tick again, also beside a later waiting version.
+	next := e.saved(admin, body(mine["id"], map[string]any{"logo": logo, "slogan": "Team"}))
+	e.saved(owner, body(next["id"], map[string]any{"logo": logo, "slogan": "Mine"}))
+}
+
+// Putting a picture live asks for what approving a photo asks for.
+func TestNewPictureNeedsPhotoCapabilities(t *testing.T) {
+	e := newEnv(t)
+	caps := []string{"dashboard.view", "branding.draft.edit", "branding.approve"}
+	logo := e.asset(restA, "logo", "valid")
+	with := body(nil, map[string]any{"logo": logo, "confirmed": true})
+	for name, more := range map[string][]string{
+		"neither": nil, "approve only": {"photos.approve"}, "rights only": {"photos.rights.confirm"},
+	} {
+		c := e.memberWith(restA, append(append([]string{}, caps...), more...)...)
+		expect(t, name, e.send(c, http.MethodPut, appPath(restA), with), http.StatusForbidden, "forbidden_capability")
+	}
+	if n := e.count(`SELECT count(*) FROM branding_revisions`); n != 0 {
+		t.Fatalf("%d versions saved by refused users", n)
+	}
+	v := e.saved(e.memberWith(restA, append(append([]string{}, caps...), "photos.approve", "photos.rights.confirm")...), with)
+	// A picture that stays, and words, need neither.
+	e.saved(e.memberWith(restA, caps...), body(v["id"], map[string]any{"logo": logo, "slogan": "Hello"}))
+}
+
 // The database, not only the service, keeps the live name to what was approved
 // and a version to what was saved.
 func TestNameNeedsApprovedVersion(t *testing.T) {
@@ -397,8 +446,8 @@ func TestBrandingPermissions(t *testing.T) {
 		c    *client
 		read int
 	}{
-		"Staff":                                 {e.member(restA, "staff"), http.StatusOK},
-		"Support":                               {e.team("support"), http.StatusOK},
+		"Staff":                                 {e.member(restA, "staff"), http.StatusForbidden},
+		"Support":                               {e.team("support"), http.StatusForbidden},
 		"a member who may edit but not approve": {e.memberWith(restA, "dashboard.view", "branding.draft.edit"), http.StatusOK},
 	} {
 		expect(t, name+" reads", e.send(tc.c, http.MethodGet, path(tc.c, restA), nil), tc.read, "")

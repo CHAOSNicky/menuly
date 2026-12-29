@@ -49,6 +49,7 @@ export const branding = {
   "branding.error.rating_required": "ರೇಟಿಂಗ್ ನಮೂದಿಸಿ, ಅಥವಾ ಎರಡನ್ನೂ ಖಾಲಿ ಬಿಡಿ.",
   "branding.error.reviews_invalid": "ವಿಮರ್ಶೆಗಳ ಪೂರ್ಣ ಸಂಖ್ಯೆ ನಮೂದಿಸಿ.",
   "branding.error.reviews_required": "ರೇಟಿಂಗ್‌ನಲ್ಲಿ ಎಷ್ಟು ವಿಮರ್ಶೆಗಳಿವೆ ಎಂದು ನಮೂದಿಸಿ.",
+  "branding.error.upload_failed": "ಚಿತ್ರ ಅಪ್‌ಲೋಡ್ ಆಗಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ, ಬೇರೆ ಚಿತ್ರ ಆಯ್ಕೆಮಾಡಿ ಅಥವಾ ಅದನ್ನು ತೆಗೆದುಹಾಕಿ.",
   "branding.error.not_ready": "ಈ ಚಿತ್ರ ಸಿದ್ಧವಾಗಿಲ್ಲ. ಮತ್ತೆ ಆರಿಸಿ.",
   "branding.error.confirm": "ಹೊಸ ಚಿತ್ರ ಬಳಸಲು ಗುರುತು ಹಾಕಿ.",
 };

@@ -73,9 +73,7 @@ export function DishCard({
             <span className="menu-badge">{t("menu.item.hidden")}</span>
           ) : null}
           <StateBadge item={item} />
-          {off && !can("availability") ? (
-            <span className="menu-badge">{t("menu.item.unavailable")}</span>
-          ) : null}
+          {off ? <span className="menu-badge">{t("menu.item.unavailable")}</span> : null}
         </div>
         {can("availability") ? (
           <label className="menu-switch">
@@ -87,7 +85,7 @@ export function DishCard({
               disabled={busy || locked}
               onChange={() => onAvailability(off ? "available" : "unavailable")}
             />
-            <span aria-hidden="true">{t(off ? "menu.item.unavailable" : "quick.available")}</span>
+            <span aria-hidden="true">{t("quick.available")}</span>
           </label>
         ) : null}
         {can("structure") ? (

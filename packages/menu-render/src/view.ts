@@ -12,6 +12,10 @@ const dishesOf = (view: MenuView) => view.categories.flatMap((c) => c.dishes);
 
 export const onOffer = (dish: DishView) => dish.prices.some((p) => p.offerPaise !== undefined);
 
+/** The price a card shows: the one on offer, else the first. */
+export const leadPrice = (dish: DishView) =>
+  dish.prices.find((p) => p.offerPaise !== undefined) ?? dish.prices[0];
+
 /** The dishes of the slides at the top: offers, then best sellers, then top picks. */
 export function slidesOf(view: MenuView): DishView[] {
   const shown = dishesOf(view).filter((d) => d.available && d.photo);

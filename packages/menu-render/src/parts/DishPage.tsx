@@ -5,6 +5,7 @@ import { Left } from "./icons";
 import { Picture } from "./Picture";
 import { Placeholder } from "./Placeholder";
 import { Price } from "./Price";
+import { SoldOut } from "./dish";
 import { Spice } from "./Spice";
 import { t } from "../strings";
 import { pairsOf, say } from "../view";
@@ -53,8 +54,11 @@ export function DishPage({
     const word = code ? view.words.diet[code] : undefined;
     return word ? [say(word, locale)] : [];
   });
+  const word = dish.diet && view.words.diet[dish.diet];
+  const diet = word ? say(word, locale) : { text: t(locale, "dietUnknown"), lang: locale };
   const marks = (
     <p className="mr-kind">
+      <span lang={diet.lang}>{diet.text}</span>
       {kind ? <span lang={kind.lang}>{kind.text}</span> : null}
       {dish.highlight ? (
         <span>{t(locale, dish.highlight === "bestseller" ? "bestseller" : "topPick")}</span>
@@ -64,7 +68,7 @@ export function DishPage({
           {word.text}
         </span>
       ))}
-      {dish.available ? null : <span className="mr-sold-out">{t(locale, "soldOut")}</span>}
+      <SoldOut dish={dish} locale={locale} />
     </p>
   );
   return (
@@ -80,7 +84,7 @@ export function DishPage({
       <div className="mr-detail-body">
         {kindFirst ? marks : null}
         <div className="mr-detail-title">
-          <DietMark diet={dish.diet} words={view.words} locale={locale} />
+          <DietMark diet={dish.diet} words={view.words} locale={locale} silent />
           <h1 ref={heading} tabIndex={-1} lang={name.lang}>
             {name.text}
           </h1>

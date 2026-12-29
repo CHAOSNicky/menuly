@@ -52,6 +52,7 @@ const branding = (over: object = {}) => ({
   ],
   display_name: "E2E Cafe",
   onboarding: "ended",
+  ticked_pictures: [],
   version: version(),
   ...over,
 });
@@ -218,6 +219,46 @@ describe("BrandingScreen", () => {
     save();
     await waitFor(() => expect(puts(seen)).toHaveLength(1));
     expect(puts(seen)[0]).toMatchObject({ body: { logo, confirmed: true } });
+  });
+
+  it("asks for the tick on the team's picture that a Save would approve", async () => {
+    const logo = id(61);
+    const waiting = version({ state: "waiting", logo });
+    const seen = show(
+      { [put]: { body: version({ id: id(901), logo }) } },
+      { branding: { version: waiting, ticked_pictures: [] } },
+    );
+    expect(await screen.findByRole("checkbox", { name: en["branding.confirm"] })).toBeTruthy();
+    save();
+    expect(await screen.findByText(en["branding.error.confirm"])).toBeTruthy();
+    expect(puts(seen)).toHaveLength(0);
+  });
+
+  it("does not ask again for a picture that was ticked", async () => {
+    const logo = id(61);
+    show({}, { branding: { version: version({ logo }), ticked_pictures: [logo] } });
+    await nameField();
+    expect(screen.queryByRole("checkbox", { name: en["branding.confirm"] })).toBeNull();
+  });
+
+  it("does not save past a picture whose upload failed", async () => {
+    const seen = show({
+      [`POST ${base}/branding/uploads`]: problem(422, "wrong_type"),
+      [put]: { body: version({ id: id(901), slogan: "New" }) },
+    });
+    fireEvent.change(await screen.findByLabelText(en["branding.logo"]), {
+      target: { files: [new File(["x"], "logo.png", { type: "image/png" })] },
+    });
+    await screen.findByRole("button", { name: en["upload.try_again"] });
+    await type(en["branding.slogan"], "New");
+    save();
+    expect(await screen.findByText(en["branding.error.check"])).toBeTruthy();
+    expect(screen.getByText(en["branding.error.upload_failed"])).toBeTruthy();
+    expect(puts(seen)).toHaveLength(0);
+    // Without the failed picture the rest is saved.
+    fireEvent.click(screen.getByRole("button", { name: en["branding.logo.remove"] }));
+    save();
+    await waitFor(() => expect(puts(seen)).toHaveLength(1));
   });
 
   it("shows what the server holds against a field", async () => {

@@ -428,12 +428,13 @@ func adminPhotoRoutes(rs *authz.Routes, h *photos.Handlers) {
 }
 
 // brandingRoutes declares the branding of the restaurant dashboard. Whoever may
-// open the dashboard reads it; saving needs branding.draft.edit here and, in the
-// handler, branding.approve.
+// edit it reads it, with the restaurant's comment; the preview is for whoever may
+// open the dashboard. Saving needs branding.draft.edit here and, in the handler,
+// branding.approve.
 func brandingRoutes(rs *authz.Routes, h *branding.Handlers) {
 	rule := func(c authz.Capability) authz.Rule { return authz.Rule{Access: authz.Restaurant, Capability: c} }
 	const base = "/api/restaurants/{rid}/branding"
-	rs.Handle(http.MethodGet, base, rule(authz.DashboardView), http.HandlerFunc(h.Get))
+	rs.Handle(http.MethodGet, base, rule(authz.BrandingDraftEdit), http.HandlerFunc(h.Get))
 	rs.Handle(http.MethodPut, base, rule(authz.BrandingDraftEdit), http.HandlerFunc(h.Put))
 	rs.Handle(http.MethodGet, base+"/pictures/{aid}/image", rule(authz.DashboardView), http.HandlerFunc(h.Picture))
 }
@@ -444,7 +445,7 @@ func adminBrandingRoutes(rs *authz.Routes, h *branding.Handlers) {
 		return authz.Rule{Access: authz.InternalRestaurant, Capability: c}
 	}
 	const base = "/api/admin/restaurants/{rid}/branding"
-	rs.Handle(http.MethodGet, base, rule(authz.RestaurantsAccessAll), http.HandlerFunc(h.Get))
+	rs.Handle(http.MethodGet, base, rule(authz.RestaurantsBrandingPrepare), http.HandlerFunc(h.Get))
 	rs.Handle(http.MethodPut, base, rule(authz.RestaurantsBrandingPrepare), http.HandlerFunc(h.Put))
 	rs.Handle(http.MethodGet, base+"/pictures/{aid}/image", rule(authz.RestaurantsAccessAll), http.HandlerFunc(h.Picture))
 }

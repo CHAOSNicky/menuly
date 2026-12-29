@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthGate } from "@menuly/auth-ui";
-import { renderAt, scripted } from "@menuly/auth-ui/testing";
+import { problem, renderAt, scripted } from "@menuly/auth-ui/testing";
 import { membership, sessionOf } from "@menuly/dashboard-shell/testing";
 import { en } from "@menuly/i18n/en";
 import { base, previewBody, rid } from "./fixtures";
@@ -58,13 +58,14 @@ describe("PreviewScreen", () => {
 });
 
 describe("MenuPreview", () => {
-  function beside() {
+  function beside(failed = 0) {
     const { client, seen } = scripted({
       "GET /api/auth/session": sessionOf({
         kind: "restaurant",
         memberships: [membership(rid, "E2E Cafe", ["dashboard.view"])],
       }),
-      [`GET ${base}/branding/preview`]: { body: previewBody() },
+      [`GET ${base}/branding/preview`]: () =>
+        failed-- > 0 ? problem(500, "internal") : { body: previewBody() },
     });
     renderAt(
       <AuthGate app="restaurant" client={client}>
@@ -80,6 +81,15 @@ describe("MenuPreview", () => {
     widthOf(true);
     beside();
     expect(await screen.findByRole("region", { name: en["branding.preview.title"] })).toBeTruthy();
+  });
+
+  it("says when the menu could not be read, and reads it again", async () => {
+    widthOf(true);
+    beside(1);
+    expect(await screen.findByText(en["branding.preview.failed"])).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: en["common.retry"] }));
+    expect(await screen.findByRole("region", { name: en["branding.preview.title"] })).toBeTruthy();
+    expect(screen.queryByText(en["branding.preview.failed"])).toBeNull();
   });
 
   it("reads and draws nothing on a narrow screen", async () => {

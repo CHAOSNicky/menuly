@@ -44,6 +44,30 @@ export function PreviewFrame({ view }: { view: MenuView }) {
   );
 }
 
+// The saved menu as it is read: waiting, failed with a retry, or drawn.
+function SavedMenu({
+  read,
+  base,
+}: {
+  read: () => Promise<Parameters<typeof previewView>[0] | null>;
+  base: string;
+}) {
+  const t = useT();
+  const { load, reload } = useLoad(read);
+  if (load.status === "loading") return <p role="status">{t("common.loading")}</p>;
+  if (load.status === "ready") return <PreviewFrame view={previewView(load.value, base)} />;
+  return (
+    <>
+      <p role="alert" className="auth-error">
+        {t("branding.preview.failed")}
+      </p>
+      <button type="button" className="auth-link-button" onClick={reload}>
+        {t("common.retry")}
+      </button>
+    </>
+  );
+}
+
 // The saved menu, for everyone who may open the dashboard.
 export function PreviewScreen({ rid, api }: { rid: string; api: MenuApiKind }) {
   const t = useT();
@@ -52,25 +76,11 @@ export function PreviewScreen({ rid, api }: { rid: string; api: MenuApiKind }) {
     async () => (await brandingApi(client, api, rid).preview()).data ?? null,
     [client, api, rid],
   );
-  const { load, reload } = useLoad(read);
   return (
     <div className="branding-preview-page">
       <h2>{t("branding.preview.title")}</h2>
       <p className="auth-hint">{t("branding.preview.saved_hint")}</p>
-      {load.status === "loading" ? <p role="status">{t("common.loading")}</p> : null}
-      {load.status === "error" ? (
-        <>
-          <p role="alert" className="auth-error">
-            {t("branding.preview.failed")}
-          </p>
-          <button type="button" className="auth-link-button" onClick={reload}>
-            {t("common.retry")}
-          </button>
-        </>
-      ) : null}
-      {load.status === "ready" ? (
-        <PreviewFrame view={previewView(load.value, brandingBase(api, rid))} />
-      ) : null}
+      <SavedMenu read={read} base={brandingBase(api, rid)} />
     </div>
   );
 }
@@ -91,12 +101,9 @@ export function PreviewBeside({
     async () => (await brandingApi(client, api, rid).preview()).data ?? null,
     [client, api, rid, round],
   );
-  const { load } = useLoad(read);
   return (
     <div className="branding-beside">
-      {load.status === "ready" ? (
-        <PreviewFrame view={previewView(load.value, brandingBase(api, rid))} />
-      ) : null}
+      <SavedMenu read={read} base={brandingBase(api, rid)} />
     </div>
   );
 }

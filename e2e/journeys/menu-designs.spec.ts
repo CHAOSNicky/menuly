@@ -68,6 +68,24 @@ for (const design of DESIGNS) {
     // Each test sets its own phone size, so the desktop projects would only repeat them.
     test.skip(({ viewport }) => (viewport?.width ?? 0) > 500, "run once per browser");
 
+    test("moves its slides by the arrows and the dots", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await open(page, design, "en");
+      const track = page.locator(".mr-track");
+      const dots = page.locator(".mr-dot");
+      const on = async (slide: number) => {
+        await expect
+          .poll(() => track.evaluate((e) => Math.round((e.scrollLeft / e.clientWidth) * 100)))
+          .toBe(slide * 100);
+        await expect(dots.nth(slide)).toHaveAttribute("aria-current", "true");
+      };
+      await on(0);
+      await page.getByRole("button", { name: "Next" }).first().click();
+      await on(1);
+      await dots.nth(0).click();
+      await on(0);
+    });
+
     for (const locale of LOCALES) {
       for (const width of [390, 360]) {
         test(`is usable at ${width} px in ${locale}`, async ({ page }) => {

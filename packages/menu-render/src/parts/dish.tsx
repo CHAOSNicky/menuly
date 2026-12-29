@@ -1,5 +1,5 @@
 import { t } from "../strings";
-import { say } from "../view";
+import { leadPrice, say } from "../view";
 import type { DishView, Locale, MenuView, Slots } from "../types";
 import { Price } from "./Price";
 
@@ -31,14 +31,18 @@ export function Name({ dish, locale, onOpen }: Pick<CardProps, "dish" | "locale"
   );
 }
 
-// The first price of a dish, or that it is asked for.
+// The price of a dish on its card, or that it is asked for.
 export function From({ dish, locale }: Pick<CardProps, "dish" | "locale">) {
-  const price = dish.prices[0];
+  const price = leadPrice(dish);
   return price ? (
     <Price price={price} locale={locale} />
   ) : (
     <span className="mr-on-request">{t(locale, "onRequest")}</span>
   );
+}
+
+export function SoldOut({ dish, locale }: Pick<CardProps, "dish" | "locale">) {
+  return dish.available ? null : <span className="mr-sold-out">{t(locale, "soldOut")}</span>;
 }
 
 export function Ribbon({ dish, locale }: Pick<CardProps, "dish" | "locale">) {
