@@ -192,6 +192,11 @@ func TestRestoreKeepsToday(t *testing.T) {
 			t.Errorf("%s: %d rows", what, n)
 		}
 	}
+	// The Owner's list has it, as the contract allows it.
+	listed := w.expect(w.owner, http.MethodGet, app(restA, "/notices"), nil, http.StatusOK, "")["notices"].([]any)
+	if len(listed) != 1 || listed[0].(map[string]any)["kind"] != "restored" || listed[0].(map[string]any)["name"] != nil {
+		t.Errorf("notices %v", listed)
+	}
 	if got := w.renders(restA); !slices.Equal(got, []string{"restore"}) {
 		t.Errorf("render jobs %v", got)
 	}
