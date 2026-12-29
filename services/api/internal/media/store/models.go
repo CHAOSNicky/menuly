@@ -125,6 +125,11 @@ type InternalRoleAssignment struct {
 	GrantedAt pgtype.Timestamptz
 }
 
+type KitchenScreen struct {
+	RestaurantID uuid.UUID
+	SeenAt       pgtype.Timestamptz
+}
+
 type MediaAsset struct {
 	ID               uuid.UUID
 	RestaurantID     uuid.UUID
@@ -343,6 +348,7 @@ type Order struct {
 	ServedAt       pgtype.Timestamptz
 	ServedBy       uuid.NullUUID
 	ChangeNo       int64
+	KitchenAt      pgtype.Timestamptz
 }
 
 type OrderContact struct {
@@ -377,6 +383,9 @@ type OrderLine struct {
 	CancelledBy     uuid.NullUUID
 	CancelReason    pgtype.Text
 	CancelNote      pgtype.Text
+	ReadyAt         pgtype.Timestamptz
+	PackChanged     bool
+	CancelUnseen    bool
 }
 
 type OrderLineRequest struct {
@@ -394,10 +403,11 @@ type OrderSource struct {
 }
 
 type OrderingSetting struct {
-	RestaurantID uuid.UUID
-	OrderingOn   bool
-	OrderRoute   string
-	CancelRule   string
+	RestaurantID  uuid.UUID
+	OrderingOn    bool
+	OrderRoute    string
+	CancelRule    string
+	KitchenLocale string
 }
 
 type PhotoVersion struct {

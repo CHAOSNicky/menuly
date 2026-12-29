@@ -99,8 +99,15 @@ func (st *tableState) connect(ctx context.Context, p *phone, by uuid.NullUUID, l
 	if err != nil {
 		return fmt.Errorf("send the waiting order on: %w", err)
 	}
+	sent := make([]uuid.UUID, 0, len(lines))
 	for _, l := range lines {
 		st.ch.order(l.OrderID)
+		sent = append(sent, l.OrderID)
+	}
+	if lineState == lineInKitchen && len(sent) > 0 {
+		if err := st.q.SetKitchenAt(ctx, store.SetKitchenAtParams{RestaurantID: st.rid, OrderIds: sent, KitchenAt: tsOf(now)}); err != nil {
+			return fmt.Errorf("note when the order reached the kitchen: %w", err)
+		}
 	}
 	orders, err := st.q.SetOrdersVisit(ctx, store.SetOrdersVisitParams{RestaurantID: st.rid, DeviceID: nullID(p.row.ID), VisitID: nullID(st.visit.ID)})
 	if err != nil {

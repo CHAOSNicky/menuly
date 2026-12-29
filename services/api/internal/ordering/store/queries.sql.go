@@ -453,19 +453,25 @@ func (q *Queries) ForgetPhones(ctx context.Context, cutoff pgtype.Timestamptz) e
 }
 
 const getSettings = `-- name: GetSettings :one
-SELECT ordering_on, order_route, cancel_rule FROM ordering_settings WHERE restaurant_id = $1
+SELECT ordering_on, order_route, cancel_rule, kitchen_locale FROM ordering_settings WHERE restaurant_id = $1
 `
 
 type GetSettingsRow struct {
-	OrderingOn bool
-	OrderRoute string
-	CancelRule string
+	OrderingOn    bool
+	OrderRoute    string
+	CancelRule    string
+	KitchenLocale string
 }
 
 func (q *Queries) GetSettings(ctx context.Context, restaurantID uuid.UUID) (GetSettingsRow, error) {
 	row := q.db.QueryRow(ctx, getSettings, restaurantID)
 	var i GetSettingsRow
-	err := row.Scan(&i.OrderingOn, &i.OrderRoute, &i.CancelRule)
+	err := row.Scan(
+		&i.OrderingOn,
+		&i.OrderRoute,
+		&i.CancelRule,
+		&i.KitchenLocale,
+	)
 	return i, err
 }
 
@@ -1884,17 +1890,19 @@ func (q *Queries) RestaurantKind(ctx context.Context, id uuid.UUID) (string, err
 }
 
 const saveSettings = `-- name: SaveSettings :exec
-INSERT INTO ordering_settings (restaurant_id, ordering_on, order_route, cancel_rule)
-VALUES ($1, $2, $3, $4)
+INSERT INTO ordering_settings (restaurant_id, ordering_on, order_route, cancel_rule, kitchen_locale)
+VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (restaurant_id) DO UPDATE
-SET ordering_on = EXCLUDED.ordering_on, order_route = EXCLUDED.order_route, cancel_rule = EXCLUDED.cancel_rule
+SET ordering_on = EXCLUDED.ordering_on, order_route = EXCLUDED.order_route, cancel_rule = EXCLUDED.cancel_rule,
+  kitchen_locale = EXCLUDED.kitchen_locale
 `
 
 type SaveSettingsParams struct {
-	RestaurantID uuid.UUID
-	OrderingOn   bool
-	OrderRoute   string
-	CancelRule   string
+	RestaurantID  uuid.UUID
+	OrderingOn    bool
+	OrderRoute    string
+	CancelRule    string
+	KitchenLocale string
 }
 
 func (q *Queries) SaveSettings(ctx context.Context, arg SaveSettingsParams) error {
@@ -1903,6 +1911,7 @@ func (q *Queries) SaveSettings(ctx context.Context, arg SaveSettingsParams) erro
 		arg.OrderingOn,
 		arg.OrderRoute,
 		arg.CancelRule,
+		arg.KitchenLocale,
 	)
 	return err
 }
@@ -1981,6 +1990,23 @@ func (q *Queries) SetConfirmed(ctx context.Context, arg SetConfirmedParams) erro
 		arg.RestaurantID,
 		arg.ID,
 	)
+	return err
+}
+
+const setKitchenAt = `-- name: SetKitchenAt :exec
+UPDATE orders SET kitchen_at = $1
+WHERE restaurant_id = $2 AND id = ANY($3::uuid[]) AND kitchen_at IS NULL
+`
+
+type SetKitchenAtParams struct {
+	KitchenAt    pgtype.Timestamptz
+	RestaurantID uuid.UUID
+	OrderIds     []uuid.UUID
+}
+
+// Keeps the moment an order first reached the kitchen.
+func (q *Queries) SetKitchenAt(ctx context.Context, arg SetKitchenAtParams) error {
+	_, err := q.db.Exec(ctx, setKitchenAt, arg.KitchenAt, arg.RestaurantID, arg.OrderIds)
 	return err
 }
 

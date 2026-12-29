@@ -1208,6 +1208,7 @@ var definitions = []Definition{
 	ordered("ordering_settings.changed", `{"ordering_on": {"type": "boolean"}, "order_route": {"enum": ["staff_first", "kitchen"]}}`),
 	ordered("member.counter_access_changed", `{"membership_id": `+uuidSchema+`, "from": {"type": "boolean"}, "to": {"type": "boolean"}}`),
 	ordered("cancel_rule.changed", `{"from": {"enum": ["staff", "managers", "until_cooking"]}, "to": {"enum": ["staff", "managers", "until_cooking"]}}`),
+	ordered("kitchen_locale.changed", `{"from": {"enum": ["en", "kn", "hi", "ta"]}, "to": {"enum": ["en", "kn", "hi", "ta"]}}`),
 	ordered("table_phone.expired", `{"table_id": `+uuidSchema+`}`),
 	ordered("order.served_changed", `{"is_served": {"type": "boolean"}}`),
 	ordered("order_line.takeaway_changed", `{"order_id": `+uuidSchema+`, "takeaway_quantity": {"type": "integer", "minimum": 0}}`),

@@ -5,13 +5,14 @@
 SELECT status FROM restaurants WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: GetSettings :one
-SELECT ordering_on, order_route, cancel_rule FROM ordering_settings WHERE restaurant_id = @restaurant_id;
+SELECT ordering_on, order_route, cancel_rule, kitchen_locale FROM ordering_settings WHERE restaurant_id = @restaurant_id;
 
 -- name: SaveSettings :exec
-INSERT INTO ordering_settings (restaurant_id, ordering_on, order_route, cancel_rule)
-VALUES (@restaurant_id, @ordering_on, @order_route, @cancel_rule)
+INSERT INTO ordering_settings (restaurant_id, ordering_on, order_route, cancel_rule, kitchen_locale)
+VALUES (@restaurant_id, @ordering_on, @order_route, @cancel_rule, @kitchen_locale)
 ON CONFLICT (restaurant_id) DO UPDATE
-SET ordering_on = EXCLUDED.ordering_on, order_route = EXCLUDED.order_route, cancel_rule = EXCLUDED.cancel_rule;
+SET ordering_on = EXCLUDED.ordering_on, order_route = EXCLUDED.order_route, cancel_rule = EXCLUDED.cancel_rule,
+  kitchen_locale = EXCLUDED.kitchen_locale;
 
 -- name: EnsureFeed :exec
 INSERT INTO order_feed (restaurant_id) VALUES (@restaurant_id) ON CONFLICT (restaurant_id) DO NOTHING;
@@ -286,6 +287,11 @@ WHERE restaurant_id = @restaurant_id AND order_id = @order_id AND state IN ('wai
 -- name: SetConfirmed :exec
 UPDATE orders SET confirmed_at = @confirmed_at, confirmed_by = @confirmed_by
 WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: SetKitchenAt :exec
+-- Keeps the moment an order first reached the kitchen.
+UPDATE orders SET kitchen_at = @kitchen_at
+WHERE restaurant_id = @restaurant_id AND id = ANY(@order_ids::uuid[]) AND kitchen_at IS NULL;
 
 -- name: SetServedAt :exec
 UPDATE orders SET served_at = @served_at, served_by = @served_by

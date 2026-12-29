@@ -264,6 +264,7 @@ Every payload holds IDs, counts, fixed codes and amounts only, never a PIN, a ph
 | `table.created` / `table.renamed` / `table.removed` | A | `table_id` | setup |
 | `ordering_settings.changed` | A | `ordering_on`, `order_route` (`staff_first`, `kitchen`) | setup |
 | `cancel_rule.changed` | A | `from`, `to` (`staff`, `managers`, `until_cooking`) | permissions |
+| `kitchen_locale.changed` | A | `from`, `to` (`en`, `kn`, `hi`, `ta`) | settings |
 | `member.counter_access_changed` | A | `membership_id`, `from`, `to` | permissions |
 | `table_visit.opened` / `table_visit.closed` | A | `table_id` | OP-1 |
 | `table_phone.connected` | A | `table_id`, `via` (`pin`, `main_phone`) | OR-2, OR-15 |

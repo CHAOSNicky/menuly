@@ -120,6 +120,7 @@ func TestRegisteredEvents(t *testing.T) {
 		"table.removed":               ClassAudit,
 		"ordering_settings.changed":   ClassAudit,
 		"cancel_rule.changed":         ClassAudit,
+		"kitchen_locale.changed":      ClassAudit,
 		"table_phone.expired":         ClassAudit,
 		"table_phone.main_changed":    ClassAudit,
 		"order_line.cancelled":        ClassAudit,

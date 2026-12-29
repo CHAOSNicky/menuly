@@ -6201,6 +6201,58 @@ paths:
                         enum: ["version_conflict"]
         "422":
           $ref: "#/components/responses/ValidationFailed"
+  /api/restaurants/{rid}/ordering-settings/kitchen-locale:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    put:
+      operationId: "putKitchenLocale"
+      summary: "Set the language of the kitchen screen"
+      description: "Needs `tables.manage` (the team: `restaurants.tables.manage`). `from` is what the form was opened on. After onboarding the team needs the restaurant's recorded request (D-144)."
+      tags: ["tables"]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["kitchen_locale", "from"]
+              properties:
+                kitchen_locale:
+                  type: "string"
+                from:
+                  type: "string"
+      responses:
+        "200":
+          description: "The settings as they are now."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderingSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`version_conflict`: the language changed since it was read."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["version_conflict"]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/admin/restaurants/{rid}/ordering-settings/cancel-rule:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -6252,6 +6304,59 @@ paths:
                   - properties:
                       code:
                         enum: ["version_conflict", "onboarding_ended"]
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/admin/restaurants/{rid}/ordering-settings/kitchen-locale:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    put:
+      operationId: "admin_putKitchenLocale"
+      summary: "Set the language of the kitchen screen"
+      description: "Needs `tables.manage` (the team: `restaurants.tables.manage`). `from` is what the form was opened on. After onboarding the team needs the restaurant's recorded request (D-144)."
+      tags: ["tables"]
+      security:
+        - adminSession: []
+      parameters:
+        - $ref: "#/components/parameters/SessionCSRF"
+        - $ref: "#/components/parameters/ChangeRequest"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["kitchen_locale", "from"]
+              properties:
+                kitchen_locale:
+                  type: "string"
+                from:
+                  type: "string"
+      responses:
+        "200":
+          description: "The settings as they are now."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderingSettings"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: "`version_conflict`: the language changed since it was read."
+          content:
+            application/problem+json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Problem"
+                  - properties:
+                      code:
+                        enum: ["version_conflict", "change_request_required", "change_request_invalid"]
         "422":
           $ref: "#/components/responses/ValidationFailed"
   /api/restaurants/{rid}/counter-access:
@@ -8132,7 +8237,7 @@ components:
     OrderingSettings:
       type: "object"
       additionalProperties: false
-      required: ["ordering_on", "order_route", "cancel_rule", "tax_display_set"]
+      required: ["ordering_on", "order_route", "cancel_rule", "kitchen_locale", "tax_display_set"]
       properties:
         ordering_on:
           type: "boolean"
@@ -8142,6 +8247,9 @@ components:
         cancel_rule:
           type: "string"
           enum: ["staff", "managers", "until_cooking"]
+        kitchen_locale:
+          type: "string"
+          enum: ["en", "kn", "hi", "ta"]
         tax_display_set:
           type: "boolean"
     UploadRequest:

@@ -3715,6 +3715,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/ordering-settings/kitchen-locale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the language of the kitchen screen
+         * @description Needs `tables.manage` (the team: `restaurants.tables.manage`). `from` is what the form was opened on. After onboarding the team needs the restaurant's recorded request (D-144).
+         */
+        put: operations["putKitchenLocale"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/restaurants/{rid}/ordering-settings/cancel-rule": {
         parameters: {
             query?: never;
@@ -3731,6 +3754,29 @@ export interface paths {
          * @description Needs `orders.cancel_rule.manage` (the Owner). The team sets it only during onboarding (D-126).
          */
         put: operations["admin_putCancelRule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/restaurants/{rid}/ordering-settings/kitchen-locale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the language of the kitchen screen
+         * @description Needs `tables.manage` (the team: `restaurants.tables.manage`). `from` is what the form was opened on. After onboarding the team needs the restaurant's recorded request (D-144).
+         */
+        put: operations["admin_putKitchenLocale"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4576,6 +4622,8 @@ export interface components {
             order_route: "staff_first" | "kitchen";
             /** @enum {string} */
             cancel_rule: "staff" | "managers" | "until_cooking";
+            /** @enum {string} */
+            kitchen_locale: "en" | "kn" | "hi" | "ta";
             tax_display_set: boolean;
         };
         UploadRequest: {
@@ -12382,6 +12430,56 @@ export interface operations {
             422: components["responses"]["ValidationFailed"];
         };
     };
+    putKitchenLocale: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kitchen_locale: string;
+                    from: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The settings as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderingSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `version_conflict`: the language changed since it was read. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "version_conflict";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
     admin_putCancelRule: {
         parameters: {
             query?: never;
@@ -12435,6 +12533,65 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"] & {
                         /** @enum {unknown} */
                         code?: "version_conflict" | "onboarding_ended";
+                    };
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    admin_putKitchenLocale: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The session's `csrf_token`; the exact `Origin` is also required. */
+                "X-Menuly-CSRF": components["parameters"]["SessionCSRF"];
+                /**
+                 * @description The restaurant's recorded request that the change is made on
+                 *     (`POST …/change-requests`, D-144). After onboarding every change of the
+                 *     menu by the team needs one, recorded by the same person in the last 24
+                 *     hours; hiding a dish or a category, and setting the restaurant's
+                 *     unavailable default to `hide`, need none. During onboarding it is not
+                 *     used.
+                 */
+                "X-Menuly-Change-Request"?: components["parameters"]["ChangeRequest"];
+            };
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    kitchen_locale: string;
+                    from: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The settings as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderingSettings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `version_conflict`: the language changed since it was read. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"] & {
+                        /** @enum {unknown} */
+                        code?: "version_conflict" | "change_request_required" | "change_request_invalid";
                     };
                 };
             };

@@ -249,6 +249,7 @@ func orderingRoutes(app, admin *authz.Routes, h *ordering.Handlers) {
 		{http.MethodGet, "/ordering-settings", authz.TablesManage, authz.RestaurantsTablesManage, h.Settings},
 		{http.MethodPut, "/ordering-settings", authz.TablesManage, authz.RestaurantsTablesManage, h.SetOrdering},
 		{http.MethodPut, "/ordering-settings/cancel-rule", authz.CancelRuleManage, authz.RestaurantsCancelRuleManage, h.SetCancelRule},
+		{http.MethodPut, "/ordering-settings/kitchen-locale", authz.TablesManage, authz.RestaurantsTablesManage, h.SetKitchenLocale},
 	} {
 		app.Handle(r.method, "/api/restaurants/{rid}"+r.path, restaurant(r.app), r.h)
 		admin.Handle(r.method, "/api/admin/restaurants/{rid}"+r.path, internal(r.admin), r.h)

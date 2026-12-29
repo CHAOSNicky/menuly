@@ -130,6 +130,13 @@ func gatedRoutes(menu uuid.UUID) map[string]gatedRoute {
 			return at("/ordering-settings"), map[string]any{"ordering_on": false, "order_route": to,
 				"from": map[string]any{"ordering_on": false, "order_route": from}}
 		}},
+		"PUT " + rid + "/ordering-settings/kitchen-locale": {"settings", http.StatusOK, func(e *env) (string, any) {
+			from, to := "en", "kn"
+			if e.count(`SELECT count(*) FROM ordering_settings WHERE restaurant_id = $1 AND kitchen_locale = 'kn'`, restA) == 1 {
+				from, to = to, from
+			}
+			return at("/ordering-settings/kitchen-locale"), map[string]any{"kitchen_locale": to, "from": from}
+		}},
 		"PUT " + rid + "/languages": {"languages", http.StatusOK, func(e *env) (string, any) {
 			from, to := []string{"en"}, []string{"en", "kn"}
 			if e.count(`SELECT count(*) FROM restaurants WHERE id = $1 AND 'kn' = ANY (enabled_locales)`, restA) == 1 {

@@ -32,6 +32,8 @@ const (
 var (
 	routesKnown = []string{RouteStaffFirst, RouteKitchen}
 	rulesKnown  = []string{RuleStaff, RuleManagers, RuleUntilCooking}
+	// The languages of the product (D-139).
+	kitchenLocales = []string{"en", "kn", "hi", "ta"}
 
 	errTaxDisplayMissing = apperr.New(apperr.Conflict, "tax_display_missing",
 		"Say first whether your prices include tax.")
@@ -46,6 +48,8 @@ type Settings struct {
 	On         bool
 	Route      string
 	CancelRule string
+	// KitchenLocale is the language of the kitchen screen (D-128).
+	KitchenLocale string
 }
 
 // SettingsView is Settings with what the screen needs to explain them.
@@ -54,7 +58,7 @@ type SettingsView struct {
 	TaxDisplaySet bool // the menu says whether prices include tax
 }
 
-var defaultSettings = Settings{Route: RouteStaffFirst, CancelRule: RuleUntilCooking}
+var defaultSettings = Settings{Route: RouteStaffFirst, CancelRule: RuleUntilCooking, KitchenLocale: "en"}
 
 // LoadSettings reads the settings of rid in the caller's transaction, the
 // defaults when nothing was ever saved.
@@ -66,12 +70,12 @@ func LoadSettings(ctx context.Context, tx pgx.Tx, rid uuid.UUID) (Settings, erro
 	if err != nil {
 		return Settings{}, fmt.Errorf("load ordering settings: %w", err)
 	}
-	return Settings{On: row.OrderingOn, Route: row.OrderRoute, CancelRule: row.CancelRule}, nil
+	return Settings{On: row.OrderingOn, Route: row.OrderRoute, CancelRule: row.CancelRule, KitchenLocale: row.KitchenLocale}, nil
 }
 
 func saveSettings(ctx context.Context, q *store.Queries, rid uuid.UUID, v Settings) error {
 	if err := q.SaveSettings(ctx, store.SaveSettingsParams{
-		RestaurantID: rid, OrderingOn: v.On, OrderRoute: v.Route, CancelRule: v.CancelRule,
+		RestaurantID: rid, OrderingOn: v.On, OrderRoute: v.Route, CancelRule: v.CancelRule, KitchenLocale: v.KitchenLocale,
 	}); err != nil {
 		return fmt.Errorf("save ordering settings: %w", err)
 	}
@@ -224,6 +228,46 @@ func (s *Service) SetCancelRule(ctx context.Context, scope db.Scope, a teamchang
 		}
 		_, err = record(ctx, tx, rid, "cancel_rule.changed", "restaurant", rid, map[string]any{"from": from, "to": to})
 		return err
+	})
+	return out, err
+}
+
+// SetKitchenLocale sets the language of the kitchen screen (D-128). from is
+// what the form was opened on.
+func (s *Service) SetKitchenLocale(ctx context.Context, scope db.Scope, a teamchange.Actor, from, to string) (SettingsView, error) {
+	if !slices.Contains(kitchenLocales, to) {
+		return SettingsView{}, apperr.Invalid("validation", map[string]string{"kitchen_locale": "kitchen_locale_invalid"})
+	}
+	rid := scope.RestaurantID
+	var out SettingsView
+	err := s.inRestaurant(ctx, scope, func(tx pgx.Tx, q *store.Queries) error {
+		now := s.now()
+		pass, err := teamPass(ctx, tx, rid, a, now)
+		if err != nil {
+			return err
+		}
+		cur, err := LoadSettings(ctx, tx, rid)
+		if err != nil {
+			return err
+		}
+		if cur.KitchenLocale != from {
+			return errVersion
+		}
+		next := cur
+		next.KitchenLocale = to
+		out, err = view(ctx, tx, rid, next)
+		if err != nil || next == cur {
+			return err
+		}
+		if err := saveSettings(ctx, q, rid, next); err != nil {
+			return err
+		}
+		event, err := record(ctx, tx, rid, "kitchen_locale.changed", "restaurant", rid, map[string]any{"from": from, "to": to})
+		if err != nil {
+			return err
+		}
+		return tell(ctx, tx, rid, a, pass, event,
+			teamchange.Detail{Fields: []string{"kitchen_locale"}, From: from, To: to}, now)
 	})
 	return out, err
 }

@@ -3,9 +3,9 @@
 ## Now
 
 - **Phase:** Build. The founder approved the plan on 2026-12-29.
-- **Next action:** Task 1 (the migration and the kitchen's language) on Sonnet 5.6, effort `high`.
+- **Next action:** Task 2 (what the kitchen sees) on Sonnet 5.6, effort `high`.
 - **Migration:** 00058 (doc 06 §1.1). `main` has 00045; Branding and menu designs brings 00046 to 00048.
-- **Checks:** not run; no code yet.
+- **Checks:** Task 1: ordering, catalog and audit tests, Go lint, sqlc, RLS check, typecheck and OpenAPI lint passed. `make check` not run.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
@@ -154,10 +154,10 @@ Journeys rerun: `live-orders`, `table-pin`, `tables`, `languages-layout`.
 **Files:** create migration 00058; modify `ordering/{settings,staff_handlers,orders,phones,lines}.go`, `queries.sql`, `httpserver/server.go`, `openapi.yaml`, `audit/events.go` and its registry test, `catalog/gate_test.go`, doc 09.
 **Interfaces — Produces:** `Settings.KitchenLocale string` (default `en`); `(*Service) SetKitchenLocale(ctx context.Context, scope db.Scope, a teamchange.Actor, from, to string) (SettingsView, error)`; query `SetKitchenAt(restaurant_id, order_ids uuid[], kitchen_at)`, which writes only where `kitchen_at IS NULL`.
 
-- [ ] Tests, failing, in `settings_test.go`: `TestKitchenLocale` (default `en`; Owner and Manager save `kn`, one `kitchen_locale.changed` event with `from` and `to`; the same value again records nothing; `fr` is 422 `kitchen_locale_invalid`; a stale `from` is 409 `version_conflict`; saving ordering or the cancel setting afterwards keeps `kn`), `TestKitchenLocaleRefused` (Staff 403, also with Counter access; another restaurant 404; on the admin route Support and Photographer are refused), and the row `kitchen-locale` in `catalog/gate_test.go` (the team needs the recorded request after onboarding, and the Owner is told with the field `kitchen_locale`).
-- [ ] Test, failing, in `kitchen_test.go`: `TestKitchenAt`, a table test: by hand, by PIN, by Yes on the `kitchen` route, by Confirm on `staff_first`, and a connected phone's later order on the `kitchen` route each set `kitchen_at` to that moment; an order that still waits has none; marking or splitting a dish later does not move it.
-- [ ] Migration, settings, `SetKitchenAt` in the order insert, `connect` and `Confirm`, route on both dashboards, contract, event.
-- [ ] `make migrate`, `make rlscheck`, `go test ./internal/ordering/... ./internal/catalog/... ./internal/audit/...` through `make go-test`, `make go-lint`: pass. Commit, push.
+- [x] Tests, failing, in `settings_test.go`: `TestKitchenLocale` (default `en`; Owner and Manager save `kn`, one `kitchen_locale.changed` event with `from` and `to`; the same value again records nothing; `fr` is 422 `kitchen_locale_invalid`; a stale `from` is 409 `version_conflict`; saving ordering or the cancel setting afterwards keeps `kn`), `TestKitchenLocaleRefused` (Staff 403, also with Counter access; another restaurant 404; on the admin route Support and Photographer are refused), and the row `kitchen-locale` in `catalog/gate_test.go` (the team needs the recorded request after onboarding, and the Owner is told with the field `kitchen_locale`).
+- [x] Test, failing, in `kitchen_test.go`: `TestKitchenAt`, a table test: by hand, by PIN, by Yes on the `kitchen` route, by Confirm on `staff_first`, and a connected phone's later order on the `kitchen` route each set `kitchen_at` to that moment; an order that still waits has none; marking or splitting a dish later does not move it.
+- [x] Migration, settings, `SetKitchenAt` in the order insert, `connect` and `Confirm`, route on both dashboards, contract, event.
+- [x] `make migrate`, `make rlscheck`, `go test ./internal/ordering/... ./internal/catalog/... ./internal/audit/...` through `make go-test`, `make go-lint`: pass. Commit, push.
 
 ### Task 2: What the kitchen sees
 

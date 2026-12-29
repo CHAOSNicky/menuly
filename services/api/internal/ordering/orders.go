@@ -120,6 +120,12 @@ func (o newOrder) insert(ctx context.Context, tx pgx.Tx) (bool, error) {
 		}
 		total += l.UnitPaise * int64(l.Quantity)
 	}
+	if o.state == lineInKitchen && o.cancelled == "" {
+		if err := q.SetKitchenAt(ctx, store.SetKitchenAtParams{
+			RestaurantID: rid, OrderIds: []uuid.UUID{id}, KitchenAt: o.row.PlacedAt}); err != nil {
+			return false, fmt.Errorf("note when the order reached the kitchen: %w", err)
+		}
+	}
 	payload := map[string]any{"source": o.row.Source, "line_count": len(o.lines), "total_paise": total}
 	if o.row.TableID.Valid {
 		payload["table_id"] = o.row.TableID.UUID

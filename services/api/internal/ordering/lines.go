@@ -152,6 +152,10 @@ func (s *Service) Confirm(ctx context.Context, scope db.Scope, orderID uuid.UUID
 			RestaurantID: o.rid, ID: orderID, ConfirmedAt: tsOf(o.now), ConfirmedBy: nullID(scope.UserID)}); err != nil {
 			return fmt.Errorf("confirm: %w", err)
 		}
+		if err := o.q.SetKitchenAt(ctx, store.SetKitchenAtParams{
+			RestaurantID: o.rid, OrderIds: []uuid.UUID{orderID}, KitchenAt: tsOf(o.now)}); err != nil {
+			return fmt.Errorf("note when the order reached the kitchen: %w", err)
+		}
 		o.ch.order(orderID)
 		_, err := record(ctx, o.tx, o.rid, "order.confirmed", "order", orderID, map[string]any{"source": o.row.Source})
 		return err
