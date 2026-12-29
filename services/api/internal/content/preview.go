@@ -155,21 +155,35 @@ func PreviewOf(ctx context.Context, tx pgx.Tx, rid uuid.UUID, m MenuForApproval,
 		}
 		category := PreviewCategory{ID: c.ID, Names: wordsOf(c.Name, c.Translations, nameOf), Dishes: []PreviewDish{}}
 		for _, d := range c.Dishes {
-			display := m.UnavailableDefault
-			if d.UnavailableDisplay != nil {
-				display = *d.UnavailableDisplay
+			if drawn(d, m.UnavailableDefault) {
+				category.Dishes = append(category.Dishes, previewDish(d, d.Availability == "available", words, labels, now))
 			}
-			available := d.Availability == "available"
-			if d.Visibility != "visible" || (!available && display == "hide") {
-				continue
-			}
-			category.Dishes = append(category.Dishes, previewDish(d, available, words, labels, now))
 		}
 		if len(category.Dishes) > 0 {
 			out.Categories = append(out.Categories, category)
 		}
 	}
 	return out, nil
+}
+
+// drawn says whether the preview of a category that shows draws d: not a hidden
+// dish, nor a sold-out one that is set to hide.
+func drawn(d MenuDish, unavailableDefault string) bool {
+	display := unavailableDefault
+	if d.UnavailableDisplay != nil {
+		display = *d.UnavailableDisplay
+	}
+	return d.Visibility == "visible" && (d.Availability == "available" || display != "hide")
+}
+
+// NothingToShow says whether the preview of m has no category, so that a diner
+// would see an empty page: every dish is hidden, in a hidden category, or sold
+// out and set to hide. Such a menu is not sent, approved or published.
+func NothingToShow(m MenuForApproval) bool {
+	return !slices.ContainsFunc(m.Categories, func(c MenuCategory) bool {
+		return c.Visibility == "visible" &&
+			slices.ContainsFunc(c.Dishes, func(d MenuDish) bool { return drawn(d, m.UnavailableDefault) })
+	})
 }
 
 // look puts the branding of m, or the defaults, into p.

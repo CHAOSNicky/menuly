@@ -34,6 +34,8 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.photos_tick_needed": "மெனுவை ஒப்புக்கொள்ள இதில் குறியிடவும்.",
   "menu_approval.error.draft_save_again":
     "அங்கீகரிக்கும் முன் ஓர் உணவை மீண்டும் சேமிக்க வேண்டும். மெனுவை மீண்டும் அனுப்ப Menuly குழுவிடம் கேளுங்கள்.",
+  "menu_approval.error.menu_empty":
+    "மெனுவில் எந்த உணவும் தெரியாது, எனவே அங்கீகரிக்க முடியாது. மறைக்கப்பட்ட உணவையோ பிரிவையோ காட்டவும், அல்லது ஓர் உணவை உள்ளது எனக் குறிக்கவும்.",
   "menu_approval.branding": "பெயர், லோகோ மற்றும் தோற்றம்",
   "menu_approval.slogan": "முழக்கம்: {text}",
   "menu_approval.design": "வடிவமைப்பு: {name}",

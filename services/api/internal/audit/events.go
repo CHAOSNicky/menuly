@@ -6,6 +6,26 @@ import (
 	"slices"
 )
 
+// diffCountsSchema is the diff_counts of the publication events: how much of
+// the live menu a version changes, or would.
+const diffCountsSchema = `{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["items_added", "items_changed", "items_removed", "photos_changed", "categories_added",
+    "categories_changed", "categories_removed", "branding_changed", "translations_changed"],
+  "properties": {
+    "items_added": {"type": "integer", "minimum": 0},
+    "items_changed": {"type": "integer", "minimum": 0},
+    "items_removed": {"type": "integer", "minimum": 0},
+    "photos_changed": {"type": "integer", "minimum": 0},
+    "categories_added": {"type": "integer", "minimum": 0},
+    "categories_changed": {"type": "integer", "minimum": 0},
+    "categories_removed": {"type": "integer", "minimum": 0},
+    "branding_changed": {"type": "boolean"},
+    "translations_changed": {"type": "boolean"}
+  }
+}`
+
 // definitions lists every registered event. Schemas are closed objects:
 // a field that is not declared here cannot reach the audit log (doc 09 §4.1).
 var definitions = []Definition{
@@ -1268,23 +1288,7 @@ var definitions = []Definition{
   "additionalProperties": false,
   "required": ["diff_counts"],
   "properties": {
-    "diff_counts": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["items_added", "items_changed", "items_removed", "photos_changed", "categories_added",
-        "categories_changed", "categories_removed", "branding_changed", "translations_changed"],
-      "properties": {
-        "items_added": {"type": "integer", "minimum": 0},
-        "items_changed": {"type": "integer", "minimum": 0},
-        "items_removed": {"type": "integer", "minimum": 0},
-        "photos_changed": {"type": "integer", "minimum": 0},
-        "categories_added": {"type": "integer", "minimum": 0},
-        "categories_changed": {"type": "integer", "minimum": 0},
-        "categories_removed": {"type": "integer", "minimum": 0},
-        "branding_changed": {"type": "boolean"},
-        "translations_changed": {"type": "boolean"}
-      }
-    }
+    "diff_counts": ` + diffCountsSchema + `
   }
 }`,
 	},
@@ -1303,23 +1307,7 @@ var definitions = []Definition{
     "restored_from": {"type": ["integer", "null"], "minimum": 1},
     "change_request_id": {"type": ["string", "null"], "format": "uuid"},
     "items_in_baseline": {"type": "integer", "minimum": 0},
-    "diff_counts": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["items_added", "items_changed", "items_removed", "photos_changed", "categories_added",
-        "categories_changed", "categories_removed", "branding_changed", "translations_changed"],
-      "properties": {
-        "items_added": {"type": "integer", "minimum": 0},
-        "items_changed": {"type": "integer", "minimum": 0},
-        "items_removed": {"type": "integer", "minimum": 0},
-        "photos_changed": {"type": "integer", "minimum": 0},
-        "categories_added": {"type": "integer", "minimum": 0},
-        "categories_changed": {"type": "integer", "minimum": 0},
-        "categories_removed": {"type": "integer", "minimum": 0},
-        "branding_changed": {"type": "boolean"},
-        "translations_changed": {"type": "boolean"}
-      }
-    }
+    "diff_counts": ` + diffCountsSchema + `
   }
 }`,
 	},

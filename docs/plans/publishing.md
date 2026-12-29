@@ -367,3 +367,4 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 - All journeys passed in Chromium (110, 34 skipped by their own settings); the reset between journeys now clears the publication tables. Firefox and WebKit: not run.
 - `TestPublicMenuOfItsOwnHostOnly` (Task 3) also failed without this change, by the order of a Go map; its last step now sets what it needs.
 - `publishing.First` is a method of `publishing.Service`, which holds the job queue.
+- After review: a menu a diner would see empty is refused by Publish, send and approval; new tests failed first, and the checks above and the onboarding-approval journey passed again.

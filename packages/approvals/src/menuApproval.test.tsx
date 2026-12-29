@@ -260,6 +260,12 @@ describe("approving the whole menu", () => {
     ).toBeDefined();
   });
 
+  it("says when a diner would see no dish on the menu", async () => {
+    mount({ [APPROVE]: problem(409, "menu_empty") });
+    fireEvent.click(await screen.findByRole("button", { name: "Approve the menu" }));
+    expect(await screen.findByText(/No dish would show on the menu, so it cannot/)).toBeDefined();
+  });
+
   it("says when a dish has to be saved again first", async () => {
     mount({ [APPROVE]: problem(409, "draft_save_again") });
     fireEvent.click(await screen.findByRole("button", { name: "Approve the menu" }));

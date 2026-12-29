@@ -90,7 +90,7 @@ describe("sending the menu for approval", () => {
       PATH,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Send the menu for approval" }));
-    expect(await screen.findByText("The menu has no dishes yet.")).toBeDefined();
+    expect(await screen.findByText(/No dish would show on the menu: add one/)).toBeDefined();
   });
 
   it("a dish that has to be saved again first is refused with its reason", async () => {

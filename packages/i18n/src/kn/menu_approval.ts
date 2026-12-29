@@ -31,6 +31,8 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.photos_tick_needed": "ಮೆನು ಅನುಮೋದಿಸಲು ಇದನ್ನು ಟಿಕ್ ಮಾಡಿ.",
   "menu_approval.error.draft_save_again":
     "ಅನುಮೋದಿಸುವ ಮೊದಲು ಒಂದು ತಿನಿಸನ್ನು ಮತ್ತೆ ಸೇವ್ ಮಾಡಬೇಕು. ಮೆನುವನ್ನು ಮತ್ತೆ ಕಳುಹಿಸಲು Menuly ತಂಡವನ್ನು ಕೇಳಿ.",
+  "menu_approval.error.menu_empty":
+    "ಮೆನುವಿನಲ್ಲಿ ಯಾವ ತಿನಿಸೂ ಕಾಣಿಸುವುದಿಲ್ಲ, ಆದ್ದರಿಂದ ಅನುಮೋದಿಸಲಾಗದು. ಮರೆಮಾಡಿದ ತಿನಿಸು ಅಥವಾ ವರ್ಗವನ್ನು ತೋರಿಸಿ, ಅಥವಾ ಒಂದು ತಿನಿಸನ್ನು ಲಭ್ಯವೆಂದು ಗುರುತಿಸಿ.",
   "menu_approval.branding": "ಹೆಸರು, ಲೋಗೋ ಮತ್ತು ನೋಟ",
   "menu_approval.slogan": "ಘೋಷವಾಕ್ಯ: {text}",
   "menu_approval.design": "ವಿನ್ಯಾಸ: {name}",

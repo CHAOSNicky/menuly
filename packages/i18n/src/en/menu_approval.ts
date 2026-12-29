@@ -32,6 +32,8 @@ export const menu_approval = {
   "menu_approval.photos_tick_needed": "Tick this to approve the menu.",
   "menu_approval.error.draft_save_again":
     "A dish has to be saved again before this can be approved. Ask the Menuly team to send the menu again.",
+  "menu_approval.error.menu_empty":
+    "No dish would show on the menu, so it cannot be approved. Show a hidden dish or category, or mark a dish available.",
   "menu_approval.branding": "Name, logo and look",
   "menu_approval.slogan": "Slogan: {text}",
   "menu_approval.design": "Design: {name}",

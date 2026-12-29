@@ -40,6 +40,21 @@ export function snapshotSeed(): void {
 // revisions put back as seeded, without photos and with no menu published. The slug rules (triggers) are switched off while the
 // slugs are put back: a restored slug was retired by the journey that renamed it.
 export function resetState(): void {
+  // The queued jobs go first, so that no worker starts one on what is deleted here. A render that
+  // was running already may still store its answer in between: then the reset is made once more.
+  psql(`DELETE FROM river.river_job;`);
+  try {
+    reset();
+  } catch (error) {
+    if (!String((error as { stderr?: unknown }).stderr).includes("foreign key constraint")) {
+      throw error;
+    }
+    reset();
+  }
+}
+
+// One transaction: it changes everything or nothing.
+function reset(): void {
   psql(`
     DELETE FROM public_menus;
     DELETE FROM public_snapshots;
@@ -68,7 +83,6 @@ export function resetState(): void {
     DELETE FROM team_changes;
     DELETE FROM change_requests;
     DELETE FROM restaurant_role_switches;
-    DELETE FROM river.river_job;
     DELETE FROM translations;
     DELETE FROM restaurant_language_approvers;
     UPDATE vocab_labels l SET label = s.label, reviewed_by = s.reviewed_by, reviewed_at = s.reviewed_at

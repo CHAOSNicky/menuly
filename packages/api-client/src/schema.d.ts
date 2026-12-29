@@ -71,8 +71,8 @@ export interface paths {
          * @description Puts the approved menu live for the first time and ends onboarding. Dishes that are not finished stay out; text
          *     drafts stay drafts, and photos and branding that still wait are set aside. The public menu follows within a minute.
          *     409 `already_published`; 409 `approval_waiting` while the menu Menuly prepared waits for approval; 409
-         *     `content_changed` when the menu is not the one of `menu_sha256`; 422 `menu_empty` without an approved dish. Needs
-         *     `content.approve`.
+         *     `content_changed` when the menu is not the one of `menu_sha256`; 422 `menu_empty` when a diner would see no dish:
+         *     none is approved, or every one is hidden, in a hidden category, or sold out and not shown. Needs `content.approve`.
          */
         post: operations["postPublication"];
         delete?: never;
@@ -3414,7 +3414,8 @@ export interface paths {
          *     `validation`, `photos_confirmed` `required`), and `photos.approve` and `photos.rights.confirm`; a waiting branding
          *     needs `branding.approve` (403 `forbidden_capability`).
          *     409 `content_changed` when the menu is not the one of `menu_sha256`; 409 `review_closed` when the approval is no longer
-         *     open; 409 `onboarding_ended`. Ticking details needs `content.dietary_attributes.set`.
+         *     open; 409 `onboarding_ended`; 409 `menu_empty` when a diner would see no dish. Ticking details needs
+         *     `content.dietary_attributes.set`.
          *     Needs `content.approve`.
          */
         post: operations["postOnboardingApprovalApprove"];
@@ -3471,7 +3472,8 @@ export interface paths {
          *     and every waiting photo, and emails the Owner and every active Manager. `assigned_to` absent or `null` is the
          *     restaurant's assignee.
          *     While it waits the team cannot change the menu (409 `onboarding_approval_open` elsewhere).
-         *     409 `changes_open` when a dish or its photo still has a comment, `onboarding_ended`, `menu_empty`.
+         *     409 `changes_open` when a dish or its photo still has a comment, `onboarding_ended`; 409 `menu_empty` when a diner
+         *     would see no dish: every one is hidden, in a hidden category, or sold out and not shown.
          *     Needs `review.request.send`.
          */
         post: operations["postAdminOnboardingApproval"];
@@ -6579,7 +6581,7 @@ export interface components {
              * @description When the menu was first live; null until then.
              */
             published_at: string | null;
-            /** @description A change is not on the public menu yet. */
+            /** @description True while the newest version of the menu is not the live one, also while the first public menu is being made; and after a render failed for good, at its last attempt, until one succeeds. That render may have been for a price or a sold-out mark, which make no version. */
             behind: boolean;
             /** @description A menu waits for the restaurant's approval. */
             approval_waiting: boolean;
@@ -7084,7 +7086,10 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `menu_empty`: no dish of the menu has an approved version. */
+        /**
+         * @description `menu_empty`: a diner would see no dish: none is approved, or every one is hidden, in a hidden category, or sold out
+         *     and not shown.
+         */
         PublishValidationFailed: {
             headers: {
                 [name: string]: unknown;
@@ -7128,8 +7133,9 @@ export interface components {
          *     target; `source_changed`, `translation_state`, `language_not_restaurant`: as for a translation
          *     (`TranslationConflict`); the other codes are those of a decision on a revision
          *     (`RevisionConflict`); `onboarding_ended`, `menu_empty`, `changes_open`: a
-         *     menu cannot be sent for approval. `draft_save_again`: a dish is saved
-         *     again before it is sent or approved.
+         *     menu cannot be sent for approval (`onboarding_ended` and `menu_empty`
+         *     also: it cannot be approved). `draft_save_again`: a dish is saved again
+         *     before it is sent or approved.
          */
         ReviewConflict: {
             headers: {

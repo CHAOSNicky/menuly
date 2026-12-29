@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/chaosnicky/menuly/services/api/internal/content"
+	"github.com/chaosnicky/menuly/services/api/internal/livemenu"
 	"github.com/chaosnicky/menuly/services/api/internal/publishing"
 )
 
@@ -432,6 +433,152 @@ func TestBehindAfterAFailedRender(t *testing.T) {
 	is("after a later failure", "live", true)
 
 	a.render(restA)
+
+	// A Save whose new picture cannot be copied: a newer version than the live one.
+	old := a.live(restA)
+	a.pictured(restA, idli)
+	a.changed(restA, a.change(livemenu.KindSave))
+	is("saved, not rendered", "live", true)
+	a.bucket.put = func(string) error { return errors.New("the bucket is away") }
+	for attempt := 1; attempt <= 6; attempt++ {
+		if err := a.run(restA, attempt); err == nil {
+			t.Fatal("the render did not fail")
+		}
+	}
+	is("after the Save failed", "live", true)
+	if a.live(restA) != old {
+		t.Error("a failed render changed the public answer")
+	}
+	a.bucket.put = nil
+	a.render(restA)
+	is("after the Save's retry", "live", false)
+	if a.live(restA) == old {
+		t.Error("the retry did not bring the Save out")
+	}
+
 	a.exec(`UPDATE restaurants SET status = 'paused' WHERE id = $1`, restA)
 	is("paused", "paused", false)
+}
+
+// A menu on which a diner would see no dish is empty: it is not published, sent
+// for approval or approved.
+func TestMenuWithNothingToShow(t *testing.T) {
+	for name, c := range map[string]struct{ hide, show string }{
+		"dishes hidden": {`UPDATE menu_items SET visibility = 'hidden' WHERE restaurant_id = $1`,
+			`UPDATE menu_items SET visibility = 'visible' WHERE restaurant_id = $1`},
+		"category hidden": {`UPDATE menu_categories SET visibility = 'hidden' WHERE restaurant_id = $1`,
+			`UPDATE menu_categories SET visibility = 'visible' WHERE restaurant_id = $1`},
+		"sold out and not shown": {`UPDATE menu_items SET availability = 'unavailable', unavailable_display = 'hide'
+				WHERE restaurant_id = $1`,
+			`UPDATE menu_items SET availability = 'available', unavailable_display = NULL WHERE restaurant_id = $1`},
+		"sold out, hidden by default": {`WITH d AS (UPDATE restaurants SET unavailable_default = 'hide' WHERE id = $1)
+				UPDATE menu_items SET availability = 'unavailable' WHERE restaurant_id = $1`,
+			`UPDATE menu_items SET availability = 'available' WHERE restaurant_id = $1`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newAPIEnv(t)
+			tiffin := a.category(restA, "Tiffin", 0)
+			a.apiDish(a.owner, tiffin, "Idli")
+			a.apiDish(a.admin, tiffin, "Vada")
+			none := func(step string) {
+				t.Helper()
+				if n := a.count(`SELECT count(*) FROM publications`); n != 0 {
+					t.Errorf("%s: %d versions", step, n)
+				}
+				if n := a.count(`SELECT count(*) FROM restaurants WHERE onboarding_approved_at IS NOT NULL`); n != 0 {
+					t.Errorf("%s: onboarding ended", step)
+				}
+			}
+
+			a.exec(c.hide, restA)
+			a.expect(a.owner, http.MethodPost, app(restA, "/publications"),
+				map[string]any{"menu_sha256": a.preview(a.owner)["menu_sha256"]}, http.StatusUnprocessableEntity, "menu_empty")
+			none("Publish")
+			a.expect(a.admin, http.MethodPost, adm(restA, "/onboarding-approvals"), map[string]any{}, http.StatusConflict, "menu_empty")
+			none("send")
+
+			// Sent while there was something to see, hidden before the decision.
+			a.exec(c.show, restA)
+			a.sendForApproval()
+			a.exec(c.hide, restA)
+			seen := a.expect(a.owner, http.MethodGet, app(restA, "/onboarding-approvals/current"), nil, http.StatusOK, "")
+			a.expect(a.owner, http.MethodPost, app(restA, "/onboarding-approvals/"+seen["id"].(string)+"/approve"),
+				map[string]any{"menu_sha256": seen["menu_sha256"], "dietary": []any{}}, http.StatusConflict, "menu_empty")
+			none("approval")
+			if n := a.count(`SELECT count(*) FROM review_requests WHERE state = 'sent_to_owner'`); n != 1 {
+				t.Errorf("%d approvals still wait", n)
+			}
+		})
+	}
+}
+
+// The preview shows diet and allergen details only once they are confirmed, so
+// confirming them after the look changes what Publish would put out.
+func TestPublishAfterADietConfirmation(t *testing.T) {
+	a := newAPIEnv(t)
+	idli := a.apiDish(a.owner, a.category(restA, "Tiffin", 0), "Idli")
+	a.detailed(restA, idli, "Idli", nil)
+	seen := a.preview(a.owner)["menu_sha256"]
+	a.exec(`UPDATE menu_item_revisions SET dietary_confirmed_by = $2, dietary_confirmed_at = now(), dietary_confirmed_via = 'app'
+		WHERE item_id = $1 AND state = 'approved'`, idli, a.owner.user)
+	a.expect(a.owner, http.MethodPost, app(restA, "/publications"), map[string]any{"menu_sha256": seen},
+		http.StatusConflict, "content_changed")
+	a.publishNow(a.owner)
+}
+
+func TestPublishAgainstTheApproval(t *testing.T) {
+	for _, first := range []string{"publish", "approval"} {
+		t.Run(first+" first", func(t *testing.T) {
+			a := newAPIEnv(t)
+			tiffin := a.category(restA, "Tiffin", 0)
+			a.apiDish(a.owner, tiffin, "Idli")
+			a.apiDish(a.admin, tiffin, "Vada")
+			seen := a.sendForApproval()
+			sum := a.preview(a.manager)["menu_sha256"]
+
+			// Both wait for the restaurant row, in the order they are sent.
+			ctx := context.Background()
+			hold, err := a.d.Pools.Platform.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = hold.Rollback(ctx) }()
+			if _, err := hold.Exec(ctx, `SELECT 1 FROM restaurants WHERE id = $1 FOR UPDATE`, restA); err != nil {
+				t.Fatal(err)
+			}
+			published, approved := make(chan *httptest.ResponseRecorder, 1), make(chan *httptest.ResponseRecorder, 1)
+			calls := []func(){
+				func() {
+					published <- a.send(a.manager, http.MethodPost, app(restA, "/publications"), map[string]any{"menu_sha256": sum}, true)
+				},
+				func() {
+					approved <- a.send(a.owner, http.MethodPost, app(restA, "/onboarding-approvals/"+seen["id"].(string)+"/approve"),
+						map[string]any{"menu_sha256": seen["menu_sha256"], "dietary": []any{}}, true)
+				},
+			}
+			want := "approval_waiting"
+			if first == "approval" {
+				slices.Reverse(calls)
+				want = "already_published"
+			}
+			for n, call := range calls {
+				go call()
+				a.waitForLocks(n + 1)
+			}
+			if err := hold.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+
+			if rec := <-approved; rec.Code != http.StatusNoContent {
+				t.Errorf("approve: %d %s", rec.Code, rec.Body.String())
+			}
+			if rec := <-published; rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), want) {
+				t.Errorf("publish: %d %s, want %s", rec.Code, rec.Body.String(), want)
+			}
+			got := a.rows(`SELECT version_no || ' ' || kind || ' ' || (actor_user_id = $1)::text FROM publications`, a.owner.user)
+			if !slices.Equal(got, []string{"1 first true"}) || len(a.renderJobs(restA)) != 1 {
+				t.Errorf("versions %v, render jobs %v", got, a.renderJobs(restA))
+			}
+		})
+	}
 }

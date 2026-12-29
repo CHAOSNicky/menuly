@@ -32,6 +32,8 @@ export const menu_approval: Record<keyof typeof english, string> = {
   "menu_approval.photos_tick_needed": "मेनू मंज़ूर करने के लिए इस पर निशान लगाएँ।",
   "menu_approval.error.draft_save_again":
     "मंज़ूरी से पहले एक व्यंजन को फिर से सेव करना होगा। Menuly टीम से मेन्यू दोबारा भेजने को कहें।",
+  "menu_approval.error.menu_empty":
+    "मेनू पर कोई व्यंजन नहीं दिखेगा, इसलिए इसे मंज़ूर नहीं किया जा सकता। कोई छिपा हुआ व्यंजन या श्रेणी दिखाएँ, या किसी व्यंजन को उपलब्ध करें।",
   "menu_approval.branding": "नाम, लोगो और रूप",
   "menu_approval.slogan": "नारा: {text}",
   "menu_approval.design": "डिज़ाइन: {name}",

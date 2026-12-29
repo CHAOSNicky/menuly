@@ -48,7 +48,7 @@ const onboardingTitle = "Menu approval"
 
 var (
 	errOnboardingEnded = apperr.New(apperr.Conflict, "onboarding_ended", "The restaurant has already approved its menu.")
-	errMenuEmpty       = apperr.New(apperr.Conflict, "menu_empty", "The menu has no dish to approve.")
+	errMenuEmpty       = apperr.New(apperr.Conflict, "menu_empty", "A diner would see no dish on this menu.")
 	errChangesOpen     = apperr.New(apperr.Conflict, "changes_open", "A dish still has a comment from the restaurant. Correct it first.")
 )
 
@@ -436,7 +436,10 @@ func hashedTranslations(list []MenuTranslation) []hashedTranslation {
 // the categories, the dishes in order with prices, visibility, availability and
 // content, the restaurant's sold-out default and tax display, the picked
 // languages, the translations, the photos and the branding. An approval names
-// it, so it is never given to a menu the person did not see.
+// it, so it is never given to a menu the person did not see. It leaves out
+// whether a dish's diet and allergen details are confirmed, since the approval
+// shows them either way and takes the ticks itself. A Publish, whose preview
+// shows confirmed details only, names PublishHash.
 func MenuHash(m MenuForApproval) [32]byte {
 	cats := make([]hashedCategory, len(m.Categories))
 	for i, c := range m.Categories {
@@ -474,6 +477,24 @@ func MenuHash(m MenuForApproval) [32]byte {
 		panic(fmt.Sprintf("content: encode the menu: %v", err)) // strings, numbers and UUIDs always encode
 	}
 	return sha256.Sum256(b)
+}
+
+// PublishHash is the hash a Publish names: MenuHash and the dishes whose diet
+// and allergen details are confirmed, which decides what the preview shows.
+func PublishHash(m MenuForApproval) [32]byte {
+	menu := MenuHash(m)
+	h := sha256.New()
+	h.Write(menu[:])
+	for _, c := range m.Categories {
+		for _, d := range c.Dishes {
+			if d.Confirmation != nil {
+				h.Write(d.ID[:])
+			}
+		}
+	}
+	var out [32]byte
+	h.Sum(out[:0])
+	return out
 }
 
 // lockMenu locks the menu, the categories and the items of the restaurant.
@@ -564,7 +585,7 @@ func SendOnboarding(ctx context.Context, tx pgx.Tx, rid, by uuid.UUID, assignee 
 	if read.commented {
 		return none, errChangesOpen
 	}
-	if !slices.ContainsFunc(read.menu.Categories, func(c MenuCategory) bool { return len(c.Dishes) > 0 }) {
+	if NothingToShow(read.menu) {
 		return none, errMenuEmpty
 	}
 
@@ -793,6 +814,10 @@ func ApproveOnboarding(ctx context.Context, tx pgx.Tx, rid, id, by uuid.UUID, me
 	}
 	if MenuHash(d.read.menu) != menu {
 		return errContentChanged
+	}
+	// Dishes can be hidden or sold out while the approval waits.
+	if NothingToShow(d.read.menu) {
+		return errMenuEmpty
 	}
 	hasDietary, err := tenancy.ActiveMemberWith(ctx, tx, rid, by, authz.ContentDietaryAttributesSet)
 	if err != nil {

@@ -243,7 +243,7 @@ func TestReviewTemplatesRender(t *testing.T) {
 	}
 }
 
-func TestReviewEmailJobUniqueByArgs(t *testing.T) {
+func TestChangesRequestedEmailJobOncePerEditorAndCommit(t *testing.T) {
 	r := newRvEnv(t)
 	owner := r.member("owner@example.com", "owner", "active")
 	manager := r.member("manager@example.com", "manager", "active")

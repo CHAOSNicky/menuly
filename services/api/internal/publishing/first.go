@@ -7,7 +7,6 @@ package publishing
 import (
 	"context"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -27,7 +26,7 @@ var (
 		"The menu Menuly prepared is waiting for your approval. Approve it to publish it.")
 	errContentChanged = apperr.New(apperr.Conflict, "content_changed",
 		"The menu changed since you saw it; reload and look at it again.")
-	errMenuEmpty = apperr.New(apperr.Validation, "menu_empty", "The menu has no finished dish to publish.")
+	errMenuEmpty = apperr.New(apperr.Validation, "menu_empty", "A diner would see no dish on this menu.")
 )
 
 // First puts the approved menu of rid live as actor, who saw the menu with hash
@@ -53,10 +52,10 @@ func (s *Service) First(ctx context.Context, tx pgx.Tx, rid uuid.UUID, actor tea
 	if err != nil {
 		return err
 	}
-	if content.MenuHash(menu) != seen {
+	if content.PublishHash(menu) != seen {
 		return errContentChanged
 	}
-	if !slices.ContainsFunc(menu.Categories, func(c content.MenuCategory) bool { return len(c.Dishes) > 0 }) {
+	if content.NothingToShow(menu) {
 		return errMenuEmpty
 	}
 	if !standing.Approved {
@@ -125,7 +124,7 @@ func Preview(ctx context.Context, tx pgx.Tx, rid uuid.UUID, now time.Time) (cont
 	if err != nil {
 		return content.Preview{}, [32]byte{}, err
 	}
-	return out, content.MenuHash(menu), recordPreview(ctx, tx, rid)
+	return out, content.PublishHash(menu), recordPreview(ctx, tx, rid)
 }
 
 // recordPreview records publication.preview_generated for a first publication:

@@ -13,7 +13,8 @@ export const send_menu = {
   "send_menu.change_person": "Change the person",
   "send_menu.saved": "Saved.",
   "send_menu.error.changes_open": "A dish still has a comment. Correct it first.",
-  "send_menu.error.menu_empty": "The menu has no dishes yet.",
+  "send_menu.error.menu_empty":
+    "No dish would show on the menu: add one, or show one that is hidden or unavailable.",
   "send_menu.error.stale": "This changed meanwhile. The latest is shown.",
   "send_menu.pick_languages": "This language is not picked for the menu yet.",
   "send_menu.pick_link": "Pick the languages",

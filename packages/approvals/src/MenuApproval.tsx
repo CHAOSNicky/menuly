@@ -179,6 +179,8 @@ function Menu({
       else if (result.code === "content_changed") onChanged("menu_approval.changed");
       else if (result.code === "draft_save_again") {
         setProblem("menu_approval.error.draft_save_again");
+      } else if (result.code === "menu_empty") {
+        setProblem("menu_approval.error.menu_empty");
       } else if (result.code === "review_closed" || result.code === "onboarding_ended") {
         onChanged("menu_approval.closed");
       } else setProblem(result.status === 403 ? "item.error.forbidden" : "auth.error.generic");
