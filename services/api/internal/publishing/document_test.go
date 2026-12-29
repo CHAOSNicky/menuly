@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -332,8 +333,31 @@ func bigPreview(n int, vocabulary map[string]map[string]content.Words) (content.
 	return p, pictures
 }
 
-// TestDocumentSize: QR-4, 300 dishes in four languages at most 120 KB gzip and
-// 150 at most 60 KB, as diners receive them: compact JSON at gzip level 6.
+// packed is the size of the document as a diner receives it: compact JSON at
+// gzip level 6.
+func packed(t *testing.T, doc publishing.Document) (raw, gzipped int) {
+	t.Helper()
+	encoded, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	z, err := gzip.NewWriterLevel(&out, 6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := z.Write(encoded); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return len(encoded), out.Len()
+}
+
+// TestDocumentSize: QR-4, a menu of 300 dishes at most 120 KB gzip and of 150
+// at most 60 KB, in each language a diner can receive it in. The stored
+// document holds all of them and no diner receives it.
 func TestDocumentSize(t *testing.T) {
 	vocabulary := seededWords(t)
 	for _, c := range []struct{ dishes, limit int }{{150, 60 * 1024}, {300, 120 * 1024}} {
@@ -342,24 +366,122 @@ func TestDocumentSize(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		raw, err := json.Marshal(doc)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var packed bytes.Buffer
-		z, err := gzip.NewWriterLevel(&packed, 6)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := z.Write(raw); err != nil {
-			t.Fatal(err)
-		}
-		if err := z.Close(); err != nil {
-			t.Fatal(err)
-		}
-		t.Logf("%d dishes: %d bytes, %d gzip", c.dishes, len(raw), packed.Len())
-		if packed.Len() > c.limit {
-			t.Errorf("%d dishes are %d bytes gzip, want at most %d", c.dishes, packed.Len(), c.limit)
+		raw, gzipped := packed(t, doc)
+		t.Logf("%d dishes, stored: %d bytes, %d gzip", c.dishes, raw, gzipped)
+		for _, locale := range doc.Languages {
+			raw, gzipped := packed(t, doc.In(locale))
+			t.Logf("%d dishes, %s: %d bytes, %d gzip", c.dishes, locale, raw, gzipped)
+			if gzipped > c.limit {
+				t.Errorf("%d dishes in %s are %d bytes gzip, want at most %d", c.dishes, locale, gzipped, c.limit)
+			}
 		}
 	}
+}
+
+// scripts are the letters of the languages besides English.
+var scripts = map[string]*unicode.RangeTable{"kn": unicode.Kannada, "hi": unicode.Devanagari, "ta": unicode.Tamil}
+
+// wordsIn walks an encoded document, fails on any word of a language other than
+// English and locale, and counts the texts in locale. The list of the menu's
+// languages is not text.
+func wordsIn(t *testing.T, at string, v any, locale string) (n int) {
+	t.Helper()
+	switch x := v.(type) {
+	case map[string]any:
+		for key, value := range x {
+			if key == "languages" {
+				continue
+			}
+			if _, language := scripts[key]; language {
+				if key != locale {
+					t.Errorf("in %q: a text of %q at %s", locale, key, at)
+					continue
+				}
+				n++
+			}
+			n += wordsIn(t, at+"."+key, value, locale)
+		}
+	case []any:
+		for i, value := range x {
+			n += wordsIn(t, fmt.Sprintf("%s[%d]", at, i), value, locale)
+		}
+	case string:
+		for language, letters := range scripts {
+			if language != locale && strings.IndexFunc(x, func(r rune) bool { return unicode.Is(letters, r) }) >= 0 {
+				t.Errorf("in %q: letters of %q at %s", locale, language, at)
+			}
+		}
+	}
+	return n
+}
+
+func encoded(t *testing.T, doc publishing.Document) (raw []byte, tree any) {
+	t.Helper()
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &tree); err != nil {
+		t.Fatal(err)
+	}
+	return raw, tree
+}
+
+func TestDocumentInOneLanguage(t *testing.T) {
+	// Every text of this menu is in all four languages.
+	p, pictures := bigPreview(12, seededWords(t))
+	doc, err := publishing.Build(p, pictures)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, tree := encoded(t, doc)
+	// The same walk counts the texts of each language in the whole document.
+	all := map[string]int{}
+	var count func(v any)
+	count = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			for key, value := range x {
+				if _, language := scripts[key]; language {
+					all[key]++
+				}
+				count(value)
+			}
+		case []any:
+			for _, value := range x {
+				count(value)
+			}
+		}
+	}
+	count(tree)
+
+	for _, locale := range []string{"kn", "hi", "ta", "en", "fr", ""} {
+		one := doc.In(locale)
+		raw, tree := encoded(t, one)
+		if got := wordsIn(t, "$", tree, locale); got != all[locale] {
+			t.Errorf("in %q: %d texts of it, want %d", locale, got, all[locale])
+		}
+		if err := publishing.Validate(raw); err != nil {
+			t.Errorf("in %q: %v", locale, err)
+		}
+		if !slices.Equal(one.Languages, []string{"en", "kn", "hi", "ta"}) {
+			t.Errorf("in %q: languages %v", locale, one.Languages)
+		}
+		// Changing the copy leaves the original alone.
+		one.Languages[0], one.Name["en"] = "x", "x"
+		one.Categories[0].Names["en"], one.PriceLabels["Half"]["en"] = "x", "x"
+		dish := &one.Categories[0].Dishes[0]
+		dish.Names["en"], dish.Ingredients[0]["en"] = "x", "x"
+		for _, w := range one.Words.Allergen {
+			w["en"] = "x"
+		}
+		if after, _ := encoded(t, doc); !bytes.Equal(after, before) {
+			t.Fatalf("in %q: the original changed", locale)
+		}
+	}
+
+	// A language the menu does not show gives English only.
+	doc.Languages = []string{"en", "kn"}
+	_, tree = encoded(t, doc.In("hi"))
+	wordsIn(t, "$", tree, "en")
 }

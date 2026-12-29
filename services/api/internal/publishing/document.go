@@ -120,6 +120,53 @@ type Price struct {
 	OfferPaise  *int64    `json:"offer_paise"`
 }
 
+// In is d as a diner who reads locale receives it: every text in English and in
+// that language, so that the answer stays small (QR-4). A language the menu does
+// not show gives English only. Languages stays complete, so that the others can
+// be offered. d, which holds every language, is not changed.
+func (d Document) In(locale string) Document {
+	if !slices.Contains(d.Languages, locale) {
+		locale = "en"
+	}
+	only := func(w Words) Words {
+		if w == nil {
+			return nil
+		}
+		out := Words{"en": w["en"]}
+		if text, ok := w[locale]; ok {
+			out[locale] = text
+		}
+		return out
+	}
+	each := func(m map[string]Words) map[string]Words {
+		out := make(map[string]Words, len(m))
+		for name, w := range m {
+			out[name] = only(w)
+		}
+		return out
+	}
+	out := d
+	out.Languages = slices.Clone(d.Languages)
+	out.Name, out.Slogan, out.Description = only(d.Name), only(d.Slogan), only(d.Description)
+	out.PriceLabels = each(d.PriceLabels)
+	out.Words = Vocabulary{Dietary: each(d.Words.Dietary), DietaryAttribute: each(d.Words.DietaryAttribute),
+		Allergen: each(d.Words.Allergen)}
+	out.Categories = slices.Clone(d.Categories)
+	for i := range out.Categories {
+		c := &out.Categories[i]
+		c.Names, c.Dishes = only(c.Names), slices.Clone(c.Dishes)
+		for j := range c.Dishes {
+			dish := &c.Dishes[j]
+			dish.Names, dish.Descriptions, dish.Portions = only(dish.Names), only(dish.Descriptions), only(dish.Portions)
+			dish.Ingredients = slices.Clone(dish.Ingredients)
+			for k, w := range dish.Ingredients {
+				dish.Ingredients[k] = only(w)
+			}
+		}
+	}
+	return out
+}
+
 // Build makes the public answer of p. pictures holds the public files of every
 // picture p names, by the ID p names it with; without one of them nothing is
 // built.

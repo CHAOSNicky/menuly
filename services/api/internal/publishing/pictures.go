@@ -10,6 +10,7 @@ package publishing
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -21,12 +22,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/chaosnicky/menuly/services/api/internal/branding"
+	"github.com/chaosnicky/menuly/services/api/internal/content"
 	"github.com/chaosnicky/menuly/services/api/internal/media"
 	"github.com/chaosnicky/menuly/services/api/internal/platform/db"
 	"github.com/chaosnicky/menuly/services/api/internal/publishing/store"
@@ -82,16 +85,47 @@ func renditionsOf(ctx context.Context, tx pgx.Tx, rid uuid.UUID, assets map[uuid
 	return out, nil
 }
 
+// shownAssets are the assets of the pictures that the answer of the version
+// shows at now: the logo, the cover and the photos of its dishes.
+func shownAssets(ctx context.Context, tx pgx.Tx, rid uuid.UUID, version int32, now time.Time,
+	assets map[uuid.UUID]uuid.UUID,
+) (map[uuid.UUID]bool, error) {
+	m, err := ReadVersion(ctx, tx, rid, version)
+	if err != nil {
+		return nil, err
+	}
+	preview, err := content.PreviewOf(ctx, tx, rid, m, now)
+	if err != nil {
+		return nil, err
+	}
+	pictures := []*uuid.UUID{preview.Logo, preview.Cover}
+	for _, c := range preview.Categories {
+		for _, d := range c.Dishes {
+			pictures = append(pictures, d.Photo)
+		}
+	}
+	out := map[uuid.UUID]bool{}
+	for _, id := range pictures {
+		if id != nil {
+			out[assets[*id]] = true
+		}
+	}
+	return out, nil
+}
+
 // copyPictures makes the public copies of the version's pictures that are not
-// there yet, one asset at a time, so that a retry goes on where it failed. A
-// picture that cannot be copied is logged and passed by: the version holds those
-// of hidden dishes too, and only a picture the answer shows stops it. missed is
-// the first of these failures.
+// there yet, one asset at a time, so that a retry goes on where it failed. The
+// pictures the answer shows come first, and the first of them that cannot be
+// copied ends the attempt: the bucket or the disk may be down. The version holds
+// the pictures of hidden dishes too; one of those that cannot be copied is
+// logged and passed by. missed is the first such failure, which counts if the
+// dish is shown by the time the answer is built.
 func (w *RenderWorker) copyPictures(ctx context.Context, rid uuid.UUID, version int32) (missed, err error) {
+	var assets map[uuid.UUID]uuid.UUID
 	var renditions map[uuid.UUID][]store.RenditionsRow
 	err = db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
-		assets, err := pictureAssets(ctx, tx, rid, version)
-		if err != nil {
+		var err error
+		if assets, err = pictureAssets(ctx, tx, rid, version); err != nil {
 			return err
 		}
 		renditions, err = renditionsOf(ctx, tx, rid, assets)
@@ -100,16 +134,38 @@ func (w *RenderWorker) copyPictures(ctx context.Context, rid uuid.UUID, version 
 	if err != nil {
 		return nil, err
 	}
+	var pending []uuid.UUID
 	for asset, files := range renditions {
-		if w.copied(files) {
-			continue
+		if !w.copied(files) {
+			pending = append(pending, asset)
 		}
-		if err := w.copyAsset(ctx, rid, asset, files); err != nil {
-			if ctx.Err() != nil {
-				return nil, err
-			}
+	}
+	if len(pending) == 0 {
+		return nil, nil
+	}
+	var shown map[uuid.UUID]bool
+	err = db.InTx(ctx, w.Pool, func(tx pgx.Tx) error {
+		var err error
+		shown, err = shownAssets(ctx, tx, rid, version, w.Now(), assets)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	rank := func(asset uuid.UUID) int {
+		if shown[asset] {
+			return 0
+		}
+		return 1
+	}
+	slices.SortFunc(pending, func(a, b uuid.UUID) int { return cmp.Or(rank(a)-rank(b), bytes.Compare(a[:], b[:])) })
+	for _, asset := range pending {
+		if err := w.copyAsset(ctx, rid, asset, renditions[asset]); err != nil {
 			// IDs only: the error's text may hold a storage key.
 			w.Logger.WarnContext(ctx, "a picture was not copied", "restaurant_id", rid, "asset_id", asset)
+			if shown[asset] || ctx.Err() != nil {
+				return nil, err
+			}
 			if missed == nil {
 				missed = err
 			}

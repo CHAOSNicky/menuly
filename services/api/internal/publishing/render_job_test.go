@@ -817,6 +817,33 @@ func TestRenderNamesTheChangeItFollows(t *testing.T) {
 	}
 }
 
+// With the bucket down, the first picture the answer shows ends the attempt.
+func TestOutageEndsTheAttemptAtTheFirstShownPicture(t *testing.T) {
+	r := newRenderEnv(t)
+	tiffin := r.category(restA, "Tiffin", 0)
+	for i, name := range []string{"Idli", "Vada", "Upma"} {
+		r.pictured(restA, r.dish(restA, tiffin, i, name))
+	}
+	for i, name := range []string{"Secret dosa", "Secret rice"} {
+		hidden := r.dish(restA, tiffin, 10+i, name)
+		r.pictured(restA, hidden)
+		r.exec(`UPDATE menu_items SET visibility = 'hidden' WHERE id = $1`, hidden)
+	}
+	r.changed(restA, r.change(livemenu.KindFirst))
+	down := errors.New("the bucket is down")
+	tries := 0
+	r.bucket.put = func(string) error {
+		tries++
+		return down
+	}
+	if err := r.run(restA, 1); !errors.Is(err, down) {
+		t.Fatalf("render: %v", err)
+	}
+	if tries != 1 {
+		t.Errorf("%d writes were tried", tries)
+	}
+}
+
 // A picture that no diner is shown cannot stop the menu.
 func TestBrokenPictureOfAHiddenDishDoesNotStopTheRender(t *testing.T) {
 	r := newRenderEnv(t)

@@ -10,7 +10,7 @@
 
 - **Phase:** Build (approved by the founder on 2026-12-29).
 - **Next action:** Build, Task 3 (the public menu opens in a browser).
-- **Checks:** Go lint, sqlc and the Go tests of Task 2 passed locally except one: `TestDocumentSize` fails (the public answer is over the QR-4 size limit on a realistic menu; open). Row-level security checked in Task 1.
+- **Checks:** Tasks 1 and 2: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Task 1.
 
 ## Global Constraints
 
@@ -71,6 +71,7 @@
 12. **An Owner is emailed, not the Managers,** about the trial and the pause. The dashboard's start page shows the same dates to the Owner and Managers.
 
 13. **Kept in other places than doc 03 draws them:** the time of the first publication stands on `public_menus`, and "paused" is read from the restaurant's status instead of from a paused copy of the menu, so a pause works at once, even while the worker is down.
+14. **A diner receives English and one language**, not all of them: four languages in one answer pass the size limits of QR-4 on a menu with descriptions. The stored document and its hash keep every language.
 
 ### Data
 
@@ -127,7 +128,7 @@ Team, below `/api/admin/restaurants/{rid}`:
 | `PUT /subscription/trial-end` (`ends_at`) → 204; 403 `test_restaurant_only` | `billing.records.manage` |
 | `POST /churn` (`reason`) → 204; 409 `already_churned`. This and the two routes above: 409 `not_published` without a live menu | `billing.records.manage` |
 
-Diners, on the restaurant's own host: `GET /api/public/menus/{slug}` → 200 `{"state":"live", …}` or `{"state":"paused","name":{…}}`, `Cache-Control: public, max-age=30` and an `ETag`; 304; 404 `not_found` for any other slug, another restaurant's slug on this host, and a restaurant without a live menu.
+Diners, on the restaurant's own host: `GET /api/public/menus/{slug}?locale=` → 200 `{"state":"live", …}` or `{"state":"paused","name":{…}}` in English plus that language (English only for `en` or a language the menu does not show), `Cache-Control: public, max-age=30` and an `ETag` that covers the language; 304; 404 `not_found` for any other slug, another restaurant's slug on this host, and a restaurant without a live menu.
 
 ### Events (doc 09)
 
@@ -213,7 +214,7 @@ type RenderArgs struct { RestaurantID uuid.UUID `json:"restaurant_id"`; Trigger 
 
 The job, in order: read the newest version and copy its missing pictures (S3 first, then the disk through a temporary file and a rename, mode 0644); take a render lock of its own for the restaurant; read the newest version again and start over if it moved; build from that number with the prices and marks of now; when the hash equals the live one, only set `checked_at` and `version_no`; otherwise store the snapshot and point `public_menus` at it. Both clear `failed_*` and set `checked_at` to the `now` the answer was built with. The first snapshot also sets `first_published_at` and the status `active`. `Name` is the first 32 hex characters of SHA-256 over the asset's ID and the file's bytes, so it can neither be guessed nor link two restaurants. Each failed attempt records `publication.failed`; the last of 6 also sets `failed_at` and `failed_code`, if need be in a row without a snapshot. `publishing.due` (Task 5) then tries again every 15 minutes.
 
-- [x] Failing tests: `TestDocumentHoldsOnlyAllowedFields` (golden file; an extra field fails the schema); `TestUnconfirmedDietIsNotProvided`; `TestHiddenAndDraftNeverAppear` (with a waiting revision and photo, after a price change); `TestRenderHoldsOnlyItsRestaurant` (two restaurants, worker pool); `TestSameContentKeepsTheSnapshot`; `TestFailedRenderKeepsTheLiveMenu` (storage error, then a schema error: the pointer stays, then a retry succeeds); `TestLateChangeIsNotLost` (a change commits while a render runs); `TestFirstRenderStartsOnce` (`first_published_at` never changes again); `TestPicturesAreCopiedBeforeTheyShow` (also when a new photo commits between the copy and the lock); `TestDocumentSize` (300 dishes with 4 languages at most 120 KB gzip, 150 at most 60 KB: QR-4).
+- [x] Failing tests: `TestDocumentHoldsOnlyAllowedFields` (golden file; an extra field fails the schema); `TestUnconfirmedDietIsNotProvided`; `TestHiddenAndDraftNeverAppear` (with a waiting revision and photo, after a price change); `TestRenderHoldsOnlyItsRestaurant` (two restaurants, worker pool); `TestSameContentKeepsTheSnapshot`; `TestFailedRenderKeepsTheLiveMenu` (storage error, then a schema error: the pointer stays, then a retry succeeds); `TestLateChangeIsNotLost` (a change commits while a render runs); `TestFirstRenderStartsOnce` (`first_published_at` never changes again); `TestPicturesAreCopiedBeforeTheyShow` (also when a new photo commits between the copy and the lock); `TestDocumentSize` (of a menu with 4 languages, each language's answer at most 120 KB gzip for 300 dishes and 60 KB for 150: QR-4).
 - [x] Code; the preview tests of Branding still pass unchanged. Commit, push.
 
 ### Task 3: The public menu opens in a browser
@@ -350,5 +351,5 @@ type Rule struct { /* … */ WhileReadOnly bool } // allowed for a read-only res
 **Task 2, from a version to the public answer:**
 
 - The new tests failed against empty stubs, then passed with a real bucket, none skipped. All Go packages passed with `make go-lint` and `make sqlc-check`. Front-end checks and `make rlscheck`: not run (no front-end change, no migration change).
-- `TestDocumentSize` fails. Compact JSON at gzip level 6, four languages, the seeded vocabulary, full branding, a tenth of the descriptions near the limit and the rest 14 words: 76,701 bytes for 150 dishes (limit 61,440) and 149,261 for 300 (limit 122,880). With English and one other language the same menus are about 45 KB and 87 KB.
+- Size of the answer a diner receives (compact JSON, gzip level 6; four languages, the seeded vocabulary, full branding, a tenth of the descriptions near the limit and the rest 14 words): at most 45,404 bytes for 150 dishes (limit 61,440) and 88,336 for 300 (limit 122,880) in any one language. The stored document with all four is 76,701 and 149,261 bytes.
 - `publishing.due` and the release of unused pictures are not built yet: a render that fails six times waits for the next change.
