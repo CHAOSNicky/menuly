@@ -2,10 +2,10 @@
 
 ## Now
 
-- **Phase:** Build. The founder approved the plan on 2026-12-29.
-- **Next action:** Task 7 (journey and documents) on Sonnet 5.6, effort `medium`. Tasks 1 to 6 are done; `main` with Branding and menu designs is merged in.
+- **Phase:** Review and close. The founder asked for all of it to be finished (2026-12-29).
+- **Next action:** review the whole branch. All seven build tasks are done.
 - **Migration:** 00058 (doc 06 §1.1). `main` has 00045; Branding and menu designs brings 00046 to 00048.
-- **Checks:** `make check` passed after taking in `main`; `pnpm check` passed for Task 6; the `kitchen` journey with axe passed in Chromium at 1280 and 360 px.
+- **Checks:** `make check`, `make migrate`, `make rlscheck` and the journeys `kitchen`, `live-orders`, `table-pin`, `tables`, `languages-layout` (Chromium, 1280 and 360 px) passed.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
@@ -277,13 +277,13 @@ export function fullyReady(order: LiveOrder): boolean; // a dish is ready and ev
 
 **Model:** Sonnet 5.6, `medium`.
 
-- [ ] Journey `kitchen` (Chromium, desktop and 800 px): the Owner picks Kannada; Staff open the kitchen screen; an order by hand with one of three portions to pack arrives; Start on one dish; Staff cannot cancel it on the live page, the Manager can; the cancelled dish stays until Seen; undo; All ready; the live page says "Ready to serve"; Served takes it off the screen. axe on each state. `inEveryLanguage` for the kitchen page, set through the kitchen's language. Rerun the journeys named above.
-- [ ] Documents: 02 E16 (screen part built) and FR-15.12 (Served takes the order off the kitchen screen), 03 (`mark-being-made` removed), 04 §5.12 (undo, what the screen shows) and §6 (the setting), 05 §3.13 (columns, `kitchen_screens`), 06 (stand-in row and "Left by Tables and ordering" for this task removed), 09, 12; `dev/trial/README.md` with the kitchen steps; `docs/STATUS.md`.
-- [ ] Left for later tasks, written in doc 06. **Bills and payments:** a paid order with dishes not ready stays on the kitchen screen. **Kitchen printing:** adds `kitchen_output`; a fetched ticket counts as being made only where there is no screen. **Ordering on the diner's phone:** a phone's takeaway mark after ordering goes through the same function, so the kitchen sees "changed" (D-188 (b)). **Moving and joining tables:** stamps the orders, so the screen shows the new table.
+- [x] Journey `kitchen` (Chromium, desktop and 800 px): the Owner picks Kannada; Staff open the kitchen screen; an order by hand with one of three portions to pack arrives; Start on one dish; Staff cannot cancel it on the live page, the Manager can; the cancelled dish stays until Seen; undo; All ready; the live page says "Ready to serve"; Served takes it off the screen. axe on each state. `inEveryLanguage` for the kitchen page, set through the kitchen's language. Rerun the journeys named above.
+- [x] Documents: 02 E16 (screen part built) and FR-15.12 (Served takes the order off the kitchen screen), 03 (`mark-being-made` removed), 04 §5.12 (undo, what the screen shows) and §6 (the setting), 05 §3.13 (columns, `kitchen_screens`), 06 (stand-in row and "Left by Tables and ordering" for this task removed), 09, 12; `dev/trial/README.md` with the kitchen steps; `docs/STATUS.md`.
+- [x] Left for later tasks, written in doc 06. **Bills and payments:** a paid order with dishes not ready stays on the kitchen screen. **Kitchen printing:** adds `kitchen_output`; a fetched ticket counts as being made only where there is no screen. **Ordering on the diner's phone:** a phone's takeaway mark after ordering goes through the same function, so the kitchen sees "changed" (D-188 (b)). **Moving and joining tables:** stamps the orders, so the screen shows the new table.
 
 ### Build-phase end checks
 
-- [ ] `scripts/quiet.sh make check`; `make migrate` and `make rlscheck`; the journeys `kitchen`, `live-orders`, `table-pin`, `tables`, `languages-layout`.
+- [x] `scripts/quiet.sh make check`; `make migrate` and `make rlscheck`; the journeys `kitchen`, `live-orders`, `table-pin`, `tables`, `languages-layout`.
 
 ## Exit check
 
@@ -298,3 +298,4 @@ export function fullyReady(order: LiveOrder): boolean; // a dish is ready and ev
 ## Evidence
 
 - `GET /kitchen/live` with 80 orders of 3 dishes, since 0, on the local database: median 6.3 ms, slowest 9.2 ms of 51 (limit 20 ms).
+- Journeys `kitchen`, `live-orders`, `table-pin`, `tables`, `languages-layout`: 14 runs passed in Chromium at 1280 and 360 px (the kitchen journey also at 800 px), axe on each kitchen state, the kitchen page in four languages. Firefox and WebKit: not run here. The seed has no Manager, so the journey cancels as the Owner.
