@@ -455,3 +455,45 @@ JOIN restaurants r ON r.id = l.restaurant_id WHERE l.id = @id FOR NO KEY UPDATE 
 
 -- name: SetBeingMade :exec
 UPDATE order_lines SET state = 'being_made' WHERE restaurant_id = @restaurant_id AND id = @id;
+
+-- name: TouchKitchenScreen :exec
+-- Notes that a kitchen screen asked, unless one did after @older.
+INSERT INTO kitchen_screens (restaurant_id, seen_at) VALUES (@restaurant_id, @seen_at)
+ON CONFLICT (restaurant_id) DO UPDATE SET seen_at = EXCLUDED.seen_at
+WHERE kitchen_screens.seen_at <= @older::timestamptz;
+
+-- name: KitchenOrders :many
+-- since = 0: the orders that may be on the kitchen screen; else those that
+-- changed, as LiveOrders. What shows of each is decided in Go.
+SELECT o.id, o.source, o.table_id, t.label AS table_label, c.customer_name, o.placed_at, o.served_at,
+  coalesce(o.kitchen_at, o.confirmed_at, o.placed_at)::timestamptz AS kitchen_at, v.state AS visit_state
+FROM orders o
+LEFT JOIN dining_tables t ON t.restaurant_id = o.restaurant_id AND t.id = o.table_id
+LEFT JOIN table_visits v ON v.restaurant_id = o.restaurant_id AND v.id = o.visit_id
+LEFT JOIN order_contacts c ON c.restaurant_id = o.restaurant_id AND c.order_id = o.id
+WHERE o.restaurant_id = @restaurant_id AND CASE WHEN @since::bigint = 0 THEN
+    (o.placed_at > @day_ago::timestamptz OR v.state <> 'closed')
+    AND EXISTS (SELECT 1 FROM order_lines l WHERE l.restaurant_id = o.restaurant_id AND l.order_id = o.id
+      AND (l.state IN ('in_kitchen', 'being_made', 'ready') OR l.cancel_unseen))
+  ELSE o.change_no > @since::bigint
+    AND (o.placed_at > @day_ago::timestamptz OR v.state <> 'closed' OR v.closed_at > @day_ago::timestamptz) END
+ORDER BY kitchen_at, o.id;
+
+-- name: KitchenLines :many
+SELECT id, order_id, names, quantity, takeaway, pack_changed, cancel_unseen, state, ready_at, request_note
+FROM order_lines WHERE restaurant_id = @restaurant_id AND order_id = ANY(@order_ids::uuid[])
+ORDER BY order_id, position, id;
+
+-- name: SilentKitchen :one
+-- When a kitchen screen last asked, if that was before @silent_before and an
+-- order that is not served still has a dish to make which reached the kitchen
+-- after @recent. No row: nothing to warn about.
+SELECT k.seen_at FROM kitchen_screens k
+WHERE k.restaurant_id = @restaurant_id AND k.seen_at < @silent_before::timestamptz
+  AND EXISTS (SELECT 1 FROM orders o
+    JOIN order_lines l ON l.restaurant_id = o.restaurant_id AND l.order_id = o.id
+    LEFT JOIN table_visits v ON v.restaurant_id = o.restaurant_id AND v.id = o.visit_id
+    WHERE o.restaurant_id = k.restaurant_id AND o.placed_at > @day_ago::timestamptz AND o.served_at IS NULL
+      AND (o.table_id IS NULL OR v.state <> 'closed')
+      AND coalesce(o.kitchen_at, o.confirmed_at, o.placed_at) > @recent::timestamptz
+      AND l.state IN ('in_kitchen', 'being_made'));

@@ -274,6 +274,7 @@ func orderingRoutes(app, admin *authz.Routes, h *ordering.Handlers) {
 	}{
 		{http.MethodGet, "/orders/live", h.Live},
 		{http.MethodGet, "/orders/menu", h.OrderMenu},
+		{http.MethodGet, "/kitchen/live", h.Kitchen},
 		{http.MethodPost, "/orders/{oid}/confirm", h.Confirm()},
 		{http.MethodPut, "/orders/{oid}/served", h.SetServed},
 		{http.MethodPut, "/orders/{oid}/lines/{lid}/takeaway", h.SetTakeaway},

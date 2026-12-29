@@ -92,6 +92,8 @@ tags:
     description: "A restaurant's tables, their QR codes and its ordering settings (D-121, D-122, D-126)."
   - name: "orders"
     description: "Counter access, the live orders page, orders and table visits (D-124, D-126, D-170, D-171, D-176)."
+  - name: "kitchen"
+    description: "The kitchen screen: what is to make, and marking it (D-128, D-196). The kitchen's language is under tag tables."
   - name: "public-ordering"
     description: "What a guest at a table does, on the restaurant's host (test restaurants only)."
 paths:
@@ -6940,6 +6942,40 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/restaurants/{rid}/kitchen/live:
+    parameters:
+      - $ref: "#/components/parameters/RestaurantID"
+    get:
+      operationId: "getKitchen"
+      summary: "What the kitchen screen shows"
+      description: "Needs `orders.handle`. With since 0 everything to make; else the orders that changed, an order that left the screen as its id and closed only. Never a price, a phone, a PIN or a dish that still waits (D-170)."
+      tags: ["kitchen"]
+      security:
+        - appSession: []
+      parameters:
+        - name: "since"
+          in: "query"
+          required: false
+          description: "The change_no of the last answer."
+          schema:
+            type: "integer"
+            format: "int64"
+            minimum: 0
+      responses:
+        "200":
+          description: "The kitchen view."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KitchenView"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/restaurants/{rid}/orders/live:
     parameters:
       - $ref: "#/components/parameters/RestaurantID"
@@ -7709,6 +7745,81 @@ components:
                   code:
                     enum: [busy]
   schemas:
+    KitchenView:
+      type: "object"
+      additionalProperties: false
+      required: ["change_no", "now", "locale", "orders"]
+      properties:
+        change_no:
+          type: "integer"
+          format: "int64"
+        now:
+          type: "string"
+          format: "date-time"
+        locale:
+          type: "string"
+          enum: ["en", "kn", "hi", "ta"]
+        orders:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/KitchenOrder"
+    KitchenOrder:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "closed"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        closed:
+          type: "boolean"
+        source:
+          type: "string"
+        table_label:
+          type: "string"
+        customer_name:
+          type: "string"
+        kitchen_at:
+          type: "string"
+          format: "date-time"
+        lines:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/KitchenLine"
+    KitchenLine:
+      type: "object"
+      additionalProperties: false
+      required: ["id", "names", "quantity", "takeaway", "pack_changed", "state", "requests"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        names:
+          type: "object"
+          additionalProperties:
+            type: "object"
+            additionalProperties: false
+            required: ["name"]
+            properties:
+              name:
+                type: "string"
+              label:
+                type: "string"
+        quantity:
+          type: "integer"
+        takeaway:
+          type: "boolean"
+        pack_changed:
+          type: "boolean"
+        state:
+          type: "string"
+          enum: ["in_kitchen", "being_made", "ready", "cancelled"]
+        requests:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/OrderMenuChoice"
+        note:
+          type: "string"
     LiveView:
       type: "object"
       additionalProperties: false
@@ -7732,6 +7843,10 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/LiveCall"
+        kitchen_silent_since:
+          type: "string"
+          format: "date-time"
+          description: "When the kitchen screen last asked; present while staff should be told that it stopped answering."
     LiveTable:
       type: "object"
       additionalProperties: false

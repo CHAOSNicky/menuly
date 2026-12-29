@@ -740,6 +740,127 @@ func (q *Queries) KeepContactUntil(ctx context.Context, arg KeepContactUntilPara
 	return err
 }
 
+const kitchenLines = `-- name: KitchenLines :many
+SELECT id, order_id, names, quantity, takeaway, pack_changed, cancel_unseen, state, ready_at, request_note
+FROM order_lines WHERE restaurant_id = $1 AND order_id = ANY($2::uuid[])
+ORDER BY order_id, position, id
+`
+
+type KitchenLinesParams struct {
+	RestaurantID uuid.UUID
+	OrderIds     []uuid.UUID
+}
+
+type KitchenLinesRow struct {
+	ID           uuid.UUID
+	OrderID      uuid.UUID
+	Names        []byte
+	Quantity     int32
+	Takeaway     bool
+	PackChanged  bool
+	CancelUnseen bool
+	State        string
+	ReadyAt      pgtype.Timestamptz
+	RequestNote  pgtype.Text
+}
+
+func (q *Queries) KitchenLines(ctx context.Context, arg KitchenLinesParams) ([]KitchenLinesRow, error) {
+	rows, err := q.db.Query(ctx, kitchenLines, arg.RestaurantID, arg.OrderIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []KitchenLinesRow
+	for rows.Next() {
+		var i KitchenLinesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OrderID,
+			&i.Names,
+			&i.Quantity,
+			&i.Takeaway,
+			&i.PackChanged,
+			&i.CancelUnseen,
+			&i.State,
+			&i.ReadyAt,
+			&i.RequestNote,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const kitchenOrders = `-- name: KitchenOrders :many
+SELECT o.id, o.source, o.table_id, t.label AS table_label, c.customer_name, o.placed_at, o.served_at,
+  coalesce(o.kitchen_at, o.confirmed_at, o.placed_at)::timestamptz AS kitchen_at, v.state AS visit_state
+FROM orders o
+LEFT JOIN dining_tables t ON t.restaurant_id = o.restaurant_id AND t.id = o.table_id
+LEFT JOIN table_visits v ON v.restaurant_id = o.restaurant_id AND v.id = o.visit_id
+LEFT JOIN order_contacts c ON c.restaurant_id = o.restaurant_id AND c.order_id = o.id
+WHERE o.restaurant_id = $1 AND CASE WHEN $2::bigint = 0 THEN
+    (o.placed_at > $3::timestamptz OR v.state <> 'closed')
+    AND EXISTS (SELECT 1 FROM order_lines l WHERE l.restaurant_id = o.restaurant_id AND l.order_id = o.id
+      AND (l.state IN ('in_kitchen', 'being_made', 'ready') OR l.cancel_unseen))
+  ELSE o.change_no > $2::bigint
+    AND (o.placed_at > $3::timestamptz OR v.state <> 'closed' OR v.closed_at > $3::timestamptz) END
+ORDER BY kitchen_at, o.id
+`
+
+type KitchenOrdersParams struct {
+	RestaurantID uuid.UUID
+	Since        int64
+	DayAgo       pgtype.Timestamptz
+}
+
+type KitchenOrdersRow struct {
+	ID           uuid.UUID
+	Source       string
+	TableID      uuid.NullUUID
+	TableLabel   pgtype.Text
+	CustomerName pgtype.Text
+	PlacedAt     pgtype.Timestamptz
+	ServedAt     pgtype.Timestamptz
+	KitchenAt    pgtype.Timestamptz
+	VisitState   pgtype.Text
+}
+
+// since = 0: the orders that may be on the kitchen screen; else those that
+// changed, as LiveOrders. What shows of each is decided in Go.
+func (q *Queries) KitchenOrders(ctx context.Context, arg KitchenOrdersParams) ([]KitchenOrdersRow, error) {
+	rows, err := q.db.Query(ctx, kitchenOrders, arg.RestaurantID, arg.Since, arg.DayAgo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []KitchenOrdersRow
+	for rows.Next() {
+		var i KitchenOrdersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Source,
+			&i.TableID,
+			&i.TableLabel,
+			&i.CustomerName,
+			&i.PlacedAt,
+			&i.ServedAt,
+			&i.KitchenAt,
+			&i.VisitState,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const latestCall = `-- name: LatestCall :one
 SELECT id, called_at, answered_at FROM waiter_calls
 WHERE restaurant_id = $1 AND visit_id = $2
@@ -2156,6 +2277,40 @@ func (q *Queries) SetStaffCalled(ctx context.Context, arg SetStaffCalledParams) 
 	return err
 }
 
+const silentKitchen = `-- name: SilentKitchen :one
+SELECT k.seen_at FROM kitchen_screens k
+WHERE k.restaurant_id = $1 AND k.seen_at < $2::timestamptz
+  AND EXISTS (SELECT 1 FROM orders o
+    JOIN order_lines l ON l.restaurant_id = o.restaurant_id AND l.order_id = o.id
+    LEFT JOIN table_visits v ON v.restaurant_id = o.restaurant_id AND v.id = o.visit_id
+    WHERE o.restaurant_id = k.restaurant_id AND o.placed_at > $3::timestamptz AND o.served_at IS NULL
+      AND (o.table_id IS NULL OR v.state <> 'closed')
+      AND coalesce(o.kitchen_at, o.confirmed_at, o.placed_at) > $4::timestamptz
+      AND l.state IN ('in_kitchen', 'being_made'))
+`
+
+type SilentKitchenParams struct {
+	RestaurantID uuid.UUID
+	SilentBefore pgtype.Timestamptz
+	DayAgo       pgtype.Timestamptz
+	Recent       pgtype.Timestamptz
+}
+
+// When a kitchen screen last asked, if that was before @silent_before and an
+// order that is not served still has a dish to make which reached the kitchen
+// after @recent. No row: nothing to warn about.
+func (q *Queries) SilentKitchen(ctx context.Context, arg SilentKitchenParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, silentKitchen,
+		arg.RestaurantID,
+		arg.SilentBefore,
+		arg.DayAgo,
+		arg.Recent,
+	)
+	var seen_at pgtype.Timestamptz
+	err := row.Scan(&seen_at)
+	return seen_at, err
+}
+
 const slugOfTableCode = `-- name: SlugOfTableCode :one
 SELECT r.slug FROM dining_tables t JOIN restaurants r ON r.id = t.restaurant_id
 WHERE t.qr_code = $1 AND t.removed_at IS NULL
@@ -2339,6 +2494,24 @@ func (q *Queries) TablePhones(ctx context.Context, arg TablePhonesParams) ([]Tab
 		return nil, err
 	}
 	return items, nil
+}
+
+const touchKitchenScreen = `-- name: TouchKitchenScreen :exec
+INSERT INTO kitchen_screens (restaurant_id, seen_at) VALUES ($1, $2)
+ON CONFLICT (restaurant_id) DO UPDATE SET seen_at = EXCLUDED.seen_at
+WHERE kitchen_screens.seen_at <= $3::timestamptz
+`
+
+type TouchKitchenScreenParams struct {
+	RestaurantID uuid.UUID
+	SeenAt       pgtype.Timestamptz
+	Older        pgtype.Timestamptz
+}
+
+// Notes that a kitchen screen asked, unless one did after @older.
+func (q *Queries) TouchKitchenScreen(ctx context.Context, arg TouchKitchenScreenParams) error {
+	_, err := q.db.Exec(ctx, touchKitchenScreen, arg.RestaurantID, arg.SeenAt, arg.Older)
+	return err
 }
 
 const visitHasDishes = `-- name: VisitHasDishes :one

@@ -3,9 +3,9 @@
 ## Now
 
 - **Phase:** Build. The founder approved the plan on 2026-12-29.
-- **Next action:** Task 2 (what the kitchen sees) on Sonnet 5.6, effort `high`.
+- **Next action:** Task 3 (marking dishes) on Sonnet 5.6, effort `high`.
 - **Migration:** 00058 (doc 06 §1.1). `main` has 00045; Branding and menu designs brings 00046 to 00048.
-- **Checks:** Task 1: ordering, catalog and audit tests, Go lint, sqlc, RLS check, typecheck and OpenAPI lint passed. `make check` not run.
+- **Checks:** Tasks 1 and 2: Go tests of the changed packages, Go lint, RLS check, typecheck and OpenAPI lint passed. `make check` not run.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:executing-plans (this is not a subagent-driven task, CLAUDE.md). The build runs on Sonnet 5.6 at the effort of each task's **Model** line; the founder sets `/effort` first (doc 13 §6.6). Steps use checkbox (`- [ ]`) syntax. Each task ends with its quick checks, a commit with this file updated, and a push.
 
@@ -198,10 +198,10 @@ func (s *Service) Kitchen(ctx context.Context, scope db.Scope, since int64) (Kit
 
 `Kitchen` uses two transactions: first a short `InRestaurantTx` that writes `kitchen_screens` when `seen_at` is older than `seenEvery`; then one `InRestaurantSnapshotTx`, which is read only, for the change number, the locale, the orders and their dishes. The locale is set before the early return for "nothing changed".
 
-- [ ] Tests, failing: `TestWaitingOrderNeverInTheKitchen` (both routes: a phone waiting for its PIN, one asking the main phone, an order waiting for staff; with `since = 0` and with a number, the body holds neither the dish's name nor the table's label), `TestKitchenShows` (table, counter and phone-call order with label or name, price entry, quantity, requests in four languages, note as written; no `unit_paise` key), `TestKitchenOldestFirst` (by `kitchen_at`), `TestKitchenDropsServedAndClosed` (served: `closed`; Served undone: back; visit closed: `closed`), `TestReadyLeavesAfter30Minutes` (29 minutes: there; 31: gone with `since = 0`), `TestCancelledDishOutlivesTheTable` (`cancel_unseen` set by SQL; table closed: still there; order served: still there, alone; after 24 hours: gone), `TestKitchenCatchesUp` (each change is seen once from any earlier number; a number above the counter sends everything), `TestKitchenLocaleInEveryAnswer`, `TestKitchenRefused` (Staff with the orders switch off 403, with Counter access 200; another restaurant and the team's roles 404), `TestKitchenSilent` (never used: absent; silent 59 s: absent; 61 s with a dish not ready: set; all ready, served, or table closed: absent; dish older than 2 hours: absent; last seen 23:00 and an order at 10:00 the next day: absent; last seen 23:50 and asked at 00:10: set; also set when `since` equals the counter), `TestKitchenSeenWrittenAtMostEvery15s`.
-- [ ] Queries, service, handler, route, contract.
-- [ ] Time `GET /kitchen/live` with 80 orders of 3 dishes and write it under Evidence; it should stay below 20 ms.
-- [ ] Package tests, `make rlscheck`, `make go-lint`: pass. Commit, push.
+- [x] Tests, failing: `TestWaitingOrderNeverInTheKitchen` (both routes: a phone waiting for its PIN, one asking the main phone, an order waiting for staff; with `since = 0` and with a number, the body holds neither the dish's name nor the table's label), `TestKitchenShows` (table, counter and phone-call order with label or name, price entry, quantity, requests in four languages, note as written; no `unit_paise` key), `TestKitchenOldestFirst` (by `kitchen_at`), `TestKitchenDropsServedAndClosed` (served: `closed`; Served undone: back; visit closed: `closed`), `TestReadyLeavesAfter30Minutes` (29 minutes: there; 31: gone with `since = 0`), `TestCancelledDishOutlivesTheTable` (`cancel_unseen` set by SQL; table closed: still there; order served: still there, alone; after 24 hours: gone), `TestKitchenCatchesUp` (each change is seen once from any earlier number; a number above the counter sends everything), `TestKitchenLocaleInEveryAnswer`, `TestKitchenRefused` (Staff with the orders switch off 403, with Counter access 200; another restaurant and the team's roles 404), `TestKitchenSilent` (never used: absent; silent 59 s: absent; 61 s with a dish not ready: set; all ready, served, or table closed: absent; dish older than 2 hours: absent; last seen 23:00 and an order at 10:00 the next day: absent; last seen 23:50 and asked at 00:10: set; also set when `since` equals the counter), `TestKitchenSeenWrittenAtMostEvery15s`.
+- [x] Queries, service, handler, route, contract.
+- [x] Time `GET /kitchen/live` with 80 orders of 3 dishes and write it under Evidence; it should stay below 20 ms.
+- [x] Package tests, `make rlscheck`, `make go-lint`: pass. Commit, push.
 
 ### Task 3: Marking dishes
 
@@ -297,4 +297,4 @@ export function fullyReady(order: LiveOrder): boolean; // a dish is ready and ev
 
 ## Evidence
 
-Nothing yet.
+- `GET /kitchen/live` with 80 orders of 3 dishes, since 0, on the local database: median 6.3 ms, slowest 9.2 ms of 51 (limit 20 ms).

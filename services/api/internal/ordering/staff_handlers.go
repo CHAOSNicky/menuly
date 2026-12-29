@@ -413,14 +413,9 @@ func (h *Handlers) Live(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	since := int64(0)
-	if v := r.URL.Query().Get("since"); v != "" {
-		n, err := strconv.ParseInt(v, 10, 64)
-		if err != nil || n < 0 {
-			httpx.BadRequest(w, r)
-			return
-		}
-		since = n
+	since, ok := sinceOf(w, r)
+	if !ok {
+		return
 	}
 	out, err := h.Service.Live(r.Context(), c.scope, c.cancelActor(), since)
 	if err != nil {

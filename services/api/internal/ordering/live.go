@@ -28,6 +28,9 @@ type LiveView struct {
 	Tables   []TableCard `json:"tables"`
 	Orders   []OrderCard `json:"orders"`
 	Calls    []CallCard  `json:"calls"`
+	// KitchenSilentSince is when the kitchen screen last asked, set while staff
+	// should be told that it stopped answering.
+	KitchenSilentSince *time.Time `json:"kitchen_silent_since,omitempty"`
 }
 
 // TableCard is a table with its open visit and its phones. A card with neither
@@ -126,6 +129,10 @@ func (s *Service) Live(ctx context.Context, scope db.Scope, a CancelActor, since
 			return fmt.Errorf("read the change number: %w", err)
 		}
 		out.ChangeNo = n
+		// Time alone makes a screen silent, so it is told with every answer.
+		if out.KitchenSilentSince, err = silentKitchen(ctx, q, rid, out.Now); err != nil {
+			return err
+		}
 		if since > n {
 			since = 0 // a number from before a restore: send everything
 		}

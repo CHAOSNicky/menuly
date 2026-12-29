@@ -4159,6 +4159,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/restaurants/{rid}/kitchen/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * What the kitchen screen shows
+         * @description Needs `orders.handle`. With since 0 everything to make; else the orders that changed, an order that left the screen as its id and closed only. Never a price, a phone, a PIN or a dish that still waits (D-170).
+         */
+        get: operations["getKitchen"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/restaurants/{rid}/orders/live": {
         parameters: {
             query?: never;
@@ -4358,6 +4381,43 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        KitchenView: {
+            /** Format: int64 */
+            change_no: number;
+            /** Format: date-time */
+            now: string;
+            /** @enum {string} */
+            locale: "en" | "kn" | "hi" | "ta";
+            orders: components["schemas"]["KitchenOrder"][];
+        };
+        KitchenOrder: {
+            /** Format: uuid */
+            id: string;
+            closed: boolean;
+            source?: string;
+            table_label?: string;
+            customer_name?: string;
+            /** Format: date-time */
+            kitchen_at?: string;
+            lines?: components["schemas"]["KitchenLine"][];
+        };
+        KitchenLine: {
+            /** Format: uuid */
+            id: string;
+            names: {
+                [key: string]: {
+                    name: string;
+                    label?: string;
+                };
+            };
+            quantity: number;
+            takeaway: boolean;
+            pack_changed: boolean;
+            /** @enum {string} */
+            state: "in_kitchen" | "being_made" | "ready" | "cancelled";
+            requests: components["schemas"]["OrderMenuChoice"][];
+            note?: string;
+        };
         LiveView: {
             /** Format: int64 */
             change_no: number;
@@ -4366,6 +4426,11 @@ export interface components {
             tables: components["schemas"]["LiveTable"][];
             orders: components["schemas"]["LiveOrder"][];
             calls: components["schemas"]["LiveCall"][];
+            /**
+             * Format: date-time
+             * @description When the kitchen screen last asked; present while staff should be told that it stopped answering.
+             */
+            kitchen_silent_since?: string;
         };
         LiveTable: {
             /** Format: uuid */
@@ -13216,6 +13281,36 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getKitchen: {
+        parameters: {
+            query?: {
+                /** @description The change_no of the last answer. */
+                since?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The restaurant ID. */
+                rid: components["parameters"]["RestaurantID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The kitchen view. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KitchenView"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
