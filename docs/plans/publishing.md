@@ -8,9 +8,9 @@
 
 ## Now
 
-- **Phase:** Build (approved by the founder on 2026-12-29).
-- **Next action:** Build, Task 10 (the browser journeys, then the documents and the build-phase checks).
-- **Checks:** Tasks 1 to 8: Go tests, Go lint and sqlc checks passed locally; row-level security checked in Tasks 1, 7 and 8; `pnpm check` passed in Tasks 5 to 7; Playwright journeys (Chromium) all passed in Task 4, and one-save and quick-update in Task 5.
+- **Phase:** Build finished.
+- **Next action:** Review and close.
+- **Checks:** `make check`, then `make migrate` and `make rlscheck` on a freshly created database, passed. All Playwright journeys passed in Chromium at desktop and 360 px (114, 34 skipped by their own settings). Firefox and WebKit: not run.
 
 ## Global Constraints
 
@@ -328,8 +328,8 @@ In these trial reminders {date} is the day of the pause, as in the normal text, 
 **Model:** Sonnet 5.6, `medium`. **Files:** `e2e/journeys/publishing.spec.ts`, `e2e/lib`, the journeys the task changes, docs 00, 02 to 06, 08, 09, `infra/README.md` (text only, where it differs), `docs/STATUS.md`.
 
 - [x] `publishing.spec.ts`: approve the prepared menu as the Owner and open it as a diner; change a dish as the Owner and a price as Staff, both visible within a minute; hide a dish as Menuly; go back to version 1 and see the diner's and the restaurant's menu; pause and resume, with both emails read; move a test restaurant's trial end, read the reminder, see the pause and the read-only dashboard, record a date and see it live. Axe on the public page.
-- [ ] Run again: `onboarding-approval`, `one-save`, `quick-update`, `branding`, `photos`, `translations`, `menu-import`, `table-pin`, `live-orders`, `kitchen`, `languages-layout`, `slug-change`, `menu-designs`.
-- [ ] The documents describe what is built. Build-phase end: `make check`, `make migrate`, `make rlscheck`. Commit, push.
+- [x] Run again: `onboarding-approval`, `one-save`, `quick-update`, `branding`, `photos`, `translations`, `menu-import`, `table-pin`, `live-orders`, `kitchen`, `languages-layout`, `slug-change`, `menu-designs`.
+- [x] The documents describe what is built. Build-phase end: `make check`, `make migrate`, `make rlscheck`. Commit, push.
 
 ---
 
@@ -417,3 +417,10 @@ In these trial reminders {date} is the day of the pause, as in the normal text, 
 - `offers_gone` in the price answer names a dish whose offer is on a removed price; `offers_off` now means only an offer that is not below its price.
 - Read-only restaurants: the screens, Members and Role switches included, offer no change except finishing open orders.
 - Screens after review: a running restore holds every version action and always says its result; no answer re-reads the list and offers a reload. Publish works only once the menu is drawn. While Menuly has paused a menu, the restaurant reads the day changes end. Confirmations take the focus and give it back. Support reads Menuly's pause without actions. Tests cover each; the new behaviour's tests failed first. The confirmations, the no-answer state, the paused and read-only home, and read-only members, role switches and dietary details were looked at in Chromium at 360 px in the four languages, with axe clean; a read-only approval page is covered by its component test only.
+
+**Task 10, journeys and documents:**
+
+- `publishing.spec.ts` (two journeys, both widths, Chromium) passed, with axe on the public page (live, paused, not found), Publish, the start page, the approval page and the team's version, pause and subscription sections with their questions. A diner saw the Owner's Save and the Staff price within 60 s, and going back took far less than 5 minutes. It found no product bug.
+- The trial's clock is run at a given time by `services/api/cmd/e2etick`, for the journeys' own database only and in no release; `make e2e` builds it. The pause in the journey is the clock's: the trial end is moved a minute or two ahead. The 05:00 rule and pause at day 30 are proven by the Go tests of `billing`.
+- Leftovers fixed test first: the focus after Publish, and no link to the diet details on a read-only start page.
+- Build-phase end: `make check` passed (674 s); `make migrate` and `make rlscheck` passed on a new `menuly_ci`; all journeys passed in Chromium (114, 34 skipped, 0 failed, run before the document edits). Firefox and WebKit are not installed here: not run.
